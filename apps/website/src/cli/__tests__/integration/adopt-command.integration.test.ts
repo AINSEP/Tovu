@@ -4,7 +4,6 @@ import assert from "node:assert/strict";
 import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
@@ -12,13 +11,12 @@ import test, { after } from "node:test";
 
 import Database from "better-sqlite3";
 
+import { cliLaunchArgs } from "../helpers/cli-launch-args.js";
 import { childProcessCoverageEnv } from "#src/contracts/core/__tests__/helpers/child-process-coverage-env";
 import { initSite } from "#src/server/runtime/composition/site-dir";
 
 import { removeFixtureTree } from "../helpers/remove-fixture-tree.js";
 import { waitForHttpReady } from "../helpers/spawned-serve-readiness.js";
-
-const require = createRequire(import.meta.url);
 
 /**
  * @file `tovu adopt <dir>` — integration (process-spawn) tier.
@@ -49,21 +47,15 @@ const require = createRequire(import.meta.url);
  * `repair-site.integration.test.ts` and `init-command.integration.test.ts`).
  */
 
-const CLI_MAIN = path.resolve(import.meta.dirname, "../../main.ts");
-
-/** See `serve-command.integration.test.ts`'s identical constant for why the loader is resolved to
- *  an absolute path rather than spawned as the bare specifier "tsx". */
-const TSX_LOADER = require.resolve("tsx");
-
 const WORKER_COVERAGE_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "tovu-cli-adopt-worker-coverage-"));
 after(() => fs.rmSync(WORKER_COVERAGE_DIR, { recursive: true, force: true }));
 
 const JOURNAL_PATH = path.resolve(import.meta.dirname, "../../../platform/db/drizzle/meta/_journal.json");
 
 function runCli(args: string[], timeoutMs = 120000): { status: number | null; stdout: string; stderr: string } {
-  const result = spawnSync(process.execPath, ["--import", TSX_LOADER, CLI_MAIN, ...args], {
+  const result = spawnSync(process.execPath, [...cliLaunchArgs(), ...args], {
     encoding: "utf8",
-    env: childProcessCoverageEnv(WORKER_COVERAGE_DIR),
+    env: childProcessCoverageEnv(WORKER_COVERAGE_DIR, { onlyWhenParentCollects: true }),
     timeout: timeoutMs,
   });
   return { status: result.status, stdout: result.stdout, stderr: result.stderr };
@@ -160,8 +152,8 @@ test("the whole point: a marker-less but working site directory is REFUSED by se
     assert.ok(fs.existsSync(path.join(dir, ".site-meta.json")), "adopt must write .site-meta.json");
 
     const port = await getFreePort();
-    child = spawn(process.execPath, ["--import", TSX_LOADER, CLI_MAIN, "serve", dir, "--port", String(port)], {
-      env: childProcessCoverageEnv(WORKER_COVERAGE_DIR),
+    child = spawn(process.execPath, [...cliLaunchArgs(), "serve", dir, "--port", String(port)], {
+      env: childProcessCoverageEnv(WORKER_COVERAGE_DIR, { onlyWhenParentCollects: true }),
     }) as ChildProcessWithoutNullStreams;
     await waitForHttpReady({ port, child });
     const res = await fetch(`http://127.0.0.1:${port}/`);

@@ -334,6 +334,15 @@ describe("preview notice — generic 'select a file' message", () => {
   });
 });
 
+it("publishes both editor tabs to the page tools and runs the normal tab action", async () => {
+  const { ctrl } = renderExplore({ view: "preview" });
+  expect(screen.getByRole("tab", { name: "Preview" })).toHaveAttribute("data-agent-element", "theme-explore-view-preview");
+  const html = screen.getByRole("tab", { name: "HTML" });
+  expect(html).toHaveAttribute("data-agent-element", "theme-explore-view-html");
+  await userEvent.click(html);
+  expect(ctrl.setView).toHaveBeenCalledExactlyOnceWith("html");
+});
+
 describe("device width control", () => {
   it("shows the Desktop/Tablet/Mobile group in preview view", () => {
     renderExplore({ view: "preview" });
@@ -351,6 +360,9 @@ describe("device width control", () => {
   it("defaults to Desktop pressed and shows its pixel width, matching DEVICE_PREVIEW_WIDTHS.desktop", () => {
     renderExplore({ view: "preview" });
     expect(screen.getByRole("button", { name: "Desktop" })).toHaveAttribute("aria-pressed", "true");
+    for (const name of ["Desktop", "Tablet", "Mobile"]) {
+      expect(screen.getByRole("button", { name })).toHaveAttribute("data-agent-element", `theme-explore-preview-device-${name.toLowerCase()}`);
+    }
     expect(screen.getByText("1280px")).toBeInTheDocument();
     expect(screen.getByTitle("Theme preview").parentElement).toHaveStyle({ width: "1280px" });
   });
@@ -384,9 +396,15 @@ describe("fullscreen preview", () => {
   it("opens the dialog when the fullscreen trigger is clicked", async () => {
     const user = userEvent.setup();
     renderExplore({ view: "preview" });
-    await user.click(screen.getByRole("button", { name: /view preview fullscreen/i }));
+    const trigger = screen.getByRole("button", { name: /view preview fullscreen/i });
+    expect(trigger).toHaveAttribute("data-agent-element", "theme-explore-fullscreen-open");
+    await user.click(trigger);
     const dialog = document.querySelector("dialog.theme-explore-preview-dialog")!;
     expect(dialog.hasAttribute("open")).toBe(true);
+    const close = screen.getByRole("button", { name: /close fullscreen preview/i });
+    expect(close).toHaveAttribute("data-agent-element", "theme-explore-fullscreen-close");
+    await user.click(close);
+    expect(dialog.hasAttribute("open")).toBe(false);
   });
 
   it("closes on the dialog's native cancel event (Escape) and returns focus to the trigger", async () => {

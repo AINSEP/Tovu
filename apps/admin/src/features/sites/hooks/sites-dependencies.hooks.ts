@@ -59,7 +59,30 @@ export const defaultSitesPort: SitesPort = {
   manageLocalSite: (input, _optional = {}) => sitesApi.manageLocalSite(input),
   listSites: () => sitesApi.listSites(),
   createSite: (input, _optional = {}) => sitesApi.createSite(input),
-  listTokenSignInPlugins: () => sitesApi.listTokenSignInPlugins(),
+  // The shared Sites port also supports hosts that offer service tokens at creation.
+  // This admin's create form no longer offers them, so it lists none. When it did, this listed:
+  // Installed Agent Plugins that take a pasted access token — the create form's optional
+  // "connect now" fields. A given token is checked, then applied on the new site's first start.
+  //
+  // The removed `use-create-site-plugin-tokens.hooks.ts` owned those fields; its reasons, kept for
+  // whoever brings them back: The create form's optional "connect a service now" fields (2026-09-29, owner: "the option of
+  // supabase if they have an access token; if not they can create it later").
+  // Which services are offered comes from the server (`GET .../system/sites/token-sign-in-plugins`):
+  // every installed Agent Plugin that takes a pasted access token, with its own tokens page. Nothing
+  // here names a vendor. A token typed here is sent with the create request, checked by the server
+  // before the site is made, and applied when the new site first starts. An empty field means "skip":
+  // the site is created exactly as before and the person connects later from chat.
+  // Tokens live only in this hook's state until the create request is sent, and are cleared after a
+  // successful create. Its controller fields: `token` — what is typed in the field right now.
+  // `fields` — one field per offered plugin; empty while the list loads or when none are installed.
+  // `tokensForCreate` — the non-empty tokens as the create body's `agentPluginTokens`, or `undefined` when none.
+  // `displayNames` — display names of the given plugin ids, for the "will connect" line.
+  // Its tests (create-site onboarding's optional inline token fields: the pure rules, the
+  // `useCreateSitePluginTokens` hook against the fake port, the create call through `useSites`, and
+  // the disclosures in `CreateSiteOnboarding`) held that an empty field must leave the create body exactly
+  // as it always was. Production cannot provision hosted content databases. Exercise future selectable states through
+  // the real selection hook with an injected capability list, rather than changing that boundary.
+  listTokenSignInPlugins: async () => ({ plugins: [] }),
   activateSite: ({ name }, _optional = {}) => sitesApi.activateSite({ name }),
 };
 
@@ -69,8 +92,6 @@ interface FakeSitesPortOverrides {
   manageLocalSite?: SitesPort["manageLocalSite"];
   createSite?: SitesPort["createSite"];
   activateSite?: SitesPort["activateSite"];
-  /** Defaults to no plugins, so tests unrelated to tokens never see fields. */
-  listTokenSignInPlugins?: SitesPort["listTokenSignInPlugins"];
 }
 
 /**
@@ -90,6 +111,7 @@ export function createFakeSitesPort(
     listSites: () => (typeof snapshot === "function" ? snapshot() : Promise.resolve(snapshot)),
     createSite: overrides.createSite ?? (() => Promise.reject(new Error("createSite was not expected"))),
     activateSite: overrides.activateSite ?? (() => Promise.reject(new Error("activateSite was not expected"))),
-    listTokenSignInPlugins: overrides.listTokenSignInPlugins ?? (() => Promise.resolve({ plugins: [] })),
+    // Defaults to no plugins, so tests unrelated to tokens never see fields (no override remains).
+    listTokenSignInPlugins: async () => ({ plugins: [] }),
   };
 }

@@ -58,14 +58,14 @@ async function unpublishHomePage(deps: RouteDeps): Promise<void> {
   await deps.postRepo.save({ ...page, status: "draft" });
 }
 
-async function bootSite(t: TestContext): Promise<{ deps: CommerceSiteTestDeps; baseUrl: string; cookie: string }> {
+async function bootSite(t: TestContext, activeThemeId = "tovu-theme"): Promise<{ deps: CommerceSiteTestDeps; baseUrl: string; cookie: string }> {
   const deps = createRouteDeps();
   publishPricingPage(deps);
   // Pinned to "tovu-theme" rather than the seeded default: S2's `/pricing` surface is Tovu Theme's
   // own real static page. `tovu-starter` never shipped it, having dropped it in its own
   // de-branding pass — see `publishPricingPage`'s own comment for the shared precedent.
   const currentPresentation = await deps.presentationRepo.findByWorkspaceId({ workspaceId: deps.workspaceId });
-  await deps.presentationRepo.save({ ...currentPresentation!, activeThemeId: "tovu-theme" });
+  await deps.presentationRepo.save({ ...currentPresentation!, activeThemeId });
   const { baseUrl, cookie } = await bootAuthenticated(createApp(deps), t);
   await deps.siteTitleReady;
   return { deps, baseUrl, cookie };
@@ -88,6 +88,24 @@ async function getHtml(baseUrl: string, pathname: string): Promise<string> {
   assert.equal(res.status, 200, `GET ${pathname} must render, got ${res.status}`);
   return res.text();
 }
+
+test("the starter home page shows the current site title in its header, hero and footer", async (t) => {
+  const site = await bootSite(t, "tovu-starter");
+  assert.equal((await putSiteTitle(site, OWNER_TITLE)).status, 200);
+  const publishedHome = await getHtml(site.baseUrl, "/");
+
+  await unpublishHomePage(site.deps);
+  assert.equal((await putSiteTitle(site, "Field Notes & <News>")).status, 200);
+  const themeHome = await getHtml(site.baseUrl, "/");
+
+  for (const [html, escapedTitle] of [
+    [publishedHome, OWNER_TITLE], [themeHome, "Field Notes &amp; &lt;News&gt;"],
+  ]) {
+    assert.ok(html.match(/<header\b[\s\S]*?<\/header>/)?.[0].includes(escapedTitle), "header brand");
+    assert.ok(html.match(/<section class="hero wrap"[\s\S]*?<\/section>/)?.[0].includes(escapedTitle), "hero heading");
+    assert.ok(html.match(/<footer\b[\s\S]*?<\/footer>/)?.[0].includes(escapedTitle), "footer credit");
+  }
+});
 
 test("EC-03 (REQ-05): static pages keep their own titles without an owner value; pageShell and chrome render workspaces.name", async (t) => {
   const site = await bootSite(t);

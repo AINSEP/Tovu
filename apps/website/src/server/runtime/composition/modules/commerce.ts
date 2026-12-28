@@ -15,7 +15,7 @@ import { readCommerceStatus } from "@jini-ai/commerce";
  */
 
 /** Dependencies required by the Commerce status transport adapter. */
-type AdminCommerceStatusDeps = Pick<RouteDeps, "workspaceId" | "authorize"> & { lipay?: import("@jini-ai/commerce").CommercePaymentRuntimePort };
+type AdminCommerceStatusDeps = Pick<RouteDeps, "workspaceId" | "authorize"> & { paymentRuntime?: import("@jini-ai/commerce").CommercePaymentRuntimePort };
 
 /**
  * Registers the authenticated, workspace-scoped Commerce operational-status endpoint.
@@ -37,7 +37,7 @@ export function registerAdminCommerceStatusRoute(
         workspaceId: deps.workspaceId,
         // `authorize` and the payment runtime are read per request, as the hand-written route read `deps.*`.
         authorize: (params) => deps.authorize(params),
-        readCommerceStatus: ({ workspaceId }) => readCommerceStatus({ workspaceId, resolvePaymentRuntime: () => deps.lipay ?? null }),
+        readCommerceStatus: ({ workspaceId }) => readCommerceStatus({ workspaceId, resolvePaymentRuntime: () => deps.paymentRuntime ?? null }),
       },
     },
     // Never consulted the publishing-credential override (`authorizeDirectOrRespond`).

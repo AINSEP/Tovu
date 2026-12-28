@@ -72,6 +72,7 @@ const TOVU_ENV_GROUPS = {
     TOVU_CHAT_DB: optionalText({ description: "is the legacy chat database path." }),
     TOVU_CONTENT_DB: optionalText({ description: "is the content database path." }),
     TOVU_PLUGINS_DIR: optionalText({ description: "is the plugin install directory for an in-memory store." }),
+    TOVU_DESKTOP_FAILURE_RECORDS: optionalText({ description: "is the installed failure-recording preference for this launch." }),
     TOVU_RUNNING_APP: optionalText({ description: "names the app that launched this server." }),
     // The Postgres client's own TLS-mode input; when the host sets it, a saved connection string is
     // kept exactly as given instead of gaining Tovu's preferred connection settings.
@@ -80,6 +81,7 @@ const TOVU_ENV_GROUPS = {
   // The desktop shell's own launch inputs. `TOVU_DESKTOP_PORT` pins the first own-server site's
   // listener, so it gets the website's fixed-port range; there is no zero sentinel here.
   desktop: defineEnvSchema({ vars: {
+    TOVU_DESKTOP_FAILURE_RECORDS: optionalText({ description: "passes the installed failure-recording preference to a site child." }),
     TOVU_DESKTOP_SELFTEST: optionalText({ description: "turns on the desktop self-test when '1'." }),
     TOVU_DESKTOP_EMBEDDED_CHAT: optionalText({ description: "opts sites home into the embedded chat host when '1'." }),
     TOVU_DESKTOP_USER_DATA_DIR: optionalText({ description: "is the desktop profile directory override." }),

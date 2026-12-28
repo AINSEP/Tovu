@@ -86,7 +86,7 @@ function siteExternalLauncher({ externalUrl, sharedRunning, externalSites }: { e
 }
 
 /** The card name: an alias, the config's name, or (config gone) the last known name. */
-function siteDisplayName({ row, validSite, readSiteName }: { row: SiteRow; validSite: boolean; readSiteName: (required: { siteDir: string }) => string }, _options = {}): string {
+export function siteDisplayName({ row, validSite, readSiteName }: { row: SiteRow; validSite: boolean; readSiteName: (required: { siteDir: string }) => string }, _options = {}): string {
   return row.displayNameAlias ?? (validSite ? readSiteName({ siteDir: row.siteDir }) : row.displayName ?? path.basename(row.siteDir));
 }
 

@@ -8,7 +8,7 @@ import { PostNotFoundError } from "@jini-ai/cms/posts/post";
 import { postAgentToolCatalog } from "#src/features/post/post-catalog-host";
 import { postPreviewAgentToolCatalog } from "#src/features/post/preview-tool";
 import { pagesAgentToolCatalog } from "#src/features/pages/tool-host";
-import { buildMediaViewImageAgentToolCatalog } from "@jini-ai/cms/media/site/view-image-tool";
+import { buildMediaViewImageCatalog } from "#src/features/media/tool-registrations";
 import { createMediaViewVideoCatalog } from "@jini-ai/cms/media/site/view-video-tool";
 const videoCatalog = createMediaViewVideoCatalog({ mediaAssetReadToolId: "content_read.media_asset" });
 import { mediaImportAgentToolCatalog } from "#src/features/media-import/tool-registrations";
@@ -23,7 +23,7 @@ export function bindContentTargetInputs(
   { registrations, routeDeps, beforeLookup }: Parameters<NonNullable<AssistantToolContributions["contentTargetInputs"]>>[0], _options = {},
 ) {
   const permissions = new Map([...postAgentToolCatalog, ...postPreviewAgentToolCatalog, ...pagesAgentToolCatalog,
-    ...mediaAgentToolCatalog, ...buildMediaViewImageAgentToolCatalog({ mediaAssetReadToolId: "content_read.media_asset", mediaMetadataWriteToolId: "media_update_metadata" }), ...videoCatalog, ...mediaImportAgentToolCatalog, ...permanentDeleteAgentToolCatalog, ...getSeoAgentToolCatalog()]
+    ...mediaAgentToolCatalog, ...buildMediaViewImageCatalog({ mediaAssetReadToolId: "content_read.media_asset", mediaMetadataWriteToolId: "media_update_metadata" }), ...videoCatalog, ...mediaImportAgentToolCatalog, ...permanentDeleteAgentToolCatalog, ...getSeoAgentToolCatalog()]
     .flatMap(tool => [[tool.name, tool.authorization.permission] as const, [currentToolIdFor({ toolId: tool.name }), tool.authorization.permission] as const]));
   return applyContentTargetInputs({ registrations, deps: {
     workspaceId: routeDeps.workspaceId, authorize: routeDeps.authorize, mediaRepo: routeDeps.mediaRepo, beforeLookup,

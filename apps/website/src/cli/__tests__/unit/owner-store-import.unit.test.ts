@@ -64,7 +64,7 @@ test("apply writes only the new entries, non-default and project-owned, in one t
   assert.equal(report.applied, true);
   assert.deepEqual(f.events, ["begin", "end"]);
   assert.deepEqual(f.puts, [{ id: "deploy", kind: "vendor", ownerKey: "tovu", binding: null, provider: "vercel", label: "Deployment key",
-    meta: fresh.meta, payload: fresh.payload, isDefault: false, expectedRevision: null, workspaceId: "project", principalId: null }],
+    meta: fresh.meta, payload: fresh.payload, isDefault: false, expectedRevision: null, workspaceId: "project", principalId: null, hintToken: (fresh.payload as { token: string }).token }],
   "the legacy default flag is not carried over: no project default moves");
 });
 

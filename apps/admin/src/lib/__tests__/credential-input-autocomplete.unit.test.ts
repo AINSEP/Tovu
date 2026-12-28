@@ -293,8 +293,9 @@ describe("admin credential inputs", () => {
   const findings = scanAdmin();
 
   it("scans a non-trivial set (a detector that finds nothing proves nothing)", async () => {
-    expect(findings.map(({ id }) => id)).toEqual(expect.arrayContaining([
-      "site-key-supabase",
+    const fieldIds = findings.map(({ id }) => id);
+    expect(fieldIds).not.toContain("site-key-supabase");
+    expect(fieldIds).toEqual(expect.arrayContaining([
       "site-admin-password",
       "sites-import-owner-password",
       "sites-import-owner-confirm",

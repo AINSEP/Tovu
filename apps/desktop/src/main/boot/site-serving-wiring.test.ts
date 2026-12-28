@@ -80,9 +80,10 @@ const desktopSiteUi = { siteRef: () => "ref", readScreen: () => "screen", openSi
 const beforeAddedRows = () => {};
 const reporter = { record: () => undefined } as never;
 const operations = { trackOperation: () => undefined } as never;
+const preferenceChanged = () => {};
 const capability = createDesktopCapability({
   desktopReporter: reporter, desktopOperations: operations, projectsPath: "/profile/projects.json", preferencePath: "/profile/prefs.json",
-  desktopSiteUi: desktopSiteUi as never, siteLifecycle: () => lifecycle, desktopPartitions: { beforeAddedRows } as never,
+  preferenceChanged, desktopSiteUi: desktopSiteUi as never, siteLifecycle: () => lifecycle, desktopPartitions: { beforeAddedRows } as never,
 });
 const mcp = () => captured.mcp ?? assert.fail("the MCP runtime was not created");
 const context = () => mcp().context as Record<string, unknown>;
@@ -95,6 +96,8 @@ test("the capability reads local access from this profile's preferences and expo
   assert.equal(mcp().context.reporter, reporter);
   assert.equal(mcp().context.identityOperations, operations);
   assert.equal(mcp().context.projectsPath, "/profile/projects.json");
+  assert.equal(mcp().context.preferencePath, "/profile/prefs.json");
+  assert.equal(mcp().context.preferenceChanged, preferenceChanged);
   assert.equal(mcp().context.siteRef, desktopSiteUi.siteRef);
   assert.equal(mcp().context.readScreen, desktopSiteUi.readScreen);
   assert.equal(mcp().context.openSiteTab, desktopSiteUi.openSiteTab);
@@ -143,7 +146,7 @@ const siteThemePreviews = { sync: (input: unknown, options: unknown) => { syncs.
 const serving = createDesktopSiteServing({
   payloadRoot: "/payload", cliMode: "packaged" as never, desktopReporter: reporter, capability, desktopLog: desktopLog as never,
   desktopPartitions: desktopPartitions as never, sharedSites: sharedSites as never, capturePool: capturePool as never,
-  productState: productState as never, baseToolchainEnv: { PATH: "/toolchain/bin" }, openSites, siteThemePreviews: siteThemePreviews as never,
+  productState: productState as never, localFailureRecords: true, baseToolchainEnv: { PATH: "/toolchain/bin" }, openSites, siteThemePreviews: siteThemePreviews as never,
 });
 const agent = () => captured.agent ?? assert.fail("the agent service was not created");
 const backend = () => captured.backend ?? assert.fail("the site backend was not created");
@@ -187,7 +190,7 @@ test("a site's partition, lease, attach and open memory go through its own dir a
 test("a server starts from the payload with the site log mirror, the packaged flag and the product launch telemetry", () => {
   assert.deepEqual(port(backend(), "startServer")({ siteDir: "/sites/bakery", port: 4100 } as never), { started: true });
   assert.deepEqual(last("startTovuServer"), { siteDir: "/sites/bakery", port: 4100, mirror: { mirrored: { source: "site" } },
-    isPackaged: true, productTelemetry: productState.product.launch, repoRoot: "/payload" });
+    isPackaged: true, localFailureRecords: true, productTelemetry: productState.product.launch, repoRoot: "/payload" });
   port(backend(), "resolveAdminDevProxyUrl")();
   assert.deepEqual(last("resolveAdminDevProxyUrl"), { isPackaged: true, env: process.env });
 });

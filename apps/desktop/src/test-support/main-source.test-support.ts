@@ -10,6 +10,7 @@ export const MAIN_WIRING_FILES = [
   "main/boot/profile-storage.ts",
   "main/boot/owner-store-wiring.ts",
   "main/boot/site-transport-wiring.ts",
+  "main/boot/sites-home-chat-wiring.ts",
   "main/boot/site-serving-wiring.ts",
   "main/boot/site-preview-wiring.ts",
   "main/boot/project-deps-wiring.ts",

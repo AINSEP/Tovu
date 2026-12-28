@@ -18,16 +18,20 @@
  *
  * Unknown calls in declared guides fail the check. `--strict` also fails for missing guides,
  * malformed source entries, and unclassified candidates.
+ * CI uses --lint with installed engine packages and automatically discovered bundled skills.
+ * --require-direct also checks guide names against the engine's bounded startup publication.
  *
- * Usage: env -u TOVU_ADMIN_PASSWORD TOVU_DB=memory node --import tsx development/scripts/check-tool-guides.ts [--strict] [--json]
+ * Usage: env -u TOVU_ADMIN_PASSWORD TOVU_DB=memory node --import tsx development/scripts/check-tool-guides.ts [--strict] [--json] [--lint | --require-direct]
  * Jini is read from `../Jini` (a sibling checkout), or from $JINI_DIR. A source ref written
  * `@jini-ai/<pkg>/<path under src>` is read from the linked `node_modules/@jini-ai/<pkg>` package's `src/`
  * (or `$JINI_PACKAGES_DIR/<pkg>/src` when unlinked), so a ref to a package never depends on a sibling path.
  */
-import { existsSync, readdirSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { existsSync, globSync, readdirSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { createToolExposure, createToolNameMap } from "@jini-ai/core/tool-exposure";
+import { orderStartupToolIds } from "../../apps/website/src/server/inbound/assistant/agent-daemon-scope-runtime.js";
 import { createRouteDeps } from "../../apps/website/src/server/runtime/composition/app.js";
 import { buildEvalToolRegistry } from "../evals/tool-search-eval-registry.js";
 import {
@@ -41,6 +45,7 @@ const jiniRoot = process.env.JINI_DIR ?? path.resolve(repoRoot, "../Jini");
 const sourcesFile = path.join(repoRoot, "development/parity/tool-guide-sources.json");
 const reportFile = path.join(repoRoot, "development/parity/tool-guides.json");
 const args = new Set(process.argv.slice(2));
+const lintOnly = args.has("--lint") || args.has("--require-direct");
 
 /** The 64-tool and 256 KiB limits the exposure policy applies to the descriptors it publishes (`core/src/tool-exposure.ts`). */
 const PINNED_LIMITS = { limitTools: 64, limitBytes: 262144 } as const;
@@ -52,10 +57,16 @@ interface SourceEntry { readonly path: string; readonly kind: "guide" | "not-gui
 interface SourcesFile { readonly _about?: string; readonly sources: readonly SourceEntry[] }
 
 /** A repo-relative path, `../Jini/...` for a sibling checkout, or `@jini-ai/<pkg>/...` for a linked package, as an absolute path (a missing package's sources resolve to a path that does not exist). */
-const absoluteOf = (relative: string): string => {
+function absoluteOf(relative: string): string {
+  // CI installs the same distribution as the runtime, with no sibling source checkout.
+  const shared = /^\.\.\/Jini\/packages\/([^/]+)\/src\/(.*)$/.exec(relative);
+  if (shared && lintOnly) {
+    const [, pkg, entry] = shared;
+    return path.join(repoRoot, "node_modules", "@jini-ai", pkg!, "dist", entry!.replace(/\.ts$/, ".js"));
+  }
   if (relative.startsWith("@jini-ai/")) return jiniSourcePath({ ref: relative, repoRoot, env: process.env }) ?? path.join(repoRoot, "node_modules", ".jini-source-missing", relative);
   return relative.startsWith("../Jini/") ? path.join(jiniRoot, relative.slice("../Jini/".length)) : path.join(repoRoot, relative);
-};
+}
 
 function readSources(): SourcesFile {
   return existsSync(sourcesFile) ? (JSON.parse(readFileSync(sourcesFile, "utf8")) as SourcesFile) : { sources: [] };
@@ -71,11 +82,10 @@ function sourceEntryProblems(entries: readonly SourceEntry[]): string[] {
   return problems;
 }
 
-async function liveDescriptors(): Promise<DescriptorText[]> {
+async function liveRegistry(): Promise<ReturnType<typeof buildEvalToolRegistry>> {
   const deps = createRouteDeps();
   await deps.identityReady;
-  const registry = buildEvalToolRegistry(deps as unknown as Parameters<typeof buildEvalToolRegistry>[0]);
-  return registry.list({}).map((d) => ({ id: d.id, ...(d.description === undefined ? {} : { description: d.description }), ...(d.inputSchema === undefined ? {} : { inputSchema: d.inputSchema }) }));
+  return buildEvalToolRegistry(deps as unknown as Parameters<typeof buildEvalToolRegistry>[0]);
 }
 
 /** B: the MCP-local tool files, and the local tool names read from them. */
@@ -84,6 +94,19 @@ function localSources(): { texts: GuideSource[]; names: string[] } {
   const files = readdirSync(dir).filter((f) => f.endsWith(".ts")).map((f) => `${LOCAL_TOOLS_DIR}/${f}`);
   const parts = [...files, RUN_TOOL_HOST].map((rel) => localToolTexts({ path: rel, text: readFileSync(absoluteOf(rel), "utf8") }));
   return { texts: parts.flatMap((p) => p.texts), names: [...new Set(parts.flatMap((p) => p.names))] };
+}
+
+async function publishedLocalToolNames(): Promise<string[]> {
+  // Read tool definitions from the installed engine. Some tool names are assembled from shared constants.
+  const { assembleRunToolHost } = await import(pathToFileURL(absoluteOf(RUN_TOOL_HOST)).href) as {
+    assembleRunToolHost(input: { runId: string; resolveBaseUrl: () => string }, options: {
+      activeContext: boolean; agentList: boolean; runManagement: boolean; componentCatalog: boolean;
+    }): Promise<{ required: { tools: readonly { name: string }[] } }>;
+  };
+  const host = await assembleRunToolHost({ runId: "guide-check", resolveBaseUrl: () => "http://127.0.0.1" }, {
+    activeContext: true, agentList: true, runManagement: true, componentCatalog: true,
+  });
+  return host.required.tools.map(({ name }) => name);
 }
 
 const isSourceFile = (file: string): boolean => /\.(ts|tsx)$/.test(file) && !/(__tests__|__mocks__|\/fixtures\/|\.test\.|\.spec\.|\.d\.ts$)/.test(file);
@@ -128,17 +151,68 @@ function countByKind(mentions: readonly Mention[]): Record<string, number> {
   return counts;
 }
 
+function guideEntries(declared: SourcesFile): string[] {
+  const paths = declared.sources.filter((entry) => entry.kind === "guide").map((entry) => entry.path);
+  // Newly shipped skills and references must be checked even before the manual inventory is updated.
+  const bundled = globSync("content/{agent-plugins,agent-plugin-overlays}/**/{skills/**/*.{md,json},*site-guide.json}", { cwd: repoRoot });
+  return [...new Set([...paths, ...bundled.map((file) => file.split(path.sep).join("/"))])];
+}
+
+function directCallProblems({ registry, localNames, mentions }: {
+  registry: Awaited<ReturnType<typeof liveRegistry>>; localNames: string[]; mentions: readonly Mention[];
+}): string[] {
+  const exposure = createToolExposure({ registry }, {
+    maxTools: PINNED_LIMITS.limitTools, maxSchemaBytes: PINNED_LIMITS.limitBytes, reservedNames: localNames,
+  });
+  const startupIds = orderStartupToolIds({ toolIds: registry.list({}).map(({ id }) => id) });
+  exposure.promote({ toolIds: startupIds });
+  const local = new Set(localNames);
+  return mentions.filter(({ id, kind, form }) => kind === "guide" && form !== "gateway"
+    && !local.has(id) && exposure.resolveToolId({ wireName: id }) === undefined)
+    .map(({ id, source }) => source + ": " + id + " is unavailable under this name at startup");
+}
+
+function lintGuides({ unknownCalls, directProblems, sourceProblems }: {
+  unknownCalls: ReturnType<typeof scanToolGuides>["unknownCalls"];
+  directProblems: string[]; sourceProblems: string[];
+}): void {
+  const problems = [
+    ...sourceProblems,
+    ...unknownCalls.filter(({ kind }) => kind === "guide").map(({ source, token }) => source + ": unknown tool " + token),
+    ...directProblems,
+  ];
+  for (const problem of new Set(problems)) console.error(problem);
+  process.exit(problems.length === 0 ? 0 : 1);
+}
+
 async function main(): Promise<void> {
-  const descriptors = await liveDescriptors();
+  const registry = await liveRegistry();
+  const descriptors = registry.list({});
   const declared = readSources();
-  const guides = declared.sources.filter((e) => e.kind === "guide");
-  const local = localSources();
+  const guides = guideEntries(declared);
+  const local = lintOnly ? { texts: [], names: await publishedLocalToolNames() } : localSources();
+  const localNames = local.names;
+  const toolIds = descriptors.map(({ id }) => id);
+  const wire = createToolNameMap({ toolIds }, { reservedNames: localNames });
+  const wireNames = toolIds.map((toolId) => wire.wireNameFor({ toolId })).filter((name): name is string => name !== undefined);
   const names: ToolGuideNames = {
-    toolIds: descriptors.map((d) => d.id), localNames: local.names, wireNames: [],
+    toolIds, localNames, wireNames,
     knownProperties: [...new Set(descriptors.flatMap((d) => schemaPropertyNames({ schema: d.inputSchema })))],
   };
-  const guideTexts = guides.filter((e) => existsSync(absoluteOf(e.path))).flatMap((e) => guideModuleTexts({ path: e.path, absolute: absoluteOf(e.path) }));
-  const scan = scanToolGuides({ names, sources: [...registryTexts({ descriptors }), ...local.texts, ...guideTexts] });
+  const guideTexts = guides.filter((entry) => existsSync(absoluteOf(entry)))
+    .flatMap((entry) => guideModuleTexts({ path: entry, absolute: absoluteOf(entry) }));
+  const sources = lintOnly ? guideTexts : [...registryTexts({ descriptors }), ...local.texts, ...guideTexts];
+  const scan = scanToolGuides({ names, sources });
+  // The CI check needs only published guidance. Keep the developer inventory scan in report mode.
+  if (lintOnly) {
+    console.log("Checking " + guides.length + " guide sources against the installed tool catalog.");
+    lintGuides({
+      unknownCalls: scan.unknownCalls,
+      directProblems: args.has("--require-direct") ? directCallProblems({ registry, localNames, mentions: scan.named }) : [],
+      sourceProblems: guides.filter((entry) => !existsSync(absoluteOf(entry))).map((entry) => entry + ": missing guide"),
+    });
+    return;
+  }
   const claimed = new Set([...declared.sources.map((e) => e.path), ...candidateFilesOfLocal()]);
   const unclassified = unclassifiedCandidates({ names, claimed });
   const problems = sourceEntryProblems(declared.sources);

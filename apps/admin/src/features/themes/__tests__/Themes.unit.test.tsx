@@ -122,6 +122,12 @@ describe("stranded active theme", () => {
 });
 
 describe("theme grid", () => {
+  it("shows the template compatibility warning next to the theme controls", () => {
+    render(<Themes useThemesHook={() => baseController()} />);
+    expect(screen.getByText("Switching themes can change how posts and pages look if the new theme lacks their templates.")).toBeVisible();
+  });
+
+
   it("titles each card with the theme's display name as authored, falling back to the id", () => {
     render(<Themes useThemesHook={() => baseController({ themeNames: { "tovu-official": "Tovu Theme" } })} />);
     expect(screen.getByRole("heading", { name: "Tovu Theme" })).toBeInTheDocument();

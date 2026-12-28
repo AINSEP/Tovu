@@ -205,8 +205,8 @@ function latchedIncidentId({ failure, reporter, record }: { failure: object; rep
 }
 
 /** Passive polls share the incident attached to the current lifecycle entry until the next boot. */
-export function respondIfDaemonKnownFailed(res: Response, { reporter = failureReporterOf({ res }), refusal, error }: {
-  reporter?: ReadinessReporter; refusal?: string | undefined; error?: unknown;
+export function respondIfDaemonKnownFailed(res: Response, { reporter = failureReporterOf({ res }), error }: {
+  reporter?: ReadinessReporter; error?: unknown;
 } = {}): boolean {
   const failure = getReadinessSnapshot().modules.find(module => module.name === "assistant-daemon" && module.lifecycle.status === "failed");
   if (!failure || failure.lifecycle.status !== "failed") return false;
@@ -218,7 +218,7 @@ export function respondIfDaemonKnownFailed(res: Response, { reporter = failureRe
     ? "Close any other copy of Tovu. If the problem continues, report the error ID."
     : "Copy the error ID and report the problem.";
   res.status(503).json({
-    error: refusal ?? READINESS_MESSAGES[reasonCode], action: refusal ? DAEMON_RECOVERY : action,
+    error: READINESS_MESSAGES[reasonCode], action,
     code: "AGENT_DAEMON_KNOWN_FAILED", reasonCode, errorId,
   });
   return true;
@@ -501,9 +501,10 @@ export async function awaitDaemonForResponse(
 }
 
 function respondDaemonNotReady({ res, reporter, error }: { res: Response; reporter: ReadinessReporter; error: unknown }, _optional = {}): false {
+  // A lost connection during the request can be a symptom of an already diagnosed startup failure.
+  if (respondIfDaemonKnownFailed(res, { reporter, error })) return false;
   const explicit = ipcRefusalReason({ value: error });
   const refusal = explicit && KNOWN_IPC_REFUSALS.has(explicit) ? explicit : undefined;
-  if (respondIfDaemonKnownFailed(res, { reporter, refusal, error })) return false;
   const incident = refusal ? undefined : recordReadinessFailure({ res, reporter, error });
   if (incident) markTerminalResponse({ res }, incident);
   res.status(503).json({ error: refusal ?? DAEMON_UNAVAILABLE, action: DAEMON_RECOVERY, code: "AGENT_DAEMON_UNAVAILABLE", ...incident });

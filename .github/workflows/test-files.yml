@@ -32,13 +32,13 @@ jobs:
   root-tests:
     if: github.event.pull_request.draft != true && inputs.runner == 'root'
     name: Selected root tests
-    # Ships the PostgreSQL 16 client: a newer pg_restore emits settings the 16 service below rejects.
+    # The dump and restore client version must match the service.
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     # Keep setup in sync with the Root tests job in test-branch.yml.
     services:
       postgres:
-        # Same major version as the pg_dump/pg_restore on the ubuntu-latest runner (PostgreSQL 18).
+        # The client setup below uses this major version for both pg_dump and pg_restore.
         image: postgres:18
         env: { POSTGRES_USER: postgres, POSTGRES_PASSWORD: postgres, POSTGRES_DB: postgres }
         ports: ["5432:5432"]
@@ -83,6 +83,9 @@ jobs:
         id: browser
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: npx --no-install playwright install --with-deps --only-shell chromium
+      - name: Match PostgreSQL archive tools to the test service
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
+        uses: ./.github/actions/postgres18-client
       - name: Commerce test database
         id: db
         if: ${{ !cancelled() }}

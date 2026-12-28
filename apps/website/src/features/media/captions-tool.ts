@@ -120,6 +120,8 @@ export function buildMediaCaptionsRegistrations(deps: MediaCaptionsToolDeps, _op
       const captions = await nextTrack({ deps, input, media });
       // Compare-and-set on the version just read, as other media edits do.
       const record: MediaRecord = { ...media, captions, updatedAt: nowIso({ clock: deps.clock }), version: media.version + 1 };
+      // Validation awaits storage reads, so honor a stop before starting the durable write.
+      ctx.signal.throwIfAborted();
       const { applied } = await deps.mediaRepo.saveIfVersion({ record, ifVersion: media.version });
       if (!applied) throw new ToolInputError({ message: "This media changed while the captions were being saved. Read it again, then retry." });
       return { mediaId, version: record.version, captions };

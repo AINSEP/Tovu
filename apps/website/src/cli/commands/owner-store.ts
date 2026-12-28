@@ -30,7 +30,7 @@ import { createTovuVaultKinds } from "#src/platform/secrets/vault-kinds";
 import { assertTestHomeIsolation, createSitesWorkspace, type SitesWorkspace } from "#src/platform/site-dir/index";
 import { LegacySourceControlKeyError, mapOwnerApiKey } from './owner-store-mapping.js';
 import { openProjectStore } from '#src/server/runtime/composition/project-store';
-import { EMPTY_IMPORT, importLegacyKeys, type LegacyImportReport } from "./owner-store-import.js";
+import { EMPTY_IMPORT, importLegacyKeys, type LegacyImportReport, tokenHint } from "./owner-store-import.js";
 
 /** @file Desktop-to-CLI boundary for Shared Keys. Keys are project references (project.db): this
  * payload process lists and saves them, and imports a legacy owner store or its passphrase backup,
@@ -168,12 +168,12 @@ async function putProjectKey({ target, request }: { target: ProjectTarget; reque
   const input = { ...putInput({ request }), workspaceId: target.workspaceId, principalId: null };
   if (!ownerKind({ kind: input.kind, id: input.id ?? "" })) throw new OwnerStoreInputError();
   return target.transaction({ run: async () => {
-    if (input.expectedRevision === null) return target.vault.put(input);
+    if (input.expectedRevision === null) return target.vault.put({ ...input, ...tokenHint({ payload: input.payload }) });
     const existing = await target.vault.get({ ...input, id: input.id! });
     if (!existing) throw new VaultError({ code: "conflict" });
     const { summary, payload } = existing;
     const replacement = replacementPayload({ kind: summary.kind, previous: payload, incoming: input.payload! });
-    return target.vault.put({ ...input, label: summary.label, provider: summary.provider, meta: summary.meta, payload: replacement });
+    return target.vault.put({ ...input, label: summary.label, provider: summary.provider, meta: summary.meta, payload: replacement, ...tokenHint({ payload: replacement }) });
   } });
 }
 

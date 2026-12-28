@@ -5,7 +5,6 @@ import { TextStyle, Color, BackgroundColor, FontFamily, FontSize, LineHeight } f
 import Typography from "@tiptap/extension-typography";
 import CodeBlockLowlight from "@tiptap/extension-code-block-lowlight";
 import { createLowlight, common } from "lowlight";
-import Youtube from "@tiptap/extension-youtube";
 import Mention from "@tiptap/extension-mention";
 import { CharacterCount } from "@tiptap/extensions";
 import InvisibleCharacters from "@tiptap/extension-invisible-characters";
@@ -15,6 +14,7 @@ import { TaskList, TaskItem } from "@tiptap/extension-list";
 import { MediaImage } from "@/lib/media-image-extension";
 import { Media } from "@/lib/media-embed-extension";
 import { WidgetEmbed } from "@/lib/widget-embed-extension";
+import { videoEmbedExtension } from "../../plugin-adapters/video-embed";
 
 /**
  * @file The body nodes and marks every rich-text editor here shares, so a document written in one
@@ -109,11 +109,7 @@ export const CONTENT_BODY_EXTENSIONS = [
   // case for what that means for the public render.
   TaskList,
   TaskItem.configure({ nested: false }),
-  // YouTube (2026-08-11, coordinator MSG #1 licensing sweep — confirmed MIT) — inline defaults
-  // kept (no `.configure()`): `render.ts`'s `"youtube"` case ignores the node's own stored
-  // `width`/`height` anyway (a responsive CSS box replaces them), so there is nothing this
-  // config would change that the public render would ever see.
-  Youtube,
+  videoEmbedExtension,
   // Mention (2026-08-11, coordinator MSG #1 licensing sweep) — "mention another post". Left
   // at its own default `suggestion: {}` deliberately: `@tiptap/suggestion`'s own default
   // `render = () => ({})` (confirmed against the installed dist) means typing "@" triggers the

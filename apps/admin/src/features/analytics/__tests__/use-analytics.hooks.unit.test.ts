@@ -72,6 +72,25 @@ describe("useAnalytics", () => {
     expect((init as RequestInit | undefined)?.method ?? "GET").toBe("GET");
   });
 
+  it.each([false, true])("reports tracking from the live consent policy (enabled: %s)", async enabled => {
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      if (String(url).includes("/consent/settings")) {
+        return jsonResponse({
+          effective: { enabled, bannerMode: "jini" },
+          draft: { config: { enabled: !enabled, bannerMode: "jini" } },
+        });
+      }
+      return jsonResponse({ hits: [] });
+    }));
+
+    const { result } = renderHook(() => useWiredAnalytics());
+    await waitFor(() => expect(result.current.tracking).toEqual({
+      active: enabled,
+      setupHref: "/admin/consent",
+    }));
+    expect(result.current.hits).toEqual([]);
+  });
+
   it("surfaces a server error's message on the error channel, verbatim", async () => {
     // See the previous test's comment — a fresh `Response` per call is required now that
     // `useWiredAnalytics()` fires a second fetch (`useAdminLocale()`'s `loadLanguage()`) alongside

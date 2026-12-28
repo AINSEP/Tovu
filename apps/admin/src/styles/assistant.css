@@ -1701,7 +1701,8 @@ button.jini-composer-leading,
    case is what stops this being keyboard-inaccessible — a delete you can tab to but never see
    is worse than no delete at all. The pin joins the same column (owner, 2026-11-29: unstyled, the
    bare `button` rule in styles.css painted it as a full filled accent "Pin" button on every row). */
-.jini-conv-item-delete,
+/* Delete is not in this list: it is the labelled item inside the row's ⋮ menu, styled by the chat
+   package. Sizing it as a 22px icon here spilled "Delete conversation" out of its own menu. */
 .jini-conv-item-rename,
 .jini-conv-item-pin {
   flex: none;
@@ -1719,8 +1720,6 @@ button.jini-composer-leading,
   opacity: 0;
 }
 
-.jini-conv-item:hover .jini-conv-item-delete,
-.jini-conv-item-delete:focus-visible,
 .jini-conv-item:hover .jini-conv-item-rename,
 .jini-conv-item:focus-within .jini-conv-item-rename,
 .jini-conv-item:hover .jini-conv-item-pin,
@@ -1738,11 +1737,6 @@ button.jini-composer-leading,
 .jini-conv-item-pin:hover {
   background: var(--surface);
   color: var(--fg);
-}
-
-.jini-conv-item-delete:hover {
-  background: var(--surface);
-  color: var(--danger);
 }
 
 .jini-conv-item-rename:hover {

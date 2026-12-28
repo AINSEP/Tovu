@@ -1,3 +1,4 @@
+import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { createAgUiResumeRegistry, type AgUiApprovalCard } from "@jini-ai/chat/server/ag-ui/resume";
 import type { SchedulerPort } from "@jini-ai/daemon/scheduler";
 
@@ -85,7 +86,10 @@ export function createAdminAgUiApprovals(
       const { threadId, parentRunId, state: { daemonRunId, card, cursor } } = claimed.entry;
       // Claim first: a transport failure must never leave a replayable right to answer.
       const answered = await answerExchange({ owner, toolId: card.toolId, exchangeId: card.exchangeId,
-        allow: claimed.decision === "allow" }).catch(() => false);
+        allow: claimed.decision === "allow" }).catch((error: unknown) => {
+        console.warn("Could not deliver the approval answer", describeErrorForLog({ err: error }));
+        return false;
+      });
       if (!answered) return "expired";
       return { kind: "resumed", runId: claimed.runId,
         checkpoint: { owner, threadId, parentRunId, daemonRunId, ...(cursor ? { cursor } : {}) } };

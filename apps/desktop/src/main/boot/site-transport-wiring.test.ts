@@ -17,6 +17,8 @@ let themeArgs: ThemePorts | undefined;
 let gatewayArgs: { resolveSite: (input: { siteDir: string }) => unknown; request: (input: { target: { origin: string; generation: unknown }; path: string; init?: RequestInit }) => Promise<Response> } | undefined;
 const streams: StreamArgs[] = [];
 
+// The wiring module also binds the embedded chat to Electron, which plain node cannot import by name.
+mock.module("electron", { namedExports: { app: {}, dialog: {}, ipcMain: {}, shell: {} } });
 mock.module(new URL("../../site-theme-preview.ts", import.meta.url).href, { namedExports: {
   ...themePreview,
   createSiteThemePreviewSubscriptions: (args: ThemePorts) => { themeArgs = args; return { sync: () => undefined, stop: () => {}, watch: () => () => {} }; },

@@ -1,3 +1,4 @@
+import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import type { BlobIdentity } from "@jini-ai/core/contracts/blob-gc";
 import type { HostBlobGcJournalEntry, BlobPurgeReason } from "#src/platform/db/repos/blob-gc-journal";
 
@@ -39,7 +40,11 @@ export interface MediaBytesPolicyRequired {
 
 async function answer<T>(probe: ((input: BlobIdentity) => Promise<T>) | undefined, input: BlobIdentity): Promise<T | "unknown"> {
   if (!probe) return "unknown";
-  try { return await probe(input); } catch { return "unknown"; }
+  try { return await probe(input); }
+  catch (error) {
+    console.debug("Could not check whether stored media is in use", describeErrorForLog({ err: error }));
+    return "unknown";
+  }
 }
 
 /** The first reason to keep a journaled file, or null when it is eligible. @complexity O(probes). */
@@ -61,7 +66,11 @@ async function keepReason(required: { entry: HostBlobGcJournalEntry; probes: Med
 }
 
 async function sizeOf(stat: MediaBytesPolicyRequired["stat"], storageKey: string): Promise<number | null> {
-  try { return (await stat(storageKey))?.size ?? null; } catch { return null; }
+  try { return (await stat(storageKey))?.size ?? null; }
+  catch (error) {
+    console.debug("Could not measure stored media", describeErrorForLog({ err: error }));
+    return null;
+  }
 }
 
 function throwIfStopped(signal: AbortSignal): void {

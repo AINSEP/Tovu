@@ -4,7 +4,10 @@
  */
 import type { ReleaseFeedPort, SiteRelease } from "@jini-ai/devops/deploy";
 
-export interface GithubReleaseFeedRequired {
+/** The configured feed accepts the provider media type and the existing JSON fallback. */
+export const RELEASE_FEED_ACCEPT = "application/vnd.github+json, application/json";
+
+export interface ReleaseFeedRequired {
   /** The configured `.../releases/latest` URL; there is deliberately no default. */
   feedUrl: string;
   /** Fetches and parses JSON through the host's guarded HTTP client; throws on a non-2xx answer. */
@@ -24,7 +27,7 @@ function asRelease(body: unknown): SiteRelease | null {
  * @returns A `ReleaseFeedPort`; the newest published, non-draft, non-prerelease release, or null.
  * @throws Error when `feedUrl` is blank, so a missing config can never fall back to a built-in URL.
  */
-export function createGithubReleaseFeed(required: GithubReleaseFeedRequired, _optional: Record<string, never> = {}): ReleaseFeedPort {
+export function createReleaseFeed(required: ReleaseFeedRequired, _optional: Record<string, never> = {}): ReleaseFeedPort {
   const url = required.feedUrl.trim();
   if (url === "") throw new Error("A release feed URL must be configured before the site can check for updates.");
   return { latestRelease: async (_required, optional) => asRelease(await required.getJson({ url }, { signal: optional?.signal })) };

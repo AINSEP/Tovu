@@ -37,8 +37,8 @@ export const THEMES_DICT: Record<string, Record<string, string>> = {
     Code: "Código",
     Studio: "Estudio",
     Themes: "Temas",
-    "The active theme controls what visitors see across the entire public site.":
-      "El tema activo controla lo que ven los visitantes en todo el sitio público.",
+    "Switching themes can change how posts and pages look if the new theme lacks their templates.":
+      "Al cambiar de tema, las entradas y páginas pueden verse distintas si el nuevo tema no incluye sus plantillas.",
     "View site ↗": "Ver sitio ↗",
     Explore: "Explorar",
     Modified: "Modificado",
@@ -234,8 +234,8 @@ export const THEMES_DICT: Record<string, Record<string, string>> = {
     Code: "Kode",
     Studio: "Studio",
     Themes: "Tema",
-    "The active theme controls what visitors see across the entire public site.":
-      "Tema aktif mengontrol apa yang dilihat pengunjung di seluruh situs publik.",
+    "Switching themes can change how posts and pages look if the new theme lacks their templates.":
+      "Mengganti tema dapat mengubah tampilan pos dan halaman jika tema baru tidak memiliki templatnya.",
     "View site ↗": "Lihat situs ↗",
     Explore: "Jelajahi",
     Modified: "Diubah",
@@ -431,8 +431,8 @@ export const THEMES_DICT: Record<string, Record<string, string>> = {
     Code: "Code",
     Studio: "Studio",
     Themes: "Designs",
-    "The active theme controls what visitors see across the entire public site.":
-      "Das aktive Design bestimmt, was Besucher auf der gesamten öffentlichen Website sehen.",
+    "Switching themes can change how posts and pages look if the new theme lacks their templates.":
+      "Beiträge und Seiten können nach einem Theme-Wechsel anders aussehen, wenn im neuen Theme ihre Vorlagen fehlen.",
     "View site ↗": "Website ansehen ↗",
     Explore: "Erkunden",
     Modified: "Geändert",
@@ -629,8 +629,8 @@ export const THEMES_DICT: Record<string, Record<string, string>> = {
     Code: "代码",
     Studio: "工作室",
     Themes: "主题",
-    "The active theme controls what visitors see across the entire public site.":
-      "当前启用的主题决定访问者在整个公开网站上看到的内容。",
+    "Switching themes can change how posts and pages look if the new theme lacks their templates.":
+      "如果新主题缺少原有模板，切换主题后文章和页面的外观可能会改变。",
     "View site ↗": "查看网站 ↗",
     Explore: "浏览",
     Modified: "已修改",
@@ -820,8 +820,8 @@ export const THEMES_DICT: Record<string, Record<string, string>> = {
     Code: "程式碼",
     Studio: "工作室",
     Themes: "佈景主題",
-    "The active theme controls what visitors see across the entire public site.":
-      "現行的佈景主題會決定訪客在整個公開網站上看到的內容。",
+    "Switching themes can change how posts and pages look if the new theme lacks their templates.":
+      "如果新佈景主題缺少原有範本，切換後文章和頁面的外觀可能會改變。",
     "View site ↗": "檢視網站 ↗",
     Explore: "瀏覽",
     Modified: "已修改",
@@ -1015,8 +1015,8 @@ export const THEMES_DICT: Record<string, Record<string, string>> = {
     Code: "Código",
     Studio: "Estúdio",
     Themes: "Temas",
-    "The active theme controls what visitors see across the entire public site.":
-      "O tema ativo controla o que os visitantes veem em todo o site público.",
+    "Switching themes can change how posts and pages look if the new theme lacks their templates.":
+      "As postagens e páginas podem mudar de aparência ao trocar de tema se o novo tema não incluir seus modelos.",
     "View site ↗": "Ver site ↗",
     Explore: "Explorar",
     Modified: "Modificado",
@@ -1212,8 +1212,8 @@ export const THEMES_DICT: Record<string, Record<string, string>> = {
     Code: "Код",
     Studio: "Студия",
     Themes: "Темы",
-    "The active theme controls what visitors see across the entire public site.":
-      "Активная тема определяет, что посетители видят на всём публичном сайте.",
+    "Switching themes can change how posts and pages look if the new theme lacks their templates.":
+      "Если в новой теме нет нужных шаблонов, внешний вид записей и страниц после переключения может измениться.",
     "View site ↗": "Открыть сайт ↗",
     Explore: "Обзор",
     Modified: "Изменён",
@@ -1409,8 +1409,8 @@ export const THEMES_DICT: Record<string, Record<string, string>> = {
     Code: "کد",
     Studio: "استودیو",
     Themes: "پوسته‌ها",
-    "The active theme controls what visitors see across the entire public site.":
-      "پوسته فعال، آنچه بازدیدکنندگان در سراسر سایت عمومی می‌بینند را کنترل می‌کند.",
+    "Switching themes can change how posts and pages look if the new theme lacks their templates.":
+      "اگر پوستهٔ جدید الگوهای نوشته‌ها و برگه‌ها را نداشته باشد، تغییر پوسته ممکن است ظاهر آن‌ها را تغییر دهد.",
     "View site ↗": "مشاهده سایت ↗",
     Explore: "کاوش",
     Modified: "تغییریافته",
@@ -1607,8 +1607,8 @@ export const THEMES_DICT: Record<string, Record<string, string>> = {
     Code: "كود",
     Studio: "الاستوديو",
     Themes: "القوالب",
-    "The active theme controls what visitors see across the entire public site.":
-      "يتحكم القالب النشط في ما يراه الزوار في جميع أنحاء الموقع العام.",
+    "Switching themes can change how posts and pages look if the new theme lacks their templates.":
+      "قد يتغير مظهر المقالات والصفحات عند تبديل القالب إذا كان القالب الجديد يفتقر إلى نماذجها.",
     "View site ↗": "عرض الموقع ↗",
     Explore: "استكشاف",
     Modified: "معدَّل",
@@ -1807,8 +1807,8 @@ export const THEMES_DICT: Record<string, Record<string, string>> = {
     Code: "コード",
     Studio: "スタジオ",
     Themes: "テーマ",
-    "The active theme controls what visitors see across the entire public site.":
-      "有効なテーマが、公開サイト全体で訪問者に表示される内容を決定します。",
+    "Switching themes can change how posts and pages look if the new theme lacks their templates.":
+      "切り替え先のテーマに使用中のテンプレートがない場合、投稿やページの見た目が変わることがあります。",
     "View site ↗": "サイトを表示 ↗",
     "Loading themes…": "テーマを読み込み中…",
     "Activating…": "有効化中…",
@@ -2003,8 +2003,8 @@ export const THEMES_DICT: Record<string, Record<string, string>> = {
     Code: "코드",
     Studio: "스튜디오",
     Themes: "테마",
-    "The active theme controls what visitors see across the entire public site.":
-      "활성 테마가 전체 공개 사이트에서 방문자에게 표시되는 내용을 제어합니다.",
+    "Switching themes can change how posts and pages look if the new theme lacks their templates.":
+      "새 테마에 기존 템플릿이 없으면 테마를 변경할 때 글과 페이지의 모양이 달라질 수 있습니다.",
     "View site ↗": "사이트 보기 ↗",
     "Loading themes…": "테마를 불러오는 중…",
     "Activating…": "활성화 중…",
@@ -2199,8 +2199,8 @@ export const THEMES_DICT: Record<string, Record<string, string>> = {
     Code: "Kod",
     Studio: "Studio",
     Themes: "Motywy",
-    "The active theme controls what visitors see across the entire public site.":
-      "Aktywny motyw decyduje o tym, co widzą odwiedzający w całej publicznej witrynie.",
+    "Switching themes can change how posts and pages look if the new theme lacks their templates.":
+      "Po zmianie motywu wpisy i strony mogą wyglądać inaczej, jeśli nowy motyw nie zawiera ich szablonów.",
     "View site ↗": "Zobacz witrynę ↗",
     "Loading themes…": "Wczytywanie motywów…",
     "Activating…": "Aktywowanie…",
@@ -2396,8 +2396,8 @@ export const THEMES_DICT: Record<string, Record<string, string>> = {
     Code: "Kód",
     Studio: "Stúdió",
     Themes: "Témák",
-    "The active theme controls what visitors see across the entire public site.":
-      "Az aktív téma határozza meg, mit látnak a látogatók a teljes nyilvános webhelyen.",
+    "Switching themes can change how posts and pages look if the new theme lacks their templates.":
+      "A bejegyzések és oldalak megjelenése megváltozhat, ha az új témában nincsenek meg a sablonjaik.",
     "View site ↗": "Webhely megtekintése ↗",
     "Loading themes…": "Témák betöltése…",
     "Activating…": "Aktiválás…",
@@ -2593,8 +2593,8 @@ export const THEMES_DICT: Record<string, Record<string, string>> = {
     Code: "Code",
     Studio: "Studio",
     Themes: "Thèmes",
-    "The active theme controls what visitors see across the entire public site.":
-      "Le thème actif détermine ce que les visiteurs voient sur l'ensemble du site public.",
+    "Switching themes can change how posts and pages look if the new theme lacks their templates.":
+      "Les articles et les pages peuvent changer d’apparence si le nouveau thème ne contient pas leurs modèles.",
     "View site ↗": "Voir le site ↗",
     "Loading themes…": "Chargement des thèmes…",
     "Activating…": "Activation…",
@@ -2790,8 +2790,8 @@ export const THEMES_DICT: Record<string, Record<string, string>> = {
     Code: "Код",
     Studio: "Студія",
     Themes: "Теми",
-    "The active theme controls what visitors see across the entire public site.":
-      "Активна тема визначає, що бачать відвідувачі на всьому публічному сайті.",
+    "Switching themes can change how posts and pages look if the new theme lacks their templates.":
+      "Після зміни теми вигляд дописів і сторінок може змінитися, якщо в новій темі немає потрібних шаблонів.",
     "View site ↗": "Переглянути сайт ↗",
     "Loading themes…": "Завантаження тем…",
     "Activating…": "Активація…",
@@ -2987,8 +2987,8 @@ export const THEMES_DICT: Record<string, Record<string, string>> = {
     Code: "Kod",
     Studio: "Stüdyo",
     Themes: "Temalar",
-    "The active theme controls what visitors see across the entire public site.":
-      "Etkin tema, ziyaretçilerin genel sitenin tamamında gördüklerini belirler.",
+    "Switching themes can change how posts and pages look if the new theme lacks their templates.":
+      "Yeni temada gerekli şablonlar yoksa tema değiştirildiğinde yazıların ve sayfaların görünümü değişebilir.",
     "View site ↗": "Siteyi görüntüle ↗",
     "Loading themes…": "Temalar yükleniyor…",
     "Activating…": "Etkinleştiriliyor…",
@@ -3184,8 +3184,8 @@ export const THEMES_DICT: Record<string, Record<string, string>> = {
     Code: "โค้ด",
     Studio: "สตูดิโอ",
     Themes: "ธีม",
-    "The active theme controls what visitors see across the entire public site.":
-      "ธีมที่ใช้งานอยู่จะกำหนดสิ่งที่ผู้เยี่ยมชมเห็นทั่วทั้งเว็บไซต์สาธารณะ",
+    "Switching themes can change how posts and pages look if the new theme lacks their templates.":
+      "เมื่อเปลี่ยนธีม โพสต์และหน้าอาจดูต่างไปหากธีมใหม่ไม่มีเทมเพลตที่ใช้อยู่",
     "View site ↗": "ดูเว็บไซต์ ↗",
     "Loading themes…": "กำลังโหลดธีม…",
     "Activating…": "กำลังเปิดใช้งาน…",
@@ -3380,8 +3380,8 @@ export const THEMES_DICT: Record<string, Record<string, string>> = {
     Code: "Codice",
     Studio: "Studio",
     Themes: "Temi",
-    "The active theme controls what visitors see across the entire public site.":
-      "Il tema attivo controlla ciò che i visitatori vedono in tutto il sito pubblico.",
+    "Switching themes can change how posts and pages look if the new theme lacks their templates.":
+      "Quando cambi tema, articoli e pagine possono avere un aspetto diverso se il nuovo tema non include i loro modelli.",
     "View site ↗": "Visualizza sito ↗",
     "Loading themes…": "Caricamento temi…",
     "Activating…": "Attivazione…",
@@ -3578,8 +3578,8 @@ export const THEMES_DICT: Record<string, Record<string, string>> = {
     Code: "कोड",
     Studio: "स्टूडियो",
     Themes: "थीम",
-    "The active theme controls what visitors see across the entire public site.":
-      "सक्रिय थीम यह नियंत्रित करती है कि विज़िटर्स को पूरी सार्वजनिक साइट पर क्या दिखाई देता है।",
+    "Switching themes can change how posts and pages look if the new theme lacks their templates.":
+      "अगर नई थीम में पोस्ट और पेज के टेम्पलेट नहीं हैं, तो थीम बदलने पर उनका रूप बदल सकता है।",
     "View site ↗": "साइट देखें ↗",
     "Loading themes…": "थीम लोड हो रही हैं…",
     "Activating…": "सक्रिय किया जा रहा है…",
@@ -3775,8 +3775,8 @@ export const THEMES_DICT: Record<string, Record<string, string>> = {
     Code: "کوڈ",
     Studio: "اسٹوڈیو",
     Themes: "تھیمز",
-    "The active theme controls what visitors see across the entire public site.":
-      "فعال تھیم یہ طے کرتی ہے کہ زائرین پوری عوامی سائٹ پر کیا دیکھتے ہیں۔",
+    "Switching themes can change how posts and pages look if the new theme lacks their templates.":
+      "اگر نئی تھیم میں پوسٹس اور صفحات کے ٹیمپلیٹس نہ ہوں تو تھیم بدلنے سے ان کی شکل بدل سکتی ہے۔",
     "View site ↗": "سائٹ دیکھیں ↗",
     "Loading themes…": "تھیمز لوڈ ہو رہی ہیں…",
     "Activating…": "فعال کیا جا رہا ہے…",
@@ -3972,8 +3972,8 @@ export const THEMES_DICT: Record<string, Record<string, string>> = {
     Code: "কোড",
     Studio: "স্টুডিও",
     Themes: "থিম",
-    "The active theme controls what visitors see across the entire public site.":
-      "সক্রিয় থিম নির্ধারণ করে যে দর্শনার্থীরা পুরো পাবলিক সাইট জুড়ে কী দেখতে পান।",
+    "Switching themes can change how posts and pages look if the new theme lacks their templates.":
+      "নতুন থিমে পোস্ট ও পৃষ্ঠার টেমপ্লেট না থাকলে থিম বদলানোর পর সেগুলোর চেহারা পাল্টাতে পারে।",
     "View site ↗": "সাইট দেখুন ↗",
     "Loading themes…": "থিম লোড হচ্ছে…",
     "Activating…": "সক্রিয় করা হচ্ছে…",

@@ -1,3 +1,4 @@
+import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { validateSchedule as validateRoutineSchedule, type RoutineSchedule } from "@jini-ai/daemon";
 import { getEffective as getEffectiveSetting, LANGUAGE_NAMESPACE } from "@jini-ai/core/settings";
 import type { RoutineActor, RoutineAvailability } from "@tovu/contracts/routines";
@@ -68,7 +69,10 @@ export function servingRoutineToolOptions(required: ServingRoutineToolsRequired,
   const resolveOwnerActor = async ({ principalId }: { principalId: string }): Promise<RoutineActor | null> => {
     const actor = { principalId, workspaceId };
     if (!(await access({ actor }))) return null;
-    locale = await localeFor({ principalId }).catch(() => "en");
+    locale = await localeFor({ principalId }).catch((error: unknown) => {
+      console.warn("Could not read the locale for the routine approval", describeErrorForLog({ err: error }));
+      return "en";
+    });
     return actor;
   };
   const routines: RoutineToolHost = {

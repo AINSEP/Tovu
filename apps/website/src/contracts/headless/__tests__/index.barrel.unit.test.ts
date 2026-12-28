@@ -5,12 +5,13 @@ import * as headless from "../index.js";
 import * as pageControls from "../admin-page-control-handles.js";
 import * as approvals from "../assistant-tool-approval-policy.js";
 import * as permanentDeletes from "../assistant-permanent-deletes-policy.js";
+import * as pluginInstallSource from "../plugin-install-source.js";
 import * as secrets from "../secret-form-cards.js";
 
 /** @file The browser contract barrel exposes metadata unchanged; implementations stay with their owners. */
 test("the headless barrel exposes exactly the owning modules' runtime values", () => {
   const expected: Record<string, unknown> = {
-    ...approvals, ...pageControls, ...permanentDeletes, ...secrets,
+    ...approvals, ...pageControls, ...permanentDeletes, ...pluginInstallSource, ...secrets,
   };
   assert.deepEqual(Object.keys(headless).sort(), Object.keys(expected).sort());
   for (const [name, value] of Object.entries(expected)) {

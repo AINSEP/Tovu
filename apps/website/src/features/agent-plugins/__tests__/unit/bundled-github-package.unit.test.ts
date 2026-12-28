@@ -269,10 +269,12 @@ test("site-backup.md: a site backup is plan-then-push, private-only, and never f
   assert.match(backup, /3000 files/);
 });
 
-test("SKILL.md forbids shelling out to git/curl for GitHub, and never invents a tool", async () => {
+// Shell, git and gh are deliberately allowed (no restriction on tools). What must hold is that the
+// saved credential is used through the GitHub tools and never reaches the model.
+test("SKILL.md keeps the saved token behind the GitHub tools, and never invents a tool", async () => {
   const skill = await readSkill();
-  assert.match(skill, /Never shell out/i);
-  assert.match(skill, /curl/);
+  assert.match(skill, /Use these tools for anything that needs the saved GitHub credential/i);
+  assert.match(skill, /Never put that token in your\s+context/i);
   // The host allowlist is a security property, not an obstacle — a drift that framed it as one
   // would invite exactly the "try another host" behaviour it exists to prevent.
   assert.match(skill, /allowlist/i);
@@ -344,6 +346,6 @@ test("actions.md: an identical head_sha predicts a no-op deploy, and head_sha is
 
 test("actions.md: the human's LOCAL working copy is declared invisible, not guessed at", async () => {
   const actions = await readReference("actions.md");
-  assert.match(actions, /no `git` and no shell/i);
-  assert.match(actions, /do not imply you\s+checked/i);
+  assert.match(actions, /cannot see their local branch/i);
+  assert.match(actions, /do not guess\s+at them, and do not imply you checked/i);
 });

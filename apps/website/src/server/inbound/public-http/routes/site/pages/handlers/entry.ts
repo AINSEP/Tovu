@@ -22,7 +22,7 @@ import { bindPageRouteContext } from "../render-context/member-access.js";
 import { resolveSiteTitleForRender } from "../render-context/site-title.js";
 import { resolveStaticMenusForRender, type StaticMenuMap } from "../render-context/static-menus.js";
 import { resolvePerVisitorResponse, sendPublicPage } from "../response.js";
-import { finishStaticTierDocument } from "../static-tier.js";
+import { finishThemedNotFound } from "../static-tier.js";
 import { renderViaTemplate } from "../template-render.js";
 import { listingBatchNotFound } from "./listing.js";
 import { renderGenericPostPage } from "./post.js";
@@ -39,7 +39,7 @@ function redirect({ req, res, deps }: EntryRequest, { phase }: { phase: "pre_con
 function sendEntryNotFound({ req, res, deps, theme, staticMenus }: ThemedRequest): Promise<void> {
   return handlePostNotFoundOnSlugRoute({
     redirect: () => redirect({ req, res, deps }, { phase: "post_content" }),
-    theme, currentPath: req.path, staticMenus, finishStaticTierDocument: input => finishStaticTierDocument({ deps, input }, {}),
+    theme, currentPath: req.path, staticMenus, finishStaticTierDocument: input => finishThemedNotFound({ req, res, deps, input }),
     recordNotFound: () => void captureVisitorEvent({ deps, request: req, name: "site_not_found", properties: { routeTemplate: "/:typeKey/:slug" } }),
     fallbackHtml: "<h1>404 — page not found</h1><p><a href='/'>Home</a></p>", send: reply => void res.status(reply.status).type("html").send(reply.html),
   });

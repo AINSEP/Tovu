@@ -34,7 +34,7 @@ export function readApiRefusal({ error }: { error: unknown }, _optional: Record<
 export function useWiredSiteKey(): SiteKeyController {
   const locale = useAdminLocale();
   const boundT = useCallback((key: string): string => defaultT({ locale: locale, key: key }), [locale]);
-  return useSiteKey({ port: defaultSiteKeyPort, t: boundT, locale, queryHooks: { useFetchQuery, useFetchMutation, useCachedLoader }, describeApiError, readApiRefusal, copy: { siteKeyLoadErrorMessage, siteKeyRevealErrorMessage, unknownError: "unknown error" } });
+  return useSiteKey({ port: defaultSiteKeyPort, t: boundT, locale, queryHooks: { useFetchQuery, useFetchMutation, useCachedLoader }, describeApiError, readApiRefusal, copy: { siteKeyLoadErrorMessage, siteKeyRevealErrorMessage, unknownError: "Try again" } });
 }
 
 /** Binds the real port and the resolved locale — same `useWired*` shape as `useWiredSiteKey`. The
@@ -52,7 +52,7 @@ export function useWiredSiteKeyRecovery({ onRecovered }: { onRecovered: (() => P
       return result;
     },
   };
-  const recovery = useSiteKeyRecovery({ port, t: boundT, onRecovered, describeApiError, readApiRefusal, copy: { unknownError: "unknown error" } });
+  const recovery = useSiteKeyRecovery({ port, t: boundT, onRecovered, describeApiError, readApiRefusal, copy: { unknownError: "Try again" } });
   if (unreadable === 0 || recovery.resultMessage === null) return recovery;
   const note = tSiteKeyRecovery({ locale, key: UNREADABLE_VALUES_KEY }).replace("{count}", () => String(unreadable));
   return { ...recovery, resultMessage: `${recovery.resultMessage} ${note}` };

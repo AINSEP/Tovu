@@ -97,6 +97,7 @@ export { AGENT_DAEMON_TOKEN_ENV_VAR, ensureAgentDaemonToken, ensureToolExecToken
 export { isMcpUiToolCallPermitted } from "./mcp-ui-tool-calls.js";
 export { MCP_UI_TOOL_CALLS_PATH } from "./mcp-ui-tool-calls-route.js";
 export { RUN_PRINCIPAL_HEADER } from "./daemon-access.js";
+export type { RunOwnerRegistry } from "./daemon-access.js";
 
 // External MCP stores and the shared HTTP adapter used by the admin probe.
 export { InMemoryExternalMcpToolApprovalRepo } from "./external-mcp-tool-approval-adapters.js";

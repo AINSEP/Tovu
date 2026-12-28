@@ -9,7 +9,11 @@ import { agentHandle } from "@jini-ai/core/agent-handles";
 import { resolveActiveTabId } from "@jini-ai/core/text";
 import { useAdminLocale } from "../../hooks/use-admin-locale.hooks";
 import { navigate } from "@jini-ai/admin/shell/lib/router";
+import { useAdminBootScope } from "@jini-ai/admin/shell/lib/admin-boot-scope";
 import { LINE_ICON } from "@jini-ai/admin/shell/components/line-icon";
+import { useFetchQuery } from "@jini-ai/ui/fetch-query";
+import { describeApiError } from "@/lib/admin-http/request";
+import { deploymentApi } from "./deployment-host-ports";
 import { TabBar } from "@jini-ai/ui/tab-strip";
 import { dockerfileLineCountLabel } from "@jini-ai/admin/deployment/deployment-i18n";
 import { t } from "./deployment-host-i18n";
@@ -27,9 +31,31 @@ export function downloadDockerfile({ contents }: { contents: string }, _options 
   jiniDownloadDockerfile({ contents, Blob, URL, document });
 }
 
-function DeploymentHistoryTab({ useAdminLocaleHook = useAdminLocale }: { useAdminLocaleHook?: typeof useAdminLocale }) {
+function DeploymentHistoryTab({ useAdminLocaleHook = useAdminLocale, useAdminBootScopeHook = useAdminBootScope, useFetchQueryHook = useFetchQuery }: {
+  useAdminLocaleHook?: typeof useAdminLocale; useAdminBootScopeHook?: typeof useAdminBootScope; useFetchQueryHook?: typeof useFetchQuery;
+}) {
+  const locale = useAdminLocaleHook();
+  const scope = useAdminBootScopeHook();
+  const history = useFetchQueryHook(
+    { key: ["deployment", "history", scope.queryScope], fetch: deploymentApi.listDeployHistory },
+    { enabled: !scope.checking },
+  );
+  const deploys = history.data?.deploys;
+  // Keep the shared empty state and its publishing link when the history is empty.
+  const runs = deploys?.length ? deploys.map(row => ({
+    ...row,
+    reachable: false,
+    // The shared component labels the stored "started" status as "Accepted".
+    status: row.status === "accepted" ? "started" : row.status,
+  })) : undefined;
+  const error = history.error && describeApiError({
+    e: history.error,
+    fallback: t({ locale, key: "Couldn't load publishing history." }),
+  });
   // History supplies an empty options object where the host hook expects a locale port.
-  return <HistoryTab useAdminLocaleHook={() => useAdminLocaleHook()} t={t} historyIcon={<HistoryIcon size={22} lineIcon={LINE_ICON} />} publishHref="/admin/deployment?tab=static-site" agentHandle={agentHandle} classes={HISTORY_TAB_CLASSES} />;
+  return <HistoryTab useAdminLocaleHook={() => locale} t={t} historyIcon={<HistoryIcon size={22} lineIcon={LINE_ICON} />}
+    runs={runs} loading={scope.checking || history.status === "loading"} error={error}
+    publishHref="/admin/deployment?tab=static-site" agentHandle={agentHandle} classes={HISTORY_TAB_CLASSES} />;
 }
 
 export function Deployment({ tabId, useAdminLocaleHook = useAdminLocale }: { tabId?: string | null; useAdminLocaleHook?: typeof useAdminLocale } = {}) {

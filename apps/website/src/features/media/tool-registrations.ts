@@ -248,3 +248,4 @@ export function buildMediaUsageRegistrations(deps: MediaUsageToolDeps, _optional
 }
 
 export { buildMediaCaptionsRegistrations, mediaCaptionsRisk } from "./captions-tool.js";
+export { buildMediaViewImageCatalog, contributeMediaViewImageTools, type MediaUrlPreviewPort } from "./view-image-url.js";

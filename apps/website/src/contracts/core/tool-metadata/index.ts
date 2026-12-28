@@ -166,6 +166,16 @@ const publishStatusSearch = {
   ...publishStatus.search,
   queries: [...publishStatus.search.queries, "Why is my site not updating after I publish?"],
 } as const;
+const commentsSettings = comments.comments_update_settings;
+const listTrash = trash.trash_list_items;
+
+/** Extra phrasing from the portable catalog helps search without changing the site's reviewed
+ * tool metadata. Keep the full query lists here for the index, in the package's original order. */
+export const nativeToolIndexQueries: Readonly<Record<string, readonly string[]>> = {
+  comments_update_settings: commentsSettings.search.queries,
+  plugins_set_enabled: pluginSetEnabledSearch.queries,
+  publish_content_status: publishStatusSearch.queries,
+};
 
 export const nativeToolMetadata = projectToolMetadata<HostToolApprovalPolicy>({ domains: [
   { domain: 'agent-plugins', tools: agentPluginsToolMetadata },
@@ -174,6 +184,10 @@ export const nativeToolMetadata = projectToolMetadata<HostToolApprovalPolicy>({ 
   { domain: 'change-sets', tools: change_sets },
   { domain: 'comments', tools: {
     ...comments,
+    comments_update_settings: { ...commentsSettings, search: {
+      ...commentsSettings.search,
+      queries: commentsSettings.search.queries.filter(query => query !== "Turn off comments on the site."),
+    } },
     [COMMENT_MODERATION_TOOL]: reversibleCmsAction({ id: COMMENT_MODERATION_TOOL, catalog: commentsAgentToolCatalog }),
   } },
   { domain: 'commerce', tools: commerce },
@@ -213,9 +227,13 @@ export const nativeToolMetadata = projectToolMetadata<HostToolApprovalPolicy>({ 
   { domain: 'pages', tools: pages },
   { domain: 'permanent-delete', tools: { ...permanent_delete, ...mediaProviderDeleteMetadata } },
   { domain: 'plugin-runtime', tools: { ...pluginRuntimeToolMetadata, ...pluginPreviewMetadata,
-    plugins_set_enabled: { ...pluginSetEnabled, search: pluginSetEnabledSearch } } },
+    plugins_set_enabled: { ...pluginSetEnabled, search: {
+      ...pluginSetEnabledSearch, queries: pluginSetEnabledSearch.queries.filter(query => query !== "Turn off the comments plugin."),
+    } } } },
   { domain: 'post', tools: { ...jiniPost, content_post_update: { ...postUpdate, search: postUpdateSearch } } },
-  { domain: 'publish-content', tools: { ...publish_content, publish_content_status: { ...publishStatus, search: publishStatusSearch } } },
+  { domain: 'publish-content', tools: { ...publish_content, publish_content_status: { ...publishStatus, search: {
+    ...publishStatusSearch, queries: publishStatusSearch.queries.filter(query => query !== "Why isn't my site updating when I publish?"),
+  } } } },
   { domain: 'recovery', tools: recovery },
   { domain: 'redirects', tools: redirects },
   { domain: 'local-access', tools: localAccess },
@@ -244,7 +262,10 @@ export const nativeToolMetadata = projectToolMetadata<HostToolApprovalPolicy>({ 
     taxonomy_set_term_assignments: reversibleCmsAction({ id: 'taxonomy_set_term_assignments', catalog: taxonomyAgentToolCatalog }),
   } },
   { domain: 'theme', tools: { ...theme, ...themeSaveOriginalMetadata } },
-  { domain: 'trash', tools: trash },
+  { domain: 'trash', tools: { ...trash, trash_list_items: { ...listTrash, search: {
+    ...listTrash.search, keywords: listTrash.search.keywords.replace("what's", "whats what's"),
+    queries: [...listTrash.search.queries, 'Whats in the trash?'],
+  } } } },
   { domain: 'web', tools: web },
   { domain: 'web-screenshot', tools: web_screenshot },
   { domain: 'webhooks', tools: webhooks },

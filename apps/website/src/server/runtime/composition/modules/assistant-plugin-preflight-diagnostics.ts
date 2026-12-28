@@ -1,3 +1,4 @@
+import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 
 export async function reportAutomaticPreflightFailure({ reporter, error, runId, emit }: {
@@ -7,7 +8,8 @@ export async function reportAutomaticPreflightFailure({ reporter, error, runId, 
   const { errorId } = reporter.record({ error, operation: "assistant.plugin-preflight", step: "Prepare automatic plugin guidance" }, { attributes: { runId } });
   try {
     await emit({ type: "status", label: `Automatic plugin guidance was skipped. Reference ${errorId}.`, errorId });
-  } catch {
+  } catch (deliveryError) {
     // This optional notice can race disconnect. The recorded fault and pinned prefix already survive.
+    console.debug("Could not send the plugin guidance notice", describeErrorForLog({ err: deliveryError }));
   }
 }

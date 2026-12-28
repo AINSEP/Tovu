@@ -362,8 +362,8 @@ test('resolveHtmlPageEmbeds: a "post-author" marker, filled later by static-rend
 
 test('resolveHtmlPageEmbeds: a genuinely unregistered/typo embed type still logs the "unknown embed type" warning — the menu/partial carve-out must not silence a real author mistake', async () => {
   const entryRepo = new InMemoryEntryRepo();
-  // The host's report port receives the warning; the author-written type text is not logged, only how
-  // many occurrences degrade.
+  // The host's report port receives the warning. The author-written type is logged only when it is a
+  // short plain word, with how many occurrences degrade.
   const warnings: unknown[][] = [];
   const report = { warn: (...args: unknown[]) => { warnings.push(args); } };
 
@@ -374,8 +374,8 @@ test('resolveHtmlPageEmbeds: a genuinely unregistered/typo embed type still logs
 
   assert.equal(resolved.size, 0);
   assert.deepEqual(warnings, [[
-    { message: "[widgets] resolveHtmlPageEmbeds: unknown embed type, every occurrence degrades to the placeholder" },
-    { meta: { occurrences: 2 } },
+    { message: "resolveHtmlPageEmbeds: unknown embed type, every occurrence degrades to the placeholder" },
+    { meta: { type: "widgt", occurrences: 2 } },
   ]], "an actual unknown type must still warn exactly once");
 });
 

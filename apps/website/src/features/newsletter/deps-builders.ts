@@ -1,4 +1,5 @@
 import { setTimeout as delay } from "node:timers/promises";
+import { tiptapToBlocks } from "@jini-ai/cms/seo/content-analysis";
 import { memberSessionTokens } from "@jini-ai/user-management/members/member-credentials";
 import { mailSenderIdentityFor } from "../../platform/mail/index.js";
 import { orFallback } from "@jini-ai/core/errors/idioms";
@@ -69,7 +70,14 @@ export function buildSubscriptionsDeps(
 
 /** Host collaborators the engine send pipeline receives: this host's outbox claim loop (with its retry policies),
  *  the shared mail rate-limit code, and the redacting error log. */
-export const newsletterSendHostBindings: Pick<SendPipelineDeps, "processOutbox" | "isMailRateLimited" | "reportError"> = {
+export const newsletterSendHostBindings: Pick<SendPipelineDeps, "processOutbox" | "isMailRateLimited" | "reportError" | "renderTestCampaignBody"> = {
+  // Keep the preheader for older drafts and use the shared document reader for saved body text.
+  renderTestCampaignBody: async ({ campaign }) => {
+    const blocks = tiptapToBlocks({ bodyJson: campaign.bodyJson });
+    const text = [campaign.preheader, ...blocks.map(block => block.kind === "image" ? block.alt : block.text)]
+      .filter(part => part != null && part.trim() !== "").join("\n\n");
+    return text ? { text } : {};
+  },
   processOutbox,
   isMailRateLimited,
   reportError: ({ message, error }) => { console.error(message, describeErrorForLog({ err: error })); },

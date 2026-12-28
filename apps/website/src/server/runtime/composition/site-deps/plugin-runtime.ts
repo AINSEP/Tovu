@@ -1,7 +1,7 @@
 import type { SqlContentTypeRepo } from "@jini-ai/cms/content-types/sql";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
-import { RECHARTS_BROWSER_APPROVAL } from "../charts-recharts-source.js";
-import { RECHARTS_RUNTIME_SOURCE } from "../charts-recharts-source.js";
+import { RECHARTS_BROWSER_APPROVAL } from "#plugin-adapters/default-chart";
+import { RECHARTS_RUNTIME_SOURCE } from "#plugin-adapters/default-chart";
 import { TOVU_CORE_EXTENSION_CLAIMS } from "../core-extension-claims.js";
 import { BUILT_IN_RUNTIME_SOURCES } from "../built-in-plugin-sources.js";
 import { composePluginRuntime } from "../plugin-runtime.js";

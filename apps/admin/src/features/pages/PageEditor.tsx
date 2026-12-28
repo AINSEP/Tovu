@@ -31,6 +31,7 @@ import {
   type PageHtmlConversionApi,
 } from "./hooks/use-page-html-conversion.hooks";
 import { pageBodyIsReadOnly, pagePickerValue } from "./rules";
+import { videoWatchLink } from "../../../plugin-adapters/video-embed";
 
 const BoundPageEditor = bindPageEditorHost({
   hooks: {
@@ -40,7 +41,7 @@ const BoundPageEditor = bindPageEditorHost({
   kit: { DevicePreviewFrame, DevicePreviewToggle, ViewTemplateButton, TermPicker, Icon, InteractiveHtmlEditor, WiredThemePreviewReloadButton, SuggestInput, TemplateSourceModal, PageExternalChangeBanner },
   deps: {
     devicePreviewWidths: DEVICE_PREVIEW_WIDTHS, siteUrl, pagePublicPath, pagePickerValue, resolveTabBarTabIndex, standingDraftRecoveryMessage,
-    pageExternalChangeBindings, pageEditorSurface, videoLink: ({ id }) => `https://www.youtube.com/watch?v=${id}`, isDevMode: import.meta.env.DEV,
+    pageExternalChangeBindings, pageEditorSurface, videoLink: videoWatchLink, isDevMode: import.meta.env.DEV,
   },
 });
 

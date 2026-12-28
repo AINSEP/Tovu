@@ -284,7 +284,7 @@ function buildIdentityRouteDeps(
   const ownerPrincipalId = seedResult.then((result) => result.ownerPrincipalId);
   // A failed seed already rejects `identityReady`, which boot awaits (one readable error). This fork is only
   // read later (`disablePrincipal`), so mark it handled; whoever does await it still sees the rejection.
-  ownerPrincipalId.catch(() => undefined);
+  void Promise.allSettled([ownerPrincipalId]);
 
   const identityReady = createIdentityReady(seedResult, repos, required);
 

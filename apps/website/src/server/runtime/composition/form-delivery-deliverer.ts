@@ -6,6 +6,7 @@ import { FormDeliveryError, type FormDestinationKit, type FormDestinationRegistr
 import type { FormDeliveryConnectionPort } from "@jini-ai/core/contracts/site/cms-forms";
 import { createOAuthFormDeliveryConnectionPort } from "@jini-ai/integrations/api-connections/form-delivery-connection";
 import type { ApiConnectionHost } from "#src/features/api-connections/host";
+import { formDestinationAdapterOptions } from "#plugin-adapters/form-destinations";
 
 /**
  * @file The site's push-delivery attempt (the `deliver` port `composeFormDelivery` takes): the
@@ -17,17 +18,6 @@ import type { ApiConnectionHost } from "#src/features/api-connections/host";
  * binding naming a saved custom credential keeps resolving exactly as before. Nothing here names a
  * provider; both composition roots' callers pass their own host and stores.
  */
-
-/**
- * Per adapter plugin, the extras handed to its `deliver` (`adapterOptions`). The Google Workspace
- * Sheets adapter finds its two plugin columns by header text; a sheet that was already receiving
- * rows before the headers were renamed to `_jini_*` carries these old names, which it must keep
- * recognising (a new tab still gets the new names). The names are persisted data, so they are
- * recorded in `development/scripts/persisted-names.json`.
- */
-const ADAPTER_OPTIONS_BY_PLUGIN: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {
-  "google-workspace": { legacyHeaders: { submissionId: ["_tovu_submission_id"], submittedAt: ["_tovu_submitted_at"] } },
-};
 
 /**
  * Builds the deliverer.
@@ -59,5 +49,5 @@ export function composeFormDeliveryDeliverer(
   // custom credential's id still reaches its own port (which re-checks `worksFor`).
   const connections: FormDeliveryConnectionPort = async (input, optional) => (await oauth(input, optional)) ?? custom(input, optional);
   return createFormDestinationDeliverer({ loadRegistry, connections, kit, resolveRequestTarget },
-    { pluginState: (scope) => host.pluginState.readerFor(scope), adapterOptions: ({ pluginId }) => ADAPTER_OPTIONS_BY_PLUGIN[pluginId] ?? {} });
+    { pluginState: (scope) => host.pluginState.readerFor(scope), adapterOptions: formDestinationAdapterOptions });
 }

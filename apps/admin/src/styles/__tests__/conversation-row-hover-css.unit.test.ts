@@ -44,4 +44,8 @@ describe("chat list rows", () => {
     // Same specificity as the plain hover rule, so it has to come after it.
     expect(hovered.index).toBeGreaterThan(ruleFor(".jini-conv-item:hover").index);
   });
+
+  it("leaves the menu's Delete item to the chat package, so its label is not squeezed into an icon box", () => {
+    expect(css).not.toContain("jini-conv-item-delete");
+  });
 });

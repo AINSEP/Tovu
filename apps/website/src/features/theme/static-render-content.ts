@@ -2,6 +2,22 @@ import type { FeaturedImageView } from "@jini-ai/cms/public-http/http/site/rende
 import { FEATURED_IMAGE_MARKER_TYPE, markersOfType, substituteMarkers, withAddedId, withInnerContent, withInnerContentFinal, type EmbedMarker } from "@jini-ai/cms/widgets/markers";
 import { postAuthorForDisplay } from "@jini-ai/core/contracts/site/post-author";
 import { escapeHtml } from "@jini-ai/core/text/escape";
+import { attribute, editedHtml, elements } from "@jini-ai/cms/html/site/source-edits";
+
+export const SITE_TITLE_ATTRIBUTE = "data-site-title";
+
+/** Replace the theme's opted-in text while preserving the surrounding element and authored markup. */
+export function injectStaticSiteTitle({ html, title }: { html: string; title: string }, _optional = {}): string {
+  if (!html.includes(SITE_TITLE_ATTRIBUTE)) return html;
+  const text = escapeHtml({ text: title });
+  const edits = elements({ html }).flatMap(node => {
+    const location = node.sourceCodeLocation;
+    if (attribute({ node, name: SITE_TITLE_ATTRIBUTE }) === undefined || !location?.startTag || !location.endTag) return [];
+    if (!node.childNodes.every(child => child.nodeName === "#text")) return [];
+    return [{ startOffset: location.startTag.endOffset, endOffset: location.endTag.startOffset, text }];
+  });
+  return editedHtml({ html, edits });
+}
 
 
 /** `true` for a marker carrying a NON-EMPTY string `slug` — an explicit reference to another entity.

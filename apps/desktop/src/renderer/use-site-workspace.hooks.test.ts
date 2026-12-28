@@ -8,7 +8,6 @@
  * `app/SiteWorkspace.render.test.ts`.
  */
 import assert from 'node:assert/strict';
-import { describeErrorForLog } from '@jini-ai/core/model-facing-tool-errors';
 import test from 'node:test';
 
 import {
@@ -364,14 +363,18 @@ test('after Back crossed to the other surface, choosing the requested one loads 
 test('an imperative load that fails for any reason but an abort is logged once, whatever was thrown', async (t) => {
   const errors = t.mock.method(console, 'error', () => {});
   const state = { ...initialSiteWorkspaceState, view: 'admin' as const, liveUrl: 'http://127.0.0.1:4100/about' };
-  for (const loadError of [new Error('ERR_CONNECTION_REFUSED (-102)'), 'ERR_ABORTED as a bare string']) {
+  for (const loadError of [new Error('ERR_CONNECTION_REFUSED (-102) password=samplePrivateValue'), 'ERR_ABORTED as a bare string']) {
     actionsFor({ guest: fakeGuest({ loadError }).guest, state, dispatch: recorder().dispatch }).selectView({ option: 'admin' });
     await new Promise((resolve) => setImmediate(resolve));
   }
-  assert.deepEqual(errors.mock.calls.map((call) => call.arguments), [
-    ['[workspace] Could not load the site', describeErrorForLog({ err: new Error('ERR_CONNECTION_REFUSED (-102)') })],
-    ['[workspace] Could not load the site', describeErrorForLog({ err: 'ERR_ABORTED as a bare string' })],
-  ]);
+  const calls = errors.mock.calls.map((call) => call.arguments);
+  assert.deepEqual(calls.map(([message]) => message), [
+    '[workspace] Could not load the site',
+    '[workspace] Could not load the site',
+  ], 'each failure logs its operation exactly once');
+  assert.match(String(calls[0]?.[1]), /ERR_CONNECTION_REFUSED \(-102\).*password=\[REDACTED:labeled_secret\]/, 'the log keeps the reason and masks the credential');
+  assert.doesNotMatch(String(calls[0]?.[1]), /samplePrivateValue/, 'the password is absent from the diagnostic');
+  assert.match(String(calls[1]?.[1]), /ERR_ABORTED as a bare string/, 'the thrown string is retained');
 });
 
 test('that imperative load falls back to a remount when the guest cannot take it', () => {

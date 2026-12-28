@@ -575,6 +575,26 @@ test("known startup failures give advice for the actual reason without disclosin
   }
 });
 
+test("a failed start keeps its specific advice when the desktop also reports a lost connection", async (t) => {
+  const { reporter } = createComposedIncidentReporter({ clock: createFixedClock({ iso: "2026-01-01T00:00:00.000Z" }) });
+  recordAssistantDaemonFailure({ reasonCode: "daemon readiness timed out" });
+  t.after(() => clearAssistantDaemonFailure());
+  const { res, sent } = fakeRes();
+
+  const refusalReason = "The assistant service lost its connection. Restart the site or the app.";
+  assert.equal(await awaitDaemonForResponse({ res }, { reporter, ensureReady: async () => {
+    throw Object.assign(new Error(refusalReason), { refusalReason });
+  } }), false);
+  const { errorId, ...body } = sent.body as Record<string, string>;
+  assert.match(errorId ?? "", /^ERR-/);
+  assert.deepEqual(body, {
+    code: "AGENT_DAEMON_KNOWN_FAILED",
+    reasonCode: "daemon-readiness-timeout",
+    error: "The assistant did not start in time.",
+    action: "Copy the error ID and report the problem.",
+  });
+});
+
 test("readiness faults keep their reference through passive polling and hide private detail", async t => {
   const { reporter, reports, forwarded } = createComposedIncidentReporter({ clock: createFixedClock({ iso: "2026-01-01T00:00:00.000Z" }) });
   const canary = "private daemon readiness detail";

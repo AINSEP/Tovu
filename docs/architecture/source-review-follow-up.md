@@ -29,3 +29,30 @@ The static theme containment check counted a bare tag rule under a feature condi
 - Seed content drift and static theme guard checks.
 
 The commit inventory is a sampling frame. A complete review of the skipped historical commits, including prose, content and design changes, remains open.
+
+## Error handling and dependency audit
+
+Reviewed the integrated revision `96192ad268`.
+
+| Finding | Current evidence |
+| --- | --- |
+| Run-store failure reported as invalid JSON | The tool-execution integration test forces a store failure and verifies HTTP 500 for execution and catalog reads. It passed. |
+| Provider proxy streams upstream error text | The installed shared route reports the provider error to the host and sends a fixed message with a request ID. |
+| Memory dependency failures reported as bad requests | The installed memory routes report store failures through the host with a fixed message and request ID. Input validation retains its own response. |
+| Four failing integration cases | The original case names were unavailable. The cases still need to be identified before their status can be verified. |
+| Effective-settings request returns HTTP 400 | The route requires a namespace and the client rejects a blank namespace before sending the request. The admin integration checks passed. |
+| Type-only circular dependencies | The dependency report still shows loops through type-only imports, including federation and newsletter examples. A tracker issue records the follow-up. |
+| Missing boot failure cause | The desktop boot reporter records the original error and returns an incident reference. The boot failure tests passed. |
+| Legacy site-share error module | The module and its references are gone. |
+
+## Consent and hosted form verification
+
+- Existing full-document theme pages receive a consent loader when consent is enabled. The HTTP checks passed for a page without a loader, a page with an older loader tag, and consent turned off.
+- The shared settings catalog reports secret definitions as unwritable. The write handler also rejects secret settings and directs callers to their credential-entry flow.
+- The hosted form adapter passed three local checks for consent-gated markup, direct embedding with consent disabled, and static export. The Cloud network denied access to the provider, so an external form was not exercised.
+
+## Desktop shell end-to-end run
+
+At revision `96192ad268`, the desktop shell Playwright suite ran on Linux with Electron 45.7.0 and a virtual X display. The result was **4 passed, 6 failed, 2 macOS-only cases skipped**. Both boot-token cases lost their page context during admin navigation. Other failures covered the initial window URL and two site-card interactions. Several workers also reported permission errors while removing disposable fixtures. The tracker records the failed run.
+
+The admin and desktop production builds and the end-to-end TypeScript check passed.

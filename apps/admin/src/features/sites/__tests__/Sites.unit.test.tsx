@@ -53,8 +53,6 @@ function controllerFixture(overrides: Partial<SitesController> = {}): SitesContr
     creating: false,
     createdName: null,
     createdAdminLogin: null,
-    pluginTokens: { fields: [], setToken: vi.fn(), tokensForCreate: () => undefined, displayNames: ({ pluginIds }) => [...pluginIds], clear: vi.fn() },
-    createdTokens: null,
     activate: vi.fn(),
     activatingName: null,
     t: fakeT,
@@ -435,6 +433,7 @@ describe("Sites — the ported database picker tells the truth about what it can
   it("leaves SQLite chosen and the other two refused", () => {
     renderSites({}, "new");
     expect((screen.getByLabelText("SQLite") as HTMLInputElement).checked).toBe(true);
+    expect(screen.getByLabelText("SQLite")).toBeDisabled();
     for (const name of ["Supabase", "Custom DB Provider"]) {
       const radio = screen.getByLabelText(name) as HTMLInputElement;
       expect(radio.disabled).toBe(true);
@@ -451,14 +450,16 @@ describe("Sites — the ported database picker tells the truth about what it can
     expect(screen.getByText(/Tovu creates every site's content database as SQLite today/)).toBeTruthy();
   });
 
-  it("keeps unselected vendors' credential fields hidden", () => {
+  it("does not render unsupported vendor fields", () => {
     renderSites({}, "new");
     for (const label of ["Provider name", "Connection string or API endpoint"]) {
       expect(screen.queryByLabelText(label)).toBeNull();
     }
-    // 564fea48e removed Supabase's inert URL/key fields: its working path is the optional inline
-    // token field, so a URL/key input here would be a regression, not a preview.
-    for (const label of ["Supabase project URL", "Supabase API key"]) {
+    // A URL, key or token input here would imply that creation can configure a hosted database.
+    // 564fea48e removed Supabase's inert URL/key fields: its working path was the optional inline
+    // token field, so a URL/key input here would be a regression, not a preview. That token field
+    // has since left the create form too, so its label is refused here as well.
+    for (const label of ["Supabase project URL", "Supabase API key", "Paste an access token"]) {
       expect(screen.queryByLabelText(label)).toBeNull();
     }
     expect(screen.queryByText("Shown for what's coming. It isn't stored anywhere yet.")).toBeNull();

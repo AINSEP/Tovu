@@ -14,8 +14,18 @@ export const UPDATE_HISTORY_LIMIT = 20;
 
 export type UpdateOutcome = "installed" | "cancelled" | "failed" | "replaced";
 
+type PhaseDuration = number | "unknown";
+
 export interface UpdateAttempt {
   id: string;
+  updateId?: string;
+  durationsMs?: {
+    checkToDownload: PhaseDuration;
+    downloadToHandoff: PhaseDuration;
+    handoffToLaunch: PhaseDuration;
+    launchToUsable: PhaseDuration;
+    downloadToUsable: PhaseDuration;
+  };
   from: string;
   to: string;
   checkedAt: string | null;
@@ -106,6 +116,28 @@ function markNotInstalled({ attempt }: { attempt: UpdateAttempt }): void {
 type ChangeAttempts = (required: { apply: (required: { attempts: UpdateAttempt[] }) => void }) => void;
 type Stamp = () => string;
 
+function durationBetween({ start, end }: { start: string | null; end: string | null }): PhaseDuration {
+  const duration = Date.parse(end ?? "") - Date.parse(start ?? "");
+  // Missing phase markers and backward wall-clock adjustments cannot give a meaningful duration.
+  return Number.isFinite(duration) && duration >= 0 ? duration : "unknown";
+}
+
+function addTimingSummary(attempt: UpdateAttempt): UpdateAttempt {
+  const { from, to, checkedAt, downloadedAt, handedOffAt, launchedAt, usableAt } = attempt;
+  return {
+    ...attempt,
+    updateId: `${from}->${to}`,
+    durationsMs: {
+      checkToDownload: durationBetween({ start: checkedAt, end: downloadedAt }),
+      downloadToHandoff: durationBetween({ start: downloadedAt, end: handedOffAt }),
+      // This includes shutdown and time before the next launch. Native installer timing is unknown.
+      handoffToLaunch: durationBetween({ start: handedOffAt, end: launchedAt }),
+      launchToUsable: durationBetween({ start: launchedAt, end: usableAt }),
+      downloadToUsable: durationBetween({ start: downloadedAt, end: usableAt }),
+    },
+  };
+}
+
 function createAttemptWriter({ filePath, report }: { filePath: Ports["filePath"]; report: NonNullable<Options["report"]> }): ChangeAttempts {
   /** Read, change and save under the lock shared with other copies of the app. */
   return ({ apply }) => {
@@ -116,7 +148,7 @@ function createAttemptWriter({ filePath, report }: { filePath: Ports["filePath"]
         const before = JSON.stringify(attempts);
         apply({ attempts });
         if (JSON.stringify(attempts) === before) return;
-        writeJsonFileAtomic({ filePath: file, value: { attempts: attempts.slice(-UPDATE_HISTORY_LIMIT) } });
+        writeJsonFileAtomic({ filePath: file, value: { attempts: attempts.slice(-UPDATE_HISTORY_LIMIT).map(addTimingSummary) } });
       } }, { waitMs: 500 });
     } catch (error) {
       report({ message: `update history not saved: ${reasonCode({ error, fallback: "unknown" })}` });

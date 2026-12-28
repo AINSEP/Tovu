@@ -6144,51 +6144,6 @@ exports[`request-shape table: what every fetching member sends > listTaxonomies 
 }
 `;
 
-exports[`request-shape table: what every fetching member sends > listTokenSignInPlugins 1`] = `
-{
-  "full": {
-    "calls": [
-      {
-        "body": undefined,
-        "cache": undefined,
-        "credentials": "same-origin",
-        "hasSignal": true,
-        "headers": [
-          [
-            "content-type",
-            "application/json",
-          ],
-        ],
-        "keepalive": undefined,
-        "method": "GET",
-        "url": "/api/admin/v1/workspaces/workspace-local/system/sites/token-sign-in-plugins",
-      },
-    ],
-    "outcome": "resolved",
-  },
-  "min": {
-    "calls": [
-      {
-        "body": undefined,
-        "cache": undefined,
-        "credentials": "same-origin",
-        "hasSignal": true,
-        "headers": [
-          [
-            "content-type",
-            "application/json",
-          ],
-        ],
-        "keepalive": undefined,
-        "method": "GET",
-        "url": "/api/admin/v1/workspaces/workspace-local/system/sites/token-sign-in-plugins",
-      },
-    ],
-    "outcome": "resolved",
-  },
-}
-`;
-
 exports[`request-shape table: what every fetching member sends > listTrash 1`] = `
 {
   "full": {

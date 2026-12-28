@@ -30,6 +30,7 @@ import { classifySiteDir, classifySiteDirSafely } from "./site-dir-store.ts";
 import { createSitesWorkspace } from "./shared-sites.ts";
 import { createSiteFolders } from "./site-folders.ts";
 import { writeSiteName } from "./site-config.ts";
+import { runSitesMcpTool } from "./sites-mcp-tools.ts";
 import { addSitePointer } from "./add-site-pointer.ts";
 import { createKeyedSerializer } from "@jini-ai/sidecar/supervisor";
 import { sourceFunction } from "./renderer/source.test-support.ts";
@@ -3041,7 +3042,7 @@ test("an already-destroyed project window is not destroyed again when untracking
   assert.equal(fs.readFileSync(path.join(siteDir, "config.json"), "utf8"), '{"name":"catalog"}');
 });
 
-test("an explicit rename replaces the collision alias both now and on the next inventory read", (t) => {
+test("an explicit rename replaces the collision alias both now and on the next inventory read", async (t) => {
   const deps = renameDeps({ readSiteName: ({ siteDir }: { siteDir: string }) => JSON.parse(fs.readFileSync(path.join(siteDir, "config.json"), "utf8")).name });
   const base = path.dirname(deps.projectsPath);
   t.after(() => fs.rmSync(base, { recursive: true, force: true }));
@@ -3054,6 +3055,13 @@ test("an explicit rename replaces the collision alias both now and on the next i
   assert.equal(handleList(deps).find(({ id }) => id === dir)?.displayName, "New catalog");
   assert.equal(readTrackedSites({ projectsPath: deps.projectsPath }).find((row) => row.siteDir === dir)?.displayNameAlias, undefined);
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, "config.json"), "utf8")), { name: "New catalog" });
+  const listed = await runSitesMcpTool({ name: "list_sites", args: {}, context: {
+    projectsPath: deps.projectsPath, beforeAddedRows: deps.beforeAddedRows, revealPath: async () => {},
+  } });
+  const site = listed.structuredContent.sites.find((row: { siteDir: string }) => row.siteDir === dir);
+  assert.equal(site.name, "catalog", "the folder name remains available to existing callers");
+  assert.equal(site.displayName, "New catalog");
+  assert.match(listed.content[0]!.text, /^New catalog — /);
 });
 
 test('without an injected sleepMinutes, idle sleep follows the saved desktop preference', async t => {

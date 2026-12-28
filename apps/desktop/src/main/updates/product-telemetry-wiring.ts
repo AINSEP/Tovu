@@ -5,6 +5,7 @@
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import { app, BrowserWindow, crashReporter, dialog, ipcMain, Menu, webContents } from "electron";
+import { createTracker } from "@jini-ai/observability/node";
 import type { ObservabilityPort } from "@jini-ai/core/contracts/observability";
 import { createErrorCatalog } from "@jini-ai/core/errors/catalog";
 import { createErrorReporter, NOOP_OPERATION_TRACKER } from "@jini-ai/core/errors/reporter";
@@ -19,7 +20,7 @@ import { armDesktopProcessReporting, armFirstProductConsent, createDesktopProduc
 import { desktopPreferencesPath } from "./updater-wiring.ts";
 
 /** The product state, versions, incident reporter and operation tracker, created once at module load. */
-export function createDesktopIncidents(_requiredArgs = {}, _optionalArgs = {}) {
+export function createDesktopIncidents({ localFailurePort }: { localFailurePort?: ObservabilityPort } = {}, _optional = {}) {
   /** The product telemetry handle (a no-op until boot) and the listeners `before-quit` disposes. */
   const productState = createDesktopProductState();
   // The packaged shell owns these versions. Resources/website cannot resolve the shell's core package.
@@ -28,9 +29,13 @@ export function createDesktopIncidents(_requiredArgs = {}, _optionalArgs = {}) {
     jini: resolveJiniVersion({ coreEntry: fileURLToPath(import.meta.resolve("@jini-ai/core/errors/reporter")) }, { read: fs.readFileSync }),
   };
   // Keep one incident owner before readiness and across the switch to consent-aware destinations.
+  const localFailureTracker = createTracker({ observability: localFailurePort });
   const desktopReporter = createTovuErrorReporter({
     logger: createConsoleLogger({ prefix: "" }), clock: createSystemClock(), versions: desktopVersions,
-    tracker: { error: (required, optional) => productState.product.tracker.error(required, optional) },
+    tracker: { error: (required, optional) => {
+      localFailureTracker.error(required, optional);
+      return productState.product.tracker.error(required, optional);
+    } },
   }, { createReporter: createErrorReporter, createCatalog: createErrorCatalog });
   armDesktopProcessReporting({ state: productState, reporter: desktopReporter });
   const desktopOperations: Pick<ObservabilityPort, "trackOperation"> = {

@@ -4,7 +4,7 @@ import type { ConsentConfig } from '@jini-ai/core/contracts/site/cookie-consent'
 import type { RateLimitProfile } from '@jini-ai/core/contracts/site/http-kit-rate-limit';
 import { parseConsentConfig, consentConfigProblems } from '@jini-ai/cookie-consent/site/validation';
 import { withSiteConsentDefaultCss } from '@jini-ai/cookie-consent/site/config';
-import { TOVU_CONSENT_BANNER_MODE_REFUSAL } from '#src/features/consent/host-bindings';
+import { TOVU_CONSENT_BANNER_MODE_REFUSAL } from '#src/contracts/core/consent-refusal';
 import { createSiteConsentConfig } from '@jini-ai/cookie-consent/site/settings';
 import { findPublishedPostBySlug } from '@jini-ai/cms/posts/post-read';
 import type { RouteDeps } from '#src/server/routes/types';

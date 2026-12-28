@@ -58,6 +58,29 @@ test("an installed update keeps one record from the check to the first usable wi
   assert.deepEqual([...times].sort(), times);
 });
 
+test("update timings distinguish observed intervals from installer time across retries", (t) => {
+  const ud = userData(t);
+  const first = ud.launch("1.0.0");
+  first.updater.emit("update-available", { version: "1.1.0" });
+  first.history.cancelled({ reason: "download-cancelled" });
+  handOff(first, "1.1.0");
+  ud.launch("1.1.0").history.windowUsable();
+
+  const [cancelled, installed] = ud.attempts();
+  assert.equal(cancelled!.updateId, "1.0.0->1.1.0");
+  assert.equal(cancelled!.updateId, installed!.updateId);
+  assert.notEqual(cancelled!.id, installed!.id);
+  assert.equal(cancelled!.durationsMs?.downloadToHandoff, "unknown");
+  assert.deepEqual(installed!.durationsMs, {
+    checkToDownload: 1000,
+    downloadToHandoff: 1000,
+    handoffToLaunch: 1000,
+    launchToUsable: 1000,
+    downloadToUsable: 3000,
+  });
+  assert.equal(installed!.installerTimings, "unknown");
+});
+
 test("a handed-off update that left the version unchanged is offered again exactly once", (t) => {
   const ud = userData(t);
   handOff(ud.launch("1.0.0"), "1.1.0");

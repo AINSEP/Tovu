@@ -15,6 +15,7 @@ import test, { after } from "node:test";
 
 import Database from "better-sqlite3";
 
+import { cliLaunchArgs } from "../helpers/cli-launch-args.js";
 import { childProcessCoverageEnv } from "#src/contracts/core/__tests__/helpers/child-process-coverage-env";
 import { loginAsOwner } from "#src/server/__tests__/helpers/http-test-server";
 import { initSite } from "#src/server/runtime/composition/site-dir";
@@ -53,27 +54,6 @@ const require = createRequire(import.meta.url);
  * controlled ephemeral ports; the "…else 3000" final fallback is the one untested tier — a
  * disclosed, low-risk gap (see certification record).
  */
-
-const CLI_MAIN = path.resolve(import.meta.dirname, "../../main.ts");
-
-/**
- * Resolved to an absolute path (not the bare specifier "tsx") so every spawn below still finds
- * the loader when a test spawns the CLI with a `cwd` outside this repo — `node --import tsx`
- * resolves a bare specifier relative to the CHILD's cwd, which fails (`ERR_MODULE_NOT_FOUND`)
- * once cwd has no `node_modules/tsx` above it. This only matters for this dev/test-mode
- * invocation; the real distributed `tovu` binary is plain compiled JS with no loader at all.
- */
-const TSX_LOADER = require.resolve("tsx");
-
-/** A fresh server build lets Cloud runs exercise the packaged entry without compiling TS on every spawn. */
-function cliLaunchArgs(): string[] {
-  // The normal source suite remains independent of generated output, which may be absent or stale.
-  if (process.env.TEST_SERVE_COMPILED !== "1") return ["--import", TSX_LOADER, CLI_MAIN];
-  const entry = path.resolve(import.meta.dirname, "../../../../../../dist/src/cli/main.js");
-  // An explicitly requested artifact must be exercised, even if a build step was missed.
-  if (!fs.existsSync(entry)) throw new Error("Build the server before running the compiled CLI integration tests.");
-  return [entry];
-}
 
 function mkTempParent(): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), "tovu-cli-serve-"));

@@ -16,7 +16,7 @@ import type { SiteProduct } from "@jini-ai/cms/public-http/http/site/render-cont
 import type { ExportReport } from "@tovu/contracts/export-report";
 import type { ObservabilityPort } from "@jini-ai/core/contracts/observability";
 import type { ContentKernel } from "#src/platform/db/content-kernel";
-import type { PeerSiteReads } from "#src/assistant/host-ports";
+import type { ChatBulkDeletionFor, PeerSiteReads } from "#src/assistant/host-ports";
 import type { SiteSearchRuntime } from "#src/server/runtime/composition/modules/site-search";
 import type { SiteBinding } from "@jini-ai/core/contracts/site/platform-site-dir";
 import type { SiteBackupSources } from "#src/features/site-backup/sources";
@@ -43,14 +43,14 @@ import type { EntryRepoPort, EntryListPort, EntryPublishReadPort } from "@jini-a
 import type { BeforeSaveHookPort } from "@jini-ai/cms/posts/post-before-save";
 import type { PagesHtmlDocumentStoreFactory } from "@jini-ai/core/contracts/site/page-html-store";
 import type { RecordedHtmlWrites } from "@jini-ai/core/contracts/site/page-html-store";
-import type { ChatStoreFactory } from "@jini-ai/chat/store/runtime";
-import type { ChatRunLedger } from "../../assistant/persistence/run-ledger.js";
+import type { ChatRunLedger, ChatStoreFactory } from "@jini-ai/chat/store/runtime";
 import type { AgentSessionStore } from "@jini-ai/daemon/store/agent-sessions";
 import type { PresentationSettingsRepoPort } from "../../features/presentation/index.js";
 import type { SettingsRepoPort, getEffective, set } from "../../features/settings/index.js";
 import type { SiteDisplayNameSource } from "@jini-ai/cms/settings/site/site-title";
 import type { SiteTitlePreservationStorePort } from "@jini-ai/cms/settings/site/site-title-preservation";
 import type { DiscoveredTheme } from "../../features/theme/index.js";
+import type { ExportPhotoResponseRewrite } from "../../features/site-export/index.js";
 import type { WorkspaceRepoPort } from "@jini-ai/cms/workspace";
 import type { AnalyticsConfigPort, AnalyticsSinkPort } from "@jini-ai/analytics/site/ports";
 import type { AnalyticsForwardingRequired, AnalyticsProviderSet } from "@jini-ai/analytics/site/forwarding";
@@ -1138,7 +1138,7 @@ export type RouteDeps = ClockDeps & IdentityDeps & MediaDeps & CredentialsDeps &
    * Per-owner bulk chat deletion (preview, then confirmed apply) over the same chat kernel as
    * `chatHistory`. Optional: compositions without one answer chat cleanup with a plain 503.
    */
-  chatBulkDeletionFor?: import("#src/assistant/persistence/store-factory").ChatBulkDeletionFor;
+  chatBulkDeletionFor?: ChatBulkDeletionFor;
   /**
    * How an assistant turn's run ENDS in chat history, over the same `chat.db` as `chatHistory`:
    * first terminal write wins per run, the server finalizer's settle, and the boot-time repair of
@@ -1254,6 +1254,11 @@ export type RouteDeps = ClockDeps & IdentityDeps & MediaDeps & CredentialsDeps &
    * `ExportEngine` is imported type-only, so this declaration adds no runtime edge.
    */
   runExportSite: ExportEngine<RouteDeps>;
+  /**
+   * `features/media`'s static-export photo URL rewrite, read by `features/site-export/site-exporter.ts`.
+   * Both composition roots bind the same function, so every export path publishes photo renditions.
+   */
+  rewriteExportPhotoResponse: ExportPhotoResponseRewrite;
   /**
    * `TOVU_EXPORT_DIR` env, then the served site's `<site>/out/export` — the export engine's default output directory
    * root, read ONCE at boot by `apps/website/src/server/runtime/composition/app.ts`'s `createRouteDeps()`/`apps/website/src/server/runtime/composition/deps.ts`'s

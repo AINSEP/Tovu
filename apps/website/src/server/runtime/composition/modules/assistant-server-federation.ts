@@ -1,3 +1,4 @@
+import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { runDetached } from "./assistant-detached-task.js";
 import type { ToolAccessChange } from "@jini-ai/core/contracts/site/daemon";
@@ -49,7 +50,9 @@ export function createAssistantServerFederation(
           void runDetached({ reporter: optional.reporter, operation: "assistant.federation.reload-after-lowering", work: () => reload({}) });
         } else {
           // Legacy embedders can omit telemetry and still retain their existing fail-soft refresh.
-          void reload({}).catch(() => undefined);
+          void reload({}).catch((error: unknown) => {
+            console.warn("Could not refresh the external tool registrations", describeErrorForLog({ err: error }));
+          });
         }
         return;
       }
