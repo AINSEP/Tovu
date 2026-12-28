@@ -3,7 +3,7 @@
  * sites home tabs subscribe to, and the desktop site-tool gateway embedded chat calls through. Both
  * fetch through the site's own partition session. Extracted from `main/index.ts`.
  */
-import { app, dialog, ipcMain, shell, type WebContents } from "electron";
+import type { Dialog, Shell, WebContents } from "electron";
 import type { DesktopChatMainDeps, DesktopChatMainOptions, startDesktopChat } from "../../desktop-chat-main.ts";
 import { isSitesHomeMainFrame } from "./sites-home-sender.ts";
 import type { ObservabilityPort } from "@jini-ai/core/contracts/observability";
@@ -62,15 +62,17 @@ export function createSiteTransports(
 
 /** Bind embedded chat to this launch's actual shell window and the application-owned runtime. */
 export function startSitesHomeChat(
-  { start, projectsPath, readSender, shellUrl, isQuitting, agentRuntime, beforeAddedRows, readSiteName }:
-    Pick<DesktopChatMainDeps, "agentRuntime" | "beforeAddedRows" | "projectsPath" | "readSiteName"> & {
+  { start, projectsPath, readSender, shellUrl, isQuitting, agentRuntime, beforeAddedRows, readSiteName, ipcMain, userDataDir, dialog, shell }:
+    Pick<DesktopChatMainDeps, "agentRuntime" | "beforeAddedRows" | "projectsPath" | "readSiteName" | "ipcMain" | "userDataDir"> & {
       start: typeof startDesktopChat; readSender: () => WebContents | undefined;
       shellUrl: string; isQuitting: () => boolean;
+      dialog: Pick<Dialog, "showOpenDialog">;
+      shell: Pick<Shell, "showItemInFolder">;
     },
   options: DesktopChatMainOptions = {},
 ): ReturnType<typeof startDesktopChat> {
   return start({
-    agentRuntime, ipcMain, projectsPath, userDataDir: app.getPath("userData"), beforeAddedRows, readSiteName,
+    agentRuntime, ipcMain, projectsPath, userDataDir, beforeAddedRows, readSiteName,
     allowedSender: ({ sender, frameUrl }) => {
       const current = readSender();
       if (isQuitting() || !current || current !== sender) return false;

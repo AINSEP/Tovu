@@ -758,6 +758,7 @@ async function bootSitesHomeMode(): Promise<void> {
       start: startChat, projectsPath: sitesCtx.projectsPath, readSender: () => chatSender,
       shellUrl: pathToFileURL(SITES_RENDERER_PATH).href, isQuitting: () => quitPhase !== "idle",
       agentRuntime: desktopAgentRuntime, beforeAddedRows: desktopPartitions.beforeAddedRows, readSiteName,
+      ipcMain, userDataDir: app.getPath("userData"), dialog, shell,
     }, { siteTools: desktopSiteTools, preferenceChanged: refreshLocalPreferenceMenu,
       reporter: desktopReporter, versions: desktopVersions, identityOperations: desktopOperations });
   });
