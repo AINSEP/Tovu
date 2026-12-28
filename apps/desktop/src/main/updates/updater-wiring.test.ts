@@ -39,6 +39,7 @@ mock.module("electron", { namedExports: electron });
 mock.module("electron-updater", { defaultExport: { autoUpdater } });
 mock.module(new URL("./update-history.ts", import.meta.url).href, { namedExports: {
   createUpdateHistory: (ports: Record<string, () => unknown>) => { captured.history = ports; return { history: true }; },
+  reportUpdateOnWindow: () => {},
 } });
 mock.module(new URL("./desktop-updater.ts", import.meta.url).href, { namedExports: {
   desktopUpdaterSkipReason,

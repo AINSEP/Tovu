@@ -104,7 +104,6 @@ import { attachMenuTemplate } from "./windows/page-window-menu.ts";
  * - `TOVU_DESKTOP_USER_DATA_DIR` — E2E-only. Overrides `app.getPath("userData")`. Unset in every
  *   real launch — see the constant's own doc for why this exists instead of scoping `HOME`.
  */
-import type { CliMode } from "../tovu-server.ts";
 import { migrateNestedSitesHome } from "../nested-sites-migration.ts";
 import { createSitesWorkspace } from "../shared-sites.ts";
 import path from "node:path";
@@ -113,7 +112,7 @@ import { createNativeAgentRuntime } from "@jini-ai/agent-runtime";
 import { confirmDesktopTerms } from "./boot/desktop-terms.ts";
 import { createElectronUrlCapturePool } from "@jini-ai/desktop-host/electron";
 
-import { DEFAULT_STOP_GRACE_MS } from "../tovu-server.ts";
+import { DEFAULT_STOP_GRACE_MS, type CliMode } from "../tovu-server.ts";
 import { initializeStartupSecrets } from '../../../website/src/platform/secrets/startup-secrets.ts';
 // The shared boot env schema: a side-effect-free module (it imports no website server entry).
 import { readTovuBootEnv } from "../../../website/src/server/runtime/configuration/env-schema.ts";
@@ -167,8 +166,7 @@ import { createWindowRecovery } from "./windows/window-recovery.ts";
 import { installWebviewGuestPolicy } from "@jini-ai/desktop-host/shell/guest-navigation";
 import { applyDockIcon as applyDockIconWith } from "./windows/dock-icon.ts";
 import { createRoutineWithdrawals } from "./boot/routine-sites.ts";
-import { reportUpdateOnWindow } from "./updates/update-history.ts";
-import { reopenApp, type ReopenPorts } from "./boot/reopen-recovery.ts";
+import { createAppReopen } from "./boot/reopen-recovery.ts";
 import { installDesktopLogFile } from "../desktop-log-file.ts";
 import { reportBootFailure as reportBootFailureIn, buildSelftestTracker as buildSelftestTrackerIn } from "./boot/boot-failure.ts";
 import { resolveStartupSiteDirs as resolveStartupSiteDirsIn, reconcileOrphansOnBoot as reconcileOrphansOnBootIn, bootOwnServerMode as bootOwnServerModeIn, describeActivation } from "./boot/own-server-boot.ts";
@@ -177,7 +175,7 @@ import { createSiteDiscoveryLanes } from "@jini-ai/desktop-host/node-toolchain";
 import { appWideMenuTemplate, disposeDesktopAgentRuntime, openSingleWindow, runDesktopBoot, runSitesHomeBoot, type SingleWindowPorts } from "./boot/boot-sequence.ts";
 import { bindProfileStorage } from "./boot/profile-storage.ts";
 import { createDesktopOwnerStore } from "./boot/owner-store-wiring.ts";
-import { createDesktopUpdates, createDesktopSettings, desktopPreferencesPath, showDesktopNotice } from "./updates/updater-wiring.ts";
+import { createDesktopUpdates, createDesktopSettings, desktopPreferencesPath, showDesktopNotice, reportUpdateOnWindow } from "./updates/updater-wiring.ts";
 import { createSiteTransports } from "./boot/site-transport-wiring.ts";
 import { createDesktopCapability, createDesktopSiteServing } from "./boot/site-serving-wiring.ts";
 import { createSitePreviews } from "./boot/site-preview-wiring.ts";
@@ -459,25 +457,16 @@ const lastWindowQuit = createLastWindowQuitPrompt<BrowserWindow>({ ports: {
   reportError: ({ error }) => console.error("Could not show the quit prompt.", formatErrorForLog({ error }, TOVU_ERROR_REDACTION_OPTIONS)),
 } });
 
-/** The open app windows a reopen gives back. */
-const shownAppWindows = new Set<BrowserWindow>();
+/** Gives back the app windows when a running app with none showing is reopened. */
+const appReopen = createAppReopen<BrowserWindow>({ app, quitPhase: () => quitPhase, windowCount: () => appWindowCount() }, { selftest: SELFTEST });
 
 /** Every app window, as it is created. Capture windows do not come through here. */
 function trackAppWindow({ window }: { window: BrowserWindow }, _optional = {}): void {
-  shownAppWindows.add(window);
-  window.once("closed", () => shownAppWindows.delete(window));
+  appReopen.track({ window });
   selftestTracker?.add(window);
   if (!SELFTEST) lastWindowQuit.watch({ window });
   if (!SELFTEST) reportUpdateOnWindow({ window, history: updateHistory, offerRetry: offerFailedUpdateAgain });
 }
-
-const reopenPorts: ReopenPorts = {
-  appWindows: () => [...shownAppWindows],
-  quitPhase: () => quitPhase,
-  showDockIcon: async () => { await app.dock?.show(); },
-  focusApp: () => app.focus({ steal: true }),
-  relaunch: () => { app.relaunch(); app.exit(0); },
-};
 
 /** App windows for the Dock-click check. `getAllWindows()` also lists hidden capture windows, which would stop a click reopening the app. The self-test does not watch windows, so it keeps the plain count. */
 function appWindowCount(): number { return SELFTEST ? BrowserWindow.getAllWindows().length : lastWindowQuit.openCount(); }
@@ -809,10 +798,9 @@ function bootAttachMode({ url }: { url: string }): void {
 
 /** The launch, in order — see `boot-sequence.ts`'s `runDesktopBoot` for why each step sits where it does. */
 async function bootDesktop(): Promise<void> {
-  // First: a launch during an install must not start services or settle the update as failed.
-  if (await leftForRunningInstall()) return;
   // Native terms must settle before starting background services or showing project windows.
-  if (!await confirmDesktopTerms({ app, dialog, shell })) return;
+  // A launch during an install must first of all start no services and settle no update as failed.
+  if (await leftForRunningInstall() || !await confirmDesktopTerms({ app, dialog, shell })) return;
   await runDesktopBoot({ ports: {
     armQuitSignals,
     initializeProductTelemetry,
@@ -921,12 +909,6 @@ app.on("before-quit", (event) => {
 app.on("will-quit", () => {
   desktopUpdater.willQuit();
 });
-
-// Registered at load, ahead of every boot mode's own `activate`, so it also reports a boot that
-// never got as far as registering one, and reads the windows before a reopen adds one.
-app.on("activate", () => console.log(describeActivation({ windowCount: appWindowCount(), quitPhase })));
-// The self-test hides its windows on purpose.
-if (!SELFTEST) app.on("activate", () => { reopenApp({ ports: reopenPorts }).catch((error: unknown) => console.error("Could not reopen the app.", formatErrorForLog({ error }, TOVU_ERROR_REDACTION_OPTIONS))); });
 
 app.on("window-all-closed", () => {
   if (process.platform !== "darwin") app.quit();

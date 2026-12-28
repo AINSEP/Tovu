@@ -15,10 +15,12 @@ import { SITE_VIEW_PREFERENCE_CHANNELS } from "../../contracts/site-view-prefere
 import { presenceDirPath } from "@jini-ai/desktop-host/shell/instance-presence";
 import { createDesktopUpdater, desktopUpdaterSkipReason } from "./desktop-updater.ts";
 import { explainOthersOpen, offerUpdateRetry, promptUpdateReady, showDesktopNotice as showNativeNotice } from "./native-notices.ts";
-import { createUpdateHistory, type UpdateRetryOffer } from "./update-history.ts";
+import { createUpdateHistory, reportUpdateOnWindow, type UpdateRetryOffer } from "./update-history.ts";
 import { installInProgress, quitForRunningInstall } from "./install-in-progress.ts";
 import { desktopPreferencesPath as preferencesPathIn, desktopSettingsMenu } from "./settings-menu.ts";
 import type { DesktopProductState } from "./product-telemetry-boot.ts";
+
+export { reportUpdateOnWindow };
 
 /** This profile's desktop preferences file, read at call time. */
 export function desktopPreferencesPath(): string {

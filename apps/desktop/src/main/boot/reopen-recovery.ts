@@ -5,6 +5,7 @@
  * nothing. This gives those windows back, or starts again when the quit left none.
  */
 import type { QuitPhase } from "@jini-ai/desktop-host/shutdown";
+import { describeActivation } from "./own-server-boot.ts";
 
 /** The calls made on an app window; Electron's `BrowserWindow` satisfies it. */
 export interface ReopenWindow {
@@ -46,4 +47,42 @@ export async function reopenApp({ ports }: { ports: ReopenPorts }, _optional = {
   // Shown, never reloaded: a window whose page refused to unload still holds its unsaved edits.
   showWindows({ windows });
   ports.focusApp();
+}
+
+/** The one host object this needs: Electron's `app` satisfies it. */
+export interface ReopenApp {
+  dock?: { show: () => Promise<void> } | undefined;
+  focus: (options: { steal: boolean }) => void;
+  relaunch: () => void;
+  exit: (code: number) => void;
+  on: (event: "activate", listener: () => void) => unknown;
+}
+
+/**
+ * Tracks the app windows as they open, and registers the two `activate` handlers: the log line and
+ * the recovery. Registered at load, ahead of every boot mode's
+ * own `activate`, so it also reports a boot that never got as far as registering one, and reads the
+ * windows before a reopen adds one.
+ */
+export function createAppReopen<W extends ReopenWindow & { once: (event: "closed", listener: () => void) => unknown }>({ app, quitPhase, windowCount }: {
+  app: ReopenApp; quitPhase: () => QuitPhase; windowCount: () => number;
+}, { selftest = false, reportError = ({ error }) => console.error("Could not reopen the app.", error) }: {
+  selftest?: boolean; reportError?: (required: { error: unknown }) => void;
+} = {}): { track: (required: { window: W }) => void } {
+  const windows = new Set<W>();
+  const ports: ReopenPorts = {
+    appWindows: () => [...windows], quitPhase,
+    showDockIcon: async () => { await app.dock?.show(); },
+    focusApp: () => app.focus({ steal: true }),
+    relaunch: () => { app.relaunch(); app.exit(0); },
+  };
+  app.on("activate", () => console.log(describeActivation({ windowCount: windowCount(), quitPhase: quitPhase() })));
+  // The self-test hides its windows on purpose.
+  if (!selftest) app.on("activate", () => { reopenApp({ ports }).catch((error: unknown) => reportError({ error })); });
+  return {
+    track: ({ window }) => {
+      windows.add(window);
+      window.once("closed", () => windows.delete(window));
+    },
+  };
 }
