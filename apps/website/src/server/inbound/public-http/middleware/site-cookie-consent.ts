@@ -1,7 +1,7 @@
 import { createSiteConsentRuntime } from '@jini-ai/cookie-consent/site/runtime';
 import type { Express } from 'express';
 import type { RouteDeps } from '#src/server/routes/types';
-import { REGION_COOKIE } from '@jini-ai/cookie-consent';
+import { REGION_COOKIE } from '@jini-ai/cookie-consent/contract';
 import { createTovuSiteConsentHost, createTovuSiteConsentRegistration } from '#src/server/runtime/composition/site-consent-http';
 
 /** Public declared-script assets, published context, receipts and plugin admission.

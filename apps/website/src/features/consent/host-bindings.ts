@@ -9,7 +9,7 @@ import { TOVU_ERROR_REDACTION_OPTIONS } from '@tovu/contracts/secret-redaction';
 import type { ConsentServicePorts } from '@jini-ai/cookie-consent/site/service';
 import type { ConsentToolHost } from '@jini-ai/cookie-consent/site/tool-registrations';
 import { approvalToolHandler } from '#src/contracts/core/human-confirm';
-import { deploymentRefusal } from '#src/contracts/core/consent-refusal';
+import { deploymentRefusal, TOVU_CONSENT_BANNER_MODE_REFUSAL } from '#src/contracts/core/consent-refusal';
 import { consentPagePath as pagePath, consentRevisionToken, readConsentRequest } from '@jini-ai/cookie-consent/site/request';
 
 /** Use the existing local-render path boundary before allocating a loopback server. O(path length).
@@ -29,8 +29,6 @@ export function reportConsentFailure({ message, error }: { message: string; erro
 export function reportConsentPluginFailure({ message, error }: { message: string; error: unknown }, _optional: Record<string, never> = {}): void {
   console.error(`[consent] ${message}`, formatErrorForLog({ error }, TOVU_ERROR_REDACTION_OPTIONS));
 }
-
-export const TOVU_CONSENT_BANNER_MODE_REFUSAL = 'Choose the Tovu banner, your own banner, or none.';
 
 /** The host-owned service ports, spread into every `createSiteConsentService` binding. */
 export const consentServiceHostPorts = {
