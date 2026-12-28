@@ -5,8 +5,8 @@
  * version ranges in any package.json. Machine-specific and leaves no repo footprint: the only file
  * it writes, `.jini-link-state.json`, is gitignored.
  *
- * Expects Jini's packages directory at `JINI_PACKAGES_DIR` (default
- * `~/Programming/Jini/packages`) — override the env var for a different checkout location.
+ * Uses `JINI_PACKAGES_DIR` when set. Otherwise it tries `~/Programming/Jini/packages`,
+ * then a complete Jini checkout beside this repository.
  *
  * Creates the symlinks directly instead of running `npm link`. `npm link @jini-ai/<name>` rewrites
  * the direct dependency's spec to `file:<path>` in the in-memory tree, and npm then rejects any
@@ -41,8 +41,6 @@ import * as path from "node:path";
 
 import { jiniConsumers, repoRoot, stateFile } from "./jini-links.mjs";
 
-const jiniPackagesDir =
-  process.env.JINI_PACKAGES_DIR || path.join(os.homedir(), "Programming", "Jini", "packages");
 const dryRun = process.argv.includes("--dry-run");
 
 /** One of "ok" | "missing" | "wrong-link" | "installed-copy" for the entry at `linkPath`. */
@@ -59,10 +57,18 @@ function linkStatus(linkPath, target) {
 }
 
 const consumers = jiniConsumers({ root: repoRoot });
+const directPackages = [...new Set(consumers.flatMap((consumer) => consumer.direct))];
+const defaultPackagesDir = path.join(os.homedir(), "Programming", "Jini", "packages");
+const siblingPackagesDir = path.resolve(repoRoot, "..", "Jini", "packages");
 
-const missingDirect = [...new Set(consumers.flatMap((consumer) => consumer.direct))].filter(
-  (name) => !existsSync(path.join(jiniPackagesDir, name)),
-);
+function missingDirectPackages({ dir }, _optional = {}) {
+  return directPackages.filter((name) => !existsSync(path.join(dir, name)));
+}
+
+// Keep using the existing default when it can satisfy all consumers, even if both checkouts exist.
+const jiniPackagesDir = process.env.JINI_PACKAGES_DIR || [defaultPackagesDir, siblingPackagesDir]
+  .find((dir) => missingDirectPackages({ dir }).length === 0) || defaultPackagesDir;
+const missingDirect = missingDirectPackages({ dir: jiniPackagesDir });
 if (missingDirect.length > 0) {
   console.error(
     `\nMissing local Jini package(s) under ${jiniPackagesDir}: ${missingDirect.join(", ")}\n` +
