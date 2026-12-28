@@ -7,6 +7,7 @@ import test from 'node:test';
 import { createNoopObservabilityPort } from '@jini-ai/core/contracts/observability';
 import type { DiscoveredTheme } from '../../theme/theme.js';
 import { exportSite, type ExportSiteRouteDeps } from '../site-exporter.js';
+import { rewriteExportPhotoResponse } from '#src/features/media/index';
 
 test('export copies JSON-declared local scripts and mounted consent assets once, without collectors', async t => {
   const outputDir = mkdtempSync(path.join(tmpdir(), 'declared-export-'));
@@ -40,6 +41,7 @@ test('export copies JSON-declared local scripts and mounted consent assets once,
     resolveActiveThemeId: async () => theme.manifest.id, listPublishedPosts: async () => ({ posts: [] }),
     resolveStorefrontProducts: async () => [], redirectRepo: { list: async () => [] },
     clock: { nowIso: () => '2026-11-05T00:00:00Z' }, observability: createNoopObservabilityPort({}),
+    rewriteExportPhotoResponse,
     originRegistry: { canonicalOrigin: async () => { throw new Error('No public identity'); } },
   } as unknown as ExportSiteRouteDeps;
   const report = await exportSite({ routeDeps: deps, outputDir });

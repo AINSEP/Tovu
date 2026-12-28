@@ -10,7 +10,7 @@ import { withoutNativeFormTools } from "#src/platform/html/published-webmcp-stri
 import { buildPreviewExportManifest } from "./theme-preview-manifest.js";
 import { themePreviewExportSize } from "./theme-preview-report.js";
 import type { SettingsRepoPort } from "@jini-ai/core/settings";
-import { rewriteExportPhotoResponse } from "./photo-url-rewrite.js";
+import type { TransformDefinitionRepoPort } from "@jini-ai/cms/media";
 import { bindExportMediaUrls, type ExportMediaUrlHostDeps } from "./media-url-bindings.js";
 import { exportHtml } from "@jini-ai/cms/html/site/export-html-policy";
 import { EXPORT_PREFLIGHT_COPY } from "./export-preflight-copy.js";
@@ -19,12 +19,22 @@ import { addConsentWarnings, type ConsentWarningDeps } from "./consent-export-wa
 
 /** Shared render ports retain consent assets and outbound tracing; composition injects the real app. */
 export interface ExportSiteRouteDeps extends RouteManifestDeps, ExportMediaUrlHostDeps,
-  Pick<Parameters<typeof rewriteExportPhotoResponse>[0]["deps"], "transformDefinitionRepo">,
   Pick<EngineRouteDeps, "clock" | "cookieConsent" | "createSiteApp" | "observability">,
   Pick<ConsentWarningDeps, "siteConsent" | "ownerPrincipalId"> {
   readonly settingsRepo?: SettingsRepoPort;
   readonly siteTitleReady?: Promise<void>;
+  /** Read by the photo rewrite to find the current public rendition. */
+  readonly transformDefinitionRepo: TransformDefinitionRepoPort;
+  /** The media feature's photo URL rewrite, injected so this feature does not import `features/media`. */
+  readonly rewriteExportPhotoResponse: ExportPhotoResponseRewrite;
 }
+
+/**
+ * Rewrites one crawled response's legacy `/m/<key>/original` photo URLs to the public rendition.
+ * Every export path needs it, so the port is required: a root that omits it fails to compile
+ * rather than exporting the `/original` photo files.
+ */
+export type ExportPhotoResponseRewrite = (required: { response: Response; deps: ExportSiteRouteDeps; origin: string }) => Promise<Response>;
 
 function photoSafeExportFetch({ deps }: { deps: ExportSiteRouteDeps }, _optional = {}): typeof fetch {
   let origin: Promise<string> | undefined;
@@ -34,7 +44,7 @@ function photoSafeExportFetch({ deps }: { deps: ExportSiteRouteDeps }, _optional
       ({ scheme, host, port }) => new URL(`${scheme}://${host}${port === undefined ? "" : `:${port}`}`).origin,
       () => "https://unconfigured.invalid",
     );
-    return rewriteExportPhotoResponse({ response, deps, origin: await origin });
+    return deps.rewriteExportPhotoResponse({ response, deps, origin: await origin });
   };
 }
 

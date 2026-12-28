@@ -8,7 +8,7 @@ import test from "node:test";
 import express from "express";
 import sharp from "sharp";
 import { SharpImageTransformer } from "@jini-ai/cms/media/node";
-import { rewriteExportPhotoUrls } from "../photo-url-rewrite.js";
+import { rewriteExportPhotoUrls } from "#src/features/media/index";
 import { createApp, createRouteDeps } from "#src/server/runtime/composition/app";
 import { registerTransform, uploadMedia } from "@jini-ai/cms/media";
 import { exportSite } from "../site-exporter.js";

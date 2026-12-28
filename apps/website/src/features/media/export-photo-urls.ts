@@ -1,5 +1,11 @@
 import { exportUrlLocations } from "@jini-ai/devops/static-export";
-import { findPhoto, latestPhotoTransform, photoRenditionPath } from "#src/features/media/public-urls";
+import { findPhoto, latestPhotoTransform, photoRenditionPath } from "./public-urls.js";
+
+/**
+ * @file Static-export rewrite of legacy `/m/<key>/original` photo URLs to the public rendition.
+ * The media feature owns the photo URL policy; `features/site-export` receives this rewrite as
+ * the `rewriteExportPhotoResponse` route-deps port, set by each composition root.
+ */
 
 type PhotoDeps = Parameters<typeof findPhoto>[0]["deps"];
 const ORIGINAL = /(?<![\w/.:%-])((?:https?:)?\/\/[^/\s"'<>\\()]+)?\/m\/([^/\s"'<>\\()?#]+)\/original(?:\.v\d+\/[^/\s"'<>\\()?#,;]+|\.[a-z0-9]+)?(?=$|[\s"'<>\\()?#,;])(?:\?[^\s"'<>\\()#,;]*)?/gi;

@@ -50,6 +50,7 @@ import type { SettingsRepoPort, getEffective, set } from "../../features/setting
 import type { SiteDisplayNameSource } from "@jini-ai/cms/settings/site/site-title";
 import type { SiteTitlePreservationStorePort } from "@jini-ai/cms/settings/site/site-title-preservation";
 import type { DiscoveredTheme } from "../../features/theme/index.js";
+import type { ExportPhotoResponseRewrite } from "../../features/site-export/index.js";
 import type { WorkspaceRepoPort } from "@jini-ai/cms/workspace";
 import type { AnalyticsConfigPort, AnalyticsSinkPort } from "@jini-ai/analytics/site/ports";
 import type { AnalyticsForwardingRequired, AnalyticsProviderSet } from "@jini-ai/analytics/site/forwarding";
@@ -1253,6 +1254,11 @@ export type RouteDeps = ClockDeps & IdentityDeps & MediaDeps & CredentialsDeps &
    * `ExportEngine` is imported type-only, so this declaration adds no runtime edge.
    */
   runExportSite: ExportEngine<RouteDeps>;
+  /**
+   * `features/media`'s static-export photo URL rewrite, read by `features/site-export/site-exporter.ts`.
+   * Both composition roots bind the same function, so every export path publishes photo renditions.
+   */
+  rewriteExportPhotoResponse: ExportPhotoResponseRewrite;
   /**
    * `TOVU_EXPORT_DIR` env, then the served site's `<site>/out/export` — the export engine's default output directory
    * root, read ONCE at boot by `apps/website/src/server/runtime/composition/app.ts`'s `createRouteDeps()`/`apps/website/src/server/runtime/composition/deps.ts`'s
