@@ -35,10 +35,10 @@ function visitThemeDirEntry({ dir, name, depth, walk }: { dir: string; name: str
 }
 
 /**
- * Descends real directories under `walk.base` only, collecting relative file paths, bounded by
- * {@link MAX_WALK_DEPTH} and {@link MAX_LISTED_FILES}. It keeps one file past the ceiling so the
- * caller can tell a full list from a cut one. Split from {@link visitThemeDirEntry} so the loop
- * itself carries none of the per-entry branching.
+ * Descends real directories under `base` only, collecting relative file paths into `found`
+ * (mutated in place), bounded by {@link MAX_WALK_DEPTH} and {@link MAX_LISTED_FILES}. Split from
+ * {@link visitThemeDirEntry} so the loop itself carries none of the per-entry branching.
+ * `found` keeps one file past the ceiling so the caller can tell a full list from a cut one.
  */
 function walkThemeDir({ dir, depth, walk }: { dir: string; depth: number; walk: ThemeWalk }, _optional = {}): void {
   if (depth > MAX_WALK_DEPTH) {
