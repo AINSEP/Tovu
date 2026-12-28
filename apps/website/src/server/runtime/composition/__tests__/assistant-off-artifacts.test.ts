@@ -15,7 +15,7 @@ import type { HttpClientPort } from "#src/platform/http/ports";
 import type { HumanConfirmOutcome } from "@jini-ai/daemon/surface-exchanges/human-confirm";
 import { postRepoFor } from "../../../../features/post/repo.js";
 import { buildPostRecord } from "../../../../features/post/__tests__/post-record.fixture.js";
-import { publicPostRepo } from "../../../../features/post/public-reads.js";
+import { publicPostRepo } from "../../../../features/post/post-read.js";
 import { createSeoPostPort } from "../../../../features/seo/index.js";
 import { findPublishedPostBySlug } from "@jini-ai/cms/posts/post-read";
 import { createAgentPauseGate, sqlAgentPauseHoldStore, type AgentPauseGate, type AgentResumeResult } from "../agent-pause-gate.js";
