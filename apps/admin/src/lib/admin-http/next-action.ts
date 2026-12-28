@@ -7,10 +7,18 @@ function detailsOfBody({ body }: { body: Record<string, unknown> | undefined }):
   return decodeApiError({ body }, { fallbackMessage: "" }).details as FailureDetails | undefined;
 }
 
-/** The server incident reference from either body shape, when it is a string. */
+/** A blank or non-string id is no id, so it must not win over a usable one further down. */
+function usableReference({ value }: { value: unknown }): string | undefined {
+  return typeof value === "string" ? value.trim() || undefined : undefined;
+}
+
+/** The server incident reference from either body shape. Precedence matches the failure reporter:
+ *  decoded details, top-level errorId, decoded requestId. */
 export function errorIdOfBody({ body }: { body: Record<string, unknown> | undefined }): string | undefined {
-  const errorId = body?.errorId ?? detailsOfBody({ body })?.errorId;
-  return typeof errorId === "string" ? errorId : undefined;
+  const { details, requestId } = decodeApiError({ body }, { fallbackMessage: "" });
+  return usableReference({ value: (details as FailureDetails | undefined)?.errorId })
+    ?? usableReference({ value: body?.errorId })
+    ?? usableReference({ value: requestId });
 }
 
 /**

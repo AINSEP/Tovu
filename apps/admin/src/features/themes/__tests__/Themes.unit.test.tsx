@@ -76,6 +76,14 @@ describe("loading and error states", () => {
     expect(screen.getByText("failed to switch theme")).toBeInTheDocument();
     expect(screen.getByText("Themes")).toBeInTheDocument();
   });
+
+  it("renders the server's activation refusal with its incident reference, not a bare generic line", () => {
+    const error = "This structure copy still needs styling. Ask the assistant to finish its design before activating it. Reference ERR-5B17-2016-A193-F8BC.";
+    render(<Themes useThemesHook={() => baseController({ error })} />);
+    const banner = screen.getByText(/structure copy still needs styling/);
+    expect(banner).toHaveTextContent("ERR-5B17-2016-A193-F8BC");
+    expect(banner.closest(".notice")).toHaveClass("error");
+  });
 });
 
 describe("stranded active theme", () => {
