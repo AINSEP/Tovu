@@ -68,12 +68,9 @@ export const resolvePerVisitorResponse = ({ req, res }: { req: Request; res: Res
     cache: { form: CACHE_CONTROL_PRIVATE_FORM_RESULT, member: CACHE_CONTROL_PRIVATE_MEMBER_RESPONSE, staticExport: CACHE_CONTROL_PRIVATE_STATIC_EXPORT, public: CACHE_CONTROL_PUBLIC_PAGE },
   });
 
-/** Sends a finished public page: this request's `Cache-Control`, the HTML type, and the finalized
- *  body (a see-more batch request gets just its batch). */
-export const sendPublicPage = async ({ req, res, deps, html, perVisitor }: {
-  req: Request; res: Response; deps: RouteDeps; html: string; perVisitor: PerVisitorResponse;
-}): Promise<void> => {
-  const page = await gateRawExternalResources({
+/** Apply the site's raw-resource policy to rendered HTML, including themed error pages. */
+export function readPageResourceConsent({ req, deps, html }: { req: Request; deps: RouteDeps; html: string }, _options = {}) {
+  return gateRawExternalResources({
     html,
     origin: () => servingOriginFor({ req }),
     readPolicy: async () => {
@@ -87,6 +84,14 @@ export const sendPublicPage = async ({ req, res, deps, html, perVisitor }: {
       return readSiteVisitorConsent({ deps, req });
     },
   });
+}
+
+/** Sends a finished public page: this request's `Cache-Control`, the HTML type, and the finalized
+ *  body (a see-more batch request gets just its batch). */
+export const sendPublicPage = async ({ req, res, deps, html, perVisitor }: {
+  req: Request; res: Response; deps: RouteDeps; html: string; perVisitor: PerVisitorResponse;
+}): Promise<void> => {
+  const page = await readPageResourceConsent({ req, deps, html });
   return sendPage({
     html: page.html, perVisitor: page.varies ? { ...perVisitor, cacheControl: "private, no-store" } : perVisitor,
     preConsentCacheControl: ({ html, cacheControl }) => preConsentCacheControl({ html, request: req, cacheControl }),
