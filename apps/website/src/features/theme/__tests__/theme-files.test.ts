@@ -9,7 +9,7 @@ import * as files from "@jini-ai/cms/themes/files/moves";
 import { themeFileMovePorts } from "../theme-file-write-ports.js";
 import { isGeneratedThemePath, isSourceDirGeneratedConflict } from "../theme-file-policy.js";
 import { isRecognizedThemeRoot, MAX_THEME_FILE_BYTES, readThemeFile, resolveThemeFilePath, ThemePathError } from "../theme-files.js";
-import { listThemeFiles } from "../theme-file-listing.js";
+import { listThemeFiles, listThemeFilesWithStatus, MAX_LISTED_FILES } from "../theme-file-listing.js";
 import { writeThemeFile } from "../theme-file-writing.js";
 
 test("a theme with more media files than the listing cap still lists its pages", () => {
@@ -531,4 +531,25 @@ test("copyThemeFile raises ThemePathError (never a raw ELOOP) for a CIRCULAR sym
     fs.unlinkSync(a);
     fs.unlinkSync(b);
   }
+});
+
+test("a theme listing past the ceiling says it was cut, and hidden files do not use up the ceiling", () => {
+  const { root, themeDir } = makeThemesRoot();
+  const hidden = path.join(themeDir, ".trash");
+  const assets = path.join(themeDir, "assets");
+  fs.mkdirSync(hidden);
+  fs.mkdirSync(assets);
+  for (let index = 0; index < 30; index += 1) fs.writeFileSync(path.join(hidden, `old-${index}.txt`), "");
+  // makeThemesRoot already holds two files, so this fills the ceiling exactly.
+  for (let index = 0; index < MAX_LISTED_FILES - 2; index += 1) fs.writeFileSync(path.join(assets, `a-${index}.txt`), "");
+  const keep = (relativePath: string) => !relativePath.startsWith(".trash/");
+
+  const full = listThemeFilesWithStatus({ themeDir, themesRoot: root }, { keep });
+  assert.equal(full.files.length, MAX_LISTED_FILES);
+  assert.equal(full.truncated, false);
+
+  fs.writeFileSync(path.join(assets, "one-more.txt"), "");
+  const cut = listThemeFilesWithStatus({ themeDir, themesRoot: root }, { keep });
+  assert.equal(cut.files.length, MAX_LISTED_FILES);
+  assert.equal(cut.truncated, true);
 });
