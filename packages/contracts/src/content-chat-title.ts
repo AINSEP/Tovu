@@ -17,13 +17,21 @@ export function deriveContentConversationTitle(
   // Standalone resource/skill slugs are already meaningful titles; retain the existing behavior.
   if (/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(prompt) && prompt.length <= 64) return prompt;
   const content = /\b(blog\s+post|post|page|article|theme)\b/i.exec(subject);
-  if (!content) return required.deriveFallback({ prompt });
+  const deriveFallback = () => required.deriveFallback({ prompt: straightenApostrophes({ text: prompt }) });
+  if (!content) return deriveFallback();
   const tail = subject.slice(content.index + content[0].length);
   const title = readContentName({ tail });
   if (title) return formatContentName({ prompt: subject, contentKind: content[0], title });
   // A dangling title introducer never identifies content. Fall back to the complete CMS action.
-  const fallback = required.deriveFallback({ prompt });
+  const fallback = deriveFallback();
   return stripDanglingContentName({ fallback });
+}
+
+/** Phones and macOS type a curly apostrophe. The shared heuristic only drops the straight one, so
+ * a curly one split "Don’t" into two words and a cut title could end on "Don". Only the fallback
+ * sees this; a quoted CMS name keeps the typed character. */
+function straightenApostrophes({ text }: { text: string }, _optional = {}): string {
+  return text.replace(/(?<=\p{L})\u2019(?=\p{L})/gu, "'");
 }
 
 /** Inspect each quote boundary once, including curly openings inside an otherwise unclosed title. */
