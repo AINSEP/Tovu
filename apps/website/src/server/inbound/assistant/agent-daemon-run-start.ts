@@ -20,8 +20,7 @@ import { resolveHostSignals } from "#src/features/agent-plugins/host-signals";
 import { type AssistantCliPermissions } from "@tovu/contracts/assistant-subagents-policy";
 import { createToolGapCollector } from "@jini-ai/daemon/tool-audit";
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
-import { maskLocalPaths } from "@jini-ai/observability/support-bundle";
-import { redactSecretShapes } from "@tovu/contracts/secret-redaction";
+import { maskSecretsAndPaths } from "../shared/refusal-reason.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
@@ -195,13 +194,8 @@ async function terminalizePreparationFailure({ ports, error }: { ports: RunPorts
     attributes: { runId: run.id, stage: runState.startupStage.toLowerCase().replaceAll(" ", "-") },
   });
   // Say the step and the cause, so the person can tell whether sending again can help.
-  const reason = maskForChat({ text: ports.startupMessage({ stage: runState.startupStage, error }, {}) });
+  const reason = maskSecretsAndPaths({ text: ports.startupMessage({ stage: runState.startupStage, error }, {}) });
   await failRunBeforeStart({ lifecycle: runLifecycle, runId: run.id, message: `${reason}\nReference ${errorId}.` }, {});
-}
-
-/** Jini's formatters do not know Tovu's own key shape or local paths, so failure text is masked here. */
-function maskForChat({ text }: { text: string }, _optional = {}): string {
-  return maskLocalPaths({ text: redactSecretShapes({ text }).text });
 }
 
 function holdRun({ ports, run, runLifecycle }: {
@@ -387,7 +381,7 @@ ports.runState.startupStage = 'Agent Plugin preparation';
 const pluginPreparation = await prepareSitePlugins(ports, { agentId }, {});
 if (pluginPreparation.prefix === null) {
   const { pinRefusal } = pluginPreparation;
-  const why = pinRefusal ? `\n${maskForChat({ text: pinRefusal })}` : "";
+  const why = pinRefusal ? `\n${maskSecretsAndPaths({ text: pinRefusal })}` : "";
   await failRunBeforeStart({ lifecycle: runLifecycle, runId: run.id, message: `The assistant could not start: a selected Agent Plugin could not be loaded.${why}` }, {}); return;
 }
 const pluginPromptPrefix = pluginPreparation.prefix;

@@ -119,7 +119,7 @@ test("BYOK repeats pinned guidance while retaining good picks around failures (r
   }) });
   const response = await send({ pluginRefIds: [installed.pluginId, "missing-plugin", installed.pluginId] });
   assert.equal(response.status, 200);
-  assert.match(await response.text(), /Some selected Agent Plugins could not be loaded/);
+  assert.match(await response.text(), /Some selected Agent Plugins could not be loaded and were skipped[.] Agent Plugin 'missing-plugin' is not installed/);
   assert.equal(prompts[0]?.split("Preserve the unique pin guidance.").length, 3);
 
   const automatic = await send({ conversationId: "automatic-pin", userPrompt: "Design holography" });
@@ -147,6 +147,12 @@ test("BYOK repeats pinned guidance while retaining good picks around failures (r
   assert.match(stream, /Some selected Agent Plugins could not be loaded/);
   assert.doesNotMatch(stream, /event: error/);
   assert.doesNotMatch(prompts[3]!, /Preserve the unique pin guidance/);
+
+  const appKey = `tovu_ak_0123456789ab.${'S'.repeat(32)}`;
+  deps.agentPluginLayout = { ...layout, forWorkspace: () => { throw new Error(`no storage for ${appKey} at /Users/someone/site`); } };
+  const masked = await (await send({ pluginRefIds: [installed.pluginId, "missing-plugin"] })).text();
+  for (const pluginId of [installed.pluginId, "missing-plugin"]) assert.ok(masked.includes(`${pluginId}: no storage for `), pluginId);
+  for (const secret of ['S'.repeat(32), '/Users/someone']) assert.equal(masked.includes(secret), false, secret);
 });
 
 /** A promise the test settles by hand: every race below is ordered by these, never by a timer. */

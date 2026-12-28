@@ -1,5 +1,6 @@
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { markTerminalResponse } from "#src/server/inbound/shared/request-admissions";
+import { maskSecretsAndPaths } from "#src/server/inbound/shared/refusal-reason";
 import { reportAutomaticPreflightFailure } from "./assistant-plugin-preflight-diagnostics.js";
 import { abortIfAlreadyClosed, beginStream, writeStreamEvent } from "../stream-response.js";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
@@ -178,10 +179,14 @@ export type ByokTurnContext = {
 };
 
 /** Loads explicit picks independently, so one unavailable plugin cannot discard the others.
-   * Returns the ordered prompt suffix and whether any pick failed; failures never escape.
+   * Returns the ordered prompt suffix and why each skipped pick failed; failures never escape.
    * @complexity One sequential lifecycle resolution per pinned reference; O(guidance bytes) space. */
-async function loadPinnedPluginGuidance({ pinned }: { pinned: string[] }, routeDeps: RouteDeps): Promise<{ prefix: string; skippedPinned: boolean }> {
-    let skippedPinned = false;
+async function loadPinnedPluginGuidance({ pinned }: { pinned: string[] }, routeDeps: RouteDeps): Promise<{ prefix: string; skipped: string[] }> {
+    const skipped: string[] = [];
+    // Not every reason names its plugin, so the id is added where it is missing.
+    const skip = (pluginId: string, reason: string) => {
+      skipped.push(maskSecretsAndPaths({ text: reason.includes(pluginId) ? reason : `${pluginId}: ${reason}` }));
+    };
     let prefix = "";
     // The playbook is already in the system prompt (resolveByokSystemPrompt).
     for (const pluginId of omitPlaybook({ items: pinned })) {
@@ -190,13 +195,13 @@ async function loadPinnedPluginGuidance({ pinned }: { pinned: string[] }, routeD
       try {
         const resolved = await resolveAgentPluginRefs({ pluginRefIds: [pluginId], workspaceLayout: routeDeps.agentPluginLayout.forWorkspace({ workspaceId: routeDeps.workspaceId }) }, { deliveryMode: 'inject' });
         if (resolved.ok) prefix += `\n\n${resolved.promptPrefix}`;
-        else skippedPinned = true;
+        else skip(pluginId, resolved.reason);
       } catch (error) {
         console.warn("Could not prepare a pinned plugin", describeErrorForLog({ err: error }));
-        skippedPinned = true;
+        skip(pluginId, error instanceof Error ? error.message : String(error));
       }
     }
-    return { prefix, skippedPinned };
+    return { prefix, skipped };
   }
 
 /** Starts the existing automatic plugin lifecycle and appends its guidance; failure leaves the prompt intact.
@@ -234,9 +239,9 @@ async function preparePluginGuidance({ req, res, run, principal, messages, abort
     const pluginBody = (req.body ?? {}) as { conversationId?: unknown; agentPluginState?: unknown; pluginRefIds?: unknown; userPrompt?: unknown };
     const conversationId = typeof pluginBody.conversationId === 'string' ? pluginBody.conversationId : undefined;
     const pinned = Array.isArray(pluginBody.pluginRefIds) ? pluginBody.pluginRefIds.filter((id): id is string => typeof id === 'string') : [];
-    const { prefix, skippedPinned } = await loadPinnedPluginGuidance({ pinned }, routeDeps);
+    const { prefix, skipped } = await loadPinnedPluginGuidance({ pinned }, routeDeps);
     system += prefix;
-    if (skippedPinned) writeStreamEvent({ res, event: 'agent', data: { type: 'status', label: 'Some selected Agent Plugins could not be loaded and were skipped.' } });
+    if (skipped.length) writeStreamEvent({ res, event: 'agent', data: { type: 'status', label: `Some selected Agent Plugins could not be loaded and were skipped. ${skipped.join('; ')}` } });
     res.on('close', () => automaticPluginRuns.forget({ runId: run.id }));
     if (!conversationId) return system;
     return appendAutomaticPluginGuidance({ run, principal, conversationId, pluginBody, messages, pinned, abort, res, system }, context);
