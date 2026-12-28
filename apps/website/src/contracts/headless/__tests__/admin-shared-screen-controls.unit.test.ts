@@ -12,6 +12,8 @@ test("ordinary controls on the shared admin screens click without a card", () =>
     "forms-new", "form-editor-save", "form-fields-add", "comments-settings-save", "redirects-create-submit",
     "seo-tab-sitemap", "seo-save-settings", "email-template-save", "workspace-save",
     "database-filter-apply", "media-search", "media-edit-save", "settings-language",
+    "deployment-tab-history", "source-control-tab-providers", "sites-home-settings-open",
+    "sites-export-static-choose", "sites-export-static-all", "sites-export-static-theme-basic",
   ];
   assert.deepEqual(handles.filter(handle => !click(handle)), []);
 });

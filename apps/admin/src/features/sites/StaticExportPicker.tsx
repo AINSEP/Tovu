@@ -21,7 +21,8 @@ export function StaticExportPicker({ controller, t }: { controller: SiteExportCo
         {controller.exportingStatic ? t("Exporting…") : t("Export static site")}
       </button>
       <button type="button" className="btn-secondary static-export-toggle" popoverTarget={id} aria-label={t("Choose sites to export")}
-        aria-expanded={open} aria-controls={id} onClick={() => setOpen(previous => !previous)}>
+        aria-expanded={open} aria-controls={id} onClick={() => setOpen(previous => !previous)}
+        {...agentHandle({ handle: "sites-export-static-choose" }, { role: "button", label: "Choose which sites a static download holds" })}>
         <i className="ri-arrow-down-s-line" aria-hidden="true" />
       </button>
       <div id={id} popover="auto" className="static-export-popover" hidden={!open}
@@ -52,12 +53,14 @@ function StaticExportCheckboxes({ controller, t }: { controller: SiteExportContr
     <label className="static-export-check static-export-all">
       <input ref={element => { if (element) element.indeterminate = mixed; }} type="checkbox"
         checked={all} aria-checked={mixed ? "mixed" : all}
-        disabled={busy || !themes.length} onChange={event => controller.selectAllStaticThemes({ checked: event.target.checked })} />
+        disabled={busy || !themes.length} onChange={event => controller.selectAllStaticThemes({ checked: event.target.checked })}
+        {...agentHandle({ handle: "sites-export-static-all" }, { role: "checkbox", label: "Select every site for the static download" })} />
       {t("Select all")}
     </label>
     <div className="static-export-theme-list">
       {themes.map(theme => <label key={theme.themeId} className="static-export-check">
-        <input type="checkbox" checked={selected.has(theme.themeId)} disabled={busy} onChange={() => controller.toggleStaticTheme({ themeId: theme.themeId })} />
+        <input type="checkbox" checked={selected.has(theme.themeId)} disabled={busy} onChange={() => controller.toggleStaticTheme({ themeId: theme.themeId })}
+          {...agentHandle({ handle: `sites-export-static-theme-${theme.themeId}` }, { role: "checkbox", label: `Include ${theme.name} in the static download` })} />
         <span>{theme.name}</span>
       </label>)}
       {!themes.length ? <p>{t("No sites available to export.")}</p> : null}

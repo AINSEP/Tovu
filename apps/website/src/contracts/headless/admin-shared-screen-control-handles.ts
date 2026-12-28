@@ -8,6 +8,11 @@ export const SHARED_SCREEN_DIRECT_CONTROLS: readonly (string | RegExp)[] = [
   /^(?:page-view|menu-mode|post-settings-tab|email-template-view)-[a-z0-9-]+$/,
   /^(?:email-template-preview-width|page-preview-width)-[a-z0-9-]+$/,
   'security-access-tokens-category-filter', /^security-access-tokens-category-[a-z0-9-]+$/,
+  /^deployment-tab-[a-z0-9-]+$/, 'source-control-tab-providers',
+
+  // Sites: opening the settings dialog, and choosing what a static download holds.
+  'sites-home-settings-open', 'sites-export-static', 'sites-export-static-choose', 'sites-export-static-all',
+  /^sites-export-static-theme-[a-z0-9-]+$/,
 
   // Cancel closes a dialog without doing its action.
   /^(?:comments-purge|forms-delete|form-submission-delete-confirm|form-editor-leave-confirm|form-editor-reload-confirm)-cancel$/,
