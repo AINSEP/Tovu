@@ -438,12 +438,14 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         timeout-minutes: 10
         run: npx --no-install playwright install --only-shell chromium
+      # A runner kills a timed-out step without letting Playwright report, so Playwright stops first.
       - name: Run the journeys
         if: ${{ !cancelled() && steps.sdk.outcome == 'success' && steps.admin.outcome == 'success' && steps.chat.outcome == 'success' && steps.browser.outcome == 'success' }}
-        run: ${{ matrix.command }}
+        timeout-minutes: 16
+        run: ${{ matrix.command }} --global-timeout=870000
       # Screenshot differences and traces are only readable from the files.
       - uses: actions/upload-artifact@v4
-        if: ${{ failure() }}
+        if: ${{ !cancelled() }}
         with:
           name: journey-results-${{ strategy.job-index }}-${{ runner.os }}
           path: development/test-results

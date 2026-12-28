@@ -36,3 +36,14 @@ test('the admin screenshot shards add up to the whole file', () => {
 test('one failing journey group does not stop the others', () => {
   assert.equal(jobs.journeys.strategy['fail-fast'], false);
 });
+
+// A job cut off by its own limit prints no failures and uploads nothing.
+test('a slow journey group still reports: the run ends before its step, and the step before the job', () => {
+  const job = jobs.journeys;
+  const run = job.steps.find((step: any) => step.name === 'Run the journeys');
+  const runMinutes = Number(run.run.match(/--global-timeout=(\d+)/)?.[1]) / 60_000;
+  assert.ok(runMinutes < run['timeout-minutes'], 'Playwright stops itself, and prints its failures, before the step is killed');
+  assert.ok(run['timeout-minutes'] < job['timeout-minutes'], 'the step ends before the job does');
+  const upload = job.steps.find((step: any) => step.uses?.startsWith('actions/upload-artifact@'));
+  assert.equal(upload.if, '${{ !cancelled() }}', 'results upload after a failed or timed-out run');
+});
