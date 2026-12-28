@@ -20,6 +20,7 @@ import { applyToolApprovalPolicy } from "../../../../assistant/tool-approval-pol
 import { isChatToolAllowed } from "../../../../assistant/assistant-permanent-deletes-policy.js";
 import { PERMANENT_DELETE_TOOLS } from "../../../../contracts/headless/index.js";
 import type { AssistantPermanentDeletesPolicy } from "@jini-ai/core/contracts/site/headless-assistant-permanent-deletes-policy";
+import { orderStartupToolIds } from "../agent-daemon-scope-runtime.js";
 import { statementsFor, daemonInitializer, evaluateDaemonExpression } from "./helpers/daemon-source.js";
 import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 import { testToolReporter } from "#src/assistant/__tests__/helpers/tool-reporter";
@@ -96,7 +97,7 @@ function hostFixture({ descriptor = {}, delegate, humanApproval = false, bounded
   });
   const runCredentials = createRunScopedCredentials({ principalOfLiveRun: ({ runId }) => principals.get(runId) });
   const bridgeInjection = evaluateDaemonExpression<McpJsonInjectionOptions>(daemonInitializer("bridgeInjection", statementsFor("agent-daemon-scope-runtime.ts", "createScopeBridge")), {
-    registry, visibleRegistry, mintRunCredential: (runId: string) => runCredentials.mint({ runId }, {}), daemonUrl: "http://127.0.0.1:4419",
+    registry, visibleRegistry, orderStartupToolIds, mintRunCredential: (runId: string) => runCredentials.mint({ runId }, {}), daemonUrl: "http://127.0.0.1:4419",
     // Why: the host's initializer calls this with the real `({ daemonUrl, mintRunCredential }, { runtime })` object args.
     resolveMcpJsonInjection: ({ daemonUrl, mintRunCredential }: { daemonUrl: string; mintRunCredential: (runId: string) => string }) => resolveMcpJsonInjection({ daemonUrl, mintRunCredential },
       { runtime: { execPath: process.execPath, electronVersion: undefined, env: {} } }),
