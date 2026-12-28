@@ -73,6 +73,7 @@
         "keywords": "comments provider select switch replace enable disable built-in service",
         "queries": [
           "Switch my comments provider.",
+          "Set up spam checking for comments.",
           "Turn off public comments by disabling the provider.",
           "Enable built-in comments for my website."
         ]
@@ -101,6 +102,7 @@
       ],
       "properties": {
         "commentId": {
+          "type": "string",
           "minLength": 1,
           "description": "The comment's id. Find it in items[].id from content_read.comment_moderation_queue."
         }
@@ -225,6 +227,7 @@
     "inputExample": {}
   },
   "comments_update_settings": {
+    "purpose": "Change the rules for accepting and moderating comments.",
     "id": "comments_update_settings",
     "description": "Change the rules for accepting and moderating comments.\nUse when: You want to adjust approval, reply depth, closing dates, spam scores, or hourly limits.\nDon't use when: You intend to replace or disable the comments service. Use comments_set_provider.\nArguments: Supply one or more settings. Use comments_get_settings to see current values.\nReturns: The outcome of saving the supplied settings.\nSide effects: Updates the supplied comment rules and preserves settings you omit.\nFails when: No setting is supplied, a value is invalid, or you lack permission to configure comments.",
     "inputSchema": {
@@ -281,7 +284,8 @@
           "I want to change how deep a nested reply thread can go.",
           "Can you raise the spam score threshold for auto-rejecting comments?",
           "How do I set comments to close automatically after 30 days?",
-          "Can you limit how many comments one IP can post per hour?"
+          "Can you limit how many comments one IP can post per hour?",
+          "Turn off comments on the site."
         ]
       },
       "approval": {
@@ -460,10 +464,12 @@
       ],
       "properties": {
         "commentId": {
+          "type": "string",
           "minLength": 1,
           "description": "The comment's id. Find it in items[].id from content_read.comment_moderation_queue."
         },
         "expectedVersion": {
+          "type": "integer",
           "minimum": 0,
           "description": "The current comment version from the queue or the single comment read."
         },
@@ -518,10 +524,12 @@
       ],
       "properties": {
         "commentId": {
+          "type": "string",
           "minLength": 1,
           "description": "The comment's id. Find it in items[].id from content_read.comment_moderation_queue."
         },
         "expectedVersion": {
+          "type": "integer",
           "minimum": 0,
           "description": "The current comment version from the queue or the single comment read."
         },
@@ -576,10 +584,12 @@
       ],
       "properties": {
         "commentId": {
+          "type": "string",
           "minLength": 1,
           "description": "The comment's id. Find it in items[].id from content_read.comment_moderation_queue."
         },
         "expectedVersion": {
+          "type": "integer",
           "minimum": 0,
           "description": "The current comment version from the queue or the single comment read."
         },
@@ -636,10 +646,12 @@
       ],
       "properties": {
         "commentId": {
+          "type": "string",
           "minLength": 1,
           "description": "The comment's id. Find it in items[].id from content_read.comment_moderation_queue."
         },
         "expectedVersion": {
+          "type": "integer",
           "minimum": 0,
           "description": "The current comment version from the queue or the single comment read."
         },
