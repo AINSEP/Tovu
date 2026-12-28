@@ -1,4 +1,6 @@
 import { useFetchQuery } from '@jini-ai/ui/fetch-query';
+import { siteBannerMode } from '@jini-ai/cookie-consent/site/cookie-consent';
+import { adminHref } from '@jini-ai/admin/shell/lib/router';
 /**
  * @file Host bindings for the Jini Analytics screen (`@jini-ai/admin/screens/analytics`): the
  * live {@link AnalyticsPort} over this app's admin request client and workspace id, and the
@@ -13,6 +15,7 @@ import { createAnalyticsApi } from "@jini-ai/admin/screens/analytics/api/analyti
 import { WORKSPACE_ID } from "@jini-ai/admin/shell/lib/admin-http/config";
 import { request } from "@/lib/admin-http/request";
 import { useAdminLocale } from '../../hooks/use-admin-locale.hooks';
+import { defaultConsentRevisionsPort } from './consent-ports';
 
 export const analyticsApi = createAnalyticsApi({ request, workspaceId: WORKSPACE_ID });
 
@@ -33,5 +36,17 @@ const analyticsHostPort: AnalyticsPort = {
 export function useWiredAnalytics(): AnalyticsController {
   const locale = useAdminLocale();
   const t = ({ key }: { key: string }, _optional = {}): string => defaultT({ locale: locale, key: key });
-  return useAnalytics({ port: analyticsHostPort, t, useFetchQueryHook: useFetchQuery });
+  const analytics = useAnalytics({ port: analyticsHostPort, t, useFetchQueryHook: useFetchQuery });
+  // Only the empty table needs an explanation. The public beacon follows the live policy.
+  const consent = useFetchQuery(
+    { key: ["analytics", "live-consent"], fetch: () => defaultConsentRevisionsPort.get() },
+    { enabled: analytics.hits?.length === 0, staleTime: 0 },
+  );
+  const effective = consent.data?.effective;
+  // An unavailable policy (including a permission refusal) leaves the shared fallback in place.
+  if (!effective) return analytics;
+  return {
+    ...analytics,
+    tracking: { active: siteBannerMode({ config: effective }) !== "off", setupHref: adminHref({ routePath: "/consent" }) },
+  };
 }
