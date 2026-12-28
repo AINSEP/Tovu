@@ -109,6 +109,7 @@ function describeContentReadFamily(
  * SQLite connection when that revision changes, preserving the snapshot owner and avoiding
  * leaked replacement connections. Static test registries without a revision remain snapshots.
  *
+ * A caller holding an immutable roster can defer its first seed until search or describe.
  * @complexity O(r) to seed (r = registered tools); search/describe are SQLite's own
  * FTS5/index cost, not this function's.
  * @overallScore 100
@@ -118,7 +119,7 @@ export function buildToolCatalogQuery(
   /** Test seam. `false` seeds the raw descriptions with no operator vocabulary folded in — the ONLY
    *  caller is `tool-search-quality.eval.ts`, which needs a true before/after on the same case set to
    *  make its improvement attributable rather than asserted. Production always wants the default. */
-  options: { readonly includeSearchKeywords?: boolean; readonly includeDoc2query?: boolean; readonly clock?: Clock } = {},
+  options: { readonly includeSearchKeywords?: boolean; readonly includeDoc2query?: boolean; readonly clock?: Clock; readonly deferIndex?: boolean } = {},
 ): ToolCatalogQuery & { dispose(): void } {
   const db = openNativeSqlite(":memory:");
   // Indexed text, not the raw description — see `tool-search-keywords.ts` for why. Short
@@ -144,7 +145,9 @@ export function buildToolCatalogQuery(
 
   // Reseeding on a registry revision change is Jini's (`createRefreshingToolCatalogQuery`); this
   // seed reuses the SAME `db`, so a reseed never leaks a replacement connection.
-  const catalog = createRefreshingToolCatalogQuery({ seed, registry });
+  const buildIndex = () => createRefreshingToolCatalogQuery({ seed, registry });
+  let catalog = options.deferIndex ? undefined : buildIndex();
+  const indexed = () => catalog ??= buildIndex();
 
   // Both accessors strip the folded search vocabulary back off. The keywords exist to be RANKED on,
   // never to be read: a tool's description is a contract the model reasons about, and padding it
@@ -153,9 +156,9 @@ export function buildToolCatalogQuery(
   return {
     /** Release the owned FTS connection when its principal's last live run ends. O(1). */
     dispose() { if (db.open) db.close(); },
-    search: catalog.search,
+    search: (required, optional) => indexed().search(required, optional),
     describe({ id }, { visibleToolIds } = {}) {
-      const snapshot = catalog.current();
+      const snapshot = indexed().current();
       const entry = snapshot.query.describe({ id });
       if (entry) {
         const { keywords: _searchOnly, ...visible } = entry;

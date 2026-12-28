@@ -131,7 +131,10 @@ type DaemonSiteToolsState = ReturnType<typeof createDaemonSiteToolsState>;
   function installCatalog(state: DaemonSiteToolsState, { principalId, tools, revision }: { principalId: string; tools: readonly ToolDescriptor[]; revision: number }, _options = {}): void {
     const local = state.localRegistry.list({});
     const localIds = new Set(local.map(tool => tool.id));
-    const query = (state.optional.buildCatalog ?? buildToolCatalogQuery)({ list: () => [...local, ...tools.filter(tool => !localIds.has(tool.id))] });
+    const roster = [...local, ...tools.filter(tool => !localIds.has(tool.id))];
+    // Admission and Agent Plugin preflight need descriptors only. Stay on this immutable roster
+    // until the agent or the startup discovery path actually asks the full-text index a question.
+    const query = (state.optional.buildCatalog ?? buildToolCatalogQuery)({ list: () => roster }, { deferIndex: true });
     state.principals.get(principalId)?.query.dispose();
     state.principals.set(principalId, { tools, query, revision });
   }
