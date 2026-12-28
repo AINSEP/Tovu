@@ -28,6 +28,12 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
+# A stalled git transfer can hold a checkout until the job limit. Git now abandons one that stays
+# under 1 kB/s for a minute, and actions/checkout retries the fetch.
+env:
+  GIT_HTTP_LOW_SPEED_LIMIT: "1000"
+  GIT_HTTP_LOW_SPEED_TIME: "60"
+
 jobs:
   root-tests:
     if: github.event.pull_request.draft != true && inputs.runner == 'root'
@@ -49,6 +55,7 @@ jobs:
           --health-retries 5
     steps:
       - uses: actions/checkout@v4
+        timeout-minutes: 5
         id: checkout
         with:
           ref: ${{ inputs.target_ref }}
@@ -95,9 +102,7 @@ jobs:
         if: ${{ !cancelled() }}
         # A stalled download once held a shard until the job limit, so its tests never ran.
         timeout-minutes: 10
-        run: |
-          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=60 update
-          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=60 install -y coreutils ffmpeg
+        uses: ./.github/actions/video-binaries
       - name: Test selected files
         if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.admin.outcome == 'success' && steps.chat.outcome == 'success' && steps.browser.outcome == 'success' && steps.sdk.outcome == 'success' }}
         env:
@@ -137,6 +142,7 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+        timeout-minutes: 5
         id: checkout
         with:
           ref: ${{ inputs.target_ref }}
@@ -178,6 +184,7 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+        timeout-minutes: 5
         id: checkout
         with:
           ref: ${{ inputs.target_ref }}

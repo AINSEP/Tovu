@@ -12,6 +12,10 @@ on:
 permissions: { contents: read }
 
 env:
+  # A stalled git transfer can hold a checkout until the job limit. Git now abandons one that stays
+  # under 1 kB/s for a minute, and actions/checkout retries the fetch.
+  GIT_HTTP_LOW_SPEED_LIMIT: "1000"
+  GIT_HTTP_LOW_SPEED_TIME: "60"
   ROUTE_COVERAGE_SHARDS: 16
 
 jobs:
@@ -41,6 +45,7 @@ jobs:
           --health-retries 5
     steps:
       - uses: actions/checkout@v4
+        timeout-minutes: 5
         id: checkout
         # The gate job fetches history for merge-base. Test shards use the checked-out tree.
 
@@ -138,6 +143,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        timeout-minutes: 5
         id: checkout
         with:
           # Full history, not the default shallow clone: check-route-coverage-diff.ts needs a real
@@ -145,6 +151,8 @@ jobs:
           # shallow clone would make that resolution fail outright (the gate exits non-zero rather
           # than silently passing -- see check-route-coverage-diff.ts's own error message).
           fetch-depth: 0
+          # merge-base needs the commit history, not every old file.
+          filter: blob:none
 
       - uses: actions/setup-node@v4
         id: node
