@@ -131,3 +131,8 @@ test('the overlay is vendor-neutral: no model or vendor names', async () => {
     assert.doesNotMatch(text, /\b(Claude|Anthropic|Codex|OpenAI|GPT|Gemini|Copilot)\b/, name);
   }
 });
+
+test('an import never takes over a same-named menu it did not create', async () => {
+  const mapping = await readFile(new URL('../host/content-mapping.md', import.meta.url), 'utf8');
+  assert.match(mapping, /matching menu slug or title is not provenance[\s\S]*only when a prior import of this source created it[\s\S]*otherwise create the imported menu under a free slug/);
+});

@@ -133,3 +133,18 @@ test("switching installed recording off prevents new rows and still expires old 
   try { assert.deepEqual(read.prepare("SELECT message FROM errors").all(), [{ message: "current fixture" }]); }
   finally { read.close(); }
 });
+
+test("a production server keeps queryable masked failure records with no setting, and they can be switched off", async t => {
+  const { dir, boot } = fixture(t);
+  const off = await boot({ TOVU_RUNTIME_MODE: "production", TOVU_DESKTOP_FAILURE_RECORDS: "0" }, dir);
+  off.reporter.record({ error: new Error("disabled fixture"), operation: "site.failure", step: "Read" });
+  await off.ports.dispose({});
+  assert.deepEqual(readdirSync(dir), []);
+
+  const on = await boot({ TOVU_RUNTIME_MODE: "production" }, dir);
+  const { errorId } = on.reporter.record({ error: new Error("publish fixture"), operation: "site.failure", step: "Read" });
+  await on.ports.dispose({});
+  const file = openSqliteDatabase(join(dir, "failure-records", "errors.sqlite"), { readonly: true });
+  try { assert.deepEqual(file.prepare("SELECT error_id FROM errors").all(), [{ error_id: errorId }]); }
+  finally { file.close(); }
+});

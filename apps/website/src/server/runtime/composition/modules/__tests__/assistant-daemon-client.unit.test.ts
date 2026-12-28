@@ -591,7 +591,12 @@ test("a failed start keeps its specific advice when the desktop also reports a l
     code: "AGENT_DAEMON_KNOWN_FAILED",
     reasonCode: "daemon-readiness-timeout",
     error: "The assistant did not start in time.",
-    action: "Copy the error ID and report the problem.",
+    action: "Restart the site. If it fails again, copy the error ID and report the problem.",
+    details: { failure: {
+      message: "The assistant did not start in time.",
+      action: "Restart the site. If it fails again, copy the error ID and report the problem.",
+      step: "Start the assistant", cause: "The error ID identifies the server report.",
+    } },
   });
 });
 
