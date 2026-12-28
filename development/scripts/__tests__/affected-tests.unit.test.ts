@@ -119,12 +119,12 @@ test("branch CI sends server tests to coverage and keeps the remaining root sele
 
 test("the root suite runs the browserless journey helper tests and the eval tests", () => {
   const written = globSync(["development/e2e/__tests__/*.test.{ts,mjs}", "development/evals/**/*.test.ts"]);
-  assert.ok(written.length > 10);
+  assert.ok(written.length > 10, `the globs should find the journey helper and eval tests, found ${written.length}`);
   assert.deepEqual(written.filter((file) => !rootGlobs.some((glob) => path.posix.matchesGlob(file, glob))), []);
 });
 
 test("a source change selects the journey helper test that imports it", () => {
   const helper = "development/e2e/__tests__/model.unit.test.ts";
   const result = plan([source], { ...files, [helper]: `import "../../../${feature}/model.js";` });
-  assert.ok(result.root.includes(helper));
+  assert.ok(result.root.includes(helper), `${helper} should be selected, got: ${result.root.join(", ")}`);
 });

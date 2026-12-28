@@ -59,7 +59,7 @@ test('npm ci that fails twice fails the step', { skip: !hasTimeout && 'needs the
 test('every release job that installs packages adds the guard after choosing Node and before the install', () => {
   const workflow = load(readFileSync(path.resolve('.github/workflows/desktop-release.yml'), 'utf8')) as any;
   const installing = Object.entries<any>(workflow.jobs).filter(([, job]) => job.steps?.some((step: any) => /\bnpm ci\b/.test(step.run ?? '')));
-  assert.ok(installing.length > 0);
+  assert.ok(installing.length > 0, 'desktop-release.yml should have at least one job that runs npm ci');
   for (const [name, job] of installing) {
     const guard = job.steps.findIndex((step: any) => step.uses === './.github/actions/npm-exit-guard');
     assert.ok(guard > job.steps.findIndex((step: any) => step.uses?.startsWith('actions/setup-node@')), `${name}: guard must follow setup-node`);
