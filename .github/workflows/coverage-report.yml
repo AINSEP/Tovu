@@ -62,6 +62,9 @@ jobs:
         id: browser
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: npx --no-install playwright install --with-deps --only-shell chromium
+      - name: Match PostgreSQL archive tools to the test service
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
+        uses: ./.github/actions/postgres18-client
       - name: Commerce test database
         id: db
         if: ${{ !cancelled() }}
