@@ -365,7 +365,8 @@ function answerStoppedAgUiRun(
 ): void {
   const { writeEvent } = beginAgUiStream({ req, res, requestId: run.requestId });
   writeEvent({ event: { type: EventType.RUN_STARTED, threadId: accepted.conversationId, runId: accepted.runId } });
-  writeEvent({ event: { type: EventType.RUN_FINISHED, threadId: accepted.conversationId, runId: accepted.runId } });
+  // Match the shared projection for a stopped daemon run when no daemon stream exists.
+  writeEvent({ event: { type: EventType.RUN_FINISHED, threadId: accepted.conversationId, runId: accepted.runId, result: { reason: "cancelled" } } });
   res.end();
 }
 
