@@ -70,3 +70,11 @@ test('a ready stack that fell back to memory reports degradation without adverti
   assert.equal(warnings.length, 1);
   assert.match(warnings[0]!, /\[SCRATCH_STACK_DEGRADED\].*running in memory/);
 });
+
+// `main()` starts real servers, so the two places it must treat the scratch stack differently are
+// checked in its source.
+test('dev gives the scratch stack its own plugin folder and reports how to seed it', () => {
+  const source = fs.readFileSync(new URL('../dev.mjs', import.meta.url), 'utf8');
+  assert.ok(source.includes('scratchRoot: SCRATCH ? scratchSiteRoot({ repoRoot: REPO_ROOT }) : undefined'));
+  assert.ok(source.includes('if (ready && SCRATCH) {\n    reportScratchStackStartup('));
+});
