@@ -98,7 +98,7 @@ export function partitionBranchTests(plan: ReturnType<typeof buildPlan>) {
 function selectImporters(sources: string[], inventory: string[], read: (file: string) => string) {
   const modules = new Map<string, ModuleScan>();
   for (const file of inventory) {
-    if (!/^(apps|packages|content|development\/(scripts|eslint-rules|test-support))\/.*\.[cm]?[jt]sx?$/.test(file)) continue;
+    if (!/^(apps|packages|content|development\/(scripts|eslint-rules|test-support|e2e|evals))\/.*\.[cm]?[jt]sx?$/.test(file)) continue;
     modules.set(file, scanModule({ file, source: read(file) }));
   }
   const { paths } = JSON.parse(read("apps/admin/tsconfig.json")).compilerOptions;

@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
+import { globSync } from "node:fs";
+import path from "node:path";
 import test from "node:test";
-import { buildPlan, partitionBranchTests, planChanges } from "../affected-tests.js";
+import { buildPlan, partitionBranchTests, planChanges, rootGlobs } from "../affected-tests.js";
 
 const feature = "apps/website/src/features/foo";
 const source = feature + "/model.ts";
@@ -113,4 +115,16 @@ test("branch CI sends server tests to coverage and keeps the remaining root sele
   assert.equal(mixed.compiledCli, false);
   const cliTest = "apps/website/src/cli/__tests__/integration/serve.test.ts";
   assert.equal(partitionBranchTests(plan([cliTest], { [cliTest]: "" })).compiledCli, true);
+});
+
+test("the root suite runs the browserless journey helper tests and the eval tests", () => {
+  const written = globSync(["development/e2e/__tests__/*.test.{ts,mjs}", "development/evals/**/*.test.ts"]);
+  assert.ok(written.length > 10);
+  assert.deepEqual(written.filter((file) => !rootGlobs.some((glob) => path.posix.matchesGlob(file, glob))), []);
+});
+
+test("a source change selects the journey helper test that imports it", () => {
+  const helper = "development/e2e/__tests__/model.unit.test.ts";
+  const result = plan([source], { ...files, [helper]: `import "../../../${feature}/model.js";` });
+  assert.ok(result.root.includes(helper));
 });
