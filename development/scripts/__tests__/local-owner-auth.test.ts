@@ -59,6 +59,8 @@ test('the seed CLI acts only on the confirmed scratch stack, signing in only wit
       const route = new URL(url).pathname.split('/').pop();
       console.log('request', method, route, headers.cookie ?? headers.authorization ?? '-');
       if (redirect !== 'error') throw new Error('redirects must be disabled');
+      // The seed refuses to write unless the owner's assistant permissions read as off.
+      if (route === 'assistant-full-cli') return Response.json({ canEdit: true, enabled: false, capabilities: { userMcp: false }, byAgent: {} });
       if (route !== 'local-boot-session') return new Response('{}');
       if (new URL(url).origin !== 'http://127.0.0.1:3802') throw new Error('must use the bound address');
       if (process.env.LOSE_LEASE) renameSync(process.env.LOSE_LEASE, 'retired');
@@ -95,12 +97,13 @@ test('the seed CLI acts only on the confirmed scratch stack, signing in only wit
       [], 'a named server that is not the scratch stack gets no credential');
   }
   assert.deepEqual(run({ env: { TOVU_SEED_COOKIE: 'manual=session' } }),
-    ['request GET media manual=session', 'request POST media manual=session']);
+    ['request GET assistant-full-cli manual=session', 'request GET media manual=session', 'request POST media manual=session']);
   assert.deepEqual(run({ env: { TOVU_SEED_API_KEY: 'key' } }),
-    ['request GET media Bearer key', 'request POST media Bearer key']);
-  const signedIn = ['request POST local-boot-session -', 'request GET media owner=session', 'request POST media owner=session'];
+    ['request GET assistant-full-cli Bearer key', 'request GET media Bearer key', 'request POST media Bearer key']);
+  const signedIn = ['request POST local-boot-session -', 'request GET assistant-full-cli owner=session',
+    'request GET media owner=session', 'request POST media owner=session'];
   assert.deepEqual(run(), signedIn);
   assert.deepEqual(run({ base: '' }), signedIn, 'without --base use the lease, including its custom port');
   assert.deepEqual(run({ env: { LOSE_LEASE: path.join(scratch, 'profile') }, status: 1, code: 'SCRATCH_STACK_NOT_RUNNING' }), ['request POST local-boot-session -'],
-    'losing the lease must stop writes even after successful sign-in');
+    'losing the lease must stop every later request even after successful sign-in');
 });

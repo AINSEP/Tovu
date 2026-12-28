@@ -165,7 +165,7 @@ test("page edits use the id returned by the read", async () => {
 
   for (const [selector, expectedId, untouchedId, nextHtml, untouchedHtml] of [
     ["home", root.id, literal.id, html, literal.bodyHtml],
-    [literal.id, literal.id, root.id, "<main>Literal page</main>", html],
+    [literal.id, literal.id, root.id, '<main data-agent-element="page">Literal page</main>', html],
   ] as const) {
     const result = await executeRegisteredTool({ registration: read, input: { id: selector } });
     assert.equal(result.status, "completed", result.error);
@@ -294,7 +294,7 @@ test("a missing root is a page read error even when another page has id home", a
   assert.ok(registration);
   const result = await executeRegisteredTool({ registration, input: { id: "home" } });
   assert.equal(result.status, "failed");
-  assert.match(result.error ?? "", /PAGES_NOT_FOUND: .*slug '\/'.*content_read\.content_post/);
+  assert.match(result.error ?? "", /PAGES_NOT_FOUND: There is no home page yet\. Give a page the address '\/'.*content_read\.content_post/);
   assert.equal(sink.input, undefined);
 });
 
