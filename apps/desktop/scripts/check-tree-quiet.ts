@@ -37,13 +37,12 @@
  * Exit codes: 0 = apps/desktop was quiet. 1 = it was not (message names which signal fired).
  */
 import { execFileSync } from "node:child_process";
-import { readdirSync, statSync } from "node:fs";
 import { redactTovuLocalText } from "@tovu/contracts/diagnostics-redaction";
 import { sanitizeUntrustedText } from "@jini-ai/core/text";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { treeQuietProblems } from "@jini-ai/devops/packaging/electron";
+import { fingerprintTree, sampleMovingRoots, treeQuietProblems } from "@jini-ai/devops/packaging/electron";
 import type { TreeQuietFormatters } from "@jini-ai/devops/packaging/electron";
 
 /** The slice of `execFileSync` this check calls: pgrep, git and sleep. */
@@ -54,13 +53,6 @@ interface TreeQuietSignals {
   viteWatchRunning: boolean;
   gitDirtyPaths?: readonly string[];
   movingPaths?: readonly string[];
-}
-
-/** A cheap fingerprint of one path, as {@link snapshot} produces it. */
-interface Snapshot {
-  exists: boolean;
-  fileCount: number;
-  newestMtimeMs: number;
 }
 
 const DESKTOP_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -153,53 +145,18 @@ function gitDirtyPaths({ exec, repoRoot }: { exec: ExecPort; repoRoot: string },
     .map((line) => line.slice(3));
 }
 
-/** A cheap fingerprint of a path: file count plus the newest mtime seen underneath it. Two
- *  snapshots taken moments apart are identical iff nothing was created, deleted, or written to in
- *  between — deliberately not a content hash, since this needs to run twice in under a second, not
- *  walk-and-hash a multi-hundred-file tree twice.
- *  @complexity O(n) in files under `absPath`. */
-function snapshot({ absPath }: { absPath: string }, _options = {}): Snapshot {
-  let stat;
-  try {
-    stat = statSync(absPath);
-  } catch {
-    return { exists: false, fileCount: 0, newestMtimeMs: 0 };
-  }
-  if (!stat.isDirectory()) {
-    return { exists: true, fileCount: 1, newestMtimeMs: stat.mtimeMs };
-  }
-  let fileCount = 0;
-  let newestMtimeMs = 0;
-  for (const entry of readdirSync(absPath, { withFileTypes: true })) {
-    const child = path.join(absPath, entry.name);
-    if (entry.isDirectory()) {
-      const childSnap = snapshot({ absPath: child });
-      fileCount += childSnap.fileCount;
-      newestMtimeMs = Math.max(newestMtimeMs, childSnap.newestMtimeMs);
-    } else if (entry.isFile()) {
-      fileCount += 1;
-      newestMtimeMs = Math.max(newestMtimeMs, statSync(child).mtimeMs);
-    }
-  }
-  return { exists: true, fileCount, newestMtimeMs };
-}
-
-function snapshotsDiffer({ a, b }: { a: Snapshot; b: Snapshot }, _options = {}): boolean {
-  return a.exists !== b.exists || a.fileCount !== b.fileCount || a.newestMtimeMs !== b.newestMtimeMs;
-}
-
 /** Which of `VERIFIED_RELATIVE_PATHS` changed between two snapshots taken `SNAPSHOT_WINDOW_SECONDS`
  *  apart — the live "something is writing right now" signal git cannot provide for gitignored build
  *  output (`dist/renderer`). Blocks synchronously via the `sleep` binary rather than `setTimeout`, so
  *  this stays a single straight-line script with no async plumbing for what is a one-shot check.
  *  @complexity O(n) in files under the verified surface, twice. */
 function movingPaths({ exec, repoRoot }: { exec: ExecPort; repoRoot: string }, _options = {}): string[] {
-  const before = VERIFIED_RELATIVE_PATHS.map((rel) => snapshot({ absPath: path.join(repoRoot, rel) }));
-  exec("sleep", [String(SNAPSHOT_WINDOW_SECONDS)]);
-  const after = VERIFIED_RELATIVE_PATHS.map((rel) => snapshot({ absPath: path.join(repoRoot, rel) }));
-  return VERIFIED_RELATIVE_PATHS.filter((_, i) => snapshotsDiffer({ a: before[i]!, b: after[i]! }));
-  // !: `before`/`after` are both mapped from VERIFIED_RELATIVE_PATHS with .map, so they share its
-  // length and `i` (from the same filter over VERIFIED_RELATIVE_PATHS) is always in bounds of both.
+  const moving = sampleMovingRoots({
+    roots: VERIFIED_RELATIVE_PATHS.map((rel) => path.join(repoRoot, rel)),
+    pause: () => { exec("sleep", [String(SNAPSHOT_WINDOW_SECONDS)]); },
+    fingerprint: fingerprintTree,
+  });
+  return VERIFIED_RELATIVE_PATHS.filter((rel) => moving.includes(path.join(repoRoot, rel)));
 }
 
 /**
@@ -242,5 +199,5 @@ if (process.argv[1] !== undefined && path.resolve(process.argv[1]) === fileURLTo
   });
 }
 
-export { VERIFIED_RELATIVE_PATHS, desktopTreeQuietProblems, runTreeQuietCheck, snapshot };
+export { VERIFIED_RELATIVE_PATHS, desktopTreeQuietProblems, runTreeQuietCheck };
 export type { ExecPort };
