@@ -10,6 +10,11 @@ type StoreState = ReturnType<typeof useSharedKeys>;
 /** Every saved key repeats the same buttons, so each button's name ends with the key it acts on. */
 const forKey = ({ label, entry }: { label: string; entry: OwnerStoreEntry }, _optionalArgs = {}) => `${label}: ${entry.label}`;
 
+/** A replacement's submit names the key it replaces, since every saved key can open one. */
+function replacementName({ entry }: { entry?: OwnerStoreEntry }, _optionalArgs = {}) {
+  return entry && forKey({ label: 'Replace key', entry });
+}
+
 /** Sites-home entry point. Closing unmounts all password inputs; native dialog restores focus.
  * @example <SharedKeysLauncher />
  */
@@ -121,15 +126,9 @@ function KeyForm({ bridge, state, entry }: { bridge: OwnerStoreBridge; state: St
       <label className="create-field"><span>{entry ? 'New API key or token' : 'API key or token'}</span>
         <input name="token" type="password" required maxLength={32000} autoComplete="off" spellCheck={false} />
       </label>
-      <KeySubmit entry={entry} />
+      <button type="submit" className="button button--primary" aria-label={replacementName({ entry })}>{entry ? 'Replace key' : 'Save to project'}</button>
     </fieldset>
   </form>;
-}
-
-/** The key form's submit. A replacement names the key it replaces, since every saved key can open one. */
-function KeySubmit({ entry }: { entry?: OwnerStoreEntry }) {
-  if (!entry) return <button type="submit" className="button button--primary">Save to project</button>;
-  return <button type="submit" className="button button--primary" aria-label={forKey({ label: 'Replace key', entry })}>Replace key</button>;
 }
 
 /** Provider settings stay intact; only the secret fields entered here are replaced. */

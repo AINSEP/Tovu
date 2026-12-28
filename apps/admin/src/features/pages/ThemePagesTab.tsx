@@ -116,7 +116,9 @@ function ThemePagePublishCell({
   handle: string;
   t: Translate;
 }): ReactNode {
-  const state = themePagePublishState({ row, t });
+  const published = themePagePublishState({ row, t });
+  // Every template shell gives the same reason, so the page leads it: the lock icon's name is its row's.
+  const state = published.kind === "locked" ? { ...published, reason: `${row.pageId}: ${published.reason}` } : published;
 
   return (
     <div className="theme-page-publish-cell">
@@ -124,8 +126,7 @@ function ThemePagePublishCell({
       {state.kind === "locked" ? (
         <>
           <ThemePageLockGlyph />
-          {/* Every template shell gives the same reason, so the page leads it: the icon's name is its row's. */}
-          <InfoTip label={`${row.pageId}: ${state.reason}`} />
+          <InfoTip label={state.reason} />
         </>
       ) : null}
     </div>
