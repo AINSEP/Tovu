@@ -11,7 +11,7 @@ import { createRequire } from "node:module";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
-import test, { after } from "node:test";
+import test, { after, before, describe } from "node:test";
 
 import Database from "better-sqlite3";
 
@@ -444,52 +444,62 @@ test("--workspace <id> naming no existing workspace is rejected as VALIDATION (e
   }
 });
 
-test("CR-R04/CR-R01 (systemic gap): tovu serve spawned from a DIFFERENT cwd than the install dir still finds built-in themes and never leaks a themes/uploads dir into that foreign cwd — the whole suite otherwise always spawns from the repo root, which accidentally made the process.cwd()-relative bug invisible", async () => {
-  const { parent, dir } = await initFixture();
-  const foreignCwd = mkTempParent();
-  const port = await getFreePort();
-  const child = spawnServe([dir, "--port", String(port)], {}, foreignCwd);
-  try {
+describe("read-only HTTP checks on a seeded CLI site", () => {
+  const marker = `cli-content-body-${randomUUID()}`;
+  let parent: string | undefined;
+  let foreignCwd: string;
+  let updatedPosts: number;
+  let port: number;
+  let child: ChildProcessWithoutNullStreams | undefined;
+
+  before(async () => {
+    const fixture = await initFixture();
+    parent = fixture.parent;
+    const { dir } = fixture;
+    const db = new Database(resolveSiteDatabasePaths({ dir }).contentDbPath);
+    try {
+      const row = db.prepare("SELECT body_json FROM posts WHERE slug = ?").get("welcome") as { body_json: string };
+      const document = JSON.parse(row.body_json);
+      document.content.push({ type: "paragraph", content: [{ type: "text", text: marker }] });
+      updatedPosts = db.prepare("UPDATE posts SET body_json = ? WHERE slug = ?").run(JSON.stringify(document), "welcome").changes;
+    } finally {
+      db.close();
+    }
+    // The content request can use the foreign-cwd boot: both requests only read the seeded site.
+    foreignCwd = mkTempParent();
+    port = await getFreePort();
+    child = spawnServe([dir, "--port", String(port)], {}, foreignCwd);
     await waitForHttpReady({ port, child });
+  });
+
+  after(async () => {
+    try {
+      if (child?.exitCode === null && child.signalCode === null && !child.killed) {
+        await stopGracefully(child);
+      }
+    } finally {
+      if (parent) removeFixtureTree(parent);
+      if (foreignCwd) fs.rmSync(foreignCwd, { recursive: true, force: true });
+    }
+  });
+
+  test("CR-R04/CR-R01 (systemic gap): tovu serve spawned from a DIFFERENT cwd than the install dir still finds built-in themes and never leaks a themes/uploads dir into that foreign cwd — the whole suite otherwise always spawns from the repo root, which accidentally made the process.cwd()-relative bug invisible", async () => {
     const res = await fetch(`http://127.0.0.1:${port}/welcome`, { signal: fetchTimeoutSignal() });
     const body = await res.text();
     assert.equal(res.status, 200);
     assert.doesNotMatch(body, /No themes installed/, "CR-R04: built-in themes must resolve package-relative, not against the foreign cwd tovu was launched from");
     assert.ok(!fs.existsSync(path.join(foreignCwd, "themes")), "no themes/ dir should ever be created in the launching cwd");
     assert.ok(!fs.existsSync(path.join(foreignCwd, "uploads")), "CR-R01: uploads must resolve against the install dir, not leak an uploads/ dir into the launching cwd");
-  } finally {
-    if (child.exitCode === null && !child.killed) {
-      await stopGracefully(child);
-    }
-    removeFixtureTree(parent);
-    fs.rmSync(foreignCwd, { recursive: true, force: true });
-  }
-});
+  });
 
-test("AC-08 (CLI-specific slice): a real HTTP request against a spawned tovu serve process reaches the seeded content end to end", async () => {
-  const { parent, dir } = await initFixture();
-  const marker = `cli-content-body-${randomUUID()}`;
-  const db = new Database(resolveSiteDatabasePaths({ dir }).contentDbPath);
-  const row = db.prepare("SELECT body_json FROM posts WHERE slug = ?").get("welcome") as { body_json: string };
-  const document = JSON.parse(row.body_json);
-  document.content.push({ type: "paragraph", content: [{ type: "text", text: marker }] });
-  assert.equal(db.prepare("UPDATE posts SET body_json = ? WHERE slug = ?").run(JSON.stringify(document), "welcome").changes, 1);
-  db.close();
-  const port = await getFreePort();
-  const child = spawnServe([dir, "--port", String(port)]);
-  try {
-    await waitForHttpReady({ port, child });
+  test("AC-08 (CLI-specific slice): a real HTTP request against a spawned tovu serve process reaches the seeded content end to end", async () => {
+    assert.equal(updatedPosts, 1);
     const res = await fetch(`http://127.0.0.1:${port}/welcome`, { signal: fetchTimeoutSignal() });
     assert.equal(res.status, 200);
     const body = await res.text();
     assert.match(body, /Welcome to Tovu/);
     assert.ok(body.includes(marker), "the persisted post body must render through the spawned CLI");
-  } finally {
-    if (child.exitCode === null && !child.killed) {
-      await stopGracefully(child);
-    }
-    removeFixtureTree(parent);
-  }
+  });
 });
 
 interface ExportedSpan {

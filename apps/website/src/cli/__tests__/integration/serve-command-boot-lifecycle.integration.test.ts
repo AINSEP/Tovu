@@ -266,7 +266,7 @@ for (const boot of ['https-dev', 'desktop-serve'] as const) {
     // The observer uses the child's actual inherited environment and real composition; only
     // unrelated guide topic loading is supplied by a small engine fixture.
     fs.writeFileSync(observerPath, `
-      import { writeFileSync } from 'node:fs';
+      import { renameSync, writeFileSync } from 'node:fs';
       import { createRouteDeps } from ${JSON.stringify(depsUrl)};
       import { buildSiteGuideRegistrations } from ${JSON.stringify(guideUrl)};
       import { executeDelegatedRegisteredTool, delegatedText } from ${JSON.stringify(delegatedFixtureUrl)};
@@ -278,7 +278,10 @@ for (const boot of ['https-dev', 'desktop-serve'] as const) {
       const reply = await executeDelegatedRegisteredTool({ registration, input: { operation: 'overview' } }, { principalId });
       if (reply.isError) throw new Error(delegatedText(reply));
       const { output } = JSON.parse(delegatedText(reply));
-      writeFileSync(${JSON.stringify(reportPath)}, JSON.stringify({ inherited: process.env.TOVU_SITE_LISTENER_ORIGIN, siteOrigin: output.siteOrigin, navigationHint: output.navigationHint }));
+      // The parent polls for this file, so publish it only once the complete JSON is readable.
+      const report = ${JSON.stringify(reportPath)};
+      writeFileSync(report + '.tmp', JSON.stringify({ inherited: process.env.TOVU_SITE_LISTENER_ORIGIN, siteOrigin: output.siteOrigin, navigationHint: output.navigationHint }));
+      renameSync(report + '.tmp', report);
       process.exit(0);
     `);
     let tlsPatch = '';
