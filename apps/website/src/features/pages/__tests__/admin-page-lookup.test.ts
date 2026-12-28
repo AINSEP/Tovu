@@ -52,7 +52,8 @@ test("'home' stays the root alias when no page claims '/', even if a page owns t
 
   await assert.rejects(
     () => getAdminPageByHandle({ deps: { repo }, input: { workspaceId: "workspace-1", idOrSlug: "home" } }),
-    (error: unknown) => error instanceof PostNotFoundError && error.message.includes("slug '/'"),
+    (error: unknown) => error instanceof PostNotFoundError
+      && error.message === "There is no home page yet. Give a page the address '/' to make it the home page.",
   );
 });
 

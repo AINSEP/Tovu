@@ -42,6 +42,7 @@ import { createToolExecutor } from "@jini-ai/daemon";
 import { adminScreenLinkAgentToolCatalog } from "../admin-screen-link-tool.js";
 import { toolGapsAgentToolCatalog } from "../tool-gaps-tool.js";
 import { resolveBatchableTools, applyBatchInputs } from "../batch-tool-inputs.js";
+import { withPageReadGuidance } from "../content-target-inputs.js";
 import { mediaProviderDeleteCatalog, permanentDeleteAgentToolCatalog } from "../../features/permanent-delete/tool-registrations.js";
 import { agentPluginConnectDomainCatalog } from "../../features/agent-plugins/tool-registrations.js";
 import { databaseTransferAgentToolCatalog } from "../../features/database-transfer/tool-registrations.js";
@@ -545,7 +546,8 @@ test("every wired registration publishes the inputSchema from its catalog entry 
     const [batchable] = id === "load_agent_plugin" ? [] : resolveBatchableTools({ registrations: [documented] });
     const [expectedRegistration] = applyBatchInputs({ registrations: [documented] }, { tools: batchable ? [batchable] : [] });
     published[id] = wireContract(registration.descriptor);
-    fromCatalog[id] = wireContract(rewrite(expectedRegistration!).descriptor);
+    // The content-target adapter runs last in the assembly and adds the follow-up id note to page reads.
+    fromCatalog[id] = wireContract(withPageReadGuidance({ registration: rewrite(expectedRegistration!) }).descriptor);
   }
   const mismatched = Object.keys(published).filter((id) => !isDeepStrictEqual(published[id], fromCatalog[id]));
   const onlyMismatched = (contracts: typeof published) => Object.fromEntries(mismatched.map((id) => [id, contracts[id]]));
