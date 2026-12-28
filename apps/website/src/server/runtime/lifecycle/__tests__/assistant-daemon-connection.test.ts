@@ -142,7 +142,12 @@ test("a latched failure retains its code while exposing the current readiness re
     assert.equal(capture.statusCode, 503);
     assert.deepEqual(capture.jsonBody, {
       error: "The assistant stopped unexpectedly.", code: "AGENT_DAEMON_KNOWN_FAILED", reasonCode,
-      action: "Copy the error ID and report the problem.", errorId: "ERR-0000-0000-0000-0000",
+      action: "Restart the site. If it fails again, copy the error ID and report the problem.", errorId: "ERR-0000-0000-0000-0000",
+      details: { failure: {
+        message: "The assistant stopped unexpectedly.",
+        action: "Restart the site. If it fails again, copy the error ID and report the problem.",
+        step: "Start the assistant", cause: "The error ID identifies the server report.",
+      } },
     });
   } finally { clearAssistantDaemonFailure(); }
 });

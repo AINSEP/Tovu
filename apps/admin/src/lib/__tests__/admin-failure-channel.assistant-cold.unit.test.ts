@@ -37,3 +37,14 @@ it("still publishes a notice when a write is refused because the assistant is un
   await authenticatedAdminRequest({ path: "/rescan", method: "POST" }, { basePath: "/api/agents" }).catch(() => undefined);
   expect(adminFailureChannel.getSnapshot()?.step).toBe("POST /api/agents/rescan (HTTP 503)");
 });
+
+// A failed assistant start is latched until a restart, so "try loading them again" was wrong advice
+// and the route and code meant nothing to an owner. The server's approved words are what shows.
+it("shows the server's plain words and next step for a failed assistant start", async () => {
+  const words = { message: "The assistant keeps stopping while it starts.", action: "Restart the site.", step: "Start the assistant", cause: "The error ID identifies the server report." };
+  respondWith({ status: 503, body: { error: words.message, action: words.action, code: "AGENT_DAEMON_KNOWN_FAILED", errorId: "ERR-0000-0000-0000-0000", details: { failure: words } } });
+  await authenticatedAdminRequest({ path: "", method: "GET" }, { basePath: "/api/agents" }).catch(() => undefined);
+  const failure = adminFailureChannel.getSnapshot();
+  expect(failure).toMatchObject({ message: words.message, action: words.action, step: words.step });
+  expect(failure?.copyText).not.toMatch(/AGENT_DAEMON|\/api\/agents/);
+});
