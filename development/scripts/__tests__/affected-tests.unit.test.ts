@@ -109,4 +109,8 @@ test("branch CI sends server tests to coverage and keeps the remaining root sele
   const full = partitionBranchTests(planChanges(""));
   assert.equal(full.routeCoverage, true);
   assert.equal(full.rootShards.length, 32);
+  assert.equal(full.compiledCli, true);
+  assert.equal(mixed.compiledCli, false);
+  const cliTest = "apps/website/src/cli/__tests__/integration/serve.test.ts";
+  assert.equal(partitionBranchTests(plan([cliTest], { [cliTest]: "" })).compiledCli, true);
 });

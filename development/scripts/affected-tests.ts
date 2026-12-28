@@ -90,6 +90,7 @@ export function partitionBranchTests(plan: ReturnType<typeof buildPlan>) {
     ...plan,
     root,
     routeCoverage: plan.routeCoverage || root.length < plan.root.length,
+    compiledCli: plan.full || root.some(file => file.startsWith("apps/website/src/cli/__tests__/integration/")),
     rootShards: plan.full ? plan.rootShards : shards(Math.min(ROOT_SHARDS, Math.ceil(root.length / 48))),
   };
 }

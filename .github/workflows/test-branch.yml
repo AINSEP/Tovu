@@ -3,7 +3,7 @@ name: Test a branch
 # Owner 2026-11-29: Codex writes the code on codex/* and integ/* branches, and the cloud tests it.
 # The nightly "Full suites" job runs every suite in one 60-minute job, which Tovu outgrew. This splits
 # the same suites across parallel jobs. Dispatch it with `gh workflow run test-branch.yml --ref <branch>`.
-# It only reads and tests: no deploy or publish. Artifacts carry coverage inputs and failure logs.
+# It only reads and tests: no deploy or publish. Artifacts carry builds, coverage inputs and failure logs.
 on:
   # A small change can use one test runner instead of all root and admin shards.
   # To preview without running tests use npm run test:affected:plan -- --base origin/main.
@@ -85,17 +85,25 @@ jobs:
           development/e2e/__tests__/bug-pin-site-plan.unit.test.ts
           development/e2e/__tests__/prebuilt-journey-frontends.unit.test.mjs
       # Warm the exact build once before the shards start. Never cache a passing verdict.
-      - &sdk-cache
-        uses: actions/cache@v4
+      - uses: actions/cache@v4
         id: sdk
         with:
           path: packages/sdk/dist
           key: sdk-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('packages/sdk/src/**', 'packages/sdk/tsconfig.json', 'packages/sdk/package.json', 'package.json', 'package-lock.json') }}
-      - &build-sdk
-        name: Build packages/sdk
+      - name: Build packages/sdk
         id: sdk-build
         if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.sdk.outputs.cache-hit != 'true' }}
         run: npm run build --workspace=packages/sdk
+      - name: Share the SDK build
+        if: ${{ !cancelled() && (steps.sdk.outputs.cache-hit == 'true' || steps.sdk-build.outcome == 'success') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-branch-sdk
+          path: packages/sdk/dist
+          if-no-files-found: error
+          include-hidden-files: true
+          overwrite: true
+          retention-days: 7
 
   # Release 0.1.35 reached main with 46 admin type errors because this run had no typecheck.
   jini-published-typecheck:
@@ -112,8 +120,44 @@ jobs:
     with:
       diff-base: ${{ inputs.base || '' }}
 
-  root-tests:
+  # Only plans with CLI integration tests need the reusable server build.
+  build-server:
     needs: plan
+    if: ${{ !cancelled() && github.event.pull_request.draft != true && needs.plan.outputs.plan != '' && fromJSON(needs.plan.outputs.plan).compiledCli }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        id: checkout
+      - uses: actions/setup-node@v4
+        id: node
+        with: { node-version: 24, check-latest: true, cache: npm, cache-dependency-path: package-lock.json }
+      - name: Install build dependencies
+        id: install
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
+        run: npm run ci
+      - name: Build the server
+        id: server
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run build:server
+      - name: Pack the server build
+        id: pack
+        if: ${{ !cancelled() && steps.server.outcome == 'success' }}
+        # Tar preserves executable permissions and dotfiles in the runtime assets.
+        run: tar -cf "$RUNNER_TEMP/compiled-server.tar" dist
+      - name: Share the server build
+        if: ${{ !cancelled() && steps.pack.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-branch-compiled-server
+          path: ${{ runner.temp }}/compiled-server.tar
+          if-no-files-found: error
+          compression-level: 1
+          overwrite: true
+          retention-days: 7
+
+  root-tests:
+    needs: [plan, build-server]
     if: ${{ !cancelled() && github.event.pull_request.draft != true && needs.plan.outputs.plan != '' && fromJSON(needs.plan.outputs.plan).rootShards[0] }}
     name: Root tests (shard ${{ matrix.shard }})
     # The dump and restore client version must match the service.
@@ -152,8 +196,24 @@ jobs:
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
         id: install
         run: npm run ci
-      - *sdk-cache
-      - *build-sdk
+      - &restore-sdk
+        name: Restore the SDK build
+        id: sdk
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: test-branch-sdk
+          path: packages/sdk/dist
+      - name: Download the compiled server
+        id: server
+        if: ${{ !cancelled() && needs.build-server.result == 'success' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: test-branch-compiled-server
+          path: ${{ runner.temp }}
+      - name: Restore the compiled server
+        if: ${{ !cancelled() && steps.server.outcome == 'success' }}
+        run: tar -xf "$RUNNER_TEMP/compiled-server.tar"
       - name: Install site-chat dependencies
         id: chat
         if: ${{ !cancelled() }}
@@ -188,7 +248,7 @@ jobs:
           sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=60 update
           sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=60 install -y coreutils ffmpeg
       - name: Test (one shard)
-        if: ${{ !cancelled() && (steps.sdk.outputs.cache-hit == 'true' || steps.sdk-build.outcome == 'success') && steps.install.outcome == 'success' && steps.admin.outcome == 'success' && steps.chat.outcome == 'success' && steps.browser.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.sdk.outcome == 'success' && steps.install.outcome == 'success' && steps.admin.outcome == 'success' && steps.chat.outcome == 'success' && steps.browser.outcome == 'success' }}
         env:
           PGHOST: localhost
           PGPORT: 5432
@@ -199,6 +259,8 @@ jobs:
           FULL: ${{ fromJSON(needs.plan.outputs.plan).full }}
           FILES: ${{ toJSON(fromJSON(needs.plan.outputs.plan).root) }}
           TSX_TSCONFIG_PATH: apps/site-chat/tsconfig.json
+          # A missing build makes CLI tests report the missing artifact while other tests still run.
+          TEST_CLI_COMPILED: ${{ fromJSON(needs.plan.outputs.plan).compiledCli && '1' || '0' }}
           COMMERCE_PG_URL: postgresql://postgres:postgres@localhost:5432/commerce_test
         shell: bash
         run: |
@@ -207,11 +269,6 @@ jobs:
           # Some tests give their process a temporary HOME, where Playwright would then look for the
           # browser installed above.
           export PLAYWRIGHT_BROWSERS_PATH="$HOME/.cache/ms-playwright"
-          # Only plans with CLI tests need the reusable server build.
-          if [[ "$FULL" == true || "$FILES" == *apps/website/src/cli/__tests__/integration/* ]]; then
-            npm run build:server
-            export TEST_CLI_COMPILED=1
-          fi
           node --no-wasm-code-gc --test-timeout=900000 --import tsx development/scripts/run-branch-root-tests.ts
 
   admin-tests:
@@ -239,13 +296,12 @@ jobs:
       - id: install
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
         run: npm run ci
-      - *sdk-cache
-      - *build-sdk
+      - *restore-sdk
       - id: admin
         if: ${{ !cancelled() }}
         run: npm ci --prefix apps/admin
       - name: Test admin (one shard)
-        if: ${{ !cancelled() && (steps.sdk.outputs.cache-hit == 'true' || steps.sdk-build.outcome == 'success') && steps.install.outcome == 'success' && steps.admin.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.sdk.outcome == 'success' && steps.install.outcome == 'success' && steps.admin.outcome == 'success' }}
         env:
           FULL: ${{ fromJSON(needs.plan.outputs.plan).full }}
           FILES: ${{ toJSON(fromJSON(needs.plan.outputs.plan).admin) }}
@@ -277,15 +333,14 @@ jobs:
       # The desktop shares the root install (2026-11-29 single install), so a plain root `npm ci`.
       - id: install
         run: npm ci
-      - *sdk-cache
-      - *build-sdk
+      - *restore-sdk
       - *browser-cache
       - name: Headless Chromium for desktop layout tests
         id: browser
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: npx --no-install playwright install --with-deps --only-shell chromium
       - name: Test desktop
-        if: ${{ !cancelled() && (steps.sdk.outputs.cache-hit == 'true' || steps.sdk-build.outcome == 'success') && steps.install.outcome == 'success' && steps.browser.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.sdk.outcome == 'success' && steps.install.outcome == 'success' && steps.browser.outcome == 'success' }}
         env:
           TEST_SHARD: ${{ matrix.shard }}/4
         run: npm --workspace apps/desktop test
@@ -316,8 +371,7 @@ jobs:
       - id: install
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
         run: npm run ci
-      - *sdk-cache
-      - *build-sdk
+      - *restore-sdk
       - id: admin
         if: ${{ !cancelled() }}
         run: npm ci --prefix apps/admin
@@ -326,7 +380,7 @@ jobs:
         run: npm ci --prefix apps/site-chat
       # Vite builds can outlast Playwright's readiness deadline. Build both shipped bundles once.
       - name: Build the admin frontend
-        if: ${{ !cancelled() && (steps.sdk.outputs.cache-hit == 'true' || steps.sdk-build.outcome == 'success') && steps.install.outcome == 'success' && steps.admin.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.sdk.outcome == 'success' && steps.install.outcome == 'success' && steps.admin.outcome == 'success' }}
         run: npm run admin:build
       - name: Build the site assistant frontend
         if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.chat.outcome == 'success' }}
@@ -335,12 +389,12 @@ jobs:
       - id: browser
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: npx --no-install playwright install --with-deps --only-shell chromium
-      - if: ${{ !cancelled() && (steps.sdk.outputs.cache-hit == 'true' || steps.sdk-build.outcome == 'success') && steps.install.outcome == 'success' && steps.admin.outcome == 'success' && steps.chat.outcome == 'success' && steps.browser.outcome == 'success' }}
+      - if: ${{ !cancelled() && steps.sdk.outcome == 'success' && steps.install.outcome == 'success' && steps.admin.outcome == 'success' && steps.chat.outcome == 'success' && steps.browser.outcome == 'success' }}
         run: npm run e2e:journeys -- redirects-tool-invoke.journey.ts assistant-voice.journey.ts --project=chromium
       # Each browser step reports on its own, including missing frontend artifacts after a failed build.
-      - if: ${{ !cancelled() && (steps.sdk.outputs.cache-hit == 'true' || steps.sdk-build.outcome == 'success') && steps.install.outcome == 'success' && steps.admin.outcome == 'success' && steps.chat.outcome == 'success' && steps.browser.outcome == 'success' }}
+      - if: ${{ !cancelled() && steps.sdk.outcome == 'success' && steps.install.outcome == 'success' && steps.admin.outcome == 'success' && steps.chat.outcome == 'success' && steps.browser.outcome == 'success' }}
         run: npm run test:e2e:attachment-picker -- --project=chromium
-      - if: ${{ !cancelled() && (steps.sdk.outputs.cache-hit == 'true' || steps.sdk-build.outcome == 'success') && steps.install.outcome == 'success' && steps.admin.outcome == 'success' && steps.chat.outcome == 'success' && steps.browser.outcome == 'success' }}
+      - if: ${{ !cancelled() && steps.sdk.outcome == 'success' && steps.install.outcome == 'success' && steps.admin.outcome == 'success' && steps.chat.outcome == 'success' && steps.browser.outcome == 'success' }}
         run: >-
           npm run e2e:journeys -- media.journey.ts --project=chromium-media
           --grep 'medium media card keeps a 20-character filename readable'

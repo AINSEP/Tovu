@@ -20,7 +20,7 @@ jobs:
   suite:
     name: route suite (${{ matrix.part }} ${{ matrix.shard }})
     if: github.event.pull_request.draft != true
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     # Without this a hung run holds a runner until GitHub's 6 h limit.
     timeout-minutes: 35
     strategy:
@@ -42,12 +42,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         id: checkout
-        with:
-          # Full history, not the default shallow clone: check-route-coverage-diff.ts needs a real
-          # `git merge-base` against the PR's base branch to know which route files changed. A
-          # shallow clone would make that resolution fail outright (the gate exits non-zero rather
-          # than silently passing -- see check-route-coverage-diff.ts's own error message).
-          fetch-depth: 0
+        # The gate job fetches history for merge-base. Test shards use the checked-out tree.
 
       - uses: actions/setup-node@v4
         id: node
@@ -71,31 +66,30 @@ jobs:
 
       # The server loads the built SDK. Without it nearly every test file fails on import, and some of
       # those never exit. The admin and site-chat installs match test-branch.yml's root tests.
-      - name: Build packages/sdk
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+      - name: Restore the SDK build
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
         id: sdk
-        run: npm run build --workspace=packages/sdk
+        uses: actions/download-artifact@v4
+        with:
+          name: test-branch-sdk
+          path: packages/sdk/dist
       - id: admin
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
         run: npm ci --prefix apps/admin
       - id: site-chat
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
         run: npm ci --prefix apps/site-chat
+      - uses: actions/cache@v4
+        if: ${{ !cancelled() }}
+        with:
+          path: ~/.cache/ms-playwright
+          key: chromium-shell-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
+      # Always install OS libraries. Playwright reuses the cached browser if present.
       # The passkey and contact form tests open a browser, as in test-branch.yml's root tests.
       - name: Headless Chromium
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         id: browser
         run: npx --no-install playwright install --with-deps --only-shell chromium
-      - name: Match PostgreSQL archive tools to the test service
-        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
-        uses: ./.github/actions/postgres18-client
-      - name: Video preview binaries
-        if: ${{ !cancelled() }}
-        # A stalled download must leave time for the tests to report.
-        timeout-minutes: 10
-        run: |
-          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=60 update
-          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=60 install -y coreutils ffmpeg
       - name: Commerce test database
         if: ${{ !cancelled() }}
         id: database
@@ -106,7 +100,6 @@ jobs:
         # A red test result still leaves coverage and TAP for the separate route gates.
         env:
           TEST_CONCURRENCY: 2
-          TSX_TSCONFIG_PATH: apps/site-chat/tsconfig.json
           SCRIPT: test:cov:server:${{ matrix.part }}
           SHARD: ${{ matrix.shard }}
           ROUTE_V8_COVERAGE: ${{ github.workspace }}/development/coverage/raw
@@ -131,6 +124,7 @@ jobs:
         if: ${{ !cancelled() }}
         with:
           name: route-coverage-${{ matrix.part }}-${{ matrix.shard }}
+          overwrite: true
           path: |
             development/coverage/raw
             development/coverage/test-results.${{ matrix.part }}.tap
