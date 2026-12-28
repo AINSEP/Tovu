@@ -24,8 +24,10 @@ never requires a new attribute name.
 </nav>
 ```
 
-Single-quoted attribute, so the JSON's own double quotes need no escaping. The inner content is a
-real fallback: when nothing resolves, it stays exactly as authored rather than being blanked.
+Single-quoted attribute, so the JSON's own double quotes need no escaping. A menu's inner content
+is a real fallback: when nothing resolves, it stays exactly as authored rather than being blanked.
+`widget`, `media`, `post` and `content` markers instead keep their inner content and add the
+resolved content after it; a missing widget removes the whole element.
 
 **Retired, and nothing may reintroduce them:** `data-embed-type`, `data-embed-id`,
 `data-embed-variant`, `data-tovu-slot`, `data-slot-variant`, `data-nav-current`.
