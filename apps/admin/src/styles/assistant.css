@@ -355,8 +355,8 @@ body:has(> .row-menu-popup, > .jini-row-menu-popup, > .jini-taxonomy-row-menu-po
 }
 
 /* One header row at every width (owner, 2026-10-06): no "Tovu assistant" / "Workspace chat"
-   labels; the chat title on one ellipsized line (full name in its hover tooltip, AssistantDock),
-   then the conversation switcher, then the bar's ⌄/✕ — so the transcript gets that height back.
+   labels; the chat title, conversation switcher and the bar's ⌄/✕ share the header.
+   The title can wrap within its column without moving the controls to another row.
    The sheet bar (App.tsx) and the pane header are separate elements, so the bar overlaps the pane
    by its own height and the header leaves room on its right for the bar's buttons; the bar lets
    clicks through everywhere except those buttons so the switcher stays usable. A negative margin
@@ -380,15 +380,14 @@ body:has(> .row-menu-popup, > .jini-row-menu-popup, > .jini-taxonomy-row-menu-po
   padding-bottom: 6px;
   box-sizing: border-box;
 }
-/* Ellipsis, not the 2-line wrap below: the owner chose one row; the tooltip carries the rest. */
+/* Allow a second line so narrow docks can show more of the conversation name, including on touch screens. */
 .admin-chat-dock .jini-chat-pane .jini-chat-pane__title {
   /* 16px = ~25% under the package's 21px (owner, 2026-10-06). */
   font-size: 16px;
   line-height: 1.3;
-  -webkit-line-clamp: 1;
+  -webkit-line-clamp: 2;
   text-overflow: ellipsis;
-  overflow-wrap: normal;
-  word-break: break-all;
+  overflow-wrap: anywhere;
 }
 
 /* Phone: a smaller title and room for both ⌄ and ✕; the handle sits above the row. */

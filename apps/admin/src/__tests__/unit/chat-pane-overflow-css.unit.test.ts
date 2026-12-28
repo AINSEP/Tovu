@@ -121,6 +121,13 @@ describe("chat dock composer stays at the bottom", () => {
   });
 });
 
+
+it("gives long dock chat titles a second line without removing the overflow cap", () => {
+  const title = ruleFor(".admin-chat-dock .jini-chat-pane .jini-chat-pane__title");
+  expect(lastDeclaration(title, "-webkit-line-clamp")).toBe("2");
+  expect(lastDeclaration(title, "overflow-wrap")).toBe("anywhere");
+});
+
 describe("chat pane horizontal-overflow fix", () => {
   it("stops .jini-message-list from becoming a horizontal scroll container for the whole transcript", () => {
     const rule = ruleFor(".jini-message-list");
