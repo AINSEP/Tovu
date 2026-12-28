@@ -3,7 +3,7 @@ name: Test a branch
 # Owner 2026-11-29: Codex writes the code on codex/* and integ/* branches, and the cloud tests it.
 # The nightly "Full suites" job runs every suite in one 60-minute job, which Tovu outgrew. This splits
 # the same suites across parallel jobs. Dispatch it with `gh workflow run test-branch.yml --ref <branch>`.
-# It only reads and tests: no deploy, no publish, no artifacts beyond the failure logs.
+# It only reads and tests: no deploy or publish. Artifacts carry coverage inputs and failure logs.
 on:
   # A small change can use one test runner instead of all root and admin shards.
   # To preview without running tests use npm run test:affected:plan -- --base origin/main.
@@ -105,6 +105,13 @@ jobs:
       (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref != 'refs/heads/main') || startsWith(github.base_ref, 'release/'))
     uses: ./.github/workflows/jini-published-typecheck.yml
 
+  route-coverage:
+    needs: plan
+    if: ${{ !cancelled() && github.event.pull_request.draft != true && needs.plan.outputs.plan != '' && fromJSON(needs.plan.outputs.plan).routeCoverage }}
+    uses: ./.github/workflows/route-coverage.yml
+    with:
+      diff-base: ${{ inputs.base || '' }}
+
   root-tests:
     needs: plan
     if: ${{ !cancelled() && github.event.pull_request.draft != true && needs.plan.outputs.plan != '' && fromJSON(needs.plan.outputs.plan).rootShards[0] }}
@@ -196,12 +203,7 @@ jobs:
         shell: bash
         run: |
           # PGlite can hit V8's fatal jit_page check on Node 24 (nodejs/node#67556).
-          # Use Bash to pass the flag to the existing npm test script and its Node workers.
           # The timeout fails a hung test file by name; without it one hang uses the job's whole 90 minutes.
-          node() {
-            command node --no-wasm-code-gc --test-timeout=900000 "$@"
-          }
-          export -f node
           # Some tests give their process a temporary HOME, where Playwright would then look for the
           # browser installed above.
           export PLAYWRIGHT_BROWSERS_PATH="$HOME/.cache/ms-playwright"
@@ -210,15 +212,7 @@ jobs:
             npm run build:server
             export TEST_CLI_COMPILED=1
           fi
-          if [[ "$FULL" == true ]]; then
-            npm --script-shell=bash test
-          else
-            mapfile -t tests < <(jq -r '.[]' <<< "$FILES")
-            (( ${#tests[@]} > 0 ))
-            node --import tsx --import ./development/test-support/composed-bundle-env.ts \
-              --test --experimental-test-module-mocks --test-concurrency="$TEST_CONCURRENCY" \
-              --test-shard="$TEST_SHARD" -- "${tests[@]}"
-          fi
+          node --no-wasm-code-gc --test-timeout=900000 --import tsx development/scripts/run-branch-root-tests.ts
 
   admin-tests:
     needs: plan
