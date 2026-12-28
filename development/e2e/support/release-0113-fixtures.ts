@@ -5,7 +5,7 @@ import { test as base, expect } from "./bug-pin-fixtures.js";
 import type { IsolatedJourneySite } from "./isolated-journey-site.js";
 import { WS_API, uniqSlug } from "../journeys/_fixtures.js";
 import { journeyJson, putExecutionSetting, type AssistantJourneyApi } from "./assistant-journey-state.js";
-import type { FakeModelServer } from "../harness/fake-model-server.js";
+import type { FakeModelServer } from "@jini-ai/agent-runtime/eval/fake-model";
 import { solidPng } from "./site-import-fixture-server.js";
 
 export { expect, WS_API };
