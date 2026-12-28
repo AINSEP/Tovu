@@ -43,6 +43,10 @@ function keepsTracker({ url, choices }: { url: string; choices?: HostChoices }) 
   return tracker !== undefined && Object.hasOwn(choices, tracker.host) && choices[tracker.host]?.choice === "keep";
 }
 
+/** Undeclared remote scripts and frames have no known purpose, so require an explicit marketing
+ * choice. This runs before renderer-owned widgets and plugin head assets are added. Keep the
+ * original markup bytes except for the removed elements to preserve templates and inline sources.
+ */
 function externalResources({ html, origin, choices }: { html: string; origin: string | undefined; choices?: HostChoices }) {
   const elements = documentElements({ html });
   const baseElement = elements.find(element => element.tagName === "base" && attr({ element, name: "href" }) !== undefined);
