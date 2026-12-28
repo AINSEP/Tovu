@@ -92,7 +92,11 @@ export function createStorageIdleCompaction(
       if (!dir || disposed) return "skipped";
       if (!idleNow({ deps, threshold: idleThresholdSeconds }) || !siteAvailableNow({ deps, dir, cooldownMs })) return "skipped";
       deps.recordAttempt({ dir, at: deps.now() });
-      try { await deps.spawnCompact({ dir }); } catch { /* the child reports its own refusal; the cooldown still applies */ }
+      try { await deps.spawnCompact({ dir }); }
+      catch (error) {
+        // the child reports its own refusal; the cooldown still applies
+        console.warn("[storage] Idle compaction child failed", describeErrorForLog({ err: error }));
+      }
       return "ran";
     } finally { child = false; }
   };

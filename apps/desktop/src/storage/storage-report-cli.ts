@@ -46,7 +46,7 @@ export type StorageReportRead = { readonly state: "ok"; readonly report: SafeSto
  *   @complexity O(tracked sites) per tick.
  * - Reserve the one child slot before the async site selection, so an overlapping tick cannot
  *   pass the guard above while this one is still choosing a site.
- * - A failed spawn was swallowed: the child reports its own refusal; the cooldown still applies.
+ * - A failed spawn is only logged: the child reports its own refusal; the cooldown still applies.
  * - Idle time only grows while nobody touches the machine, so nothing can fall due before the
  *   threshold is reached. Sleeping until then keeps a machine in use from being polled every tick.
  * - Its tests held that a fired one-shot timer is spent; only the re-armed one may remain afterwards.
