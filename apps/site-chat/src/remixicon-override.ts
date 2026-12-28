@@ -28,9 +28,9 @@
  * requirement is about `defer`, not bandwidth, so that cost does not just disappear because the
  * script is non-blocking.
  *
- * This version instead ships both `apps/site-chat/public/remixicon.css` AND
- * `apps/site-chat/public/remixicon.woff2` as plain static files. Vite's `publicDir` copies them to
- * `dist/` UNCHANGED (no hashing, no processing, no JS-bundle involvement at all), and
+ * This version instead ships both `remixicon.css` AND `remixicon.woff2` as plain static files.
+ * `vite-remixicon.ts` writes them from `@jini-ai/ui`'s own `./remixicon.css` and `./remixicon.woff2`
+ * exports into `dist/` UNCHANGED (no hashing, no processing, no JS-bundle involvement at all), and
  * `apps/website/src/server/inbound/public-http/middleware/site-chat-static.ts`'s `express.static(distDir)` mount (the same mechanism
  * that already serves `site-assistant.js`/`.css`) serves them at `/site-chat/remixicon.css` and
  * `/site-chat/remixicon.woff2` with zero server-side changes. Because both files sit in `dist/`
@@ -39,15 +39,8 @@
  * text into the JS bundle and had to string-replace that url by hand. Net JS bundle delta: this
  * module's own ~15 lines of wiring code; the font and its CSS never enter the bundle at all, and are
  * fetched by the browser as two ordinary cacheable static assets, same as `RemixIcon.tsx`'s own
- * default `<link>` does when its `import.meta.url` resolution actually works (`apps/admin`).
- *
- * `remixicon.css`/`remixicon.woff2` here are copied verbatim from
- * `Jini/packages/ui/src/react/components/remixicon-font/` (RemixIcon v4.9.1, `@jini-ai/ui@0.1.2`,
- * 2026-08-04) — not re-derived, for the same reason `widget.css`'s own header gives for copying
- * admin's design tokens verbatim: `@jini-ai/ui`'s package.json `exports` map does not expose this
- * asset path publicly, so importing it by reaching past the package boundary into `src/` would be
- * coupling this public bundle to Jini's internal file layout. Re-copy from that path (and from
- * `public/`, not `src/`, in THIS repo) if RemixIcon is ever upgraded and a needed glyph is missing.
+ * default `<link>` does when its `import.meta.url` resolution actually works (`apps/admin`). The
+ * font's licence text stays in `public/remixicon-LICENSE.md`.
  *
  * Installed synchronously at module load, before `main.tsx` calls `createRoot(...).render(...)` —
  * `RemixIcon`'s own injection runs from a `useEffect` on first mount, so this only has to win a race

@@ -13,7 +13,7 @@
  * assertion an EXACT equality — never "greater than 0" or "changed" — without depending on which
  * millisecond values happen to survive the round trip on this filesystem.
  */
-import { createNodePackagingFilesystem, stagePayloadFiles, diskBytes, resolveTargets, prebuildTarget, strippableReason, hasNativeBinaryMagic } from "@jini-ai/devops/packaging/electron";
+import { createNodePackagingFilesystem, stagePayloadFiles, diskBytes, resolveTargets, prebuildTarget, strippableReason, hasNativeBinaryMagic, stripNonRuntimeFiles as stripNonRuntimeFilesWith } from "@jini-ai/devops/packaging/electron";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
@@ -35,13 +35,16 @@ import {
   stageBundledNpm,
   stageDir,
   stageTransitiveDependencies,
-  stripNonRuntimeFiles,
 } from "./stage-payload-lib.ts";
 import { createTempDirAllocator } from "../../../development/test-support/temp-dir.ts";
 
 const makeTempDir = createTempDirAllocator({ registerCleanup: after });
 
 const packagingFs = createNodePackagingFilesystem({});
+
+/** `scripts/stage-payload.ts`'s binding of Jini's strip: these cases pin the keep-scope policy. */
+const stripNonRuntimeFiles = ({ outDir }: { outDir: string }) =>
+  stripNonRuntimeFilesWith({ outDir, keepScopes: SOURCE_MAP_KEEP_SCOPES, fs: packagingFs });
 
 test("desktop payload ships the Fly host-signal declaration as unchanged plain data", t => {
   const repoRoot = tempDir();

@@ -25,6 +25,10 @@ const warnings = [
   { path: "media/notes.txt", kind: "Password" },
 ];
 
+// An export's controls are named for their own row: the verb, then the type and date.
+const BACKUP = "Tovu backup 2026-11-03 10:00";
+const UNDERSTAND = `I understand this export may contain credentials ${BACKUP}`;
+
 function share(overrides: Partial<SiteShare> = {}): SiteShare {
   return { shareId: "share-1", file: "mingjie.tovu.zip", bytes: 2048, url: "https://example.com/_share/abc/mingjie.tovu.zip", status: "active",
     createdAt: "2026-11-03T10:00:00.000Z", credentialWarnings: [], needsAcknowledgement: false, ...overrides };
@@ -59,7 +63,7 @@ describe("export credential warning", () => {
     const detail = row.querySelector<HTMLElement>(".list-table-detail")!;
     // Status says only the status; the warning text lives in the full-width line under the row.
     expect(row.querySelector(".site-transfer-status")!.querySelector(".site-transfer-notice-tip")).toBeNull();
-    expect(within(row).queryByRole("button", { name: "Warning" })).toBeNull();
+    expect(within(row).queryByRole("button", { name: /^Warning/ })).toBeNull();
     expect(within(detail).getByText("This export may contain credentials in 2 files.")).toBeTruthy();
     expect(row.querySelector(".notice")).toBeNull();
     expect(within(detail).getByText("Show files")).toBeTruthy();
@@ -70,7 +74,7 @@ describe("export credential warning", () => {
     expect(notes.textContent).toContain("Private key");
     expect(notes.textContent).toContain("Password");
     expect(within(detail).getByText("API key")).toBeTruthy();
-    expect((within(row).getByRole("checkbox", { name: "I understand this export may contain credentials" }) as HTMLInputElement).checked).toBe(false);
+    expect((within(row).getByRole("checkbox", { name: UNDERSTAND }) as HTMLInputElement).checked).toBe(false);
     // In the row, never a dialog.
     expect(screen.queryByRole("dialog")).toBeNull();
   });
@@ -84,11 +88,11 @@ describe("export credential warning", () => {
     const downloadShare = vi.fn();
     renderExport(createFakeSiteTransferPort({ listShares: async () => ({ shares: [share({ credentialWarnings: warnings, needsAcknowledgement: true })] }), downloadShare }));
     const row = await exportRow();
-    expect((within(row).getByRole("button", { name: "Download zip" }) as HTMLButtonElement).disabled).toBe(true);
-    expect(within(row).queryByRole("link", { name: "Download zip" })).toBeNull();
-    expect((within(row).getByRole("button", { name: "Copy link" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((within(row).getByRole("button", { name: `Download zip ${BACKUP}` }) as HTMLButtonElement).disabled).toBe(true);
+    expect(within(row).queryByRole("link", { name: /^Download zip/ })).toBeNull();
+    expect((within(row).getByRole("button", { name: `Copy link ${BACKUP}` }) as HTMLButtonElement).disabled).toBe(true);
     // Revoke stays available: the warning only gates handing the archive out.
-    expect((within(row).getByRole("button", { name: "Revoke" }) as HTMLButtonElement).disabled).toBe(false);
+    expect((within(row).getByRole("button", { name: `Revoke ${BACKUP}` }) as HTMLButtonElement).disabled).toBe(false);
     expect(downloadShare).not.toHaveBeenCalled();
   });
 
@@ -97,11 +101,11 @@ describe("export credential warning", () => {
     const writeText = vi.fn(async () => {});
     renderExport(createFakeSiteTransferPort({ listShares: async () => ({ shares: [share({ credentialWarnings: warnings, needsAcknowledgement: true })] }), acknowledgeShare }), { writeText });
     const row = await exportRow();
-    fireEvent.click(within(row).getByRole("checkbox", { name: "I understand this export may contain credentials" }));
+    fireEvent.click(within(row).getByRole("checkbox", { name: UNDERSTAND }));
     await waitFor(() => expect(acknowledgeShare).toHaveBeenCalledExactlyOnceWith({ shareId: "share-1" }));
-    const download = await screen.findByRole("link", { name: "Download zip" });
+    const download = await screen.findByRole("link", { name: `Download zip ${BACKUP}` });
     expect(download.getAttribute("href")).toBe("/download/share-1");
-    const copy = screen.getByRole("button", { name: "Copy link" }) as HTMLButtonElement;
+    const copy = screen.getByRole("button", { name: `Copy link ${BACKUP}` }) as HTMLButtonElement;
     expect(copy.disabled).toBe(false);
     fireEvent.click(copy);
     await waitFor(() => expect(writeText).toHaveBeenCalledWith("https://example.com/_share/abc/mingjie.tovu.zip"));
@@ -111,11 +115,11 @@ describe("export credential warning", () => {
     const acknowledgeShare = vi.fn(async () => { throw new ApiError({ message: "Export acknowledgement requires an authorized admin session.", status: 403 }, { code: "FORBIDDEN" }); });
     renderExport(createFakeSiteTransferPort({ listShares: async () => ({ shares: [share({ credentialWarnings: warnings, needsAcknowledgement: true })] }), acknowledgeShare }));
     const row = await exportRow();
-    const box = within(row).getByRole("checkbox", { name: "I understand this export may contain credentials" }) as HTMLInputElement;
+    const box = within(row).getByRole("checkbox", { name: UNDERSTAND }) as HTMLInputElement;
     fireEvent.click(box);
     expect((await within(row).findByRole("alert")).textContent).toBe("Export acknowledgement requires an authorized admin session.");
     expect(box.checked).toBe(false);
-    expect((within(row).getByRole("button", { name: "Download zip" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((within(row).getByRole("button", { name: `Download zip ${BACKUP}` }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it("leaves an export without warnings unchanged", async () => {
@@ -124,12 +128,12 @@ describe("export credential warning", () => {
     const row = await exportRow();
     expect(within(row).queryByRole("checkbox")).toBeNull();
     expect(within(row).queryByText(/may contain credentials/)).toBeNull();
-    expect(within(row).queryByRole("button", { name: "Warning" })).toBeNull();
+    expect(within(row).queryByRole("button", { name: /^Warning/ })).toBeNull();
     // No warning, no detail line: an empty one drew a stray 13px strip under every row.
     expect(row.querySelector(".list-table-detail")).toBeNull();
-    expect(within(row).getByRole("link", { name: "Download zip" }).getAttribute("download")).toBe("mingjie.tovu.zip");
-    expect((within(row).getByRole("button", { name: "Copy link" }) as HTMLButtonElement).disabled).toBe(false);
-    fireEvent.click(within(row).getByRole("link", { name: "Download zip" }));
+    expect(within(row).getByRole("link", { name: `Download zip ${BACKUP}` }).getAttribute("download")).toBe("mingjie.tovu.zip");
+    expect((within(row).getByRole("button", { name: `Copy link ${BACKUP}` }) as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(within(row).getByRole("link", { name: `Download zip ${BACKUP}` }));
     await waitFor(() => expect(downloadShare).toHaveBeenCalledExactlyOnceWith({ share: share() }));
   });
 
@@ -139,15 +143,15 @@ describe("export credential warning", () => {
     const acknowledgeShare = vi.fn(async () => share());
     renderExport(createFakeSiteTransferPort({ listShares: async () => ({ shares: [share()] }), downloadShare, shareDownloadRefusal, acknowledgeShare }));
     const row = await exportRow();
-    fireEvent.click(within(row).getByRole("link", { name: "Download zip" }));
+    fireEvent.click(within(row).getByRole("link", { name: `Download zip ${BACKUP}` }));
     expect(await within(row).findByText(REFUSAL)).toBeTruthy();
     expect(within(row).getByText("content.db:settings.value")).toBeTruthy();
     // A 409's warnings reach the detail line too, though the listed row had none.
     expect(within(row).getByText("This export may contain credentials in 2 files.").closest(".list-table-detail")).toBeTruthy();
     expect(screen.queryByText("Download failed.")).toBeNull();
     expect(downloadShare).not.toHaveBeenCalled();
-    expect((within(row).getByRole("button", { name: "Download zip" }) as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.click(within(row).getByRole("checkbox", { name: "I understand this export may contain credentials" }));
+    expect((within(row).getByRole("button", { name: `Download zip ${BACKUP}` }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(within(row).getByRole("checkbox", { name: UNDERSTAND }));
     await waitFor(() => expect(acknowledgeShare).toHaveBeenCalledWith({ shareId: "share-1" }));
     await waitFor(() => expect(downloadShare).toHaveBeenCalledOnce());
   });
@@ -155,7 +159,7 @@ describe("export credential warning", () => {
   it("shows any other refused download's own reason", async () => {
     const shareDownloadRefusal = vi.fn(async () => ({ status: 404, code: "NOT_FOUND", message: "Export download failed: the ZIP is missing from storage. Create a new export.", credentialWarnings: [] }));
     renderExport(createFakeSiteTransferPort({ listShares: async () => ({ shares: [share()] }), shareDownloadRefusal, downloadShare: vi.fn() }));
-    fireEvent.click(within(await exportRow()).getByRole("link", { name: "Download zip" }));
+    fireEvent.click(within(await exportRow()).getByRole("link", { name: `Download zip ${BACKUP}` }));
     expect((await screen.findByRole("alert")).textContent).toBe("Export download failed: the ZIP is missing from storage. Create a new export.");
   });
 
@@ -169,7 +173,7 @@ describe("export credential warning", () => {
     const button = screen.getByRole("button", { name: "Export static site" }) as HTMLButtonElement;
     await waitFor(() => expect(button.disabled).toBe(false));
     fireEvent.click(button);
-    const box = await screen.findByRole("checkbox", { name: "I understand this export may contain credentials" });
+    const box = await screen.findByRole("checkbox", { name: "I understand this export may contain credentials Static site 2026-11-03 10:00" });
     expect(downloadShare).not.toHaveBeenCalled();
     fireEvent.click(box);
     await waitFor(() => expect(downloadShare).toHaveBeenCalledOnce());
@@ -276,7 +280,7 @@ it("explains a download refusal with no server message without attempting the do
     downloadShare,
   });
   renderExport(port);
-  fireEvent.click(await screen.findByRole("link", { name: "Download zip" }));
+  fireEvent.click(await screen.findByRole("link", { name: `Download zip ${BACKUP}` }));
   expect(await screen.findByRole("alert")).toHaveTextContent("Download failed.");
   expect(downloadShare).not.toHaveBeenCalled();
 });
@@ -315,7 +319,7 @@ it("reports visible files, opens the actual disclosure and leaves export acknowl
   expect(screen.getByText("Show files").closest("details")?.open).toBe(false);
   expect(bridge.apply(pending)).toMatchObject({ status: "updated" });
   expect(screen.getByText("Show files").closest("details")?.open).toBe(true);
-  expect(screen.getByRole("button", { name: "Copy link" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: `Copy link ${BACKUP}` })).toBeDisabled();
   unmount();
   expect(await bridge.read()).toMatchObject({ status: "unavailable", message: expect.any(String) });
 });

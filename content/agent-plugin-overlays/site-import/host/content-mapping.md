@@ -52,7 +52,9 @@ concurrency, not provenance.
 2. Update a verified prior import by entry ID and current version. Confirm the mapped id and kind;
    without verified provenance, stage at a free address. Send the current version as
    `expectedVersion`; a `VERSION_CONFLICT` means a person edited it since.
-3. Menu reuse is `menus_update_menu_tree` with the menu's `version`.
+3. A matching menu slug or title is not provenance either. Update a menu with
+   `menus_update_menu_tree` (with its `version`) only when a prior import of this source created it
+   or the cutover card names it as replaced; otherwise create the imported menu under a free slug.
 4. Duplicate redirects come back in `redirects_import`'s `failed` list.
 
 ## 3. Media

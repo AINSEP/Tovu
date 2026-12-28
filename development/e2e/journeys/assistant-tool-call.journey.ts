@@ -4,7 +4,7 @@ import { existsSync } from "node:fs";
 import type { IsolatedJourneySite } from "../support/isolated-journey-site.js";
 import type { Page } from "@playwright/test";
 
-import { startFakeModelServer, toolResultsIn, type CapturedModelRequest, type FakeModelServer } from "../harness/fake-model-server.js";
+import { startFakeModelServer, toolResultsIn, type CapturedModelRequest, type FakeModelServer } from "@jini-ai/agent-runtime/eval/fake-model";
 import { uniq, WS_API } from "./_fixtures.js";
 import { expect, test } from "../support/assistant-journey-fixtures.js";
 import { assistantJourneyApi, CODEX_JOURNEY, journeyJson, journeyPosts, LIVE_ANSWER_TIMEOUT_MS, putExecutionSetting } from "../support/assistant-journey-state.js";
@@ -20,7 +20,7 @@ import { createAdminChatDriver } from "../support/admin-chat-driver.js";
  * W9 (SCOPE.md §2, layer 2): a REAL tool call through the admin dock. Unlike `assistant.journey.ts`,
  * nothing on the browser side is stubbed: the dock runs in "API · BYOK" mode against the Anthropic
  * protocol, the site server's BYOK route (`assistant-byok.ts`) calls the fake model server
- * (`harness/fake-model-server.ts`), and the fake model's scripted `tool_use` goes through the real
+ * (`@jini-ai/agent-runtime/eval/fake-model`), and the fake model's scripted `tool_use` goes through the real
  * meta-tool surface (`execute_delegated_tool` -> `content_post_create`), the real command gateway
  * and the real DB. The journey then reads the row back through the admin API and the Posts screen.
  *
@@ -86,7 +86,7 @@ function createPostScript(fake: FakeModelServer, title: string, toolUseId: strin
       ],
     },
     (request: CapturedModelRequest) => {
-      const result = toolResultsIn("anthropic", request).find((r) => r.toolUseId === toolUseId);
+      const result = toolResultsIn({ protocol: "anthropic", request }).find((r) => r.toolUseId === toolUseId);
       return { text: result && !result.isError ? `Done: the draft "${title}" exists.` : `The tool failed: ${result?.content ?? "no result"}` };
     },
   );
@@ -106,7 +106,7 @@ function createPrompt(title: string): string {
 function registerDraftCreationPin() {
 
   test("a scripted tool_use creates a real draft post, visible in the API and on the Posts screen", { tag: ["@unrun"] }, async ({ page }) => {
-    const fake = CODEX_JOURNEY ? undefined : await startFakeModelServer("anthropic");
+    const fake = CODEX_JOURNEY ? undefined : await startFakeModelServer({ protocol: "anthropic" });
     const title = uniq("Agent draft");
     const toolUseId = "toolu_journey_create_1";
     if (fake) createPostScript(fake, title, toolUseId);
@@ -131,7 +131,7 @@ function registerDraftCreationPin() {
         const calls = fake.generationRequests();
         expect(calls).toHaveLength(2);
         expect(calls[0]!.headers["x-api-key"]).toBe(FAKE_KEY);
-        const [result] = toolResultsIn("anthropic", calls[1]!).filter((r) => r.toolUseId === toolUseId);
+        const [result] = toolResultsIn({ protocol: "anthropic", request: calls[1]! }).filter((r) => r.toolUseId === toolUseId);
         expect(result, "the server sent no tool_result for the scripted tool_use").toBeDefined();
         expect(result!.isError, result!.content).toBe(false);
         expect(result!.content).toContain(title);
@@ -142,7 +142,7 @@ function registerDraftCreationPin() {
       expect(rows, "exactly one post row").toHaveLength(1);
       expect(rows[0]!.status).toBe("draft");
       if (fake) {
-        const result = toolResultsIn("anthropic", fake.generationRequests()[1]!).find((r) => r.toolUseId === toolUseId);
+        const result = toolResultsIn({ protocol: "anthropic", request: fake.generationRequests()[1]! }).find((r) => r.toolUseId === toolUseId);
         expect(result!.content).toContain(rows[0]!.id);
       }
 
@@ -159,7 +159,7 @@ function registerInvalidToolInputPin() {
 
   test("a tool call with invalid input is refused to the model, writes no row, and the turn still finishes", { tag: ["@unrun"] }, async ({ page }) => {
     test.skip(CODEX_JOURNEY, "Requires a scripted invalid tool_use and exact model error; live Codex may ask for a title or repair the input.");
-    const fake = await startFakeModelServer("anthropic");
+    const fake = await startFakeModelServer({ protocol: "anthropic" });
     const toolUseId = "toolu_journey_invalid_1";
     fake.enqueue(
       // No `title`: `content_post_create` requires it (`requireString`), so the handler refuses.
@@ -179,7 +179,7 @@ function registerInvalidToolInputPin() {
       await expect(chat.ui.assistantMessages.last().locator(".jini-message-content")).toHaveText("That did not work; the title is missing.", { useInnerText: true, timeout: 30_000 });
       const calls = fake.generationRequests();
       expect(calls).toHaveLength(2);
-      const [result] = toolResultsIn("anthropic", calls[1]!).filter((r) => r.toolUseId === toolUseId);
+      const [result] = toolResultsIn({ protocol: "anthropic", request: calls[1]! }).filter((r) => r.toolUseId === toolUseId);
       expect(result?.isError, "the refusal must reach the model as an error result").toBe(true);
       expect(result!.content).toMatch(/title/i);
       expect(await postCount(page), "a refused create must not write a row").toBe(before);
@@ -193,7 +193,7 @@ function registerDoubleSendPin() {
 
 
   test("double-clicking Send runs one turn and creates one post", { tag: ["@unrun"] }, async ({ page }) => {
-    const fake = CODEX_JOURNEY ? undefined : await startFakeModelServer("anthropic");
+    const fake = CODEX_JOURNEY ? undefined : await startFakeModelServer({ protocol: "anthropic" });
     const title = uniq("Agent double");
     const toolUseId = "toolu_journey_double_1";
     if (fake) createPostScript(fake, title, toolUseId);
@@ -258,7 +258,7 @@ test("closing a tab ends its pending confirmation without deleting the item", { 
 
   // Keep the fixture's authenticated page available to inspect storage after the chat tab closes.
   const tab = await context.newPage();
-  const fake = await startFakeModelServer("anthropic");
+  const fake = await startFakeModelServer({ protocol: "anthropic" });
   const model = `fixture-confirm-${post.id}`;
   try {
     await configureByok(page, fake, model);

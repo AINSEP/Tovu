@@ -4,6 +4,7 @@
  * per-database marker store are bound by the caller: they belong to the stopped-site compaction wiring.
  */
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
+import { errorCodeOf } from "@jini-ai/core/primitives/errors";
 import { constants as fsConstants, createReadStream } from "node:fs";
 import fs from "node:fs/promises";
 import { createHash } from "node:crypto";
@@ -14,7 +15,6 @@ import { LEDGER_TABLE } from "#src/platform/db/migrations/runner";
 import type { CompactionDatabaseName, LedgerRead, ResolveCompactionAttentionRequired, RestoreFs, RestoreJournal, RestoreJournalEntry } from "./compaction-recovery.types.js";
 
 const LINK_UNSUPPORTED = new Set(["EPERM", "ENOTSUP", "EXDEV", "EOPNOTSUPP"]);
-const codeOf = ({ error }: { error: unknown }, _optional = {}): string | undefined => (error as { code?: string } | null)?.code;
 
 async function fsyncPath({ file }: { file: string }, _optional = {}): Promise<void> {
   const handle = await fs.open(file, "r");
@@ -28,11 +28,11 @@ export const nodeRestoreFs: RestoreFs = {
       const stat = await fs.lstat(file);
       return stat.isSymbolicLink() ? "symlink" : stat.isFile() ? "file" : "other";
     } catch (error) {
-      if (codeOf({ error }) === "ENOENT") return "missing";
+      if (errorCodeOf({ error }) === "ENOENT") return "missing";
       throw error;
     }
   },
-  exists: (file) => fs.lstat(file).then(() => true, (error: unknown) => { if (codeOf({ error }) === "ENOENT") return false; throw error; }),
+  exists: (file) => fs.lstat(file).then(() => true, (error: unknown) => { if (errorCodeOf({ error }) === "ENOENT") return false; throw error; }),
   size: async (file) => (await fs.stat(file)).size,
   freeBytes: async (directory) => { const stat = await fs.statfs(directory); return stat.bavail * stat.bsize; },
   identity: async (file) => { const stat = await fs.stat(file); return `${stat.dev}:${stat.ino}`; },
@@ -50,7 +50,7 @@ export const nodeRestoreFs: RestoreFs = {
       await fsyncPath({ file: path.dirname(alias) });
       return "linked";
     } catch (error) {
-      if (LINK_UNSUPPORTED.has(codeOf({ error }) ?? "")) return "unsupported";
+      if (LINK_UNSUPPORTED.has(errorCodeOf({ error }) ?? "")) return "unsupported";
       throw error;
     }
   },
@@ -60,7 +60,7 @@ export const nodeRestoreFs: RestoreFs = {
   },
   async removeOwn(file) {
     // `unlink` removes a symlink itself, never its target.
-    await fs.unlink(file).catch((error: unknown) => { if (codeOf({ error }) !== "ENOENT") throw error; });
+    await fs.unlink(file).catch((error: unknown) => { if (errorCodeOf({ error }) !== "ENOENT") throw error; });
   },
 };
 
@@ -69,7 +69,7 @@ const EMPTY_JOURNAL: JournalFile = { v: 1, entries: {} };
 
 async function readJournalFile({ file }: { file: string }, _optional = {}): Promise<JournalFile | "damaged"> {
   let text: string;
-  try { text = await fs.readFile(file, "utf8"); } catch (error) { if (codeOf({ error }) === "ENOENT") return EMPTY_JOURNAL; throw error; }
+  try { text = await fs.readFile(file, "utf8"); } catch (error) { if (errorCodeOf({ error }) === "ENOENT") return EMPTY_JOURNAL; throw error; }
   try {
     const parsed = JSON.parse(text) as Partial<JournalFile>;
     return parsed.v === 1 && typeof parsed.entries === "object" && parsed.entries !== null ? parsed as JournalFile : "damaged";

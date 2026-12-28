@@ -18,9 +18,9 @@ function fakeChild() {
     stdin: new PassThrough(), stdout: new PassThrough(), stderr: new PassThrough(), killed: [] as string[],
     once: (event: string, listener: (...args: never[]) => void) => { emitter.once(event, listener as never); return child; },
     kill: (signal?: string) => { child.killed.push(String(signal)); },
-    exitOnly: (code: number | null) => emitter.emit("exit", code),
-    close: (code: number | null) => emitter.emit("close", code),
-    exit: (code: number | null) => { child.exitOnly(code); child.close(code); },
+    exitOnly: (code: number | null, signal: string | null = null) => emitter.emit("exit", code, signal),
+    close: (code: number | null, signal: string | null = null) => emitter.emit("close", code, signal),
+    exit: (code: number | null, signal: string | null = null) => { child.exitOnly(code, signal); child.close(code, signal); },
     fail: (error: Error) => emitter.emit("error", error),
   };
   const stdinText: string[] = [];
@@ -90,6 +90,13 @@ test("a child that dies with no error line reports its exit code and stderr tail
   child.stderr.write("segfault-ish noise");
   child.exit(139);
   await assert.rejects(promise, { message: /exit code 139: segfault-ish noise/ });
+});
+
+test("a child killed by a signal says which signal, not a missing exit code", async () => {
+  const { child, promise } = run({ file: "/a.zip" });
+  child.stderr.write("heap out of memory");
+  child.exit(null, "SIGKILL");
+  await assert.rejects(promise, { message: /Details: stopped by signal SIGKILL: heap out of memory/ });
 });
 
 test("a result that is not the expected shape is refused with a way forward", async () => {

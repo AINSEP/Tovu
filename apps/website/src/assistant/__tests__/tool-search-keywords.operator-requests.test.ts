@@ -19,7 +19,9 @@ import { KNOWN_GAPS } from "./fixtures/tool-search-known-gaps.js";
  * 81 of 105 scoreable requests; after, 100. Requests with an empty `expect` are the report's
  * NO-TOOL cases (no tool does it) and are not scored.
  * Rows md-04, md-05 and md-11 (resize, crop, convert) differ from the report: `image_transform` was
- * added after it, so they are scored now.
+ * added after it, so they are scored now. So are po-06 (scheduling is a post-write field), md-06
+ * (`media_view_image`), dp-08 (the DNS tools) and pl-14 (the plugin installers), which each gained
+ * a tool after the report called them NO-TOOL.
  *
  * This set shaped the keywords, so it is in-sample: it proves the additions stay in place, not
  * that they generalize. The blind number is `development/evals/tool-search-heldout-v2.eval.ts`.

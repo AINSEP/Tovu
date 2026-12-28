@@ -1,5 +1,6 @@
 import { respondToApiError } from "#src/server/error-mapping/respond";
 import { readFetchResponseText } from "@jini-ai/platform/fetch-with-timeout";
+import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { decodeApiError } from "@jini-ai/protocol";
 import { TOVU_ERROR_REDACTION_OPTIONS } from "@tovu/contracts/secret-redaction";
 import { CREDENTIAL_MESSAGE_BLOCKED } from "@tovu/contracts/credential-message-policy";
@@ -209,6 +210,9 @@ async function readActivationRefusal({ response }: { response: globalThis.Respon
     if (truncated) return { message: "The daemon response was too large." };
     return JSON.parse(text);
   } catch (error) {
+    // A parse error quotes the body, so only its class reaches the log. The caller gets approved copy.
+    const detail = describeErrorForLog({ err: error });
+    console.warn("[assistant] the daemon's activation refusal body could not be decoded", detail);
     return { message: error instanceof SyntaxError ? "The daemon returned invalid JSON." : "The daemon response could not be read." };
   }
 }

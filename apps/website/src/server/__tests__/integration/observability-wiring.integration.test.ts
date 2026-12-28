@@ -135,7 +135,7 @@ test("createSiteRouteDeps() defaults RouteDeps.observability to the no-op port (
   try {
     const deps = await createSiteRouteDeps({}, { dbPath: path.join(dir, "content.db") });
     // Behavioral proof, not an identity/type check: the no-op port's own contract test
-    // (`platform/observability/__tests__/unit/noop.unit.test.ts`) already proves repeated calls
+    // (Jini's `noop.unit.test.ts`) already proves repeated calls
     // return the SAME tracker instance — a property only the no-op adapter has (the OTel adapter
     // allocates one span per call). That is the observable difference this assertion checks for
     // without importing `createNoopObservabilityPort` and comparing by reference, which would

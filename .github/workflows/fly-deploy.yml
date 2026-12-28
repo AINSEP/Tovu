@@ -197,6 +197,7 @@ jobs:
   deploy:
     defaults: { run: { shell: bash } }
     needs: jini-published-typecheck
+    timeout-minutes: 15
     runs-on: ubuntu-latest
     steps:
       - name: Verify manual dispatch SHA

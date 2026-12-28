@@ -221,6 +221,28 @@ test("a refused approval keeps the site's code and message beside the status, wi
   } });
 });
 
+test("a refusal body that cannot be read keeps why, redacted, and is logged", async t => {
+  const h = harness({ scheduleDeadline: () => () => {} });
+  const view = (await h.prepare())!;
+  const approval = { toolName: call.toolId, params: { __exchangeId: "approval-1" } };
+  const emission = { channel: "mcp-ui", payload: approval };
+  const secret = "sk-ant-api03-" + "a".repeat(40);
+  const warnings: string[] = [];
+  t.mock.method(console, "warn", (...args: unknown[]) => { warnings.push(args.join(" ")); });
+  const cutOff = () => new Response(new ReadableStream({ start(controller) {
+    controller.error(new TypeError(`connection reset by the site ${secret}`));
+  } }), { status: 502 });
+  h.respond(async ({ path }) => path.endsWith("/executions") ? new Response([
+    { type: "surface", emission }, { type: "result", result: { executionId: "e", status: "confirmation-denied" } },
+  ].map(line => JSON.stringify(line)).join("\n") + "\n") : cutOff());
+  await view.executor.execute(call, { emitSurface: async () => {
+    await assert.rejects(h.gateway.answerSurface(approval), (error: Error) =>
+      error.message.includes("(HTTP 502): The site response could not be read (TypeError: connection reset by the site") && !error.message.includes(secret));
+  } });
+  assert.ok(warnings.some(line => line.includes("TypeError: connection reset by the site")), "the read failure is logged with its class and redacted message");
+  assert.ok(warnings.every(line => !line.includes(secret)), "the log never carries the secret");
+});
+
 test("server errors retain their machine code rather than becoming an uncertain transport failure", async () => {
   const h = harness();
   const view = (await h.prepare())!;

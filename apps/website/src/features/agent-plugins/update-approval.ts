@@ -2,8 +2,7 @@ import type { ApprovalPreconditionPort } from "@jini-ai/core";
 import type { AgentPluginLayout } from "@jini-ai/core/contracts/headless/plugin-host";
 import { pluginToolIdFor } from "@jini-ai/plugins/host";
 import { approvalInputString, digestApprovalPrecondition } from "#src/contracts/core/approval-revision";
-import { isAgentPluginEnabled } from "./activation-effects.js";
-import { listInstalledPlugins } from "./lifecycle.js";
+import { isAgentPluginEnabled, listInstalledPlugins } from "./lifecycle.js";
 
 type AgentPluginApprovalDeps = { workspaceId: string; agentPluginLayout: AgentPluginLayout };
 

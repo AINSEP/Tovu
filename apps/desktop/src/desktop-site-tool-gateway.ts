@@ -8,6 +8,7 @@ import { maskDiagnosticPaths } from "@tovu/contracts/diagnostics-redaction";
 import { redactSecretShapes } from "@tovu/contracts/secret-redaction";
 import { isNonArrayRecord } from "@jini-ai/core/records";
 import { parseToolExecutionLine, rehydrateToolExecutionError, ToolRpcError, type ToolExecutor, type ToolExecutionResult } from "@jini-ai/daemon";
+import { describeRedactedError } from "./describe-redacted-error.ts";
 import { DesktopIpcRefusal, RecordedDesktopIpcError } from "./desktop-ipc-failure.ts";
 import { assertLoopbackAdminUrl } from "./desktop-auth.ts";
 import type { TurnAddressee } from "./desktop-agent-tools.ts";
@@ -128,9 +129,18 @@ async function readSiteFailure({ response, signal }: { response: Response; signa
     return decodeApprovalFailure({ value: JSON.parse(text) });
   } catch (error) {
     if (signal.aborted) throw error;
-    const cause = error instanceof SyntaxError ? "The site returned invalid JSON." : "The site response could not be read.";
+    const cause = unreadableBodyCause({ error });
+    console.warn("[desktop-site-tool-gateway] the site's refusal body could not be decoded:", cause);
     return { errorId: undefined, code: undefined, reason: `${cause} Try again from the site's admin screen.` };
   }
+}
+
+/** Why a refusal body gave nothing: a parse error quotes the body, so it is named only as invalid JSON;
+ * a read failure keeps its class and masked message, so a dropped connection can be told from a bad body.
+ * @complexity O(n) in the message length. */
+function unreadableBodyCause({ error }: { error: unknown }, _optional = {}): string {
+  if (error instanceof SyntaxError) return "The site returned invalid JSON.";
+  return `The site response could not be read (${describeRedactedError({ err: error }, { redact: ({ text }) => refusalReason({ parts: [text] }) })}).`;
 }
 
 async function rejectSiteToolRequest({ response, signal }: { response: Response; signal: AbortSignal }, _optional = {}): Promise<never> {

@@ -118,3 +118,38 @@ for (const status of ["failed", "succeeded", "canceled"] as const) {
     }
   });
 }
+
+test("a failed run keeps the daemon's structured failure record on its saved notice, not only as text", async () => {
+  const db = openChatDb({ filePath: ":memory:" });
+  try {
+    const ledger = createChatRunLedger({ store: db });
+    const history = createChatStoreFactory({ store: db })({ kind: "user", workspaceId: "ws", userId: "admin" });
+    const time = 1_790_000_000_000;
+    await history.create({ id: "chat" });
+    const accepted = (await ledger.durable!.accept({ principalId: "admin", workspaceId: "ws", conversationId: "chat",
+      messageId: "answer", runId: "run-1", now: time,
+      request: { agentId: "opencode", contextRef: JSON.stringify({ prompt: "Write an article", conversationId: "chat", assistantMessageId: "answer" }) },
+    }, {}))!;
+    const failure = { code: "AGENT_EXIT_2", exitCode: 2, stderrTail: "provider rejected the request: HTTP 400" };
+    const daemon: RunDaemonClient = {
+      runStatus: async () => 200,
+      cancel: async () => {},
+      launch: async () => {},
+      async openEvents() {
+        const data = `event: end\ndata: ${JSON.stringify({ runId: "run-1", kind: "end", payload: { status: "failed", code: 2, signal: null, resumable: false, failure } })}\n\n`;
+        return new Response(data, { headers: { "Content-Type": "text/event-stream" } });
+      },
+    };
+    const finalizer = createAssistantRunFinalizer({ ledger, daemon, now: () => time + 1_000, reconnectDelayMs: 0, checkpointIntervalMs: 0 }, {});
+    finalizer.watch({ principalId: "admin", conversationId: "chat", message: accepted.message });
+    await finalizer.idle();
+
+    const [message] = await history.messages({ conversationId: "chat" });
+    assert.ok(message, "the failed run's message is saved");
+    assert.equal(message.runStatus, "failed");
+    const recorded = message.events?.flatMap(event => event.kind === "status" && event.failure ? [event.failure] : []);
+    assert.deepEqual(recorded, [failure], "the saved notice carries the failure record a reader can query");
+  } finally {
+    db.close();
+  }
+});

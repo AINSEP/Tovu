@@ -596,7 +596,7 @@ async function importFixture() {
     surfaces: { surfaceExchanges: surfaces }, options: { contributions },
   }).find((r) => r.descriptor.id === "newsletter_import_subscriptions")!;
   const cards: string[] = [];
-  const answer = (decision: "confirm" | "cancel") => tool.handler(executionContext({ listId: "list-1", subscriberIds: ["subscriber-1", "nobody"] }), {
+  const answer = (decision: "confirm" | "cancel", { subscriberIds = ["subscriber-1", "nobody"], signal }: { subscriberIds?: string[]; signal?: AbortSignal } = {}) => tool.handler({ ...executionContext({ listId: "list-1", subscriberIds }), ...(signal ? { signal } : {}) }, {
     emitSurface: async (surface: unknown) => {
       cards.push(JSON.stringify(surface));
       setImmediate(() => { surfaces.deliver({ exchangeId: "exchange-import", principalId: PRINCIPAL_ID, params: { decision } }, { toolId: "newsletter_import_subscriptions" }); });
@@ -624,4 +624,24 @@ test("newsletter_import_subscriptions: the card states the count; confirming add
   assert.deepEqual(result.failed.map((row) => [row.subscriberId, row.code]), [["nobody", "NEWSLETTER_SUBSCRIBER_NOT_FOUND"]]);
   assert.equal((await f.stored()).length, 1);
   assert.equal(f.sentMail.length, 1, "one confirmation email, for the one new subscriber");
+});
+
+test("newsletter_import_subscriptions: Stop after approval ends the import and says how many ids were left", async () => {
+  const f = await importFixture();
+  const stop = new AbortController();
+  f.deps.mailer.send = async () => { stop.abort(); return { ok: true, providerMessageId: "m-1", acceptedAt: "2026-01-01T00:00:00.000Z" }; };
+  const subscriberIds = ["subscriber-1", ...Array.from({ length: 24 }, (_, index) => `nobody-${index}`)];
+  const result = await f.answer("confirm", { subscriberIds, signal: stop.signal }) as { stopped: boolean; notProcessedCount: number; failed: { subscriberId: string }[] };
+  assert.equal(result.stopped, true);
+  assert.equal(result.notProcessedCount, 15);
+  assert.deepEqual(result.failed.map((row) => row.subscriberId), subscriberIds.slice(1, 10));
+});
+
+test("newsletter_import_subscriptions: a refused confirmation email is reported, not counted as sent", async () => {
+  const f = await importFixture();
+  f.deps.mailer.send = async () => ({ ok: false, retryable: false, errorCode: "MAILBOX_UNAVAILABLE", message: "mailbox unavailable" });
+  const result = await f.answer("confirm") as { createdCount: number; undelivered?: { subscriberId: string }[]; note?: string };
+  assert.equal(result.createdCount, 1);
+  assert.deepEqual(result.undelivered?.map((row) => row.subscriberId), ["subscriber-1"]);
+  assert.match(result.note ?? "", /did not receive a link/);
 });

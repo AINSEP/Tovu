@@ -14,6 +14,8 @@ import { useWiredSiteImport, type SiteImportController } from "./hooks/use-site-
 import { useWiredLiveImportSite, type LiveImportSiteController } from "./hooks/use-live-import-site.hooks";
 import { useDesktopImport, type DesktopImportController } from "./hooks/use-desktop-import.hooks";
 import { formatTransferBytes, importOptionsTip, importSourceLabel, importStateView, liveImportMode } from "./site-transfer-rules";
+import { importRowNamer } from "./site-transfer-row-names";
+import { rowControlName } from "../../lib/distinct-row-names";
 
 import { formatTimestamp, interpolate, type Translate } from '@jini-ai/core/text';
 import { VIEWER_TIME_ZONE } from "@jini-ai/admin/shell/lib/viewer-time-zone";
@@ -336,6 +338,8 @@ function ImportList({ controller, t, useAdminKitHook = useAdminKit }: { controll
   const { components: { Button } } = useAdminKitHook();
   if (controller.listError) return <div className="notice error">{controller.listError}</div>;
   if (!controller.imports) return <div className="notice">{t("Loading imports…")}</div>;
+  // Each row repeats the same buttons, so every control's name carries its row's own site, source and date.
+  const rowName = importRowNamer({ imports: controller.imports, t });
   return (
     <>
     <DataTable
@@ -343,7 +347,7 @@ function ImportList({ controller, t, useAdminKitHook = useAdminKit }: { controll
       rowKey={(item) => item.importId}
       label={t("Past imports")}
       empty={<div className="sites-empty"><p className="sites-empty-lead">{t("No imports yet.")}</p></div>}
-      rowDetail={(item) => item.credentialWarnings?.length ? <div className="site-transfer-detail"><CredentialWarningList transferId={item.importId} warnings={item.credentialWarnings} t={t} /></div> : null}
+      rowDetail={(item) => item.credentialWarnings?.length ? <div className="site-transfer-detail"><CredentialWarningList transferId={item.importId} warnings={item.credentialWarnings} rowName={rowName(item)} t={t} /></div> : null}
       columns={[
         { key: "date", header: t("Date"), cellClassName: "site-transfer-num", cell: (item) => formatTimestamp({ iso: item.createdAt }, { viewerTimeZone: VIEWER_TIME_ZONE }) },
         { key: "source", header: t("Source"), cell: (item) => "url" in item.source ? <span className="site-transfer-link" title={item.source.url}>{importSourceLabel({ source: item.source, t })}</span> : importSourceLabel({ source: item.source, t }) },
@@ -353,10 +357,10 @@ function ImportList({ controller, t, useAdminKitHook = useAdminKit }: { controll
           header: t("Status"),
           cell: (item) => {
             const view = importStateView({ state: item.state, t });
-            return <span className="site-transfer-status"><span className={view.className}>{view.label}</span><TransferNoticeTip notices={importRowNotices({ item, t })} t={t} /></span>;
+            return <span className="site-transfer-status"><span className={view.className}>{view.label}</span><TransferNoticeTip notices={importRowNotices({ item, t })} rowName={rowName(item)} t={t} /></span>;
           },
         },
-        { key: "actions", headerLabel: t("Actions"), cell: (item, index) => <ImportAction item={item} index={index} controller={controller} t={t} /> },
+        { key: "actions", headerLabel: t("Actions"), cell: (item, index) => <ImportAction item={item} index={index} rowName={rowName(item)} controller={controller} t={t} /> },
       ]}
     />
     <ShowMoreImports nextCursor={controller.nextCursor} loading={controller.loadingMore} onLoadMore={controller.loadMore} Button={Button} label={t("Show more imports")} />
@@ -385,10 +389,10 @@ function CurrentImportNotices({ item, t }: { item: SiteImport | null | undefined
   );
 }
 
-function ImportAction({ item, index, controller, t }: { item: SiteImport; index: number; controller: SiteImportController; t: Translate }) {
+function ImportAction({ item, index, rowName, controller, t }: { item: SiteImport; index: number; rowName: string; controller: SiteImportController; t: Translate }) {
   if (item.state === "needs-owner") {
     return (
-      <button type="button" className="btn-secondary" onClick={() => controller.resume({ item: item })}
+      <button type="button" className="btn-secondary" aria-label={rowControlName({ label: t("Finish setup"), rowName })} onClick={() => controller.resume({ item: item })}
         {...agentHandle({ handle: `sites-import-${index + 1}-finish` }, { role: "button", label: "Finish this import's owner password step" })}>
         {t("Finish setup")}
       </button>
@@ -396,7 +400,7 @@ function ImportAction({ item, index, controller, t }: { item: SiteImport; index:
   }
   if (item.state === "ready" && item.adminUrl) {
     return (
-      <a className="btn-secondary" href={item.adminUrl} target="_blank" rel="noreferrer"
+      <a className="btn-secondary" href={item.adminUrl} target="_blank" rel="noreferrer" aria-label={rowControlName({ label: t("Open"), rowName })}
         {...agentHandle({ handle: `sites-import-${index + 1}-open` }, { role: "link", label: "Open this imported site's admin" })}>
         {t("Open")}
       </a>

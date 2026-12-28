@@ -12,6 +12,7 @@ Tovu imports those owners directly. The original architecture notes below are hi
 | `submission-ip-expiry-sweep.ts` | Boot pass, daily timer and shutdown. |
 | `publish-content.ts` | Tovu publication resource registration. |
 | `tool-registrations.ts`, `agent-tools.ts` | Tovu tool IDs, policy and model-facing catalog. |
+| `slug-conflict-hint.ts` | The assistant's create path names a free slug when its slug is taken; the admin form keeps its plain message. |
 
 Routes, permission strings, stored fields_json (including mode/html), cookie/query names and the
 _attempt 60-second window are unchanged. No schema or migration changes are part of this switch.

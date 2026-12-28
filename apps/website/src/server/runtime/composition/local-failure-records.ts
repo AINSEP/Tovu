@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { createNoopObservabilityPort, type ObservabilityPort } from "@jini-ai/core/contracts/observability";
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { openDefaultLocalTrace } from "@jini-ai/provider-plugins/observability-sqlite-trace/default";
+import { resolveRuntimeMode } from "#src/contracts/core/runtime-mode";
 import { admittedDiagnosticAttributes } from "#src/server/inbound/shared/diagnostic-metadata";
 import { startupSecretEnvironment } from "#src/platform/secrets/startup-secrets";
 
@@ -73,9 +74,10 @@ export function openLocalFailureRecords({ dataDir, enabled, env, warn }: Failure
   return { port, enabled, close: expireWhileOpen({ trace, path, onFailure }) };
 }
 
+/** Installed desktop copies and production servers: a failure there is otherwise only a log line. */
 export function installedSiteFailureRecords({ dataDir, env, warn }: {
   dataDir: string | undefined; env: NodeJS.ProcessEnv; warn: FailureRecordsInput["warn"];
 }, { secrets }: { secrets: readonly string[] }) {
-  if (dataDir === undefined || env.TOVU_PACKAGED_DESKTOP !== "1") return;
+  if (dataDir === undefined || (env.TOVU_PACKAGED_DESKTOP !== "1" && resolveRuntimeMode({ env }) !== "production")) return;
   return openLocalFailureRecords({ dataDir, env, warn, enabled: env.TOVU_DESKTOP_FAILURE_RECORDS !== "0" }, { secrets });
 }

@@ -82,6 +82,7 @@ import { mediaUsageCatalog } from "../../features/media/tool-registrations.js";
 import { mediaCaptionsCatalog } from "../../features/media/captions-tool.js";
 import { withLargeUploadRouting } from "@jini-ai/cms/media/site/large-upload-routing";
 import { LARGE_UPLOAD_ROUTING } from "../../features/media/large-upload-routing-copy.js";
+import { withMediaDescriptionGuidance } from "../media-description-guidance.js";
 import { assistantHistoryToolCatalog } from "@jini-ai/chat/store/runtime";
 import { getDatabaseAgentToolCatalog } from "../../features/database/agent-tools.js";
 import { emailTemplatesAgentToolCatalog } from "../../features/email-templates/tool-registrations.js";
@@ -540,8 +541,9 @@ test("every wired registration publishes the inputSchema from its catalog entry 
     const titled = withSiteTitleFacts({ registration: { ...registration, descriptor: catalogDescriptor }, deps: settingsDeps });
     const settings = withVisitorAssistantSettings({ registration: titled, deps: settingsDeps });
     const routed = withLargeUploadRouting({ registration: settings, routingText: LARGE_UPLOAD_ROUTING });
-    const [batchable] = id === "load_agent_plugin" ? [] : resolveBatchableTools({ registrations: [routed] });
-    const [expectedRegistration] = applyBatchInputs({ registrations: [routed] }, { tools: batchable ? [batchable] : [] });
+    const documented = withMediaDescriptionGuidance({ registration: routed });
+    const [batchable] = id === "load_agent_plugin" ? [] : resolveBatchableTools({ registrations: [documented] });
+    const [expectedRegistration] = applyBatchInputs({ registrations: [documented] }, { tools: batchable ? [batchable] : [] });
     published[id] = wireContract(registration.descriptor);
     fromCatalog[id] = wireContract(rewrite(expectedRegistration!).descriptor);
   }

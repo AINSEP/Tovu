@@ -101,12 +101,14 @@ function buildMediaTrashHandler(
     const mediaId = requireString({ input: requireInputRecord({ input: ctx.input }), key: "mediaId" });
     await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }), workspaceId: routeDeps.workspaceId, principalId: ctx.principal.id, permission: "media.delete" }, { entityType: "media", entityId: mediaId });
 
+    // A missing or changed asset is a refusal the caller fixes by re-reading its media id, so each is a
+    // `ToolInputError`; a plain error would reach the model as an internal fault with an incident id.
     const existing = await routeDeps.mediaRepo.findById({ workspaceId: routeDeps.workspaceId, id: mediaId });
-    if (!existing) throw new Error(`media asset '${mediaId}' was not found`);
+    if (!existing) throw new ToolInputError({ message: `media asset '${mediaId}' was not found` });
 
     // Resolve the latest version for the transactional removal.
     const current = await routeDeps.mediaRepo.findById({ workspaceId: routeDeps.workspaceId, id: mediaId });
-    if (!current) throw new Error(`media asset '${mediaId}' was not found`);
+    if (!current) throw new ToolInputError({ message: `media asset '${mediaId}' was not found` });
 
     // The marker flip and the Trash index row, as one transaction. `originalHandler` still runs
     // afterwards and still owns the tool's reply shape — `trashMedia` is idempotent (an asset
@@ -122,11 +124,9 @@ function buildMediaTrashHandler(
       actor: { principalId: ctx.principal.id, pluginId: ASSISTANT_ACTOR_PLUGIN_ID },
     });
     if (!removed.ok) {
-      throw new Error(
-        removed.reason === "not-found"
-          ? `media asset '${mediaId}' was not found`
-          : `media asset '${mediaId}' changed during removal — nothing was trashed`
-      );
+      throw new ToolInputError({ message: removed.reason === "not-found"
+        ? `media asset '${mediaId}' was not found`
+        : `media asset '${mediaId}' changed during removal — nothing was trashed` });
     }
 
     const result = (await originalHandler(ctx)) as Record<string, unknown>;

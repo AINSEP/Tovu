@@ -303,6 +303,14 @@ test("plugins_set_enabled: disabling has no validity precondition — a currentl
   assert.equal((await pluginActivationRepo.getActivation({ workspaceId: WORKSPACE_ID, pluginId: INVALID_PLUGIN.id }))?.enabled, false);
 });
 
+test("plugins_set_enabled: turning off an unknown plugin id is a tool input error naming the id, not an internal fault", async () => {
+  const { deps } = fakeRouteDeps();
+  await assert.rejects(
+    () => wired(deps, "plugins_set_enabled").handler(executionContext({ pluginId: "does-not-exist", enabled: false, family: "site-runtime" })),
+    { name: "ToolInputError", message: "PLUGINS_NOT_FOUND: plugin 'does-not-exist' was not found in the current discovery snapshot" },
+  );
+});
+
 // ---------------------------------------------------------------------------
 // 5. Multi-tool workflow — proves today's tools compose correctly in sequence
 // ---------------------------------------------------------------------------

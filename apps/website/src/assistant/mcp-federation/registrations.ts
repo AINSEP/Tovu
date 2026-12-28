@@ -1,4 +1,4 @@
-import { ToolInputError } from "@jini-ai/core";
+import { isNonArrayRecord, ToolInputError } from "@jini-ai/core";
 import { EXTERNAL_MCP_SCREEN } from "#src/contracts/core/external-mcp-screen";
 import { ExternalMcpReauthRequiredError } from "../../features/external-mcp/external-mcp-oauth.js";
 import { federatedApprovalClassFor, type FederatedApprovalClass } from "../tool-approval-policy.js";
@@ -209,9 +209,9 @@ function policyConfirmCall({ policy, hostDeps }: { policy: HostApprovalPolicy; h
 
 /** Validates federated arguments and returns a private deep copy; absent input means `{}`. */
 function federatedArguments({ input }: { input: unknown }): Record<string, unknown> {
-  const value = input ?? {};
-  if (typeof value !== 'object' || Array.isArray(value)) throw new ToolInputError({ message: 'Federated tool arguments must be an object.' });
-  return structuredClone(value) as Record<string, unknown>;
+  const candidate = { value: input ?? {} };
+  if (!isNonArrayRecord(candidate)) throw new ToolInputError({ message: 'Federated tool arguments must be an object.' });
+  return structuredClone(candidate.value);
 }
 
 interface HostPolicyCall {

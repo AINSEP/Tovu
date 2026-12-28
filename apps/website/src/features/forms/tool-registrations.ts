@@ -21,6 +21,7 @@ import type { DuplicateResourceHandlerContributor } from "@jini-ai/core/contract
 import { toolMetadata } from "@jini-ai/core/tool-metadata/forms";
 import type { FormDeliveryStatusPort } from "@jini-ai/core/contracts/headless/form-delivery-status";
 import { createFormDefinition, formSlugPolicy, setFormDefinitionStatus, updateFormDefinition } from "#src/features/forms/index";
+import { createWithFreeSlugHint } from "./slug-conflict-hint.js";
 import type { FormSubmissionsPullPort } from "@jini-ai/cms/forms/site/import-remote-submissions";
 
 /**
@@ -67,7 +68,7 @@ function toPackageDeps({ routeDeps, deriveDuplicateName }: { routeDeps: FormsToo
     get formSubmissionRepo() { return routeDeps.formSubmissionRepo; },
     get formSubmissionsPull() { return routeDeps.formSubmissionsPull; },
     get formDeliveryStatus() { return routeDeps.formDeliveryStatus; },
-    formWrites: { create: createFormDefinition, update: updateFormDefinition, setStatus: setFormDefinitionStatus },
+    formWrites: { create: createWithFreeSlugHint({ create: createFormDefinition }), update: updateFormDefinition, setStatus: setFormDefinitionStatus },
     slugPolicy: formSlugPolicy,
     deriveDuplicateName,
   };

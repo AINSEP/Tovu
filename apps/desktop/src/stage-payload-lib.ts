@@ -19,7 +19,7 @@ import { spawnSync, type StdioOptions } from "node:child_process";
 import path from "node:path";
 import { orFallbackSync } from "@jini-ai/core/errors/idioms";
 
-import { createNodePackagingFilesystem, diskBytes, hasNativeBinaryMagic, prebuildTarget, strippableReason, isBundleInput, missingClosureDependencies, stageTransitiveDependencies as stageClosure, type StalenessShell } from "@jini-ai/devops/packaging/electron";
+import { createNodePackagingFilesystem, diskBytes, hasNativeBinaryMagic, prebuildTarget, isBundleInput, missingClosureDependencies, stageTransitiveDependencies as stageClosure, type StalenessShell } from "@jini-ai/devops/packaging/electron";
 
 import { lacksExecuteBits, ptyHelperPaths } from "@jini-ai/desktop-host/shell/pty-helpers";
 
@@ -32,15 +32,6 @@ const PACKAGE_JSON = "package.json";
 interface Target {
   platform: string;
   arch: string;
-}
-
-/** Byte/count tally shared by {@link stripGeneratedFiles} and {@link stripCoverageReports}, returned
- *  from {@link stripNonRuntimeFiles}. */
-interface StripTally {
-  declaration: number;
-  sourceMap: number;
-  coverage: number;
-  bytes: number;
 }
 
 /** Byte/count tally shared by {@link prunePrebuildDir}, returned from {@link pruneNativePrebuilds}. */
@@ -188,7 +179,7 @@ export function assertClosureComplete({ outDir }: { outDir: string }, _options =
 }
 
 /**
- * Package-name scopes whose `.map` files survive {@link stripNonRuntimeFiles}.
+ * Package-name scopes whose `.map` files survive `stripNonRuntimeFiles`.
  *
  * `@jini-ai/*` is first-party, and a user crash report naming `dist/index.js:1:48210` is worth
  * nothing without the map that turns it back into a source position. Third-party maps buy no such
@@ -201,69 +192,6 @@ export function assertClosureComplete({ outDir }: { outDir: string }, _options =
  * leave 31 MB of maps that cannot name a single line.
  */
 export const SOURCE_MAP_KEEP_SCOPES = new Set(["@jini-ai"]);
-
-/** Deletes every file under `modulesDir` that {@link strippableReason} condemns, tallying by reason.
- *  @complexity O(n) in entries walked. */
-function stripGeneratedFiles({ modulesDir, tally }: { modulesDir: string; tally: StripTally }, _optional = {}): void {
-  const walk = ({ dir }: { dir: string }, _optional = {}): void => {
-    for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      const full = path.join(dir, entry.name);
-      if (entry.isDirectory()) {
-        walk({ dir: full });
-        continue;
-      }
-      const reason = strippableReason({ relPath: path.relative(modulesDir, full).split(path.sep).join("/"), keepScopes: SOURCE_MAP_KEEP_SCOPES });
-      if (reason !== undefined) {
-        tally.bytes += diskBytes({ absolutePath: full, fs: packagingFs });
-        tally[reason] += 1;
-        rmSync(full, { force: true });
-      }
-    }
-  };
-  walk({ dir: modulesDir });
-}
-
-/**
- * Deletes each staged package's own top-level `coverage/` directory.
- *
- * These are vitest HTML reports — 12.6 MB across the `@jini-ai/*` tree, 5.7 MB of it in
- * `@jini-ai/ui` alone. They are present because those packages are pnpm-linked local checkouts
- * that stage whole, not published tarballs whose `files:` would have excluded them.
- *
- * Only a package's OWN top-level `coverage/` is touched, never an arbitrary nested directory that
- * happens to share the name — a package is free to ship a runtime module called `coverage`.
- *
- * @complexity O(n) in staged packages.
- */
-function stripCoverageReports({ modulesDir, tally }: { modulesDir: string; tally: StripTally }, _optional = {}): void {
-  for (const packageDir of stagedPackageDirs({ modulesDir })) {
-    const coverage = path.join(packageDir, "coverage");
-    if (!existsSync(coverage) || !statSync(coverage).isDirectory()) continue;
-    tally.bytes += diskBytes({ absolutePath: coverage, fs: packagingFs });
-    tally.coverage += 1;
-    rmSync(coverage, { recursive: true, force: true });
-  }
-}
-
-/**
- * Remove from the STAGED tree what the packaged app can never execute: type declarations, most
- * source maps, and vitest coverage reports. Roughly a third of the staged `node_modules`.
- *
- * This operates on `outDir` — the staging output — and NEVER on the repo's own `node_modules`.
- * Stripping declarations there would break `tsc` on the next typecheck, which is why the deletion
- * belongs in the staging step and nowhere earlier.
- *
- * @returns counts by reason plus the on-disk bytes freed.
- * @complexity O(n) in files under the staged `node_modules`.
- */
-export function stripNonRuntimeFiles({ outDir }: { outDir: string }): StripTally {
-  const modulesDir = path.join(outDir, NODE_MODULES);
-  const tally: StripTally = { declaration: 0, sourceMap: 0, coverage: 0, bytes: 0 };
-  if (!existsSync(modulesDir)) return tally;
-  stripCoverageReports({ modulesDir, tally });
-  stripGeneratedFiles({ modulesDir, tally });
-  return tally;
-}
 
 // Why: `@jini-ai/devops/packaging/electron` 0.7.5 declares `PrebuildBuilt` (policies.d.ts) but
 // its entry no longer exports it, so the shape is taken from the exported `prebuildTarget` instead.

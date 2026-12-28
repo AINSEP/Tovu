@@ -6,6 +6,7 @@ import type { AssistantSurfaceDeps } from '@jini-ai/core/contracts/site/daemon-s
 import type { StaticPublishToolDeps } from './publish-tool-deps.js';
 import type { StaticPublishToolDeps as JiniStaticPublishToolDeps } from '@jini-ai/devops/deploy/site/publish-tool-deps';
 import { staticPublishPorts } from './static-publish/adapter.js';
+import { exportForPublish } from './static-publish/host-warnings.js';
 import { credentialStorePorts, describeCredential, hasDefaultForPublish, resolveForPublish, resolveDefaultForPublish } from './publish-credentials/store.js';
 import { verificationPorts } from './static-publish/verify.js';
 import { requireToolPermission } from '@jini-ai/core';
@@ -157,7 +158,9 @@ export function buildPublishHostCredentialHandler(required: { deps: StaticPublis
   return credentialWithPorts({ ...required, deps: { ...required.deps, ...publishToolPorts, get env() { return process.env; } } });
 }
 export function buildStaticPublishRegistrations(deps: StaticPublishToolDeps, surfaces: AssistantSurfaceDeps) {
-  return buildWithPorts({ ...deps, ...publishToolPorts, get env() { return process.env; } }, surfaces);
+  // Read the exporter per run: composition and tests may rebind it after registration.
+  const exportSiteBound = exportForPublish<Parameters<StaticPublishToolDeps['exportSiteBound']>[0]>({ exportSiteBound: options => deps.exportSiteBound(options) });
+  return buildWithPorts({ ...deps, ...publishToolPorts, exportSiteBound, get env() { return process.env; } }, surfaces);
 }
 export function contributeStaticPublishTools(): ToolContributor<StaticPublishToolDeps, AssistantSurfaceDeps> {
   return { domain: 'static-publish', build: buildStaticPublishRegistrations, risk: staticPublishDerivedRisk };

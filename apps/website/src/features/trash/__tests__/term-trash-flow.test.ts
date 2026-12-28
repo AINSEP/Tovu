@@ -41,7 +41,7 @@ import { TRASH_RETENTION_DAYS } from "#src/server/runtime/composition/trash-rete
  * `form-trash-flow.test.ts` — does not depend on the composition lock (`deps.ts`/`app.ts`) at all;
  * this harness wires the same purge follow-ups (`Jini packages/cms/src/taxonomy/taxonomy-trash-follow-ups.ts`) `deps.ts` wires,
  * built here so the test proves the WIRING end to end, not just the hooks' own already-certified
- * pure-fake unit tests (`taxonomy-trash-follow-ups.test.ts`).
+ * pure-fake unit tests (Jini's `taxonomy-trash-follow-ups.test.ts`).
  */
 
 const WS = "workspace-1";

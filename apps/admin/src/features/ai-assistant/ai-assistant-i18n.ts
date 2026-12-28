@@ -30,6 +30,7 @@ import { COMMON_I18N } from "../../lib/i18n-common";
 
 import { AI_ASSISTANT_LAYOUT_DICT } from "./ai-assistant-layout-i18n";
 import { VISITOR_TOOLS_DICT } from "./visitor-tools-i18n";
+import { SUBAGENT_CONSENT_I18N } from "./subagent-consent-i18n";
 
 import { createDictionaryTranslator, type LocaleDictionary } from '@jini-ai/core/text';
 export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
@@ -2157,6 +2158,9 @@ const EXECUTION_KEYS = [
   "Your saved key has no provider saved with it. Paste the key again to test it.",
   "Detected on the {productName} server, not on your own computer."
 ] as const;
+
+// The owner consent dialogs' copy lives beside this table; merge it in before composing.
+for (const [locale, entries] of Object.entries(AI_ASSISTANT_DICT)) Object.assign(entries, SUBAGENT_CONSENT_I18N[locale]);
 
 // Share execution copy while preserving this feature's locales and all other labels.
 for (const [locale, entries] of Object.entries(AI_ASSISTANT_DICT)) {

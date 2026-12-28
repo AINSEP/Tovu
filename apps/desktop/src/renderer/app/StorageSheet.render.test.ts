@@ -63,6 +63,26 @@ test('the sheet renders the main-built view and removes nothing until the owner 
   assert.deepEqual(view.calls, ['ask:remove-sign-in:g1', 'cancel', 'ask:remove-sign-in:g1', 'confirm:c-g1']);
 });
 
+test('every row names its own buttons, so no two rows share an accessible name', async (t) => {
+  const view = await renderSheet(t, {
+    ...VIEW,
+    sites: [{ id: 's1', label: 'Bakery', totalBytes: 2048, automaticBytes: 1024, files: 3 }, { id: 's2', label: 'Florist', totalBytes: 4096, automaticBytes: 0, files: 1 }],
+    signIns: { state: 'ok', items: [{ id: 'g1', label: 'Bakery login', cacheBytes: 1 }, { id: 'g2', label: 'Florist login', cacheBytes: 2 }] },
+    otherFolders: [{ id: 'f1', label: 'Old blog', kind: 'dismissed-site', bytes: 10 }, { id: 'f2', label: 'Old shop', kind: 'dismissed-site', bytes: 20 }],
+    tidy: { actions: ['clean', 'compact'] },
+  });
+  const buttons = [...view.container.querySelectorAll<HTMLButtonElement>('li button')];
+  assert.deepEqual(buttons.map((button) => button.getAttribute('aria-label')), [
+    'Clean: Bakery', 'Compact: Bakery', 'Clean: Florist', 'Compact: Florist',
+    'Remove sign-in: Bakery login', 'Remove sign-in: Florist login',
+    'Move to Trash: Old blog', 'Move to Trash: Old shop',
+  ]);
+  // The visible words stay as they were; only the accessible name gains the row.
+  assert.deepEqual(buttons.map((button) => button.textContent), ['Clean', 'Compact', 'Clean', 'Compact', 'Remove sign-in', 'Remove sign-in', 'Move to Trash', 'Move to Trash']);
+  const names = buttons.map((button) => button.getAttribute('aria-label'));
+  assert.equal(new Set(names).size, names.length, 'no two row buttons share a name');
+});
+
 test('T-18.7 no capability means no Clean or Compact (renderer)', async (t) => {
   const none = await renderSheet(t);
   assert.equal(none.button('Clean'), undefined);

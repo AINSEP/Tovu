@@ -32,6 +32,7 @@ import { finished } from "node:stream";
 import type { Readable, Writable } from "node:stream";
 
 import { buildCliSpawnPlan, buildCliEnv, parseCliErrorLine } from "./tovu-server.ts";
+import { withExitStatus } from "./child-exit-status.ts";
 import { readRecentDirectories, rememberRecentDirectory } from "@jini-ai/platform/fs";
 import { desktopJsonFile } from "./durable-json-file.ts";
 import type { QuarantineNotice } from "./durable-json-file.ts";
@@ -284,14 +285,6 @@ function initSiteDir(input: InitSiteDirInput): Promise<string> {
       });
     });
   });
-}
-
-/** A killed or silent child leaves no words of its own, so say how it ended.
- * @complexity O(n) in the detail length. */
-function withExitStatus({ detail, code, signal }: { detail: string; code: number | null; signal: NodeJS.Signals | null }, _options: Record<string, never> = {}): string {
-  if (!signal && detail) return detail;
-  const status = signal ? `stopped by signal ${signal}` : `exit code ${code}`;
-  return detail ? `${detail} (${status})` : `it printed nothing before it ended with ${status}`;
 }
 
 function buildInitInvocation({ input, generateAdminPassword }: { input: InitSiteDirInput; generateAdminPassword: () => string }, _optional = {}) {

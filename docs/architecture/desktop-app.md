@@ -29,6 +29,9 @@ Installed copies keep masked failure records in local SQLite files for up to 60 
 and the same assistant tools accept `localFailureRecords`. The developer's explicit
 `TOVU_AI_TRACE_PATH` still selects the development trace in local development.
 
+A production server keeps the same masked, errors-only records in
+`<site>/failure-records/errors.sqlite`. Set `TOVU_DESKTOP_FAILURE_RECORDS=0` to stop collecting them.
+
 ## Trace Start Site
 
 1. [`renderer/runner-api.ts`](../../apps/desktop/src/renderer/runner-api.ts) types `startSite` as a request with an ID returning a site record. [`preload/preload.mts`](../../apps/desktop/src/preload/preload.mts) extracts that ID and invokes `SITE_IPC_CHANNELS.start`. The wire name is `runner:sites:start` in [`contracts/project.ts`](../../apps/desktop/src/contracts/project.ts).

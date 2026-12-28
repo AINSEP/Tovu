@@ -47,6 +47,7 @@ import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-s
 import type { PermanentDeleteHostDeps } from "../features/permanent-delete/tool-registrations.js";
 import { currentToolIdFor, deriveContentReadRegistrations } from "./content-read-tool.js";
 import { applyBatchInputs, supportsCombinedDeletePlan } from "./batch-tool-inputs.js";
+import { withMediaDescriptionGuidance } from "./media-description-guidance.js";
 import type { AssistantToolContributions as GenericToolContributions } from "./tool-contribution-registry.js";
 
 import type { ContentTypesToolDeps } from "@jini-ai/cms/content-types";
@@ -627,7 +628,9 @@ export function buildAssistantToolRegistrations(
     options.contributions?.approvalPreconditions?.({ routeDeps: enrichedRouteDeps }));
   // Collapse before target adapters/scoping/batching: every card item selects get/list after its
   // own normalization, and a slug is resolved only after the selected site's permission gate.
-  const inputRegistrations = prepareReadRegistrations({ registrations: approvedRegistrations.map(registration => withHostInputExample({ registration })), ownerByToolId, routeDeps: enrichedRouteDeps, options, beforeLookup: assertChatDeleteAllowed });
+  const documentedRegistrations = approvedRegistrations.map(registration =>
+    withMediaDescriptionGuidance({ registration: withHostInputExample({ registration }) }));
+  const inputRegistrations = prepareReadRegistrations({ registrations: documentedRegistrations, ownerByToolId, routeDeps: enrichedRouteDeps, options, beforeLookup: assertChatDeleteAllowed });
   const peer = routeDeps.peerSiteReads;
   const peerReadable = ({ registration }: { registration: ToolRegistration }) => !!peer && isReadOnlyTool({ descriptor: registration.descriptor })
     && peer.readDomains.has(ownerByToolId.get(registration.descriptor.id) ?? '') && !peer.excludedReadTools?.has(registration.descriptor.id);

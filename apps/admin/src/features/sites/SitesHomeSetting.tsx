@@ -1,5 +1,7 @@
 import { useId, type ReactNode } from "react";
 
+import { agentHandle } from "@jini-ai/core/agent-handles";
+
 import { SettingsDialogShell } from "@jini-ai/ui";
 import { InfoTip } from "@jini-ai/ui/admin-widgets";
 import { useHostSitesConfig } from "./hooks/sites-dependencies.hooks";
@@ -18,7 +20,8 @@ export function SitesHomeSetting({ tabs, useSettings = useHostSitesConfig, t = (
   return <>
     <div className="sites-tabs-row">
       {tabs}
-      <button type="button" className="btn-secondary sites-settings-button" onClick={settings.show}><GearIcon />{t("Sites settings")}</button>
+      <button type="button" className="btn-secondary sites-settings-button" onClick={settings.show}
+        {...agentHandle({ handle: "sites-home-settings-open" }, { role: "button", label: "Open the Sites settings dialog" })}><GearIcon />{t("Sites settings")}</button>
     </div>
     <SitesSyncWarning settings={settings} t={t} />
     {settings.error && !settings.open && <p className="notice error" role="alert">{settings.error}</p>}

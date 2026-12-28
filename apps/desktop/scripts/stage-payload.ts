@@ -49,7 +49,7 @@
  */
 import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, unlinkSync } from "node:fs";
 import path from "node:path";
-import { createNodePackagingFilesystem, diskBytes, stagePayloadFiles } from "@jini-ai/devops/packaging/electron";
+import { createNodePackagingFilesystem, diskBytes, stagePayloadFiles, stripNonRuntimeFiles } from "@jini-ai/devops/packaging/electron";
 import { fileURLToPath } from "node:url";
 
 import { assertDistImportsDeclared } from "../src/dist-import-check.ts";
@@ -65,7 +65,7 @@ import {
   stageBundledNpm,
   stageDir,
   stageTransitiveDependencies,
-  stripNonRuntimeFiles,
+  SOURCE_MAP_KEEP_SCOPES,
 } from "../src/stage-payload-lib.ts";
 import { stagePayloadCli } from "../src/stage-payload-run.ts";
 
@@ -79,7 +79,12 @@ process.exitCode = stagePayloadCli({ argv: process.argv.slice(2), desktopDir, po
     declaredDependencies,
     stagePayloadFiles: ({ repoRoot, outDir }) => stagePayloadFiles({ repoRoot, outDir, fs: packagingFs,
       relativePaths: ["package.json", "dist", ...STAGED_SHELLS.map(shell => shell.relative)] }),
-    stageDir, stageTransitiveDependencies, stripNonRuntimeFiles, pruneNativePrebuilds,
+    stageDir, stageTransitiveDependencies, pruneNativePrebuilds,
+    // Removes what the packaged app can never execute (declarations, most source maps, vitest coverage
+    // reports: roughly a third of the staged node_modules). `outDir` is the staging output, NEVER the
+    // repo's own node_modules: stripping declarations there would break the next typecheck. Coverage
+    // reports are present because pnpm-linked local Jini checkouts stage whole, not as tarballs.
+    stripNonRuntimeFiles: ({ outDir }) => stripNonRuntimeFiles({ outDir, keepScopes: SOURCE_MAP_KEEP_SCOPES, fs: packagingFs }),
     assertClosureComplete, assertDistImportsDeclared, stageBundledNpm, ensurePtyHelpersExecutable,
     findPackageDir, installElectronDist, diskBytes: ({ abs }) => diskBytes({ absolutePath: abs, fs: packagingFs }), newestMtime,
   },
