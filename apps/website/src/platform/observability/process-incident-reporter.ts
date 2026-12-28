@@ -9,7 +9,8 @@ import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
  * sentence, which is also what a unit test that binds nothing sees.
  */
 
-type IncidentReporter = Pick<ErrorReporter, "record">;
+/** `describe` is what a process channel needs to answer a failed request with an incident id. */
+type IncidentReporter = Pick<ErrorReporter, "record"> & Partial<Pick<ErrorReporter, "describe">>;
 
 let bound: IncidentReporter | undefined;
 
@@ -21,7 +22,11 @@ export function bindProcessIncidentReporter(required: { reporter: IncidentReport
 }
 
 /** Records through the reporter bound at the time of the failure, not the one bound at module load. */
-export const processIncidentReporter: IncidentReporter = {
+export const processIncidentReporter: Pick<ErrorReporter, "describe" | "record"> = {
+  describe(required, options) {
+    if (!bound?.describe) throw new Error("No incident reporter is bound for this process.");
+    return bound.describe(required, options);
+  },
   record(input, options) {
     if (!bound) throw new Error("No incident reporter is bound for this process.");
     return bound.record(input, options);
