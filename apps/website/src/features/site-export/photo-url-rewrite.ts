@@ -1,5 +1,5 @@
 import { exportUrlLocations } from "@jini-ai/devops/static-export";
-import { findPhoto, latestPhotoTransform, photoRenditionPath } from "#src/features/media/index";
+import { findPhoto, latestPhotoTransform, photoRenditionPath } from "#src/platform/http/public-photo-renditions";
 
 type PhotoDeps = Parameters<typeof findPhoto>[0]["deps"];
 const ORIGINAL = /(?<![\w/.:%-])((?:https?:)?\/\/[^/\s"'<>\\()]+)?\/m\/([^/\s"'<>\\()?#]+)\/original(?:\.v\d+\/[^/\s"'<>\\()?#,;]+|\.[a-z0-9]+)?(?=$|[\s"'<>\\()?#,;])(?:\?[^\s"'<>\\()#,;]*)?/gi;

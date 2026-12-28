@@ -1,3 +1,4 @@
+/** Shared public URL policy for legacy photo aliases in HTTP responses and static exports. */
 import { findMediaByIdOrSlug, getLatestTransformDefinition, type TransformDefinitionRepoPort } from "@jini-ai/cms/media";
 import { CORE_PUBLIC_TRANSFORM_NAME } from "@jini-ai/cms/media/site/bootstrap";
 import { resolveContentTypes, type ContentTypeDeps } from "@jini-ai/cms/media/site/content-type-resolution";
