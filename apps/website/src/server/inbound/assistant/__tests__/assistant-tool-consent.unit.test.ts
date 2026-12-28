@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { parseUIResource } from '@jini-ai/protocol/mcp-ui';
+import { JSDOM } from 'jsdom';
 import { buildAssistantToolConsentSpec, requestAssistantToolAlternative } from '../assistant-tool-consent.js';
 import { isMcpUiToolCallPermitted } from '../../../../assistant/mcp-ui-tool-calls.js';
 
@@ -9,9 +11,10 @@ const snapshot = { permissions: { enabled: true, capabilities: { userMcp: false 
 test('personal MCP consent discloses the project list, inherited run key and external settings write', () => {
   const card = buildAssistantToolConsentSpec({ def: { id: 'antigravity', name: 'Antigravity', externalMcpInjection: 'env-passthrough' }, keys: ['userMcp'], snapshot, scope, stale: false });
   assert.equal(card.toolId, 'assistant_tool_access');
+  assert.equal(card.title, 'Allow Antigravity to use your personal MCP servers?');
+  assert.equal(card.confirmLabel, 'Allow tools for Antigravity');
   assert.deepEqual(card.access, { resources: [{ id: 'antigravity:userMcp', label: 'Personal MCP servers', scope,
     revision: '3', previous: false, proposed: true }] });
-  assert.equal(card.confirmLabel, 'Allow for Antigravity');
   assert.match(card.warning!, /this project/);
   assert.match(card.warning!, /doesn't approve or log/);
   assert.match(card.warning!, /run key/);
@@ -25,6 +28,17 @@ test('personal MCP consent discloses the project list, inherited run key and ext
 test('the access card has its own tool id, which can only answer the open card', () => {
   assert.equal(isMcpUiToolCallPermitted({ toolName: 'assistant_tool_access', answersAnExchange: true }), true);
   assert.equal(isMcpUiToolCallPermitted({ toolName: 'assistant_tool_access', answersAnExchange: false }), false);
+});
+
+test('the consent card is its own plain-words card, not a settings write, and says what Cancel does', () => {
+  const card = buildAssistantToolConsentSpec({ def: { id: 'claude-code', name: 'Claude Code' }, keys: ['shell'], snapshot, scope, stale: false });
+  assert.equal(card.toolId, 'assistant_tool_access');
+  assert.notEqual(card.toolId, 'settings_set_value');
+  assert.equal(card.title, 'Allow tools for Claude Code?');
+  assert.equal(card.confirmLabel, 'Allow tools for Claude Code');
+  assert.equal(card.cancelLabel, "Cancel and don't run");
+  assert.match(card.notice!, /this message won't run and nothing changes/);
+  assert.match(card.notice!, /Settings → AI assistant/);
 });
 
 test('stale cards say so and only the supplied qualified alternatives are offered', () => {
@@ -61,6 +75,49 @@ test('the real exchange rejects another principal, ignores altered grant fields 
   assert.deepEqual(writes, [{ agentId: 'antigravity', keys: ['userMcp'], expectedRevisionSeq: 3 }]);
   assert.deepEqual(store.deliver({ exchangeId: 'consent-one', principalId: 'owner', params: { decision: 'confirm' } },
     { toolId: 'assistant_tool_access' }), { ok: false, reason: 'unknown-or-closed' });
+});
+
+test('mixed consent renders both grants and cancelling the card leaves settings unchanged', async t => {
+  const { createSurfaceExchangeStore, SURFACE_EXCHANGE_ID_PARAM } = await import('@jini-ai/daemon/surface-exchanges');
+  const { createTimeoutScheduler } = await import('@jini-ai/daemon/scheduler');
+  const { requestAssistantToolConsent } = await import('../assistant-tool-consent.js');
+  const controller = new AbortController(); t.after(() => controller.abort());
+  const store = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: { nowMs: () => Date.now() },
+    idGenerator: { newId: () => 'consent-mixed' }, defaultChannel: 'mcp-ui' });
+  const outcome = await requestAssistantToolConsent({
+    def: { id: 'antigravity', name: 'Antigravity', externalMcpInjection: 'env-passthrough' },
+    keys: ['userMcp', 'shell'], workspaceId: scope.siteId,
+    ctx: { executionId: 'consent-exec', run: { id: 'run-one' }, principal: { id: scope.personId }, input: {}, signal: controller.signal },
+    surfaces: { surfaceExchanges: store, assertAccessApprover: async () => {} },
+    readFresh: async () => snapshot, isLive: () => !controller.signal.aborted,
+    allowSelected: async () => assert.fail('Cancel must leave settings unchanged'),
+  }, { emitSurface: async ({ channel, payload }) => {
+    assert.equal(channel, 'mcp-ui');
+    const card = parseUIResource({ value: payload.resource });
+    assert.ok(card);
+    const dom = new JSDOM(card.resource.text);
+    t.after(() => dom.window.close());
+    const { document } = dom.window;
+    assert.equal(document.querySelector('h1')?.textContent, 'Allow tools for Antigravity?');
+    assert.deepEqual(Array.from(document.querySelectorAll('.mcpui-details dt'), row => row.textContent),
+      ['Resource', 'Personal MCP servers', 'Resource', 'Bash/shell', 'Tools provided here']);
+    assert.match(document.querySelector('.mcpui-warning')?.textContent ?? '', /loads MCP servers set up in Antigravity or this project/);
+    assert.match(document.querySelector('.mcpui-notice')?.textContent ?? '',
+      /this message won't run and nothing changes.*Settings → AI assistant, then send again/);
+    const actions = Array.from(document.querySelectorAll('button[data-mcpui-action]'), button =>
+      [button.getAttribute('data-mcpui-action'), button.textContent]);
+    assert.deepEqual(actions, [['confirm', 'Allow tools for Antigravity'], ['cancel', "Cancel and don't run"]]);
+
+    const plan = card.resource.text.match(/var PLAN = (.+);/)?.[1];
+    assert.ok(plan);
+    const { cancel } = JSON.parse(plan);
+    assert.deepEqual(cancel, { toolName: 'assistant_tool_access',
+      params: { [SURFACE_EXCHANGE_ID_PARAM]: 'consent-mixed', decision: 'cancel' } });
+    assert.deepEqual(store.deliver({ exchangeId: cancel.params[SURFACE_EXCHANGE_ID_PARAM],
+      principalId: scope.personId, params: cancel.params }, { toolId: cancel.toolName }), { ok: true });
+  } });
+  assert.deepEqual(outcome, { status: 'cancelled' });
+  assert.equal(store.size(), 0);
 });
 
 test('ending the originating run closes its pending card and never writes', async t => {
