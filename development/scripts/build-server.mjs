@@ -21,6 +21,7 @@ export function buildServer({ repoRoot }, { npmCli = process.env.npm_execpath,
   runNode({ args: [npmCli, 'run', 'build', '--workspace=@tovu/sdk'] });
   // Deleted source files must not survive into the next runtime as stale compiled modules.
   rmSync(path.join(repoRoot, 'dist/src'), { recursive: true, force: true });
+  rmSync(path.join(repoRoot, 'dist/plugin-adapters'), { recursive: true, force: true });
   runNode({ args: [tscCli, '-p', 'tsconfig.json'] });
   runNode({ args: [path.join(repoRoot, 'development/scripts/emit-dist-package-json.mjs')] });
   stageServerRuntimeAssets({ repoRoot }, { npmCli, selection });

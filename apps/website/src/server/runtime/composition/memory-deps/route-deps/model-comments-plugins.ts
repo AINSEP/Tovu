@@ -5,7 +5,7 @@ import { AlwaysUnavailableWatermarkSource, RestorePointDeepLinkLookup } from "@j
 import { buildGatewayDeps, buildOwnerOnlyInstanceAuthorize } from "#src/contracts/core/gated-mutations/composition";
 import { readAdminChartProviderSnapshot } from "../../chart-providers.js";
 import { seededWorkspace } from "../../../configuration/seed.js";
-import { RECHARTS_DEFAULT_PROVIDER } from "../../charts-recharts-source.js";
+import { RECHARTS_DEFAULT_PROVIDER } from "#plugin-adapters/default-chart";
 import type { MemoryRootContext, MemoryRouteDeps } from "./context.js";
 
 /** Content types, entries, taxonomy, restore points, tool audit and the gated-mutations gateway. */

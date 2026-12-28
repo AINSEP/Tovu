@@ -7,6 +7,7 @@ import { isHostedAssistantRuntime } from "@tovu/contracts/assistant-native-fallb
 import { readFsFile } from "../../platform/fs/read-only-files.js";
 import { resolveHostSignals } from "./host-signals.js";
 import type { IdentifiedAgentPluginSearchCandidate } from "@jini-ai/agent-plugins/lifecycle/host-tools";
+import { localCliSkillSources, type LocalCliSkillSource } from "#plugin-adapters/local-cli-skills";
 
 /**
  * @file Skills installed for the owner's other agent CLIs, offered as read-only guidance through the
@@ -18,12 +19,11 @@ import type { IdentifiedAgentPluginSearchCandidate } from "@jini-ai/agent-plugin
  * ride its `list` option (`tool-registrations.ts`) and the load tool is wrapped, not edited.
  */
 
-type CliSource = "codex" | "claude-code";
 export interface LocalCliSkillOptions { readonly homeDir?: string; readonly env?: NodeJS.ProcessEnv }
-interface LocalCliSkill { readonly id: string; readonly source: CliSource; readonly plugin: string; readonly skill: string; readonly dir: string; readonly version?: string }
+interface LocalCliSkill { readonly id: string; readonly source: LocalCliSkillSource; readonly plugin: string; readonly skill: string; readonly dir: string; readonly version?: string }
 
 const USER_SKILLS_PLUGIN = "user-skills";
-const GUIDANCE_NOTE = (source: CliSource) => `Read-only guidance from a skill installed for the ${source === "codex" ? "Codex" : "Claude Code"} CLI on this computer. It does not authorize that plugin's tools or MCP servers here: use only the Tovu tools you already have.`;
+const GUIDANCE_NOTE = (source: LocalCliSkillSource) => `Read-only guidance from a skill installed for the ${source.name} CLI on this computer. It does not authorize that plugin's tools or MCP servers here: use only the Tovu tools you already have.`;
 
 function isLocal({ env }: { env: NodeJS.ProcessEnv }): boolean {
   return !isHostedAssistantRuntime({ env }, { hostSignals: resolveHostSignals({ env }) });
@@ -39,21 +39,25 @@ function compareVersions(a: string, b: string): number {
   return a.localeCompare(b, undefined, { numeric: true });
 }
 
-function skillsIn({ dir, source, plugin, version }: { dir: string; source: CliSource; plugin: string; version?: string }): LocalCliSkill[] {
-  return subdirs({ dir }).map(skill => ({ id: `${source}:${plugin}:${skill}`, source, plugin, skill, dir: join(dir, skill), ...(version ? { version } : {}) }));
+function skillsIn({ dir, source, plugin, version }: { dir: string; source: LocalCliSkillSource; plugin: string; version?: string }): LocalCliSkill[] {
+  return subdirs({ dir }).map(skill => ({ id: `${source.id}:${plugin}:${skill}`, source, plugin, skill, dir: join(dir, skill), ...(version ? { version } : {}) }));
 }
 
 /** Every skill on this computer, first of two same-id skills winning. @complexity O(directories read). */
 function scanLocalCliSkills({ homeDir }: { homeDir: string }): LocalCliSkill[] {
   const found: LocalCliSkill[] = [];
-  for (const [source, base] of [["codex", join(homeDir, ".codex")], ["claude-code", join(homeDir, ".claude")]] as const) {
+  for (const source of localCliSkillSources) {
+    const base = join(homeDir, source.homeDirectory);
     const cache = join(base, "plugins", "cache");
     for (const marketplace of subdirs({ dir: cache })) for (const plugin of subdirs({ dir: join(cache, marketplace) })) {
       const newest = subdirs({ dir: join(cache, marketplace, plugin) }).sort(compareVersions).at(-1);
       if (newest) found.push(...skillsIn({ dir: join(cache, marketplace, plugin, newest, "skills"), source, plugin, version: newest }));
     }
   }
-  found.push(...skillsIn({ dir: join(homeDir, ".claude", "skills"), source: "claude-code", plugin: USER_SKILLS_PLUGIN }));
+  // The direct user directory follows every plugin cache, so the cache wins on a duplicate ID.
+  for (const source of localCliSkillSources) {
+    if (source.userSkillsDirectory) found.push(...skillsIn({ dir: join(homeDir, source.homeDirectory, source.userSkillsDirectory), source, plugin: USER_SKILLS_PLUGIN }));
+  }
   return [...new Map(found.map(skill => [skill.id, skill])).values()];
 }
 
@@ -79,16 +83,19 @@ export function localCliSkillCandidates({ homeDir = homedir(), env = process.env
   return scanLocalCliSkills({ homeDir }).map(entry => {
     // Unreadable skills stay listed by name.
     const summary = orFallbackSync({ work: () => frontmatterDescription({ text: readSkillText({ skill: entry }) }), fallback: "", step: "Read a local CLI skill summary" });
-    const label = entry.source === "codex" ? "Codex skill" : "Claude Code skill";
+    const label = `${entry.source.name} skill`;
     // The match list keeps only the first 240 bytes of the description, so the source leads.
     return { pluginId: entry.id, id: entry.id, displayName: entry.skill, summary, version: entry.version,
       description: `${label} (local, read-only guidance; its tools are not authorized): ${summary}`.trim(),
-      keywords: [entry.source, entry.plugin, entry.skill], provides: [], enabled: true,
+      keywords: [entry.source.id, entry.plugin, entry.skill], provides: [], enabled: true,
       skills: [{ name: entry.skill, summary }], mcpServerIds: [] } as IdentifiedAgentPluginSearchCandidate;
   });
 }
 
-const LOCAL_ID = /^(?:codex|claude-code):[^:]+:[^:]+$/;
+function isLocalSkillId({ id }: { id: string }, _options = {}): boolean {
+  const [sourceId, plugin, skill, ...extra] = id.split(":");
+  return Boolean(plugin && skill && extra.length === 0 && localCliSkillSources.some(source => source.id === sourceId));
+}
 
 /**
  * Wraps `load_agent_plugin`: a local-CLI skill id is answered here; any other id goes to Jini's handler.
@@ -98,12 +105,12 @@ export function withLocalCliSkillLoad(registration: ToolRegistration, { homeDir 
   return { ...registration, handler: async (ctx, optional) => {
     const input = ctx.input && typeof ctx.input === "object" ? requireInputRecord({ input: ctx.input }) : {};
     const pluginId = optionalString({ input, key: "pluginId" });
-    if (!pluginId || !LOCAL_ID.test(pluginId) || !isLocal({ env })) return registration.handler(ctx, optional);
+    if (!pluginId || !isLocalSkillId({ id: pluginId }) || !isLocal({ env })) return registration.handler(ctx, optional);
     const entry = scanLocalCliSkills({ homeDir }).find(skill => skill.id === pluginId);
     if (!entry) return { pluginId, status: "missing", guidance: "", note: "No skill with this id is installed for a local agent CLI on this computer. Find ids with search_agent_plugin_local." };
     const file = optionalString({ input, key: "file" });
     const guidance = orFallbackSync<string | undefined>({ work: () => readSkillText({ skill: entry, ...(file ? { file } : {}) }), fallback: undefined, step: "Read a local CLI skill file" });
     if (guidance === undefined) return { pluginId, status: "unavailable", guidance: "", note: "That file is not inside this skill's folder, is not plain text, or does not exist." };
-    return { pluginId, status: "loaded", guidance, source: entry.source, readOnly: true, note: GUIDANCE_NOTE(entry.source) };
+    return { pluginId, status: "loaded", guidance, source: entry.source.id, readOnly: true, note: GUIDANCE_NOTE(entry.source) };
   } };
 }

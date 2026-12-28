@@ -134,7 +134,7 @@ export default defineConfig({
     coverage: {
       provider: "v8",
       // Unloaded runtime files remain in the denominator; only tests and declarations are outside it.
-      include: ["src/**/*.{ts,tsx}"],
+      include: ["src/**/*.{ts,tsx}", "plugin-adapters/**/*.{ts,tsx}"],
       exclude: ["**/*.{test,spec}.{ts,tsx}", "**/__tests__/**", "**/*.d.ts"],
       // AI Dev Shop's full unit-suite floor applies equally to every axis. Scoped reports still
       // measure the same sources, but cannot be compared with a floor for the whole test suite.

@@ -8,6 +8,7 @@ import type { UUID } from "@jini-ai/core/primitives";
 import * as sourceControl from "@jini-ai/devops/source-control";
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { CREDENTIAL_MESSAGES } from "@jini-ai/platform/secrets/credential-token";
+import { legacyCommitOptions } from "#plugin-adapters/source-control";
 
 
 import { validateCommitTarget } from "@jini-ai/devops/source-control/site/commit-target";
@@ -130,7 +131,7 @@ function commitArgs({ deps, input }: { deps: CommitSiteDeps; input: CommitSiteIn
       const saved = await credentialDeps.resolveSavedApiKey?.({ workspaceId: input.workspaceId, providerId });
       return saved ? { providerId, token: saved.token } : null;
     } },
-    adapter: { commitSite: async (required, optional = {}) => deps.gitAdapter?.commit({ ...required, folder: required.folder ?? "", ...optional, ...(providerId === "github" ? { previousManagedManifestPath: ".tovu/managed-files.json" } : {}) })
+    adapter: { commitSite: async (required, optional = {}) => deps.gitAdapter?.commit({ ...required, folder: required.folder ?? "", ...optional, ...legacyCommitOptions({ providerId }) })
       ?? { ok: false, code: "provider-error", message: "no source control commit adapter is configured — this is a wiring bug, not a credential or network problem" } }, // Production always supplies the adapter (`tool-registrations.ts`): absent is refused loudly, never a silent no-op commit.
   };
 }

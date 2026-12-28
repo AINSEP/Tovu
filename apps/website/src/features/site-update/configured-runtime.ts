@@ -2,7 +2,7 @@
  * @file Binds the site-update runtime to a configured release feed. The feed URL comes from host config only
  * (no default URL, ever); the JSON fetcher, host ports and shared ports are all injected, so building a runtime is inert.
  */
-import { createGithubReleaseFeed, type GithubReleaseFeedRequired } from "./github-release-feed.js";
+import { createReleaseFeed, type ReleaseFeedRequired } from "#plugin-adapters/release-feed";
 import type { ReleaseFeedPort } from "@jini-ai/devops/deploy";
 import { createSiteUpdateRuntime, type SiteUpdateHost, type SiteUpdateSharedPorts } from "./host-runtime.js";
 import type { SiteUpdateRuntime } from "./tools.js";
@@ -13,7 +13,7 @@ export interface ConfiguredSiteUpdateRequired {
   host: SiteUpdateHost;
   /** Every shared port except the feed, which this function builds from `config`. */
   shared: Omit<SiteUpdateSharedPorts, "feed">;
-  getJson: GithubReleaseFeedRequired["getJson"];
+  getJson: ReleaseFeedRequired["getJson"];
 }
 
 /**
@@ -34,5 +34,5 @@ export function composeConfiguredSiteUpdateRuntime({ config, host, shared, getJs
 export function createConfiguredReleaseFeed({ config, getJson }: Pick<ConfiguredSiteUpdateRequired, "config" | "getJson">, _optional = {}): ReleaseFeedPort | null {
   const feedUrl = config.feedUrl?.trim() ?? "";
   if (feedUrl === "") return null;
-  return createGithubReleaseFeed({ feedUrl, getJson });
+  return createReleaseFeed({ feedUrl, getJson });
 }
