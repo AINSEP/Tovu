@@ -198,6 +198,7 @@ jobs:
     defaults: { run: { shell: bash } }
     needs: jini-published-typecheck
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Verify manual dispatch SHA
         if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' }}
