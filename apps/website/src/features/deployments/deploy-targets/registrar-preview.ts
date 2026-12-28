@@ -6,7 +6,6 @@ import type { DeployTargetModule, DeployTargetRegistry, LoadedDeployTarget } fro
 type Preview = NonNullable<DeployTargetModule["preview"]>;
 type PreviewInput = Parameters<Preview>[0];
 
-const ZONE_DETAILS = /^https:\/\/api\.cloudflare\.com\/client\/v4\/zones\/[a-f0-9]{32}$/i;
 const DNS_NAME = /^(?=.{1,253}$)(?:[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?\.)+[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?$/i;
 
 function recordOf(value: unknown): Record<string, unknown> | undefined {
@@ -40,19 +39,22 @@ function pendingDelegation({ result, hostname, accountId }: { result: unknown; h
 }
 
 /** The pinned provider reads these assigned values but drops them on an inactive zone. Pick up
- * only its account-checked zone detail response, without changing that plugin's approval plan. */
+ * only a zone detail response, without changing that plugin's approval plan. The zone is recognised
+ * by its shape, so no provider address lives here; `pendingDelegation` checks the account and name. */
 function previewReads({ input, remember }: { input: PreviewInput; remember: (value: unknown) => void }, _optional = {}): PluginDeployHostKit {
   const { kit } = input;
   return { ...kit, fetch: async (url, init, options) => {
     const response = await kit.fetch(url, init, options);
-    if (init.method === "GET" && response.ok && ZONE_DETAILS.test(url)) {
-      const payload = recordOf(await orFallback({
-        work: () => response.clone().json(), fallback: null, step: "registrar preview zone details",
-      }));
-      if (payload && payload.success !== false) remember(payload.result);
-    }
+    if (init.method === "GET" && response.ok) await rememberZone({ response, remember });
     return response;
   } };
+}
+
+async function rememberZone({ response, remember }: { response: Response; remember: (value: unknown) => void }, _optional = {}) {
+  const payload = recordOf(await orFallback({
+    work: () => response.clone().json(), fallback: null, step: "registrar preview zone details",
+  }));
+  if (payload && payload.success !== false && Array.isArray(recordOf(payload.result)?.name_servers)) remember(payload.result);
 }
 
 function recordInstructions({ domains }: { domains: Record<string, unknown> }, _optional = {}) {
