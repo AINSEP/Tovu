@@ -95,7 +95,7 @@ test("GET /pages/:idOrSlug resolves the root from the admin's `home` handle and 
   assert.equal(missing.status, 404, missing.body);
   const error = JSON.parse(missing.body) as { code: string; error: string };
   assert.equal(error.code, "ENTRY_NOT_FOUND");
-  assert.equal(error.error, "No page claims the root slug '/'.");
+  assert.equal(error.error, "There is no home page yet. Give a page the address '/' to make it the home page.");
 });
 
 for (const surface of ["pages", "posts"] as const) {

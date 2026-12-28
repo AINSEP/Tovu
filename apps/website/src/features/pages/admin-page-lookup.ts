@@ -22,7 +22,7 @@ export async function getAdminPageByHandle(required: GetPostByIdOrSlugRequired, 
   const post = await required.deps.repo.findBySlug({ workspaceId, slug: ROOT_SLUG });
   if (!isPublicPost(post) || post.kind !== "page" || isTrashed(post)) {
     throw new HomePageNotFoundError(
-      `No page claims the root slug '${ROOT_SLUG}'.`,
+      `There is no home page yet. Give a page the address '${ROOT_SLUG}' to make it the home page.`,
     );
   }
   return { post };

@@ -65,13 +65,13 @@ test("a miss that is not the home handle keeps Jini's own not-found error", asyn
   );
 });
 
-test("'home' with no page at '/' names the root slug it stands for", async () => {
+test("'home' with no page at '/' says so in plain words", async () => {
   const repo = new InMemoryPostRepo({}, { initialRows: [] });
 
   await assert.rejects(
     () => getAdminPageByHandle({ deps: { repo }, input: { workspaceId: "workspace-1", idOrSlug: " HOME " } }),
     (error: unknown) => error instanceof PostNotFoundError
-      && error.message === "No page claims the root slug '/'.",
+      && error.message === "There is no home page yet. Give a page the address '/' to make it the home page.",
   );
 });
 
