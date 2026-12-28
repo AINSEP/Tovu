@@ -137,6 +137,7 @@ import { isShellPageUrl, isSameOrigin } from "@jini-ai/desktop-host/electron/nav
 import { isHostedSignInLinkPath, isHostedMcpSignInLinkPath } from "@tovu/contracts/hosted-sign-in-links";
 import { registerRunnerIpcStubs } from "../runner-ipc-stubs.ts";
 import { formatErrorForLog } from "@jini-ai/core";
+import { observed } from "@jini-ai/core/errors/idioms";
 import { TOVU_ERROR_REDACTION_OPTIONS } from "@tovu/contracts/secret-redaction";
 import type { startDesktopChat } from "../desktop-chat-main.ts";
 import { registerAppVersionIpc } from "../app-version-ipc.ts";
@@ -857,7 +858,7 @@ app.on("before-quit", (event) => {
   if (quitPhase === "idle") {
     for (const dispose of productState.disposers) dispose();
     pendingTeardowns.track({ promise: productState.product.dispose() });
-    if (desktopFailureRecords) pendingTeardowns.track({ promise: desktopFailureRecords.close() });
+    if (desktopFailureRecords) observed({ promise: pendingTeardowns.track({ promise: desktopFailureRecords.close() }) });
     pendingTeardowns.track({ promise: disposeDesktopAgentRuntime({ host: desktopChatHost, runtime: desktopAgentRuntime }) });
     pendingTeardowns.track({ promise: desktopMcpHttp.close({}) });
     // An import in progress would otherwise finish creating its site after the app is gone.
