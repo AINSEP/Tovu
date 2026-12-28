@@ -211,6 +211,7 @@
   "publishContentPeerRepo:InMemoryPublishContentPeerRepo",
   "publishContentPeerHttpClient:Object",
   "runExportSite:function",
+  "rewriteExportPhotoResponse:function",
   "exportOutputRootDir:string",
   "adminAssistantEnabled:boolean",
   "createSiteApp:function",
