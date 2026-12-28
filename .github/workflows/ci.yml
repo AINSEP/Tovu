@@ -9,9 +9,9 @@ name: CI
 #
 # 2026-08-16: this workflow had NEVER fired for `general-work` before tonight -- triggers only
 # named `main`, and `general-work` was 38+ commits ahead with zero CI runs on any of them,
-# including everything else in this file. Fixed below: `push` now watches every branch (so no
-# future branch is silently unwatched the same way), and `pull_request` explicitly names both
-# long-lived integration branches this repo actually uses.
+# including everything else in this file. Now `push` watches `main` only, and `pull_request`
+# covers PRs into `main` and `general-work`: a branch with no PR is not checked, and a branch with
+# one is not checked twice.
 #
 # 2026-08-31 (`daa74a65`): the `@jini-ai/*` dependencies in package.json, apps/admin/package.json,
 # and apps/site-chat/package.json moved from `file:../Jini/packages/*` sibling-checkout links to
