@@ -207,7 +207,7 @@ const DESKTOP_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 
  *  bridge's calls in the main process.
  *
  *  The COMPILED file, not `src/speech/preload-speech.cts` itself: Electron's sandboxed preload loader
- *  runs neither TypeScript nor ESM, so `npm run build:preload` typechecks the source and bundles it
+ *  runs neither TypeScript nor ESM, so `npm run build:preload` bundles it
  *  here, the same way {@link SITES_PRELOAD_PATH} is built. `npm run desktop` and `npm run package`
  *  both run that build first. */
 const SPEECH_PRELOAD_PATH = path.join(DESKTOP_ROOT, "dist", "speech", "preload-speech.cjs");

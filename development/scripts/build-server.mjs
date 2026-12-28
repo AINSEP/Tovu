@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { composeBundledAgentPluginRoot, skipTestFolders } from './compose-bundled-agent-plugins.mjs';
 
 export function buildServer({ repoRoot }, { npmCli = process.env.npm_execpath,
-  tscCli = createRequire(path.join(repoRoot, 'package.json')).resolve('typescript/bin/tsc'),
+  tsrsCli = path.join(path.dirname(createRequire(path.join(repoRoot, 'package.json')).resolve('tsrs/package.json')), 'bin/tsrs'),
   runNode = ({ args }) => {
     const result = spawnSync(process.execPath, args, { cwd: repoRoot, stdio: 'inherit' });
     if (result.error) throw result.error;
@@ -22,7 +22,7 @@ export function buildServer({ repoRoot }, { npmCli = process.env.npm_execpath,
   // Deleted source files must not survive into the next runtime as stale compiled modules.
   rmSync(path.join(repoRoot, 'dist/src'), { recursive: true, force: true });
   rmSync(path.join(repoRoot, 'dist/plugin-adapters'), { recursive: true, force: true });
-  runNode({ args: [tscCli, '-p', 'tsconfig.json'] });
+  runNode({ args: [tsrsCli, '-p', 'tsconfig.json'] });
   runNode({ args: [path.join(repoRoot, 'development/scripts/emit-dist-package-json.mjs')] });
   stageServerRuntimeAssets({ repoRoot }, { npmCli, selection });
 }

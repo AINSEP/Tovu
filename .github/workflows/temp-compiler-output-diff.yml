@@ -1,0 +1,58 @@
+# TEMPORARY. Delete this file before the branch merges.
+# Proves tsrs writes the same JavaScript and declarations as the compiler it replaces, for the builds
+# that ship. It is the only place the old compiler still runs.
+name: TEMPORARY compiler output diff (delete before merge)
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
+    branches: [main]
+
+permissions: { contents: read }
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  compiler-output-diff:
+    if: github.event.pull_request.draft != true
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        timeout-minutes: 5
+        id: checkout
+      - uses: actions/setup-node@v4
+        id: node
+        with: { node-version: 24, check-latest: true, cache: npm, cache-dependency-path: package-lock.json }
+      - uses: ./.github/actions/npm-exit-guard
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
+      - name: Install root dependencies
+        id: install
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
+        run: npm run ci
+      - name: Build packages/sdk
+        id: sdk
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run build --workspace=packages/sdk
+      - name: Build each project with both compilers and compare
+        if: ${{ !cancelled() && steps.sdk.outcome == 'success' }}
+        run: |
+          set +e
+          status=0
+          compare() {
+            local config="$1" dir="$2" incremental="$3" compiler name
+            echo "== $config"
+            for compiler in typescript/bin/tsc tsrs/bin/tsrs; do
+              name="${compiler##*/}"
+              local extra=()
+              if [ "$incremental" = incremental ]; then extra=(--tsBuildInfoFile "$dir/.cmp-$name/.tsbuildinfo"); fi
+              node "node_modules/$compiler" -p "$config" --outDir "$dir/.cmp-$name" "${extra[@]}" || status=1
+            done
+            diff -r -x .tsbuildinfo "$dir/.cmp-tsc" "$dir/.cmp-tsrs" || status=1
+          }
+          compare packages/contracts/tsconfig.json packages/contracts incremental
+          compare packages/sdk/tsconfig.json packages/sdk plain
+          compare tsconfig.json . plain
+          exit "$status"
