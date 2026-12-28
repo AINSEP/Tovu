@@ -24,19 +24,27 @@ export function contributeMediaViewImageTools({ fetchUrlPreview, ...catalog }: M
   fetchUrlPreview: MediaUrlPreviewPort;
 }, _optional = {}): ToolContributor<ViewImageDeps, unknown> {
   const library = contributeLibraryImageTools(catalog);
-  const [definition] = buildMediaViewImageAgentToolCatalog(catalog);
-  const properties = { value: definition?.inputSchema.properties };
-  const inputSchema = { ...definition?.inputSchema, properties: {
-    ...(isNonArrayRecord(properties) ? properties.value : {}),
-    url: { type: "string", description: "HTTPS image URL, including a generated or signed URL. Pass it by itself to view the image before importing it." },
-  } };
+  const entry = buildMediaViewImageCatalog(catalog)[0]!;
   return { ...library, build: (deps, surfaces) => library.build(deps, surfaces).map(registration => ({
     ...registration,
-    descriptor: { ...registration.descriptor, inputSchema,
-      description: `${registration.descriptor.description}\nTo inspect an image at an HTTPS URL before importing it, send url by itself. This returns the picture without adding it to the media library.`,
-    },
+    descriptor: { ...registration.descriptor, inputSchema: entry.inputSchema, description: entry.description },
     handler: imageHandler({ deps, fetchUrlPreview, original: registration.handler }),
   })) };
+}
+
+/**
+ * The library viewer's catalog entry plus this host's URL argument. Registration and discovery both
+ * read it, so the published contract cannot differ from the catalog's.
+ */
+export function buildMediaViewImageCatalog(required: MediaViewImageAgentToolCatalogArgs, _optional = {}) {
+  return buildMediaViewImageAgentToolCatalog(required).map(definition => {
+    const properties = { value: definition.inputSchema.properties };
+    return { ...definition, inputSchema: { ...definition.inputSchema, properties: {
+      ...(isNonArrayRecord(properties) ? properties.value : {}),
+      url: { type: "string", description: "HTTPS image URL, including a generated or signed URL. Pass it by itself to view the image before importing it." },
+    } },
+    description: `${definition.description}\nTo inspect an image at an HTTPS URL before importing it, send url by itself. This returns the picture without adding it to the media library.` };
+  });
 }
 
 function imageHandler({ deps, fetchUrlPreview, original }: {

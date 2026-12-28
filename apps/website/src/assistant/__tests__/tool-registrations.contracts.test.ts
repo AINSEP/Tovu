@@ -146,7 +146,7 @@ function fixtureImageModelIds(): readonly string[] {
 const mediaGenerationAgentToolCatalog = () => buildMediaGenerationAgentToolCatalog({ imageModelIds: fixtureImageModelIds(), mediaAssetReadToolId: "content_read.media_asset" });
 import { mediaProvidersAgentToolCatalog } from "@jini-ai/cms/media/site-generation/providers-tools";
 import { mediaImportAgentToolCatalog } from "../../features/media-import/tool-registrations.js";
-import { buildMediaViewImageAgentToolCatalog } from "@jini-ai/cms/media/site/view-image-tool";
+import { buildMediaViewImageCatalog } from "../../features/media/tool-registrations.js";
 import { contentStatsAgentToolCatalog } from "@jini-ai/cms/posts/content-stats-tool";
 import { mailStatusAgentToolCatalog } from "@jini-ai/user-management/mail/status/agent-tools";
 import { mailProviderAgentToolCatalog } from "@jini-ai/user-management/mail/status/provider-agent-tools";
@@ -396,7 +396,7 @@ const CATALOGS_BY_DOMAIN: Record<string, readonly AgentToolDefinition[]> = {
   "media-video-view": mediaVideoCatalog as unknown as AgentToolDefinition[],
   "agent-plugins-install": agentPluginsInstallCatalog as unknown as AgentToolDefinition[],
   "agent-plugin-guidance": agentPluginGuidanceCatalog,
-  "media-view": buildMediaViewImageAgentToolCatalog({ mediaAssetReadToolId: "content_read.media_asset", mediaMetadataWriteToolId: "media_update_metadata" }) as unknown as AgentToolDefinition[],
+  "media-view": buildMediaViewImageCatalog({ mediaAssetReadToolId: "content_read.media_asset", mediaMetadataWriteToolId: "media_update_metadata" }) as unknown as AgentToolDefinition[],
   // The 8 `DOMAIN_SLICES`-only domains — disclosed hand-maintained fallback, see this const's own
   // doc above for why they cannot derive the same way.
   "demo-choices": demoChoicesAgentToolCatalog as unknown as AgentToolDefinition[],
