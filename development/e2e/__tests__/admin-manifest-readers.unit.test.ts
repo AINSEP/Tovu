@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import ts from "typescript";
 
+import { readPanelDeclarations } from "../support/admin-panel-declarations.js";
 import { adminPanelsLiteral } from "../support/admin-panels-literal.js";
 import { topLevelConstString } from "../support/top-level-const-string.js";
 
@@ -77,4 +78,31 @@ test("topLevelConstString rejects a non-const, a nested-only const, a missing bi
   assert.throws(() => topLevelConstString(tabReference(`function f() { const ACCESS_TOKENS_TAB = "x"; const TABS = [ACCESS_TOKENS_TAB]; return TABS; }`)), /not a top-level const/);
   assert.throws(() => topLevelConstString(tabReference(`const TABS = [ACCESS_TOKENS_TAB];`)), /bound 0 times/);
   assert.throws(() => topLevelConstString(tabReference(`const ACCESS_TOKENS_TAB = 1;\nconst TABS = [ACCESS_TOKENS_TAB];`)), /not initialized with a string literal/);
+});
+
+/** The three spreads the shipped list uses, around one literal panel. */
+function panelIdsWith({ enabled = "false", extra = "", gate = "if (!enabled) return [];" }: { enabled?: string; extra?: string; gate?: string } = {}): string[] {
+  const panels = parse(`export function routinesPanelsFor({ enabled }) { ${gate} return [{ id: "routines" }]; }
+export const ADMIN_PANELS = [
+  { id: "posts" },
+  ...routinesPanelsFor({ enabled: ROUTINES_RELEASE_ENABLED }),
+  ...([["old-theme", "Open settings.", "/admin-ui"]] as const).map(([id, description, routePath]) => ({ id, description, render: () => routePath })),
+  ...COMMERCE_PANELS,${extra}
+];`);
+  const commerce = parse(`export const COMMERCE_PANELS: readonly Panel[] = [{ id: "orders", nav: { label: "Orders", soon: true } }];`);
+  const routines = parse(`export const ROUTINES_RELEASE_ENABLED = ${enabled};`);
+  return readPanelDeclarations({ sources: { panels, commerce, routines } }).map((panel) => panel.id);
+}
+
+test("readPanelDeclarations resolves every shipped spread, with the gated panel only while its flag is on", () => {
+  assert.deepEqual(panelIdsWith(), ["posts", "old-theme", "orders"]);
+  assert.deepEqual(panelIdsWith({ enabled: "true" }), ["posts", "routines", "old-theme", "orders"]);
+});
+
+test("readPanelDeclarations rejects any other spread, factory body or flag value", () => {
+  assert.throws(() => panelIdsWith({ extra: "...morePanels," }), /Unrecognized panel spread/);
+  assert.throws(() => panelIdsWith({ extra: "...routinesPanelsFor({ enabled: true })," }), /Unrecognized panel spread/);
+  assert.throws(() => panelIdsWith({ extra: "...ROWS.map((row) => ({ id: row }))," }), /Unrecognized panel spread/);
+  assert.throws(() => panelIdsWith({ gate: "if (hidden) return [];" }), /changed shape/);
+  assert.throws(() => panelIdsWith({ enabled: "Boolean(1)" }), /literal boolean/);
 });
