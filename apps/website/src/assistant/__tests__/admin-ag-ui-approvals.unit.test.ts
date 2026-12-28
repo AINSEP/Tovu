@@ -105,6 +105,8 @@ test("an unavailable reporter leaves timeout and delivery refusals free of place
   const late = f.parkAdminApproval({ ...RUN, card: CARD });
   assert.ok(late);
   f.advanceTo(901_000);
+  // The automatic deny holds its delivery timer until the exchange answers.
+  await flush();
   assert.equal(await f.redeem({ ...RESUME, interruptId: late }), "expired");
   assert.deepEqual(f.deadlines(), []);
   assert.equal(f.answers.length, 2);

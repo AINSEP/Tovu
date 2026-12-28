@@ -136,6 +136,15 @@ async function prepareTargetInputs(required: Parameters<typeof prepareTargetInpu
   return { ...required.input, items };
 }
 
+/** Page reads tell the model which id to edit with, since writes refuse the 'home' handle they accept.
+ * @complexity O(1); returns other registrations unchanged.
+ */
+export function withPageReadGuidance({ registration }: { registration: ToolRegistration }, _options = {}): ToolRegistration {
+  const { id: toolId, sideEffects, description } = registration.descriptor;
+  if (!postLookupOptions({ toolId, kind: "page", sideEffects }).pageRead) return registration;
+  return { ...registration, descriptor: { ...registration.descriptor, description: `Use the returned page id for follow-up edits. ${description ?? ""}` } };
+}
+
 /** One CMS input adapter for all post/page/media selectors. Apply inside site scoping, outside
  * approval, before batching: lookup follows the domain permission floor on the selected site's
  * dependencies, and the original handler still enforces record-specific permissions.
@@ -150,10 +159,7 @@ export function applyContentTargetInputs({ registrations, deps }: { registration
     const target = contentTarget({ registration });
     if (!target) return registration;
     const toolId = registration.descriptor.id;
-    const read = postLookupOptions({ toolId, kind: "page", sideEffects: registration.descriptor.sideEffects }).pageRead;
-    const descriptor = read ? { ...registration.descriptor,
-      description: `Use the returned page id for follow-up edits. ${registration.descriptor.description ?? ""}`,
-    } : registration.descriptor;
+    const { descriptor } = withPageReadGuidance({ registration });
     return { ...registration, descriptor,
       normalizeInput: async ({ input }, options) => {
         const normalized = normalizeTarget({ input, target, toolId });
