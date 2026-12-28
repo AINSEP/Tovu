@@ -1,12 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { bindStaticSiteTab, createStaticSiteTabProps } from "@jini-ai/devops/deploy/react/StaticSiteTab";
-import { bindStaticPublish } from "@jini-ai/devops/deploy/react/hooks/use-static-publish.hooks";
 import { Icon, useWiredCopyToClipboard } from "@jini-ai/ui";
 import { PUBLISH_RUN_RESULT_CLASSES } from "./deployment-classes";
 import { LINE_ICON } from "@jini-ai/admin/shell/components/line-icon";
 import { copy, STATIC_SITE_CAPABILITIES } from "./deployment-host-policy";
 import { asciiSlug } from "@jini-ai/admin/shell/lib/ascii-slug";
-import { STATIC_SITE_CONTROLLER_BINDINGS } from "./StaticSiteTab.hooks";
+import { STATIC_SITE_CONTROLLER_BINDINGS, useProjectAwareStaticPublish } from "./StaticSiteTab.hooks";
 import { CredentialHint } from "@/components/CredentialHint";
 import { SecretInput } from "@jini-ai/admin/shell/components/SecretInput/SecretInput";
 import { useAdminLocale } from "../../hooks/use-admin-locale.hooks";
@@ -14,10 +13,11 @@ import { adminHref, navigate } from "@jini-ai/admin/shell/lib/router";
 import { TabBar } from "@jini-ai/ui/tab-strip";
 import { ErrorNotice } from "@jini-ai/ui/panel-kit";
 import { t } from "./deployment-host-i18n";
+import { RegistrarInstructions } from "./RegistrarInstructions";
 import { VIEWER_TIME_ZONE } from "@jini-ai/admin/shell/lib/viewer-time-zone";
 import { PublishConsentNotice, PublishConsentReview, readPublishConsentReview } from "./PublishConsentNotice";
 
-export const STATIC_SITE_TAB_PROPS = createStaticSiteTabProps({
+const baseStaticSiteTabProps = createStaticSiteTabProps({
   ...STATIC_SITE_CONTROLLER_BINDINGS,
   hooks: {
     useAdminLocale,
@@ -48,6 +48,11 @@ export const STATIC_SITE_TAB_PROPS = createStaticSiteTabProps({
   },
 });
 
+export const STATIC_SITE_TAB_PROPS = {
+  ...baseStaticSiteTabProps,
+  hooks: { ...baseStaticSiteTabProps.hooks, useStaticPublishHook: useProjectAwareStaticPublish },
+};
+
 type TabProps = typeof STATIC_SITE_TAB_PROPS;
 type ExportRun = ReturnType<TabProps["hooks"]["useStaticExportHook"]>["run"];
 
@@ -68,7 +73,9 @@ function serverPages({ run, attribute }: { run: ExportRun | undefined; attribute
 export function bindStaticSiteTabWithFormWarning({ props }: { props: TabProps }, _options = {}) {
   return function StaticSiteTabWithFormWarning() {
     const [run, setRun] = useState<ExportRun | undefined>();
+    const [preview, setPreview] = useState<ReturnType<TabProps["hooks"]["useStaticPublishHook"]>["preview"]>();
     const locale = props.hooks.useAdminLocale();
+    const connections = useRef<ReadonlyMap<string, string>>(new Map());
     // Built once: a new hook or component identity on each render would remount the tab.
     const [Tab] = useState(() => {
       function useReportingExport() {
@@ -76,7 +83,20 @@ export function bindStaticSiteTabWithFormWarning({ props }: { props: TabProps },
         useEffect(() => setRun(controller.run), [controller.run]);
         return controller;
       }
-      return bindStaticSiteTab({ ...props, hooks: { ...props.hooks, useStaticExportHook: useReportingExport } });
+      function useReportingPublish() {
+        const controller = props.hooks.useStaticPublishHook({}, { currentConnection: target => ({ id: connections.current.get(target) }) });
+        useEffect(() => setPreview(controller.preview), [controller.preview]);
+        return controller;
+      }
+      const useCredentials = props.hooks.usePublishCredentialsHook;
+      function useReportingCredentials(required: Parameters<typeof useCredentials>[0]) {
+        const controller = useCredentials(required);
+        useLayoutEffect(() => {
+          connections.current = new Map((controller.rows ?? []).flatMap(row => row.saved ? [[row.providerId, row.saved.id] as const] : []));
+        }, [controller.rows]);
+        return controller;
+      }
+      return bindStaticSiteTab({ ...props, hooks: { ...props.hooks, useStaticExportHook: useReportingExport, useStaticPublishHook: useReportingPublish, usePublishCredentialsHook: useReportingCredentials } });
     });
     return (
       <>
@@ -89,27 +109,27 @@ export function bindStaticSiteTabWithFormWarning({ props }: { props: TabProps },
           ) : null;
         })}
         <Tab />
+        <RegistrarInstructions preview={preview} locale={locale} />
       </>
     );
   };
 }
 
 function createStaticPublishHook({ setReview }: { setReview: (review: ReturnType<typeof readPublishConsentReview>) => void }) {
-  const { hooks, deps } = STATIC_SITE_CONTROLLER_BINDINGS.staticPublish;
-  const useStaticPublish = bindStaticPublish({ hooks, deps: { ...deps, port: {
-    ...deps.port,
-    async triggerPublish(required, optional) {
-      setReview(undefined);
-      try {
-        return await deps.port.triggerPublish(required, optional);
-      } catch (error) {
-        // Capture the typed refusal before the controller formats it as a general failure.
-        setReview(readPublishConsentReview({ error }));
-        throw error;
-      }
-    },
-  } } });
-  return () => useStaticPublish({});
+  const { port } = STATIC_SITE_CONTROLLER_BINDINGS.staticPublish.deps;
+  const triggerPublish: typeof port.triggerPublish = async (required, optional) => {
+    setReview(undefined);
+    try {
+      return await port.triggerPublish(required, optional);
+    } catch (error) {
+      // Capture the typed refusal before the controller formats it as a general failure.
+      setReview(readPublishConsentReview({ error }));
+      throw error;
+    }
+  };
+  const usePublish: typeof useProjectAwareStaticPublish = (required, options = {}) =>
+    useProjectAwareStaticPublish(required, { ...options, triggerPublish });
+  return usePublish;
 }
 
 export function StaticSiteTab({ createPublishHook = createStaticPublishHook }: { createPublishHook?: typeof createStaticPublishHook } = {}) {

@@ -119,6 +119,13 @@ credential. The key resolves to its principal in the serving workspace, and only
 keys with `workspace.manage` see `content_read.workspace`. Browser sessions are
 refused, and the key and its grant are rechecked on every request.
 
+Use the same principal-aware catalog and executor for listing and calling
+tools. Recheck token status, workspace scope and tool permission for each
+call, including calls within an existing connection. The initial catalog
+should expose only authorized read capabilities. A client-provided confirmation
+field or an MCP client acknowledgement cannot substitute for the site's
+approval card.
+
 Do not add writes here until the admin can display a pending action to an
 authorized human and bind their approval to the exact invocation. A
 client-provided confirmation field cannot substitute for the approval card.

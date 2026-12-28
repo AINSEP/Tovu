@@ -123,14 +123,16 @@ async function moveConnectionString(
  */
 export async function moveSiteStorage(required: MoveSiteStorageRequired, optional: MoveSiteStorageOptional = {}): Promise<MoveSiteStorageResult> {
   const { siteDir, secretRef } = required;
-  const meta = readMeta({ siteDir });
-  const dataDir = requirePgliteDataDir({ siteDir, meta });
+  const dataDir = requirePgliteDataDir({ siteDir, meta: readMeta({ siteDir }) });
   const release = acquireOwnerLock({ dataDir }, {
     lockError: ({ pid }) => new ValidationError({ message: `storage move: the site is running (process ${pid ?? "unknown"}); stop it, then move it` }),
   });
   let source: KyselyKernel<unknown> | undefined;
   let target: KyselyKernel<unknown> | undefined;
   try {
+    // Another move may have switched storage after preflight but before we acquired the lock.
+    const meta = readMeta({ siteDir });
+    requirePgliteDataDir({ siteDir, meta });
     source = openPgliteKernel<unknown>({ dataDir });
     const connectionString = await moveConnectionString({ ...required, source }, optional);
     target = openPostgresKernel<unknown>({ connectionString, max: 2 });
@@ -151,8 +153,14 @@ export async function moveSiteStorage(required: MoveSiteStorageRequired, optiona
     writeJsonFileAtomic({ filePath: path.join(siteDir, SITE_META_FILENAME), data: { ...meta, storage }, fs: createNodeAtomicFilesystem({}, {}) }, {});
     return { storage, tables, keptPgliteDir: dataDir };
   } finally {
-    await target?.close();
-    await source?.close();
-    release();
+    try {
+      await target?.close();
+    } finally {
+      try {
+        await source?.close();
+      } finally {
+        release();
+      }
+    }
   }
 }

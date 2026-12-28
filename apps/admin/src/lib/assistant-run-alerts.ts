@@ -45,14 +45,28 @@ export async function alertRunFinished({ status }: { status: RunOutcome }, optio
   const { load, play, notify, inView, logger } = resolveAlertPorts(optional);
   try {
     const preferences = await load();
-    if (preferences.soundEnabled) play({ id: status === "succeeded" ? preferences.successSoundId : preferences.failureSoundId });
-    if (preferences.desktopEnabled && !inView()) await notifyRunFinished({ status, notify });
+    playRunSound({ status, preferences, play });
+    if (preferences.desktopEnabled) await notifyRunFinished({ status, notify, inView });
   } catch (error) {
     warnAlertFailure({ error, logger });
   }
 }
 
-async function notifyRunFinished({ status, notify }: { status: RunOutcome; notify: typeof showCompletionNotification }) {
+function playRunSound({ status, preferences, play }: {
+  status: RunOutcome;
+  preferences: Awaited<ReturnType<typeof loadNotifications>>;
+  play: typeof playSound;
+}, _optional = {}): void {
+  if (!preferences.soundEnabled) return;
+  play({ id: status === "succeeded" ? preferences.successSoundId : preferences.failureSoundId });
+}
+
+async function notifyRunFinished({ status, notify, inView }: {
+  status: RunOutcome;
+  notify: typeof showCompletionNotification;
+  inView: () => boolean;
+}, _optional = {}) {
+  if (inView()) return;
   const locale = document.documentElement.lang || "en";
   await notify({
     status,

@@ -333,3 +333,26 @@ test('signed-out payment return on a site that chose "No theme" skips the instal
   assert.doesNotMatch(response.body, /data-theme=/);
   assert.ok(!response.body.includes(theme.css), 'the installed theme stylesheet is not applied');
 });
+
+test('checkout return and cancel preserve the buyer response when theme settings are unavailable', async () => {
+  const { createRouteDeps } = await import('#src/server/runtime/composition/app');
+  const { reporter, records } = recordingComposedReporter();
+  const app = express();
+  app.use((_req, res, next) => { res.locals.failureReporter = reporter; next(); });
+  const deps = createRouteDeps();
+  registerCommerceHttp({ app, deps: {
+    ...deps,
+    presentationRepo: { ...deps.presentationRepo, findByWorkspaceId: async () => { throw new Error('theme settings unavailable'); } },
+    commerce: { storefrontStatus: async () => ({ active: true, ready: true, reason: null }) },
+  } as unknown as RouteDeps });
+  for (const page of ['return', 'cancel']) {
+    const response = await dispatchHttpRequest({ app, method: 'GET', url: `/commerce/${page}?orderId=order` });
+    assert.equal(response.status, 401);
+    assert.equal(response.headers['cache-control'], 'no-store');
+    assert.match(response.body, /Sign in/);
+    assert.match(response.body, /href="\/products"/);
+    assert.doesNotMatch(response.body, /data-theme=|theme settings unavailable/);
+  }
+  assert.equal(records.length, 2);
+  assertReporterDiagnostics({ records: records.slice(0, 1), operation: 'commerce:checkout-presentation', diagnostics: [/theme settings unavailable/] });
+});

@@ -418,6 +418,7 @@ function ThemeExploreShowAllToggle({ groups, t }: { groups: ThemeExploreFileGrou
       aria-expanded={groups.expanded}
       aria-controls="theme-explore-files-panel"
       onClick={groups.toggleExpanded}
+      {...agentHandle({ handle: "theme-explore-file-list-toggle" }, { role: "button" })}
     >
       {groups.expanded ? t("Show fewer") : t("Show all ({count})").replace("{count}", () => String(groups.groupCount))}
     </button>
@@ -776,7 +777,7 @@ function ThemeExplorePreviewControls({
 }) {
   return (
     <>
-      <DevicePreviewToggle device={device} setDevice={setDevice} t={t} />
+      <DevicePreviewToggle device={device} setDevice={setDevice} t={t} handlePrefix="theme-explore-preview-device" />
       <WiredThemePreviewReloadButton disabled={previewSrc === null} />
       <button
         type="button"
@@ -785,6 +786,7 @@ function ThemeExplorePreviewControls({
         onClick={() => setFullscreen(true)}
         disabled={previewSrc === null}
         aria-label={t("View preview fullscreen")}
+        {...agentHandle({ handle: "theme-explore-fullscreen-open" }, { role: "button" })}
       >
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
           <path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5" />
@@ -1012,6 +1014,7 @@ function ThemeExploreFullscreenDialog({
         className="theme-explore-preview-dialog-close"
         onClick={onClose}
         aria-label={t("Close fullscreen preview")}
+        {...agentHandle({ handle: "theme-explore-fullscreen-close" }, { role: "button" })}
       >
         ×
       </button>
@@ -1256,6 +1259,7 @@ function ThemeExploreContent({
                     className={view === entry.id ? "is-active" : undefined}
                     tabIndex={resolveTabBarTabIndex({ tabs: VIEW_TABS, activeId: view, tab: entry })}
                     onClick={() => setView(entry.id)}
+                    {...agentHandle({ handle: `theme-explore-view-${entry.id}` }, { role: "button", label: t(entry.label) })}
                   >
                     {t(entry.label)}
                   </button>

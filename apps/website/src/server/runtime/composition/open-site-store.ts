@@ -16,6 +16,7 @@ import type { ContentDbSeedData } from "#src/platform/db/sqlite/content-db";
 import { openSiteChatDb } from "#src/platform/db/sqlite/chat-db";
 import { PGLITE_DATA_DIR_NAME } from "#src/platform/site-dir/layout";
 import type { SiteStorage } from "#src/platform/site-dir/types";
+import { resolveSiteStorage } from "#src/platform/site-dir/site-storage";
 import { seededPosts, seededPresentation, seededWorkspace } from "../configuration/seed.js";
 import { openSiteContentDb } from "./open-site-content-db.js";
 import { runBootDataRepairs } from "./boot-data-repairs.js";
@@ -107,6 +108,14 @@ async function openPostgresSiteStore(
   return preparePgStore({ storage, base, close: () => base.close() }, optional);
 }
 
+/** Check before connecting so a stale startup cannot write into a retained source database. */
+function assertPgliteStorageCurrent({ siteDir }: { siteDir: string }, _optional = {}): void {
+  // The owner can acquire its lock after the mover has already switched the metadata to Postgres.
+  if (resolveSiteStorage({ siteDir }).kind === "postgres") {
+    throw new StorageNotAvailableError({ message: "Site storage moved to Postgres during startup. Restart to load the current storage settings." });
+  }
+}
+
 /**
  * PGlite: owner = start serving `<site>/pglite/` on its socket, then connect to it like any client;
  * client = wait for the owner's socket, then connect. Both then run the same head-migrate + prepare
@@ -130,6 +139,7 @@ async function openPgliteSiteStore(
   };
   try {
     if (owner === undefined) await waitForPgliteSocket({ socketPath }, { waitMs: optional.pgliteClientWaitMs });
+    assertPgliteStorageCurrent({ siteDir: dirname(dataDir) });
   } catch (err) {
     await stopOwner();
     throw err;

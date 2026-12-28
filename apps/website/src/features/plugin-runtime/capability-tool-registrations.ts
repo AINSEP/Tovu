@@ -3,7 +3,7 @@ import { createPluginCapabilityTools, type PluginCapabilityToolDeps as JiniPlugi
 import { HOOK_CONTENT_ENTRY_BEFORE_SAVE } from "@tovu/sdk";
 import { pluginRuntimeToolMetadata as toolMetadata } from '../../contracts/core/tool-metadata/index.js';
 import { TOVU_SITE_PLUGIN_IDENTITY_READ } from '../../contracts/core/site-plugin-vocabulary.js';
-import type { ApplyExtensionApprovalPolicy } from "#src/contracts/headless/assistant-tool-approval-policy";
+import type { ApplyExtensionApprovalPolicy } from "#src/contracts/headless/index";
 import type { PluginDiscoveryRecord } from "@jini-ai/core/contracts/site/host-node";
 import type { PluginBeforeSavePreview } from "#src/features/plugin-runtime/host-binding";
 // Disclosed cross-domain read, same shape `agent-tools.ts`'s header already accepts for this

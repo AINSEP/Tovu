@@ -9,7 +9,7 @@ import { deriveApiConnectionKey } from '@jini-ai/integrations/api-connections';
 import { ADMIN_SURFACE_ACTION_PERMISSION, withAdminSurfaceSignIns, type AdminSurfaceSource } from '../admin-surfaces/surfaces.js';
 import type { AgentPluginAdminSurfaceHandlers } from '@jini-ai/agent-plugins/site/admin-surfaces/handlers';
 import { EXTENSION_TOOL_APPROVAL_POLICY } from '../../../contracts/headless/index.js';
-import type { ApplyExtensionApprovalPolicy } from '#src/contracts/headless/assistant-tool-approval-policy';
+import type { ApplyExtensionApprovalPolicy } from '#src/contracts/headless/index';
 import type { AuthorizeFn } from '@jini-ai/core/contracts/events';
 import { APPROVAL_FAMILY_BY_EFFECT } from '@jini-ai/agent-plugins/connect/executable';
 import { agentPluginDisclosureMessages } from './approval-bindings.js';

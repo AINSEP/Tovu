@@ -24,8 +24,8 @@ const require = createRequire(import.meta.url);
  * still held. What the operator saw was an admin UI that loaded but could not authenticate — the
  * API had died — with nothing in the failure naming a port.
  *
- * Spawns the real entrypoint the same way `cli/__tests__/integration/*` spawn the real CLI (through
- * `tsx`'s dev-mode transform, so no prior `npm run build` is required).
+ * Spawns the real entrypoint. CI can reuse the server build it already prepared for CLI tests.
+ * Source-mode runs still work without a build.
  *
  * Asserts the OPERATOR-VISIBLE contract, not the implementation: a clean exit code and a message
  * that names the port and how to find the holder. Deliberately does not assert the exact prose —
@@ -34,6 +34,7 @@ const require = createRequire(import.meta.url);
 
 const ENTRYPOINT = path.resolve(import.meta.dirname, "../../index.ts");
 const TSX_LOADER = require.resolve("tsx");
+const COMPILED_ENTRYPOINT = path.resolve(import.meta.dirname, "../../../../../dist/src/index.js");
 
 /** Bind an ephemeral port and hand back both the port and a closer, so the test owns the conflict. */
 async function occupyAPort(): Promise<{ port: number; release: () => Promise<void> }> {
@@ -67,11 +68,13 @@ test("boot: an already-held port exits cleanly and names the port, instead of th
   const workerCoverageDir = mkdtempSync(path.join(os.tmpdir(), "tovu-port-in-use-worker-coverage-"));
   t.after(() => rmSync(workerCoverageDir, { recursive: true, force: true }));
 
-  const result = spawnSync(process.execPath, ["--import", TSX_LOADER, ENTRYPOINT], {
+  const args = process.env.TEST_CLI_COMPILED === "1"
+    ? [COMPILED_ENTRYPOINT] : ["--import", TSX_LOADER, ENTRYPOINT];
+  const result = spawnSync(process.execPath, args, {
     encoding: "utf8",
     timeout: 90_000,
     env: {
-      ...childProcessCoverageEnv(workerCoverageDir),
+      ...childProcessCoverageEnv(workerCoverageDir, { onlyWhenParentCollects: true }),
       PORT: String(port),
       // In-memory store so this never touches the developer's real content.db, and so a boot that
       // gets far enough to listen does not migrate anything on the way.

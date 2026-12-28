@@ -3,18 +3,16 @@ import { resolveSiteDatabasePaths } from "../../../platform/site-dir/site-databa
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import test, { after } from "node:test";
 
 import Database from "better-sqlite3";
 
+import { cliLaunchArgs } from "../helpers/cli-launch-args.js";
 import { childProcessCoverageEnv } from "#src/contracts/core/__tests__/helpers/child-process-coverage-env";
 import { openDatabaseJournalDb } from "#src/platform/db/sqlite/database-journal-db";
 import { SqliteMigrationRunsRepo } from "@jini-ai/db/recovery/journal-repo.sql";
-
-const require = createRequire(import.meta.url);
 
 /**
  * @file 2026-09-06 composition-root fix — proves `tovu export` actually runs the
@@ -28,17 +26,14 @@ const require = createRequire(import.meta.url);
  * exported from possibly-inconsistent data with no warning whatsoever.
  */
 
-const CLI_MAIN = path.resolve(import.meta.dirname, "../../main.ts");
-const TSX_LOADER = require.resolve("tsx");
-
 const WORKER_COVERAGE_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "tovu-cli-export-migration-recovery-worker-coverage-"));
 after(() => fs.rmSync(WORKER_COVERAGE_DIR, { recursive: true, force: true }));
 
 function runCli(args: string[], timeoutMs = 120000): { status: number | null; stdout: string; stderr: string } {
-  const result = spawnSync(process.execPath, ["--import", TSX_LOADER, CLI_MAIN, ...args], {
+  const result = spawnSync(process.execPath, [...cliLaunchArgs(), ...args], {
     encoding: "utf8",
     timeout: timeoutMs,
-    env: childProcessCoverageEnv(WORKER_COVERAGE_DIR),
+    env: childProcessCoverageEnv(WORKER_COVERAGE_DIR, { onlyWhenParentCollects: true }),
   });
   return { status: result.status, stdout: result.stdout, stderr: result.stderr };
 }

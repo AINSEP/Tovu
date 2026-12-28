@@ -110,13 +110,6 @@
     },
     {
       "file": "features/sites/CreateSiteOnboarding.tsx",
-      "line": 129,
-      "kind": "placeholder",
-      "text": "https://… or postgres://…",
-      "reason": "Literal example of a URL, identifier or markup."
-    },
-    {
-      "file": "features/sites/CreateSiteOnboarding.tsx",
       "line": 261,
       "kind": "placeholder",
       "text": "my-second-site",

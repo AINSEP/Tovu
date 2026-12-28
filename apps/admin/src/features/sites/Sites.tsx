@@ -111,11 +111,8 @@ import { type Translate } from '@jini-ai/core/text';
  *    `TOVU_SITE` line Activate writes, so with that variable set the next boot ignores the choice
  *    entirely. `activationOutlook` (`rules.ts`) reports that case separately and the copy says the
  *    restart will NOT pick the choice up.
- * 4. **A database picker could promise a backend that does not exist.** Site creation is SQLite and
- *    only SQLite today, while Runner's ported picker offers three backends; the New site tab shows
- *    all three without being able to act on two of them. See `CreateSiteOnboarding.tsx`'s own
- *    header — that guarantee is structural, and it is the same class of honesty the three points
- *    above are.
+ * 4. **Database availability.** The New site tab shows SQLite as the selected backend and
+ *    labels hosted options as unavailable.
  *
  * The daemon rides the same restart and is called out in the copy for the same reason: the known
  * `reference_daemon_inherits_cwd_not_site_dir` trap is closed here (`daemon-supervisor.ts` threads
@@ -304,7 +301,6 @@ function sitesTabPanel(
       activatingName={controller.activatingName}
       createdName={controller.createdName}
       createdAdminLogin={controller.createdAdminLogin}
-      createdTokens={controller.createdTokens}
       localSites={controller.localSites}
       onActivate={controller.activate}
       listPrefs={listPrefs}

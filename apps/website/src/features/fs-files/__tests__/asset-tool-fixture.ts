@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import type { TestContext } from "node:test";
 import sharp from "sharp";
+import { SharpImageTransformer } from "@jini-ai/cms/media/node";
 import type { SurfaceEmission, ToolRegistration } from "@jini-ai/core";
 import { createSystemClock } from "@jini-ai/platform/system";
 import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
@@ -50,7 +51,7 @@ export async function assetToolHarness(t: TestContext, { build, toolId, custom =
   const store = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock, idGenerator: { newId: () => "card-1" }, defaultChannel: "mcp-ui" });
   const permissions: string[] = []; const requests: HttpRequest[] = [];
   const hostDeps: AssetHostDeps = {
-    createHash,
+    createHash, imageTransformer: new SharpImageTransformer(),
     workspaceId: "ws", siteBinding: { dir: site }, themesDir, resolveActiveThemeId: async () => "match",
     themes: discoverAllBuiltInThemes({ dir: themesDir, source: "built-in" }), clock, idGen: { newId: () => `asset-${++ids}` },
     mediaRepo: new InMemoryMediaRepo({}), assetBlobRepo: new InMemoryAssetBlobRepo({}), assetRenditionRepo: new InMemoryAssetRenditionRepo({}),

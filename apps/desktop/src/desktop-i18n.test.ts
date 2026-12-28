@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { desktopCopy, runtimeLocale } from './desktop-i18n.ts';
+import { desktopCopy, localPreferencesCopy, runtimeLocale } from './desktop-i18n.ts';
+
+const NON_ENGLISH_LOCALES = ['es', 'de', 'it', 'zh-CN', 'zh-TW', 'ar', 'fa', 'ru', 'ja', 'id', 'pt-BR', 'ko', 'pl', 'hu', 'fr', 'uk', 'tr', 'th', 'hi', 'ur', 'bn'];
 
 test('new desktop copy is translated in all Tovu locales', () => {
   const english = desktopCopy({ locale: 'en' });
-  for (const locale of ['es', 'de', 'it', 'zh-CN', 'zh-TW', 'ar', 'fa', 'ru', 'ja', 'id', 'pt-BR', 'ko', 'pl', 'hu', 'fr', 'uk', 'tr', 'th', 'hi', 'ur', 'bn']) {
+  for (const locale of NON_ENGLISH_LOCALES) {
     const copy = desktopCopy({ locale });
     for (const key of Object.keys(english) as (keyof typeof english)[]) {
       assert.ok(copy[key]);
@@ -19,10 +21,24 @@ test('new desktop copy is translated in all Tovu locales', () => {
   assert.deepEqual(desktopCopy({ locale: 'unknown' }), english);
 });
 
+test('the local preference labels and save error are translated in every locale', () => {
+  const english = localPreferencesCopy({ locale: 'en' });
+  for (const locale of NON_ENGLISH_LOCALES) {
+    const copy = localPreferencesCopy({ locale });
+    for (const key of ['desktopAutomation', 'localFailureRecords', 'saveError', 'retry'] as const) {
+      assert.ok(english[key]?.trim(), `en.${key}`);
+      assert.ok(copy[key]?.trim(), `${locale}.${key}`);
+      assert.notEqual(copy[key], english[key], `${locale}.${key}`);
+    }
+  }
+  assert.deepEqual(localPreferencesCopy({ locale: 'zh-Hant' }), localPreferencesCopy({ locale: 'zh-TW' }));
+  assert.deepEqual(localPreferencesCopy({ locale: 'unknown' }), english);
+});
+
 test('the external-Stop confirm is translated in every locale and keeps `npm run dev` literal', () => {
   const english = desktopCopy({ locale: 'en' }).stopConfirm;
   assert.equal(english.devBody, 'This stops `npm run dev`, including the admin dev server.');
-  for (const locale of ['es', 'de', 'it', 'zh-CN', 'zh-TW', 'ar', 'fa', 'ru', 'ja', 'id', 'pt-BR', 'ko', 'pl', 'hu', 'fr', 'uk', 'tr', 'th', 'hi', 'ur', 'bn']) {
+  for (const locale of NON_ENGLISH_LOCALES) {
     const copy = desktopCopy({ locale }).stopConfirm;
     for (const key of Object.keys(english) as (keyof typeof english)[]) assert.notEqual(copy[key], english[key], `${locale}.stopConfirm.${key}`);
     assert.ok(copy.title.includes('{name}'), `${locale} title names the site`);
@@ -34,7 +50,7 @@ test('the external-Stop confirm is translated in every locale and keeps `npm run
 test('the tab close ask is translated in every locale and names the site', () => {
   const english = desktopCopy({ locale: 'en' }).tabClose;
   assert.deepEqual(english, { stopToo: 'Stop {name} too?', keepRunning: 'Keep running' });
-  for (const locale of ['es', 'de', 'it', 'zh-CN', 'zh-TW', 'ar', 'fa', 'ru', 'ja', 'id', 'pt-BR', 'ko', 'pl', 'hu', 'fr', 'uk', 'tr', 'th', 'hi', 'ur', 'bn']) {
+  for (const locale of NON_ENGLISH_LOCALES) {
     const copy = desktopCopy({ locale }).tabClose;
     assert.ok(copy.stopToo.includes('{name}'), `${locale} names the site`);
     assert.ok(copy.keepRunning, `${locale}.tabClose.keepRunning`);
@@ -46,7 +62,7 @@ test('the tab close ask is translated in every locale and names the site', () =>
 test('the last-window quit ask is translated in every locale and keeps its count', () => {
   const english = desktopCopy({ locale: 'en' }).lastWindowQuit;
   assert.equal(english.quitMany, 'Quit Tovu and stop {count} running sites?');
-  for (const locale of ['es', 'de', 'it', 'zh-CN', 'zh-TW', 'ar', 'fa', 'ru', 'ja', 'id', 'pt-BR', 'ko', 'pl', 'hu', 'fr', 'uk', 'tr', 'th', 'hi', 'ur', 'bn']) {
+  for (const locale of NON_ENGLISH_LOCALES) {
     const copy = desktopCopy({ locale }).lastWindowQuit;
     for (const key of Object.keys(english) as (keyof typeof english)[]) {
       assert.ok(copy[key], `${locale}.lastWindowQuit.${key}`);

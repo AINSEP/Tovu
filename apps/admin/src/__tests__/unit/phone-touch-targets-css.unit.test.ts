@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { parse } from "postcss";
 import { describe, expect, it } from "vitest";
 
@@ -54,12 +55,21 @@ describe("phone touch targets are 44px", () => {
     expect(rule).toContain("min-height: 100vh");
   });
 
+  // Before the topbar move, the earlier layout had a separate phone offset:
   // The pair rests beside the assistant button, centred on it. The desktop offset assumes 32px
   // buttons, so at the phone's 44px they sat 6px high (measured at 390px, 2026-11-05).
-  it("keeps the 44px scroll jump pair centred on the assistant button", () => {
-    expect(phoneDeclarations(".admin-main-col")["--jini-scroll-jump-bottom"]).toBe(
-      "calc(var(--admin-chat-fab-inset, 20px) + (var(--admin-chat-fab-size, 56px) - 44px) / 2 + env(safe-area-inset-bottom, 0px))",
-    );
+  it("keeps each scroll jump button at 44px in the topbar", () => {
+    const sharedPath = fileURLToPath(import.meta.resolve("@jini-ai/ui/styles/admin.css"));
+    const shared = parse(readFileSync(sharedPath, "utf8"));
+    const dimensions: Record<string, string> = {};
+    // The shared widget owns its touch target; the host changes only its placement.
+    shared.walkAtRules("media", (media) => {
+      if (media.params !== "(max-width: 640px)") return;
+      media.walkRules(".jini-scroll-jump__btn", (rule) => {
+        rule.walkDecls((decl) => { dimensions[decl.prop] = decl.value; });
+      });
+    });
+    expect(dimensions).toMatchObject({ width: "44px", height: "44px" });
   });
 
   it("rings the pill switches with an invisible hit area at least 44px each way", () => {

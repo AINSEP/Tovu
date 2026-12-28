@@ -59,7 +59,8 @@ export const defaultSitesPort: SitesPort = {
   manageLocalSite: (input, _optional = {}) => sitesApi.manageLocalSite(input),
   listSites: () => sitesApi.listSites(),
   createSite: (input, _optional = {}) => sitesApi.createSite(input),
-  listTokenSignInPlugins: () => sitesApi.listTokenSignInPlugins(),
+  // The shared Sites port also supports hosts that offer service tokens at creation.
+  listTokenSignInPlugins: async () => ({ plugins: [] }),
   activateSite: ({ name }, _optional = {}) => sitesApi.activateSite({ name }),
 };
 
@@ -69,8 +70,6 @@ interface FakeSitesPortOverrides {
   manageLocalSite?: SitesPort["manageLocalSite"];
   createSite?: SitesPort["createSite"];
   activateSite?: SitesPort["activateSite"];
-  /** Defaults to no plugins, so tests unrelated to tokens never see fields. */
-  listTokenSignInPlugins?: SitesPort["listTokenSignInPlugins"];
 }
 
 /**
@@ -90,6 +89,6 @@ export function createFakeSitesPort(
     listSites: () => (typeof snapshot === "function" ? snapshot() : Promise.resolve(snapshot)),
     createSite: overrides.createSite ?? (() => Promise.reject(new Error("createSite was not expected"))),
     activateSite: overrides.activateSite ?? (() => Promise.reject(new Error("activateSite was not expected"))),
-    listTokenSignInPlugins: overrides.listTokenSignInPlugins ?? (() => Promise.resolve({ plugins: [] })),
+    listTokenSignInPlugins: async () => ({ plugins: [] }),
   };
 }
