@@ -74,9 +74,11 @@ export const newsletterSendHostBindings: Pick<SendPipelineDeps, "processOutbox" 
   // Keep the preheader for older drafts and use the shared document reader for saved body text.
   renderTestCampaignBody: async ({ campaign }) => {
     const blocks = tiptapToBlocks({ bodyJson: campaign.bodyJson });
-    const text = [campaign.preheader, ...blocks.map(block => block.kind === "image" ? block.alt : block.text)]
+    const body = blocks.map(block => block.kind === "image" ? block.alt : block.text)
       .filter(part => part != null && part.trim() !== "").join("\n\n");
-    return text ? { text } : {};
+    // Older drafts can have only a preheader, including one saved as empty text.
+    if (!body) return campaign.preheader == null ? {} : { text: campaign.preheader };
+    return { text: [campaign.preheader, body].filter(Boolean).join("\n\n") };
   },
   processOutbox,
   isMailRateLimited,

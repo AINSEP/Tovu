@@ -98,6 +98,31 @@ test("test send goes to the stored owner only without a confirmation card", asyn
   assert.deepEqual(await h.deps.newsletterSendRepo.listByCampaign({ workspaceId: "ws", campaignId: "campaign" }), []);
 });
 
+test("the owner test email includes the preheader and saved campaign text", async () => {
+  const h = await fixture();
+  const campaign = await h.deps.newsletterCampaignRepo.findById({ workspaceId: "ws", id: "campaign" });
+  assert.ok(campaign, "the fixture has a saved campaign");
+  await h.deps.newsletterCampaignRepo.saveCampaignRow({ ...campaign,
+    bodyJson: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "The workshop starts on Friday." }] }] },
+  });
+
+  await h.call("newsletter_send_test");
+  assert.deepEqual(h.messages, [{
+    workspaceId: "ws", to: { email: "owner@example.com" }, from: { email: "sender@example.com", name: "Editor" },
+    replyTo: { email: "reply@example.com" }, subject: "[TEST] October news", text: "Preview\n\nThe workshop starts on Friday.",
+  }], "the stored owner alone gets the test email with the saved text");
+});
+
+test("the owner test email preserves an explicitly empty legacy preheader", async () => {
+  const h = await fixture();
+  const campaign = await h.deps.newsletterCampaignRepo.findById({ workspaceId: "ws", id: "campaign" });
+  assert.ok(campaign, "the fixture has a saved campaign");
+  await h.deps.newsletterCampaignRepo.saveCampaignRow({ ...campaign, preheader: "" });
+
+  await h.call("newsletter_send_test");
+  assert.equal((h.messages[0] as { text?: string } | undefined)?.text, "", "a legacy draft still sends its preheader exactly");
+});
+
 test("test send refuses caller-supplied addresses and a missing owner email", async () => {
   const h = await fixture();
   await assert.rejects(h.call("newsletter_send_test", { campaignId: "campaign", testAddresses: ["reader@example.com"] }), { message: "NEWSLETTER_OWNER_ONLY: Test sends only use the site owner's stored email. Remove recipient fields and retry." });
