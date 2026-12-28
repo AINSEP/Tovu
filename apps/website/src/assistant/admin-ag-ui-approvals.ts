@@ -102,7 +102,7 @@ async function deliverApproval(
   const interrupted = new Promise<Delivery>(resolve => {
     signal.addEventListener("abort", () => resolve(signal.reason === "shutdown" ? "shutdown" : "timed-out"), { once: true });
   });
-  const cancel = scheduler.schedule({ delayMs, callback: () => controller.abort("timed-out") }, {});
+  const cancel = scheduler.schedule({ delayMs, callback: () => controller.abort("timed-out") });
   try {
     return await Promise.race([interrupted, answerExchange(answer, { signal }).then<Delivery>(ok => ok ? "answered" : "failed")]);
   } catch (error) {
