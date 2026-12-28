@@ -56,6 +56,8 @@ if (target === "soak") {
   delete process.env.TOVU_CHAT_DB;
   delete process.env.TOVU_CONTENT_DB;
   delete process.env.TOVU_DB;
+  // The compiled server must read its own built bundle, not the one composed from source.
+  delete process.env.TOVU_BUNDLED_AGENT_PLUGINS_DIR;
   await startSoakSite({ site, repoRoot });
 } else if (target === "packaged") {
   // The released app's own server: `init` then `serve`, from a cwd outside the repo like Finder's.
