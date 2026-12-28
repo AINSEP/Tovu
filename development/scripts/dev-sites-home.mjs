@@ -2,14 +2,14 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { createHash } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { createNodeDirectoryWorkspace, selectWorkspaceDirectory } from "@jini-ai/platform/fs";
 
 /** Settings that hold one site's key or point at its data: a scratch site must never take another's. */
 const ONE_SITE_ENV = ["TOVU_SITE_KEY", "TOVU_SITE_ID", "TOVU_CONTENT_DB", "TOVU_CHAT_DB", "TOVU_DATABASE_JOURNAL_DB",
   "TOVU_MEDIA_UPLOADS_DIR", "TOVU_CHAT_ATTACHMENTS_DIR", "TOVU_THEMES_DIR", "TOVU_EXPORT_DIR", "TOVU_PUBLISH_DIR",
-  "TOVU_SOURCE_CONTROL_EXPORT_DIR"];
+  "TOVU_SOURCE_CONTROL_EXPORT_DIR", "ANALYTICS_ROOT_KEY_SEED"];
 
 export function isInitializedDevSite({ path: dir }) {
   return fs.existsSync(path.join(dir, "config.json")) && fs.existsSync(path.join(dir, ".site-meta.json"));
@@ -82,12 +82,35 @@ export function scratchSiteRoot({ repoRoot }, { scratchRoot } = {}) {
   return path.join(os.tmpdir(), `tovu-dev-${checkoutId}`);
 }
 
+/** The scratch site gets its own key: with none set, boot adopts the one every local site shares.
+ * @complexity At most two small file reads and writes.
+ */
+function useScratchSiteKey({ env }) {
+  const keyFile = path.join(path.dirname(env.TOVU_SITES_HOME), "site-key.hex");
+  if (!fs.existsSync(keyFile)) {
+    renameSiteKey({ dir: env.TOVU_SITE_DIR });
+    fs.writeFileSync(keyFile, randomBytes(32).toString("hex"), { mode: 0o600 });
+  }
+  env.TOVU_SITE_KEY = fs.readFileSync(keyFile, "utf8").trim();
+}
+
+/** A site made before that may hold a copy of a shared key under its key name. A new name makes boot
+ * take the scratch key and leaves the old key file alone; secrets saved under it become unreadable.
+ */
+function renameSiteKey({ dir }) {
+  const metaFile = path.join(dir, ".site-meta.json");
+  if (!fs.existsSync(metaFile)) return;
+  const { siteKeyFingerprint: _oldKey, ...meta } = JSON.parse(fs.readFileSync(metaFile, "utf8"));
+  fs.writeFileSync(metaFile, JSON.stringify({ ...meta, siteKeyId: randomUUID() }, null, 2));
+}
+
 /** Initialization failure degrades to memory, never to an existing shared site.
  * @returns Whether the persistent scratch site is available. @complexity One bounded init call.
  */
 async function prepareScratchSite({ repoRoot, env }, { initialize = initializeScratchSite, log = console.log } = {}) {
   try {
     fs.mkdirSync(env.TOVU_SITES_HOME, { recursive: true });
+    useScratchSiteKey({ env });
     if (!fs.existsSync(path.join(env.TOVU_SITE_DIR, ".site-meta.json"))) await initialize({ repoRoot, dir: env.TOVU_SITE_DIR, env });
     return true;
   } catch {
