@@ -34,7 +34,7 @@ export function createDesktopIncidents({ localFailurePort }: { localFailurePort?
     logger: createConsoleLogger({ prefix: "" }), clock: createSystemClock(), versions: desktopVersions,
     tracker: { error: (required, optional) => {
       localFailureTracker.error(required, optional);
-      productState.product.tracker.error(required, optional);
+      return productState.product.tracker.error(required, optional);
     } },
   }, { createReporter: createErrorReporter, createCatalog: createErrorCatalog });
   armDesktopProcessReporting({ state: productState, reporter: desktopReporter });

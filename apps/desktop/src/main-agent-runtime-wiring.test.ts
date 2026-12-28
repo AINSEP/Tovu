@@ -55,7 +55,7 @@ test("main binds chat to the exact live sites-home window and its loaded shell p
   const desktopVersions = { app: "desktop-fixture", jini: "shell-fixture" };
   let captured: DesktopChatMainDeps | undefined;
   let capturedOptions: unknown;
-  const bind = sourceFunction({ source: readMainWiring("main/boot/site-transport-wiring.ts"), name: "startSitesHomeChat" }, { bindings: {
+  const bind = sourceFunction({ source: readMainWiring("main/boot/sites-home-chat-wiring.ts"), name: "startSitesHomeChat" }, { bindings: {
     isSitesHomeMainFrame,
     ipcMain: { handle: (channel: string, handler: (event: unknown, input: unknown) => unknown) => {
       assert.ok(!handlers.has(channel), `duplicate ${channel}`); handlers.set(channel, handler);

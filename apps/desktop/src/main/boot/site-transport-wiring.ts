@@ -3,9 +3,6 @@
  * sites home tabs subscribe to, and the desktop site-tool gateway embedded chat calls through. Both
  * fetch through the site's own partition session. Extracted from `main/index.ts`.
  */
-import { app, dialog, ipcMain, shell, type WebContents } from "electron";
-import type { DesktopChatMainDeps, DesktopChatMainOptions, startDesktopChat } from "../../desktop-chat-main.ts";
-import { isSitesHomeMainFrame } from "./sites-home-sender.ts";
 import type { ObservabilityPort } from "@jini-ai/core/contracts/observability";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { sitePartition } from "../../desktop-auth.ts";
@@ -58,33 +55,4 @@ export function createSiteTransports(
     },
   });
   return { siteThemePreviews, desktopSiteTools };
-}
-
-/** Bind embedded chat to this launch's actual shell window and the application-owned runtime. */
-export function startSitesHomeChat(
-  { start, projectsPath, readSender, shellUrl, isQuitting, agentRuntime, beforeAddedRows, readSiteName }:
-    Pick<DesktopChatMainDeps, "agentRuntime" | "beforeAddedRows" | "projectsPath" | "readSiteName"> & {
-      start: typeof startDesktopChat; readSender: () => WebContents | undefined;
-      shellUrl: string; isQuitting: () => boolean;
-    },
-  options: DesktopChatMainOptions = {},
-): ReturnType<typeof startDesktopChat> {
-  return start({
-    agentRuntime, ipcMain, projectsPath, userDataDir: app.getPath("userData"), beforeAddedRows, readSiteName,
-    allowedSender: ({ sender, frameUrl }) => {
-      const current = readSender();
-      if (isQuitting() || !current || current !== sender) return false;
-      return frameUrl === shellUrl && isSitesHomeMainFrame({ sender: current, shellUrl });
-    },
-    broadcast: ({ channel, payload }) => {
-      const sender = readSender();
-      if (!isQuitting() && sender && isSitesHomeMainFrame({ sender, shellUrl })) sender.send(channel, payload);
-    },
-    revealPath: async ({ target }) => { shell.showItemInFolder(target); },
-    pickDirectory: async (_required, { currentDirectory } = {}) => {
-      const selection = await dialog.showOpenDialog({ properties: ["openDirectory"],
-        ...(typeof currentDirectory === "string" ? { defaultPath: currentDirectory } : {}) });
-      return selection.canceled ? null : selection.filePaths[0] ?? null;
-    },
-  }, options);
 }
