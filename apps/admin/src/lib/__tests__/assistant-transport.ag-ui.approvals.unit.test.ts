@@ -193,6 +193,19 @@ describe("admin AG-UI approvals (P6-T2.T step 4, P6-T4.T Approvals gate)", () =>
     expect(rec.dones).toEqual([]);
   });
 
+  test("an unconfirmed delivery tells the owner to check the run", async () => {
+    const { client, rec, posts } = await parkedDurableTurn([() => new Response(null, { status: 504 })]);
+    const fallback = vi.fn();
+    const card = routeApprovalToolCall({ approvals: client.approvals, fallback, copy: { sent: "Answer sent.", notSent: "Answer not sent." } }, {});
+    await expect(card(APPROVE_CALL)).resolves.toEqual({
+      isError: true,
+      content: [{ type: "text", text: "Approval delivery could not be confirmed. Check the run before repeating the action." }],
+    });
+    expect(fallback).not.toHaveBeenCalled();
+    expect(rec.errors).toEqual([]);
+    expect(posts.map(post => post.url)).toEqual([AG_UI_RUN_PATH, AG_UI_RUN_PATH]);
+  });
+
   test("two concurrent answers share one resume POST and both receive success", async () => {
     let controller!: ReadableStreamDefaultController<Uint8Array>;
     const response = new Response(new ReadableStream<Uint8Array>({ start(stream) { controller = stream; } }), { status: 200 });
