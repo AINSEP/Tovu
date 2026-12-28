@@ -17,20 +17,27 @@
  *      actual `hasSlugCollision`, `use-post-editor.hooks.ts`) — this is "never decided", and should
  *      read that way.
  *
- * This script recovers case 2 only for rows confirmed as defaults from historical evidence,
- * such as an audited snapshot. Supply --confirmed-defaults with a JSON array of
- * { id, workspaceId, slug, version } records. With no confirmed rows the script leaves all values
- * intact. A theme or page may have been removed since a decision was made, so the current
- * catalog cannot identify historical defaults on its own.
+ * This script recovers case 2 for rows confirmed as defaults from historical evidence, such as an
+ * audited snapshot. Supply --confirmed-defaults with a JSON array of { id, workspaceId, slug, version }
+ * records. With no confirmed rows the script leaves all values intact.
+ *
+ * It resolves the SAME theme catalog the production site resolver consults
+ * (`server/routes/site/pages.ts:765`, `discoverAllBuiltInThemes({ dir: stockThemesDir() })` — the
+ * exact call `server/runtime/composition/app.ts`'s composition root makes). The catalog is a check
+ * on reviewed rows, since a theme or page may have been removed since the author's decision.
+ * The script reclassifies only reviewed rows whose slug matches NO page in ANY of those themes,
+ * at ANY tier the collision check applies to (`static`, the only tier
+ * `theme.pages` is ever populated for — see `loadStaticTierAssets`'s own early return).
  *
  * A row IS a genuine collision candidate — and is deliberately left at `false`, untouched — the
  * moment its slug matches a page in even ONE locally-available static theme, even if that theme is
- * not the currently active one. The stored preference is not tied to a theme id. This additional
- * check uses the same theme catalog as the site resolver.
+ * not the currently active one. The stored preference is not tied to a theme id (a known, separate,
+ * pre-existing gap — see `pages.ts`'s own resolver doc). Compare against every theme currently on disk,
+ * not just whichever theme happens to be active the moment this script runs.
  *
  * ## Not scoped per workspace, deliberately
  *
- * The theme catalog this script resolves is GLOBAL — `discoverAllBuiltInThemes` scans one directory
+ * The theme catalog this script resolves is global — `discoverAllBuiltInThemes` scans one directory
  * (`stockThemesDir()`) with no per-workspace theme root anywhere in this codebase (grep-confirmed:
  * `discoverThemes` is only ever called against `stockThemesDir()` or a site's own themes root, never a
  * workspace-scoped path). So "every theme that workspace has" reduces to the same set for every
@@ -63,7 +70,10 @@
  *   npx tsx development/scripts/backfill-slug-collision-defaults.ts --confirmed-defaults review.json --apply
  *   npx tsx development/scripts/backfill-slug-collision-defaults.ts --db <path> --confirmed-defaults review.json --apply
  *
- * Rows must still match the reviewed workspace, slug, revision and false value at write time.
+ * Every candidate row is either reclassified or deliberately left alone. There is no "wrong shape"
+ * row class the way `convert-legacy-doc-pages-to-html.ts` has (this script's WHERE clause already
+ * excludes anything that isn't a plain stored `false`). Rows must still match the reviewed workspace,
+ * slug, revision and false value at write time.
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -175,7 +185,8 @@ async function main(): Promise<void> {
   const dbPath = resolveExistingDbPath(args.dbPath);
   const confirmedDefaults = loadConfirmedDefaults(args.confirmedDefaultsPath);
   // A dry run must never migrate the schema — which `openContentDb` does unconditionally. Only
-  // `--apply` with confirmed defaults gets the read-write, migrating open.
+  // `--apply` gets the read-write, migrating open; every dry run opens strictly read-only.
+  // An apply with no confirmed defaults also opens read-only because it has no rows to write.
   const db = args.apply && confirmedDefaults.size > 0
     ? openContentDb({ filePath: dbPath })
     : openContentDbReadOnly({ filePath: dbPath });
@@ -239,8 +250,10 @@ async function applyReviewedRows({ db, dbPath, rows }: {
       console.log(`RECLASSIFIED: id=${row.id} workspace=${row.workspaceId} slug='${row.slug}' false -> NULL.`);
     } else {
       // Re-checked at write time (`AND overrides_theme_page = 0`) rather than trusting the read from
-      // `loadFalseRows` above. The workspace, slug and version checks also catch edits between
-      // selecting the row and capturing the restore point.
+      // `loadFalseRows` above — the only way to reach this branch is a concurrent write between this
+      // script's read and write, which idempotency already makes harmless: a re-run will simply see
+      // the row's new value and re-decide from there. The workspace, slug and version checks also
+      // catch edits to the row while the restore point is being captured.
       console.log(`SKIPPED (changed since read): id=${row.id} workspace=${row.workspaceId} slug='${row.slug}'.`);
     }
   }
