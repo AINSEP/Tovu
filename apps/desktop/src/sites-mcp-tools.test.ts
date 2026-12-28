@@ -122,6 +122,25 @@ test("list_sites reports the tracked sites and whether each folder still exists"
   assert.match(result.content[0]!.text, /missing-site .* \(folder missing\)/);
 });
 
+test("list_sites reports a renamed site under the name its card shows, keeping the folder name", async () => {
+  const { context } = fakeContext();
+  const renamed = siteFixture("old-name");
+  const untouched = siteFixture("same-name");
+  fs.writeFileSync(path.join(renamed, "config.json"), JSON.stringify({ name: "New Bakery" }));
+  for (const siteDir of [renamed, untouched]) {
+    trackSite({ beforeAddedRows: () => {}, projectsPath: context.projectsPath, siteDir }, { origin: SITE_ORIGIN.adopted });
+  }
+
+  const result = await runSitesMcpTool({ name: "list_sites", args: {}, context });
+
+  const bySiteDir = new Map(
+    result.structuredContent.sites.map((site: { siteDir: string }) => [site.siteDir, site]) as Array<[string, { name: string; displayName?: string }]>
+  );
+  assert.deepEqual([bySiteDir.get(renamed)!.name, bySiteDir.get(renamed)!.displayName], ["old-name", "New Bakery"]);
+  assert.equal("displayName" in bySiteDir.get(untouched)!, false, "a site that was never renamed carries no second name");
+  assert.match(result.content[0]!.text, /New Bakery — /);
+});
+
 test("add_site_pointer tracks a real site as adopted", async () => {
   const { context } = fakeContext();
   const siteDir = siteFixture();
