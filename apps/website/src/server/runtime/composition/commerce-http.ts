@@ -37,6 +37,7 @@ export function registerCommerceHttp({ app, deps }: { app: Express; deps: RouteD
     try {
       const [themeId, siteTitle] = await Promise.all([resolveRenderThemeId({ response: res, resolveStoredThemeId: () => resolveActiveThemeId(deps) }), resolveSiteTitleForRender(deps)]);
       const resolved = resolveActiveTheme({ deps, activeThemeId: themeId });
+      // Payment status remains readable even when no theme is installed.
       return pageShell({ title: `${title} | ${siteTitle}`, theme: resolved === NO_THEME_ID ? null : resolved, body });
     } catch (error) {
       // Theme settings or rendering can fail after the private order result is known.
