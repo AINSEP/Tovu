@@ -58,6 +58,8 @@ const controls = {
   runCredentials: undefined as ReturnType<typeof access.createRunScopedCredentials> | undefined,
   /** The bridge injection the scope hands its agent executor (whose launch mints each run's credential). */
   injection: undefined as NonNullable<Parameters<typeof daemon.createAgentExecutor>[1]>["mcpJsonInjection"],
+  /** The delete and personal-tool approval ports the scope hands its agent executor. */
+  approvalPorts: [] as unknown[],
   deps: undefined as core.AgentDaemonCoreDeps | undefined,
   /** The real host deps the scope hands Jini's delegated route list (the route list itself is stubbed). */
   delegatedDeps: undefined as Parameters<typeof http.delegatedToolRoutes>[0]["deps"] | undefined,
@@ -199,6 +201,7 @@ mock.module("@jini-ai/daemon", { namedExports: { ...daemon,
   createAgentExecutor: (_required: Parameters<typeof daemon.createAgentExecutor>[0], optional: Parameters<typeof daemon.createAgentExecutor>[1]) => {
     const augmenter: PromptAugmenter | undefined = optional?.promptAugmenter;
     controls.injection = optional?.mcpJsonInjection;
+    controls.approvalPorts = [optional?.personalToolApproval, optional?.nativeDeleteApproval];
     return { run: async (required: daemon.AgentExecutorRunInput, options: Partial<daemon.AgentExecutorRunInput> = {}) => {
       controls.launches.push({ ...required, ...options }); controls.note("dispatch");
       await controls.overlay?.promise;
@@ -628,8 +631,17 @@ test("a bridge credential minted for a live run admits its claim calls until the
   } finally { await h.close(); }
 });
 
+test("the executor gets both approval ports, so a full-access run is not refused for lack of a delete card", async () => {
+  const h = await harness();
+  try {
+    assert.equal(controls.approvalPorts.length, 2);
+    for (const port of controls.approvalPorts) assert.equal(typeof port, "object");
+  } finally { await h.close(); }
+});
+
 // Mutations: drop the revoked-run check from principalOfLiveRun; mint through a fixed run id instead of the launch's.
 // (Lowering revokes the run's existing token itself, so only a credential minted after it isolates the check.)
+
 test("the bridge credential the executor mints for a run is admitted until tool access is lowered, then cannot be re-minted", { timeout: 10_000 }, async () => {
   const h = await harness();
   try {

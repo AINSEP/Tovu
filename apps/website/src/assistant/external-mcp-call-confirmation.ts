@@ -74,6 +74,20 @@ function actionConfirmSpec(spec: HumanConfirmSpec, request: FederatedPolicyConfi
   return { ...spec, danger: action !== 'publish' && action !== 'spend' };
 }
 
+/** Show one Confirm/Cancel card and wait for the person's answer, in the shape Jini's gates take.
+ * Federated calls and the CLI's own approvals (`server/inbound/assistant`) share it.
+ */
+export async function askOnConfirmationCard({ context, surfaceExchanges, spec }: {
+  context: ToolExecutionContext & ToolExecutionOptions; surfaceExchanges: AssistantSurfaceDeps; spec: HumanConfirmSpec;
+}, _optional = {}): Promise<{ confirmed: true; choice?: string } | { confirmed: false; result: ReturnType<typeof notConfirmedResult> }> {
+  return approvalToolHandler({ surfaces: surfaceExchanges,
+    prepare: async () => spec,
+    describe: ({ prepared }) => prepared,
+    run: async ({ choice }) => ({ confirmed: true, ...(choice === undefined ? {} : { choice }) }),
+  }, { declined: ({ reason }) => ({ confirmed: false, result: notConfirmedResult({ confirmed: false, reason }) }) })(context,
+    context.emitSurface ? { emitSurface: context.emitSurface } : {}) as Promise<{ confirmed: true; choice?: string } | { confirmed: false; result: ReturnType<typeof notConfirmedResult> }>;
+}
+
 /** Bind the parked MCP-UI exchange and CMS permission evaluator to Jini's approval lifecycle.
  * The exchange store must be the one used by the click route. Cancellation remains fail-closed;
  * persistence failures allow this explicitly approved call and make the next one ask again.
@@ -85,13 +99,9 @@ export function createFederatedCallConfirmer(surfaces: AssistantSurfaceDeps,
   const confirm = createJiniConfirmer<ToolExecutionContext & ToolExecutionOptions & { approvalRequest: FederatedPolicyConfirmationRequest }, AssistantSurfaceDeps>({
     fingerprintDomain: TOVU_MCP_APPROVAL_FINGERPRINT_DOMAIN,
     errorCode: "EXTERNAL_MCP", messages: tovuFederationMessages, surfaceExchanges: surfaces,
-    humanConfirm: { ask: async ({ context, surfaceExchanges, spec }) => {
-      return approvalToolHandler({ surfaces: surfaceExchanges,
-        prepare: async () => actionConfirmSpec(spec, context.approvalRequest),
-        describe: ({ prepared }) => prepared,
-        run: async ({ choice }) => ({ confirmed: true, ...(choice === undefined ? {} : { choice }) }),
-      }, { declined: ({ reason }) => ({ confirmed: false, result: notConfirmedResult({ confirmed: false, reason }) }) })(context, { emitSurface: context.emitSurface }) as Promise<{ confirmed: true; choice?: string } | { confirmed: false; result: ReturnType<typeof notConfirmedResult> }>;
-    } },
+    humanConfirm: { ask: async ({ context, surfaceExchanges, spec }) => askOnConfirmationCard({
+      context, surfaceExchanges, spec: actionConfirmSpec(spec, context.approvalRequest),
+    }) },
   }, {
     ...(approvals ? { scope: approvals.workspaceId, approvals: {
       clock: { nowMs: () => (approvals.now?.() ?? new Date()).getTime() },

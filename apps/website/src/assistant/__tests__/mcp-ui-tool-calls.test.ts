@@ -262,6 +262,8 @@ const EXPECTED_ALLOWLIST = [
   "settings_reset",
   "skills_uninstall",
   "observability_clear_trace",
+  // Jini's card before the CLI deletes files on this computer (`agent-daemon-cli-approvals.ts`).
+  "native__delete",
 ];
 
 test("SECURITY-CRITICAL: the allowlist is exactly this set — widening it cannot happen silently", () => {
@@ -273,6 +275,11 @@ test("the confirmation cards added with their tools can only answer a parked exc
     assert.equal(isMcpUiToolCallPermitted({ toolName: id, answersAnExchange: true }), true, id);
     assert.equal(isMcpUiToolCallPermitted({ toolName: id, answersAnExchange: false }), false, id);
   }
+});
+
+test("the CLI's delete card can only be answered, never run from a fresh callback", () => {
+  assert.equal(isMcpUiToolCallPermitted({ toolName: "native__delete", answersAnExchange: true }), true);
+  assert.equal(isMcpUiToolCallPermitted({ toolName: "native__delete", answersAnExchange: false }), false);
 });
 
 test('revoking a saved-key grant opens no exchange and cannot execute from a card callback', () => {

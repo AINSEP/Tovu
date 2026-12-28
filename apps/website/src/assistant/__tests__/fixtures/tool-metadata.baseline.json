@@ -4766,7 +4766,8 @@
     "media_delete_provider_credential",
     "theme_restore_held_back",
     "markup_review_response",
-    "skills_uninstall"
+    "skills_uninstall",
+    "native__delete"
   ],
   "exchangeOnlyIds": [
     "newsletter_import_subscriptions",
@@ -4846,7 +4847,8 @@
     "sites_delete_trashed_site",
     "media_delete_provider_credential",
     "theme_restore_held_back",
-    "skills_uninstall"
+    "skills_uninstall",
+    "native__delete"
   ],
   "chatPermanentDeletes": {
     "defaultEnabled": false,

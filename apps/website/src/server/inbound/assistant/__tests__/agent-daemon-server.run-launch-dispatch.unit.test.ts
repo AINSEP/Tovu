@@ -155,6 +155,20 @@ describe("executeRun — filesystem access level", () => {
   }
 });
 
+// A scheduled run has nobody to click a card, so it must not wait on one.
+describe("executeRun — approvals", () => {
+  test("a scheduled run is unattended", async () => {
+    const routine = { routineId: "r1", runId: "rr1", catchUp: false, slotAt: null };
+    const input = await captureDaemonRun({ prompt: "go", conversationId: "routine-rr1", routine }, { bindings: { routeDeps: {} } });
+    assert.equal(input.approvals, "unattended");
+  });
+
+  test("a chat run states no approvals override, so it keeps the site's cards", async () => {
+    const input = await captureDaemonRun({ prompt: "go" });
+    assert.equal("approvals" in input, false);
+  });
+});
+
 // A run that omits `liveChat` gets an identity guessed by Jini, which counts it as a second person
 // and closes every live chat on the site. Another admin's run must opt out instead.
 describe("executeRun — live chat identity", () => {
