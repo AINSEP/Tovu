@@ -411,6 +411,9 @@
     "fs_files_get_custom_root": "which extra custom folder root setting for file access",
     "members_enable": "member enable unblock unban reactivate restore access",
     "newsletter_import_subscriptions": "import bulk many subscribers members newsletter batch",
+    "observability_change_failure_recording": "enable disable local failure recording privacy setting",
+    "observability_compare_versions": "compare releases versions commits regression slowdown new errors baseline",
+    "observability_read_failure_recording": "local failure recording privacy setting status",
     "observability_change_warning_settings": "warning limits threshold sensitivity loop busy processor memory freezes settings",
     "observability_clear_trace": "clear delete reset trace history timings performance data",
     "observability_read_ai_runs": "ai runs agent model tokens retries slow reply",
@@ -4238,6 +4241,18 @@
       "class": "edit",
       "confirmation": "plan",
       "input": "human-form"
+    },
+    "observability_change_failure_recording": {
+      "class": "edit",
+      "confirmation": "direct"
+    },
+    "observability_compare_versions": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "observability_read_failure_recording": {
+      "class": "read",
+      "confirmation": "direct"
     },
     "observability_clear_trace": {
       "class": "delete",

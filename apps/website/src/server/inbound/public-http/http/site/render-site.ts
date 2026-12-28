@@ -4,6 +4,7 @@ import { renderScriptAssets } from "@jini-ai/cookie-consent/render";
 import type { DiscoveredTheme } from "#src/features/theme/index";
 import { resolveTemplateId } from "#src/features/theme/render-contract";
 import { renderStaticPage } from "#src/features/theme/static-render";
+import { injectStaticSiteTitle } from "#src/features/theme/static-render-content";
 import { injectSiteAssistantIntoStaticPage } from "./render/site-assistant-mount.js";
 import { pageShell } from "./render/document-shell.js";
 import { entryContent } from "./render/post-body.js";
@@ -30,10 +31,10 @@ export const renderSite = (required: RenderSiteRequired): Promise<string> => ren
   loadLiquidSandbox: () => import("./worker-sandbox.js"),
   loadHandlebarsSandbox: () => import("./worker-sandbox.js"),
   renderBlock,
-  renderStaticPage: input => renderStaticPage({
+  renderStaticPage: input => renderStaticHome({
     ...input, theme: required.theme!,
     renderRegions: html => required.widgets ? renderStaticRegions({ html, regions: required.widgets.regions }) : html,
-  }) ?? undefined,
+  }, { siteTitle: required.siteTitle }),
   injectSiteAssistantIntoStaticPage,
   entryContent,
   entryList,
@@ -47,3 +48,8 @@ export const renderSite = (required: RenderSiteRequired): Promise<string> => ren
   EMPTY_MEDIA_ASSET_METADATA,
   pageShell: input => pageShell({ ...input, theme: required.theme }),
 });
+
+function renderStaticHome(input: Parameters<typeof renderStaticPage>[0], { siteTitle }: { siteTitle: string }): string | undefined {
+  const html = renderStaticPage(input);
+  return html === null ? undefined : injectStaticSiteTitle({ html, title: siteTitle });
+}

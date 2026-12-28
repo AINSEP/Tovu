@@ -16,7 +16,8 @@
     "tovu": "dist/src/cli/main.js"
   },
   "imports": {
-    "#src/*": "./apps/website/src/*.ts"
+    "#src/*": "./apps/website/src/*.ts",
+    "#plugin-adapters/*": "./apps/website/plugin-adapters/*.ts"
   },
   "scripts": {
     "ci": "node development/scripts/install-without-desktop.mjs ci",

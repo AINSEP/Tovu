@@ -17,7 +17,7 @@ import { renderTemplateBranchIfEligible, renderGenericPostPage } from "./post.js
 import { sendNoThemesInstalled } from "./virtual-page.js";
 import { handlePostNotFoundOnSlugRoute, handleSlugRouteError } from "@jini-ai/cms/public-http/routes/site/pages/handlers/post-not-found";
 import { captureVisitorEvent } from "@jini-ai/analytics/site/visitor-analytics";
-import { finishStaticTierDocument } from "../static-tier.js";
+import { finishThemedNotFound } from "../static-tier.js";
 import { listingBatchNotFound } from "./listing.js";
 import { visitorRenderFailure } from "#src/server/inbound/shared/visitor-failure";
 
@@ -34,7 +34,7 @@ export const registerSlugRoute: RouteRegistrar = ({ app, deps: appDeps }, _optio
   void app.get("/:slug", asyncRoute({ handler: (req, res, next) => ((deps) => {
   const missing = ({ theme, staticMenus }: { theme: DiscoveredTheme | null; staticMenus: StaticMenuMap | undefined }, _optional = {}) => handlePostNotFoundOnSlugRoute({
       redirect: () => tryRedirectPhase({ phase: "post_content", path: redirectLookupPath({ req }), workspaceId: deps.workspaceId, res, routing: { runPreContentPhase, runPostContentPhase } }),
-      theme, currentPath: req.path, staticMenus, finishStaticTierDocument: input => finishStaticTierDocument({ deps, input }, {}),
+      theme, currentPath: req.path, staticMenus, finishStaticTierDocument: input => finishThemedNotFound({ req, res, deps, input }),
       recordNotFound: () => void captureVisitorEvent({ deps, request: req, name: "site_not_found", properties: { routeTemplate: "/:slug" } }),
       fallbackHtml: "<h1>404 — page not found</h1><p><a href='/'>Home</a></p>", send: reply => void res.status(reply.status).type("html").send(reply.html),
     });

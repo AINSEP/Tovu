@@ -146,7 +146,7 @@ export function rechartsSourceDir(
   { resolvePackage = createRequire(import.meta.url).resolve }: { resolvePackage?: (id: string, options: { paths: string[] }) => string } = {},
 ): string {
   const here = path.dirname(fileURLToPath(import.meta.url));
-  const installRoot = path.resolve(here, "../../../../..");
+  const installRoot = path.resolve(here, "../..");
   const catalogJson = resolvePackage(`${RECHARTS_PACKAGE_NAME}/catalog`,
     { paths: [here, path.join(installRoot, "tovu"), path.join(installRoot, "app.asar")] });
   return path.join(path.dirname(catalogJson), "plugins", manifest.id, manifest.version);

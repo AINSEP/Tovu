@@ -1,3 +1,4 @@
+import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { createRequire } from "node:module";
 import path from "node:path";
 
@@ -32,7 +33,8 @@ interface DesktopRootsOptions {
 const findInstalledPackageDir: FindPackageDir = ({ fromDir, depName }) => {
   try {
     return path.dirname(createRequire(path.join(fromDir, "package.json")).resolve(`${depName}/package.json`));
-  } catch {
+  } catch (error) {
+    console.debug("Could not resolve an installed package", describeErrorForLog({ err: error }));
     return undefined;
   }
 };

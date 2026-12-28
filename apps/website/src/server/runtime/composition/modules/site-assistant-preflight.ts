@@ -3,6 +3,7 @@ import { markTerminalResponse } from "#src/server/inbound/shared/request-admissi
 import type { Request, Response } from "express";
 import type { RouteDeps } from "#src/server/routes/types";
 import type { ProviderProtocol } from "@jini-ai/agent-runtime/providers/tool-turn";
+import { siteAssistantEndpointOverride } from "#plugin-adapters/site-assistant";
 import { resolveBoundedHistory, isPublicAssistantEnabled, resolvePublicAssistantAvailability, type SiteAssistantErrorReporter, type SiteAssistantHistoryTurn } from "#src/assistant/index";
 import { resolveClientIp } from "#src/contracts/core/rate-limit/rate-limit";
 import { readVisitorTurnId } from "#src/assistant/site/visitor-turn-dedupe";
@@ -121,7 +122,7 @@ interface SiteAssistantEnvFallbacks {
 
 /** Keep the documented Google endpoint override; keys and models must come from saved credentials. */
 export function siteAssistantEnvFallbacks({ env, protocol }: { env: NodeJS.ProcessEnv; protocol: ProviderProtocol }, _optional: Record<string, never> = {}): SiteAssistantEnvFallbacks {
-  return { baseUrl: protocol === "google" ? env.TOVU_SITE_ASSISTANT_BASE_URL?.trim() || undefined : undefined };
+  return { baseUrl: siteAssistantEndpointOverride({ env, protocol }) };
 }
 
 /**

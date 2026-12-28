@@ -18,7 +18,7 @@ import { createCredentialSaveHandlers, createCredentialToolRegistrations } from 
 import type { DeployTargetRegistry, LoadedDeployTarget } from '@jini-ai/devops/deploy/site/deploy-targets/types';
 import { CustomCredentialDuplicateLabelError, CustomCredentialValidationError, CustomCredentialSecretStoreUnconfiguredError } from '../store.js';
 import type { CustomCredentialToolHost, CredentialToolActorDeps, CredentialToolOperations } from '@jini-ai/integrations/credentialed-http/tools';
-import { credentialToolDeps, ctx, fixedExchanges, oldEntryHashes } from './extract-s8-c2p2-pins.support.js';
+import { credentialToolDeps, ctx, fixedExchanges, oldEntryHashes, REVIEWED_OLD_ENTRY_HASHES } from './extract-s8-c2p2-pins.support.js';
 import { bindPublishCompatibility } from "@jini-ai/devops/deploy/site/publish-credentials/compatibility-port";
 
 const ids = { list: 'acme_inventory', verify: 'acme_check', setUsername: 'acme_username', makeRequest: 'acme_request', writeFiles: 'acme_files', save: 'acme_save' };
@@ -179,17 +179,8 @@ async function submit(f: ReturnType<typeof fixture>, handler: ToolHandler, input
   return { result, emitted };
 }
 
-// copyCard and copyDescriptors re-recorded after 0b05623b changed the card and tool descriptions
-// copyDescriptors re-recorded again for @jini-ai/core 0.7.5 (credential_copy_from_project search metadata gained queries)
-// credentialDescriptors re-recorded for f444caf8 and 397d6b29 (Tovu's verify/make_request copy, Jini 0.7.38 descriptions)
-// (the same values extract-s8-c2p2-host-inputs.test.ts pins; createCard unchanged).
 test('old entries retain the four independently recorded card/descriptor hashes', async () => {
-  assert.deepEqual(await oldEntryHashes(), {
-    copyCard: 'cb44d9f7877e4d5549f0fbbd94c7f4a8e4aeb8456145d518aee35634ffb2f3f3',
-    createCard: '63acf4f1ca0d7ccbd35f7415f086baf8c1f4225ec49d85aa0dd355b187251a75',
-    credentialDescriptors: 'eaeeb9452ff5db073029997e486529d237127984f26a30abe7650d63b8e454cb',
-    copyDescriptors: '8ef9249f6bb4415fcb1cd29a66674a4d946efc4fd5e6fbe084d3e0a022fc0c37',
-  });
+  assert.deepEqual(await oldEntryHashes(), REVIEWED_OLD_ENTRY_HASHES);
 });
 
 test('foreign handler keys, catalog path, permissions and plugin-owned labels are actually consumed', async () => {

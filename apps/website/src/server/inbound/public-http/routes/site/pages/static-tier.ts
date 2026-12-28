@@ -1,8 +1,10 @@
 import type { SiteChatSelection } from "../../../http/site/site-chat-markup.js";
 import type { Request, Response } from "express";
+import type { RouteDeps } from "#src/server/routes/types";
 import type { PublicPostRecord as PostRecord } from "@jini-ai/cms/posts/post";
 // Keep request rendering separate from theme installation, imports, and agent tools.
 import { renderStaticPage } from "#src/features/theme/static-render";
+import { injectStaticSiteTitle, SITE_TITLE_ATTRIBUTE } from "#src/features/theme/static-render-content";
 import { type StaticFeaturedImage } from "#src/features/theme/index";
 import type { DiscoveredTheme } from "#src/features/theme/theme";
 import { expandPartials, scanEmbedMarkers } from "@jini-ai/cms/widgets/markers";
@@ -24,7 +26,7 @@ import { resolvePostPreviewsForRender } from "./render-context/post-previews.js"
 import { resolveCollectionListsForRender, type CollectionListsCollaborators } from "@jini-ai/cms/public-http/routes/site/pages/render-context/collection-lists";
 import { warnCollectionLists } from "#src/server/runtime/composition/collection-list-warnings";
 import { ENTRY_LIST_ATTRIBUTE } from "#src/features/theme/entry-list-markup";
-import { resolvePerVisitorResponse, sendPublicPage } from "./response.js";
+import { readPageResourceConsent, resolvePerVisitorResponse, sendPublicPage } from "./response.js";
 import { finishStaticTierDocument as finishStaticDocument, serveStaticThemeIndex as serveIndex, staticThemeScripts } from "@jini-ai/cms/public-http/routes/site/pages/static-tier";
 
 /** The CMS domain functions collection-marker resolution is injected with, bound once from their public subpaths. */
@@ -42,7 +44,7 @@ const COLLECTION_LIST_COLLABORATORS: CollectionListsCollaborators = {
 export async function prepareStaticThemeMarkup({ deps, theme, html }: {
   deps: TemplateRenderDeps; theme: DiscoveredTheme; html: string;
 }): Promise<string> {
-  const expanded = expandPartials({ defaultSlots: DEFAULT_THEME_SLOTS, html, theme });
+  const expanded = await bindStaticSiteTitle({ deps, html: expandPartials({ defaultSlots: DEFAULT_THEME_SLOTS, html, theme }) });
   const declared = theme.manifest.regions;
   if (!declared?.length) return expanded;
 
@@ -56,6 +58,15 @@ export async function prepareStaticThemeMarkup({ deps, theme, html }: {
   }) : undefined;
 
   return renderStaticRegions({ html: expanded, regions: widgets?.regions ?? {}, scan });
+}
+
+/** Only opted-in theme markup needs a title read. Older preview bindings can keep the authored text. */
+async function bindStaticSiteTitle({ deps, html }: { deps: TemplateRenderDeps; html: string }, _optional = {}): Promise<string> {
+  if (!html.includes(SITE_TITLE_ATTRIBUTE)) return html;
+  const { workspaceId, settingsRepo, siteTitlePreservationStore, workspaceRepo, siteDisplayName } = deps;
+  if (!settingsRepo || !siteTitlePreservationStore || !workspaceRepo || !siteDisplayName) return html;
+  const title = await resolveSiteTitleForRender({ workspaceId, settingsRepo, siteTitlePreservationStore, workspaceRepo, siteDisplayName });
+  return injectStaticSiteTitle({ html, title });
 }
 
 export const finishStaticTierDocument = async (
@@ -76,6 +87,17 @@ export const finishStaticTierDocument = async (
     staticThemeScripts: () => staticThemeScripts({ theme }),
     get documentAssets() { return deps.documentAssets; },
   }, input: { pageId, html: await prepareStaticThemeMarkup({ deps, theme, html }), currentPath, staticMenus, postPreviewsAccess, featuredImage, postAuthor } });
+
+/** Render the theme's error document with the same raw-resource policy as ordinary pages. */
+export async function finishThemedNotFound({ req, res, deps, input }: {
+  req: Request; res: Response; deps: RouteDeps; input: StaticTierDocumentInput;
+}, _options = {}): Promise<string> {
+  const html = await finishStaticTierDocument({ deps, input });
+  const page = await readPageResourceConsent({ req, deps, html });
+  // A shared cache could replay the visitor's consent-dependent 404 to another visitor.
+  if (page.varies) res.set("Cache-Control", "private, no-store");
+  return page.html;
+}
 
 /** What {@link finishStaticTierDocument} finishes: one static-tier page of `theme`, and who is asking. */
 interface StaticTierDocumentInput {

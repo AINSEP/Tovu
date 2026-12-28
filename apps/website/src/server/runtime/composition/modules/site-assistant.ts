@@ -213,8 +213,8 @@ async function handleSiteAssistantResume({ req, res, context, secrets }: {
     await handleVisitorAgUiResume({ req, res, ports: {
       enabled, allowsOrigin: frontend.allowsOrigin, limiter: confirmLimiter,
       resolveApprovalOwner: frontend.resolveApprovalOwner, resume: approvalResume,
-      openSegment: ({ threadId, runId }) => {
-        const writer = createVisitorAgUiSegmentWriter({ res, deps, wireIds: { threadId, runId } });
+      openSegment: ({ threadId, runId, parentRunId }) => {
+        const writer = createVisitorAgUiSegmentWriter({ res, deps, wireIds: { threadId, runId, parentRunId } });
         segment = { res, writer, runId };
         beginStream({ req, res });
         writer.start();

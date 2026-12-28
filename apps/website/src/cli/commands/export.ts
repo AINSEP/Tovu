@@ -73,7 +73,7 @@ function printExportReport(report: ExportReport): void {
     process.stderr.write(`tovu export: skipped (${skip.reason}): ${skip.detail}\n`);
   }
   for (const reference of report.droppedReferences ?? []) {
-    process.stderr.write(`tovu export: warning: dropped ${reference.attribute} on ${reference.page}: ${reference.url} (${reference.reason})\n`);
+    process.stderr.write(droppedReferenceWarning({ reference }));
   }
   for (const failure of report.routes.failed) {
     process.stderr.write(`tovu export: FAILED route ${failure.path} (${failure.kind}): ${failure.reason}\n`);
@@ -96,6 +96,12 @@ function printExportReport(report: ExportReport): void {
   if (report.basePathRewriteWarning) {
     process.stderr.write(`tovu export: warning: ${report.basePathRewriteWarning}\n`);
   }
+}
+
+function droppedReferenceWarning({ reference }: { reference: ExportReport["droppedReferences"][number] }, _optional = {}): string {
+  const detail = `dropped ${reference.attribute} on ${reference.page}: ${reference.url} (${reference.reason})`;
+  const explanation = reference.reason === "needs-server" ? ". This route will not work on a static host." : "";
+  return `tovu export: warning: ${detail}${explanation}\n`;
 }
 
 /** Reject an export that reported a failed route or asset after printing the report.

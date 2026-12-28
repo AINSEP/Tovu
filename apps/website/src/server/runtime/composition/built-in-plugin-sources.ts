@@ -1,6 +1,6 @@
 import { CONTENT_ANALYZER_RUNTIME_SOURCE } from "#src/features/plugin-runtime/built-ins/content-analyzer/index";
 import { WORD_COUNT_RUNTIME_SOURCE } from "#src/features/plugin-runtime/built-ins/word-count/index";
-import { RECHARTS_RUNTIME_SOURCE } from "./charts-recharts-source.js";
+import { RECHARTS_RUNTIME_SOURCE } from "#plugin-adapters/default-chart";
 
 /** Every plugin that ships inside the product. The CLI installer reads its "cannot shadow a built-in"
  *  ids from here so a built-in added to this list is protected there too, without a second copy to forget. */

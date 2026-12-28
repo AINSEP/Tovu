@@ -17,6 +17,7 @@
  *    fence for that exact folder, against live/starting/stopping state read at action time.
  * Nothing here removes anything except `trashFolder`, and that only through the injected OS Trash.
  */
+import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import path from "node:path";
 import {
   listAmbiguousPartitions, listCandidates, partitionDirName, resolvePartitionRoot,
@@ -105,7 +106,11 @@ async function readInventory(required: StorageSheetSourcesRequired): ReturnType<
 
 /** Live/starting/stopping/maintenance read at action time; a throw is unknown. */
 function runtimeState(siteActivity: StorageSheetSourcesRequired["trash"]["siteActivity"], dir: string): SiteRuntimeState {
-  try { return siteActivity({ dir }) === "idle" ? "stopped" : "running"; } catch { return "unknown"; }
+  try { return siteActivity({ dir }) === "idle" ? "stopped" : "running"; }
+  catch (error) {
+    console.debug("Could not read the site's runtime state", describeErrorForLog({ err: error }));
+    return "unknown";
+  }
 }
 
 /** Dismissed-folder OS Trash, re-checked inside the add/open fence for that folder. */

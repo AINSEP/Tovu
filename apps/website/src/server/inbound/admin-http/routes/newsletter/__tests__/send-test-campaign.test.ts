@@ -258,6 +258,24 @@ test("send-test-campaign: a real send only reaches the given testAddresses -- no
   assert.equal(stored?.status, "draft", "a test send must never transition campaign status");
 });
 
+test("send-test-campaign: the saved editorial body reaches the test recipient", async (t) => {
+  const mailer = makeMailer();
+  const { app, deps } = buildApp({ mailer });
+  await deps.newsletterCampaignRepo.saveCampaignRow(makeCampaign({
+    preheader: null,
+    bodyJson: { type: "doc", content: [
+      { type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: "Next event" }] },
+      { type: "paragraph", content: [{ type: "text", text: "The work" }, { type: "text", text: "shop", marks: [{ type: "bold" }] }, { type: "text", text: " starts on Friday." }] },
+    ] },
+  }));
+  const { status } = await post(t, app, `/api/admin/v1/workspaces/${WORKSPACE_ID}/newsletter/campaigns/camp-1/send-test`, {
+    testAddresses: ["tester@test.com"],
+  });
+  assert.equal(status, 200, "the route accepts the test send");
+  assert.deepEqual(mailer.sentTo, ["tester@test.com"], "only the test address receives the message");
+  assert.equal(mailer.calls[0]?.[0].text, "Next event\n\nThe workshop starts on Friday.", "the message contains the saved heading and paragraph without splitting inline marks");
+});
+
 test("send-test-campaign: a per-address mailer failure is reported with ok:false and the errorCode, without failing the whole request", async (t) => {
   const mailer = makeMailer((email) =>
     email === "bad@test.com"

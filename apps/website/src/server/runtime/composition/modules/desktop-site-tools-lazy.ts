@@ -38,7 +38,7 @@ export function registerLazyDesktopSiteToolRoutes(
       // Revoke already-issued grants synchronously, before the host closes site storage.
       if (active) { await active.close({}); return; }
       // A failed import created no sessions. Its requesting route owns error reporting.
-      await opening?.catch(() => undefined);
+      await Promise.allSettled([opening]);
     },
   };
 }

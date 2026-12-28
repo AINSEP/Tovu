@@ -135,6 +135,7 @@ test("accept resumes the parked call exactly once (end to end)", { timeout: 10_0
   assert.equal(resumed.status, 200);
   const segment = events(await resumed.text());
   assert.deepEqual([segment[0]?.type, segment[0]?.runId], ["RUN_STARTED", "run-2"]);
+  assert.equal(segment[0]?.parentRunId, "run-1");
   assert.equal(segment.at(-1)?.type, "RUN_FINISHED");
   assert.deepEqual(runs.map(run => run.outcome.status), ["succeeded"]);
   assert.equal(requests.length, 2, "one continuation of the SAME provider call, not a fresh run");

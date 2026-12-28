@@ -11,9 +11,9 @@ import type { AuthorizeFn } from '@jini-ai/core/contracts/events';
 import { PAGES_EDIT_HTML_PERMISSION } from '../../contracts/core/page-html-permission.js';
 
 /** The email-template tool catalog, bound once with this host's Pages HTML edit permission. */
-// Why: @jini-ai/platform 0.7.12 leaves this catalog's return type inferred, so its inputExample union gains
-// `id?: undefined` and no longer fits AgentToolDefinition; drop the cast once Jini annotates it (open-bugs 2026-12-10).
-const existingCatalog = createEmailTemplatesAgentToolCatalog({ copy: { editHtmlPermission: PAGES_EDIT_HTML_PERMISSION } }) as AgentToolDefinition[];
+// Why: Jini's declared return type keeps heterogeneous input examples from inferring optional
+// `undefined` properties, so the host can check the catalog directly against AgentToolDefinition.
+const existingCatalog: AgentToolDefinition[] = createEmailTemplatesAgentToolCatalog({ copy: { editHtmlPermission: PAGES_EDIT_HTML_PERMISSION } });
 const renameTool: AgentToolDefinition = {
   name: "email_template_rename",
   description: "Rename an email template while preserving its HTML. Use email_template_get for its ID and current version.",

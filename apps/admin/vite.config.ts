@@ -228,6 +228,8 @@ export default defineConfig({
       // `@jini-ai/chat-react`'s runtime picker requests agent icons from this root-relative path
       // (see `apps/website/src/server/runtime/composition/app.ts`'s matching route for why it can't just live under `/admin/`).
       "/agent-icons": { target: process.env.TOVU_API_URL ?? `${apiScheme}://localhost:3000`, changeOrigin: false, secure: false },
+      // Assistant Image cards load imported media from the same site path as the deployed admin.
+      "/m/": { target: process.env.TOVU_API_URL ?? `${apiScheme}://localhost:3000`, changeOrigin: false, secure: false },
       // `theme-static-assets.ts`'s `express.static` mount — a `static`-tier theme's own `css/`/
       // `js/`/`screenshots/` files, requested root-relative by the theme's own rendered HTML and by
       // `apps/admin/src/features/themes/Themes.tsx`'s theme-card preview thumbnail. Without this, those requests 404 against

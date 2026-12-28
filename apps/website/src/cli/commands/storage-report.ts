@@ -1,3 +1,4 @@
+import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { resolveDirectoryTarget } from "@jini-ai/platform/fs";
@@ -74,7 +75,13 @@ function isDatabase(category: SiteStorageLocationCategory): boolean {
 
 function preMigrationCopies({ opsDir }: { opsDir: string }): SiteStoragePath[] {
   let names: string[];
-  try { names = readdirSync(opsDir); } catch { return []; }
+  try { names = readdirSync(opsDir); } catch (error) {
+    // A site with no migration backups may never have created this directory.
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+      console.warn("Could not list migration backups", describeErrorForLog({ err: error }));
+    }
+    return [];
+  }
   return names.filter(name => name.startsWith(MIGRATION_BACKUP_PREFIX) && name.endsWith(".db"))
     .map(name => ({ category: "pre-migration-copies" as const, path: path.join(opsDir, name) }));
 }

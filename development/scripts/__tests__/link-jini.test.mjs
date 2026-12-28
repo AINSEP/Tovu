@@ -49,6 +49,19 @@ function runLink({ repo, jini }, args = [], script = "link-jini.mjs") {
   });
 }
 
+test("link-jini finds a complete sibling checkout without an explicit package directory", () => {
+  const fixture = buildFixture();
+  try {
+    // This fixture-only dependency keeps the test independent of any checkout under the user's home.
+    const dependency = "link-jini-sibling-fixture";
+    writeJson({ file: path.join(fixture.repo, "package.json"), value: { dependencies: { [`@jini-ai/${dependency}`]: "^0.7.0" } } });
+    fs.mkdirSync(path.join(fixture.jini, dependency));
+    runLink({ repo: fixture.repo, jini: "" });
+    assert.equal(linkTarget({ repo: fixture.repo, app: [], name: dependency }), path.join(fixture.jini, dependency));
+    assert.equal(linkTarget({ repo: fixture.repo, app: ["apps", "admin"], name: "core" }), path.join(fixture.jini, "core"));
+  } finally { fs.rmSync(fixture.root, { recursive: true, force: true }); }
+});
+
 function linkTarget({ repo, app, name }) {
   const linkPath = path.join(repo, ...app, "node_modules", "@jini-ai", name);
   if (!fs.existsSync(linkPath)) return null;

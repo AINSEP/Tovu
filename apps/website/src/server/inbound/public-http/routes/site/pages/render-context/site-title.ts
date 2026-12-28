@@ -6,7 +6,7 @@ import { resolveSiteTimeZoneSafely } from "@jini-ai/cms/widgets/date-label";
 import { resolveSiteTitle } from "@jini-ai/cms/settings/site/site-title";
 import { siteTitleHostBindings } from "#src/features/settings/site-title-legacy";
 import type { RouteDeps } from "#src/server/routes/types";
-import { publicPostRepo } from "#src/features/post/public-reads";
+import { publicPostRepo } from "#src/features/post/post-read";
 
 type SiteTitleRenderDeps = Pick<RouteDeps, "workspaceId" | "settingsRepo" | "siteTitlePreservationStore" | "workspaceRepo" | "siteDisplayName">;
 

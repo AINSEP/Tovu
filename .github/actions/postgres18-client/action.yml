@@ -1,0 +1,22 @@
+name: PostgreSQL 18 client
+description: Match the dump and restore tools to the PostgreSQL 18 test service.
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        # An older client can run SQL against this service, but pg_dump refuses a newer server.
+        pg_bin=/usr/lib/postgresql/18/bin
+        if [[ ! -x "$pg_bin/pg_dump" || ! -x "$pg_bin/pg_restore" ]]; then
+          source /etc/os-release
+          keyring="$RUNNER_TEMP/postgresql-ci.gpg"
+          curl --fail --silent --show-error https://www.postgresql.org/media/keys/ACCC4CF8.asc | gpg --batch --dearmor --output "$keyring"
+          sudo install -m 0644 "$keyring" /usr/share/keyrings/postgresql-ci.gpg
+          printf 'deb [signed-by=/usr/share/keyrings/postgresql-ci.gpg] https://apt.postgresql.org/pub/repos/apt %s-pgdg main\n' "$VERSION_CODENAME" |
+            sudo tee /etc/apt/sources.list.d/postgresql-ci.list >/dev/null
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=60 update
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=60 install -y --no-install-recommends postgresql-client-18
+        fi
+        "$pg_bin/pg_dump" --version
+        "$pg_bin/pg_restore" --version
+        echo "$pg_bin" >> "$GITHUB_PATH"
