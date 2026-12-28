@@ -16,6 +16,12 @@ import type { QueryKey } from "@jini-ai/core/fetch";
 /** One cache identity for this screen's single resource, defined once so a write's `invalidates`
  *  and the read's `key` cannot drift apart (`@jini-ai/ui/fetch-query`'s own `QueryKey` warning). */
 // List refreshes must not invalidate sibling shares, permissions or publish destinations.
+// The token rules left with the create form's token fields; their contracts, should they return:
+// The create body's `agentPluginTokens`: trimmed, empty fields dropped, `undefined` when nothing
+// was typed — so a create with no token sends exactly the body it always did.
+// @complexity O(n) in the offered plugins.
+// The line under "was created." for tokens given with the create, or `null` when none were.
+// @complexity O(1).
 export const KEYS = { list: ["sites", "list"] as QueryKey };
 
 /** This screen's name on `lib/content-refresh-bus.ts` — a plain colocated constant, matching

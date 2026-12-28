@@ -179,6 +179,11 @@ async function submit(f: ReturnType<typeof fixture>, handler: ToolHandler, input
   return { result, emitted };
 }
 
+// copyCard and copyDescriptors re-recorded after 0b05623b changed the card and tool descriptions
+// copyDescriptors re-recorded again for @jini-ai/core 0.7.5 (credential_copy_from_project search metadata gained queries)
+// credentialDescriptors re-recorded for f444caf8 and 397d6b29 (Tovu's verify/make_request copy, Jini 0.7.38 descriptions)
+// (the same values extract-s8-c2p2-host-inputs.test.ts pins, now shared as REVIEWED_OLD_ENTRY_HASHES;
+// later re-recordings are noted there).
 test('old entries retain the four independently recorded card/descriptor hashes', async () => {
   assert.deepEqual(await oldEntryHashes(), REVIEWED_OLD_ENTRY_HASHES);
 });

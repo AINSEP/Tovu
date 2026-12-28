@@ -150,6 +150,8 @@ test("C16 a row settled between the CAS and the reload starts neither a continua
   await until(() => h.seen.loadHeld, "the post-CAS reload is held");
   assert.equal(await h.ledger.settle(settlement(h.message.runId!, "failed")), true);
   h.hold.loadAfterAdvance.resolve();
+  // When this pinned F4, a terminal check before launch would change exactly these three assertions;
+  // that check now exists, and these are the three it changed.
   assert.equal(await result, "terminal");
   assert.equal(h.seen.launches.length, 0);
   assert.equal(h.finalizer.activeCount(), 0);

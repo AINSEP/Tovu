@@ -413,8 +413,9 @@ function copySite({ site, into }) {
 }
 
 /**
- * Per-file esbuild transpile into `<into>/dist`, laid out like `npm run build` so internal imports
- * and resource paths resolve from the same directories.
+ * Per-file esbuild transpile of `apps/website/src` (and its sibling `plugin-adapters`) into `<into>/dist`, laid out like `npm run build`'s
+ * dist (`dist/src`, `dist/plugin-adapters`, `dist/package.json`, `dist/content`) so path lookups relative to compiled files hold.
+ * Laid out like `npm run build` so internal imports and resource paths resolve from the same directories.
  * @returns the compiled CLI entry.
  */
 async function compileServer({ into }) {

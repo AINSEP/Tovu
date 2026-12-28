@@ -12,10 +12,16 @@ import {
 } from "../Sites.hooks";
 
 /**
- * The component suite exercises these derivations through rendered output. The direct test for
- * {@link resolveDatabaseOptionClassName} also checks that an unavailable backend never renders
- * as selected. Creation passes the same value for selection and availability, so rendered tests
- * would miss a regression when a different caller passes selected for an unavailable option.
+ * @file Direct tests for the derivations behind the Runner port (2026-09-05).
+ *
+ * The component suite exercises each of these through rendered output; what it cannot exercise is
+ * the INVARIANT on {@link resolveDatabaseOptionClassName} — that an unavailable backend never
+ * renders as a selected one. `CreateSiteOnboarding.tsx` originally called it with `selected` and
+ * `available` set to the same value, so a regression making `available: false, selected: true`
+ * return `is-selected` would sail past every rendering assertion in the app while leaving the
+ * function one careless call site away from painting Supabase as the chosen database. Creation
+ * (`resolveSiteDatabaseCards`) again passes the same value for both; availability still wins over
+ * selection, so a different caller passing selected for an unavailable option is caught here.
  */
 const fakeT = (key: string): string => key;
 

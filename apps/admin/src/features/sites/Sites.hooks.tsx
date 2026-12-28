@@ -232,8 +232,25 @@ function resolveDatabaseAvailability({ available, t }: { available: boolean; t: 
   };
 }
 
-/** The picker markup consumes these decisions directly. Availability and selection are distinct.
+/** The picker markup consumes these decisions directly; availability and selection are distinct.
  * The form displays fixed backend choices because creation always provisions the built-in database.
+ *
+ * This replaced the form's database disclosure hook (`useCreateSiteDatabase`) when the optional
+ * token fields left the create form. Its reasons still bind any return of selectable options:
+ * Admin's database disclosures, using its existing token controller rather than a second token
+ * lifecycle. Hosted content databases remain unavailable in production: injected options exercise
+ * the selected states without promising provisioning that `initSite` cannot deliver.
+ * Leaving Supabase clears its hidden token, and leaving the form clears all tokens, so a later
+ * SQLite create cannot send a credential from an earlier disclosure. Empty still means connect
+ * later; the token controller remains the owner of normalization and submission.
+ * Derive disclosures here so their branching stays out of markup. No installed Supabase plugin
+ * means no token field; other plugins do not acquire a parallel standalone section.
+ * SQLite has no fields: there is nothing to configure, which is the point of it.
+ * Its select handler refused unavailable options. Refuse DOM-forced selection too: a disabled
+ * attribute alone is not the boundary. Which fields a selected option discloses: no installed
+ * Supabase plugin means no token field, so Supabase then has nothing to disclose; custom always
+ * has its own fields. One pure derivation built, as it does here,
+ * everything one database option renders except its select handler.
  * @complexity O(1). */
 export function resolveSiteDatabaseCards({ t }: { t: Translate }) {
   return resolveSiteDatabaseOptions({ t }).map((option) => ({
@@ -317,8 +334,9 @@ export function resolveSiteCardView(
     lifecycle: resolveCardLifecycleButton({ local, lifecycle }),
     openUrl: lifecycle || local.external ? local.openUrl : null,
     menu: resolveSiteCardMenu({ site, snapshot, local, lifecycle, switchingEnabled, activatingName }),
-    // The serving card's one sentence explains why it has no Stop. Spread it into the view so
-    // a card with nothing to say carries no key at all.
+    // The serving card's one sentence: why it has no Stop, or that Stop would cut off a running chat
+    // (the latter only while the address-handover Stop existed; it no longer does). Spread into the
+    // view, so a card with nothing to say carries no key at all.
     ...(local.serving ? { disabledMenuTitleKey: "Stop or remove isn't available for the site you're using." } : {}),
   };
 }
@@ -326,8 +344,10 @@ export function resolveSiteCardView(
 type LocalSiteCard = ReturnType<typeof resolveLocalSiteCard>;
 
 /** The one visible lifecycle button, or `null` for an external process, a card without local
- * management, or the site supplying the current listener. A live process gets a secondary Stop.
- * @complexity O(1). */
+ *  management, or a serving site (the site supplying the current listener). That once meant a
+ *  serving site with no other site to take over; now the address-handover Stop is gone, so a
+ *  serving site always gets `null`. A live process gets a secondary Stop; on the serving site
+ *  that Stop handed its address over. @complexity O(1). */
 function resolveCardLifecycleButton({ local, lifecycle }: { local: LocalSiteCard; lifecycle: boolean }) {
   if (!lifecycle || local.serving || local.external) return null;
   return { action: local.action, labelKey: local.actionLabel, className: local.action === "stop" ? "btn-secondary" : "btn-primary", disabled: local.disabled };

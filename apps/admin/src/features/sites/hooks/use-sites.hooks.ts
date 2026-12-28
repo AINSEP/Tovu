@@ -89,6 +89,12 @@ export interface SitesController {
    *  SitesController.createName} again (via {@link SitesController.setCreateName}), so the banner
    *  can never sit next to an unrelated name. */
   createdName: string | null;
+  // The create form's token fields were removed with `pluginTokens` and `createdTokens`. Their
+  // docs, for a host that restores them: The optional access-token fields on the create form — see `use-create-site-plugin-tokens.hooks.ts`.
+  // What happened to tokens given with the last successful create: the services' display names and
+  // the translated line to show after them, or `null` when none were given. Cleared with
+  // {@link SitesController.createdName}. Its resolver: {@link SitesController.createdTokens} from a create response.
+  // @complexity O(n) in the plugin ids returned.
   /** Persists `name` as the next boot's site. Never switches anything — see this file's header. */
   activate: (name: string) => void;
   /** The row currently mid-activate, so exactly one button shows a pending label. */
@@ -326,5 +332,6 @@ function resolveCreateNameError({ raw, key, t }: { raw: string; key: string | nu
 export function useWiredSites(): SitesController {
   const locale = useAdminLocale();
   const t = useCallback((key: string): string => defaultT({ locale: locale, key: key }), [locale]);
+  // SQLite is the only available database choice here, so no service token field can open.
   return useSites(defaultSitesPort, t);
 }

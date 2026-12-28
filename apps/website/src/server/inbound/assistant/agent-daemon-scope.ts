@@ -182,8 +182,9 @@ const routeDeps = await createAgentDaemonCoreDeps({ env, token: siteToolToken },
 const ATTACHMENT_UPLOAD_DIRECTORY = routeDeps.siteStoragePaths.chatAttachmentsDir;
 const { logger, reporter } = scopeDiagnostics({ siteId, tracker: routeDeps.tracker, diagnostics: siteLog.diagnostics, createErrorReporter: optional.createErrorReporter });
 
-// A finished run is still readable, so its owner must stay known. Replay restores this registry
-// without restoring the live principal maps used by the run-scoped credentials.
+// The same fact as `principalByRunId` with the opposite lifetime — a finished run is still readable, so its owner must
+// stay known. See `Jini packages/daemon/src/run-credentials.ts` for why the two maps are not redundant.
+// Replay restores this registry without restoring the live principal maps used by the run-scoped credentials.
 const runOwners = createRunOwnerRegistry({}, {});
 const replay = openScopeRunReplay({ env, contentDbPath: routeDeps.siteStoragePaths.contentDbPath, owners: runOwners });
 if (replay) daemonStore = withScopeRunReplay({ replay, store: daemonStore });
@@ -367,7 +368,10 @@ const conversationStartLock = createConversationStartLock({}, {});
 
 function scopeEventLog({ replay }: { replay: ScopeRunReplay | undefined }, _optional = {}) {
   if (replay) return replay;
-  // The ephemeral log bounds itself (payloads are compacted 15 min after `end`; at most 1000 runs are held).
+  // The in-memory log bounds itself (a run's payloads are compacted 15 min after its `end`; at most
+  // 1000 runs are held), and the durable transcript is `ai_chat_messages.events_json`. Dropping a run's
+  // events when the lifecycle evicts its record gives both the same lifetime (memory cause 2, 2026-10-21).
+  // With replay on, the replay log takes its place and is dropped on the same eviction.
   const eventLog = createInMemoryEventLog({});
   return eventLog;
 }

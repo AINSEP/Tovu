@@ -456,6 +456,9 @@ describe("Sites — the ported database picker tells the truth about what it can
       expect(screen.queryByLabelText(label)).toBeNull();
     }
     // A URL, key or token input here would imply that creation can configure a hosted database.
+    // 564fea48e removed Supabase's inert URL/key fields: its working path was the optional inline
+    // token field, so a URL/key input here would be a regression, not a preview. That token field
+    // has since left the create form too, so its label is refused here as well.
     for (const label of ["Supabase project URL", "Supabase API key", "Paste an access token"]) {
       expect(screen.queryByLabelText(label)).toBeNull();
     }

@@ -848,8 +848,47 @@ function noDeepImportRules(mod) {
   // The primary deep-import checks were promoted after each violation was resolved through a
   // public entry or a reviewed exception. Companion rules use separate enforcement because their
   // callers have different boundary requirements.
+  //
+  // How the per-module promotion earned `error` (the former PROMOTED_NO_DEEP_IMPORTS set, now every
+  // module): modules whose `no-deep-imports:<mod>` rule has had its full per-file Category 1/2/3 triage done
+  // (every violation resolved to a mechanical redirect, a barrel export, or a named config exemption —
+  // no open design question) and re-verified at 0 violations were promoted from `warn` to `error`.
+  // Promotion was per-module and applies only to the primary `no-deep-imports` rule. Companion
+  // rules use separate enforcement because their callers have different boundary requirements.
+  // The triage records behind the first promotions:
+  //  - features/post: 2026-08-13-features-post-deep-import-trace.md — 25 violations (20 wrong-door redirects, 2
+  //    barrel additions, 3 tool-registration-seam exemptions), re-verified at 0 after the fix.
+  //  - features/deployments: 2026-08-17 no-deep-imports:features/deployments triage — 19 violations (2 EXTRA_TO_EXEMPT
+  //    registrations covering 3 files — static-publish/index.ts, publish-credentials/index.ts,
+  //    publish-agent-tools.ts, all pre-existing legitimate doors the rule generator had no way to
+  //    recognize — plus 2 barrel additions to index.ts and 2 redirects up to the publish-credentials
+  //    sub-barrel), re-verified at 0 after the fix.
+  //  - 2026-08-17 long-tail sweep (12-module dispatch) — each driven to 0 and re-verified:
+  //     - origin: 5 wrong-door redirects (newsletter/{unsubscribe,launch-gate,confirmation}.ts).
+  //     - features/theme: 1 wrong-door redirect + 1 barrel addition (theme-files.ts's Explore-screen
+  //       file read/write surface, no self-cycle risk, no exclusion note).
+  //     - features/commerce: 1 wrong-door redirect + 1 barrel addition (storefront.ts's read-model
+  //       mapper, matching the barrel's own `export *` pattern).
+  //     - seo: 1 wrong-door redirect (put-entry.ts's invalidateSitemapCache).
+  //     - routing: 1 wrong-door redirect (seo.ts's RouteResolverDeps type).
+  //     - members: 1 wrong-door redirect (server-modules.unit.test.ts's ConsoleMailerAdapter).
+  //  - 2026-08-18 cheap-tail sweep (session 16 handoff's "Next Steps" item 1) — each driven to 0 and
+  //    re-verified:
+  //     - widgets/resolvers: 3 wrong-door redirects, all onto a new barrel addition (the three real
+  //       v1 resolver factories — createRecentEntriesResolver/createMenuResolver/
+  //       createContactFormResolver — each reached only by its own dedicated unit/integration test).
+  //     - media: 2 wrong-door redirects (CORE_PUBLIC_TRANSFORM_NAME, already re-exported from
+  //       index.ts via bootstrap.ts).
+  //     - comments: 2 warnings resolved by adding tool-contribution-registry.test.ts to
+  //       TOOL_REGISTRATION_TEST_FROM_EXTRA (same shape as the three test files already there — a
+  //       contract test building fixtures against a domain's real tool-registrations.ts/agent-tools.ts
+  //       seam), not a barrel change.
+  //     - site-dir: 2 warnings resolved by adding cli/commands/export.ts to COMPOSITION_ROOTS — it is
+  //       architecturally identical to serve.ts (same bootSiteDir/resolveDirectoryTarget reach). Its
+  //       SQLite adapter companion is governed by the separate production-value rule.
   const moduleRule = {
     name: `no-deep-imports:${mod}`,
+    // See plan doc §5 for the promotion criteria.
     severity: "error",
     comment: `ADR-009 Decision §1 — ${mod}'s public surface is its index.ts and named public entries; nothing outside the module (or db/sqlite reaching for a value rather than a type, or the tool-registration seam reaching anything other than tool-registrations.ts/agent-tools.ts) may import its internals directly.`,
     from: {

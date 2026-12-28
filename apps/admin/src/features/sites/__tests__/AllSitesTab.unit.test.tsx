@@ -18,6 +18,12 @@ function props(overrides: Partial<AllSitesTabProps> = {}): AllSitesTabProps {
 }
 
 // Scope the notice to the created site so stale confirmation cannot appear on a later visit.
+// Author Checklist / F1.3/F4.1/F6.2: literal names and note, scoped notice,
+// real render; sibling Sites tests cover card activation and empty states.
+// The created-token line left with the create form's token fields. If it returns, its test must
+// pin both mutations again:
+//   Mutation: omit CreatedTokensLine or run token names/note through t.
+//   Mutation: render tokens outside the createdName guard; stale token confirmation leaks.
 it("shows a creation notice only after a site is created", () => {
   const { rerender } = render(<AllSitesTab {...props()} />);
   expect(screen.getByRole("link", { name: "translated:New site" })).toHaveAttribute("href", "/admin/sites?tab=new");
