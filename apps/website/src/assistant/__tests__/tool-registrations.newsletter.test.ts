@@ -629,7 +629,7 @@ test("newsletter_import_subscriptions: the card states the count; confirming add
 test("newsletter_import_subscriptions: Stop after approval ends the import and says how many ids were left", async () => {
   const f = await importFixture();
   const stop = new AbortController();
-  f.deps.mailer.send = async () => { stop.abort(); return { accepted: true }; };
+  f.deps.mailer.send = async () => { stop.abort(); return { ok: true, providerMessageId: "m-1", acceptedAt: "2026-01-01T00:00:00.000Z" }; };
   const subscriberIds = ["subscriber-1", ...Array.from({ length: 24 }, (_, index) => `nobody-${index}`)];
   const result = await f.answer("confirm", { subscriberIds, signal: stop.signal }) as { stopped: boolean; notProcessedCount: number; failed: { subscriberId: string }[] };
   assert.equal(result.stopped, true);
@@ -639,7 +639,7 @@ test("newsletter_import_subscriptions: Stop after approval ends the import and s
 
 test("newsletter_import_subscriptions: a refused confirmation email is reported, not counted as sent", async () => {
   const f = await importFixture();
-  f.deps.mailer.send = async () => ({ accepted: false, reason: "mailbox unavailable" });
+  f.deps.mailer.send = async () => ({ ok: false, retryable: false, errorCode: "MAILBOX_UNAVAILABLE", message: "mailbox unavailable" });
   const result = await f.answer("confirm") as { createdCount: number; undelivered?: { subscriberId: string }[]; note?: string };
   assert.equal(result.createdCount, 1);
   assert.deepEqual(result.undelivered?.map((row) => row.subscriberId), ["subscriber-1"]);
