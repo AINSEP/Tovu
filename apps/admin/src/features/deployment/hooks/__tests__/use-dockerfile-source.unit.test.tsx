@@ -622,3 +622,17 @@ it("the wired controller sends the read ETag and the conflict reload ETag as If-
   await act(async () => { await result.current.save(); });
   expect(headers).toEqual([INITIAL_ETAG, '"reloaded"']);
 });
+
+describe("useDockerfileSource — leaving with unsaved edits", () => {
+  it("words the leave prompt with the screen's translator", async () => {
+    const port = createFakeDockerfileSourcePort({ snapshot: { exists: true, contents: "FROM node:22\n", etag: INITIAL_ETAG } });
+    const t = (key: string) => `X:${key}`;
+    const { result } = renderHook(() => useDockerfileSource({ port, t, locale: fakeLocale }), { wrapper });
+    await waitFor(() => expect(result.current.snapshot).not.toBeUndefined());
+    act(() => result.current.setDraft("FROM node:24\n"));
+    const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(false);
+    expect(result.current.confirmLeave?.()).toBe(false);
+    expect(confirmSpy).toHaveBeenCalledWith("X:You have unsaved changes. Leave without saving?");
+    confirmSpy.mockRestore();
+  });
+});
