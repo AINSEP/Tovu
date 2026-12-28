@@ -27,7 +27,7 @@ import { missingDbPathMessage } from "../backfill-db-path.js";
  *
  * Runs the real script as a child process (`execFileSync`, same pattern
  * `src/platform/db/__tests__/schema-postgres-drift.test.ts` already uses for a sibling `development/scripts/`
- * tool) against a throwaway `content.db` and a throwaway `TOVU_THEMES_DIR`, rather than importing the
+ * tool) against a throwaway `content.db` and a throwaway `TOVU_STOCK_THEMES_DIR`, rather than importing the
  * script's module — the script's `main()` runs unconditionally at import time (matching both existing
  * `development/scripts/*.ts` precedents), so a child process is the only way to invoke it without
  * also inheriting this test runner's own real argv/cwd.
@@ -100,7 +100,7 @@ function runScript(dbPath: string, themesDir: string, extraArgs: string[] = []):
   return execFileSync("node", ["--import", "tsx", SCRIPT, "--db", dbPath, ...extraArgs], {
     cwd: REPO_ROOT,
     encoding: "utf8",
-    env: { ...process.env, TOVU_THEMES_DIR: themesDir },
+    env: { ...process.env, TOVU_STOCK_THEMES_DIR: themesDir },
   });
 }
 
@@ -137,7 +137,13 @@ test("backfill-slug-collision-defaults: leaves a genuine collision candidate at 
     { id: "row-ws2-collision-false", workspaceId: "ws-4", slug: "pricing", overridesThemePage: 0 },
   ]);
 
-  const dryRunOutput = runScript(dbPath, themesRoot);
+  const reviewPath = path.join(scratch, "confirmed-defaults.json");
+  fs.writeFileSync(reviewPath, JSON.stringify([
+    { id: "row-no-collision-false", workspaceId: "ws-1", slug: "totally-unrelated-slug", version: 1 },
+    { id: "row-collision-false", workspaceId: "ws-1", slug: "pricing", version: 1 },
+  ]));
+  const reviewArgs = ["--confirmed-defaults", reviewPath];
+  const dryRunOutput = runScript(dbPath, themesRoot, reviewArgs);
   assert.match(dryRunOutput, /DRY RUN: id=row-no-collision-false .* would reclassify false -> NULL/);
   assert.doesNotMatch(dryRunOutput, /row-collision-false.*would reclassify/);
   assert.match(dryRunOutput, /LEFT ALONE.*row-collision-false/);
@@ -152,7 +158,7 @@ test("backfill-slug-collision-defaults: leaves a genuine collision candidate at 
     "row-ws2-collision-false": 0,
   });
 
-  const applyOutput = runScript(dbPath, themesRoot, ["--apply"]);
+  const applyOutput = runScript(dbPath, themesRoot, [...reviewArgs, "--apply"]);
   assert.match(applyOutput, /RESTORE POINT CAPTURED/);
   assert.match(applyOutput, /RECLASSIFIED: id=row-no-collision-false/);
   assert.doesNotMatch(applyOutput, /RECLASSIFIED: id=row-collision-false\b/);
@@ -165,11 +171,26 @@ test("backfill-slug-collision-defaults: leaves a genuine collision candidate at 
   assert.equal(afterApply["row-ws2-collision-false"], 0, "the second workspace's colliding row must also survive unchanged");
 
   // Idempotency: running --apply again over an already-processed database must change nothing.
-  const secondApplyOutput = runScript(dbPath, themesRoot, ["--apply"]);
+  const secondApplyOutput = runScript(dbPath, themesRoot, [...reviewArgs, "--apply"]);
   assert.match(secondApplyOutput, /Nothing to reclassify|0 row\(s\) reclassified/);
   assert.deepEqual(readOverrides(dbPath), afterApply, "a second --apply run must be a complete no-op");
 
   fs.rmSync(scratch, { recursive: true, force: true });
+});
+
+test("backfill preserves an explicit choice when the colliding theme page is gone", (t) => {
+  const scratch = tmpDir("backfill-removed-theme-page-");
+  t.after(() => fs.rmSync(scratch, { recursive: true, force: true }));
+  const themesRoot = path.join(scratch, "themes");
+  writeFixtureTheme(themesRoot);
+  const dbPath = path.join(scratch, "content.db");
+  seedDb(dbPath, [{ id: "historical-choice", workspaceId: "ws-1", slug: "pricing", overridesThemePage: 0 }]);
+
+  assert.match(runScript(dbPath, themesRoot), /LEFT ALONE.*historical-choice/, "the fixture page is a collision before it is removed");
+  fs.unlinkSync(path.join(themesRoot, "fixture-static-theme", "pages", "pricing.html"));
+  runScript(dbPath, themesRoot, ["--apply"]);
+
+  assert.equal(readOverrides(dbPath)["historical-choice"], 0, "a missing page is not evidence that the stored choice was a default");
 });
 
 test("backfill-slug-collision-defaults: a dry run against a not-yet-migrated content.db must not migrate it — asserted on the actual file, not a log line", () => {
