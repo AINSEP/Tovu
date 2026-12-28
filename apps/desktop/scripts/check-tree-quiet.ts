@@ -149,6 +149,8 @@ function gitDirtyPaths({ exec, repoRoot }: { exec: ExecPort; repoRoot: string },
  *  apart — the live "something is writing right now" signal git cannot provide for gitignored build
  *  output (`dist/renderer`). Blocks synchronously via the `sleep` binary rather than `setTimeout`, so
  *  this stays a single straight-line script with no async plumbing for what is a one-shot check.
+ *  Each sample is Jini's count-plus-newest-mtime fingerprint, deliberately not a content hash: it has
+ *  to walk the surface twice in under a second.
  *  @complexity O(n) in files under the verified surface, twice. */
 function movingPaths({ exec, repoRoot }: { exec: ExecPort; repoRoot: string }, _options = {}): string[] {
   const moving = sampleMovingRoots({
