@@ -58,7 +58,7 @@ function mediaRequest({ req, res }: { req: Request; res: Response }, _optional =
 async function servePhotoAlias({ deps, handle, input }: {
   deps: MediaRenditionRouteDeps; handle: Handlers["rendition"]["handle"]; input: MediaHandlerInput;
 }, _optional = {}): Promise<boolean> {
-  const key = String(input.params.assetId ?? "");
+  const key = String(input.params.assetId);
   if (!await findPhoto({ deps, key })) return false;
   const definition = await latestPhotoTransform({ deps });
   // Resolve access inside the ordinary rendition handler before returning a copy or a validator.
