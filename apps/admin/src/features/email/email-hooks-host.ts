@@ -58,7 +58,7 @@ export function useWiredEmailSender(optional: { onChanged?: () => void } = {}): 
 /** The real API port. */
 export function useWiredEmailTemplates(optional: { newName?: string } = {}): EmailTemplatesController {
   const controller = useEmailTemplates({ api: emailApi, ApiError, open: openEmailTemplate }, optional);
-  useContentRefreshSubscription({ resource: "email-templates", onRefresh: controller.reload });
+  useContentRefreshSubscription({ resource: "email-templates", onRefresh: () => { void controller.reload?.(); } });
   return controller;
 }
 

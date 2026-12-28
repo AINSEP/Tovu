@@ -27,6 +27,6 @@ const navigateToUserRoute = (routePath: string) => realNavigate({ routePath });
 /** Bind the real API and route callback for the product panel. */
 export function useWiredUsers(options: { openOwnPasswordReset?: boolean } = {}): LocalizedUsersController {
   const controller = useUsers({ port: defaultUsersPort, navigate: navigateToUserRoute, ...options });
-  useContentRefreshSubscription({ resource: "users", onRefresh: () => { void controller.listRetry.run(); } });
+  useContentRefreshSubscription({ resource: "users", onRefresh: () => { void controller.listRetry?.run(); } });
   return controller;
 }

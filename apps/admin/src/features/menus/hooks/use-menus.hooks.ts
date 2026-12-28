@@ -21,6 +21,6 @@ export function useWiredMenus(): MenusController {
   const locale = useAdminLocale();
   const t = (key: string): string => translate({ locale: locale, key: key });
   const controller = useMenus({ port: defaultMenusPort, t, kit: menusHostKit });
-  useContentRefreshSubscription({ resource: "menus", onRefresh: () => { void controller.reload(); } });
+  useContentRefreshSubscription({ resource: "menus", onRefresh: () => { void controller.reload?.(); } });
   return controller;
 }
