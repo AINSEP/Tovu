@@ -11,7 +11,7 @@ import { readAssistantRunToolPolicy } from "./assistant-run-tool-policy.js";
 import { requestAssistantToolConsent } from "./assistant-tool-consent.js";
 import { type ChatSettingsSnapshot } from "@jini-ai/daemon/chat-settings";
 import { DEFAULT_TERMINAL_RETENTION_MS, admittedToolSources, type ToolAccessRun, createAgentExecutor } from "@jini-ai/daemon";
-import { createDaemonSiteTools, SiteCatalogTooLargeError } from "./agent-daemon-site-tools.js";
+import { createDaemonSiteTools } from "./agent-daemon-site-tools.js";
 import { createAgentDaemonIdlePark } from "./agent-daemon-idle-park.js";
 import { installOwnedJsonAgent } from "@jini-ai/mcp";
 import { createTimedRunState } from "./run-startup-timing.js";
@@ -20,6 +20,8 @@ import { resolveHostSignals } from "#src/features/agent-plugins/host-signals";
 import { type AssistantCliPermissions } from "@tovu/contracts/assistant-subagents-policy";
 import { createToolGapCollector } from "@jini-ai/daemon/tool-audit";
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
+import { maskLocalPaths } from "@jini-ai/observability/support-bundle";
+import { redactSecretShapes } from "@tovu/contracts/secret-redaction";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
@@ -192,10 +194,11 @@ async function terminalizePreparationFailure({ ports, error }: { ports: RunPorts
   const { errorId } = reporter.record({ error, step: "Prepare assistant execution", operation: "assistant.run.prepare" }, {
     attributes: { runId: run.id, stage: runState.startupStage.toLowerCase().replaceAll(" ", "-") },
   });
-  // Sending again cannot shrink an oversized catalog, so that failure says what to turn off.
-  const reason = error instanceof SiteCatalogTooLargeError
-    ? error.message : "The assistant could not start this execution attempt. Send your message again.";
-  await failRunBeforeStart({ lifecycle: runLifecycle, runId: run.id, message: `${reason} Reference ${errorId}.` }, {});
+  // Say the step and the cause, so the person can tell whether sending again can help. Jini's
+  // startup formatter does not know Tovu's own key shape or local paths, so those are masked here.
+  const failure = ports.startupMessage({ stage: runState.startupStage, error }, {});
+  const reason = maskLocalPaths({ text: redactSecretShapes({ text: failure }).text });
+  await failRunBeforeStart({ lifecycle: runLifecycle, runId: run.id, message: `${reason}\nReference ${errorId}.` }, {});
 }
 
 function holdRun({ ports, run, runLifecycle }: {
@@ -438,9 +441,11 @@ async function prepareSitePlugins(ports: RunPorts, { agentId }: { agentId: strin
     return { ...prepared, pluginIds: prepared.prefix === null ? [] : [...new Set([...prepared.pluginIds, ...pluginRefIds])] };
   }
   catch (err) {
+    // A picked plugin cannot be left out silently: its failure takes the shared path, cause and all.
+    if (pluginRefIds.length) throw err;
     const errorDiagnostic = describeErrorForLog({ err });
     console.warn('[agent-plugins] automatic preflight unavailable', errorDiagnostic);
-    return { prefix: pluginRefIds.length ? null : "", refusalPrefix: "", pluginIds: [] };
+    return { prefix: "", refusalPrefix: "", pluginIds: [] };
   }
 }
 /** A durable attempt must still own its answer when the agent is about to launch: a stop or a

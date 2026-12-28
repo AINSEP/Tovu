@@ -293,7 +293,7 @@ describe("onStarted continuation — early stops and prompt assembly", () => {
   test("an unavailable preflight cannot silently omit an explicitly selected plugin", async () => {
     await assert.rejects(captureDaemonRun({ prompt: "go", pluginRefIds: ["picked"] }, { bindings: {
       siteTools: site(async () => { throw new Error("offline"); }),
-    } }), { message: "The assistant could not start: a selected Agent Plugin could not be loaded." });
+    } }), /^Error: startup failed at Agent Plugin preparation\nReference ERR-/);
   });
 
   test("a cold start of a memory-carrying agent replaces the tail prompt with the cold-start context", async () => {

@@ -146,13 +146,10 @@ test("a staged attachment read failure closes the file and fails the run without
     },
   });
 
-  assert.equal(await resolve({ run: RUN, attachmentIds: ["document-ref"], runLifecycle: LIFECYCLE }, {}), null);
+  await assert.rejects(resolve({ run: RUN, attachmentIds: ["document-ref"], runLifecycle: LIFECYCLE }, {}), /attachment disk read failed/);
   assert.deepEqual(preparations, [{ refs: [path], options: { fileAccess: true, imageAccess: false } }]);
   assert.deepEqual(opens, [{ path, flags: "r" }]);
   assert.deepEqual(closed, [path]);
-  assert.deepEqual(calls.failures, [{ lifecycle: LIFECYCLE, runId: RUN.id,
-    message: "The assistant could not start: an attached file could not be read." }]);
-  assert.deepEqual(calls.errors, [["[agent-daemon] run attachment-run: attachment claim failed", "attachment disk read failed"]]);
 });
 
 describe("resolveAttachmentRunFields", () => {
@@ -174,17 +171,14 @@ describe("resolveAttachmentRunFields", () => {
     assert.deepEqual(calls.prepareOptions, []);
   });
 
-  test("a failed claim fails the run and logs the error message", async () => {
-    const { resolve, calls } = resolver({ claim: async () => { throw new Error("already claimed"); } });
-    assert.equal(await resolve({ run: RUN, attachmentIds: ["ref"], runLifecycle: LIFECYCLE }, {}), null);
-    assert.deepEqual(calls.failures, [{ lifecycle: LIFECYCLE, runId: RUN.id, message: "The assistant could not start: an attached file could not be read." }]);
-    assert.deepEqual(calls.errors, [["[agent-daemon] run attachment-run: attachment claim failed", "already claimed"]]);
+  test("a failed claim is thrown with its cause to the caller's failure path", async () => {
+    const { resolve } = resolver({ claim: async () => { throw new Error("already claimed"); } });
+    await assert.rejects(resolve({ run: RUN, attachmentIds: ["ref"], runLifecycle: LIFECYCLE }, {}), /already claimed/);
   });
 
-  test("a non-Error rejection is logged as its string form", async () => {
-    const { resolve, calls } = resolver({ claim: async () => { throw "expired"; } });
-    assert.equal(await resolve({ run: RUN, attachmentIds: ["ref"], runLifecycle: LIFECYCLE }, {}), null);
-    assert.deepEqual(calls.errors, [["[agent-daemon] run attachment-run: attachment claim failed", "expired"]]);
+  test("a non-Error rejection reaches the caller unchanged", async () => {
+    const { resolve } = resolver({ claim: async () => { throw "expired"; } });
+    await assert.rejects(resolve({ run: RUN, attachmentIds: ["ref"], runLifecycle: LIFECYCLE }, {}), error => error === "expired");
   });
 
   test("a staged batch returns prepared paths, pixels and notice without adding directories", async () => {

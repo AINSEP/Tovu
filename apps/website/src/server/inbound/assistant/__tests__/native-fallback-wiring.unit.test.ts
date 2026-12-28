@@ -3,7 +3,7 @@ import { assertRecordedIncidentId, createRouteIncidentReporter } from "#src/serv
 import { buildAssistantFilesystemNotices } from "../assistant-filesystem-notices.js";
 import { assistantCliPermissions, TOOLS_FIRST_RULE } from "@tovu/contracts/assistant-native-fallbacks";
 import { ASSISTANT_CLI_CAPABILITIES } from "@tovu/contracts/assistant-subagents-policy";
-import { getAgentDef } from "@jini-ai/agent-runtime";
+import { getAgentDef, startupFailureMessage } from "@jini-ai/agent-runtime";
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -175,7 +175,7 @@ test('the owner who switched tools off is asked before Antigravity runs', async 
       const [report] = incidents.reports;
       const id = assertRecordedIncidentId({ report });
       assert.strictEqual(report?.error, sentinel);
-      assert.equal(error.message, `The assistant could not start this execution attempt. Send your message again. Reference ${id}.`);
+      assert.equal(error.message, `startup failed at tool access consent\nReference ${id}.`);
       return true;
     });
     assert.equal(spawned, false);
@@ -251,17 +251,35 @@ test('Claude and Codex retain the owner’s workspace limits rather than receivi
   }
 });
 
-test('a run stopped by an oversized tool list tells the user why, not to send again', async () => {
+async function failedCatalogStart(error: Error) {
   const incidents = createRouteIncidentReporter();
-  const tooLarge = new SiteCatalogTooLargeError({ what: 'tools', limitBytes: 16 * 1024 * 1024 });
   const capture = captureDaemonRun({ prompt: 'Hello' }, { bindings: {
-    reporter: incidents.reporter,
+    reporter: incidents.reporter, startupMessage: startupFailureMessage,
     routeDeps: { ownerPrincipalId: Promise.resolve('daemon-test-principal'), workspaceId: 'w', siteBinding: { dir: '/site' }, toolAttemptAuditSink: { append: async () => {} } },
-    siteTools: { start: async () => { throw tooLarge; }, withRun: ({ fn }: { fn: () => unknown }) => fn(), finish() {} },
+    siteTools: { start: async () => { throw error; }, withRun: ({ fn }: { fn: () => unknown }) => fn(), finish() {} },
   } });
-  await assert.rejects(capture, (error: Error) => {
-    const id = assertRecordedIncidentId({ report: incidents.reports[0] });
-    assert.equal(error.message, `${tooLarge.message} Reference ${id}.`);
-    return true;
-  });
+  let message = '';
+  await assert.rejects(capture, (failure: Error) => { message = failure.message; return true; });
+  return { message, id: assertRecordedIncidentId({ report: incidents.reports[0] }) };
+}
+
+const START_FAILED = 'The assistant could not start. Correct the reported cause, then send again.\nStartup stage: site tool catalog\nCause: ';
+
+test('a run that cannot get ready says which step failed and why', async () => {
+  const { message, id } = await failedCatalogStart(new Error('site catalog refused (503)'));
+  assert.equal(message, `${START_FAILED}site catalog refused (503)\nReference ${id}.`);
+});
+
+test('a run stopped by an oversized tool list says what to turn off', async () => {
+  const tooLarge = new SiteCatalogTooLargeError({ what: 'tools', limitBytes: 16 * 1024 * 1024 });
+  const { message, id } = await failedCatalogStart(tooLarge);
+  assert.equal(message, `${START_FAILED}${tooLarge.message}\nReference ${id}.`);
+});
+
+test('a secret or a local path in the cause is not shown', async () => {
+  const appKey = `tovu_ak_0123456789ab.${'S'.repeat(32)}`;
+  const vendorKey = `sk-ant-api03-${'A1b2'.repeat(12)}`;
+  const { message } = await failedCatalogStart(new Error(`refused for ${appKey} and ${vendorKey} at /Users/someone/site/config.json`));
+  assert.match(message, /Cause: refused for /);
+  for (const secret of ['S'.repeat(32), vendorKey, '/Users/someone']) assert.equal(message.includes(secret), false, secret);
 });
