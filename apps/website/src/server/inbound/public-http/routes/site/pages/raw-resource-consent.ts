@@ -1,5 +1,7 @@
 import { html as htmlNames, parse, type DefaultTreeAdapterTypes } from "parse5";
 import { absolute, ASSET_PROTOCOLS, attr } from "@jini-ai/platform/web";
+import { holdTrackerTags } from "@jini-ai/cookie-consent/site/hold-trackers";
+import { matchTracker, type HostChoices } from "@jini-ai/cookie-consent/trackers";
 import type { ConsentState } from "@jini-ai/core/contracts/site/cookie-consent";
 
 type Node = DefaultTreeAdapterTypes.Node;
@@ -34,14 +36,21 @@ function assetReference({ raw, base }: { raw: string | undefined; base: string |
   return url && ASSET_PROTOCOLS.has(url.protocol) ? url.href : undefined;
 }
 
-function externalResources({ html, origin }: { html: string; origin: string | undefined }) {
+function keepsTracker({ url, choices }: { url: string; choices?: HostChoices }) {
+  // The default is to hold unknown resources. Only a published choice for a catalogued URL can override it.
+  if (!choices) return false;
+  const tracker = matchTracker({ src: url });
+  return tracker !== undefined && Object.hasOwn(choices, tracker.host) && choices[tracker.host]?.choice === "keep";
+}
+
+function externalResources({ html, origin, choices }: { html: string; origin: string | undefined; choices?: HostChoices }) {
   const elements = documentElements({ html });
   const baseElement = elements.find(element => element.tagName === "base" && attr({ element, name: "href" }) !== undefined);
   const base = assetReference({ raw: baseElement && attr({ element: baseElement, name: "href" }), base: origin }) ?? origin;
   return elements.flatMap(element => {
     const url = assetReference({ raw: resourceAttribute({ element }), base });
     const location = element.sourceCodeLocation;
-    if (!url || !location || new URL(url).origin === origin) return [];
+    if (!url || !location || new URL(url).origin === origin || keepsTracker({ url, choices })) return [];
     return [{ start: location.startOffset, end: location.endOffset }];
   }).sort((a, b) => a.start - b.start);
 }
@@ -57,21 +66,38 @@ function omitResources({ html, ranges }: { html: string; ranges: readonly { star
   return fragments.join("");
 }
 
-/** Undeclared remote scripts and frames have no known purpose, so require an explicit marketing
- * choice. This runs before renderer-owned widgets and plugin head assets are added. Keep the
- * original markup bytes except for the removed elements to preserve templates and inline sources.
+async function holdKnownTrackers({ html, readHostChoices }: { html: string; readHostChoices?: () => Promise<HostChoices | undefined> }) {
+  const detected = holdTrackerTags({ html });
+  // Only pages with a known tracker need to load the owner's published host choices.
+  if (detected.held.length === 0) return { html, hasTrackers: false };
+  const choices = await readHostChoices?.();
+  return {
+    html: choices ? holdTrackerTags({ html }, { choices }).html : detected.html,
+    choices,
+    hasTrackers: true,
+  };
+}
+
+/** Known trackers use the shared consent client; unknown remote scripts and frames require an explicit
+ * marketing choice. Run before renderer-owned widgets and plugin head assets are added.
  */
-export async function gateRawExternalResources({ html, origin, readPolicy, readConsent }: {
+export async function gateRawExternalResources({ html, origin, readPolicy, readConsent, readHostChoices }: {
   html: string;
   origin: () => string | undefined;
   readPolicy: () => Promise<boolean>;
   readConsent: () => Promise<Pick<ConsentState, "status" | "allowed"> | null>;
+  readHostChoices?: () => Promise<HostChoices | undefined>;
 }, _options = {}): Promise<{ html: string; varies: boolean }> {
-  if (!/<(?:script|iframe)\b/i.test(html)) return { html, varies: false };
-  const ranges = externalResources({ html, origin: URL.parse(origin() ?? "")?.origin });
-  if (!ranges.length) return { html, varies: false };
-  if (!await readPolicy()) return { html, varies: true };
+  // Pages without resource tags need neither an HTML parse nor a settings read.
+  if (!/<(?:script|iframe|img|embed|object|link|noscript)\b/i.test(html)) return { html, varies: false };
+  const held = await holdKnownTrackers({ html, readHostChoices });
+  // A page with only images or links has no remaining script or frame policy to evaluate.
+  const ranges = /<(?:script|iframe)\b/i.test(held.html)
+    ? externalResources({ html: held.html, origin: URL.parse(origin() ?? "")?.origin, choices: held.choices })
+    : [];
+  if (!ranges.length) return { html: held.html, varies: held.hasTrackers };
+  if (!await readPolicy()) return { html: held.html, varies: true };
   const consent = await readConsent();
   const allows = consent?.status === "set" && consent.allowed.marketing;
-  return { html: allows ? html : omitResources({ html, ranges }), varies: true };
+  return { html: allows ? held.html : omitResources({ html: held.html, ranges }), varies: true };
 }

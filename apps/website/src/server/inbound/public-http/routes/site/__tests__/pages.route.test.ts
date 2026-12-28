@@ -322,7 +322,8 @@ test("GET /:slug: a themed 404 holds raw remote resources without visitor consen
     html: `<main>Missing</main>
       <script src="/assets/local.js"></script>
       <script src="https://media.example/optional.js"></script>
-      <iframe src="https://media.example/player"></iframe>`,
+      <iframe src="https://media.example/player"></iframe>
+      <script>const loaderUrl = "https://www.clarity.ms/tag/example";</script>`,
   });
   const { server, baseUrl } = await startServer({
     themes: [theme],
@@ -336,6 +337,8 @@ test("GET /:slug: a themed 404 holds raw remote resources without visitor consen
   assert.match(html, /<main>Missing<\/main>/);
   assert.match(html, /src="\/assets\/local\.js"/);
   assert.doesNotMatch(html, /media\.example/);
+  assert.ok(html.includes('<template data-jini-consent-resource data-category="analytics"><script>const loaderUrl = "https://www.clarity.ms/tag/example";</script></template>'),
+    "the shared consent client must receive the inline tracker as inert markup");
   assert.equal(res.headers.get("cache-control"), "private, no-store");
 });
 

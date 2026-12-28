@@ -1,6 +1,8 @@
+import { orFallback } from "@jini-ai/core/errors/idioms";
 import { getEffective } from "@jini-ai/core/settings";
 import { AGENT_BEHAVIOR_NAMESPACE, agentBehaviorValue } from "@tovu/contracts/agent-behavior";
 import { gateRawExternalResources } from "./raw-resource-consent.js";
+import { readSiteConsentPolicy } from "../../../middleware/site-consent.js";
 import { readSiteVisitorConsent } from "../../../middleware/site-cookie-consent.js";
 /** Product binding for Jini's public response pipeline and markup collaborators. */
 import { renderPluginWidgetPartials } from "@jini-ai/plugins/runtime/widget-partials";
@@ -73,6 +75,11 @@ export function readPageResourceConsent({ req, deps, html }: { req: Request; dep
   return gateRawExternalResources({
     html,
     origin: () => servingOriginFor({ req }),
+    readHostChoices: () => orFallback({
+      work: async () => (await readSiteConsentPolicy({ deps })).hostChoices,
+      fallback: undefined,
+      step: "read published tracker choices",
+    }),
     readPolicy: async () => {
       const setting = await getEffective({ deps: { repo: deps.settingsRepo }, namespace: AGENT_BEHAVIOR_NAMESPACE,
         key: "holdUnknownScripts", scopeContext: { workspaceId: deps.workspaceId } });
