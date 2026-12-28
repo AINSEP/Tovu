@@ -13,8 +13,8 @@
  *  1. Node: `TOVU_SEED_COOKIE='<session cookie header>' node development/scripts/seed-stress-ashgrove.mjs
  *     --base https://localhost:3100 [--stage all|core|a1|a2|a3|a4|a6|a7|a9|c4|c9]`
  *     (or `TOVU_SEED_API_KEY=<key>` for a Bearer key). Both require an explicit loopback `--base`.
- *     The self-signed dev certificate is accepted for loopback hosts only. Without credentials the script requires
- *     this checkout's live `npm run dev:scratch` scratch-site lease before asking for a session.
+ *     The self-signed dev certificate is accepted for loopback hosts only. Every run requires this
+ *     checkout's live `npm run dev:scratch` server, with or without a credential.
  *  2. Browser (the path used for run 2; verified): load or paste this file into a signed-in admin tab's console (it then defines
  *     `globalThis.seedStressAshgrove`) and call `await seedStressAshgrove({ stage: "all" })`.
  *
@@ -382,18 +382,24 @@ function loopbackOrigin(base) {
   return url.origin;
 }
 
+// Every run is confirmed against the scratch site first: the fixtures overwrite content and rename
+// the site, and a credential must not reach whatever else happens to listen on the port.
 async function seedSession({ base, send }) {
   const apiKey = process.env.TOVU_SEED_API_KEY;
   const cookie = process.env.TOVU_SEED_COOKIE;
-  if (apiKey || cookie) {
-    if (base === undefined) {
-      console.error("seed-stress-ashgrove: pass --base with the intended loopback origin when using TOVU_SEED_COOKIE or TOVU_SEED_API_KEY.");
-      process.exit(2);
-    }
-    const authHeaders = apiKey ? { authorization: `Bearer ${apiKey}` } : { cookie, origin: base };
-    return { base, authHeaders, fetchImpl: send };
+  if ((apiKey || cookie) && base === undefined) {
+    console.error("seed-stress-ashgrove: pass --base with the intended loopback origin when using TOVU_SEED_COOKIE or TOVU_SEED_API_KEY.");
+    process.exit(2);
   }
+  const target = await scratchTarget({ base, send });
+  if (apiKey) return { ...target, authHeaders: { authorization: `Bearer ${apiKey}` } };
+  if (cookie) return { ...target, authHeaders: { cookie, origin: target.base } };
+  const { localOwnerAuthHeaders } = await import("./local-owner-auth.mjs");
+  const authHeaders = await localOwnerAuthHeaders({ base: target.base }, { fetchImpl: target.fetchImpl });
+  return { ...target, authHeaders };
+}
 
+async function scratchTarget({ base, send }) {
   const { scratchStackLease } = await import("./dev-scratch-stack.mjs");
   let lease;
   try {
@@ -402,13 +408,10 @@ async function seedSession({ base, send }) {
     console.error(`seed-stress-ashgrove: cannot verify this checkout's scratch stack. ${error.message}`);
     process.exit(2);
   }
-  base = lease.origin;
   // A dev restart can replace the server between sign-in and a fixture write.
   const fetchImpl = (url, init) => {
-    scratchStackLease({ base }, { token: lease.token });
+    scratchStackLease({ base: lease.origin }, { token: lease.token });
     return send(url, init);
   };
-  const { localOwnerAuthHeaders } = await import("./local-owner-auth.mjs");
-  const authHeaders = await localOwnerAuthHeaders({ base }, { fetchImpl });
-  return { base, authHeaders, fetchImpl };
+  return { base: lease.origin, fetchImpl };
 }

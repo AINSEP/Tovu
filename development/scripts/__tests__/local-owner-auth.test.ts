@@ -32,7 +32,7 @@ test('a stack that refuses local sign-in returns null so the CLI keeps its own r
   }), null, 'a 200 without a session cookie is not a sign-in');
 });
 
-test('the seed CLI only asks for a local owner session when no seed credential is set', (t) => {
+test('the seed CLI acts only on the confirmed scratch stack, signing in only without a credential', (t) => {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ashgrove-')));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const scripts = path.join(root, 'development', 'scripts');
@@ -90,9 +90,13 @@ test('the seed CLI only asks for a local owner session when no seed credential i
     assert.deepEqual(run({ env, base: '', status: 2, refusal: /pass --base with the intended loopback origin/ }),
       [], 'supplied credentials require an explicit origin before any request');
   }
-  assert.deepEqual(run({ env: { TOVU_SEED_COOKIE: 'manual=session' }, base: 'http://localhost:3000' }),
+  for (const env of [{ TOVU_SEED_COOKIE: 'manual=session' }, { TOVU_SEED_API_KEY: 'key' }]) {
+    assert.deepEqual(run({ env, base: 'http://localhost:3000', status: 2, code: 'SCRATCH_STACK_ORIGIN_MISMATCH' }),
+      [], 'a named server that is not the scratch stack gets no credential');
+  }
+  assert.deepEqual(run({ env: { TOVU_SEED_COOKIE: 'manual=session' } }),
     ['request GET media manual=session', 'request POST media manual=session']);
-  assert.deepEqual(run({ env: { TOVU_SEED_API_KEY: 'key' }, base: 'http://localhost:3000' }),
+  assert.deepEqual(run({ env: { TOVU_SEED_API_KEY: 'key' } }),
     ['request GET media Bearer key', 'request POST media Bearer key']);
   const signedIn = ['request POST local-boot-session -', 'request GET media owner=session', 'request POST media owner=session'];
   assert.deepEqual(run(), signedIn);
