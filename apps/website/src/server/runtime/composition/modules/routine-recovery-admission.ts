@@ -35,7 +35,9 @@ export const ROUTINE_INTERRUPTED_REASON = "routine-interrupted";
 
 /** Reads the marker out of the stored envelope; a malformed envelope is simply "no marker". */
 function storedMarker({ contextRef }: { contextRef: string }) {
-  try { return parseRoutineRunMarker({ value: (JSON.parse(contextRef) as { routine?: unknown }).routine }); } catch { return null; }
+  let envelope: { routine?: unknown } | null;
+  try { envelope = JSON.parse(contextRef); } catch { return null; }
+  return parseRoutineRunMarker({ value: envelope?.routine });
 }
 
 /** True when the persisted history holds the user turn minted for this marker's run and slot. */

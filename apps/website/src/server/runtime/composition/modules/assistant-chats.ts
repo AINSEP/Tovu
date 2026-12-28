@@ -1,3 +1,4 @@
+import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { respondToApiError } from "#src/server/error-mapping/respond";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { createServerLogger } from "#src/platform/observability/server-logger";
@@ -182,7 +183,9 @@ function startBootReconcile({ finalizer, options, reporter }: {
   const reconciled = Promise.resolve().then(async () => {
     const boot = options.routineBoot;
     // Observe the routine lease owner's interruption before the ledger's ownership checks.
-    if (boot?.isLeaseOwner()) await boot.whenInterrupted().catch(() => undefined);
+    if (boot?.isLeaseOwner()) await boot.whenInterrupted().catch((error: unknown) => {
+      console.warn("Could not finish interrupting scheduled turns before chat recovery", describeErrorForLog({ err: error }));
+    });
     const repaired = await finalizer.reconcileInterrupted({}, {});
     recoveryFailures.delete(finalizer);
     if (repaired > 0) console.log(`[assistant-chats] dispatched ${repaired} unfinished chat turn(s) to recovery`);
@@ -473,7 +476,10 @@ function listChatMessagesRoute({ deps, finalizer }: ChatsRouteContext, _optional
     if (recovery) {
       void Promise.resolve()
         .then(() => sendChatMessagesDuringRecovery({ store: storeFor({ deps, res }), id, recovery, res, next }))
-        .catch(() => { sendChatRecoveryUnavailable({ res, failure: recovery }); })
+        .catch((error: unknown) => {
+          console.warn("Could not read saved messages during chat recovery", describeErrorForLog({ err: error }));
+          sendChatRecoveryUnavailable({ res, failure: recovery });
+        })
         .catch(next);
       return;
     }
@@ -488,7 +494,10 @@ function parseSavedMessage({ body, messageId }: { body: Record<string, unknown>;
   if (body.role !== "user" && body.role !== "assistant") return { error: "'role' must be 'user' or 'assistant'" };
   if (typeof body.content !== "string") return { error: "'content' must be a string" };
   try { readPickedFolders({ value: body.folders }, {}); }
-  catch { return { error: "Invalid picked folders" }; }
+  catch (error) {
+    console.debug("Could not validate the picked folders on the saved message", describeErrorForLog({ err: error }));
+    return { error: "Invalid picked folders" };
+  }
   const sent = body as unknown as ChatMessage;
   const message: ChatMessage = redactUserMessage({ message: {
     ...sent,

@@ -1,3 +1,4 @@
+import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { respondToApiError } from "#src/server/error-mapping/respond";
 import { COMMAND_SURFACE_GUIDANCE } from "@jini-ai/mcp";
 import { ASSISTANT_HOUSE_RULES } from "@tovu/contracts/assistant-content-guidance";
@@ -135,7 +136,8 @@ function turnMessagesOrRespond({ body, res }: { body: ByokTurnBody; res: Respons
   // malformed `pageContext` means "the turn does not know the screen", never a rejected request.
   let folders: string[];
   try { folders = readPickedFolders({ value: body.folders }, {}); }
-  catch {
+  catch (error) {
+    console.debug("Could not validate the picked folders", describeErrorForLog({ err: error }));
     respondToApiError({ res, code: "VALIDATION_ERROR", message: "Invalid picked folders" }, { status: 400 });
     return null;
   }

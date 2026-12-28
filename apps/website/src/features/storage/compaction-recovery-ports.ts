@@ -3,6 +3,7 @@
  * check and migration-ledger ports. The lease (`claim`, needing the serving lease's `isHeld`) and the
  * per-database marker store are bound by the caller: they belong to the stopped-site compaction wiring.
  */
+import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { constants as fsConstants, createReadStream } from "node:fs";
 import fs from "node:fs/promises";
 import { createHash } from "node:crypto";
@@ -108,7 +109,10 @@ function readLedgerAt({ path: file, table }: { path: string; table: string }, _o
     const rows = readStoppedLedgerRows({ path: file, table });
     if (!rows.every((row) => typeof row.id === "string" && typeof row.checksum === "string")) return { kind: "unreadable" };
     return { kind: "ok", steps: rows.map((row) => ({ id: row.id as string, checksum: row.checksum as string })) };
-  } catch { return { kind: "unreadable" }; }
+  } catch (error) {
+    console.warn("Could not read the compaction migration ledger", describeErrorForLog({ err: error }));
+    return { kind: "unreadable" };
+  }
 }
 
 const LEDGERS: Record<CompactionDatabaseName, { table: string; steps: readonly { id: string }[] }> = {
@@ -130,7 +134,13 @@ export function compactionRecoverySqlitePorts(
         throw error;
       }
     },
-    inspect: ({ path: file }) => { try { inspectStoppedDatabase({ path: file }); return "ok"; } catch { return "failed"; } },
+    inspect: ({ path: file }) => {
+      try { inspectStoppedDatabase({ path: file }); return "ok"; }
+      catch (error) {
+        console.warn("Could not inspect the stopped database", describeErrorForLog({ err: error }));
+        return "failed";
+      }
+    },
     readLedger: ({ path: file }) => readLedgerAt({ path: file, table: ledger.table }),
     isKnownStep: ({ id }) => known.has(id),
   };

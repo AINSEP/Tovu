@@ -1,3 +1,4 @@
+import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { createSharedOAuthOwnerStorage } from "#src/features/api-connections/shared-owner";
 import type { SharedApiConnectionDeps } from "@jini-ai/integrations/api-connections/shared-api";
 import type { ProjectStore, ProjectVaultScope } from "./project-store.js";
@@ -145,7 +146,11 @@ function bundledClientNamespaceFor(_required: Record<string, never> = {}, _optio
   return createBundledClientNamespaceReader({
     pluginIds: new Set(SELECTED_AGENT_PLUGIN_PACKAGES.keys()),
     readManifest: ({ pluginId }) => {
-      try { return JSON.parse(readFileSync(resolveFrom.resolve(`${SELECTED_AGENT_PLUGIN_PACKAGES.get(pluginId)}/plugin.json`), "utf8")); } catch { return null; }
+      try { return JSON.parse(readFileSync(resolveFrom.resolve(`${SELECTED_AGENT_PLUGIN_PACKAGES.get(pluginId)}/plugin.json`), "utf8")); }
+      catch (error) {
+        console.debug("Could not read a bundled plugin manifest", describeErrorForLog({ err: error }));
+        return null;
+      }
     },
     readClientNamespace: ({ value }) => readAgentPluginMetadata({ value }, TOVU_AGENT_PLUGIN_IDENTITY_READ).metadata.clientNamespace,
   });

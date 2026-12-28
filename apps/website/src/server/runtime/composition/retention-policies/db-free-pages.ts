@@ -51,7 +51,8 @@ export function createDbFreePagesPolicy(
   const limits = { maxStepsPerPass, budgetMs, maxPages, busyTimeoutMs };
   const step = ({ db, state }: { db: SweepableDatabase; state: PassState }, _optional = {}): Promise<FreePagesStep> => {
     const running = oneStep({ required, db, limits, remainingMs: budgetMs - (required.mono() - state.started) });
-    inFlight = running.catch(() => undefined);
+    // Drain only waits for the database to be idle. The pass still receives the step's rejection.
+    inFlight = Promise.allSettled([running]);
     return running;
   };
   return {

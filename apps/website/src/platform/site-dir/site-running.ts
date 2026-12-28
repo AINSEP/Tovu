@@ -1,6 +1,7 @@
 /** Server boot owns the lease; host launchers only observe it. Never release on SIGTERM before
  * storage has closed. Process exit (or proven dead-pid cleanup) is the terminal ownership boundary.
  */
+import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { createSitesWorkspace, type SitesWorkspace } from "./sites-home.js";
 import { readSiteDir } from "./read-site-dir.js";
 import { SiteDirInvalidError } from "./errors.js";
@@ -38,7 +39,11 @@ export function claimSiteRunning(
   const release = () => { released = true; lock.release({ token: claim.record.token }); };
   const isHeld = (): boolean => {
     if (released) return false;
-    try { return lock.read({})?.token === claim.record.token; } catch { return false; }
+    try { return lock.read({})?.token === claim.record.token; }
+    catch (error) {
+      console.warn("Could not verify ownership of the site process lock", describeErrorForLog({ err: error }));
+      return false;
+    }
   };
   process.once("exit", release);
   return { attached: null, isHeld, ready: ({ port }: { port: number }) => {

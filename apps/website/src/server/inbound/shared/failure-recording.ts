@@ -1,4 +1,5 @@
 /** Reporter binding and request diagnostics shared by visitor, API, and admin adapters. */
+import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import type { Request, Response } from "express";
 import { UNAVAILABLE_ERROR_ID, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import type { OperationAttributes } from "@jini-ai/core/contracts/observability";
@@ -60,9 +61,9 @@ export function reportServerFailure(
       ...(attributes ? { attributes } : {}),
       ...(exactSecrets ? { exactSecrets } : {}),
     });
-  } catch {
-    // A reporter breach answers with the fixed unavailable ID: no fallback mint (an ID nothing recorded
-    // would send the owner looking for a missing incident) and no raw console line in its place.
+  } catch (reportError) {
+    // An unrecorded incident must keep the fixed unavailable ID. Log only the safe reporter failure type.
+    console.warn("Could not record the request incident", describeErrorForLog({ err: reportError }));
     return { errorId: UNAVAILABLE_ERROR_ID };
   }
 }
