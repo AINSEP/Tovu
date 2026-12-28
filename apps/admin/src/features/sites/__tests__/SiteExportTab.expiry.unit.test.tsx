@@ -10,6 +10,8 @@ import { SITE_TRANSFER_DICT } from "../site-transfer-i18n";
 
 const t = (text: string) => text;
 const base: SiteShare = { shareId: "backup", file: "site.tovu.zip", bytes: 40, url: "https://share.example/a", status: "active", createdAt: "2026-10-30T17:15:00Z", };
+// An export's buttons are named for their own row: the verb, then the type and date.
+const COPY_LINK = "Copy link Tovu backup 2026-10-30 17:15";
 
 describe("share expiry status (P11 ST-12b.T)", () => {
   it("expired label: an expired export reads Expired, never Failed", async () => {
@@ -18,7 +20,7 @@ describe("share expiry status (P11 ST-12b.T)", () => {
     render(<FetchQueryProvider><SiteExportTab t={t} useExport={() => useSiteExport({ port, t })} /></FetchQueryProvider>);
     expect(await screen.findAllByText("Expired")).not.toHaveLength(0);
     expect(screen.queryByText("Failed")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Copy link" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Copy link/ })).toBeNull();
   });
 
   it("every locale translates the Expired label", () => {
@@ -74,19 +76,19 @@ describe("share expiry controls on the Export tab (P11 ST-12b.T)", () => {
 
   it("active link without expiry untouched: renders Never, no expiry date, and survives hiding expired rows", async () => {
     const { view } = renderTab(async () => ({ shares: [base], expiryChoices: [7, 30, 90] }));
-    expect(await screen.findByRole("button", { name: "Copy link" })).toBeVisible();
+    expect(await screen.findByRole("button", { name: COPY_LINK })).toBeVisible();
     expect((screen.getByRole("combobox", { name: "Never expires" }) as HTMLSelectElement).value).toBe("never");
     expect(view.container.querySelector("time")).toBeNull();
     expect(screen.queryByText("This export's link has expired.")).toBeNull();
     expect(screen.queryByRole("button", { name: "Dismiss" })).toBeNull();
     fireEvent.click(screen.getByRole("checkbox", { name: "Show expired exports" }));
-    expect(screen.getByRole("button", { name: "Copy link" })).toBeVisible();
+    expect(screen.getByRole("button", { name: COPY_LINK })).toBeVisible();
     expect(screen.getByText("Active")).toBeVisible();
   });
 
   it("offers 7, 30 and 90 days only when the destination honours them", async () => {
     renderTab(async () => ({ shares: [base] }));
-    await screen.findByRole("button", { name: "Copy link" });
+    await screen.findByRole("button", { name: COPY_LINK });
     expect(screen.getAllByRole("option").map(option => option.textContent)).toEqual(["Never expires"]);
   });
 
@@ -118,8 +120,8 @@ describe("share expiry controls on the Export tab (P11 ST-12b.T)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
     expect(screen.queryByText("This export's link has expired.")).toBeNull();
     expect(screen.getByText("Expired")).toBeVisible();
-    expect(screen.queryByRole("button", { name: "Copy link" })).toBeNull();
-    expect(screen.queryByRole("link", { name: "Download zip" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Copy link/ })).toBeNull();
+    expect(screen.queryByRole("link", { name: /^Download zip/ })).toBeNull();
   });
 
   it("Show expired exports (on by default) hides expired rows when cleared", async () => {

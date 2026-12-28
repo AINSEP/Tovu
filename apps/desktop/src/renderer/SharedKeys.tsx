@@ -7,6 +7,9 @@ import { ToolIcon } from './tool-icons.js';
 
 type StoreState = ReturnType<typeof useSharedKeys>;
 
+/** Every saved key repeats the same buttons, so each button's name ends with the key it acts on. */
+const forKey = ({ label, entry }: { label: string; entry: OwnerStoreEntry }, _optionalArgs = {}) => `${label}: ${entry.label}`;
+
 /** Sites-home entry point. Closing unmounts all password inputs; native dialog restores focus.
  * @example <SharedKeysLauncher />
  */
@@ -72,12 +75,14 @@ function SavedKey({ entry, bridge, state }: { entry: OwnerStoreEntry; bridge: Ow
     <p>{entry.provider} · revision {entry.revision}</p>
     <p>Saved — site usage unavailable</p>
     <>
-      <button type="button" className="button button--quiet" disabled={state.busy} onClick={() => setReplacing(!replacing)}>
+      <button type="button" className="button button--quiet" disabled={state.busy} onClick={() => setReplacing(!replacing)}
+        aria-label={forKey({ label: replacing ? 'Cancel replacement' : 'Replace key', entry })}>
         {replacing ? 'Cancel replacement' : 'Replace key'}
       </button>
       {replacing && (entry.kind === 'api-connection' ? <ProviderKeyForm bridge={bridge} state={state} entry={entry} /> : <KeyForm bridge={bridge} state={state} entry={entry} />)}
     </>
-    <button type="button" className="button button--quiet" disabled={state.busy} onClick={() => void state.run({ action: () => bridge.delete({ id: entry.id, expectedRevision: entry.revision }, {}) })}>Delete unused key</button>
+    <button type="button" className="button button--quiet" disabled={state.busy} aria-label={forKey({ label: 'Delete unused key', entry })}
+      onClick={() => void state.run({ action: () => bridge.delete({ id: entry.id, expectedRevision: entry.revision }, {}) })}>Delete unused key</button>
   </article>;
 }
 
@@ -85,12 +90,13 @@ function SavedKey({ entry, bridge, state }: { entry: OwnerStoreEntry; bridge: Ow
 function SavedOAuthConnection({ entry, bridge, state }: { entry: OwnerStoreEntry; bridge: OwnerStoreBridge; state: StoreState }) {
   const statuses: Record<string, string> = { connected: 'Connected', 'reconnect-required': 'Sign in again',
     'revocation-pending': 'Stopped here; provider revocation pending', disconnected: 'Disconnected' };
+  const disconnectLabel = entry.status === 'revocation-pending' ? 'Retry disconnect everywhere' : 'Disconnect this shared connection from every site on this Mac';
   return <article className="shared-keys__row">
     <h3>{entry.label}</h3>
     <p>Shared connection · {statuses[entry.status ?? ''] ?? 'Status unavailable'} · {entry.usedBy?.join(', ') || 'No sites'}</p>
-    <button type="button" className="button button--quiet" disabled={state.busy || !bridge.disconnect}
+    <button type="button" className="button button--quiet" disabled={state.busy || !bridge.disconnect} aria-label={forKey({ label: disconnectLabel, entry })}
       onClick={() => void state.run({ action: () => bridge.disconnect({ id: entry.id, expectedRevision: entry.revision }, {}) })}>
-      {entry.status === 'revocation-pending' ? 'Retry disconnect everywhere' : 'Disconnect this shared connection from every site on this Mac'}
+      {disconnectLabel}
     </button>
   </article>;
 }
@@ -115,9 +121,15 @@ function KeyForm({ bridge, state, entry }: { bridge: OwnerStoreBridge; state: St
       <label className="create-field"><span>{entry ? 'New API key or token' : 'API key or token'}</span>
         <input name="token" type="password" required maxLength={32000} autoComplete="off" spellCheck={false} />
       </label>
-      <button type="submit" className="button button--primary">{entry ? 'Replace key' : 'Save to project'}</button>
+      <KeySubmit entry={entry} />
     </fieldset>
   </form>;
+}
+
+/** The key form's submit. A replacement names the key it replaces, since every saved key can open one. */
+function KeySubmit({ entry }: { entry?: OwnerStoreEntry }) {
+  if (!entry) return <button type="submit" className="button button--primary">Save to project</button>;
+  return <button type="submit" className="button button--primary" aria-label={forKey({ label: 'Replace key', entry })}>Replace key</button>;
 }
 
 /** Provider settings stay intact; only the secret fields entered here are replaced. */
@@ -128,7 +140,7 @@ function ProviderKeyForm({ bridge, state, entry }: { bridge: OwnerStoreBridge; s
     <p>Enter a JSON object using the secret field names from the provider settings. Saved endpoints and other settings are preserved.</p>
     <fieldset disabled={state.busy}>
       <label>New secret fields<input type="password" name="secrets" required autoComplete="off" spellCheck={false} maxLength={32000} onInput={event => event.currentTarget.setCustomValidity('')} /></label>
-      <button type="submit" className="button button--primary">Replace key</button>
+      <button type="submit" className="button button--primary" aria-label={forKey({ label: 'Replace key', entry })}>Replace key</button>
     </fieldset>
   </form>;
 }

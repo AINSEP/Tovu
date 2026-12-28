@@ -450,7 +450,8 @@ describe("Theme Pages tab", () => {
       expect(toggle).toHaveClass("is-on");
       // The reason is no longer inline text sprawling the row — it lives on the info icon's tooltip.
       expect(screen.queryByText("Home page fallback — shown at / until one of your pages is set as the home page")).not.toBeInTheDocument();
-      expect(screen.getByLabelText("Home page fallback — shown at / until one of your pages is set as the home page")).toBeInTheDocument();
+      // The icon is named for its row's page, then the reason, so two locked rows never share a name.
+      expect(screen.getByLabelText("index: Home page fallback — shown at / until one of your pages is set as the home page")).toBeInTheDocument();
     });
 
     it("disables the switch, renders it ON, and carries the reason on an info icon for 404", async () => {
@@ -461,7 +462,7 @@ describe("Theme Pages tab", () => {
       expect(toggle).toBeDisabled();
       expect(toggle).toHaveAttribute("aria-checked", "true");
       expect(toggle).toHaveClass("is-on");
-      expect(screen.getByLabelText("Always published — error page")).toBeInTheDocument();
+      expect(screen.getByLabelText("404: Always published — error page")).toBeInTheDocument();
     });
 
     it("disables the switch, renders it OFF, and carries the reason on an info icon for a declared template shell", async () => {
@@ -472,7 +473,21 @@ describe("Theme Pages tab", () => {
       expect(toggle).toBeDisabled();
       expect(toggle).toHaveAttribute("aria-checked", "false");
       expect(toggle).not.toHaveClass("is-on");
-      expect(screen.getByLabelText("Not a standalone page — used as a content template")).toBeInTheDocument();
+      expect(screen.getByLabelText("blog-post: Not a standalone page — used as a content template")).toBeInTheDocument();
+    });
+
+    it("names each locked row's info icon for its own page, even when several rows give the same reason", async () => {
+      const user = userEvent.setup();
+      renderWith({ pages: [PAGE] }, { pages: [
+        candidateRow({ pageId: "blog-post", published: null }),
+        candidateRow({ pageId: "archive", published: null }),
+        candidateRow({ pageId: "category", published: null }),
+      ] });
+      await user.click(screen.getByRole("tab", { name: /^Theme Pages/ }));
+      const reason = "Not a standalone page — used as a content template";
+      const icons = screen.getAllByRole("button", { name: new RegExp(`: ${reason}$`) });
+      expect(icons.map(icon => icon.getAttribute("aria-label"))).toEqual(["blog-post", "archive", "category"].map(page => `${page}: ${reason}`));
+      expect(new Set(icons.map(icon => icon.getAttribute("aria-label"))).size, "no two info icons share a name").toBe(3);
     });
 
     /**
@@ -509,9 +524,9 @@ describe("Theme Pages tab", () => {
       const user = userEvent.setup();
       renderWith({ pages: [PAGE] }, { pages: [candidateRow({ pageId: "about", published: false })] });
       await user.click(screen.getByRole("tab", { name: /^Theme Pages/ }));
-      expect(screen.queryByLabelText("Not a standalone page — used as a content template")).not.toBeInTheDocument();
-      expect(screen.queryByLabelText("Home page fallback — shown at / until one of your pages is set as the home page")).not.toBeInTheDocument();
-      expect(screen.queryByLabelText("Always published — error page")).not.toBeInTheDocument();
+      expect(screen.queryByLabelText(/Not a standalone page — used as a content template$/)).not.toBeInTheDocument();
+      expect(screen.queryByLabelText(/Home page fallback — shown at \/ until one of your pages is set as the home page$/)).not.toBeInTheDocument();
+      expect(screen.queryByLabelText(/Always published — error page$/)).not.toBeInTheDocument();
     });
 
     it("disables the switch while its own row's publish call is in flight, without disabling other rows", async () => {

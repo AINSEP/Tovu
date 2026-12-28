@@ -124,7 +124,8 @@ function ThemePagePublishCell({
       {state.kind === "locked" ? (
         <>
           <ThemePageLockGlyph />
-          <InfoTip label={state.reason} />
+          {/* Every template shell gives the same reason, so the page leads it: the icon's name is its row's. */}
+          <InfoTip label={`${row.pageId}: ${state.reason}`} />
         </>
       ) : null}
     </div>

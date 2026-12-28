@@ -208,7 +208,7 @@ function ConnectServicesSection({ pluginTokens }: { pluginTokens: CreateSitePlug
             autoComplete="new-password"
           />
           <span className="create-field__hint">
-            <a href={plugin.helpUrl} target="_blank" rel="noopener noreferrer">Create a token</a>. No token? Leave it empty. You can ask
+            <a href={plugin.helpUrl} target="_blank" rel="noopener noreferrer" aria-label={`Create a token for ${plugin.displayName}`}>Create a token</a>. No token? Leave it empty. You can ask
             the site's assistant to connect {plugin.displayName} later.
           </span>
         </label>

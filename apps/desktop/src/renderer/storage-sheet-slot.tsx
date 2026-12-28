@@ -33,8 +33,8 @@ export const STORAGE_SHEET_COPY: StorageSheetCopy = {
   result: ({ result }) => RESULT_WORDS[result.state],
 };
 
-export function StorageButton({ onClick, className, children }: StorageButtonProps, _optionalArgs = {}) {
-  return <button type="button" className={className} onClick={onClick}>{children}</button>;
+export function StorageButton({ onClick, className, label, children }: StorageButtonProps, _optionalArgs = {}) {
+  return <button type="button" className={className} aria-label={label} onClick={onClick}>{children}</button>;
 }
 
 /**

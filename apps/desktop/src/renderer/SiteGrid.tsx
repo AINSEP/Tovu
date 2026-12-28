@@ -517,7 +517,7 @@ function CardActions({
           >
             {locate.locatingId === project.id ? 'Locating…' : 'Locate…'}
           </button>
-          <button type="button" className="button button--quiet" onClick={() => onRequestDelete(project.id)}>
+          <button type="button" className="button button--quiet" aria-label={`Remove ${project.displayName}`} onClick={() => onRequestDelete(project.id)}>
             Remove
           </button>
         </>

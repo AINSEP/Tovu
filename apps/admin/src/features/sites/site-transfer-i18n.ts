@@ -336,6 +336,33 @@ const WARNING_LABEL: Record<string, string> = {
 
 for (const [locale, value] of Object.entries(WARNING_LABEL)) Object.assign(SITE_TRANSFER_DICT[locale], { Warning: value });
 
+// The Type column's word for a full-site export. It also leads every button name in that export's row.
+const TOVU_BACKUP_LABEL: Record<string, string> = {
+  ar: "نسخة Tovu الاحتياطية",
+  bn: "Tovu ব্যাকআপ",
+  de: "Tovu-Backup",
+  es: "Copia de seguridad de Tovu",
+  fa: "پشتیبان Tovu",
+  fr: "Sauvegarde Tovu",
+  hi: "Tovu बैकअप",
+  hu: "Tovu-mentés",
+  id: "Cadangan Tovu",
+  it: "Backup di Tovu",
+  ja: "Tovu バックアップ",
+  ko: "Tovu 백업",
+  pl: "Kopia zapasowa Tovu",
+  "pt-BR": "Backup do Tovu",
+  ru: "Резервная копия Tovu",
+  th: "ข้อมูลสำรอง Tovu",
+  tr: "Tovu yedeği",
+  uk: "Резервна копія Tovu",
+  ur: "Tovu بیک اپ",
+  "zh-CN": "Tovu 备份",
+  "zh-TW": "Tovu 備份",
+};
+
+for (const [locale, value] of Object.entries(TOVU_BACKUP_LABEL)) Object.assign(SITE_TRANSFER_DICT[locale], { "Tovu backup": value });
+
 // A live website makes a NEW site, and files come before web addresses (owner, 2026-11-10).
 const LIVE_NEW_SITE_LABELS = ["Choose file…", "From a .tovu.zip or share link", "Imports into this new site.", "The new site opens with the request written. Press Send there to start.", "This host can't make new sites, so it can't import a live website here.", "{name} was made but didn't start. Start it from All sites, then import there.", "Couldn't make the new site.", "Makes a new site, and the assistant copies a public website's pages into it. You read its request first, then press Send."];
 const LIVE_NEW_SITE_COPY: Record<string, string[]> = {
