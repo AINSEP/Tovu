@@ -64,6 +64,7 @@ jobs:
             apps/admin/package-lock.json
             apps/site-chat/package-lock.json
       - uses: ./.github/actions/npm-exit-guard
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
 
       - name: Install root dependencies
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
@@ -473,21 +474,26 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        id: checkout
         timeout-minutes: 5
         with:
           fetch-depth: 0
       - uses: actions/setup-node@v4
+        id: node
         with:
           node-version: 24
           check-latest: true
           cache: npm
       - uses: ./.github/actions/npm-exit-guard
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
       - name: Install desktop dependencies
         id: desktop-install
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
         run: npm ci
 
       - name: Build desktop SDK dependency
         id: desktop-sdk
+        if: ${{ !cancelled() && steps.desktop-install.outcome == 'success' }}
         run: npm run build --workspace=packages/sdk
       - name: Audit typed desktop task ownership
         if: ${{ !cancelled() && steps.desktop-install.outcome == 'success' }}
@@ -541,6 +547,7 @@ jobs:
             apps/admin/package-lock.json
             apps/site-chat/package-lock.json
       - uses: ./.github/actions/npm-exit-guard
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
 
       - name: Install root dependencies
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
@@ -614,6 +621,7 @@ jobs:
         id: node
         with: { node-version: 24, check-latest: true, cache: npm }
       - uses: ./.github/actions/npm-exit-guard
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
       - id: install
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
         run: npm run ci

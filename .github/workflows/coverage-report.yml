@@ -54,6 +54,7 @@ jobs:
             package-lock.json
             apps/site-chat/package-lock.json
       - uses: ./.github/actions/npm-exit-guard
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
       - name: Install root dependencies (website-only)
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
         id: install
@@ -135,6 +136,7 @@ jobs:
             package-lock.json
             apps/admin/package-lock.json
       - uses: ./.github/actions/npm-exit-guard
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
       # Same setup as test-branch.yml; shipped Vitest config retains include/reportOnFailure.
       - id: install
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
@@ -177,12 +179,16 @@ jobs:
         shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
+        id: checkout
         timeout-minutes: 5
       - uses: actions/setup-node@v4
+        id: node
         with: { node-version: 24, check-latest: true, cache: npm, cache-dependency-path: package-lock.json }
       - uses: ./.github/actions/npm-exit-guard
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
       # desktop.yml supplies the real CLI and browser needed by desktop integration/layout tests.
       - id: install
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
         run: npm ci
       - id: build
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
@@ -225,6 +231,7 @@ jobs:
         id: node
         with: { node-version: 24, check-latest: true, cache: npm, cache-dependency-path: package-lock.json }
       - uses: ./.github/actions/npm-exit-guard
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
       - id: install
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
         run: npm run ci

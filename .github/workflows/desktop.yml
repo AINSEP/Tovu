@@ -50,15 +50,18 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        id: checkout
         timeout-minutes: 5
 
       - uses: actions/setup-node@v4
+        id: node
         with:
           node-version: 24
           check-latest: true
           cache: npm
           cache-dependency-path: package-lock.json
       - uses: ./.github/actions/npm-exit-guard
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
 
       # ONE install for the root and apps/desktop: apps/desktop is a root npm workspace (2026-11-29),
       # so its dependencies live in the root package-lock.json. The complexity gate also needs the
@@ -68,6 +71,7 @@ jobs:
       # refuses rather than reading as a pass.
       - name: Install root and desktop dependencies
         id: install
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
         run: npm ci
 
       # Vendored Jini tarballs (vendor/jini/, removed) used to be installed here to get unpublished

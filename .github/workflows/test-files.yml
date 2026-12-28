@@ -70,6 +70,7 @@ jobs:
             apps/site-chat/package-lock.json
             apps/admin/package-lock.json
       - uses: ./.github/actions/npm-exit-guard
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
       - name: Install root dependencies (website-only, as nightly)
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
         id: install
@@ -158,6 +159,7 @@ jobs:
             package-lock.json
             apps/admin/package-lock.json
       - uses: ./.github/actions/npm-exit-guard
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
       - id: install
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
         run: npm run ci
@@ -202,6 +204,7 @@ jobs:
             apps/admin/package-lock.json
             apps/site-chat/package-lock.json
       - uses: ./.github/actions/npm-exit-guard
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
       - id: install
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
         run: npm run ci

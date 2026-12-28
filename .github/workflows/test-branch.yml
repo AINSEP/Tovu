@@ -43,11 +43,12 @@ jobs:
       - uses: actions/setup-node@v4
         id: node
         with: { node-version: 24, check-latest: true, cache: npm }
-      - uses: ./.github/actions/npm-exit-guard
       - uses: pnpm/action-setup@v4
         id: pnpm
         with:
           version: 10
+      - uses: ./.github/actions/npm-exit-guard
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
       - name: Install dependencies for the workflow checker
         id: install
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' && steps.pnpm.outcome == 'success' }}
@@ -72,6 +73,7 @@ jobs:
         id: node
         with: { node-version: 24, check-latest: true, cache: npm }
       - uses: ./.github/actions/npm-exit-guard
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
       - id: install
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
         run: npm run ci
@@ -145,6 +147,7 @@ jobs:
         id: node
         with: { node-version: 24, check-latest: true, cache: npm, cache-dependency-path: package-lock.json }
       - uses: ./.github/actions/npm-exit-guard
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
       - name: Install build dependencies
         id: install
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
@@ -207,6 +210,7 @@ jobs:
             apps/site-chat/package-lock.json
             apps/admin/package-lock.json
       - uses: ./.github/actions/npm-exit-guard
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
       - name: Install root dependencies (website-only, as nightly)
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
         id: install
@@ -309,6 +313,7 @@ jobs:
             package-lock.json
             apps/admin/package-lock.json
       - uses: ./.github/actions/npm-exit-guard
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
       - id: install
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
         run: npm run ci
@@ -344,12 +349,16 @@ jobs:
         shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
+        id: checkout
         timeout-minutes: 5
       - uses: actions/setup-node@v4
+        id: node
         with: { node-version: 24, check-latest: true, cache: npm, cache-dependency-path: package-lock.json }
       - uses: ./.github/actions/npm-exit-guard
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
       # The desktop shares the root install (2026-11-29 single install), so a plain root `npm ci`.
       - id: install
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
         run: npm ci
       - *restore-sdk
       - *browser-cache
@@ -389,6 +398,7 @@ jobs:
             apps/admin/package-lock.json
             apps/site-chat/package-lock.json
       - uses: ./.github/actions/npm-exit-guard
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
       - id: install
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
         run: npm run ci

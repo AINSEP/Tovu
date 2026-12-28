@@ -52,6 +52,7 @@ jobs:
             package-lock.json
             apps/admin/package-lock.json
       - uses: ./.github/actions/npm-exit-guard
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
       # Website-only: keeps apps/desktop's packages (one shared root lockfile) out of the server soak.
       - id: install
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
@@ -94,6 +95,7 @@ jobs:
             package-lock.json
             apps/admin/package-lock.json
       - uses: ./.github/actions/npm-exit-guard
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
       # One install: apps/desktop is a root npm workspace, so this also installs the desktop's packages.
       - id: install
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
@@ -138,6 +140,7 @@ jobs:
             package-lock.json
             apps/admin/package-lock.json
       - uses: ./.github/actions/npm-exit-guard
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
       - id: install
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
         run: npm ci
