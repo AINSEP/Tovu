@@ -374,8 +374,8 @@ test('resolveHtmlPageEmbeds: a genuinely unregistered/typo embed type still logs
 
   assert.equal(resolved.size, 0);
   assert.deepEqual(warnings, [[
-    { message: "[widgets] resolveHtmlPageEmbeds: unknown embed type, every occurrence degrades to the placeholder" },
-    { meta: { occurrences: 2 } },
+    { message: "resolveHtmlPageEmbeds: unknown embed type, every occurrence degrades to the placeholder" },
+    { meta: { occurrences: 2, type: "widgt" } },
   ]], "an actual unknown type must still warn exactly once");
 });
 
