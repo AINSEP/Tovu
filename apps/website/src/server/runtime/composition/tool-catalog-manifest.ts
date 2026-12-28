@@ -149,7 +149,7 @@ import { contributeMediaTools, type MediaConversionPorts } from "#src/features/m
 import { contributeMediaDuplicateHandlers } from "@jini-ai/cms/media/site/duplicate-asset";
 import { UPLOAD_CAPS } from "@tovu/contracts/upload-limits";
 import { deriveDuplicateName } from "#src/features/content-duplication/copy-naming-policy";
-import { contributeMediaViewImageTools } from "@jini-ai/cms/media/site/view-image-tool";
+import { contributeMediaViewImageTools } from "#src/features/media/view-image-url";
 import { contributeImageTransformTools, buildImageTransformAgentToolCatalog } from "@jini-ai/cms/media/site-transform/tool";
 import { createMediaConversionPorts, createMediaVideoToolPorts } from "./media-video-ports.js";
 import { resolveMediaPublicUrls } from "#src/features/media/public-urls";
