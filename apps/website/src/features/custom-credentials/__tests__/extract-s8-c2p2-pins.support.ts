@@ -21,14 +21,16 @@ import { bindPublishCompatibility } from "@jini-ai/devops/deploy/site/publish-cr
 
 export const sha256 = (value: unknown): string => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 
+// The verify and request descriptors retain their reviewed search copy and descriptions,
+// including the Basic-auth and audit guidance.
+const VERIFIED_OPERATIONS_DESCRIPTOR_SHA256 = 'eaeeb9452ff5db073029997e486529d237127984f26a30abe7650d63b8e454cb';
+
 /** The copy descriptor reflects Shared Keys' support for saved OAuth connections. Both card
- * hashes include the shared CSS contrast fix for required marks and partial outcomes.
- * The unchanged credential-descriptor pin covers the reviewed verify/request descriptions and
- * search copy, including the Basic-auth and audit guidance. */
+ * hashes include the shared CSS contrast fix for required marks and partial outcomes. */
 export const REVIEWED_OLD_ENTRY_HASHES = {
   copyCard: '648cd5ef43dd54b2c9ce9469d2902c306cfad26eac60278fd8ef78c46de9944c',
   createCard: 'bc9e991e85e771792f7c68d3ad6d696218ee7201ffefef52c4ca56a97bb193db',
-  credentialDescriptors: 'eaeeb9452ff5db073029997e486529d237127984f26a30abe7650d63b8e454cb',
+  credentialDescriptors: VERIFIED_OPERATIONS_DESCRIPTOR_SHA256,
   copyDescriptors: '25c254a9da2f09b69d021ed2eedf7ecd6e36972ce9554941ae67a146c8c61c6d',
 };
 
