@@ -154,7 +154,7 @@ test("postpolish: generic and static/public-preview render projections agree, sc
   ] };
   const current = post({ bodyJson });
   const source = `<main data-embed-config='{"type":"content","id":"post-1","header":false}'></main>`;
-  const savedProps = { title: current.title, bodyJson, mediaAssetMetadata: { [ASSET_ID]: { ...meta() } }, mediaTransformVersions: { public: 3 } };
+  const savedProps = { title: current.title, bodyJson, mediaAssetMetadata: { [ASSET_ID]: { ...meta() } as unknown as JsonObject }, mediaTransformVersions: { public: 3 } };
   const resolved = new Map([["content" as const, new Map([[current.id, { componentId: "post-content", props: savedProps }]])]]);
   for (const fields of [{}, { ext: { "post-presentation": { hideCoverImageInBody: false } } }, { featuredMediaId: ASSET_ID }]) {
     const variant = { ...current, ...fields };

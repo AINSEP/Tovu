@@ -22,7 +22,8 @@ import { createSiteCliApprovals } from "../agent-daemon-cli-approvals.js";
  */
 
 const PRINCIPAL = "owner";
-const PROPOSAL = { mode: "targets" as const, targets: [{ kind: "file" as const, realPath: "/site/pages/old.html" }] };
+const PROPOSAL = { mode: "targets" as const, targets: [{ kind: "file" as const, requestedPath: "pages/old.html",
+  realPath: "/site/pages/old.html", exists: true, source: { kind: "native" as const, tool: "Bash" } }] };
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 
 async function harness({ principalId = PRINCIPAL as string | undefined } = {}) {

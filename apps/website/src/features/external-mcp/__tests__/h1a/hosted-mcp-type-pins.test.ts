@@ -3,6 +3,8 @@
  * (contracts.ts e2f1d908, external-mcp-access.ts 4f6fc1ba, external-mcp-auth.ts 6418431c) restated
  * without comments. Each pin must be identical to (a) the canonical core type and (b) the Tovu
  * compatibility alias: same keys, and assignable both ways. Enforced by `npm run typecheck:tests`.
+ * Since then Jini added the `sse` transport and saved request `headers`, and made the two saved
+ * tool-name lists optional; the pins follow.
  */
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -48,7 +50,7 @@ interface PinnedAccessUpdate {
 interface PinnedSaveOAuth { providerId?: string; grant?: string; clientId?: string; clientSecret?: string; scopes?: string; tokenEnvName?: string; authorizationEndpoint?: string; tokenEndpoint?: string; deviceAuthorizationEndpoint?: string }
 interface PinnedSave {
   workspaceId: UUID; serverId: string; label?: string; transport: string; authMode?: string; enabled: boolean; command: string; cwd?: string; url?: string; args: string; argsList?: readonly string[];
-  allowedToolNames: string; writeAllowedToolNames: string; env?: string; accessToken?: string; accessTokenEnvName?: string; oauth?: PinnedSaveOAuth;
+  allowedToolNames?: string; writeAllowedToolNames?: string; env?: string; headers?: Readonly<Record<string, string>>; accessToken?: string; accessTokenEnvName?: string; oauth?: PinnedSaveOAuth;
   provisionedByPluginId?: string; principalId: string; expectedVersion?: number; catalogListingId?: string;
 }
 interface PinnedOAuthView { providerId: string | null; grant: string | null; clientId: string | null; scopes: string[]; status: "disconnected" | "pending" | "connected" | "needs_reauth"; expiresAt: ISODateTime | null; tokenEnvName: string | null; hasStoredToken: boolean }
@@ -61,9 +63,9 @@ interface PinnedView {
 type PinnedBearer = (request: { readonly url: string }, options?: { readonly signal?: AbortSignal | undefined }) => string | undefined | Promise<string | undefined>;
 type PinnedTarget =
   | { readonly kind: "stdio"; readonly command: string; readonly args: string[]; readonly cwd?: string | undefined; readonly env: Record<string, string> }
-  | { readonly kind: "streamable_http"; readonly url: string; readonly headers: Record<string, string>; readonly bearerToken?: PinnedBearer };
+  | { readonly kind: "streamable_http" | "sse"; readonly url: string; readonly headers: Record<string, string>; readonly bearerToken?: PinnedBearer };
 interface PinnedConfig {
-  provisionedByPluginId?: string; serverId: string; label: string; transport: "stdio" | "streamable_http"; authMode: "none" | "static_env" | "oauth"; enabled: boolean;
+  provisionedByPluginId?: string; serverId: string; label: string; transport: "stdio" | "streamable_http" | "sse"; authMode: "none" | "static_env" | "oauth"; enabled: boolean;
   allowedToolNames: string[]; writeAllowedToolNames: string[]; target: PinnedTarget; admissionRevision: string;
 }
 interface PinnedSealedPayload {
@@ -91,7 +93,7 @@ test("canonical core record and the Tovu aliases equal the c3801c833 pins (keys 
     pinned<PinnedTarget, Core.ExternalMcpServerTarget>(true), pinned<PinnedConfig, Core.ExternalMcpServerConfig>(true),
     pinned<PinnedSealedPayload, Core.ExternalMcpSealedOAuthPayload>(true), pinned<PinnedSealedOAuth, Core.SealedExternalMcpOAuth>(true),
     pinned<PinnedConnectStart, Core.ExternalMcpConnectStart>(true), pinned<PinnedReason, Core.ExternalMcpRevocationReason>(true),
-    pinned<"stdio" | "streamable_http", Core.ExternalMcpTransport>(true), pinned<(typeof SUPPORTED_EXTERNAL_MCP_TRANSPORTS)[number], Core.ExternalMcpTransport>(true),
+    pinned<"stdio" | "streamable_http" | "sse", Core.ExternalMcpTransport>(true), pinned<(typeof SUPPORTED_EXTERNAL_MCP_TRANSPORTS)[number], Core.ExternalMcpTransport>(true),
     pinned<"authorization_code" | "device_code", Core.ExternalMcpOAuthGrant>(true), pinned<(typeof EXTERNAL_MCP_OAUTH_GRANTS)[number], Core.ExternalMcpOAuthGrant>(true),
     pinned<"none" | "static_env" | "oauth", TAuth.ExternalMcpAuthMode>(true), pinned<(typeof EXTERNAL_MCP_AUTH_MODES)[number], Core.ExternalMcpAuthMode>(true),
     pinned<PinnedOAuthView["status"], TAuth.ExternalMcpOAuthStatus>(true), pinned<(typeof EXTERNAL_MCP_OAUTH_STATUSES)[number], Core.ExternalMcpOAuthStatus>(true),
