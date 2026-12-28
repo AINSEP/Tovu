@@ -35,9 +35,7 @@ function DatabaseOption({ option }: { option: ReturnType<typeof resolveSiteDatab
         name="site-db"
         value={option.id}
         checked={option.selected}
-        readOnly
-        disabled={option.disabled}
-        aria-disabled={option.ariaDisabled}
+        disabled
       />
       <span className="site-db-option-text">
         <span className="site-db-option-head">

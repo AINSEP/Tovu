@@ -227,8 +227,6 @@ export function resolveDatabaseOptionClassName(args: { selected: boolean; availa
  *  @complexity O(1). */
 function resolveDatabaseAvailability({ available, t }: { available: boolean; t: Translate }) {
   return {
-    disabled: !available,
-    ariaDisabled: available ? undefined : true,
     statusClassName: available ? "status status-ok" : "status status-neutral",
     statusLabel: available ? t("Ready") : t("Not supported yet"),
   };

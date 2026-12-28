@@ -433,6 +433,7 @@ describe("Sites — the ported database picker tells the truth about what it can
   it("leaves SQLite chosen and the other two refused", () => {
     renderSites({}, "new");
     expect((screen.getByLabelText("SQLite") as HTMLInputElement).checked).toBe(true);
+    expect(screen.getByLabelText("SQLite")).toBeDisabled();
     for (const name of ["Supabase", "Custom DB Provider"]) {
       const radio = screen.getByLabelText(name) as HTMLInputElement;
       expect(radio.disabled).toBe(true);
