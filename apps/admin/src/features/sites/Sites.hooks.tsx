@@ -232,9 +232,9 @@ function resolveDatabaseAvailability({ available, t }: { available: boolean; t: 
   };
 }
 
-/** Everything one database option renders comes from the list of backends creation can provision.
- * Only the provisioned backend is selected. Other options explain their availability.
- * @complexity O(1) for the fixed list of three database backends. */
+/** The picker markup consumes these decisions directly. Availability and selection are distinct.
+ * The form displays fixed backend choices because creation always provisions the built-in database.
+ * @complexity O(1). */
 export function resolveSiteDatabaseCards({ t }: { t: Translate }) {
   return resolveSiteDatabaseOptions({ t }).map((option) => ({
     ...option,

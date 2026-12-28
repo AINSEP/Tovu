@@ -3,9 +3,10 @@ import { describe, expect, it } from "vitest";
 import { t } from "../deployment-host-i18n";
 
 /**
- * @file The strings this admin layers over the deployment dictionary include the server and
- * starter-password copy and the registrar instructions. Every locale must still translate them
- * after the package split, and the package's own entries must still reach the same bound `t`.
+ * @file The strings this admin layers over the deployment dictionary include the host's server
+ * and starter-password copy. Every locale must still translate them after the package split,
+ * and the package's own entries must still reach the same bound `t`. Registrar instructions use
+ * the same dictionary.
  */
 
 const ADMIN_LOCALES = ["es", "id", "de", "zh-CN", "zh-TW", "pt-BR", "ru", "fa", "ar", "ja", "ko", "pl", "hu", "fr", "uk", "tr", "th", "it", "hi", "ur", "bn"];
