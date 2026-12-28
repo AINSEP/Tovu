@@ -53,6 +53,7 @@ jobs:
           cache-dependency-path: |
             package-lock.json
             apps/site-chat/package-lock.json
+      - uses: ./.github/actions/npm-exit-guard
       - name: Install root dependencies (website-only)
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
         id: install
@@ -68,6 +69,7 @@ jobs:
       - name: Headless Chromium for layout tests
         id: browser
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        timeout-minutes: 10
         run: npx --no-install playwright install --with-deps --only-shell chromium
       - name: Match PostgreSQL archive tools to the test service
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
@@ -132,6 +134,7 @@ jobs:
           cache-dependency-path: |
             package-lock.json
             apps/admin/package-lock.json
+      - uses: ./.github/actions/npm-exit-guard
       # Same setup as test-branch.yml; shipped Vitest config retains include/reportOnFailure.
       - id: install
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
@@ -177,6 +180,7 @@ jobs:
         timeout-minutes: 5
       - uses: actions/setup-node@v4
         with: { node-version: 24, check-latest: true, cache: npm, cache-dependency-path: package-lock.json }
+      - uses: ./.github/actions/npm-exit-guard
       # desktop.yml supplies the real CLI and browser needed by desktop integration/layout tests.
       - id: install
         run: npm ci
@@ -185,6 +189,7 @@ jobs:
         run: npm run build
       - id: browser
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        timeout-minutes: 10
         run: npx playwright install --with-deps --only-shell chromium
       - name: Desktop tests with coverage
         if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.build.outcome == 'success' && steps.browser.outcome == 'success' }}
@@ -219,6 +224,7 @@ jobs:
       - uses: actions/setup-node@v4
         id: node
         with: { node-version: 24, check-latest: true, cache: npm, cache-dependency-path: package-lock.json }
+      - uses: ./.github/actions/npm-exit-guard
       - id: install
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
         run: npm run ci

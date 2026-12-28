@@ -39,6 +39,7 @@ jobs:
             package-lock.json
             apps/admin/package-lock.json
             apps/site-chat/package-lock.json
+      - uses: ./.github/actions/npm-exit-guard
 
       - name: Install root dependencies
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
@@ -175,6 +176,7 @@ jobs:
             package-lock.json
             apps/admin/package-lock.json
             apps/site-chat/package-lock.json
+      - uses: ./.github/actions/npm-exit-guard
 
       - name: Install root dependencies
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
@@ -200,6 +202,7 @@ jobs:
       - name: Install headless Chromium for the layout tests
         id: browser
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        timeout-minutes: 10
         run: npx --no-install playwright install --with-deps --only-shell chromium
 
       - name: Match PostgreSQL archive tools to the test service
@@ -295,6 +298,7 @@ jobs:
             package-lock.json
             apps/admin/package-lock.json
             apps/site-chat/package-lock.json
+      - uses: ./.github/actions/npm-exit-guard
 
       - name: Install root dependencies
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
@@ -328,6 +332,7 @@ jobs:
       - uses: actions/setup-node@v4
         id: node
         with: { node-version: 24, check-latest: true, cache: npm }
+      - uses: ./.github/actions/npm-exit-guard
       - id: install
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
         run: npm run ci

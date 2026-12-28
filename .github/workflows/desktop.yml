@@ -58,6 +58,7 @@ jobs:
           check-latest: true
           cache: npm
           cache-dependency-path: package-lock.json
+      - uses: ./.github/actions/npm-exit-guard
 
       # ONE install for the root and apps/desktop: apps/desktop is a root npm workspace (2026-11-29),
       # so its dependencies live in the root package-lock.json. The complexity gate also needs the
@@ -91,6 +92,7 @@ jobs:
       - name: Install headless Chromium for the layout tests
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         id: browser
+        timeout-minutes: 10
         run: npx playwright install --with-deps --only-shell chromium
 
       # The whole workflow, in one command. `check-gates.mjs` runs every enabled gate even after an

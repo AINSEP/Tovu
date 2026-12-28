@@ -64,6 +64,7 @@ jobs:
           cache-dependency-path: |
             package-lock.json
             apps/admin/package-lock.json
+      - uses: ./.github/actions/npm-exit-guard
 
       # Plain `npm ci`, deliberately -- a fresh GitHub Actions runner has no sibling Jini checkout
       # to `npm link` against, so this always resolves @jini-ai/* from the registry, exactly like
