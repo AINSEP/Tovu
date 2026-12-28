@@ -17,7 +17,8 @@ test("all web bug pins are collected once by the journeys harness", () => {
   const files = readdirSync(path.join(root, "development/e2e/journeys")).filter((name) => name.endsWith(".pins.journey.ts"));
   assert.ok(files.length > 0);
   const source = files.map((name) => read(`development/e2e/journeys/${name}`)).join("\n");
-  assert.equal([...source.matchAll(/Migrated from .*\.spec\.ts/g)].length, 73);
+  const retired = intents.filter((pin) => pin.superseded?.retired).length;
+  assert.equal([...source.matchAll(/Migrated from .*\.spec\.ts/g)].length, 73 - retired);
   for (const name of files) {
     const code = read(`development/e2e/journeys/${name}`);
     assert.match(code, /support\/bug-pin-fixtures\.js/);
@@ -44,6 +45,9 @@ interface OriginalPin {
   name: string; destination: string; titles: string[]; comments: string[];
   superseded?: {
     reference: string;
+    // Why a pin has no journey any more, or where a changed one's coverage went.
+    retired?: string;
+    note?: string;
     originalTitles?: string[];
     whyComments?: Array<{ hash: string; comment: string }>;
   };
@@ -125,9 +129,10 @@ const parseJourney = (name: string) =>
 function pinProblems(pin: OriginalPin): string[] {
   const ast = parseJourney(pin.destination);
   const wrappers = wrappersOf(ast, pin.name);
-  if (wrappers.length !== 1) return [`${pin.name}: ${wrappers.length} registrations, expected exactly one`];
+  const expected = pin.superseded?.retired ? 0 : 1;
+  if (wrappers.length !== expected) return [`${pin.name}: ${wrappers.length} registrations, expected ${expected}`];
   const problems: string[] = [];
-  const titles = registeredTitles(wrappers[0], ast);
+  const titles = wrappers.flatMap((wrapper) => registeredTitles(wrapper, ast));
   if (!isDeepStrictEqual(titles, pin.titles)) {
     const missing = pin.titles.filter((title) => !titles.includes(title));
     const unlisted = titles.filter((title) => !pin.titles.includes(title));
@@ -148,7 +153,7 @@ test("migration retains all pins, reviewed declaration revisions and why comment
   // Static review corrected intentionally superseded UI contracts after migration. Pin the
   // reviewed replacement text as strictly as the original, retaining historical why text too.
   assert.equal(intents.reduce((count, pin) => count + (pin.superseded?.originalTitles ?? pin.titles).length, 0), 282);
-  assert.equal(intents.reduce((count, pin) => count + pin.titles.length, 0), 285);
+  assert.equal(intents.reduce((count, pin) => count + pin.titles.length, 0), 279);
   assert.deepEqual(intents.flatMap(pinProblems), []);
 });
 

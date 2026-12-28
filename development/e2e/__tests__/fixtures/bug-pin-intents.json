@@ -2685,95 +2685,9 @@
   {
     "name": "site-assistant-highlight.spec.ts",
     "destination": "site-chat.pins.journey.ts",
-    "titles": [
-      "\"the pulse actually runs, then the outline fades to nothing over the real ~20s timeline\"",
-      "\"no pulse, no smooth scroll, still highlighted, and the fade runs on the same timeline\"",
-      "\"the target's and its next sibling's geometry are byte-for-byte identical before and after\""
-    ],
+    "titles": [],
     "comments": [
-      "fc1d099c9556c3089a1ec128239b6f7f1ad8faf0b1ee3ff24094bc8fd88591e4",
-      "f2663c4bc251d1d5610a3662b1d4118e0f3fb2acf46779d418cf84dbff34955d",
-      "716be764209ac7cf36435e7e3212a4c924ccb433ce0be0a2efa79eb262b4defe",
-      "5a6bcaa7a5e628cd2b11385c20d15a10ed749dd10705cffcce52c0063415b0dc",
-      "dd30baa9dd5383fbe8fec5d5b753ddaf60ca9b0b59cfb068041be3ac014db7c9",
-      "a001010a483dda20638aa5cf89e29526254adb8a209e917656bef1ed63809004",
-      "fecdbb8ecd9b073d7654a00696d95e06018f77a7bf21af38fcc40416a6b96bbc",
-      "0f0a1c728549f5e582d5a7e30693f7b0a8e3d258ca3a723b04831eb50f1ba175",
-      "7f4e35f8ba7d0b3c43adcc4cb86430148f08b0683ea56b46249e178b28276ffd",
-      "ffb3397f7182b8df9192e8962f45f15aa20b9d58666d2ba6d204e5aabaf1c611",
-      "11ee620382d491bc05f0b6bf2066c7a8b8947e0ed912c7bc7b16ca27648c07e9",
-      "bea0ca9fac2c914957a1f215329997cc2063f8c15dec30d4478301cc30884e90",
-      "5ecf6fe8740d82da0b5f0f33b572ba6affe88d5c058e8130f3ad960460ddfc38",
-      "95ab00a342e2c4f354eee6f3c7af63c9d360aaafed1b5f9963ba91806cefd661",
-      "44377595c809e1fced4b9f97143f3cffc2d8274722b1d7eb80d001b98acc1101",
-      "6b2908ada8e6d596fbaa2bfa091d69886fc2fd2be468032ddf5175c7f5b2d84a",
-      "300c29c20d2207bb723487a43d27b887729d195528645d61a90d5f9230aab6ad",
-      "3f51e0afef5f6c6a82e0f3cbeb25849389354654c35605891ac645d12dc175a8",
-      "65903a1cc9706ea5e3fe4cf42eb1ec8aa39c478574ed880179ef68eb6f6b0ed3",
-      "bb4380e51871d1a23ee545ed4d378b066eed9eeda35c09c266173e7c38b858b9",
-      "4a5429f4b288c78ec165ceaff7b014a7ad0d38c42e6ea2830b544ae9f6ee2617",
-      "469bd7ee26c10b000a67843c6245ecf2cb016e52d42438153735c2f9f6b0e9b1",
-      "4878d6954a95d3f642843c741f035b5281c69c9166c7a78e1fbdabc855ea0f0b",
-      "912d9a3061c1a91cd8ad1e3b722064f067627a12391fe01efb3cea10c763544a",
-      "80fa67181ac904863b5181978a693db71d410e9e03dabe65c7f8d3d0fe4d0df9",
-      "88783f5e7f5a55249bab85e94aab1c7d62df73965e8ddb4d765e433fabd89a88",
-      "8509b2c3b1fa8acc7f423809cc1d95c749099fd204adf4a7cfc627f8a49893aa",
-      "d5e5fd83de4c850a6177c89ea2db08f8aca465b5163ee39c63265bf524e6b712",
-      "d66c0771b6cdff8ecab7b23c918b22adb3fd11f66a34dd7aacf33fa83175b17b",
-      "a2c2339691fc48fbd14fb307292dff3e21222712d9240810742d7df0c6d74dfb",
-      "77d38f40a395ee89f9b1785e145b3502bb98585aebc32c754d4eeafa5c4531f5",
-      "464d979a699e20f9c28e8efda1942a0217556592408d198c5bc1b36ee49a09da",
-      "8031d1d9f04cf2eaa74c57c810c2c35369c468b3bf7040e1261cdced405ed33f",
-      "bfaa9ae2f60ec9cfd44b8c93f0d810fdbc57d4e362a6b559bf07ebb5f317ef9d",
-      "ebb220c4d4df6587cf724d923a6cf1be9d6228d51a5616aa1818b703a2a7d166",
-      "08c7b80a0cbad294e719e49a2cdfeb0a295097f8b4138a6f765ae375bb5968aa",
-      "26b6d57379d821e8e592268e727163b4cf44fb14fd84a2cb732b7b7f8c11bd69",
-      "5a4325e163faf5435b09c740d97cf05360aa7276e3e91097062e7ba2a0eb6526",
-      "50b257602985353aeae47109607f9fa92bc526758483921938be8cef37b689e5",
-      "59a897e3e1b83d2efe2bb751bdee0d8ef7bb804b54ac1e19de17eef6cfa09353",
-      "d3cff9a133d0c617710fb4d9ed3a98d9a056bc52d0efc4aece7b27f7a22ed7e9",
-      "f8d2438d1b7435bdab7a4d327ea270f7d7d15e28da85a885171b65fe47fb334f",
-      "c352fc875586984b200ea6caa2cbb9e73c479e5271928e4f3d25ab5c7e6639e7",
-      "44db5ace207ff43e61458256e02853398ed892ef28e8da2f94725d0f227ba366",
-      "b9b43fafc0260fbab4279fdd09aca0f1f39a556d035165b89047d1b0354d7413",
-      "c896a1713ff2a813e0d444019add682833a1bfa8765477e9a106724017893fc2",
-      "3d4a6aafb07d0b51330a025a696aa620392b4da100f1b1465acce834d8e8771d",
-      "e7e43d8c9bb1ed201dbfe8766f653c83c0aa1d853538ecea5de096f5a7c5030c",
-      "6e164ac071e090fc8d0c20467c1187fea8c69d019f0dd64eed5a1016666e45c3",
-      "dcc3a7493db2a7ab3de322990be4c318d3cc4af69516e01def02560b74343f81",
-      "358eb4532e708ffe17155fd61ed47cfd8e561b4b2cf308aeab5ee38ba4e027a4",
-      "c7bb3743c9ac7fb8a0e4323fb99800a86a6bb62831fd333a3c01da7c1af9c010",
-      "d3bbc0df21123969ee10bf4da30b50347ec84163be9cdb52ef27fc7405bf7de0",
-      "9f1d3b6abad114a7d2379f74cf4739ea2d6beeab77129614a9a2287f5c967e10",
-      "7c29a693de5f60304222ccf0e85bdb91d5e6e0a8e43730ccd1a95fc2be5fb56e",
-      "7e1082790af1154c4d2a3157322c04a4cee774c280aba239826b2b613bfa468c",
-      "76ac778b017bbc2ae1fe6cb4db02e99f7e13aca19288740cd6239d5426e1308e",
-      "e66b692a96a11e1f695cbfd5b38ba2dd35cab737b6c472ac987d8aff84ea43c6",
-      "cabe7591aa806dc4db3f176abee242873480269df1579b34a177fff1be97f885",
-      "3e1edaa12b467bff9e514417b48ac2c70c567f21c0e67463ef5f08fea1e4fa57",
-      "76b018f9db1d4715123d12c6e3e528ad6c2020cc3746ec93cf96dc852d3e3103",
-      "8b95f113c75c3f5fd82654bb2a185af802993597c6ce686141752cc193c6689c",
-      "dacb19cc404441b25e49990487b5eb4d3827d51dd863b4f84281e3a8aa816747",
-      "eb18de05f281092903ca11eff4b84375be0ab5f5b9e4a347bc7a08439e5ee0ae",
-      "ede929e5c9a85df3da3c8b6f149fbb62435a919551ebf2f8b3d6486345b585c8",
-      "d0707eef0c0b4d15848f43a3d505c43c22591a8fe2e5493ac2edcb95441e76e4",
-      "ce95a004471f656b26019d4896544c7d85b9f3c90c7594b81366c5d7d8a36dcf",
-      "a30f5be5c00eb5e90d6ddd469bcb1cf7ee938a0f530e0270084ef720f43a09bc",
-      "a5b7195dc0a6323c71741788936667056e0e96da0ff4abd61ef2cc1ea42b6568",
-      "1c07f488c437673ad218e13179eeebc0e84b237893052bb0f89fc7a62328f659",
-      "40dc99dc2f4f7698beb20305835f6cf46dea67f7c23783ad83fbe268e1b86492",
-      "6358d3410c31d92e19a003aaf61d1dc2ed4c39f1926529828826a45f17f3e6ab",
-      "869b8d63e46688f4c2b96999dd498a12643c3c513ee0b2fee0b2b4689c6d8d85",
-      "83d1f434512fd656e31fdfca6bc6ab5b7c4d4cbc1036cccbe27141233f055361",
-      "bafce174b3de21c0f0ce33c1085a68c113b39926f007720b6fe686483710a113",
-      "9d83dbe41968a91742e12e52ea0b3b93a70945e4b9723d78e21ff9efe29e11ca",
-      "ac50e565c4237133593fe7cf387dd441dcf423e92502707a9b75d340f30cf0ef",
-      "77594aad82cd67ba9107b85aedb9fcec44c68a5a5f38462ebd749933b5676aa6",
-      "3405e550506a8d1dfd139c00e96f06d100ce08aaf71048c585247a7900d9cd00",
-      "e986983aada6ed2e77bfeea6e45ecba7514ba3344cd70a8fd34edde12d100a11",
-      "c2baa9ea5f87d8d83a6f8450945b457839a4ac6eaaabe79c753540b0e6793f06",
-      "b62a4d8ec6b58c515d294aa2377dcce42be2a4e51e0ca5ecaec42e295754c2e2",
-      "6fafa9ec4064bb31dfae5cbf8c63d0b0ff46c4db6dcb415a6ce12279b39994a9"
+      "a2c2339691fc48fbd14fb307292dff3e21222712d9240810742d7df0c6d74dfb"
     ],
     "superseded": {
       "reference": "ADS-memory/.local-artifacts/e2e-consolidation/STATIC-REVIEW.md",
@@ -2789,8 +2703,342 @@
         {
           "hash": "7e5494c5bdd276daba152f5f6595163cd192141ce298de7994e57465fec1717a",
           "comment": "// deliberately avoids) would push it downward the moment the highlight applied."
+        },
+        {
+          "hash": "fc1d099c9556c3089a1ec128239b6f7f1ad8faf0b1ee3ff24094bc8fd88591e4",
+          "comment": "/**\n * @file SPEC-046 §4 AC2/AC4/AC7 — the highlight visual treatment, against the REAL `widget.css`\n * `@keyframes` timeline on a REAL themed page, over its full ~20s lifecycle.\n *\n * Isolated into its own file, sibling to `site-assistant-navigation.spec.ts` and\n * `site-assistant-persistence.spec.ts`: every test here either waits out or budgets for the full\n * pulse→hold→fade cycle (`widget.css`'s `.tovu-site-assistant__highlight` animation shorthand: a 1.2s\n * pulse, then nothing until the fade starts at the 18s mark and completes at 20s), so this file runs\n * an order of magnitude slower per test than its siblings. Keeping it separate means a failure here\n * does not stall the fast persistence/navigation feedback loop, and a change to this file's timeout\n * needs does not touch `playwright.site-assistant.config.ts`'s shared 45s default.\n *\n * ## What each AC needs that no cheaper test gives it\n *\n * `highlight.test.ts` (unit) proves `findTargetElement`/`applyHighlight`/`clearHighlight` against a\n * jsdom document with no real CSS engine — jsdom does not run `@keyframes` or compute `animationName`\n * at all, so it cannot prove the pulse actually plays, that the fade actually reaches zero opacity, or\n * that a real host page's own reduced-motion reset interacts with this widget's CSS the way the code\n * comments say it does. Those are exactly AC2, AC4, and AC7's subject matter, and all three are\n * properties of a real browser's rendering and animation pipeline running the real built CSS — nothing\n * short of that is evidence here.\n *\n * ## AC4 is a regression guard, not a formality\n *\n * `e5a1dbd` fixed a real, live-measured bug: the shipped `tovu-official` theme carries its own\n * `@media (prefers-reduced-motion: reduce) { * { animation: none !important } }` accessibility reset,\n * which (per CSS's `!important`-outranks-specificity rule) silently beat `widget.css`'s own\n * reduced-motion override when that override had no `!important` of its own — `animationName` computed\n * as `\"none\"`, and the outline never faded, sitting at full opacity until `highlight.ts`'s 21s JS\n * fallback timer force-removed it with a visible pop. That theme reset is still live on every rendered\n * page today (confirmed in the served HTML). The AC4 test below is proven to catch a reintroduction of\n * that exact bug — see its own comment for the revert-rebuild-observe procedure and the failure\n * signature that produced.\n */"
+        },
+        {
+          "hash": "f2663c4bc251d1d5610a3662b1d4118e0f3fb2acf46779d418cf84dbff34955d",
+          "comment": "/** `widget.css`: pulse 0.6s×2 then a fade starting at 18s and completing at 20s (`forwards`, so the\n *  faded-out end state holds rather than snapping back). This is the wall-clock length of the whole\n *  animation from class-add to the `animationend` that `highlight.ts#handleAnimationEnd` treats as\n *  authoritative cleanup — see that file's own doc for why a fallback timer exists but is not this. */"
+        },
+        {
+          "hash": "716be764209ac7cf36435e7e3212a4c924ccb433ce0be0a2efa79eb262b4defe",
+          "comment": "/** Polling budget; the measured cleanup time below must still precede the 21s fallback. */"
+        },
+        {
+          "hash": "5a6bcaa7a5e628cd2b11385c20d15a10ed749dd10705cffcce52c0063415b0dc",
+          "comment": "/** Picks out the About page's own `<h1 class=\"entry-title\">` (`render.ts#entryContent`) by ARIA role\n *  and accessible name — the widget's own target-resolution heuristic (`highlight.ts#findTargetElement`)\n *  independently arrives at the same element by matching trimmed text content, so this locator and the\n *  widget's internal one are deliberately built two different ways rather than sharing a selector. */"
+        },
+        {
+          "hash": "dd30baa9dd5383fbe8fec5d5b753ddaf60ca9b0b59cfb068041be3ac014db7c9",
+          "comment": "/** Force the target below the viewport so a skipped scroll cannot pass. */"
+        },
+        {
+          "hash": "a001010a483dda20638aa5cf89e29526254adb8a209e917656bef1ed63809004",
+          "comment": "/** Plain-object copy of `getBoundingClientRect()` — the live `DOMRect` does not survive\n *  `Locator.evaluate`'s structured-clone boundary with its own prototype, and only these four fields\n *  are what AC7 is actually about (a reflow moves position and/or size; it does not merely change some\n *  other unrelated property `DOMRect` also exposes). */"
+        },
+        {
+          "hash": "fecdbb8ecd9b073d7654a00696d95e06018f77a7bf21af38fcc40416a6b96bbc",
+          "comment": "/** Sends a visitor turn whose only client directive is a standalone `highlight` of `ABOUT_TARGET`, on\n *  a page where that target already exists — `SiteAssistantWidget.tsx#handleMessagesChange` runs a\n *  standalone (non-navigate) directive against the CURRENT page synchronously, so no queue/reload is\n *  needed to observe it, unlike `site-assistant-persistence.spec.ts`'s bundled-with-navigate case. */"
+        },
+        {
+          "hash": "0f0a1c728549f5e582d5a7e30693f7b0a8e3d258ca3a723b04831eb50f1ba175",
+          "comment": "// Genuinely temporal, not a convenience shortcut: the property under test IS the wall-clock"
+        },
+        {
+          "hash": "7f4e35f8ba7d0b3c43adcc4cb86430148f08b0683ea56b46249e178b28276ffd",
+          "comment": "// duration of a CSS animation. Config default (45s) has ~20s of headroom above what this test"
+        },
+        {
+          "hash": "ffb3397f7182b8df9192e8962f45f15aa20b9d58666d2ba6d204e5aabaf1c611",
+          "comment": "// itself needs; setting it explicitly here documents that the number is chosen, not inherited."
+        },
+        {
+          "hash": "11ee620382d491bc05f0b6bf2066c7a8b8947e0ed912c7bc7b16ca27648c07e9",
+          "comment": "// Measured, not assumed: `getComputedStyle` reads what the browser's cascade actually resolved"
+        },
+        {
+          "hash": "bea0ca9fac2c914957a1f215329997cc2063f8c15dec30d4478301cc30884e90",
+          "comment": "// for this element, which is the only way to know `widget.css`'s un-important reduced-motion-free"
+        },
+        {
+          "hash": "5ecf6fe8740d82da0b5f0f33b572ba6affe88d5c058e8130f3ad960460ddfc38",
+          "comment": "// rule actually won here (this test runs in a DEFAULT context — no reduced-motion override — so"
+        },
+        {
+          "hash": "95ab00a342e2c4f354eee6f3c7af63c9d360aaafed1b5f9963ba91806cefd661",
+          "comment": "// the full two-animation shorthand should apply undisturbed). Checking for BOTH names, not just"
+        },
+        {
+          "hash": "44377595c809e1fced4b9f97143f3cffc2d8274722b1d7eb80d001b98acc1101",
+          "comment": "// \"not none\", is what proves the pulse specifically is present and not merely the fade running"
+        },
+        {
+          "hash": "6b2908ada8e6d596fbaa2bfa091d69886fc2fd2be468032ddf5175c7f5b2d84a",
+          "comment": "// alone (which is what AC4's reduced-motion variant looks like, and which this test must be able"
+        },
+        {
+          "hash": "300c29c20d2207bb723487a43d27b887729d195528645d61a90d5f9230aab6ad",
+          "comment": "// to tell apart from)."
+        },
+        {
+          "hash": "3f51e0afef5f6c6a82e0f3cbeb25849389354654c35605891ac645d12dc175a8",
+          "comment": "// Waits for the real `animationend` → `clearHighlight()` chain (`highlight.ts`), not a fixed"
+        },
+        {
+          "hash": "65903a1cc9706ea5e3fe4cf42eb1ec8aa39c478574ed880179ef68eb6f6b0ed3",
+          "comment": "// sleep — this is a genuine condition (the class is present now, and the assertion is \"eventually"
+        },
+        {
+          "hash": "bb4380e51871d1a23ee545ed4d378b066eed9eeda35c09c266173e7c38b858b9",
+          "comment": "// becomes absent\"), so `waitForFunction` is the correct anti-flake tool even though satisfying it"
+        },
+        {
+          "hash": "4a5429f4b288c78ec165ceaff7b014a7ad0d38c42e6ea2830b544ae9f6ee2617",
+          "comment": "// takes ~20 real seconds."
+        },
+        {
+          "hash": "469bd7ee26c10b000a67843c6245ecf2cb016e52d42438153735c2f9f6b0e9b1",
+          "comment": "// No residue: not just \"the class is gone\" (which `waitForFunction` above already established)"
+        },
+        {
+          "hash": "4878d6954a95d3f642843c741f035b5281c69c9166c7a78e1fbdabc855ea0f0b",
+          "comment": "// but that the resolved style is back to a plain, unhighlighted heading — `animation-fill-mode:"
+        },
+        {
+          "hash": "912d9a3061c1a91cd8ad1e3b722064f067627a12391fe01efb3cea10c763544a",
+          "comment": "// forwards` on the fade could in principle hold a faded-but-nonzero outline indefinitely if the"
+        },
+        {
+          "hash": "80fa67181ac904863b5181978a693db71d410e9e03dabe65c7f8d3d0fe4d0df9",
+          "comment": "// class removal and the visual end-state ever drifted apart; checking the COMPUTED outline (not"
+        },
+        {
+          "hash": "88783f5e7f5a55249bab85e94aab1c7d62df73965e8ddb4d765e433fabd89a88",
+          "comment": "// just class membership) is what rules that out."
+        },
+        {
+          "hash": "8509b2c3b1fa8acc7f423809cc1d95c749099fd204adf4a7cfc627f8a49893aa",
+          "comment": "// `page.emulateMedia`, not `test.use({ reducedMotion: \"reduce\" })`. Measured on this exact stack"
+        },
+        {
+          "hash": "d5e5fd83de4c850a6177c89ea2db08f8aca465b5163ee39c63265bf524e6b712",
+          "comment": "// (Playwright 1.61.1 + bundled Chromium), in isolation against a bare `data:` URL with no app"
+        },
+        {
+          "hash": "d66c0771b6cdff8ecab7b23c918b22adb3fd11f66a34dd7aacf33fa83175b17b",
+          "comment": "// code involved — three forms, three results:"
+        },
+        {
+          "hash": "77d38f40a395ee89f9b1785e145b3502bb98585aebc32c754d4eeafa5c4531f5",
+          "comment": "//   test.use({ reducedMotion: \"reduce\" })                  -> matchMedia .matches === false  ✗"
+        },
+        {
+          "hash": "464d979a699e20f9c28e8efda1942a0217556592408d198c5bc1b36ee49a09da",
+          "comment": "//   test.use({ contextOptions: { reducedMotion: \"reduce\" }}) -> matchMedia .matches === true   ✓"
+        },
+        {
+          "hash": "8031d1d9f04cf2eaa74c57c810c2c35369c468b3bf7040e1261cdced405ed33f",
+          "comment": "//   page.emulateMedia({ reducedMotion: \"reduce\" })          -> matchMedia .matches === true   ✓"
+        },
+        {
+          "hash": "bfaa9ae2f60ec9cfd44b8c93f0d810fdbc57d4e362a6b559bf07ebb5f317ef9d",
+          "comment": "// So the top-level `reducedMotion` test option is the broken one specifically: it reads back as"
+        },
+        {
+          "hash": "ebb220c4d4df6587cf724d923a6cf1be9d6228d51a5616aa1818b703a2a7d166",
+          "comment": "// `\"reduce\"` on the fixture while never reaching the page. `contextOptions` works and would be a"
+        },
+        {
+          "hash": "08c7b80a0cbad294e719e49a2cdfeb0a295097f8b4138a6f765ae375bb5968aa",
+          "comment": "// legitimate alternative here; `emulateMedia` is preferred only because it puts the emulation on"
+        },
+        {
+          "hash": "26b6d57379d821e8e592268e727163b4cf44fb14fd84a2cb732b7b7f8c11bd69",
+          "comment": "// the same line as the test that depends on it, where a reader cannot miss it. That is a"
+        },
+        {
+          "hash": "5a4325e163faf5435b09c740d97cf05360aa7276e3e91097062e7ba2a0eb6526",
+          "comment": "// readability preference, not a workaround for a second broken API — do not \"fix\" this by"
+        },
+        {
+          "hash": "50b257602985353aeae47109607f9fa92bc526758483921938be8cef37b689e5",
+          "comment": "// reaching for the top-level option, which is the one that silently does nothing."
+        },
+        {
+          "hash": "59a897e3e1b83d2efe2bb751bdee0d8ef7bb804b54ac1e19de17eef6cfa09353",
+          "comment": "// The assertion a few lines below exists regardless of which of these is used: AC4 passes"
+        },
+        {
+          "hash": "d3cff9a133d0c617710fb4d9ed3a98d9a056bc52d0efc4aece7b27f7a22ed7e9",
+          "comment": "// vacuously under a context that never actually set the preference, which is precisely how the"
+        },
+        {
+          "hash": "f8d2438d1b7435bdab7a4d327ea270f7d7d15e28da85a885171b65fe47fb334f",
+          "comment": "// `e5a1dbd` bug survived until someone checked."
+        },
+        {
+          "hash": "c352fc875586984b200ea6caa2cbb9e73c479e5271928e4f3d25ab5c7e6639e7",
+          "comment": "// Records every `scrollIntoView` call's `behavior` before the widget bundle (or anything else on"
+        },
+        {
+          "hash": "44db5ace207ff43e61458256e02853398ed892ef28e8da2f94725d0f227ba366",
+          "comment": "// the page) can call it — an init script runs before any page script, which `page.evaluate` after"
+        },
+        {
+          "hash": "b9b43fafc0260fbab4279fdd09aca0f1f39a556d035165b89047d1b0354d7413",
+          "comment": "// the fact cannot guarantee, since the scroll this test cares about already happened by then."
+        },
+        {
+          "hash": "c896a1713ff2a813e0d444019add682833a1bfa8765477e9a106724017893fc2",
+          "comment": "// The load-bearing assertion this whole describe block exists for: skipping this check would let"
+        },
+        {
+          "hash": "3d4a6aafb07d0b51330a025a696aa620392b4da100f1b1465acce834d8e8771d",
+          "comment": "// the test pass vacuously against `widget.css`'s NON-reduced-motion rule if `emulateMedia` above"
+        },
+        {
+          "hash": "e7e43d8c9bb1ed201dbfe8766f653c83c0aa1d853538ecea5de096f5a7c5030c",
+          "comment": "// ever silently stopped taking effect (exactly the failure mode just measured against `test.use`"
+        },
+        {
+          "hash": "6e164ac071e090fc8d0c20467c1187fea8c69d019f0dd64eed5a1016666e45c3",
+          "comment": "// one layer up) — this is what makes \"the page really is running under reduced motion\" observed"
+        },
+        {
+          "hash": "dcc3a7493db2a7ab3de322990be4c318d3cc4af69516e01def02560b74343f81",
+          "comment": "// and asserted, never assumed from either API's documented contract."
+        },
+        {
+          "hash": "358eb4532e708ffe17155fd61ed47cfd8e561b4b2cf308aeab5ee38ba4e027a4",
+          "comment": "// No pulse: exactly the fade name, nothing else. `e5a1dbd`'s bug made this compute as `\"none\"`"
+        },
+        {
+          "hash": "c7bb3743c9ac7fb8a0e4323fb99800a86a6bb62831fd333a3c01da7c1af9c010",
+          "comment": "// (the theme's own reset winning); a correct build makes it exactly the fade, never the pulse."
+        },
+        {
+          "hash": "d3bbc0df21123969ee10bf4da30b50347ec84163be9cdb52ef27fc7405bf7de0",
+          "comment": "// No smooth scroll: `highlight.ts#scrollToElement` is the only caller of `scrollIntoView` in this"
+        },
+        {
+          "hash": "9f1d3b6abad114a7d2379f74cf4739ea2d6beeab77129614a9a2287f5c967e10",
+          "comment": "// bundle, and its `behavior` argument is a direct `matchMedia` branch — \"auto\" here is what proves"
+        },
+        {
+          "hash": "7c29a693de5f60304222ccf0e85bdb91d5e6e0a8e43730ccd1a95fc2be5fb56e",
+          "comment": "// that branch actually took the reduced-motion path, not merely that scrolling happened at all."
+        },
+        {
+          "hash": "7e1082790af1154c4d2a3157322c04a4cee774c280aba239826b2b613bfa468c",
+          "comment": "// Still highlighted (SPEC-046 §4: reduced motion removes the PULSE, not the highlight itself) —"
+        },
+        {
+          "hash": "76ac778b017bbc2ae1fe6cb4db02e99f7e13aca19288740cd6239d5426e1308e",
+          "comment": "// a real outline, not just the class name, since the class alone does not prove the CSS resolved."
+        },
+        {
+          "hash": "e66b692a96a11e1f695cbfd5b38ba2dd35cab737b6c472ac987d8aff84ea43c6",
+          "comment": "// The fade still runs on the SAME timeline as the non-reduced-motion case (`widget.css`'s"
+        },
+        {
+          "hash": "cabe7591aa806dc4db3f176abee242873480269df1579b34a177fff1be97f885",
+          "comment": "// reduced-motion rule keeps the identical `18s`/`2s` numbers, only drops the pulse layer) — same"
+        },
+        {
+          "hash": "3e1edaa12b467bff9e514417b48ac2c70c567f21c0e67463ef5f08fea1e4fa57",
+          "comment": "// real-condition wait as AC2, not a shorter one, because reduced motion changing the fade duration"
+        },
+        {
+          "hash": "76b018f9db1d4715123d12c6e3e528ad6c2020cc3746ec93cf96dc852d3e3103",
+          "comment": "// would itself be a spec violation this test should be able to catch."
+        },
+        {
+          "hash": "8b95f113c75c3f5fd82654bb2a185af802993597c6ce686141752cc193c6689c",
+          "comment": "// regression, since `outline`/`box-shadow` painting outside the box (the correct implementation)"
+        },
+        {
+          "hash": "dacb19cc404441b25e49990487b5eb4d3827d51dd863b4f84281e3a8aa816747",
+          "comment": "// affects nothing about it, while a `border` (the thing `widget.css`'s own header says this"
+        },
+        {
+          "hash": "eb18de05f281092903ca11eff4b84375be0ab5f5b9e4a347bc7a08439e5ee0ae",
+          "comment": "// Lets any web-font swap / late layout settle happen BEFORE the baseline measurement, so a false"
+        },
+        {
+          "hash": "ede929e5c9a85df3da3c8b6f149fbb62435a919551ebf2f8b3d6486345b585c8",
+          "comment": "// \"reflow\" is not attributed to the highlight when it was actually font loading finishing on its"
+        },
+        {
+          "hash": "d0707eef0c0b4d15848f43a3d505c43c22591a8fe2e5493ac2edcb95441e76e4",
+          "comment": "// own timeline — this is a stabilization wait for a real condition (`document.fonts.ready`), not a"
+        },
+        {
+          "hash": "ce95a004471f656b26019d4896544c7d85b9f3c90c7594b81366c5d7d8a36dcf",
+          "comment": "// fixed sleep."
+        },
+        {
+          "hash": "a30f5be5c00eb5e90d6ddd469bcb1cf7ee938a0f530e0270084ef720f43a09bc",
+          "comment": "// `toEqual`, not a tolerance-based comparison: `outline`/`box-shadow`-only styling (widget.css's"
+        },
+        {
+          "hash": "a5b7195dc0a6323c71741788936667056e0e96da0ff4abd61ef2cc1ea42b6568",
+          "comment": "// §8 header explains why `border` is disallowed here) has zero effect on the box model by"
+        },
+        {
+          "hash": "1c07f488c437673ad218e13179eeebc0e84b237893052bb0f89fc7a62328f659",
+          "comment": "// definition, so ANY numeric drift at all — not just a visible one — is evidence of the wrong CSS"
+        },
+        {
+          "hash": "40dc99dc2f4f7698beb20305835f6cf46dea67f7c23783ad83fbe268e1b86492",
+          "comment": "// property being used, which is exactly the regression AC7 exists to catch."
+        },
+        {
+          "hash": "6358d3410c31d92e19a003aaf61d1dc2ed4c39f1926529828826a45f17f3e6ab",
+          "comment": "// Migrated from site-assistant-highlight.spec.ts; original pin intent and why comments follow."
+        },
+        {
+          "hash": "869b8d63e46688f4c2b96999dd498a12643c3c513ee0b2fee0b2b4689c6d8d85",
+          "comment": "// Document-relative, not viewport-relative: a highlight scrolls its target into view (AC2/AC4),"
+        },
+        {
+          "hash": "83d1f434512fd656e31fdfca6bc6ab5b7c4d4cbc1036cccbe27141233f055361",
+          "comment": "// and a scroll moves every viewport rect without any reflow. Snapped to Chromium's 1/64px layout"
+        },
+        {
+          "hash": "bafce174b3de21c0f0ce33c1085a68c113b39926f007720b6fe686483710a113",
+          "comment": "// unit so the two float subtractions cannot differ in their last bits; a border still shows."
+        },
+        {
+          "hash": "9d83dbe41968a91742e12e52ea0b3b93a70945e4b9723d78e21ff9efe29e11ca",
+          "comment": "// The element immediately following the highlight target is the one most exposed to a"
+        },
+        {
+          "hash": "ac50e565c4237133593fe7cf387dd441dcf423e92502707a9b75d340f30cf0ef",
+          "comment": "// deliberately avoids) would push it downward the moment the highlight applied. Located by"
+        },
+        {
+          "hash": "77594aad82cd67ba9107b85aedb9fcec44c68a5a5f38462ebd749933b5676aa6",
+          "comment": "// document order, not a class: the shipped starter theme renders the page through its \"content\""
+        },
+        {
+          "hash": "3405e550506a8d1dfd139c00e96f06d100ce08aaf71048c585247a7900d9cd00",
+          "comment": "// slot (`renderPostDetailHeader`'s `.post-meta`), not `entryContent`'s fallback `.entry-meta`."
+        },
+        {
+          "hash": "e986983aada6ed2e77bfeea6e45ecba7514ba3344cd70a8fd34edde12d100a11",
+          "comment": "// Same reason, second condition: the starter theme's article enters with a kUInetic"
+        },
+        {
+          "hash": "c2baa9ea5f87d8d83a6f8450945b457839a4ac6eaaabe79c753540b0e6793f06",
+          "comment": "// `fade-up … distance:18px` transform, and a rect taken mid-animation drifted ~3px \"up\" once"
+        },
+        {
+          "hash": "b62a4d8ec6b58c515d294aa2377dcce42be2a4e51e0ca5ecaec42e295754c2e2",
+          "comment": "// it finished, which read as a reflow. Await the target's (and its ancestors') own running,"
+        },
+        {
+          "hash": "6fafa9ec4064bb31dfae5cbf8c63d0b0ff46c4db6dcb415a6ce12279b39994a9",
+          "comment": "// finite animations; a paused `on:enter` reveal or an infinite loop would never settle."
         }
-      ]
+      ],
+      "originalTitles": [
+        "\"the pulse actually runs, then the outline fades to nothing over the real ~20s timeline\"",
+        "\"no pulse, no smooth scroll, still highlighted, and the fade runs on the same timeline\"",
+        "\"the target's and its next sibling's geometry are byte-for-byte identical before and after\""
+      ],
+      "retired": "The public chat dropped its page-action directive path for the page.* tools, and the journey went with it. No browser journey covers the highlight pulse, fade timing, reduced motion or no-reflow now."
     }
   },
   {
@@ -2803,15 +3051,14 @@
       "7c80dc59057c5fa828b6cc7fcce513a35e0adbf35109871ff8bacbaaede97d0e",
       "540521ff29999a39a52606ffc1fa27e8ab91d29ed3eb1a00d643e50a7482d700",
       "4c418fe4b3b9137d3fbc997f7a1fdf95110c2f3f64e8be78e953fb9fed4aaa76",
-      "3be6b41dbcc6c696f17549cf16cd2d61a9da0cd46d703c57500f4f2151865c5a",
-      "85c2ef267470fc3f6972d26ef99b5043d9155907c27dc3b571b31c22cc67b448",
+      "99b60b4a39354a38b58848af34b269989ca5292cd6b174bbb96ac60318e1ede3",
       "2a2cf36b7e15e114ec2abb3cfa9cc08b88ac2a6969ed571d274a9e74d75d4a94",
       "cbddca98d8b8aae7a840848fe0e44c7878d5855be10449271c60fd82702c1753",
       "3412e8c30bb2bcfdcaa74616d40bd12627bda02a3adb10d4438f2d0c14879bea",
       "a60d463969684d5eadfd91a883cc5ce9cf76555450fed05860db17dae0244440",
       "a3189f3d79ddd62678b4e99ae032b7c13b5ea42d876ae58e6e4c043f347a207c",
       "6a5e9b634f48de89297371206cacc25c936c702d91190a12ec38001917d19a14",
-      "fa2e7d79bd11086ba4917c2cc6a04dd493ed2c2ef7ab4f81edec125bec96df5a",
+      "b15fb2751c5c07774d26547f68d2eff05d71bcaad4f7940f12e9f03896d84fea",
       "99658f50a14e601e8afef5d738da7b400de611a4287619f18d85f99627bad285",
       "7cb6c544ba32daa8e5826905053cee80d37e406cd658ba098a35d7aadc76243b",
       "6a3e3285a8642a02f50a98fbde1d789eceac74ee6e03ef5f05cfef9bdc7973d0",
@@ -2826,35 +3073,33 @@
       "22ba6dfcdb8a23d331fd656ddf09014e051983e9cb8ddb070c387fa780a2152c",
       "1e9b3d575ee4bd16eddc0a035d6eed3b65cd67f4b614cb6652e48d194a77d293",
       "6cdcf5f649a4a00b503bd403939ef9f2c0a7713f5a404e9a59004dbc83a141b3"
-    ]
+    ],
+    "superseded": {
+      "reference": "ADS-memory/.local-artifacts/e2e-consolidation/STATIC-REVIEW.md",
+      "whyComments": [
+        {
+          "hash": "3be6b41dbcc6c696f17549cf16cd2d61a9da0cd46d703c57500f4f2151865c5a",
+          "comment": "// 503 NOT_CONFIGURED, not 200: this suite's server has no `GEMINI_API_KEY` (see this file's"
+        },
+        {
+          "hash": "85c2ef267470fc3f6972d26ef99b5043d9155907c27dc3b571b31c22cc67b448",
+          "comment": "// header), so a request that clears the limiter fails one branch later instead. Asserted so a"
+        },
+        {
+          "hash": "fa2e7d79bd11086ba4917c2cc6a04dd493ed2c2ef7ab4f81edec125bec96df5a",
+          "comment": "// The transport's `!response.ok` branch (`site-assistant-transport.ts`) reads `body.error` off"
+        }
+      ]
+    }
   },
   {
     "name": "site-assistant-navigation.spec.ts",
     "destination": "site-chat.pins.journey.ts",
     "titles": [
-      "\"an auto:true navigate directive moves the visitor to the resolved path, in the same tab, with the pane still open and the transcript intact\"",
-      "\"an auto:false navigate directive proposes instead of navigating, and only the visitor's own click moves them\"",
       "\"a rehydrated, already-executed navigate directive does not re-fire on mount (no infinite navigation loop)\""
     ],
     "comments": [
       "cc503bd59c561888ee9d31fb77b40b265e74a3b56a2061aac4bf14720c018fea",
-      "b2c98729fd3c9043e4e449f01137727c6326505192fd9fc86d7e481791ce7bf1",
-      "4cc7e0fe103906367b026685448d2e67653dd06232a7303564b073123275ff29",
-      "bf2036850653c4d38ee9656c3df2dafcc022ff802d2b964fc83ec24e19a0b28b",
-      "da46751a3610ac12a63a45b2fa5076c8a831a39f499aa1f2376595257a341cd7",
-      "d829e9b4f00f1ab29f1955c64f65f5c7aa1f133a5875524a120e036250a232db",
-      "f7d9712c5787ecf8ac251f7212fe78f4e59d4d87d559191f7205b259489be808",
-      "15d9409dcd526e7ad577f3636ba62afb3a8f8199c942586d3b9a29df7cbf73bc",
-      "e5355115d7282b663acbbdc3a8283e2221eff9591119adda165ad81017847c63",
-      "dafca54c53e93e3e1ff50e07bea4dc473c076bffc0386f776b5b59c512ed208a",
-      "dde665aab37c0f8ea2f57cb0201786a474c8c2a4c3087a52b185f102be7cc96b",
-      "14a52e6edb9e32d292d805b1404d3391e3243db847d58b866a8020cf9df8f285",
-      "444efcb4d4dfe5779b5a22f72afbf993a9145b6d403ac055f31c1e810f4826b7",
-      "5e12c587dd1c3ba25cdef9cc2665fac63399869c23f2af0c365685906b465d54",
-      "2dc4625495f9494c88dc58840f8af709c28c789f20933a5f6e48038b3292e186",
-      "1baceace2f5c57f4e0ad526674869476e1dfd65969d58dc69d0b2a7637154b1e",
-      "e012d1c29842f89cb2eec8e4c7f95ad3a13c6182ea196c2a11693a42d4a5f1e4",
-      "ab525592de9fc38e1130638dbe288dc4490f17faaea077eca8a71afb06b475a9",
       "48bae187159d4410bc87dc42ed5ac7c965fade75619c01b5b90eea38b04a6ec4",
       "a8385f4a85a8646a84efca8fbd1f71fd9b8c24dd0ae36b2a15824d6b04b09280",
       "aa6e4864bf10a6c3a02f152ad4aa8599ff7e030aad903efebbfb4adeee1c6a88",
@@ -2864,7 +3109,86 @@
       "cc30a55ec5989f9e0cb06989c10b746013e9e19e69e05e3656c900d8c6ca6c07",
       "a87b2e42283db04ed7e088cd3e1b1b0fb66ff5a0d89f5c62db5819533458978f",
       "42847b7aec1fb7d96ef124b4dd0d22792003f7fd654b2fcb1a529613c5185b47"
-    ]
+    ],
+    "superseded": {
+      "reference": "ADS-memory/.local-artifacts/e2e-consolidation/STATIC-REVIEW.md",
+      "originalTitles": [
+        "\"an auto:true navigate directive moves the visitor to the resolved path, in the same tab, with the pane still open and the transcript intact\"",
+        "\"an auto:false navigate directive proposes instead of navigating, and only the visitor's own click moves them\"",
+        "\"a rehydrated, already-executed navigate directive does not re-fire on mount (no infinite navigation loop)\""
+      ],
+      "note": "The auto:true directive is now the page.navigate tool; visitor-page-tools.journey.ts covers that it navigates when the turn ends. The auto:false propose-then-click path was removed and nothing replaces it.",
+      "whyComments": [
+        {
+          "hash": "b2c98729fd3c9043e4e449f01137727c6326505192fd9fc86d7e481791ce7bf1",
+          "comment": "// D-1's auto branch: in production this flag is computed server-side from the visitor's own"
+        },
+        {
+          "hash": "4cc7e0fe103906367b026685448d2e67653dd06232a7303564b073123275ff29",
+          "comment": "// message BEFORE any tool runs (`site-assistant.ts`'s `autoNavigateAllowed`), never supplied by"
+        },
+        {
+          "hash": "bf2036850653c4d38ee9656c3df2dafcc022ff802d2b964fc83ec24e19a0b28b",
+          "comment": "// the model — so a fixture setting it is reproducing a server decision, not granting the client"
+        },
+        {
+          "hash": "da46751a3610ac12a63a45b2fa5076c8a831a39f499aa1f2376595257a341cd7",
+          "comment": "// a power it does not have."
+        },
+        {
+          "hash": "d829e9b4f00f1ab29f1955c64f65f5c7aa1f133a5875524a120e036250a232db",
+          "comment": "// D-2 (same tab): one page in the context, not a second one opened alongside."
+        },
+        {
+          "hash": "f7d9712c5787ecf8ac251f7212fe78f4e59d4d87d559191f7205b259489be808",
+          "comment": "// REQ-1: the widget must not slam shut on arrival, and the conversation must still be there."
+        },
+        {
+          "hash": "15d9409dcd526e7ad577f3636ba62afb3a8f8199c942586d3b9a29df7cbf73bc",
+          "comment": "// Both come from the persisted envelope being rehydrated by the DESTINATION page's own mount."
+        },
+        {
+          "hash": "e5355115d7282b663acbbdc3a8283e2221eff9591119adda165ad81017847c63",
+          "comment": "// The visitor's own turn plus the assistant's reply — the flush happens synchronously in"
+        },
+        {
+          "hash": "dafca54c53e93e3e1ff50e07bea4dc473c076bffc0386f776b5b59c512ed208a",
+          "comment": "// `handleMessagesChange` before `location.assign`, not via the persistence effect, precisely so"
+        },
+        {
+          "hash": "dde665aab37c0f8ea2f57cb0201786a474c8c2a4c3087a52b185f102be7cc96b",
+          "comment": "// it is guaranteed to land before the browser tears the old page down."
+        },
+        {
+          "hash": "14a52e6edb9e32d292d805b1404d3391e3243db847d58b866a8020cf9df8f285",
+          "comment": "// The label renders the SERVER-resolved title, which is the visible half of REQ-6: the widget was"
+        },
+        {
+          "hash": "444efcb4d4dfe5779b5a22f72afbf993a9145b6d403ac055f31c1e810f4826b7",
+          "comment": "// handed `{slug, title, path}` and displays what it was given. Nothing client-side turns a slug"
+        },
+        {
+          "hash": "5e12c587dd1c3ba25cdef9cc2665fac63399869c23f2af0c365685906b465d54",
+          "comment": "// into either a path or a human-readable name."
+        },
+        {
+          "hash": "2dc4625495f9494c88dc58840f8af709c28c789f20933a5f6e48038b3292e186",
+          "comment": "// D-1's whole point: proposing must not navigate. Asserted after the proposal has rendered, so"
+        },
+        {
+          "hash": "1baceace2f5c57f4e0ad526674869476e1dfd65969d58dc69d0b2a7637154b1e",
+          "comment": "// this is \"the directive was processed and chose not to navigate,\" not \"nothing happened yet.\""
+        },
+        {
+          "hash": "e012d1c29842f89cb2eec8e4c7f95ad3a13c6182ea196c2a11693a42d4a5f1e4",
+          "comment": "// Acted on and gone — a proposal that survived into the destination page would re-offer a"
+        },
+        {
+          "hash": "ab525592de9fc38e1130638dbe288dc4490f17faaea077eca8a71afb06b475a9",
+          "comment": "// navigation the visitor already took."
+        }
+      ]
+    }
   },
   {
     "name": "site-assistant-persistence.spec.ts",
@@ -2872,15 +3196,14 @@
     "titles": [
       "\"a reply and the pane's open state both come back after a plain reload\"",
       "\"'New thread' clears the PERSISTED copy, so a reload does not rehydrate the discarded conversation\"",
-      "\"a highlight bundled with an auto-navigate runs on arrival, and a reload does not re-fire it\"",
       "\"a corrupt transcript entry degrades to an empty conversation instead of a broken widget\"",
-      "\"a corrupt action-queue entry is dropped without executing anything\""
+      "\"a corrupt legacy action-queue entry is ignored without executing anything\""
     ],
     "comments": [
       "34440c1946267ba0acf1103b4f1763f9cbb08947b90942cb158d791788b2237d",
       "13c3ea735730adf1d86c307cd6d5eb0665cec4b8a4863994431128d1f8aa1c5b",
       "e4703b9711709d33bc74208c98f42711ccb6a8c543a1651a4b79d20917251bab",
-      "b166dfab2e2f4d5af2cb0d77bc8135baf8970e1049ef78353fd211e542279235",
+      "09cf7c7b498d0739e0634b1db34d28c68c148fa03427a47819d98e99d3737d94",
       "8c5b1f92357338a8f28988682286da34d957bdd66bf280dc027ed8e10996eebc",
       "0687c1a3e8ad3687263b7d276f2224cef25d85629d4ea65cbddfe543337ae3a0",
       "a52f2641ae2c4f6c79b7e9eedb3570af9a6194f9e3c1549404ad72b269741b06",
@@ -2889,18 +3212,6 @@
       "18d12b07944c834af310185f92da325964e03df35792005cf4b4b5cc50830264",
       "c59a5ff825aee12724c8abe17232dae80144d05b037cc76b14ae4a0f3720c432",
       "057e95f9b8fcde967173c5663c44f0048191820de454afea8452346fe3b16ec3",
-      "eaa80c24226c6a0e2c0022ea9539efd9828a719abb32349cfeb44b32d00ee407",
-      "2b6ff8e940c24f588babeb5004d1c252babcf3cbca1ae624e6021abf06a2967f",
-      "85b657897dfffe9cb9a1cb83c455ebc60fb0f6fd4d57e4f7c5e2af951af795bc",
-      "47765de4706ac12e9f03972634c1ed35216200bf447c76fa97741f253bda6bbe",
-      "26aa7575e668d9220009642f4ac1053b124d16313b8077521fa53b36a4e47535",
-      "03ffcf51b2ec09d3bab835f0ad74a55a706c86cab4d856646544eb244bebf751",
-      "2ea31b00ab2254467d5fcb1aad3b8401f1ebb77ae7835457b7e970597d3a18ea",
-      "c01a4a1da22d6b69bbff4060f9ff3e95049403cafb88a6122ede991a3eabe06e",
-      "480c254548b40a8f1d07b1e7caac114d8112aae6dc9270393f6041874e85676f",
-      "690c8fc55ef2805a1d3bf8db89d49457e58fa29b94318f031d0bb41b17969971",
-      "8b4960652f785652f6bec140da2886de9d4be6a8a013ddbd07b9e86132547983",
-      "e970608c28daaf0b84fa8bbfb1d084b2ec4af2acb8d6d734dea8ffe07a6d0dea",
       "e40d4dab9926e4cb836ae14d1ff5c75f21857d12ea4489f115f78fe03e986bf4",
       "b24ee4c8d6a3ae6bdf07fc7ba10e3a7ea20678dcd6b313cb80d04424c6b15269",
       "871ac492271b41b6fb8b339de6d2788ea1ae50f27d4995b0984a1f931f39e890",
@@ -2912,7 +3223,72 @@
       "2be85faf0c9b952f88245a04fddd416618025aed904f4997602dfa187738392f",
       "c7605867a1e0ddb167a5c17212af4ffb51f0653f0ab0aedcf58fc917784d68ea",
       "a583a5ad1a1e2b0563479e8562da74145a838c37b4059149893a230c40feb7dc"
-    ]
+    ],
+    "superseded": {
+      "reference": "ADS-memory/.local-artifacts/e2e-consolidation/STATIC-REVIEW.md",
+      "originalTitles": [
+        "\"a reply and the pane's open state both come back after a plain reload\"",
+        "\"'New thread' clears the PERSISTED copy, so a reload does not rehydrate the discarded conversation\"",
+        "\"a highlight bundled with an auto-navigate runs on arrival, and a reload does not re-fire it\"",
+        "\"a corrupt transcript entry degrades to an empty conversation instead of a broken widget\"",
+        "\"a corrupt action-queue entry is dropped without executing anything\""
+      ],
+      "note": "The action queue was removed with the directive path. The legacy queue entry is checked as ignored; visitor-page-tools.journey.ts covers that a navigation never replays. The highlight-on-arrival behaviour is gone and uncovered.",
+      "whyComments": [
+        {
+          "hash": "b166dfab2e2f4d5af2cb0d77bc8135baf8970e1049ef78353fd211e542279235",
+          "comment": "// back through `loadSiteAssistantState` and `ChatPane`'s mount-time `initialMessages`."
+        },
+        {
+          "hash": "eaa80c24226c6a0e2c0022ea9539efd9828a719abb32349cfeb44b32d00ee407",
+          "comment": "// One turn resolving both a navigation and a highlight — `splitPageActions` separates them, and"
+        },
+        {
+          "hash": "2b6ff8e940c24f588babeb5004d1c252babcf3cbca1ae624e6021abf06a2967f",
+          "comment": "// the widget enqueues the highlight for the DESTINATION before calling `location.assign`. This"
+        },
+        {
+          "hash": "85b657897dfffe9cb9a1cb83c455ebc60fb0f6fd4d57e4f7c5e2af951af795bc",
+          "comment": "// is the only shape that makes REQ-2's queue load-bearing: the highlight target does not exist"
+        },
+        {
+          "hash": "47765de4706ac12e9f03972634c1ed35216200bf447c76fa97741f253bda6bbe",
+          "comment": "// on the page the visitor is leaving."
+        },
+        {
+          "hash": "26aa7575e668d9220009642f4ac1053b124d16313b8077521fa53b36a4e47535",
+          "comment": "// Found by title text, not by a server-supplied selector (`highlight.ts`'s title-search"
+        },
+        {
+          "hash": "03ffcf51b2ec09d3bab835f0ad74a55a706c86cab4d856646544eb244bebf751",
+          "comment": "// heuristic) — so this also proves the heuristic actually resolves against the shipped"
+        },
+        {
+          "hash": "2ea31b00ab2254467d5fcb1aad3b8401f1ebb77ae7835457b7e970597d3a18ea",
+          "comment": "// `tovu-official` theme's real markup (`<h1 class=\"entry-title\">`), not just in principle."
+        },
+        {
+          "hash": "c01a4a1da22d6b69bbff4060f9ff3e95049403cafb88a6122ede991a3eabe06e",
+          "comment": "// Drained-before-returned (`drainQueuedAction`): the entry is deleted at read time, not after a"
+        },
+        {
+          "hash": "480c254548b40a8f1d07b1e7caac114d8112aae6dc9270393f6041874e85676f",
+          "comment": "// caller finishes executing it, so nothing can re-read it on a later mount."
+        },
+        {
+          "hash": "690c8fc55ef2805a1d3bf8db89d49457e58fa29b94318f031d0bb41b17969971",
+          "comment": "// Deliberately a settle window rather than an immediate check: `main.tsx` executes a drained"
+        },
+        {
+          "hash": "8b4960652f785652f6bec140da2886de9d4be6a8a013ddbd07b9e86132547983",
+          "comment": "// action inside `requestAnimationFrame`, so an instant assertion would pass even against a queue"
+        },
+        {
+          "hash": "e970608c28daaf0b84fa8bbfb1d084b2ec4af2acb8d6d734dea8ffe07a6d0dea",
+          "comment": "// that was about to re-fire one frame later."
+        }
+      ]
+    }
   },
   {
     "name": "site-chat-fab-presence.spec.ts",
