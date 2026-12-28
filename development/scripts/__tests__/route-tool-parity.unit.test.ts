@@ -333,12 +333,23 @@ function workspaceRouteId(id: string): string {
   return `${method} ${WS}${path}`;
 }
 
-function deployMapping(): ParityFile {
+function readParityMap(): ParityFile {
   return JSON.parse(readFileSync(new URL("../../parity/route-tool-parity.json", import.meta.url), "utf8"));
 }
 
+test("the content-analysis preview control points to the draft preview tool", () => {
+  const file = "features/content-analysis/hooks/content-analysis-dependencies.hooks.ts";
+  const source = readFileSync(new URL(`../../../apps/admin/src/${file}`, import.meta.url), "utf8");
+  const request = scanAdminRequestSites({ file, source }).find(site =>
+    site.kind === "request" && site.id.includes("|POST|previewPath({ pluginId })|")
+  );
+  assert.ok(request, "the editor has a live preview request");
+  assert.equal(readParityMap().controls?.[request.id]?.toolId, "plugins_preview_before_save",
+    "the audit should record the callable that previews the same unsaved draft");
+});
+
 test("strict parity closes the 26 deploy routes against the origin/main debt rules", () => {
-  const mapping = deployMapping();
+  const mapping = readParityMap();
   const paths = [...Object.keys(DEPLOY_TOOLS), ...Object.keys(HUMAN_ROUTES)].map(workspaceRouteId);
   const file = { routes: Object.fromEntries(paths.map(path => [path, mapping.routes[path]])) };
   const base = { routes: Object.fromEntries(paths.map(path => [path, { gap: "Pending parity on the deploy branch." }])) };
@@ -357,7 +368,7 @@ test("strict parity closes the 26 deploy routes against the origin/main debt rul
 });
 
 test("grant settings, shared OAuth and credential acknowledgement expose no assistant tool", () => {
-  const { routes } = deployMapping();
+  const { routes } = readParityMap();
   for (const [route, assistedBy] of Object.entries(HUMAN_ROUTES)) {
     const entry = routes[workspaceRouteId(route)];
     assert.equal(entry?.tools, undefined, route);

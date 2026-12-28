@@ -3153,8 +3153,13 @@
     "request:features/content-analysis/hooks/content-analysis-dependencies.hooks.ts|POST|previewPath({ pluginId })|4f53cda18c2b": {
       "transport": "legacy",
       "action": "Preview the configured analysis",
-      "gap": "No first-party callable previews an unsaved plugin-defined analysis using this form’s selected editor input.",
-      "issue": "TOVU-PARITY-PLUGIN-ANALYSIS-PREVIEW",
+      "toolId": "plugins_preview_before_save",
+      "input": {
+        "pluginId": "content-analyzer",
+        "title": "Draft title",
+        "bodyJson": { "type": "doc", "content": [] }
+      },
+      "surface": "server",
       "watch": "needs-binding"
     },
     "request:features/import-export/hooks/git-backup-dependencies.hooks.ts|POST|${BACKUPS}/plan|4f53cda18c2b": {
