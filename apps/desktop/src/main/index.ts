@@ -179,8 +179,7 @@ import { appWideMenuTemplate, disposeDesktopAgentRuntime, openSingleWindow, runD
 import { bindProfileStorage } from "./boot/profile-storage.ts";
 import { createDesktopOwnerStore } from "./boot/owner-store-wiring.ts";
 import { createDesktopUpdates, createDesktopSettings, desktopPreferencesPath, showDesktopNotice, reportUpdateOnWindow } from "./updates/updater-wiring.ts";
-import { createSiteTransports } from "./boot/site-transport-wiring.ts";
-import { startSitesHomeChat } from "./boot/sites-home-chat-wiring.ts";
+import { createSiteTransports, startSitesHomeChat } from "./boot/sites-home-chat-wiring.ts";
 import { createDesktopCapability, createDesktopSiteServing } from "./boot/site-serving-wiring.ts";
 import { createSitePreviews } from "./boot/site-preview-wiring.ts";
 import { buildProjectDeps, readSiteName, startSitesHomeDiscovery, type ProjectDeps, type ProjectWiring, type SitesHomeCtx } from "./boot/project-deps-wiring.ts";

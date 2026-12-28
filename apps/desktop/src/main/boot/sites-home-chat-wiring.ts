@@ -6,6 +6,9 @@ import { app, dialog, ipcMain, shell, type WebContents } from "electron";
 import type { DesktopChatMainDeps, DesktopChatMainOptions, startDesktopChat } from "../../desktop-chat-main.ts";
 import { isSitesHomeMainFrame } from "./sites-home-sender.ts";
 
+// The composition root takes both embedded-chat bindings from here.
+export { createSiteTransports } from "./site-transport-wiring.ts";
+
 /** Bind embedded chat to this launch's actual shell window and the application-owned runtime. */
 export function startSitesHomeChat(
   { start, projectsPath, readSender, shellUrl, isQuitting, agentRuntime, beforeAddedRows, readSiteName }:
