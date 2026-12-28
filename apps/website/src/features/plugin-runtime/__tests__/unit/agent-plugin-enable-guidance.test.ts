@@ -5,6 +5,7 @@ import path from "node:path";
 import test from "node:test";
 import { processComposedBundledSourceRootSync } from "../../../agent-plugins/__tests__/fixtures/bundled-source-root.js";
 
+import { agentPluginOverlaysDir } from "../../../agent-plugins/host-overlays-dir.js";
 import { FS_ROOT_DESCRIPTORS } from "../../../fs-files/layout.js";
 import { pluginAgentToolCatalog } from "../../plugin-host-copy.js";
 
@@ -94,9 +95,11 @@ test("no bundled Agent Plugin markdown tells the model it cannot enable a plugin
 });
 
 test("bundled cold-start guidance names confirmed enablement and Agent Plugin family", () => {
+  // The bundled skills are vendor-neutral; how to enable a plugin here is in this product's overlay,
+  // which every guidance answer carries.
   for (const pluginId of ["composio", "higgsfield-media"]) {
-    const guidance = fs.readFileSync(path.join(AGENT_PLUGINS_ROOT, pluginId, "skills", pluginId, "SKILL.md"), "utf8");
-    assert.match(guidance, /enable the plugin with confirmation[\s\S]*family: "agent-plugin"/);
-    assert.match(guidance, new RegExp(`pluginId: "${pluginId}"`));
+    const guidance = fs.readFileSync(path.join(agentPluginOverlaysDir(), pluginId, "GUIDANCE.md"), "utf8");
+    assert.match(guidance, /plugins_set_enabled[\s\S]*?family: "agent-plugin"/);
+    assert.match(guidance, new RegExp(`pluginId: "${pluginId}"\`, \`enabled: true[\\s\\S]*?dialog`));
   }
 });
