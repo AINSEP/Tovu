@@ -168,6 +168,7 @@ import { installWebviewGuestPolicy } from "@jini-ai/desktop-host/shell/guest-nav
 import { applyDockIcon as applyDockIconWith } from "./windows/dock-icon.ts";
 import { createRoutineWithdrawals } from "./boot/routine-sites.ts";
 import { reportUpdateOnWindow } from "./updates/update-history.ts";
+import { reopenApp, type ReopenPorts } from "./boot/reopen-recovery.ts";
 import { installDesktopLogFile } from "../desktop-log-file.ts";
 import { reportBootFailure as reportBootFailureIn, buildSelftestTracker as buildSelftestTrackerIn } from "./boot/boot-failure.ts";
 import { resolveStartupSiteDirs as resolveStartupSiteDirsIn, reconcileOrphansOnBoot as reconcileOrphansOnBootIn, bootOwnServerMode as bootOwnServerModeIn, describeActivation } from "./boot/own-server-boot.ts";
@@ -458,12 +459,25 @@ const lastWindowQuit = createLastWindowQuitPrompt<BrowserWindow>({ ports: {
   reportError: ({ error }) => console.error("Could not show the quit prompt.", formatErrorForLog({ error }, TOVU_ERROR_REDACTION_OPTIONS)),
 } });
 
+/** The open app windows a reopen gives back. */
+const shownAppWindows = new Set<BrowserWindow>();
+
 /** Every app window, as it is created. Capture windows do not come through here. */
 function trackAppWindow({ window }: { window: BrowserWindow }, _optional = {}): void {
+  shownAppWindows.add(window);
+  window.once("closed", () => shownAppWindows.delete(window));
   selftestTracker?.add(window);
   if (!SELFTEST) lastWindowQuit.watch({ window });
   if (!SELFTEST) reportUpdateOnWindow({ window, history: updateHistory, offerRetry: offerFailedUpdateAgain });
 }
+
+const reopenPorts: ReopenPorts = {
+  appWindows: () => [...shownAppWindows],
+  quitPhase: () => quitPhase,
+  showDockIcon: async () => { await app.dock?.show(); },
+  focusApp: () => app.focus({ steal: true }),
+  relaunch: () => { app.relaunch(); app.exit(0); },
+};
 
 /** App windows for the Dock-click check. `getAllWindows()` also lists hidden capture windows, which would stop a click reopening the app. The self-test does not watch windows, so it keeps the plain count. */
 function appWindowCount(): number { return SELFTEST ? BrowserWindow.getAllWindows().length : lastWindowQuit.openCount(); }
@@ -911,6 +925,8 @@ app.on("will-quit", () => {
 // Registered at load, ahead of every boot mode's own `activate`, so it also reports a boot that
 // never got as far as registering one, and reads the windows before a reopen adds one.
 app.on("activate", () => console.log(describeActivation({ windowCount: appWindowCount(), quitPhase })));
+// The self-test hides its windows on purpose.
+if (!SELFTEST) app.on("activate", () => { reopenApp({ ports: reopenPorts }).catch((error: unknown) => console.error("Could not reopen the app.", formatErrorForLog({ error }, TOVU_ERROR_REDACTION_OPTIONS))); });
 
 app.on("window-all-closed", () => {
   if (process.platform !== "darwin") app.quit();
