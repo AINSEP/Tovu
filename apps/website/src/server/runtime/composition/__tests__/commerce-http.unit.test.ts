@@ -333,3 +333,23 @@ test('signed-out payment return on a site that chose "No theme" skips the instal
   assert.doesNotMatch(response.body, /data-theme=/);
   assert.ok(!response.body.includes(theme.css), 'the installed theme stylesheet is not applied');
 });
+
+test('a presentation failure leaves the private checkout result readable in a bare shell', async () => {
+  const { createRouteDeps } = await import('#src/server/runtime/composition/app');
+  const deps = createRouteDeps();
+  const app = express();
+  const failure = new Error('presentation store temporarily unavailable');
+  const { reporter, records } = recordingComposedReporter();
+  app.locals.failureReporter = reporter;
+  registerCommerceHttp({ app, deps: { ...deps,
+    presentationRepo: { findByWorkspaceId: async () => { throw failure; } },
+    commerce: { storefrontStatus: async () => ({ active: false, ready: false, reason: null }) },
+  } as unknown as RouteDeps });
+
+  const response = await dispatchHttpRequest({ app, method: 'GET', url: '/commerce/return?orderId=private-order' });
+  assert.equal(response.status, 401, 'the original sign-in requirement survives the render failure');
+  assert.equal(response.headers['cache-control'], 'no-store', 'the return page remains private');
+  assert.match(response.body, /Sign in/, 'the buyer can still read the next step');
+  assert.doesNotMatch(response.body, /data-theme=|private-order|presentation store temporarily unavailable/, 'the fallback omits theme and private details');
+  assertReporterDiagnostics({ records, operation: 'commerce:return-page', diagnostics: [/presentation store temporarily unavailable/] });
+});

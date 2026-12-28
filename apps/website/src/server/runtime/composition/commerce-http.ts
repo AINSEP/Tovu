@@ -34,10 +34,15 @@ export function registerCommerceHttp({ app, deps }: { app: Express; deps: RouteD
   // proxy every buyer would share the proxy's address and one rate budget. Requests stay on the host app.
   const storefront = express.Router();
   registerCommerceRoutes({ app: storefront, deps: { ...deps, renderCommercePage: async ({ res, title, body }) => {
-    const [themeId, siteTitle] = await Promise.all([resolveRenderThemeId({ response: res, resolveStoredThemeId: () => resolveActiveThemeId(deps) }), resolveSiteTitleForRender(deps)]);
-    const resolved = resolveActiveTheme({ deps, activeThemeId: themeId });
-    // Payment status remains readable even when no theme is installed.
-    return pageShell({ title: `${title} | ${siteTitle}`, theme: resolved === NO_THEME_ID ? null : resolved, body });
+    try {
+      const [themeId, siteTitle] = await Promise.all([resolveRenderThemeId({ response: res, resolveStoredThemeId: () => resolveActiveThemeId(deps) }), resolveSiteTitleForRender(deps)]);
+      const resolved = resolveActiveTheme({ deps, activeThemeId: themeId });
+      return pageShell({ title: `${title} | ${siteTitle}`, theme: resolved === NO_THEME_ID ? null : resolved, body });
+    } catch (error) {
+      // Theme settings or rendering can fail after the private order result is known.
+      reportServerFailure({ error, operation: "commerce:return-page" }, { reporter: failureReporterOf({ res }), res });
+      return pageShell({ title, theme: null, body });
+    }
   } } });
   storefront.get("/commerce/checkout.js", (_req, res) => {
     res.set("Cache-Control", "public, max-age=300").type("text/javascript").send(COMMERCE_CHECKOUT_SCRIPT);
