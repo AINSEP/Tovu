@@ -4,15 +4,15 @@ not ok 1 - install -> parse mcp.json -> read installed files through the contain
   ---
   duration_ms: 142.219841
   type: 'test'
-  location: '/Users/la/Programming/Tovu/apps/website/src/features/agent-plugins/__tests__/integration/agent-plugin-pipeline.integration.test.ts:1:909'
+  location: '/Users/dev/Tovu/apps/website/src/features/agent-plugins/__tests__/integration/agent-plugin-pipeline.integration.test.ts:1:909'
   failureType: 'testCodeFailure'
   error: 'the archive does not contain a plugin.json at its root'
   code: 'MANIFEST_MISSING'
   name: 'AgentPluginInstallError'
   stack: |-
-    indexInstalledRoot (/Users/la/Programming/Tovu/apps/website/src/features/agent-plugins/install.ts:467:13)
-    async installAgentPlugin (/Users/la/Programming/Tovu/apps/website/src/features/agent-plugins/install.ts:254:21)
-    async TestContext.<anonymous> (/Users/la/Programming/Tovu/apps/website/src/features/agent-plugins/__tests__/integration/agent-plugin-pipeline.integration.test.ts:96:27)
+    indexInstalledRoot (/Users/dev/Tovu/apps/website/src/features/agent-plugins/install.ts:467:13)
+    async installAgentPlugin (/Users/dev/Tovu/apps/website/src/features/agent-plugins/install.ts:254:21)
+    async TestContext.<anonymous> (/Users/dev/Tovu/apps/website/src/features/agent-plugins/__tests__/integration/agent-plugin-pipeline.integration.test.ts:96:27)
     async Test.run (node:internal/test_runner/test:1069:7)
     async startSubtestAfterBootstrap (node:internal/test_runner/harness:332:3)
   ...

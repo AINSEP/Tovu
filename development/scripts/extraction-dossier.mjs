@@ -10,8 +10,8 @@
  * Method notes (see ADS-memory/.local-artifacts/codex/2026-11-10/extract-canary*.md):
  * - Imports come from the TypeScript AST, one file at a time (ts.createSourceFile, no Program, no
  *   type checker). The CBM graph is NOT used: its TS import edges are wrong (canary #1).
- * - The Jini tree compared against is a plain checkout of the Jini repo (default: the freshest
- *   survey clone; pass --jini to change). Only its packages/<pkg>/src files are read.
+ * - The Jini tree compared against is a plain checkout of the Jini repo (default: the `Jini` folder
+ *   beside the Tovu one; pass --jini to change). Only its packages/<pkg>/src files are read.
  *
  * Usage: node development/scripts/extraction-dossier.mjs [--tovu DIR] [--jini DIR] [--out DIR]
  * Read-only on both repos; writes only under --out.
@@ -25,7 +25,7 @@ import { listExportSubpaths, resolveExportTarget } from "./lib/package-exports.m
 const argv = process.argv.slice(2);
 const arg = (name, fallback) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : fallback; };
 const TOVU = path.resolve(arg("--tovu", process.cwd()));
-const JINI = path.resolve(arg("--jini", "/Users/la/Programming/tovu-integration-clones/ui-jini"));
+const JINI = path.resolve(arg("--jini", path.join(TOVU, "../Jini")));
 const today = new Date().toISOString().slice(0, 10);
 const OUT = path.resolve(arg("--out", path.join(TOVU, `ADS-memory/.local-artifacts/extraction-survey/${today}/dossier`)));
 // --drift DIR [--batch bNNN]: reviewers read a newer HEAD than the dossier was built at. A bare HEAD
@@ -44,6 +44,10 @@ if (arg("--drift")) {
   if (headNow !== stamp.tovu.head) console.log(`Tovu HEAD ${headNow.slice(0, 9)} != dossier ${stamp.tovu.head.slice(0, 9)}${t.length ? "" : " (no slice file changed)"}`);
   if (t.length || j.length) { console.log("DRIFT: rebuild the dossier or re-check these files before judging."); process.exit(1); }
   process.exit(0);
+}
+if (!fs.existsSync(path.join(JINI, "packages"))) {
+  console.error(`No Jini checkout at ${JINI}. Clone Jini beside this repo, or pass --jini DIR.`);
+  process.exit(1);
 }
 const ts = createRequire(import.meta.url)(path.join(TOVU, "node_modules/typescript"));
 const t0 = Date.now();
