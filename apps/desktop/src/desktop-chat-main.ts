@@ -36,6 +36,7 @@ import { bindDesktopExecution, bindDesktopShutdown } from "./desktop-agent-runti
 import { desktopPreferencesPath } from "./main/updates/settings-menu.ts";
 import type { ToolContext } from "./sites-mcp-tools.ts";
 import { buildDesktopAgentTools, type TurnAddressee } from "./desktop-agent-tools.ts";
+import { createDesktopCliApprovals } from "./desktop-cli-approvals.ts";
 import { createDesktopSiteToolGateway, type DesktopSiteToolGateway } from "./desktop-site-tool-gateway.ts";
 import { bindDesktopTurnPolicy, type DesktopTurnScope } from "./desktop-agent-turn-policy.ts";
 import { resolveDesktopHostSignals } from "./desktop-host-signals.ts";
@@ -167,9 +168,12 @@ function startDesktopChat(deps: DesktopChatMainDeps, optional: DesktopChatMainOp
   const turn = bindDesktopTurnPolicy({ hostEnv: deps.agentRuntime.hostEnv, readFullCliAccess: deps.readFullCliAccess,
     readLoginShellEnvironment, resolveSignals: resolveDesktopHostSignals });
   const createHost = optional.createHost ?? createAssistantHost;
+  const approvals = createDesktopCliApprovals({ principal: DESKTOP_OPERATOR, clock },
+    optional.siteTools?.answerSurface ? { answerElsewhere: optional.siteTools.answerSurface } : {});
   const runtime = storage.then(async ({ store: conversations, close }) => {
     try {
-      const host = await createHost(desktopHostBindings({ deps, clock, conversations, versions, reporter, turn, workDir }, optional));
+      const host = await createHost(desktopHostBindings({ deps, clock, conversations, versions, reporter, turn, workDir }, optional),
+        { makeAgentExecutor: approvals.makeAgentExecutor });
       // Drain the host before closing the connection its run and IPC stores borrow.
       let closing: Promise<void> | undefined;
       return { ...host, close: (required: Record<string, never>, options = {}) => closing ??= host.close(required, options).finally(close) };
@@ -184,22 +188,23 @@ function startDesktopChat(deps: DesktopChatMainDeps, optional: DesktopChatMainOp
   const conversations = storage.then(({ store }) => store);
   // Boot failures are reported by runtime and returned to IPC callers that need the store.
   observed({ promise: conversations });
-  bindChatIpc({ deps, runtime, reporter, conversations, turn, workDir }, optional);
+  bindChatIpc({ deps, runtime, reporter, conversations, turn, workDir, answerSurface: approvals.answerSurface });
   return runtime;
 }
 
 function bindChatIpc(
-  { deps, runtime, reporter, conversations, turn, workDir }: {
+  { deps, runtime, reporter, conversations, turn, workDir, answerSurface }: {
+    answerSurface: NonNullable<WorkspaceChatIpcDeps["answerSiteSurface"]>;
     deps: DesktopChatMainDeps; runtime: Promise<DesktopHost>; reporter: ReturnType<typeof createTovuErrorReporter>;
     conversations: WorkspaceChatIpcDeps["conversations"]; turn: ReturnType<typeof bindDesktopTurnPolicy>; workDir: string;
   },
-  optional: DesktopChatMainOptions = {},
+  _optional = {},
 ): void {
   registerWorkspaceChatIpc({
     ipcMain: deps.ipcMain,
     reporter,
     allowedSender: deps.allowedSender,
-    answerSiteSurface: optional.siteTools?.answerSurface,
+    answerSiteSurface: answerSurface,
     statDirectory: ({ directory }) => statSync(directory).isDirectory(),
     runtime,
     conversations,

@@ -157,6 +157,16 @@ test("host preparation exposes actual site descriptors and forwards release", as
   assert.equal(released, true);
 });
 
+test("the host's executor gets the approval cards, and their answers work without site tools", async (t) => {
+  const s = setup(t);
+  await s.runtime;
+  assert.equal(typeof s.captured().optional?.makeAgentExecutor, "function", "without it the CLI is refused deletes with no card");
+  const event = { sender: { send: () => {}, isDestroyed: () => false }, senderFrame: { parent: null, url: "file:///sites-home.html" } };
+  const answer = s.handlers.get("workspace:chat:site-surface-answer")!;
+  await assert.rejects(Promise.resolve(answer(event, { toolName: "native__delete", params: { __exchangeId: "none" } })),
+    { message: "Unknown or expired approval" });
+});
+
 test("a start's reported site becomes the turn's addressee only when this app tracks it", async (t) => {
   const s = setup(t);
   const tracked = path.join(s.dir, "tracked-site");
