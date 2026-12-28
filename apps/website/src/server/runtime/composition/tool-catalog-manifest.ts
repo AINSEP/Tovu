@@ -145,18 +145,17 @@ import { contributeWorkspaceTools } from "@jini-ai/cms/workspace/site/tool-regis
 import { contributeFormsTools, contributeFormsDuplicateHandlers } from "#src/features/forms/tool-registrations";
 import { contributeIdentityTools } from "#src/features/identity/tool-registrations";
 import { contributeWebhooksTools } from "#src/features/webhooks/tool-registrations";
-import { contributeMediaTools, type MediaConversionPorts } from "#src/features/media/tool-registrations";
+import { contributeMediaTools, contributeMediaViewImageTools, type MediaConversionPorts } from "#src/features/media/tool-registrations";
 import { contributeMediaDuplicateHandlers } from "@jini-ai/cms/media/site/duplicate-asset";
 import { UPLOAD_CAPS } from "@tovu/contracts/upload-limits";
 import { deriveDuplicateName } from "#src/features/content-duplication/copy-naming-policy";
-import { contributeMediaViewImageTools } from "#src/features/media/view-image-url";
 import { contributeImageTransformTools, buildImageTransformAgentToolCatalog } from "@jini-ai/cms/media/site-transform/tool";
 import { createMediaConversionPorts, createMediaVideoToolPorts } from "./media-video-ports.js";
 import { resolveMediaPublicUrls } from "#src/features/media/public-urls";
 import { contributeMediaGenerationTools } from "#src/features/media-generation/tool-registrations";
 import { mediaProviderHost } from "#src/features/media-generation/provider-card-host";
 import { saveMediaCredential, contributeMediaProviderTools } from "@jini-ai/cms/media/site-generation/providers-tools";
-import { contributeMediaImportTools } from "#src/features/media-import/tool-registrations";
+import { contributeMediaImportTools, fetchMediaUrlPreview } from "#src/features/media-import/tool-registrations";
 import { operatorVideoNote } from "#src/features/media-import/import-video-conversion";
 import { processIncidentReporter } from "#src/platform/observability/process-incident-reporter";
 import { createMembersToolContributor } from "@jini-ai/user-management/members/tool-registrations";
@@ -565,7 +564,7 @@ function installMediaTools({ contributions, mediaVideoPorts, mediaConversionPort
   mediaConversionPorts: MediaConversionPorts;
 }): void {
   contributions.contributors.register({ contribution: contributeMediaTools(mediaConversionPorts) });
-  contributions.contributors.register({ contribution: contributeMediaViewImageTools({ mediaAssetReadToolId: "content_read.media_asset", mediaMetadataWriteToolId: "media_update_metadata" }) });
+  contributions.contributors.register({ contribution: contributeMediaViewImageTools({ mediaAssetReadToolId: "content_read.media_asset", mediaMetadataWriteToolId: "media_update_metadata", fetchUrlPreview: fetchMediaUrlPreview }) });
   contributions.contributors.register({ contribution: contributeImageTransformTools({
     catalog: buildImageTransformAgentToolCatalog({ sourceSchema: ASSET_SOURCE_SCHEMA, fsReadPermission: FS_FILES_READ_PERMISSION }),
     approval: { approvalToolHandler, describeWriteBatch: ({ batch, toolId }) => describeWriteBatch(batch, { toolId }) },

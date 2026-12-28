@@ -29,12 +29,12 @@ void test("media_view_image shows a generated URL through the guarded client wit
   installFirstPartyToolContributors({ contributions });
   const registration = buildAssistantToolRegistrations(toAssistantRegistryDeps({ routeDeps: deps }), { options: { contributions } })
     .find(tool => tool.descriptor.id === "media_view_image");
-  assert.ok(registration);
+  assert.ok(registration, "the first-party manifest registers media_view_image");
   const result = await executeRegisteredTool({ registration, input: { url } });
   assert.equal(result.status, "completed", JSON.stringify(result));
   const image = (result.output as { content: Array<{ type: string; mimeType?: string; data?: string }> })
     .content.find(block => block.type === "image");
-  assert.ok(image?.data);
+  assert.ok(image?.data, "the URL preview returns an image block");
   assert.equal(image.mimeType, "image/webp");
   const pixels = await sharp(Buffer.from(image.data, "base64")).removeAlpha().raw().toBuffer();
   assert.ok(pixels.readUInt8(0) > 230 && pixels.readUInt8(1) < 20, "the model receives the generated picture");

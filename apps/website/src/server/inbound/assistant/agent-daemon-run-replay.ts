@@ -1,11 +1,12 @@
 import { mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { orFallbackSync } from "@jini-ai/core/errors/idioms";
 import { isNonArrayRecord } from "@jini-ai/core/records";
 import type { RunLifecycle } from "@jini-ai/daemon";
 import { openSqliteEventLog } from "@jini-ai/daemon/store/event-log/sqlite";
 import { isInMemoryDbPath } from "@jini-ai/db/data-modules";
 import { createSystemClock } from "@jini-ai/platform/system";
-import type { RunOwnerRegistry } from "#src/assistant/daemon-access";
+import type { RunOwnerRegistry } from "#src/assistant/index";
 import { parseRunStartContextRef } from "#src/assistant/run-start-context";
 import { openNativeSqlite } from "#src/platform/db/kernel/drivers/sqlite";
 import type { AgentDaemonResource } from "../../runtime/composition/agent-daemon-core-deps.js";
@@ -73,8 +74,10 @@ export async function restoreReplayOwners({ lifecycle, replay, owners }: {
 
 function readReplayOwner(data: { value: unknown }, _optional = {}): string | undefined {
   if (!isNonArrayRecord(data) || typeof data.value.contextRef !== "string") return undefined;
-  try { return parseRunStartContextRef({ contextRef: data.value.contextRef }).principalId; }
-  catch { return undefined; }
+  const contextRef = data.value.contextRef;
+  // A malformed start record restores no owner; the run stays unowned rather than failing the boot.
+  return orFallbackSync<string | undefined>({ work: () => parseRunStartContextRef({ contextRef }).principalId,
+    fallback: undefined, step: "Read the replayed run owner" });
 }
 
 /** Share the existing resource lifetime on both startup failure and normal shutdown. */

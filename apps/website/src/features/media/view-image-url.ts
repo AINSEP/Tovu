@@ -3,21 +3,28 @@ import {
   MEDIA_VIEW_IMAGE_TOOL_ID, VIEW_IMAGE_MAX_EDGE_PX, type MediaViewImageAgentToolCatalogArgs, type MediaViewImageToolDeps,
 } from "@jini-ai/cms/media/site/view-image-tool";
 import { adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/cms/core";
-import { isNonArrayRecord, redactSecrets, refuseUnexpectedKeys, requireInputRecord, requireString,
+import { isNonArrayRecord, refuseUnexpectedKeys, requireInputRecord, requireString,
   ToolInputError, type ToolContributor, type ToolRegistration } from "@jini-ai/core";
-import { fetchImage, type FetchImageDeps } from "../media-import/fetch-image.js";
-import { isImportShapeRejection, withCallerSafeEgressRefusal } from "../media-import/tool-registrations.js";
+import type { HttpClientPort } from "#src/platform/http/index";
 
 type ViewImageDeps = MediaViewImageToolDeps & {
-  mediaImportHttpClient: FetchImageDeps["httpClient"];
+  mediaImportHttpClient: HttpClientPort;
   outboundTestOrigins?: readonly string[] | undefined;
   mediaImportEgressRefusalLog?: (line: string) => void;
 };
 
+/**
+ * The guarded URL fetch, injected by the composition root: it lives in `features/media-import`,
+ * which ranks above this feature, so this file names only its shape.
+ */
+export type MediaUrlPreviewPort = (required: { deps: ViewImageDeps; url: string; signal: AbortSignal }) => Promise<{ bytes: Uint8Array; contentType: string }>;
+
 /** Add the host's guarded URL reader to the existing library tool and its permission. */
-export function contributeMediaViewImageTools(required: MediaViewImageAgentToolCatalogArgs, _optional = {}): ToolContributor<ViewImageDeps, unknown> {
-  const library = contributeLibraryImageTools(required);
-  const [definition] = buildMediaViewImageAgentToolCatalog(required);
+export function contributeMediaViewImageTools({ fetchUrlPreview, ...catalog }: MediaViewImageAgentToolCatalogArgs & {
+  fetchUrlPreview: MediaUrlPreviewPort;
+}, _optional = {}): ToolContributor<ViewImageDeps, unknown> {
+  const library = contributeLibraryImageTools(catalog);
+  const [definition] = buildMediaViewImageAgentToolCatalog(catalog);
   const properties = { value: definition?.inputSchema.properties };
   const inputSchema = { ...definition?.inputSchema, properties: {
     ...(isNonArrayRecord(properties) ? properties.value : {}),
@@ -28,11 +35,13 @@ export function contributeMediaViewImageTools(required: MediaViewImageAgentToolC
     descriptor: { ...registration.descriptor, inputSchema,
       description: `${registration.descriptor.description}\nTo inspect an image at an HTTPS URL before importing it, send url by itself. This returns the picture without adding it to the media library.`,
     },
-    handler: imageHandler({ deps, original: registration.handler }),
+    handler: imageHandler({ deps, fetchUrlPreview, original: registration.handler }),
   })) };
 }
 
-function imageHandler({ deps, original }: { deps: ViewImageDeps; original: ToolRegistration["handler"] }, _optional = {}): ToolRegistration["handler"] {
+function imageHandler({ deps, fetchUrlPreview, original }: {
+  deps: ViewImageDeps; fetchUrlPreview: MediaUrlPreviewPort; original: ToolRegistration["handler"];
+}, _optional = {}): ToolRegistration["handler"] {
   return async (ctx, options) => {
     const input = requireInputRecord({ input: ctx.input });
     if (!Object.hasOwn(input, "url")) return original(ctx, options);
@@ -41,22 +50,9 @@ function imageHandler({ deps, original }: { deps: ViewImageDeps; original: ToolR
     await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: deps.authorize }), workspaceId: deps.workspaceId,
       principalId: ctx.principal.id, permission: "media.read" }, { entityType: "media" });
     ctx.signal.throwIfAborted();
-    const { bytes, contentType } = await fetchPreviewSource({ deps, url, signal: ctx.signal });
+    const { bytes, contentType } = await fetchUrlPreview({ deps, url, signal: ctx.signal });
     return previewImage({ imageCodec: deps.imageCodec, bytes, contentType });
   };
-}
-
-async function fetchPreviewSource({ deps, url, signal }: { deps: ViewImageDeps; url: string; signal: AbortSignal }, _optional = {}) {
-  try {
-    return await withCallerSafeEgressRefusal({ log: deps.mediaImportEgressRefusalLog ?? console.warn,
-      work: () => fetchImage({ deps: { httpClient: deps.mediaImportHttpClient,
-        ...(deps.outboundTestOrigins ? { plainHttpTestOrigins: deps.outboundTestOrigins } : {}) }, url }, { accept: "image/*", signal }),
-    }, { toolId: MEDIA_VIEW_IMAGE_TOOL_ID });
-  } catch (error) {
-    if (!(error instanceof Error) || !isImportShapeRejection({ error })) throw error;
-    const exactSecrets = URL.canParse(url) ? [url, new URL(url).href] : [url];
-    throw new ToolInputError({ message: `${MEDIA_VIEW_IMAGE_TOOL_ID}: ${redactSecrets({ input: error.message }, { exactSecrets })}` });
-  }
 }
 
 async function previewImage({ imageCodec, bytes, contentType }: {
@@ -73,7 +69,7 @@ async function previewImage({ imageCodec, bytes, contentType }: {
       { type: "text", text: JSON.stringify({ source: "url", contentType, width, height }) },
       { type: "image", mimeType: "image/webp", data: Buffer.from(image).toString("base64") },
     ] };
-  } catch {
-    throw new ToolInputError({ message: `${MEDIA_VIEW_IMAGE_TOOL_ID}: the URL returned ${contentType}, but the image could not be decoded.` });
+  } catch (error) {
+    throw new ToolInputError({ message: `${MEDIA_VIEW_IMAGE_TOOL_ID}: the URL returned ${contentType}, but the image could not be decoded.` }, { cause: error });
   }
 }
