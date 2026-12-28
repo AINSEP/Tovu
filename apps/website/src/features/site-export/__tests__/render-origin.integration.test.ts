@@ -136,7 +136,9 @@ for (const publicUrl of [undefined, "https://download.example", "https://user.gi
     assert.ok(home, "the theme folder must contain its rendered home");
     assert.ok(files.get("index.html")!.includes('href="sites/none/index.html"'), "the landing page must link to the delivered home");
     // The download-layout owner makes local content links relative for offline viewing.
-    assert.ok(files.get("sites/none/llms.txt")!.includes("](how-themes-work)"), files.get("sites/none/llms.txt"));
+    // Theme-off exports include posts, so the link names the delivered file.
+    assert.ok(files.get("sites/none/llms.txt")!.includes("](how-themes-work/index.html)"), files.get("sites/none/llms.txt"));
+    assert.ok(files.has("sites/none/how-themes-work/index.html"), "the linked post must be delivered");
     if (!publicUrl) {
       assert.ok(!files.has("sites/none/sitemap.xml")); assert.ok(!files.has("sites/none/feed.xml"));
       assert.match(files.get("README.txt")!, /sitemap.xml was left out/);

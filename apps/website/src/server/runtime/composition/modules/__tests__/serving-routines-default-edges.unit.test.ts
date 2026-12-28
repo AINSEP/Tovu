@@ -28,9 +28,10 @@ function site(t: TestContext): SiteStoreHooks {
     onStoreClose: ({ registration }) => { registrations.push(registration); } };
 }
 
-function start(t: TestContext, composeOverrides: NonNullable<Parameters<typeof startServingRoutines>[1]>["composeOverrides"]) {
+function start(t: TestContext, composeOverrides: NonNullable<Parameters<typeof startServingRoutines>[1]>["composeOverrides"],
+  reporter: Parameters<typeof startServingRoutines>[0]["reporter"] = { record: () => assert.fail("no incident is expected") }) {
   return startServingRoutines({ errors: createRouteIncidentReporter().errors, routeDeps, router: Router(), desktopEligible: true, releaseEnabled: true,
-    reporter: { record: () => assert.fail("no incident is expected") } }, { storeHooks: site(t), composeOverrides: {
+    reporter }, { storeHooks: site(t), composeOverrides: {
     timers: { schedule: () => () => {} }, writeBeacon: async () => {},
     policy: { releaseEnabled: true, access: async () => false }, ...composeOverrides } });
 }
@@ -38,12 +39,15 @@ function start(t: TestContext, composeOverrides: NonNullable<Parameters<typeof s
 test("a routine store that cannot be opened is logged as a [routines] console warning naming the failure", async (t) => {
   const warn = t.mock.method(console, "warn", () => {});
   const broken = new Error("routine db unavailable");
-  const serving = start(t, { openSqlite: () => { throw broken; } });
+  const incidents: string[] = [];
+  const serving = start(t, { openSqlite: () => { throw broken; } },
+    { record: ({ operation }) => { incidents.push(operation); return { errorId: "ERR-routines-test" }; } });
   await serving.ready;
   const calls = warn.mock.calls.map((call) => call.arguments);
   assert.ok(calls.some(([message, error]) => message === "[routines] routine-sidecar-open-failed" && error === broken),
     `expected the open failure, got ${calls.map(([message]) => String(message)).join(" | ")}`);
   for (const [message] of calls) assert.match(String(message), /^\[routines\] /);
+  assert.deepEqual(incidents, ["routines:store-open"], "the failure gets one recorded incident, so routines can answer with its ID");
   await serving.stop();
 });
 
