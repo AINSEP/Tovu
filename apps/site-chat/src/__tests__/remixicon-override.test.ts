@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { JSDOM } from "jsdom";
-import fs from "node:fs";
-import path from "node:path";
 import { REMIXICON_STYLESHEET_MARKER } from "@jini-ai/ui";
 
+import { emitRemixIconAssets } from "../../vite-remixicon";
 import { installRemixIconOverride } from "../remixicon-override";
 
 /**
@@ -17,6 +16,14 @@ import { installRemixIconOverride } from "../remixicon-override";
 
 const MARKER = "data-jini-remixicon";
 const CSS_URL = "/site-chat/remixicon.css";
+
+/** What the build writes into `dist/`, keyed by file name. */
+function emittedAssets(): Map<string, string | Uint8Array> {
+  const assets = new Map<string, string | Uint8Array>();
+  const context = { emitFile: (file: { fileName: string; source: string | Uint8Array }) => assets.set(file.fileName, file.source) };
+  (emitRemixIconAssets.generateBundle as unknown as (this: typeof context) => void).call(context);
+  return assets;
+}
 
 describe("installRemixIconOverride", () => {
   it("does nothing when document is undefined (non-browser context)", () => {
@@ -51,10 +58,9 @@ describe("installRemixIconOverride", () => {
       assert.equal(link?.getAttribute("rel"), "stylesheet");
       assert.equal(link?.getAttribute("href"), CSS_URL);
       assert.equal(MARKER, REMIXICON_STYLESHEET_MARKER, "the installed icon component must recognize the override");
-      const publicDir = path.resolve(import.meta.dirname, "../../public");
-      const css = fs.readFileSync(path.join(publicDir, "remixicon.css"), "utf8");
-      assert.match(css, /url\(["']?\.\/remixicon\.woff2["']?\)/);
-      assert.ok(fs.statSync(path.join(publicDir, "remixicon.woff2")).size > 0);
+      const emitted = emittedAssets();
+      assert.match(String(emitted.get("remixicon.css")), /url\(["']?\.\/remixicon\.woff2["']?\)/);
+      assert.ok((emitted.get("remixicon.woff2")?.length ?? 0) > 0);
       assert.equal(document.head.contains(link), true);
     });
 

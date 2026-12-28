@@ -15020,6 +15020,174 @@
     {
       "id": "f98fd9046e7f",
       "reason": "Documented Savant harness code now owned by @jini-ai/agent-runtime/eval; the Tovu file no longer holds it."
+    },
+    {
+      "id": "24519e779585",
+      "reason": "Documented the deleted local usePushToTalk hook, which only its own tests imported; the mic button uses @jini-ai/voice/react, whose hook and session own this behaviour."
+    },
+    {
+      "id": "5cbd42915e61",
+      "reason": "Documented the deleted local usePushToTalk hook, which only its own tests imported; the mic button uses @jini-ai/voice/react, whose hook and session own this behaviour."
+    },
+    {
+      "id": "a3fd0dd38de1",
+      "reason": "Documented the deleted local usePushToTalk hook, which only its own tests imported; the mic button uses @jini-ai/voice/react, whose hook and session own this behaviour."
+    },
+    {
+      "id": "2f744cc97070",
+      "reason": "Documented the deleted local usePushToTalk hook, which only its own tests imported; the mic button uses @jini-ai/voice/react, whose hook and session own this behaviour."
+    },
+    {
+      "id": "71b0cfee26f2",
+      "reason": "Documented the deleted local usePushToTalk hook, which only its own tests imported; the mic button uses @jini-ai/voice/react, whose hook and session own this behaviour."
+    },
+    {
+      "id": "1f56fb6db620",
+      "reason": "Documented the deleted local usePushToTalk hook, which only its own tests imported; the mic button uses @jini-ai/voice/react, whose hook and session own this behaviour."
+    },
+    {
+      "id": "61f2ba386c71",
+      "reason": "Documented the deleted local usePushToTalk hook, which only its own tests imported; the mic button uses @jini-ai/voice/react, whose hook and session own this behaviour."
+    },
+    {
+      "id": "f261b8091b98",
+      "reason": "Documented the deleted local usePushToTalk hook, which only its own tests imported; the mic button uses @jini-ai/voice/react, whose hook and session own this behaviour."
+    },
+    {
+      "id": "f09e75470608",
+      "reason": "Documented the deleted local useSpaceHoldToTalk hook, which only its own tests imported; @jini-ai/voice/react's PushToTalkMicButton binds its own hold-space hook."
+    },
+    {
+      "id": "d16cce5b26d3",
+      "reason": "Documented the deleted local useSpaceHoldToTalk hook, which only its own tests imported; @jini-ai/voice/react's PushToTalkMicButton binds its own hold-space hook."
+    },
+    {
+      "id": "c4d053629e19",
+      "reason": "Documented the deleted local useSpaceHoldToTalk hook, which only its own tests imported; @jini-ai/voice/react's PushToTalkMicButton binds its own hold-space hook."
+    },
+    {
+      "id": "63b59c3624de",
+      "reason": "Documented the deleted local useSpaceHoldToTalk hook, which only its own tests imported; @jini-ai/voice/react's PushToTalkMicButton binds its own hold-space hook."
+    },
+    {
+      "id": "cdd161924bca",
+      "reason": "Documented the deleted local useSpaceHoldToTalk hook, which only its own tests imported; @jini-ai/voice/react's PushToTalkMicButton binds its own hold-space hook."
+    },
+    {
+      "id": "f82314143872",
+      "reason": "Documented the deleted local usePushToTalk hook, which only its own tests imported; the mic button uses @jini-ai/voice/react, whose hook and session own this behaviour."
+    },
+    {
+      "id": "5568ba87226d",
+      "reason": "Documented the deleted local usePushToTalk hook, which only its own tests imported; the mic button uses @jini-ai/voice/react, whose hook and session own this behaviour."
+    },
+    {
+      "id": "134ec0f786eb",
+      "reason": "Documented the deleted local usePushToTalk hook, which only its own tests imported; the mic button uses @jini-ai/voice/react, whose hook and session own this behaviour."
+    },
+    {
+      "id": "7025aab3ccf3",
+      "reason": "Documented the deleted local usePushToTalk hook, which only its own tests imported; the mic button uses @jini-ai/voice/react, whose hook and session own this behaviour."
+    },
+    {
+      "id": "9db2e5dddfee",
+      "reason": "Documented the deleted local usePushToTalk hook, which only its own tests imported; the mic button uses @jini-ai/voice/react, whose hook and session own this behaviour."
+    },
+    {
+      "id": "849496fa0914",
+      "reason": "Documented the deleted local usePushToTalk hook, which only its own tests imported; the mic button uses @jini-ai/voice/react, whose hook and session own this behaviour."
+    },
+    {
+      "id": "7c6f1b230b19",
+      "reason": "Documented the deleted local usePushToTalk hook, which only its own tests imported; the mic button uses @jini-ai/voice/react, whose hook and session own this behaviour."
+    },
+    {
+      "id": "a816e5c9b98a",
+      "reason": "Documented the deleted local usePushToTalk hook, which only its own tests imported; the mic button uses @jini-ai/voice/react, whose hook and session own this behaviour."
+    },
+    {
+      "id": "ef49a7e85639",
+      "reason": "Documented the deleted local usePushToTalk hook, which only its own tests imported; the mic button uses @jini-ai/voice/react, whose hook and session own this behaviour."
+    },
+    {
+      "id": "4b48e7fc873f",
+      "reason": "Documented the deleted local usePushToTalk hook, which only its own tests imported; the mic button uses @jini-ai/voice/react, whose hook and session own this behaviour."
+    },
+    {
+      "id": "bb4c7da1e71f",
+      "reason": "Documented the deleted local usePushToTalk hook, which only its own tests imported; the mic button uses @jini-ai/voice/react, whose hook and session own this behaviour."
+    },
+    {
+      "id": "1961ee7978c5",
+      "reason": "Documented the deleted local usePushToTalk hook, which only its own tests imported; the mic button uses @jini-ai/voice/react, whose hook and session own this behaviour."
+    },
+    {
+      "id": "d92a87765c1a",
+      "reason": "Documented the deleted local usePushToTalk hook, which only its own tests imported; the mic button uses @jini-ai/voice/react, whose hook and session own this behaviour."
+    },
+    {
+      "id": "86b59f5bfba3",
+      "reason": "Documented the deleted local usePushToTalk hook, which only its own tests imported; the mic button uses @jini-ai/voice/react, whose hook and session own this behaviour."
+    },
+    {
+      "id": "b21df5597e72",
+      "reason": "Documented the deleted local usePushToTalk hook, which only its own tests imported; the mic button uses @jini-ai/voice/react, whose hook and session own this behaviour."
+    },
+    {
+      "id": "2049a36b1e65",
+      "reason": "Documented the deleted local useSpaceHoldToTalk hook, which only its own tests imported; @jini-ai/voice/react's PushToTalkMicButton binds its own hold-space hook."
+    },
+    {
+      "id": "31a5a8c2b99f",
+      "reason": "Documented the deleted local useSpaceHoldToTalk hook, which only its own tests imported; @jini-ai/voice/react's PushToTalkMicButton binds its own hold-space hook."
+    },
+    {
+      "id": "6b5ec4a57eb4",
+      "reason": "Documented the deleted local useSpaceHoldToTalk hook, which only its own tests imported; @jini-ai/voice/react's PushToTalkMicButton binds its own hold-space hook."
+    },
+    {
+      "id": "a25aa708dc1e",
+      "reason": "Documented the deleted local useSpaceHoldToTalk hook, which only its own tests imported; @jini-ai/voice/react's PushToTalkMicButton binds its own hold-space hook."
+    },
+    {
+      "id": "91835d31344c",
+      "reason": "Documented the deleted local useSpaceHoldToTalk hook, which only its own tests imported; @jini-ai/voice/react's PushToTalkMicButton binds its own hold-space hook."
+    },
+    {
+      "id": "20c9515e8506",
+      "reason": "Documented the deleted local useSpaceHoldToTalk hook, which only its own tests imported; @jini-ai/voice/react's PushToTalkMicButton binds its own hold-space hook."
+    },
+    {
+      "id": "c1a16593ac23",
+      "reason": "Documented the deleted local useSpaceHoldToTalk hook, which only its own tests imported; @jini-ai/voice/react's PushToTalkMicButton binds its own hold-space hook."
+    },
+    {
+      "id": "42b9e7b3c8ef",
+      "reason": "Documented the deleted local useSpaceHoldToTalk hook, which only its own tests imported; @jini-ai/voice/react's PushToTalkMicButton binds its own hold-space hook."
+    },
+    {
+      "id": "0846ffd689dc",
+      "reason": "Documented the deleted local useSpaceHoldToTalk hook, which only its own tests imported; @jini-ai/voice/react's PushToTalkMicButton binds its own hold-space hook."
+    },
+    {
+      "id": "63e01c621bda",
+      "reason": "Documented the deleted local useSpaceHoldToTalk hook, which only its own tests imported; @jini-ai/voice/react's PushToTalkMicButton binds its own hold-space hook."
+    },
+    {
+      "id": "7fadcde11cf5",
+      "reason": "Documented the deleted local useSpaceHoldToTalk hook, which only its own tests imported; @jini-ai/voice/react's PushToTalkMicButton binds its own hold-space hook."
+    },
+    {
+      "id": "f422430daf70",
+      "reason": "Documented the deleted local useSpaceHoldToTalk hook, which only its own tests imported; @jini-ai/voice/react's PushToTalkMicButton binds its own hold-space hook."
+    },
+    {
+      "id": "93804e448b29",
+      "reason": "Documented the deleted local useSpaceHoldToTalk hook, which only its own tests imported; @jini-ai/voice/react's PushToTalkMicButton binds its own hold-space hook."
+    },
+    {
+      "id": "4ea9e785373a",
+      "reason": "Documented the deleted local useSpaceHoldToTalk hook, which only its own tests imported; @jini-ai/voice/react's PushToTalkMicButton binds its own hold-space hook."
     }
   ]
 }

@@ -22,7 +22,8 @@ SHOWS the answering model — it never offers a model picker (owner 11-23).
 | `vanilla-host.ts`, `vanilla-entry.ts`, `loader-host.ts`, `loader-entry.ts` | Vanilla widget composition and lazy-loader build entries. |
 | `jini-kits.ts`, `jini-surfaces.ts`, `remixicon-override.ts`, `vite-env.d.ts` | Host kit/surface composition, icon stylesheet URL, Vite types. |
 
-Build: `vite.config.ts`, `vite.lazy.config.ts`, `vite.vanilla.config.ts`, `vite-public-guard.ts`
+Build: `vite.config.ts`, `vite.lazy.config.ts`, `vite.vanilla.config.ts`, `vite-public-guard.ts`,
+`vite-remixicon.ts` (ships `@jini-ai/ui`'s icon stylesheet and font into `dist/`)
 (keeps `apps/admin` out of the public bundle, ADR-054); `scripts/` holds bundle checks.
 
 ## Wiring

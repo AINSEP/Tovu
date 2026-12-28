@@ -8,9 +8,10 @@ import { defineConfig } from "vite";
 // deliberately does NOT reuse.
 
 import { forbidAdminImports } from "./vite-public-guard";
+import { emitRemixIconAssets } from "./vite-remixicon";
 
 export default defineConfig({
-  plugins: [forbidAdminImports, react()],
+  plugins: [forbidAdminImports, react(), emitRemixIconAssets],
   resolve: {
     /**
      * Diagnosed 2026-08-03 against a real browser (Playwright), one crash after the `define` fix
