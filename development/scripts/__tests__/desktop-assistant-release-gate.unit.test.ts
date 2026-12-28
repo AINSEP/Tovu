@@ -97,3 +97,9 @@ test('no release job installs apps/desktop on its own: it is a root workspace wi
   const setups = Object.values(workflow.jobs).flatMap((job: any) => job.steps ?? []).map((step: any) => String(step.with?.['cache-dependency-path'] ?? ''));
   for (const paths of setups) assert.doesNotMatch(paths, /apps\/desktop\/package-lock/);
 });
+
+test('the Linux gates job installs headless Chromium without a system package install', () => {
+  const step = workflow.jobs.gates.steps.find((entry: any) => entry.id === 'browser');
+  assert.equal(step?.run, 'npx playwright install --only-shell chromium');
+  assert.equal(step['timeout-minutes'], 10, 'a stuck download must not use up the whole job');
+});

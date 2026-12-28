@@ -151,9 +151,12 @@ jobs:
         run: npm run build
       # The renderer layout tests (src/renderer/websites-width.test.ts) launch real headless
       # Chromium through the root `playwright`; a fresh runner has no browser.
+      # No --with-deps: the runner image already has the libraries, and the system package install
+      # it adds can take many minutes on a slow mirror.
       - id: browser
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: npx playwright install --with-deps --only-shell chromium
+        timeout-minutes: 10
+        run: npx playwright install --only-shell chromium
       - if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.cli.outcome == 'success' && steps.browser.outcome == 'success' }}
         run: npm run gates
         working-directory: apps/desktop
