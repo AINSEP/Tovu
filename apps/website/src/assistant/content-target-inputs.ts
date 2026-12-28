@@ -140,9 +140,12 @@ async function prepareTargetInputs(required: Parameters<typeof prepareTargetInpu
  * @complexity O(1); returns other registrations unchanged.
  */
 export function withPageReadGuidance({ registration }: { registration: ToolRegistration }, _options = {}): ToolRegistration {
-  const { id: toolId, sideEffects, description } = registration.descriptor;
+  const { id: toolId, sideEffects, description = "" } = registration.descriptor;
   if (!postLookupOptions({ toolId, kind: "page", sideEffects }).pageRead) return registration;
-  return { ...registration, descriptor: { ...registration.descriptor, description: `Use the returned page id for follow-up edits. ${description ?? ""}` } };
+  // A content_read card must open with its own id, so the guidance goes after it.
+  const cardName = description.startsWith(`${toolId}: `) ? `${toolId}: ` : "";
+  return { ...registration, descriptor: { ...registration.descriptor,
+    description: `${cardName}Use the returned page id for follow-up edits. ${description.slice(cardName.length)}` } };
 }
 
 /** One CMS input adapter for all post/page/media selectors. Apply inside site scoping, outside
