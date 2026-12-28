@@ -49,7 +49,8 @@ test("worker stderr sanitizes complete lines across writes and flushes a bounded
   // its record rather than clipped into the server log.
   assert.equal(stderr.match(/^\[site-import\] The database import helper reported a problem\. \(error ERR-[0-9A-F-]+\)$/gm)?.length, 4,
     "one fixed log line per helper line, the final unterminated one included");
-  assert.ok(stderr.includes(`diagnostic: 'Archive ${"!".repeat(200)}'`), "the final unterminated line is flushed into its record");
+  // The reporter caps a record's text at 8192 characters: "Archive " plus 8184 of the 9000 marks written.
+  assert.ok(stderr.includes(`diagnostic: 'Archive ${"!".repeat(8184)}'`), "the final unterminated line is flushed into its record, cut at the record cap");
 });
 
 /** A forked helper stand-in: runs `behave` with the disposable root, then reports `exit`. */
