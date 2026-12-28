@@ -1,6 +1,6 @@
 import { createPublicMediaRouteBinding } from "@jini-ai/cms/public-http/routes/site/media-serving-binding";
 import { CORE_PUBLIC_TRANSFORM_NAME } from "@jini-ai/cms/media/site/bootstrap";
-import { findPhoto, latestPhotoTransform, LEGACY_ORIGINAL_TRANSFORM } from "#src/platform/http/public-photo-renditions";
+import { findPhoto, latestPhotoTransform, LEGACY_ORIGINAL_TRANSFORM } from "#src/features/media/public-urls";
 import { ImageSourceCorruptError, ImageTransformUnavailableError } from "@jini-ai/cms/media/node";
 import { createMemberAccessResolver, resolvePostMemberAccess } from "@jini-ai/user-management/members/access-resolver";
 import { parseRangeHeader } from "@jini-ai/http-kit/range";
