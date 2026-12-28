@@ -4,7 +4,8 @@ import { ValidationError } from "../../platform/site-dir/errors.js";
 import { initSite } from "#src/server/runtime/composition/site-dir";
 import { readSiteDir } from "../../platform/site-dir/read-site-dir.js";
 import type { SiteStorage } from "../../platform/site-dir/types.js";
-import { resolveNewSiteAdminPassword } from "../../platform/site-dir/new-site-owner.js";
+import { isServerSite } from "#src/features/identity/first-owner-password";
+import { DEFAULT_OWNER_PASSWORD, resolveNewSiteAdminPassword } from "../../platform/site-dir/new-site-owner.js";
 import {
   assertNewSiteAgentPluginTokensAccepted,
   defaultNewSiteAgentPluginTokenCheck,
@@ -26,7 +27,7 @@ import {
 
 export interface RunInitCommandInput {
   dir: string;
-  /** Explicit password; defaults to tovu-dev. Never read from the parent environment. */
+  /** Explicit password; defaults to the starter password for local sites. */
   adminPassword?: string;
   /** Desktop's private stdin envelope: { adminPassword, agentPluginTokens? }. */
   createInputStdin?: boolean;
@@ -101,6 +102,10 @@ export async function runInitCommand(input: RunInitCommandInput, _options: Recor
   assertSeparateInitStdin({ input, sealed });
   const createInput = await readCreateInput(input);
   const adminPassword = resolveNewSiteAdminPassword({ adminPassword: input.createInputStdin ? createInput.adminPassword : input.adminPassword });
+  // Initialization persists the owner account, so later startup will use this stored password.
+  if (isServerSite({ env: process.env }) && adminPassword === DEFAULT_OWNER_PASSWORD) {
+    throw new ValidationError({ message: "Supply a private admin password with --admin-password or --create-input-stdin for hosted production initialization." });
+  }
   const tokens = await readAndCheckInitTokens({ input, createInput });
   const connectionString = sealed ? (await (input.readConnectionString ?? readConnectionStringFromUser)()).trim() : undefined;
   const result = await initSite({ dir: input.dir, name: input.name, storage, connectionString, adminPassword }, { withSampleContent: input.withSampleContent });

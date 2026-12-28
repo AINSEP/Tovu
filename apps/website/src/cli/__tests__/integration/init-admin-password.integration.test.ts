@@ -37,6 +37,28 @@ test("CLI init with and without --admin-password ignores the parent env and pers
   }
 });
 
+test("hosted production init requires its own password before creating a site", () => {
+  const parent = fs.mkdtempSync(path.join(os.tmpdir(), "cli-hosted-owner-"));
+  const dir = path.join(parent, "site");
+  try {
+    const result = spawnSync(process.execPath, ["--import", "tsx", CLI_MAIN, "init", dir], {
+      encoding: "utf8",
+      env: {
+        ...childProcessCoverageEnv(path.join(parent, "child-v8-coverage")),
+        TOVU_RUNTIME_MODE: "production",
+        TOVU_ADMIN_PASSWORD: INHERITED_PASSWORD,
+        TOVU_SITE_DIR: dir,
+      },
+    });
+    assert.equal(result.error, undefined);
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /Supply a private admin password with --admin-password/);
+    assert.equal(fs.existsSync(dir), false);
+  } finally {
+    fs.rmSync(parent, { recursive: true, force: true });
+  }
+});
+
 test("desktop stdin envelope accepts a password and service tokens together without changing either", async () => {
   const parent = fs.mkdtempSync(path.join(os.tmpdir(), "tovu-stdin-owner-"));
   const dir = path.join(parent, "private");
