@@ -1,5 +1,5 @@
 /** Tovu mounts Jini's raw webhook adapter before JSON, then its member/catalog HTTP adapters. */
-import express, { type Express, type Request } from "express";
+import express, { type Express, type Request, type Response } from "express";
 import { registerPaymentsWebhookRoute } from "@jini-ai/commerce/http";
 import { COMMERCE_CHECKOUT_SCRIPT } from "@jini-ai/commerce/checkout-browser";
 import type { RouteDeps } from "#src/server/routes/types";
@@ -24,6 +24,24 @@ function isCheckoutReturn({ path, req }: { path: string; req: Request }, _option
   return (path === "/commerce/return" || path === "/commerce/cancel") && typeof req.query.orderId === "string";
 }
 
+async function renderCheckoutPage(
+  { deps, res, title, body }: { deps: RouteDeps; res: Response; title: string; body: string },
+  _optional = {},
+): Promise<string> {
+  try {
+    const [themeId, siteTitle] = await Promise.all([
+      resolveRenderThemeId({ response: res, resolveStoredThemeId: () => resolveActiveThemeId(deps) }),
+      resolveSiteTitleForRender(deps),
+    ]);
+    const theme = resolveActiveTheme({ deps, activeThemeId: themeId });
+    return pageShell({ title: `${title} | ${siteTitle}`, theme: theme === NO_THEME_ID ? null : theme, body });
+  } catch (error) {
+    // The order lookup and buyer admission already ran. A presentation failure should only remove the branding.
+    reportServerFailure({ error, operation: "commerce:checkout-presentation" }, { reporter: failureReporterOf({ res }) });
+    return pageShell({ title, theme: null, body });
+  }
+}
+
 /** Off commerce has no public storefront; payment webhooks keep their separate drain route.
  * @complexity O(1) wiring and one activation/readiness check per storefront request.
  */
@@ -33,12 +51,9 @@ export function registerCommerceHttp({ app, deps }: { app: Express; deps: RouteD
   // A router, not a second Express app: an app called directly gets its own defaults, so behind a
   // proxy every buyer would share the proxy's address and one rate budget. Requests stay on the host app.
   const storefront = express.Router();
-  registerCommerceRoutes({ app: storefront, deps: { ...deps, renderCommercePage: async ({ res, title, body }) => {
-    const [themeId, siteTitle] = await Promise.all([resolveRenderThemeId({ response: res, resolveStoredThemeId: () => resolveActiveThemeId(deps) }), resolveSiteTitleForRender(deps)]);
-    const resolved = resolveActiveTheme({ deps, activeThemeId: themeId });
-    // Payment status remains readable even when no theme is installed.
-    return pageShell({ title: `${title} | ${siteTitle}`, theme: resolved === NO_THEME_ID ? null : resolved, body });
-  } } });
+  registerCommerceRoutes({ app: storefront, deps: {
+    ...deps, renderCommercePage: ({ res, title, body }) => renderCheckoutPage({ deps, res, title, body }),
+  } });
   storefront.get("/commerce/checkout.js", (_req, res) => {
     res.set("Cache-Control", "public, max-age=300").type("text/javascript").send(COMMERCE_CHECKOUT_SCRIPT);
   });

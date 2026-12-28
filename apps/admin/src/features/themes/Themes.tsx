@@ -214,6 +214,7 @@ function buildThemeTabs(t: Translate, grouped: Record<ThemeTabGroup, string[]>):
     (group): TabBarTab => ({
       id: group,
       label: tabGroupLabel(t, group),
+      handle: `themes-tier-${group}`,
       count: grouped[group].length,
       tag: isSoonThemeTabGroup(group) ? t("Soon") : undefined,
     }),

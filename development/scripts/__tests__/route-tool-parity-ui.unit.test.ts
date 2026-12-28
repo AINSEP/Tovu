@@ -64,12 +64,13 @@ test("an exemption needs a human reason and an action needs a wired tool on its 
   }
 });
 
-test("editing a gap control can replace its ID within the same audit row", () => {
-  const edited = scanUiControls({ file, source: '<button className="primary" onClick={save}>Save</button>' });
+test("a new admin action cannot replace a retired gap within the same audit row", () => {
+  const edited = scanUiControls({ file, source: '<button onClick={publish}>Publish</button>' });
   const editedId = edited[0]!.id;
   assert.notEqual(editedId, id);
   assert.match(check(baseline, baseline, edited).join(), /stale UI control.*missing UI control/);
-  assert.deepEqual(check({ ...empty, knownGaps: { [editedId]: "A01" } }, baseline, edited), []);
+  assert.deepEqual(check({ ...empty, knownGaps: { [editedId]: "A01" } }, baseline, edited),
+    [`new UI gap: ${editedId} (audit row A01)`]);
 });
 
 test("a row cannot grow even when another row shrinks", () => {
@@ -77,12 +78,12 @@ test("a row cannot grow even when another row shrinks", () => {
   const second = pair[1]!.id;
   const base = { ...empty, knownGaps: { [id]: "A01", [second]: "A02" } };
   const grown = { ...empty, knownGaps: { [id]: "A01", [second]: "A01" } };
-  assert.deepEqual(check(grown, base, pair), ["new UI gap: A01 (base 1, live 2)"]);
+  assert.deepEqual(check(grown, base, pair), [`new UI gap: ${second} (audit row A01)`]);
 });
 
 test("a valid audit row absent from the base is a new gap", () => {
   const moved = { ...empty, knownGaps: { [id]: "A02" } };
-  assert.deepEqual(check(moved, baseline), ["new UI gap: A02 (base 0, live 1)"]);
+  assert.deepEqual(check(moved, baseline), [`new UI gap: ${id} (audit row A02)`]);
 });
 
 test("retiring a gap passes and the retired allowance cannot be reused", () => {
