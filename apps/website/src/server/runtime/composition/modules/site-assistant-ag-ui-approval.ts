@@ -105,7 +105,7 @@ export interface VisitorResumePorts {
   /** Required: the signed guest-cookie/tab owner. There is no ownerless fallback. */
   readonly resolveApprovalOwner: (required: FrontendHookInput) => Promise<FrontendSessionOwner | null>;
   readonly resume: VisitorAgUiResume<VisitorSegment>;
-  readonly openSegment: (required: { req: Request; res: Response; threadId: string; runId: string }) => VisitorSegment;
+  readonly openSegment: (required: { req: Request; res: Response; threadId: string; runId: string; parentRunId: string }) => VisitorSegment;
 }
 
 const RESUME_REFUSAL_CODES = { 429: "RATE_LIMITED", 404: "NOT_FOUND", 400: "BAD_REQUEST" } as const;
@@ -134,7 +134,7 @@ export async function handleVisitorAgUiResume({ req, res, ports }: { req: Reques
   if (refusedStatus) { respondToApiError({ res, code: RESUME_REFUSAL_CODES[refusedStatus], message: VISITOR_TOOL_REFUSAL }, { status: refusedStatus }); return; }
   const owner = await ports.resolveApprovalOwner(requestHookInput({ req }));
   const result = await ports.resume.resumeVisitorApproval({ input: req.body, owner,
-    attachResponse: ({ threadId, runId }) => ports.openSegment({ req, res, threadId, runId }) }, optional);
+    attachResponse: (ids) => ports.openSegment({ req, res, ...ids }) }, optional);
   // A Stop ended the held call: there is no segment to stream, only the acknowledgement.
   if (result === "stopped" && !res.headersSent) { res.status(204).end(); return; }
   if (result === "expired" && !res.headersSent) respondToApiError({ res, code: "BAD_REQUEST", message: VISITOR_APPROVAL_EXPIRED });
