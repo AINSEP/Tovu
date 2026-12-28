@@ -39,7 +39,7 @@ export async function alertRunFinished({ status }: { status: RunOutcome }, {
   try {
     const preferences = await load();
     playRunSound({ status, preferences, play });
-    if (preferences.desktopEnabled && !inView()) await notifyRunFinished({ status, notify });
+    if (preferences.desktopEnabled) await notifyRunFinished({ status, notify, inView });
   } catch (error) {
     warnAlertFailure({ error, logger });
   }
@@ -54,7 +54,12 @@ function playRunSound({ status, preferences, play }: {
   play({ id: status === "succeeded" ? preferences.successSoundId : preferences.failureSoundId });
 }
 
-async function notifyRunFinished({ status, notify }: { status: RunOutcome; notify: typeof showCompletionNotification }) {
+async function notifyRunFinished({ status, notify, inView }: {
+  status: RunOutcome;
+  notify: typeof showCompletionNotification;
+  inView: () => boolean;
+}, _optional = {}) {
+  if (inView()) return;
   const locale = document.documentElement.lang || "en";
   await notify({
     status,
