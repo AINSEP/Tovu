@@ -11,7 +11,7 @@ test('G-deploy real-tool results, card bytes, history, and I/O counts equal the 
   // class label (log-safety); results, card bytes, history and I/O counts are byte-identical.
   // Re-pinned for bbf55aba (Jini 0.7.15 raised the approval wait to 30 minutes): the only change is each
   // confirmation card's expires-at, 12:05 to 12:31 on the fixed clock.
-  assert.equal(createHash('sha256').update(text).digest('hex'), '9898f178373307c3d416a10f34f71f9a4d231f740bbd89084df5c7e2f1fe8698');
+  assert.equal(createHash('sha256').update(text).digest('hex'), '3437b6a092f5b890d3db07ebf9fc799bd281c36420b52b2e0910913c81453deb');
   const actual = await recordDeployOps();
   assert.equal(JSON.stringify(actual, null, 2) + '\n', text);
   const site = parseSiteKeyHex({ raw: S9_SITE_KEY }); assert.ok(site.ok);
