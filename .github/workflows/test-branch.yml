@@ -61,8 +61,11 @@ jobs:
     if: github.event.pull_request.draft != true
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # actions: read lists the earlier runs, to find the last commit that passed.
+    permissions: { contents: read, actions: read }
     outputs:
       plan: ${{ steps.tests.outputs.plan }}
+      tested-base: ${{ steps.tests.outputs.tested-base }}
     steps:
       - uses: actions/checkout@v4
         timeout-minutes: 5
@@ -83,10 +86,17 @@ jobs:
         env:
           FORCED: ${{ github.event.forced }}
           BASE_REF: ${{ github.event.pull_request.base.sha || github.event.before || inputs.base }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          # An empty base means a full run, including every release and first push. Main pushes are
-          # full too: deploys wait for them, so they must not skip what an earlier commit broke.
-          if [[ ( "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/main ) || "$GITHUB_REF" == refs/tags/* || "$GITHUB_REF" == refs/heads/release/* || "$GITHUB_BASE_REF" == release/* ||
+          # An empty base means a full run, including every release and first push. A push to main
+          # compares with the newest commit that passed, not the previous push: deploys wait for this
+          # run, so it must test again whatever an earlier red or cancelled commit broke.
+          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/main ]]; then
+            BASE_REF="$(node development/scripts/last-tested-base.mjs)"
+            export BASE_REF
+            echo "tested-base=$BASE_REF" >> "$GITHUB_OUTPUT"
+          fi
+          if [[ "$GITHUB_REF" == refs/tags/* || "$GITHUB_REF" == refs/heads/release/* || "$GITHUB_BASE_REF" == release/* ||
                 "$FORCED" == true || "$BASE_REF" == 0000000000000000000000000000000000000000 ]]; then
             export BASE_REF=''
           fi
@@ -128,7 +138,8 @@ jobs:
     if: ${{ !cancelled() && github.event.pull_request.draft != true && needs.plan.outputs.plan != '' && fromJSON(needs.plan.outputs.plan).routeCoverage }}
     uses: ./.github/workflows/route-coverage.yml
     with:
-      diff-base: ${{ inputs.base || '' }}
+      # On main the route diff gate starts from the same commit as the plan.
+      diff-base: ${{ needs.plan.outputs.tested-base || inputs.base || '' }}
 
   # Only plans with CLI integration tests need the reusable server build.
   build-server:
