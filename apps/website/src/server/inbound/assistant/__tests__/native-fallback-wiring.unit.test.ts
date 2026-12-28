@@ -13,6 +13,7 @@ import { evaluateHostSignals } from "@tovu/contracts/host-signals";
 import type { RunProtocolEvent } from '@jini-ai/protocol';
 import type { ToolAttemptEvent } from "@jini-ai/core/contracts/site/daemon-tool-audit";
 import { buildAssistantRuntimeGuidance } from "../assistant-runtime-guidance.js";
+import { SiteCatalogTooLargeError } from "../agent-daemon-site-tools.js";
 
 test('real local-owner dispatch grants Bash/edit while retaining security denies and audit subscription', async () => {
   let subscribed = false;
@@ -248,4 +249,19 @@ test('Claude and Codex retain the owner’s workspace limits rather than receivi
     assert.equal(input.disallowedTools?.includes('Bash'), true);
     assert.equal(input.disallowedTools?.includes('Read(//**/.tovu/**)'), true);
   }
+});
+
+test('a run stopped by an oversized tool list tells the user why, not to send again', async () => {
+  const incidents = createRouteIncidentReporter();
+  const tooLarge = new SiteCatalogTooLargeError({ what: 'tools', limitBytes: 16 * 1024 * 1024 });
+  const capture = captureDaemonRun({ prompt: 'Hello' }, { bindings: {
+    reporter: incidents.reporter,
+    routeDeps: { ownerPrincipalId: Promise.resolve('daemon-test-principal'), workspaceId: 'w', siteBinding: { dir: '/site' }, toolAttemptAuditSink: { append: async () => {} } },
+    siteTools: { start: async () => { throw tooLarge; }, withRun: ({ fn }: { fn: () => unknown }) => fn(), finish() {} },
+  } });
+  await assert.rejects(capture, (error: Error) => {
+    const id = assertRecordedIncidentId({ report: incidents.reports[0] });
+    assert.equal(error.message, `${tooLarge.message} Reference ${id}.`);
+    return true;
+  });
 });

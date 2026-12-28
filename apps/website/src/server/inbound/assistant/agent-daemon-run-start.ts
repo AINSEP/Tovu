@@ -11,7 +11,7 @@ import { readAssistantRunToolPolicy } from "./assistant-run-tool-policy.js";
 import { requestAssistantToolConsent } from "./assistant-tool-consent.js";
 import { type ChatSettingsSnapshot } from "@jini-ai/daemon/chat-settings";
 import { DEFAULT_TERMINAL_RETENTION_MS, admittedToolSources, type ToolAccessRun, createAgentExecutor } from "@jini-ai/daemon";
-import { createDaemonSiteTools } from "./agent-daemon-site-tools.js";
+import { createDaemonSiteTools, SiteCatalogTooLargeError } from "./agent-daemon-site-tools.js";
 import { createAgentDaemonIdlePark } from "./agent-daemon-idle-park.js";
 import { installOwnedJsonAgent } from "@jini-ai/mcp";
 import { createTimedRunState } from "./run-startup-timing.js";
@@ -192,8 +192,10 @@ async function terminalizePreparationFailure({ ports, error }: { ports: RunPorts
   const { errorId } = reporter.record({ error, step: "Prepare assistant execution", operation: "assistant.run.prepare" }, {
     attributes: { runId: run.id, stage: runState.startupStage.toLowerCase().replaceAll(" ", "-") },
   });
-  await failRunBeforeStart({ lifecycle: runLifecycle, runId: run.id,
-    message: `The assistant could not start this execution attempt. Send your message again. Reference ${errorId}.` }, {});
+  // Sending again cannot shrink an oversized catalog, so that failure says what to turn off.
+  const reason = error instanceof SiteCatalogTooLargeError
+    ? error.message : "The assistant could not start this execution attempt. Send your message again.";
+  await failRunBeforeStart({ lifecycle: runLifecycle, runId: run.id, message: `${reason} Reference ${errorId}.` }, {});
 }
 
 function holdRun({ ports, run, runLifecycle }: {
