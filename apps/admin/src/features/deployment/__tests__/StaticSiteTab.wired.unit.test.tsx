@@ -129,3 +129,26 @@ it("sends the current project name for a custom-domain preview and invalidates i
   act(() => result.current.setProjectName("another-fixture"));
   expect(result.current.preview).toBeUndefined();
 });
+
+it("uses the mounted publish form to show registrar instructions for the entered project", async () => {
+  api.getPublishPreview.mockClear();
+  api.getPublishTargets.mockResolvedValue([{ ...NETLIFY_TARGET, configFields: [{ name: "customDomain", label: "Custom domain", required: false }] }]);
+  api.getPublishPreview.mockResolvedValue({
+    ...PREVIEW, providerInspection: { domains: {
+      inventoryStatus: "unknown",
+      registrarInstructions: { delegation: { domain: "example.com", nameservers: ["ns1.dns.example"] }, records: [] },
+    } },
+  });
+  const { container } = render(<StaticSiteTab />, { wrapper: FetchQueryProvider });
+  const project = () => container.querySelector('[data-agent-element="deployment-static-site-publish-project-name"]') as HTMLInputElement;
+  const preview = () => container.querySelector('[data-agent-element="deployment-static-site-publish-preview"]') as HTMLButtonElement;
+  await waitFor(() => expect(project()).toBeInTheDocument());
+  fireEvent.change(project(), { target: { value: "fixture" } });
+  fireEvent.change(screen.getByLabelText("Custom domain"), { target: { value: "www.example.com" } });
+  fireEvent.click(preview());
+
+  expect(await screen.findByText("ns1.dns.example")).toBeInTheDocument();
+  expect(api.getPublishPreview).toHaveBeenCalledWith({
+    target: NETLIFY_TARGET.id, fields: { customDomain: "www.example.com", projectName: "fixture" },
+  });
+});

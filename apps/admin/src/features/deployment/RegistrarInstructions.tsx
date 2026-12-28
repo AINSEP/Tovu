@@ -3,27 +3,35 @@ import { t } from "./deployment-host-i18n";
 
 type RegistrarRecord = { type: string; name: string; value: string; where: string; action?: string };
 
-function recordRow(value: unknown): value is RegistrarRecord {
-  return isNonArrayRecord(value) && typeof value.type === "string" && typeof value.name === "string" &&
+function recordOf(value: unknown): Record<string, unknown> | undefined {
+  const candidate = { value };
+  return isNonArrayRecord(candidate) ? candidate.value : undefined;
+}
+
+function recordRow(input: unknown): input is RegistrarRecord {
+  const value = recordOf(input);
+  return value !== undefined && typeof value.type === "string" && typeof value.name === "string" &&
     typeof value.value === "string" && typeof value.where === "string";
 }
 
-function delegation(value: unknown) {
-  if (!isNonArrayRecord(value) || typeof value.domain !== "string" || !Array.isArray(value.nameservers)) return;
+function delegation(input: unknown) {
+  const value = recordOf(input);
+  if (typeof value?.domain !== "string" || !Array.isArray(value.nameservers)) return;
   const nameservers = value.nameservers.filter((name): name is string => typeof name === "string");
   if (nameservers.length) return { domain: value.domain, nameservers };
 }
 
-function attachment(value: unknown) {
-  if (!isNonArrayRecord(value) || typeof value.hostname !== "string" || typeof value.projectName !== "string") return;
+function attachment(input: unknown) {
+  const value = recordOf(input);
+  if (typeof value?.hostname !== "string" || typeof value.projectName !== "string") return;
   return { hostname: value.hostname, projectName: value.projectName };
 }
 
 function domainInstructions(preview: unknown) {
-  if (!isNonArrayRecord(preview) || !isNonArrayRecord(preview.providerInspection)) return;
-  const { domains } = preview.providerInspection;
-  if (!isNonArrayRecord(domains)) return;
-  const instructions = isNonArrayRecord(domains.registrarInstructions) ? domains.registrarInstructions : {};
+  const inspection = recordOf(recordOf(preview)?.providerInspection);
+  const domains = recordOf(inspection?.domains);
+  if (!domains) return;
+  const instructions = recordOf(domains.registrarInstructions) ?? {};
   return {
     delegation: delegation(instructions.delegation),
     attachFirst: attachment(instructions.attachFirst),

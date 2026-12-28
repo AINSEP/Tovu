@@ -1,6 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { bindStaticSiteTab, createStaticSiteTabProps } from "@jini-ai/devops/deploy/react/StaticSiteTab";
-import { bindStaticPublish } from "@jini-ai/devops/deploy/react/hooks/use-static-publish.hooks";
 import { Icon, useWiredCopyToClipboard } from "@jini-ai/ui";
 import { PUBLISH_RUN_RESULT_CLASSES } from "./deployment-classes";
 import { LINE_ICON } from "@jini-ai/admin/shell/components/line-icon";
@@ -117,21 +116,20 @@ export function bindStaticSiteTabWithFormWarning({ props }: { props: TabProps },
 }
 
 function createStaticPublishHook({ setReview }: { setReview: (review: ReturnType<typeof readPublishConsentReview>) => void }) {
-  const { hooks, deps } = STATIC_SITE_CONTROLLER_BINDINGS.staticPublish;
-  const useStaticPublish = bindStaticPublish({ hooks, deps: { ...deps, port: {
-    ...deps.port,
-    async triggerPublish(required, optional) {
-      setReview(undefined);
-      try {
-        return await deps.port.triggerPublish(required, optional);
-      } catch (error) {
-        // Capture the typed refusal before the controller formats it as a general failure.
-        setReview(readPublishConsentReview({ error }));
-        throw error;
-      }
-    },
-  } } });
-  return () => useStaticPublish({});
+  const { port } = STATIC_SITE_CONTROLLER_BINDINGS.staticPublish.deps;
+  const triggerPublish: typeof port.triggerPublish = async (required, optional) => {
+    setReview(undefined);
+    try {
+      return await port.triggerPublish(required, optional);
+    } catch (error) {
+      // Capture the typed refusal before the controller formats it as a general failure.
+      setReview(readPublishConsentReview({ error }));
+      throw error;
+    }
+  };
+  const usePublish: typeof useProjectAwareStaticPublish = (required, options = {}) =>
+    useProjectAwareStaticPublish(required, { ...options, triggerPublish });
+  return usePublish;
 }
 
 export function StaticSiteTab({ createPublishHook = createStaticPublishHook }: { createPublishHook?: typeof createStaticPublishHook } = {}) {

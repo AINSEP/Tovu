@@ -97,7 +97,7 @@ test("packaged site recording keeps masked errors only, independently of the dev
   const secret = "fixture-private-access-value";
   const { ports, reporter } = await boot({ TOVU_PACKAGED_DESKTOP: "1", TOVU_ADMIN_PASSWORD: secret, TOVU_AI_TRACE_PATH: path }, dir);
   assert.equal(ports.aiTraceSink, undefined);
-  ports.observability.trackOperation({ name: "site.success" }).end({ outcome: "success" });
+  ports.observability.trackOperation({ name: "site.success" }).end({ outcome: "success", failed: false });
   await ports.observability.reportError({ error: new Error("fixture warning"), context: { operation: "site.warning", level: "warning" } });
   reporter.record({ error: new Error(`Could not read the site using ${secret}`), operation: "site.failure", step: "Read" });
   await ports.dispose({});

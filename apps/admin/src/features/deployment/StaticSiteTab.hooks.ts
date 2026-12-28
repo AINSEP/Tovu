@@ -53,13 +53,17 @@ export const STATIC_SITE_CONTROLLER_BINDINGS = {
 
 
 type PreviewConnection = (target: string) => { id?: string };
+interface ProjectPreviewOptions {
+  currentConnection?: PreviewConnection;
+  triggerPublish?: typeof defaultStaticPublishPort.triggerPublish;
+}
 
-function bindProjectPreview({ currentConnection }: { currentConnection?: PreviewConnection }, _optional = {}) {
+function bindProjectPreview({ currentConnection, triggerPublish }: ProjectPreviewOptions, _optional = {}) {
   // Updated after the form commits, read only by its Preview click.
   let projectName = "";
   const binding = STATIC_SITE_CONTROLLER_BINDINGS.staticPublish;
   const usePublish = bindStaticPublish({ ...binding, deps: { ...binding.deps,
-    port: { ...binding.deps.port, getPublishPreview: config => binding.deps.port.getPublishPreview(
+    port: { ...binding.deps.port, triggerPublish: triggerPublish ?? binding.deps.port.triggerPublish, getPublishPreview: config => binding.deps.port.getPublishPreview(
       config.fields.customDomain
         ? { ...config, fields: { ...config.fields, projectName, ...credentialField({ id: currentConnection?.(config.target).id }) } }
         : config,
@@ -70,8 +74,8 @@ function bindProjectPreview({ currentConnection }: { currentConnection?: Preview
 
 /** Jini's readiness preview passes descriptor fields only. Bind the same project label the form
  * publishes with so the existing preview action can do the authenticated custom-domain read. */
-export function useProjectAwareStaticPublish(_required?: Record<string, never>, { currentConnection }: { currentConnection?: PreviewConnection } = {}) {
-  const [{ usePublish, setProjectForPreview }] = useState(() => bindProjectPreview({ currentConnection }));
+export function useProjectAwareStaticPublish(_required?: Record<string, never>, options: ProjectPreviewOptions = {}) {
+  const [{ usePublish, setProjectForPreview }] = useState(() => bindProjectPreview(options));
   const controller = usePublish();
   const { configValues, projectName, selectedTarget } = controller;
   const customDomain = configValues.customDomain ?? "";
