@@ -11,6 +11,8 @@ import { ErrorNotice } from "@jini-ai/ui/panel-kit";
 import { siteShareNotices, type SiteShare } from "./hooks/site-transfer-dependencies.hooks";
 import { useWiredSiteExport, type SiteExportController } from "./hooks/use-site-transfer.hooks";
 import { expiryNoticeStatus, formatTransferBytes, shareStatusView, shortLink, visibleShares } from "./site-transfer-rules";
+import { exportRowNamer, shareTypeLabel } from "./site-transfer-row-names";
+import { rowControlName } from "../../lib/distinct-row-names";
 import { ShareExpiryControls } from "@jini-ai/devops/react/site-share-expiry";
 import type { ButtonHTMLAttributes, SelectHTMLAttributes } from "react";
 
@@ -131,15 +133,18 @@ function ExportPassword({ controller, t }: { controller: SiteExportController; t
 function ExportList({ controller, t }: { controller: SiteExportController; t: Translate }) {
   if (controller.listError) return <LoadFailed message="Couldn't load exports." detail={controller.listError} requestPath="/site-shares" />;
   if (!controller.shares) return <div className="notice">{t("Loading exports…")}</div>;
+  const shares = visibleShares({ shares: controller.shares, showExpired: controller.shareExpiry.showExpired });
+  // Each row repeats the same buttons, so every control's name carries its row's own type and date.
+  const rowName = exportRowNamer({ shares, t });
   return (
     <DataTable
-      rows={visibleShares({ shares: controller.shares, showExpired: controller.shareExpiry.showExpired })}
+      rows={shares}
       rowKey={(share) => share.shareId}
       label={t("Exports")}
       empty={<div className="sites-empty"><p className="sites-empty-lead">{t("No exports yet.")}</p></div>}
-      rowDetail={(share, index) => exportCredentialDetail({ share, index, controller, t })}
+      rowDetail={(share, index) => exportCredentialDetail({ share, index, rowName: rowName(share), controller, t })}
       columns={[
-        { key: "type", header: t("Type"), cell: (share) => share.file.endsWith(".tovu.zip") ? t("Tovu backup") : t("Static site") },
+        { key: "type", header: t("Type"), cell: (share) => shareTypeLabel({ share, t }) },
         { key: "date", header: t("Date"), cellClassName: "site-transfer-num", cell: (share) => formatTimestamp({ iso: share.createdAt }, { viewerTimeZone: VIEWER_TIME_ZONE }) },
         { key: "size", header: t("Size"), cellClassName: "site-transfer-num", cell: (share) => formatTransferBytes({ bytes: share.bytes }) },
         { key: "link", header: t("Link"), cell: (share) => <ShareLinkCell share={share} t={t} /> },
@@ -151,7 +156,7 @@ function ExportList({ controller, t }: { controller: SiteExportController; t: Tr
             return <span className="site-transfer-status"><span className={view.className}>{view.label}</span></span>;
           },
         },
-        { key: "actions", headerLabel: t("Actions"), cell: (share, index) => <ShareActions share={share} index={index} controller={controller} t={t} /> },
+        { key: "actions", headerLabel: t("Actions"), cell: (share, index) => <ShareActions share={share} index={index} rowName={rowName(share)} controller={controller} t={t} /> },
       ]}
     />
   );
@@ -176,7 +181,7 @@ function exportRowNotices({ share, gate, t }: { share: SiteShare; gate: Credenti
  * line stays once the checkbox has gone, so Revoke and "I understand" never move the rows below. A plain
  * function, not a component: DataTable draws a row for any element, and an export with nothing to say gets none.
  */
-function exportCredentialDetail({ share, index, controller, t }: { share: SiteShare; index: number; controller: SiteExportController; t: Translate }, _options?: Record<string, never>) {
+function exportCredentialDetail({ share, index, rowName, controller, t }: { share: SiteShare; index: number; rowName: string; controller: SiteExportController; t: Translate }, _options?: Record<string, never>) {
   const gate = controller.credentialGate(share);
   const warnings = exportCredentialWarnings({ share, gate });
   const notices = exportRowNotices({ share, gate, t });
@@ -185,8 +190,8 @@ function exportCredentialDetail({ share, index, controller, t }: { share: SiteSh
     <div className="site-transfer-detail" role={gate?.message ? "alert" : undefined}>
       {notices.map(notice => <p key={notice} className="site-transfer-detail-message">{notice}</p>)}
       {gate?.message ? <p className="site-transfer-detail-message">{gate.message}</p> : null}
-      {gate ? <ExportAcknowledge share={share} gate={gate} index={index} controller={controller} t={t} /> : null}
-      <CredentialWarningList transferId={share.shareId} warnings={warnings} t={t} />
+      {gate ? <ExportAcknowledge share={share} gate={gate} index={index} rowName={rowName} controller={controller} t={t} /> : null}
+      <CredentialWarningList transferId={share.shareId} warnings={warnings} rowName={rowName} t={t} />
     </div>
   );
 }
@@ -196,14 +201,16 @@ function exportCredentialWarnings({ share, gate }: { share: SiteShare; gate: Cre
   return gate?.warnings ?? share.credentialWarnings ?? [];
 }
 
-function ExportAcknowledge({ share, gate, index, controller, t }: { share: SiteShare; gate: CredentialGate; index: number; controller: SiteExportController; t: Translate }) {
+function ExportAcknowledge({ share, gate, index, rowName, controller, t }: { share: SiteShare; gate: CredentialGate; index: number; rowName: string; controller: SiteExportController; t: Translate }) {
   const errorId = `sites-export-${index + 1}-credentials-error`;
+  const understand = t("I understand this export may contain credentials");
   return <>
     <label className="site-transfer-acknowledge">
       <input type="checkbox" checked={gate.acknowledging} disabled={gate.acknowledging} aria-busy={gate.acknowledging}
+        aria-label={rowControlName({ label: understand, rowName })}
         aria-describedby={gate.error ? errorId : undefined}
         onChange={event => { if (event.target.checked) void controller.acknowledge(share); }} />
-      {t("I understand this export may contain credentials")}
+      {understand}
     </label>
     {gate.error ? <p className="field-error" id={errorId} role="alert">{gate.error}</p> : null}
   </>;
@@ -215,12 +222,14 @@ function ShareLinkCell({ share, t }: { share: SiteShare; t: Translate }) {
 }
 
 /** Human-only reveal: keep the native control private even when its export row is published. */
-function ExportPasswordRevealAction({ share, controller, t }: { share: SiteShare; controller: SiteExportController; t: Translate }) {
+function ExportPasswordRevealAction({ share, rowName, controller, t }: { share: SiteShare; rowName: string; controller: SiteExportController; t: Translate }) {
   if (!share.hasEncryptedKeys || !controller.canManageSavedKeys) return null;
+  const label = controller.revealingId === share.shareId ? t("Revealing…") : t("Reveal password");
   return <button type="button" className="btn-secondary" disabled={controller.revealingId !== null || controller.exporting || controller.exportingStatic}
+    aria-label={rowControlName({ label, rowName })}
     onClick={() => void controller.revealPassword({ shareId: share.shareId })}
     data-agent-private="">
-    {controller.revealingId === share.shareId ? t("Revealing…") : t("Reveal password")}
+    {label}
   </button>;
 }
 
@@ -237,49 +246,60 @@ function holdRowHeight({ control }: { control: HTMLElement }, _options = {}): vo
   }
 }
 
+/** The export's zip: a link once it may be handed out, a disabled button while its credential warning waits. */
+function DownloadZip({ share, index, rowName, gated, controller, t }: { share: SiteShare; index: number; rowName: string; gated: boolean; controller: SiteExportController; t: Translate }) {
+  const name = rowControlName({ label: t("Download zip"), rowName });
+  if (gated) return <button type="button" className="btn-secondary" aria-label={name} disabled>{t("Download zip")}</button>;
+  return (
+    <a
+      className="btn-secondary"
+      href={controller.downloadHref({ share: share })}
+      download={share.file}
+      aria-label={name}
+      // The server is asked first, so a refusal shows its reason instead of being saved as the "zip".
+      onClick={event => { event.preventDefault(); void controller.download(share); }}
+      {...agentHandle({ handle: `sites-export-${index + 1}-download` }, { role: "link", label: "Download this export's .tovu.zip" })}
+    >
+      {t("Download zip")}
+    </a>
+  );
+}
+
 /** Copy link, Download zip and Revoke for an active export; nothing for a revoked or failed one.
- * Copy link and Download zip stay disabled while the row's credential warning waits for "I understand". */
-function ShareActions({ share, index, controller, t }: { share: SiteShare; index: number; controller: SiteExportController; t: Translate }) {
+ * Copy link and Download zip stay disabled while the row's credential warning waits for "I understand".
+ * Every row repeats these buttons, so each name ends with `rowName`. */
+function ShareActions({ share, index, rowName, controller, t }: { share: SiteShare; index: number; rowName: string; controller: SiteExportController; t: Translate }) {
   if (share.status !== "active") return <span className="muted-cell">—</span>;
   const revoking = controller.revokingId === share.shareId;
   // Handing the archive out waits for "I understand"; Revoke and the password reveal do not.
   const gated = controller.credentialGate(share) !== null;
+  const copyLabel = controller.copiedId === share.shareId ? t("Copied") : t("Copy link");
+  const revokeLabel = revoking ? t("Revoking…") : t("Revoke");
   return (
     <div className="site-transfer-actions site-transfer-actions--export">
-      <ExportPasswordRevealAction share={share} controller={controller} t={t} />
+      <ExportPasswordRevealAction share={share} rowName={rowName} controller={controller} t={t} />
       {share.url ? (
         <button
           type="button"
           className="btn-secondary"
           disabled={gated}
+          aria-label={rowControlName({ label: copyLabel, rowName })}
           onClick={() => void controller.copyLink(share)}
           {...agentHandle({ handle: `sites-export-${index + 1}-copy` }, { role: "button", label: "Copy this export's share link" })}
         >
-          <span aria-live="polite">{controller.copiedId === share.shareId ? t("Copied") : t("Copy link")}</span>
+          <span aria-live="polite">{copyLabel}</span>
         </button>
       ) : null}
-      {gated ? (
-        <button type="button" className="btn-secondary" disabled>{t("Download zip")}</button>
-      ) : (
-        <a
-          className="btn-secondary"
-          href={controller.downloadHref({ share: share })}
-          download={share.file}
-          // The server is asked first, so a refusal shows its reason instead of being saved as the "zip".
-          onClick={event => { event.preventDefault(); void controller.download(share); }}
-          {...agentHandle({ handle: `sites-export-${index + 1}-download` }, { role: "link", label: "Download this export's .tovu.zip" })}
-        >
-          {t("Download zip")}
-        </a>
-      )}
+      <DownloadZip share={share} index={index} rowName={rowName} gated={gated} controller={controller} t={t} />
       <button
         type="button"
         className="btn-danger"
         disabled={controller.revokingId !== null}
+        aria-label={rowControlName({ label: revokeLabel, rowName })}
         onClick={event => { holdRowHeight({ control: event.currentTarget }); void controller.revoke(share); }}
         {...agentHandle({ handle: `sites-export-${index + 1}-revoke` }, { role: "button", label: "Revoke this export so its link stops working" })}
       >
-        {revoking ? t("Revoking…") : t("Revoke")}
+        {revokeLabel}
       </button>
     </div>
   );

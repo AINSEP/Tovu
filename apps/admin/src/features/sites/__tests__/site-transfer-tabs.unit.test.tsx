@@ -49,6 +49,11 @@ function siteImport(overrides: Partial<SiteImport> = {}): SiteImport {
   return { importId: "import-1", source: { url: "https://example.com/s/abc" }, newSiteName: "mingjie-copy", state: "needs-owner", createdAt: "2026-10-18T11:00:00.000Z", ...overrides };
 }
 
+// Every export row repeats the same buttons, so each button's name ends with its own type and date.
+const BACKUP = "Tovu backup 2026-10-18 10:00";
+// The same for past imports: the new site (when there is one), where it came from, and when.
+const IMPORT_FROM_LINK = "example.com/s/abc, 2026-10-18 11:00";
+
 function renderExport(port: SiteTransferPort, clipboard?: Pick<Clipboard, "writeText">) {
   render(
     <FetchQueryProvider>
@@ -150,13 +155,13 @@ describe("SiteExportTab", () => {
     const writeText = vi.fn(async () => {});
     const revokeShare = vi.fn(async () => share({ status: "revoked" }));
     renderExport(createFakeSiteTransferPort({ listShares: async () => ({ shares: [share()] }), revokeShare }), { writeText });
-    fireEvent.click(await screen.findByRole("button", { name: "Copy link" }));
+    fireEvent.click(await screen.findByRole("button", { name: `Copy link ${BACKUP}` }));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith("https://example.com/_share/abc/mingjie.tovu.zip"));
     expect(await screen.findByText("Copied")).toBeTruthy();
-    const download = screen.getByRole("link", { name: "Download zip" });
+    const download = screen.getByRole("link", { name: `Download zip ${BACKUP}` });
     expect(download.getAttribute("href")).toBe("/download/share-1");
     expect(download.getAttribute("download")).toBe("mingjie.tovu.zip");
-    fireEvent.click(screen.getByRole("button", { name: "Revoke" }));
+    fireEvent.click(screen.getByRole("button", { name: `Revoke ${BACKUP}` }));
     await waitFor(() => expect(revokeShare).toHaveBeenCalledWith({ shareId: "share-1" }));
   });
 
@@ -165,8 +170,10 @@ describe("SiteExportTab", () => {
     // A warning sign beside the export buttons, not a box.
     expect((await screen.findByText(/No link host is set up/)).closest(".site-transfer-notice-tip")).toBeTruthy();
     expect(screen.getByText("Zip only")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Copy link" })).toBeNull();
-    expect(screen.getAllByRole("link", { name: "Download zip" })).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: /^Copy link/ })).toBeNull();
+    // The two rows share a type and a minute, so the active one is told apart by its number.
+    expect(screen.getAllByRole("link", { name: /^Download zip/ })).toHaveLength(1);
+    expect(screen.getByRole("link", { name: `Download zip ${BACKUP} (1)` })).toBeTruthy();
     expect(screen.getByText("Revoked")).toBeTruthy();
   });
 
@@ -252,8 +259,8 @@ describe("SiteImportTab", () => {
     expect(within(table).getAllByText("example.com/s/abc")).toHaveLength(2);
     expect(within(table).getByText("Uploaded zip")).toBeTruthy();
     expect(within(table).getByText("from-zip")).toBeTruthy();
-    expect(within(table).getByRole("link", { name: "Open" }).getAttribute("href")).toBe("https://localhost:3002/admin");
-    fireEvent.click(within(table).getByRole("button", { name: "Finish setup" }));
+    expect(within(table).getByRole("link", { name: "Open from-zip, Uploaded zip, 2026-10-18 11:00" }).getAttribute("href")).toBe("https://localhost:3002/admin");
+    fireEvent.click(within(table).getByRole("button", { name: `Finish setup mingjie-copy, ${IMPORT_FROM_LINK}` }));
     expect(await screen.findByLabelText("Password")).toBeTruthy();
   });
 
@@ -424,23 +431,24 @@ describe("transfer tab presentation contracts", () => {
     expect(within(row).getByTitle(first.url!).className).toBe("site-transfer-link");
     // The browser's local date is part of the table's contract; use its native formatter independently.
     expect(row.querySelector("td")?.textContent).not.toBe("—");
-    const copy = within(row).getByRole("button", { name: "Copied" });
+    // `first` and `second` are one type in one minute, so their names carry (1) and (2).
+    const copy = within(row).getByRole("button", { name: `Copied ${BACKUP} (1)` });
     handle(copy, "sites-export-1-copy", "button", "Copy this export's share link");
     expect(copy.querySelector('[aria-live="polite"]')?.textContent).toBe("Copied");
-    const download = within(row).getByRole("link", { name: "Download zip" });
+    const download = within(row).getByRole("link", { name: `Download zip ${BACKUP} (1)` });
     handle(download, "sites-export-1-download", "link", "Download this export's .tovu.zip");
     expect(download.getAttribute("href")).toBe("/download/share-1");
     expect(download.getAttribute("download")).toBe(first.file);
-    const revoking = within(row).getByRole("button", { name: "Revoking…" }) as HTMLButtonElement;
+    const revoking = within(row).getByRole("button", { name: `Revoking… ${BACKUP} (1)` }) as HTMLButtonElement;
     handle(revoking, "sites-export-1-revoke", "button", "Revoke this export so its link stops working");
     expect(revoking.disabled).toBe(true);
-    expect((screen.getByRole("button", { name: "Revoke" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: `Revoke ${BACKUP} (2)` }) as HTMLButtonElement).disabled).toBe(true);
     const zipRow = screen.getByText("Zip only").closest("tr")!;
-    expect(within(zipRow).queryByRole("button", { name: "Copy link" })).toBeNull();
+    expect(within(zipRow).queryByRole("button", { name: /^Copy link/ })).toBeNull();
     ui.rerender(<SiteExportTab t={t} useExport={() => ({ ...controller, revokingId: null })} />);
-    await userEvent.click(screen.getByRole("button", { name: "Copied" }));
+    await userEvent.click(screen.getByRole("button", { name: `Copied ${BACKUP} (1)` }));
     expect(controller.copyLink).toHaveBeenCalledExactlyOnceWith(first);
-    await userEvent.click(within(screen.getByText("Zip only").closest("tr")!).getByRole("button", { name: "Revoke" }));
+    await userEvent.click(within(screen.getByText("Zip only").closest("tr")!).getByRole("button", { name: `Revoke ${BACKUP} (2)` }));
     expect(controller.revoke).toHaveBeenCalledExactlyOnceWith(second);
   });
 
@@ -576,11 +584,11 @@ describe("transfer tab presentation contracts", () => {
     render(<SiteImportTab t={t} useImport={() => controller} />);
     const table = screen.getByRole("table", { name: "Past imports" });
     for (const name of ["Date", "Source", "New site", "Status", "Actions"]) expect(within(table).getByRole("columnheader", { name })).toBeTruthy();
-    const finish = within(table).getByRole("button", { name: "Finish setup" });
+    const finish = within(table).getByRole("button", { name: `Finish setup Second copy, ${IMPORT_FROM_LINK}` });
     handle(finish, "sites-import-2-finish", "button", "Finish this import's owner password step");
     await userEvent.click(finish);
     expect(controller.resume).toHaveBeenCalledExactlyOnceWith({ item: pending });
-    const open = within(table).getByRole("link", { name: "Open" });
+    const open = within(table).getByRole("link", { name: `Open mingjie-copy, ${IMPORT_FROM_LINK}` });
     handle(open, "sites-import-1-open", "link", "Open this imported site's admin");
     expect(open.getAttribute("target")).toBe("_blank");
     expect(open.getAttribute("rel")).toBe("noreferrer");
@@ -674,7 +682,7 @@ describe("export row notices", () => {
   it("shows every notice of an export once in its detail line, not on the Status column", () => {
     const notice = "No domain was given, so sitemap.xml and feed.xml were left out.";
     render(<SiteExportTab t={t} useExport={() => exportController({ shares: [share({ notes: ["Published content only."], notices: [notice, "Published content only."] }), share({ shareId: "plain" })] })} />);
-    expect(screen.queryByRole("button", { name: "Warning" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Warning/ })).toBeNull();
     const details = document.querySelectorAll(".list-table-detail");
     expect(details).toHaveLength(1);
     expect(within(details[0] as HTMLElement).getAllByText("Published content only.")).toHaveLength(1);
@@ -692,11 +700,11 @@ describe("rows hold still after Revoke", () => {
     const [row, detail, next] = screen.getAllByRole("row").slice(1);
     vi.spyOn(row!, "getBoundingClientRect").mockReturnValue({ height: 61 } as DOMRect);
     vi.spyOn(detail!, "getBoundingClientRect").mockReturnValue({ height: 28 } as DOMRect);
-    fireEvent.click(within(row!).getByRole("button", { name: "Revoke" }));
+    fireEvent.click(within(row!).getByRole("button", { name: `Revoke ${BACKUP} (1)` }));
     expect(revoke).toHaveBeenCalledOnce();
     ui.rerender(<SiteExportTab t={t} useExport={() => exportController({ shares: [{ ...shares[0]!, status: "revoked" }, shares[1]!], revoke })} />);
     const [rowAfter, detailAfter, nextAfter] = screen.getAllByRole("row").slice(1);
-    expect(within(rowAfter!).queryByRole("button", { name: "Revoke" })).toBeNull();
+    expect(within(rowAfter!).queryByRole("button", { name: /^Revoke/ })).toBeNull();
     expect([rowAfter!.style.height, detailAfter!.style.height]).toEqual(["61px", "28px"]);
     expect(nextAfter).toBe(next);
     expect(nextAfter!.style.height).toBe("");
@@ -711,7 +719,8 @@ it("shows more imports and keeps owner action on an appended row", async () => {
   expect(controller.loadMore).toHaveBeenCalledTimes(1);
   ui.rerender(<SiteImportTab t={t} useImport={() => ({ ...controller, imports: [...controller.imports!, pending], nextCursor: undefined })} />);
   expect(screen.queryByRole("button", { name: "Show more imports" })).toBeNull();
-  await userEvent.click(screen.getByRole("button", { name: "Finish setup" }));
+  // The appended row is the same site, source and minute as the first, so it is told apart by its number.
+  await userEvent.click(screen.getByRole("button", { name: `Finish setup mingjie-copy, ${IMPORT_FROM_LINK} (2)` }));
   expect(controller.resume).toHaveBeenCalledWith({ item: pending });
 });
 

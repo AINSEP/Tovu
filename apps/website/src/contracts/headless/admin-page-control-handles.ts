@@ -54,6 +54,8 @@ const DIRECT_CONTROLS: readonly (string | RegExp)[] = [
   /^theme-page-row-[a-z0-9-]+-(?:edit|view-live|menu)$/,
   /^themes-held-back-[a-z0-9-]+-check$/,
   /^theme-explore-file-[a-z0-9-]+-menu$/,
+  // View-only: show the file list, open and close the full screen preview.
+  'theme-explore-file-list-toggle', 'theme-explore-fullscreen-open', 'theme-explore-fullscreen-close',
   /^theme-explore-group-(?:page|partial|style|script|config|asset|other)$/,
   /^admin-themes-(?:scheme|card)-[a-z0-9-]+$/,
   'themes-view-site', 'themes-rescan', 'theme-page-details-close', 'theme-page-details-dialog',

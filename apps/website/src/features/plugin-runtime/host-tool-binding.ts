@@ -1,7 +1,7 @@
 import { toolMetadataFor } from "@jini-ai/core";
 import { ToolAccessLoweringError } from "@jini-ai/core/tool-access-change";
 import { pluginManagementToolIds, pluginSourceToolIds } from "@jini-ai/plugins/runtime/plugin-tool-ids";
-import { PluginEnabledError } from "@jini-ai/plugins/host";
+import { PluginEnabledError, PluginNotFoundError } from "@jini-ai/plugins/host";
 /** Host catalogs, canonical command/fingerprint owners, approval transport and telemetry. */
 import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import { approvalToolHandler } from "../../contracts/core/human-confirm.js";
@@ -47,6 +47,9 @@ export function bindPluginManagementTools({ deps, surfaces }: { deps: PluginsToo
       { error: ToolAccessLoweringError, code: 'TOOL_ACCESS_STOP_FAILED', guidance: 'The OFF decision was saved. Report that stopping affected answers failed; do not claim cleanup succeeded.' },
       // A plugin enabled after preview still reaches the same removal guard.
       { error: PluginEnabledError, code: 'PLUGIN_ENABLED', message: 'This plugin is enabled and must be disabled in every workspace before it can be removed.' },
+      // A plugin id discovery does not list is a wrong id from the caller. Only the enable path classifies its own
+      // not-found, so turning a plugin off or uninstalling it reached the model as an internal fault.
+      { error: PluginNotFoundError, code: 'PLUGINS_NOT_FOUND' },
     ],
     executeCommand: input => executeCommand({ ...input, deps: { clock: deps.clock, idGen: deps.idGen, changeSets: deps.changeSets, outbox: deps.outbox, authorize: deps.authorize } }),
     approvals: approvals(surfaces),

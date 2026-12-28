@@ -4,6 +4,7 @@ import { I18nProvider, SettingsDialogShell } from "@jini-ai/admin/react/kit";
 import { SETTINGS_DIALOG_DICTIONARIES } from "@jini-ai/ui";
 import "@jini-ai/ui/settings-dialog.css";
 import { ServerLabel } from "@/components/status-labels";
+import { distinctRowNames } from "@/lib/distinct-row-names";
 import { useRecoveryNavigation } from "@jini-ai/admin/recovery/hooks/use-recovery-navigation.hooks";
 import { navigate } from "@jini-ai/admin/shell/lib/router";
 import { VIEWER_TIME_ZONE } from "@jini-ai/admin/shell/lib/viewer-time-zone";
@@ -23,20 +24,12 @@ const recoveryNavigationPort = { navigate };
 type RecoveryController = ReturnType<typeof useWiredRecovery>;
 
 function restoreRowNames({ points, locale }: Pick<RecoveryController, "points" | "locale">) {
-  const byName = new Map<string, string[]>();
-  for (const point of points ?? []) {
-    if (point.costClass === "unavailable") continue;
-    const name = restoreButtonAccessibleName({ locale, point, viewerTimeZone: VIEWER_TIME_ZONE });
-    const rows = byName.get(name) ?? [];
-    rows.push(point.id);
-    byName.set(name, rows);
-  }
-  const byId = new Map<string, string>();
-  for (const [name, rows] of byName) {
-    // Multiple points may share the displayed minute. Keep the visible label and number only ties.
-    rows.forEach((id, index) => byId.set(id, rows.length === 1 ? name : `${name} (${index + 1})`));
-  }
-  return byId;
+  const rows = (points ?? []).filter(point => point.costClass !== "unavailable").map(point => ({
+    id: point.id,
+    name: restoreButtonAccessibleName({ locale, point, viewerTimeZone: VIEWER_TIME_ZONE }),
+  }));
+  // Multiple points may share the displayed minute. Keep the visible label and number only ties.
+  return distinctRowNames({ rows });
 }
 
 export function Recovery({ useRecoveryHook = useWiredRecovery, useRestoreFlowHook = useWiredRestoreFlow,

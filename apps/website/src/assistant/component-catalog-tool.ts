@@ -1,5 +1,5 @@
 import { toolMetadata } from '@jini-ai/chat/core/assistant-tool-metadata';
-import { buildDomainRegistrations, optionalNumber, requireInputRecord, requireString, type AgentToolDefinition, type AgentToolSideEffect, type DerivedRiskByToolId, type ToolHandler, type ToolRegistration } from "@jini-ai/core";
+import { buildDomainRegistrations, optionalNumber, requireInputRecord, requireString, ToolInputError, type AgentToolDefinition, type AgentToolSideEffect, type DerivedRiskByToolId, type ToolHandler, type ToolRegistration } from "@jini-ai/core";
 
 import { describeComponentTool, searchComponentsTool } from "@jini-ai/mcp";
 
@@ -129,7 +129,8 @@ export function buildComponentCatalogRegistrations({ readChartSnapshot }: {
       const input = requireInputRecord({ input: ctx.input });
       const id = requireString({ input, key: "id" });
       const entry = (await readCatalog()).describe({ id });
-      if (!entry) throw new Error(`component '${id}' was not found`);
+      // The id is the caller's own input, so a miss is a refusal it can fix by searching again, not a server fault.
+      if (!entry) throw new ToolInputError({ message: `component '${id}' was not found` });
       return entry;
     },
   };

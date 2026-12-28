@@ -47,6 +47,14 @@ test('App: Locate replaces a missing-folder card with the found site at once', a
   assert.doesNotMatch(app.text(), /Folder moved or not a site/);
 });
 
+test('App: each missing-folder card names its own Remove, so no two cards share an accessible name', async (t) => {
+  const app = await renderApp(t, {
+    listSites: async () => [site({ id: 'gone' }, { fields: { folderMissing: true } }), site({ id: 'lost' }, { fields: { folderMissing: true } })],
+  });
+  const removes = app.all({ selector: 'article.card button' }).filter((button) => button.textContent === 'Remove');
+  assert.deepEqual(removes.map((button) => button.getAttribute('aria-label')).sort(), ['Remove Site gone', 'Remove Site lost']);
+});
+
 test('App: a refused folder stays on the Import page with its words, and reopening the page starts clean', async (t) => {
   // D-24: the refusal names the fix and keeps the person on the page; it must not follow them to
   // the grid or into a site, and must not greet them again next time the page opens.

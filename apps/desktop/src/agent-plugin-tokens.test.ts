@@ -50,7 +50,7 @@ interface FakeChild extends EventEmitter {
 }
 
 /** A child that prints `stdout`/`stderr`, then exits with `code` once both have been read. */
-function fakeChild(code: number, output: { stdout?: string; stderr?: string } = {}): FakeChild {
+function fakeChild(code: number | null, output: { stdout?: string; stderr?: string } = {}, signal: string | null = null): FakeChild {
   const child = new EventEmitter() as FakeChild;
   child.stdin = new PassThrough();
   child.stdout = new PassThrough();
@@ -58,7 +58,7 @@ function fakeChild(code: number, output: { stdout?: string; stderr?: string } = 
   setImmediate(() => {
     if (output.stdout) child.stdout.write(output.stdout);
     if (output.stderr) child.stderr.write(output.stderr);
-    setImmediate(() => child.emit("exit", code, null));
+    setImmediate(() => child.emit("exit", code, signal));
   });
   return child;
 }
@@ -280,6 +280,16 @@ test("a list with no JSON line, or one whose plugins is not an array, is an empt
   const repoRoot = fakeRepoRoot();
   assert.deepEqual(await listTokenSignInPlugins({ repoRoot, baseEnv: {}, spawnFn: () => fakeChild(0, { stdout: "warming up\nno json here\n" }) }), []);
   assert.deepEqual(await listTokenSignInPlugins({ repoRoot, baseEnv: {}, spawnFn: () => fakeChild(0, { stdout: '{"plugins":"supabase"}\n' }) }), []);
+});
+
+test("a list child killed by a signal, or failing without a word, says how it ended", async () => {
+  const list = (child: () => FakeChild) => listTokenSignInPlugins({ repoRoot: fakeRepoRoot(), baseEnv: {}, spawnFn: child });
+  await assert.rejects(list(() => fakeChild(null, {}, "SIGKILL")),
+    { message: "tovu agent-plugins token-sign-in failed: it printed nothing before it was stopped by signal SIGKILL" });
+  await assert.rejects(list(() => fakeChild(null, { stderr: "out of memory\n" }, "SIGKILL")),
+    { message: "tovu agent-plugins token-sign-in failed: out of memory (stopped by signal SIGKILL)" });
+  await assert.rejects(list(() => fakeChild(3)),
+    { message: "tovu agent-plugins token-sign-in failed: it printed nothing before it ended with exit code 3" });
 });
 
 test("a failing list with no structured error line reports the CLI's raw stderr", async () => {
