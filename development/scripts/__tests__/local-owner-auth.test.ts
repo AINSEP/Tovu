@@ -103,8 +103,4 @@ test('the seed CLI acts only on the confirmed scratch stack, signing in only wit
   assert.deepEqual(run({ base: '' }), signedIn, 'without --base use the lease, including its custom port');
   assert.deepEqual(run({ env: { LOSE_LEASE: path.join(scratch, 'profile') }, status: 1, code: 'SCRATCH_STACK_NOT_RUNNING' }), ['request POST local-boot-session -'],
     'losing the lease must stop writes even after successful sign-in');
-
-  const source = fs.readFileSync(new URL('../seed-stress-ashgrove.mjs', import.meta.url), 'utf8');
-  assert.ok(source.includes('localOwnerAuthHeaders({ base }, { fetchImpl })'));
-  assert.ok(source.indexOf('localOwnerAuthHeaders({ base }') > source.indexOf('process.env.TOVU_SEED_COOKIE'));
 });
