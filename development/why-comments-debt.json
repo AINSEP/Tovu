@@ -14828,6 +14828,198 @@
     {
       "id": "a3d0184f305c",
       "reason": "Restart checks now require a fresh public navigation and cache version from the new live guest. Guest invalidation and cancellation have focused unit coverage."
+    },
+    {
+      "id": "c6352971dd65",
+      "reason": "Documented packaging code now owned by @jini-ai/devops/packaging/electron; the Tovu caller keeps the host-specific why."
+    },
+    {
+      "id": "a37494af5b08",
+      "reason": "Documented packaging code now owned by @jini-ai/devops/packaging/electron; the Tovu caller keeps the host-specific why."
+    },
+    {
+      "id": "c6457144e50b",
+      "reason": "Documented packaging code now owned by @jini-ai/devops/packaging/electron; the Tovu caller keeps the host-specific why."
+    },
+    {
+      "id": "b43bfa4104e3",
+      "reason": "Documented packaging code now owned by @jini-ai/devops/packaging/electron; the Tovu caller keeps the host-specific why."
+    },
+    {
+      "id": "449c4343fde6",
+      "reason": "Documented packaging code now owned by @jini-ai/devops/packaging/electron; the Tovu caller keeps the host-specific why."
+    },
+    {
+      "id": "0348036d0b2d",
+      "reason": "Documented packaging code now owned by @jini-ai/devops/packaging/electron; the Tovu caller keeps the host-specific why."
+    },
+    {
+      "id": "d883879b3f76",
+      "reason": "Documented packaging code now owned by @jini-ai/devops/packaging/electron; the Tovu caller keeps the host-specific why."
+    },
+    {
+      "id": "280d60277ae3",
+      "reason": "Documented the deleted e2e fake model server; @jini-ai/agent-runtime/eval/fake-model owns that code now."
+    },
+    {
+      "id": "9de4b1eb3c63",
+      "reason": "Documented the deleted e2e fake model server; @jini-ai/agent-runtime/eval/fake-model owns that code now."
+    },
+    {
+      "id": "ccfba290762e",
+      "reason": "Documented the deleted e2e fake model server; @jini-ai/agent-runtime/eval/fake-model owns that code now."
+    },
+    {
+      "id": "8fb0fc4c9c55",
+      "reason": "Documented the deleted e2e fake model server; @jini-ai/agent-runtime/eval/fake-model owns that code now."
+    },
+    {
+      "id": "44e4ca65054d",
+      "reason": "Documented the deleted e2e fake model server; @jini-ai/agent-runtime/eval/fake-model owns that code now."
+    },
+    {
+      "id": "1597f6d06a9e",
+      "reason": "Documented the deleted e2e fake model server; @jini-ai/agent-runtime/eval/fake-model owns that code now."
+    },
+    {
+      "id": "2edc31c52c69",
+      "reason": "Documented the deleted e2e fake model server; @jini-ai/agent-runtime/eval/fake-model owns that code now."
+    },
+    {
+      "id": "46ef3746eeb7",
+      "reason": "Documented the deleted e2e fake model server; @jini-ai/agent-runtime/eval/fake-model owns that code now."
+    },
+    {
+      "id": "bb612e45a24c",
+      "reason": "Documented the deleted e2e fake model server; @jini-ai/agent-runtime/eval/fake-model owns that code now."
+    },
+    {
+      "id": "37a328bc4378",
+      "reason": "Documented the deleted e2e fake model server; @jini-ai/agent-runtime/eval/fake-model owns that code now."
+    },
+    {
+      "id": "7ca059287f48",
+      "reason": "Documented the deleted e2e fake model server; @jini-ai/agent-runtime/eval/fake-model owns that code now."
+    },
+    {
+      "id": "7fba5cf776b7",
+      "reason": "Documented the deleted e2e fake model server; @jini-ai/agent-runtime/eval/fake-model owns that code now."
+    },
+    {
+      "id": "1878837f5ef3",
+      "reason": "Documented the deleted e2e fake model server; @jini-ai/agent-runtime/eval/fake-model owns that code now."
+    },
+    {
+      "id": "f46a79acc3ab",
+      "reason": "Documented the deleted e2e fake model server; @jini-ai/agent-runtime/eval/fake-model owns that code now."
+    },
+    {
+      "id": "1ebe6b47558a",
+      "reason": "Documented the deleted e2e fake model server; @jini-ai/agent-runtime/eval/fake-model owns that code now."
+    },
+    {
+      "id": "ed6377c4ac28",
+      "reason": "Documented the deleted e2e fake model server; @jini-ai/agent-runtime/eval/fake-model owns that code now."
+    },
+    {
+      "id": "42c60aeadd9b",
+      "reason": "Documented the deleted e2e fake model server; @jini-ai/agent-runtime/eval/fake-model owns that code now."
+    },
+    {
+      "id": "0ef6240b4f84",
+      "reason": "Documented the deleted fake MCP server; @jini-ai/agent-runtime/eval/fake-mcp-cli owns that code now."
+    },
+    {
+      "id": "4c73937c3059",
+      "reason": "Documented the deleted fake MCP server; @jini-ai/agent-runtime/eval/fake-mcp-cli owns that code now."
+    },
+    {
+      "id": "29008ce9bbbd",
+      "reason": "Documented Savant harness code now owned by @jini-ai/agent-runtime/eval; the Tovu file no longer holds it."
+    },
+    {
+      "id": "9ddbaade2729",
+      "reason": "Documented Savant harness code now owned by @jini-ai/agent-runtime/eval; the Tovu file no longer holds it."
+    },
+    {
+      "id": "9f458d65991a",
+      "reason": "Documented Savant harness code now owned by @jini-ai/agent-runtime/eval; the Tovu file no longer holds it."
+    },
+    {
+      "id": "a56fbc0d498c",
+      "reason": "Documented Savant harness code now owned by @jini-ai/agent-runtime/eval; the Tovu file no longer holds it."
+    },
+    {
+      "id": "3c0f25a86b45",
+      "reason": "Documented Savant harness code now owned by @jini-ai/agent-runtime/eval; the Tovu file no longer holds it."
+    },
+    {
+      "id": "05a92f1413fc",
+      "reason": "Documented Savant harness code now owned by @jini-ai/agent-runtime/eval; the Tovu file no longer holds it."
+    },
+    {
+      "id": "8d62825a5387",
+      "reason": "Documented Savant harness code now owned by @jini-ai/agent-runtime/eval; the Tovu file no longer holds it."
+    },
+    {
+      "id": "0b5a8fe406bf",
+      "reason": "Documented Savant harness code now owned by @jini-ai/agent-runtime/eval; the Tovu file no longer holds it."
+    },
+    {
+      "id": "54820364f3f6",
+      "reason": "Documented Savant harness code now owned by @jini-ai/agent-runtime/eval; the Tovu file no longer holds it."
+    },
+    {
+      "id": "58fd6ed18f67",
+      "reason": "Documented Savant harness code now owned by @jini-ai/agent-runtime/eval; the Tovu file no longer holds it."
+    },
+    {
+      "id": "b89f3a7d1cbd",
+      "reason": "Documented Savant harness code now owned by @jini-ai/agent-runtime/eval; the Tovu file no longer holds it."
+    },
+    {
+      "id": "0536ad703739",
+      "reason": "Documented Savant harness code now owned by @jini-ai/agent-runtime/eval; the Tovu file no longer holds it."
+    },
+    {
+      "id": "4ffc94e20df3",
+      "reason": "Documented Savant harness code now owned by @jini-ai/agent-runtime/eval; the Tovu file no longer holds it."
+    },
+    {
+      "id": "d1f2fa3a955f",
+      "reason": "Documented Savant harness code now owned by @jini-ai/agent-runtime/eval; the Tovu file no longer holds it."
+    },
+    {
+      "id": "1bffe12b407a",
+      "reason": "Documented comment extraction and classification now owned by @jini-ai/devops/host-checks."
+    },
+    {
+      "id": "5bd16dc60bb7",
+      "reason": "Documented comment extraction and classification now owned by @jini-ai/devops/host-checks."
+    },
+    {
+      "id": "d3d4521ddfd6",
+      "reason": "Documented comment extraction and classification now owned by @jini-ai/devops/host-checks."
+    },
+    {
+      "id": "d08a83ef9bb7",
+      "reason": "Documented comment extraction and classification now owned by @jini-ai/devops/host-checks."
+    },
+    {
+      "id": "dd8397570e7f",
+      "reason": "Documented comment extraction and classification now owned by @jini-ai/devops/host-checks."
+    },
+    {
+      "id": "42c5efa89e8a",
+      "reason": "Documented comment extraction and classification now owned by @jini-ai/devops/host-checks."
+    },
+    {
+      "id": "685cc960cf5a",
+      "reason": "Documented comment extraction and classification now owned by @jini-ai/devops/host-checks."
+    },
+    {
+      "id": "f98fd9046e7f",
+      "reason": "Documented Savant harness code now owned by @jini-ai/agent-runtime/eval; the Tovu file no longer holds it."
     }
   ]
 }

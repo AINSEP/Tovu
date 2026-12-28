@@ -5,7 +5,7 @@ import type { Page, APIRequestContext } from "@playwright/test";
 import { test as base, expect, requestApi, configureScriptedByok, WS_API } from "../support/release-0113-fixtures.js";
 import { startSiteImportFixtureServer, type SiteImportFixtureServer } from "../support/site-import-fixture-server.js";
 import { createSiteImportDriver, findAll, type RecordedCall } from "../support/site-import-script.js";
-import { startFakeModelServer } from "../harness/fake-model-server.js";
+import { startFakeModelServer } from "@jini-ai/agent-runtime/eval/fake-model";
 import { createAdminChatDriver } from "../support/admin-chat-driver.js";
 import { journeyJson } from "../support/assistant-journey-state.js";
 
@@ -153,7 +153,7 @@ async function runScriptedSiteImport({ page, request, fixtureSite, journeySite }
     const seededHome = seeded.posts.find(({ post }) => post.slug === "/")?.post;
     expect(seededHome, "exercise the ordinary seeded homepage, rather than an empty-site shortcut").toBeDefined();
     const originalHome = await journeyJson<{ post: { title: string; status: string; bodyJson: unknown; bodyHtml: string | null } }>({ api, url: `${WS_API}/pages/${seededHome!.id}` });
-    const fake = await startFakeModelServer("anthropic");
+    const fake = await startFakeModelServer({ protocol: "anthropic" });
     let restore: (() => Promise<void>) | undefined;
     try {
       restore = await configureScriptedByok({ api, fake });

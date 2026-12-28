@@ -166,7 +166,7 @@ configureChatRegressionPins();
  * Tovu 8a8e48b1f (remember the open conversation), and the durable-runs design at
  * ADS-memory/.local-artifacts/codex/2026-10-06-durable-runs/design/.
  *
- * Why live-only: harness/fake-model-server.ts exercises BYOK's provider HTTP protocol. The
+ * Why live-only: @jini-ai/agent-runtime/eval/fake-model exercises BYOK's provider HTTP protocol. The
  * current startByokRun serializes text history, not attachments, and reattachRun(byok:...) simply
  * calls onDone([]). site-assistant-fixtures.ts intercepts the public widget's unrelated endpoint.
  * assistant.journey.ts intercepts /api/runs in the browser, bypassing attachment claim, real run
