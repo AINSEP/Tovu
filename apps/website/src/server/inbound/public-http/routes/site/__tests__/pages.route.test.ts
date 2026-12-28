@@ -276,7 +276,7 @@ test("GET /index: a static theme's own index page is never treated as a marketin
   );
 });
 
-function staticThemeWithThemed404(): DiscoveredTheme {
+function staticThemeWithThemed404({ html = "<html><body><main>Themed not found</main></body></html>" }: { html?: string } = {}): DiscoveredTheme {
   return {
     manifest: {
       id: "static-404-test-theme",
@@ -294,7 +294,7 @@ function staticThemeWithThemed404(): DiscoveredTheme {
     handlebarsTemplates: {},
     pages: {
       index: "<html><body><main>home</main></body></html>",
-      "404": "<html><body><main>Themed not found</main></body></html>",
+      "404": html,
     },
     partials: {},
     css: "",
@@ -318,12 +318,14 @@ test("GET /:slug: a static theme's own pages/404.html renders instead of the bar
 });
 
 test("GET /:slug: a themed 404 holds raw remote resources without visitor consent", async (t) => {
-  const theme = staticThemeWithThemed404();
-  const { server, baseUrl } = await startServer({
-    themes: [{ ...theme, pages: { ...theme.pages, "404": `<main>Missing</main>
+  const theme = staticThemeWithThemed404({
+    html: `<main>Missing</main>
       <script src="/assets/local.js"></script>
       <script src="https://media.example/optional.js"></script>
-      <iframe src="https://media.example/player"></iframe>` } }],
+      <iframe src="https://media.example/player"></iframe>`,
+  });
+  const { server, baseUrl } = await startServer({
+    themes: [theme],
     postRepo: new InMemoryPostRepo({}, { initialRows: [] }),
   });
   t.after(() => closeServer(server));
