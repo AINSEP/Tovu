@@ -390,6 +390,15 @@ body:has(> .row-menu-popup, > .jini-row-menu-popup, > .jini-taxonomy-row-menu-po
   overflow-wrap: anywhere;
 }
 
+/* The shared title editor renders a button with its own single-line rule. */
+.admin-chat-dock .jini-chat-pane .jini-conv-title-button {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 /* Phone: a smaller title and room for both ⌄ and ✕; the handle sits above the row. */
 @media (max-width: 640px) {
   .admin-chat-dock > .chat-sheet-bar { --chat-sheet-bar-height: 40px; }
