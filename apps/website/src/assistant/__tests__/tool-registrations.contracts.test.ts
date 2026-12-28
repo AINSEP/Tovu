@@ -327,7 +327,8 @@ const CATALOGS_BY_DOMAIN: Record<string, readonly AgentToolDefinition[]> = {
   identity: identityAgentToolCatalog,
   comments: commentsAgentToolCatalog,
   members: membersAgentToolCatalog,
-  newsletter: newsletterAgentToolCatalog,
+  // The host's own subscriber import replaces the package's entry of the same name.
+  newsletter: newsletterAgentToolCatalog.filter((tool) => tool.name !== "newsletter_import_subscriptions"),
   "newsletter-delivery": newsletterDeliveryAgentToolCatalog,
   "newsletter-import": newsletterImportCatalog as unknown as AgentToolDefinition[],
   // `media_convert_video` is Jini-owned and wired whenever the host injects a transcoder (the manifest does).

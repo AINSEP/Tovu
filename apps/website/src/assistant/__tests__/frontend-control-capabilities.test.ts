@@ -9,7 +9,7 @@ import { nativeToolMetadata } from "../../contracts/core/tool-metadata/index.js"
 
 const EXPECTED_PAGE_IDS = [
   "page.clear", "page.click", "page.drag", "page.fill", "page.find_elements", "page.go_back", "page.highlight",
-  "page.hover", "page.navigate", "page.press_key", "page.read_text", "page.screenshot", "page.scroll",
+  "page.hover", "page.navigate", "page.press_key", "page.query", "page.read_text", "page.screenshot", "page.scroll",
   "page.scroll_to", "page.select_option", "page.set_checked", "page.upload_file", "page.wait_for",
 ];
 

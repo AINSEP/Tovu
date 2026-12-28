@@ -205,7 +205,7 @@ async function resendDirectly(deps: RegistryDepsWithoutLimiter, subscriptionId: 
 }
 
 function catalogEntry(toolId: string): AgentToolDefinition {
-  const entry = [...newsletterAgentToolCatalog, ...newsletterImportCatalog].find((tool) => tool.name === toolId);
+  const entry = [...newsletterImportCatalog, ...newsletterAgentToolCatalog].find((tool) => tool.name === toolId);
   assert.ok(entry, `catalog has no entry for '${toolId}'`);
   return entry;
 }
@@ -278,7 +278,7 @@ const WITHHELD_TOOL_IDS = [
 test("exactly the 15 designed Newsletter tools are wired", () => {
   const { deps } = fakeRouteDeps();
   assert.deepEqual([...newsletterRegistrations(deps).keys()].sort(), EXPECTED_WIRED_IDS);
-  assert.equal(EXPECTED_TOOL_IDS.length, 15, "14 package catalog entries plus the host-wired import");
+  assert.equal(EXPECTED_TOOL_IDS.length, 15, "14 package catalog entries plus the import, which the host's own tool replaces");
   assert.equal(EXPECTED_WIRED_IDS.length, 14, "14 distinct wired ids: 15 minus the get+list merge (-1)");
 });
 

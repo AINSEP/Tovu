@@ -4447,6 +4447,10 @@
       "class": "edit",
       "confirmation": "direct"
     },
+    "page.query": {
+      "class": "read",
+      "confirmation": "direct"
+    },
     "page.press_key": {
       "class": "edit",
       "confirmation": "direct"
