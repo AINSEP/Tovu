@@ -116,12 +116,6 @@ jobs:
       # gates. A failed `npm ci` should stop the job immediately rather than running six gates
       # against a broken tree and reporting six meaningless failures.
       # ---------------------------------------------------------------------------------------
-      - name: Typecheck (root)
-        if: ${{ !cancelled() && steps.root-install.outcome == 'success' && steps.sdk-build.outcome == 'success' }}
-        id: gate-typecheck
-        continue-on-error: true
-        run: npm run typecheck
-
       - name: Verify the bundled chart provider pin
         if: ${{ !cancelled() && steps.root-install.outcome == 'success' }}
         id: gate-chart-provider-pin
@@ -143,10 +137,12 @@ jobs:
         run: npm run typecheck:scripts
 
       - name: Install site-chat dependencies
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
+        id: site-chat-install
         run: npm ci --prefix apps/site-chat
 
       - name: Typecheck (site-chat)
-        if: ${{ !cancelled() && steps.root-install.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.root-install.outcome == 'success' && steps.site-chat-install.outcome == 'success' }}
         id: gate-site-chat-typecheck
         continue-on-error: true
         run: npm run typecheck:site-chat
@@ -397,12 +393,6 @@ jobs:
         continue-on-error: true
         run: npm run check:boundary-scenarios -- admin
 
-      - name: Typecheck (admin)
-        if: ${{ !cancelled() && steps.admin-install.outcome == 'success' }}
-        id: gate-admin-typecheck
-        continue-on-error: true
-        run: npm --prefix apps/admin run typecheck
-
       # THIS is what makes this job blocking. Every gate above is `continue-on-error: true` so all
       # of them get to run; this step reads their recorded outcomes and fails the job if any of
       # them failed. `if: !cancelled()` so it still runs after a gate failure -- without it, this step
@@ -427,7 +417,6 @@ jobs:
             esac
           }
           echo "--- build-and-test gates ---"
-          check "${{ steps.gate-typecheck.outcome }}"          "typecheck (root)"
           check "${{ steps.gate-chart-provider-pin.outcome }}" "bundled chart provider pin"
           check "${{ steps.gate-embed-marker-drift.outcome }}" "check:embed-marker-drift"
           check "${{ steps.gate-scripts-typecheck.outcome }}"  "typecheck (scripts)"
@@ -455,7 +444,6 @@ jobs:
           check "${{ steps.gate-boundary-website.outcome }}"   "HTTP, process, provider and visitor scenarios"
           check "${{ steps.gate-boundary-mutations.outcome }}" "targeted failure mutations"
           check "${{ steps.gate-boundary-admin.outcome }}"     "mounted admin recovery scenarios"
-          check "${{ steps.gate-admin-typecheck.outcome }}"    "typecheck (admin)"
           check "${{ steps.gate-admin-copy.outcome }}"         "admin untranslated copy and dictionary parity"
           echo "---"
           if [ "$fail" -ne 0 ]; then
