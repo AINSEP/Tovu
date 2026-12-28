@@ -76,6 +76,17 @@ async function attention(runtime: ReturnType<typeof composeCommerce>) {
   return await statusTool.handler({ ...context, input: {} }) as { checkout: { needsAttention: string[] } };
 }
 
+test('the status tool says whether a payment provider is set up, by name, without account or key data', async t => {
+  const read = async (configured: boolean) => {
+    const f = await fixture(t, { active: false, configured });
+    const tool = f.runtime().commerce.toolRegistrations({ authorize, askHuman }).find(item => item.descriptor.id === 'commerce_get_status')!;
+    return await tool.handler({ ...context, input: {} }) as { providers: { displayName: string }[]; paymentProvider: unknown };
+  };
+  assert.deepEqual((await read(false)).paymentProvider, { configured: false, provider: null });
+  const set = await read(true);
+  assert.deepEqual(set.paymentProvider, { configured: true, provider: set.providers[0]!.displayName });
+});
+
 test('the real dormant runtime registers four tools and resolution refuses before absent-table storage', async t => {
   const f = await fixture(t, { active: false, configured: false });
   const tools = f.runtime().commerce.toolRegistrations({ authorize, askHuman });
