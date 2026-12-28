@@ -10,6 +10,7 @@ import { buildRegistrations as buildCommerceStatusTools, buildCommerceCatalogReg
 import { buildCommerceResolutionRegistrations, type CommerceResolutionToolsRequired } from "@jini-ai/commerce/payments/tools";
 import { createCommerceWorker, traceSettlementPass } from "./commerce-worker.js";
 import { createCommerceAttentionReader } from "./commerce-attention.js";
+import { withPaymentProviderChoice } from "./commerce-provider-choice.js";
 import { tableExists, withKernelSessionLock, kernelSessionPoolMax, type KyselyKernel } from "@jini-ai/db/kernel";
 import type { Clock, HttpClientPort, IdGenerator } from "@jini-ai/core/primitives";
 import type { SettingsRepoPort } from "@jini-ai/core/settings";
@@ -115,7 +116,7 @@ export function composeCommerce(required: ComposeCommerceRequired, optional: Com
   if (optional.deferBackgroundWork) optional.deferBackgroundWork({ start });
   else start();
   const commerce = createCommerceRuntime(required, { ...ports, isActive, resolve, readyServer, checkoutServer,
-    worker, readStatus, needsAttention, sharedPayments, operator, resolveReceiver: resolve.resolveReceiver,
+    worker, readStatus, needsAttention, sharedPayments, operator, resolveReceiver: resolve.resolveReceiver, warn,
   });
   return { commerce, commerceCatalog: createCommerceCatalog(catalog, { isActive, resolve, warn }),
     // Schema failures are reported by the operation that started migration; close only waits for it.
@@ -438,6 +439,7 @@ function createCommerceRuntime(required: ComposeCommerceRequired, context: Retur
   readyServer: ReturnType<typeof createCommerceCheckout>["readyServer"]; checkoutServer: () => Promise<CommerceServer>;
   worker: ReturnType<typeof createCommerceWorker>; readStatus: CommerceRuntime["status"]; needsAttention: () => Promise<string[]>;
   sharedPayments: ReturnType<typeof createPaymentsService>; operator: ReturnType<typeof createPaymentsOperator>;
+  warn: (message: string) => void;
 }) {
   const { orders, orderPayments, storage, isActive, resolve, readyServer,
     checkoutServer, worker, readStatus, needsAttention, sharedPayments } = context;
@@ -464,7 +466,7 @@ function createCommerceRuntime(required: ComposeCommerceRequired, context: Retur
     storefrontStatus: async () => await isActive() ? readStatus() : { active: false, ready: false, reason: null },
     checkoutOrigin: async () => { const current = await resolve(); return current ? new URL(current.config.publicOrigin).origin : null; },
     resolveReceiver: () => storage.storageReady && !storage.closed ? context.resolveReceiver() : null,
-    toolRegistrations: createCommerceToolRegistrations(required, { ...context, commerce: () => commerce }),
+    toolRegistrations: createCommerceToolRegistrations(required, { ...context, commerce: () => commerce }, { warn: context.warn }),
   };
   return commerce;
 }
@@ -473,12 +475,13 @@ function createCommerceToolRegistrations(required: ComposeCommerceRequired, { pr
   providers: KernelProviderRegistry; products: ReturnType<typeof commerceProductRepoFor>; prices: ReturnType<typeof commercePriceRepoFor>;
   orderPayments: ReturnType<typeof commerceOrderPaymentRepoFor>; operator: ReturnType<typeof createPaymentsOperator>;
   commerce: () => CommerceRuntime;
-}): CommerceRuntime["toolRegistrations"] {
+}, { warn }: { warn: (message: string) => void }): CommerceRuntime["toolRegistrations"] {
   return ({ authorize, askHuman }) => [
     ...buildCommerceStatusTools({ workspaceId: required.workspaceId, authorize, commerce: commerce(),
       paymentRuntime: { listProviders: () => providers.list().map(({ provider }) => ({ id: provider.id, displayName: provider.displayName,
         capabilities: { refunds: provider.capabilities.refunds, tokenization: false, recurring: false,
-          confirmation: provider.capabilities.confirmation, currencies: provider.capabilities.currencies, webhooks: true } })) } }),
+          confirmation: provider.capabilities.confirmation, currencies: provider.capabilities.currencies, webhooks: true } })) } })
+      .map(registration => withPaymentProviderChoice({ ...required, registration, providers, warn })),
     ...buildCommerceResolutionRegistrations({ workspaceId: required.workspaceId, authorize, askHuman, operator, targetFor: async ({ orderId }) => {
       if (!await tableExists({ kernel: required.kernel, table: 'commerce_order_payments' })) return null;
       const row = await orderPayments.findByOrder({ workspaceId: required.workspaceId, orderId });

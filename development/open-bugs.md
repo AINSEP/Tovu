@@ -272,7 +272,8 @@ Static findings from the checkout and its installed Admin dependencies follow. T
 ## 2026-12-10 — MCP consent card shown as a "Settings Set Value" tool row
 - Discovery: stress run 2, R2-BUG-2.
 - Symptom: the consent card reuses tool id `settings_set_value`, so it looks like the AI is changing settings; jargon text, no alternative; "Canceled." gives no next step.
-- Status: OPEN.
+- The consent and setup cards, their MCP-UI callbacks, and the `tool_use` row above each card now share the `assistant_tool_access` id. The consent card says "Allow tools for <agent>" and explains what Cancel does and how to turn tools on later in Settings → AI assistant. `assistant-tool-consent.unit.test.ts` checks the card id and labels. `agent-daemon-run-tool-access.no-write.unit.test.ts` checks the emitted row name.
+- Status: FIXED-PENDING-CI.
 
 ## 2026-12-10 — Chat composer ignores the saved model; duplicate model labels
 - Discovery: stress runs 1 and 2 (BUG-3, R2-BUG-3).
@@ -304,7 +305,7 @@ Static findings from the checkout and its installed Admin dependencies follow. T
 
 ## 2026-12-10 — No test-stack start command; `.env` mixes the owner site into test stacks
 - Discovery: stress run 1 BUG-7. `node development/scripts/dev.mjs` fails ("Run agent asset staging through npm…"); `.env` pins TOVU_PUBLIC_URL :3000 and TOVU_SITE evolve-mkd. Seed script now exists: development/scripts/seed-stress-ashgrove.mjs.
-- Status: OPEN.
+- Status: FIXED-PENDING-CI. `npm run dev:scratch` is the test stack: its own ports (3100/5373/4419) and scratch site, no repo `.env`, and its own composed plugin folder. Dev composition resolves npm from the Node installation when `npm_execpath` is absent (npm-cli-entrypoint.mjs), so bare `node development/scripts/dev.mjs` works. The seed CLI confirms the scratch site before signing in through local-boot-session (needs `TOVU_DEV_OWNER_SIGNIN=1`) when no seed cookie/API key is set.
 
 ## 2026-12-10 — 193-prompt capability inventory marks shipped tools as gaps
 - Discovery: found by the Opus scenario drafter for tovu-d6.

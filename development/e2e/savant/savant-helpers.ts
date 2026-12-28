@@ -170,9 +170,9 @@ async function actionCards(page: Page): ReturnType<EvalChatDriver["actionCards"]
   return cards;
 }
 
-/** The plain "Allow for <agent>" consent button, when it is showing. */
+/** The plain "Allow tools for <agent>" consent button, when it is showing. */
 async function consentCard(page: Page): ReturnType<EvalChatDriver["consent"]> {
-  const consent = page.getByRole("button", { name: /^Allow for /i });
+  const consent = page.getByRole("button", { name: /^Allow tools for /i });
   if (!(await consent.count())) return null;
   return { label: "consent", approve: () => consent.first().click({ timeout: 10_000 }) };
 }

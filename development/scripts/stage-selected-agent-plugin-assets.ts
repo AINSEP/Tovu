@@ -4,6 +4,7 @@ import * as filesystem from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
+import { resolveNpmCliEntrypoint } from './npm-cli-entrypoint.mjs';
 
 type StagingFilesystem = Pick<typeof filesystem,
   'copyFileSync' | 'existsSync' | 'lstatSync' | 'mkdirSync' | 'mkdtempSync' | 'readFileSync' |
@@ -18,11 +19,15 @@ type RunNodePort = (required: { args: string[]; cwd: string }) => string;
  */
 export function listAgentPluginPackageFiles(
   { packageRoot }: { packageRoot: string },
-  { npmCli = process.env.npm_execpath, runNode = ({ args, cwd }) => execFileSync(process.execPath, args, {
+  { npmCli = resolveNpmCliEntrypoint(), runNode = ({ args, cwd }) => execFileSync(process.execPath, args, {
     cwd, encoding: 'utf8', timeout: 30_000, maxBuffer: 8 * 1024 * 1024,
   }) }: { npmCli?: string; runNode?: RunNodePort } = {},
 ): readonly string[] {
-  if (!npmCli) throw new Error('Start this through npm: `npm run dev`, or `npm run dev:scratch` for a test stack on a scratch site.');
+  if (!npmCli || !/\.[cm]?js$/i.test(npmCli)) {
+    throw Object.assign(new Error('Start this through npm: `npm run dev`, or `npm run dev:scratch` for a test stack on a scratch site.'), {
+      code: 'NPM_CLI_UNAVAILABLE',
+    });
+  }
   const output = runNode({ cwd: packageRoot, args: [npmCli, 'pack', '--dry-run', '--json', '--offline', '--ignore-scripts', '--workspaces=false'] });
   const [packed] = JSON.parse(output) as { files: { path: string }[] }[];
   return packed!.files.map(file => file.path);
