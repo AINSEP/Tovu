@@ -82,7 +82,7 @@ async function mediaFileForTheme({ bytes, transformer, maxBytes }: {
   try {
     processed = (await transformer.transform({ bytes, params: { format } })).bytes;
   } catch (err) {
-    throw new ToolInputError({ message: `Could not process the photo for the theme. Check that the photo opens and try again. ${describeErrorForLog({ err })}` });
+    throw new ToolInputError({ message: `Could not process the photo for the theme. Check that the photo opens and try again. ${describeErrorForLog({ err })}` }, { cause: err });
   }
   if (processed.byteLength > maxBytes) throw new ToolInputError({ message: "The processed photo is too large to copy to the theme." });
   return { bytes: Buffer.from(processed), type: `image/${format}` };

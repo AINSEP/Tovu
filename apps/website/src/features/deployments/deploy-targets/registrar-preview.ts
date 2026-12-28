@@ -1,3 +1,4 @@
+import { orFallback } from "@jini-ai/core/errors/idioms";
 import { isNonArrayRecord } from "@jini-ai/core/records";
 import type { PluginDeployHostKit } from "@jini-ai/devops/deploy";
 import type { DeployTargetModule, DeployTargetRegistry, LoadedDeployTarget } from "@jini-ai/devops/deploy/site/deploy-targets/types";
@@ -45,7 +46,9 @@ function previewReads({ input, remember }: { input: PreviewInput; remember: (val
   return { ...kit, fetch: async (url, init, options) => {
     const response = await kit.fetch(url, init, options);
     if (init.method === "GET" && response.ok && ZONE_DETAILS.test(url)) {
-      const payload = recordOf(await response.clone().json().catch(() => null));
+      const payload = recordOf(await orFallback({
+        work: () => response.clone().json(), fallback: null, step: "registrar preview zone details",
+      }));
       if (payload && payload.success !== false) remember(payload.result);
     }
     return response;
