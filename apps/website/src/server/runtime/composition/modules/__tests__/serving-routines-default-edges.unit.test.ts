@@ -38,8 +38,12 @@ function start(t: TestContext, composeOverrides: NonNullable<Parameters<typeof s
 test("a routine store that cannot be opened is logged as a [routines] console warning naming the failure", async (t) => {
   const warn = t.mock.method(console, "warn", () => {});
   const broken = new Error("routine db unavailable");
-  const serving = start(t, { openSqlite: () => { throw broken; } });
+  // The failed open is also recorded as an incident, so the refusal routes have an ERR- id to return.
+  const incidents: unknown[] = [];
+  const record = (failure: { operation?: string }) => { incidents.push(failure.operation); return { errorId: "ERR-routines" }; };
+  const serving = start(t, { openSqlite: () => { throw broken; }, reporter: { record } });
   await serving.ready;
+  assert.deepEqual(incidents, ["routines:store-open"]);
   const calls = warn.mock.calls.map((call) => call.arguments);
   assert.ok(calls.some(([message, error]) => message === "[routines] routine-sidecar-open-failed" && error === broken),
     `expected the open failure, got ${calls.map(([message]) => String(message)).join(" | ")}`);
