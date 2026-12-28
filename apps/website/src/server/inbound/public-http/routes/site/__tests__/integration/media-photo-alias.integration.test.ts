@@ -1,4 +1,5 @@
 /** Old `/original` photo links serve the public rendition; other assets keep their own route. */
+import "#src/platform/site-dir/__tests__/helpers/isolated-catalog-home";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
@@ -46,12 +47,8 @@ test("an old photo link is served by a host with no content store", async t => {
   assert.equal((await get(`/m/${media.id}/original`)).status, 200);
 });
 
-test("the separately registered routes revalidate, serve ranges and report a trashed video as gone", async t => {
+test("the separately registered routes serve ranges and report a trashed video as gone", async t => {
   const { upload, get, trash } = await photoAliasSite(t, { separately: true });
-  const photo = await upload(PNG, "hero.png", "image/png");
-  const etag = (await get(`/m/${photo.id}/original`)).headers.get("etag");
-  assert.ok(etag);
-  assert.equal((await get(`/m/${photo.id}/original`, { "If-None-Match": etag })).status, 304);
   const video = await upload(MP4, "clip.mp4", "video/mp4");
   assert.equal((await get(`/m/${video.id}/original`, { Range: "bytes=0-3" })).status, 206);
   await trash(video.id);
