@@ -5,6 +5,7 @@
  * packaged app already ships for `tovu serve`.
  */
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
+import { childExitStatus } from "./child-exit-status.ts";
 import { DesktopIpcRefusal } from "./desktop-ipc-failure.ts";
 import type { CliMode } from "./tovu-server.ts";
 import { spawn as nodeSpawn } from "node:child_process";
@@ -33,7 +34,7 @@ interface ImportChild {
   stdout: NodeJS.ReadableStream & { setEncoding(encoding: string): unknown };
   stderr: NodeJS.ReadableStream & { setEncoding(encoding: string): unknown };
   once(event: "error", listener: (error: Error) => void): unknown;
-  once(event: "exit" | "close", listener: (code: number | null) => void): unknown;
+  once(event: "exit" | "close", listener: (code: number | null, signal: NodeJS.Signals | null) => void): unknown;
   kill(signal?: NodeJS.Signals): unknown;
 }
 type ImportSpawn = (command: string, args: string[], options: { env: NodeJS.ProcessEnv; stdio: ["pipe", "pipe", "pipe"] }) => ImportChild;
@@ -63,30 +64,33 @@ export async function stopRunningImports(
 
 const keepTail = ({ text }: { text: string }) => (text.length > MAX_OUTPUT_CHARS ? text.slice(-MAX_OUTPUT_CHARS) : text);
 
+/** A child killed by a signal has no exit code, so the signal is the only account of how it ended. */
+interface ChildEnd { code: number | null; signal: NodeJS.Signals | null }
+
 /**
- * Resolves with the exit code once the child's output is complete: on `close`, or shortly after
- * `exit` when something else still holds the pipes. Reading on `exit` alone can lose the last line.
+ * Resolves with the exit code and signal once the child's output is complete: on `close`, or shortly
+ * after `exit` when something else still holds the pipes. Reading on `exit` alone can lose the last line.
  */
-function childEnded({ child, closeWaitMs }: { child: ImportChild; closeWaitMs: number }): Promise<number | null> {
+function childEnded({ child, closeWaitMs }: { child: ImportChild; closeWaitMs: number }): Promise<ChildEnd> {
   return new Promise((resolve, reject) => {
     let afterExit: NodeJS.Timeout | undefined;
     child.once("error", reject);
-    child.once("exit", (code) => { afterExit = setTimeout(() => resolve(code), closeWaitMs); });
-    child.once("close", (code) => { clearTimeout(afterExit); resolve(code); });
+    child.once("exit", (code, signal) => { afterExit = setTimeout(() => resolve({ code, signal }), closeWaitMs); });
+    child.once("close", (code, signal) => { clearTimeout(afterExit); resolve({ code, signal }); });
   });
 }
 
 /**
  * One `tovu import-local` child, from request line to exit. stdin stays open afterwards: its closing
  * is the child's order to stop.
- * @returns the exit code, the output tails, and why it was stopped, if it was.
+ * @returns the exit code and signal, the output tails, and why it was stopped, if it was.
  * @throws {Error} the spawn error of a child that could not start.
  * @complexity One child process; O(1) memory here, output capped at {@link MAX_OUTPUT_CHARS}.
  */
 async function runImportChild(
   { request, repoRoot, cliMode }: ChildPlan & { request: unknown },
   { spawnFn = nodeSpawn as unknown as ImportSpawn, baseEnv, timeoutMs = IMPORT_TIMEOUT_MS, graceMs = STOP_GRACE_MS, closeWaitMs = CLOSE_AFTER_EXIT_MS }: ChildOptions = {},
-): Promise<{ code: number | null; stdout: string; stderr: string; stopReason: ImportStopReason | null }> {
+): Promise<ChildEnd & { stdout: string; stderr: string; stopReason: ImportStopReason | null }> {
   const plan = buildCliSpawnPlan({ repoRoot, cliMode, cliArgs: ["import-local"] });
   const env = buildCliEnv({ baseEnv });
   // The importer mints the new owner itself; no deployment credential may enter this child.
@@ -111,8 +115,8 @@ async function runImportChild(
   running.set(child, stop);
   const deadline = setTimeout(() => void stop({ reason: "timeout", grace: graceMs }), timeoutMs);
   try {
-    const code = await ended;
-    return { code, stdout, stderr, stopReason };
+    const { code, signal } = await ended;
+    return { code, signal, stdout, stderr, stopReason };
   } finally {
     clearTimeout(deadline);
     clearTimeout(killTimer);
@@ -132,14 +136,14 @@ export async function importSiteArchive(
   { source, repoRoot, cliMode }: ChildPlan & { source: SiteArchiveSource },
   optional: ChildOptions = {},
 ): Promise<ImportedSiteArchive | null> {
-  const { code, stdout, stderr, stopReason } = await runImportChild({ request: source, repoRoot, cliMode }, optional);
+  const { code, signal, stdout, stderr, stopReason } = await runImportChild({ request: source, repoRoot, cliMode }, optional);
   if (code === 0) return parseResult({ stdout });
   if (stopReason === "cancel") return null;
   if (stopReason === "quit") throw new DesktopIpcRefusal(STOP_MESSAGES.quit);
   if (stopReason === "timeout") throw new Error(STOP_MESSAGES.timeout);
   const cliError = parseCliErrorLine({ text: stderr });
   if (cliError?.code === "VALIDATION") throw new DesktopIpcRefusal(cliError.message);
-  throw new Error(failureMessage({ stderr, code, cliError }));
+  throw new Error(failureMessage({ stderr, code, signal, cliError }));
 }
 
 /** Legacy and current registries use the same suffixes for disposable import payloads. */
@@ -178,8 +182,8 @@ export async function tidyInterruptedImports(
   }
 }
 
-function failureMessage({ stderr, code, cliError }: { stderr: string; code: number | null; cliError: ReturnType<typeof parseCliErrorLine> }, _optional = {}): string {
-  const detail = cliError === null ? `exit code ${code}: ${stderr.trim().slice(-500)}` : `${cliError.code}: ${cliError.message}`;
+function failureMessage({ stderr, code, signal, cliError }: { stderr: string; code: number | null; signal: NodeJS.Signals | null; cliError: ReturnType<typeof parseCliErrorLine> }, _optional = {}): string {
+  const detail = cliError === null ? `${childExitStatus({ code, signal })}: ${stderr.trim().slice(-500)}` : `${cliError.code}: ${cliError.message}`;
   return `The import stopped before it finished. No website was created. Details: ${detail}`;
 }
 
