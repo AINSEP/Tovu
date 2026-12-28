@@ -7,6 +7,10 @@
  * re-run free.
  */
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import test from "node:test";
 
 import Database from "better-sqlite3";
@@ -14,6 +18,9 @@ import { drizzle } from "drizzle-orm/better-sqlite3";
 import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 
 import { backfillTrashedItems } from "../backfill-trashed-items.js";
+
+const REPO_ROOT = path.resolve(import.meta.dirname, "../../..");
+const SCRIPT = path.join("development", "scripts", "backfill-trashed-items.ts");
 
 const WORKSPACE_ID = "ws-backfill";
 const NOW = "2026-09-20T00:00:00.000Z";
@@ -34,8 +41,8 @@ interface Row {
   actor_principal_id: string;
 }
 
-function openMigratedDb(): Database.Database {
-  const client = new Database(":memory:");
+function openMigratedDb(filePath = ":memory:"): Database.Database {
+  const client = new Database(filePath);
   migrate(drizzle(client), { migrationsFolder: "apps/website/src/platform/db/drizzle" });
   client
     .prepare("INSERT INTO workspaces (id, name, slug, created_at) VALUES (?, ?, ?, ?)")
@@ -254,4 +261,52 @@ test("backfill preserves each domain's workspace ownership across two workspaces
       assert.equal(row.workspace_id, workspaceId);
     }
   }
+});
+
+function readBackfillState(dbPath: string) {
+  const client = new Database(dbPath, { readonly: true, fileMustExist: true });
+  try {
+    return {
+      posts: client.prepare("SELECT id, deleted_at FROM posts ORDER BY id").all(),
+      index: client.prepare(
+        "SELECT workspace_id, entity_type, entity_id, trashed_at FROM trashed_items ORDER BY entity_id"
+      ).all(),
+    };
+  } finally {
+    client.close();
+  }
+}
+
+test("--apply captures a restore point through the process copy coordinator before writing", (t) => {
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "backfill-trashed-items-apply-"));
+  t.after(() => fs.rmSync(scratch, { recursive: true, force: true }));
+  const dbPath = path.join(scratch, "content.db");
+  const client = openMigratedDb(dbPath);
+  try {
+    seedPost(client, "post-trashed", LONG_AGO);
+  } finally {
+    client.close();
+  }
+  const before = readBackfillState(dbPath);
+  assert.deepEqual(before.index, []);
+
+  const output = execFileSync("node", ["--import", "tsx", SCRIPT, "--db", dbPath, "--apply"], {
+    cwd: REPO_ROOT,
+    encoding: "utf8",
+  });
+
+  const restorePoint = output.match(/RESTORE POINT CAPTURED: artifactRef='([^\r\n]+)' watermarkAtCapture=/);
+  assert.ok(restorePoint, "apply must report the restore artifact path");
+  assert.match(output, /Done: 1 row\(s\) indexed/);
+
+  assert.deepEqual(readBackfillState(dbPath), {
+    posts: before.posts,
+    index: [{
+      workspace_id: WORKSPACE_ID,
+      entity_type: "post",
+      entity_id: "post-trashed",
+      trashed_at: LONG_AGO,
+    }],
+  });
+  assert.deepEqual(readBackfillState(restorePoint[1]), before, "the restore artifact holds the pre-backfill rows");
 });
