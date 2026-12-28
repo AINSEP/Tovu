@@ -264,6 +264,7 @@ export const nativeToolMetadata = projectToolMetadata<HostToolApprovalPolicy>({ 
   { domain: 'theme', tools: { ...theme, ...themeSaveOriginalMetadata } },
   { domain: 'trash', tools: { ...trash, trash_list_items: { ...listTrash, search: {
     ...listTrash.search, keywords: listTrash.search.keywords.replace("what's", "whats what's"),
+    queries: [...listTrash.search.queries, 'Whats in the trash?'],
   } } } },
   { domain: 'web', tools: web },
   { domain: 'web-screenshot', tools: web_screenshot },
