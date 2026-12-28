@@ -1559,7 +1559,7 @@ const ADMIN_ORIGIN_PATH = "/admin/";
  *
  * Fixing those three on 2026-08-05 dropped the run from 2.2 min to ~55s. All 11 logins then landed
  * inside one window and the 11th got a **429**, which surfaced as test 11 timing out in `pageLogin`
- * waiting for the sign-in card to detach — a symptom that looks nothing like a rate limit, and exactly
+ * waiting for `.login-card` to detach — a symptom that looks nothing like a rate limit, and exactly
  * the kind this suite has historically written off as infra flake. Observed directly rather than
  * inferred: a probe on every login response printed `200` for logins 1-10 and `429` for the 11th.
  *
