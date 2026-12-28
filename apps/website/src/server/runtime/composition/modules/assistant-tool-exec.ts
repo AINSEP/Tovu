@@ -30,6 +30,7 @@ import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { daemonRouteHost, mountJiniRoutes, NO_OPERATION_TRACKING } from "../../../../platform/express/jini-routes.js";
 import type { AdminChartProviderSnapshot } from "@jini-ai/core/contracts/headless/chart-providers";
 import type { AdminCommandSurface } from "#src/assistant/index";
+import { withMediaDescriptionGuidance } from "#src/assistant/media-description-guidance";
 import type { DurableRunHead, DurableRunStore } from "@jini-ai/chat/server/durable-runs";
 import { durableAttemptOwnsAnswer } from "@jini-ai/daemon/run-start-decisions";
 import { TOOL_EXEC_TOKEN_ENV_VAR, currentToolExecToken } from "#src/assistant/daemon-access";
@@ -333,12 +334,13 @@ export function buildDaemonAttachmentTools(
   ];
   const mediaUpload = registrations.find((registration) => registration.descriptor.id === "media_upload_asset");
   if (mediaUpload) {
-    tools.push(buildPromoteChatAttachmentTool({
+    const promote = buildPromoteChatAttachmentTool({
       getStore, mediaUploadHandler: mediaUpload.handler, readFile: readAttachmentFile,
       isAttachmentRejected: ({ error }) => error instanceof AttachmentRejectedError,
       // Encoding is synchronous and read-only. View the exact slice to avoid a second attachment-sized allocation.
       encodeBase64: ({ bytes }) => Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString("base64"),
-    }));
+    });
+    tools.push(withMediaDescriptionGuidance({ registration: promote }));
   }
   return tools;
 }
