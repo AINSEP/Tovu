@@ -9,7 +9,7 @@ import { effectiveDeclarationsFor } from "./css-declarations.test-helper";
  * pin the positioning and scroll clearance that keep the last row out from under the controls.
  * A vertical stack above the FAB exceeded the reserved 88px; the shared 32px desktop buttons must sit
  * beside it. The spacer must remain when the dock opens, because the jump buttons remain too.
- * Phone buttons have a 44px touch target and their own centering override.
+ * Phone buttons occupy their own space in the topbar.
  */
 const root = resolve(process.cwd(), "src");
 const stylesheet = readFileSync(resolve(root, "styles.css"), "utf8");
@@ -32,13 +32,14 @@ describe("admin scroll jump host layout", () => {
     expect(effectiveDeclarationsFor(bridgeStyles, ":root")).toContain("--assistant-clearance: 88px;");
   });
 
-  it("centers the phone's larger touch targets beside the same FAB", () => {
+  it("keeps the phone controls in the topbar flow, clear of page content", () => {
     const blocks: string[] = [];
     parse(stylesheet).walkAtRules("media", rule => {
       if (rule.params === "(max-width: 640px)") blocks.push(rule.toString());
     });
-    expect(effectiveDeclarationsFor(blocks.join("\n"), ".admin-main-col"))
-      .toContain("--jini-scroll-jump-bottom: calc(var(--admin-chat-fab-inset, 20px) + (var(--admin-chat-fab-size, 56px) - 44px) / 2 + env(safe-area-inset-bottom, 0px));");
+    const controls = effectiveDeclarationsFor(blocks.join("\n"), ".admin-topbar .jini-scroll-jump");
+    expect(controls).toContain("position: static;");
+    expect(controls).toContain("flex-shrink: 0;");
   });
 
   it("moves the pair into the content column's corner when the open dock hides the FAB", () => {
