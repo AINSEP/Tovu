@@ -127,9 +127,7 @@ function registerEditorRoleTests() {
     }
   });
 
-  // Asserts the INTENDED behaviour. The admin nav is not filtered by permission today (`panels.tsx`
-  // carries no permission per panel; `AdminModulesProvider` only scopes the media module), so this
-  // likely fails until the nav learns the session's grants.
+  // The nav drops a panel whose permissions the session lacks (`anyOfPermissions` in `panels.tsx`).
   test("an editor's nav hides Users and Roles & Permissions but keeps Posts and Media", { tag: ["@unrun"] }, async ({ browser, request }) => {
     const editor = await createEditorViaApi(request);
     const editorSide = await freshContext(browser);
