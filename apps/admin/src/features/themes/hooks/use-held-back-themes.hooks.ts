@@ -1,4 +1,5 @@
 import { useConfirmRequest, type ConfirmDialogProps } from "@jini-ai/admin/react";
+import { useContentRefreshSubscription } from "@jini-ai/admin/shell/hooks/use-content-refresh-subscription.hooks";
 import { useSettlementGeneration } from "@jini-ai/ui/panel-kit";
 import { interpolate, type Translate } from "@jini-ai/core/text";
 import { useCallback, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
@@ -6,6 +7,7 @@ import { useCallback, useLayoutEffect, useRef, useState, type Dispatch, type Set
 import type { ChosenThemeHeldBack, HeldBackCheckResult, HeldBackTheme } from "../api/held-back-themes-api";
 import { ApiError } from "../../../lib/admin-http/request";
 import { heldBackFailure, isSectionUnavailable, type HeldBackFailure } from "../held-back-themes-failure";
+import { THEMES_RESOURCE } from "../rules";
 import { defaultHeldBackThemesPort } from "./held-back-themes-dependencies.hooks";
 import type { HeldBackThemesPort } from "./held-back-themes-port.hooks";
 
@@ -174,6 +176,7 @@ export function useHeldBackThemes(
   const onLoaded = useCallback((themes: HeldBackTheme[]) => setRows((previous) => pruneRows({ rows: previous, themes })), []);
   const { list, load } = useHeldBackList({ port, tRef, onLoaded });
   const actions = useHeldBackRowActions({ port, tRef, setRows, reload: load });
+  useContentRefreshSubscription({ resource: THEMES_RESOURCE, onRefresh: () => { void load(); } });
 
   async function requestRestore({ themeId }: { themeId: string }) {
     const checked = restorableCheck({ check: rows[themeId]?.check });

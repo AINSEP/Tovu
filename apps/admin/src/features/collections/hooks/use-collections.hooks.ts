@@ -1,3 +1,4 @@
+import { useContentRefreshSubscription } from "@jini-ai/admin/shell/hooks/use-content-refresh-subscription.hooks";
 import { useCollections, type CollectionsController } from "@jini-ai/admin/screens/collections/hooks/use-collections.hooks";
 import { useAdminLocale } from "@/hooks/use-admin-locale.hooks";
 import { lifecycleFailureMessage, t as translate } from "../collections-i18n";
@@ -18,5 +19,7 @@ import { collectionsHostKit, defaultCollectionsPort } from "../collections-host-
 export function useWiredCollections(): CollectionsController {
   const locale = useAdminLocale();
   const t = ({ key }: { key: string }, _optional = {}): string => translate({ locale: locale, key: key });
-  return useCollections({ port: defaultCollectionsPort, locale, t, kit: collectionsHostKit, lifecycleFailureMessage });
+  const controller = useCollections({ port: defaultCollectionsPort, locale, t, kit: collectionsHostKit, lifecycleFailureMessage });
+  useContentRefreshSubscription({ resource: "collections", onRefresh: () => { void controller.load(); } });
+  return controller;
 }

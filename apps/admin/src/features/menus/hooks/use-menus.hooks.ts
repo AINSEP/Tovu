@@ -1,3 +1,4 @@
+import { useContentRefreshSubscription } from "@jini-ai/admin/shell/hooks/use-content-refresh-subscription.hooks";
 import { useMenus, type MenusController } from "@jini-ai/admin/screens/menus/hooks/use-menus.hooks";
 import { useAdminLocale } from "@/hooks/use-admin-locale.hooks";
 
@@ -19,5 +20,7 @@ import { defaultMenusPort, menusHostKit } from "../menus-host-ports";
 export function useWiredMenus(): MenusController {
   const locale = useAdminLocale();
   const t = (key: string): string => translate({ locale: locale, key: key });
-  return useMenus({ port: defaultMenusPort, t, kit: menusHostKit });
+  const controller = useMenus({ port: defaultMenusPort, t, kit: menusHostKit });
+  useContentRefreshSubscription({ resource: "menus", onRefresh: () => { void controller.reload(); } });
+  return controller;
 }
