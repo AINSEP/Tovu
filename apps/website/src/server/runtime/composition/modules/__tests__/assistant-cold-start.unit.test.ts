@@ -264,6 +264,26 @@ test("activation preserves a safe parse cause for a non-JSON upstream refusal", 
   assert.deepEqual(sends, [['http://127.0.0.1:12345/api/active', 'GET']]);
 });
 
+test("activation keeps why an upstream refusal body could not be read, and logs it", async t => {
+  const previous = process.env.JINI_AGENT_DAEMON_URL;
+  process.env.JINI_AGENT_DAEMON_URL = 'http://127.0.0.1:12345';
+  t.after(() => { if (previous === undefined) delete process.env.JINI_AGENT_DAEMON_URL; else process.env.JINI_AGENT_DAEMON_URL = previous; });
+  const warnings: string[] = [];
+  t.mock.method(console, 'warn', (...args: unknown[]) => { warnings.push(args.join(' ')); });
+  t.mock.method(globalThis, 'fetch', async () => new Response(new ReadableStream({ start(controller) {
+    controller.error(new TypeError('terminated', { cause: Object.assign(new Error('socket closed'), { code: 'ECONNRESET' }) }));
+  } }), { status: 502 }));
+  const result = response();
+  await assistantModule.activateFrontendDaemon({ req: req('POST', '/activate'), res: result.res }, { ensureReady: async () => {} });
+  assert.equal(result.status(), 502);
+  assert.deepEqual(result.body(), {
+    error: 'The assistant could not attach to this page. Retry your message; if it keeps failing, restart the site.',
+    code: 'FRONTEND_ACTIVATION_FAILED',
+    detail: 'GET /api/active: HTTP 502; {"message":"The daemon response could not be read."}',
+  });
+  assert.ok(warnings.some(line => line.includes('TypeError cause=Error(ECONNRESET)')), 'the read failure is logged with its class and cause code');
+});
+
 test("activation leaves the readiness refusal intact and never sends an upstream request", async t => {
   let sends = 0;
   t.mock.method(globalThis, 'fetch', async () => { sends++; throw new Error('must not send'); });

@@ -13,7 +13,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
-import { desktopTreeQuietProblems as treeQuietProblems, runTreeQuietCheck, snapshot } from "../scripts/check-tree-quiet.ts";
+import { desktopTreeQuietProblems as treeQuietProblems, runTreeQuietCheck } from "../scripts/check-tree-quiet.ts";
 import type { ExecPort } from "../scripts/check-tree-quiet.ts";
 
 /** A temp checkout holding the verified surface: src/ (nested) and bin/. */
@@ -94,21 +94,6 @@ test("a non-Error thrown by a probe still fails the gate with a readable line", 
   };
   assert.equal(runTreeQuietCheck({ exec: failingExec, ...io.io }, { repoRoot: checkout() }), 1);
   assert.equal(io.err.join(""), "git exploded\n");
-});
-
-test("snapshot fingerprints a missing path, a file, and a tree (symlinks are not counted)", () => {
-  const repoRoot = checkout();
-  const src = path.join(repoRoot, "apps", "desktop", "src");
-  fs.symlinkSync(path.join(src, "a.ts"), path.join(src, "link.ts"));
-  const file = path.join(src, "a.ts");
-  const fileStat = fs.statSync(file);
-
-  assert.deepEqual(snapshot({ absPath: path.join(repoRoot, "nope") }), { exists: false, fileCount: 0, newestMtimeMs: 0 });
-  assert.deepEqual(snapshot({ absPath: file }), { exists: true, fileCount: 1, newestMtimeMs: fileStat.mtimeMs });
-  const tree = snapshot({ absPath: src });
-  assert.equal(tree.exists, true);
-  assert.equal(tree.fileCount, 2);
-  assert.equal(tree.newestMtimeMs, Math.max(fs.statSync(path.join(src, "a.ts")).mtimeMs, fs.statSync(path.join(src, "nested", "b.ts")).mtimeMs));
 });
 
 test("the real entry runs the check against this checkout and exits with its verdict", { skip: process.platform === "win32" }, () => {

@@ -1,6 +1,9 @@
+import { SHARED_SCREEN_DIRECT_CONTROLS } from './admin-shared-screen-control-handles.js';
+
 // Review the event handler and any shared dialog's final action when adding a handle.
 // Unknown handles keep the card. Row patterns enumerate the reviewed actions explicitly.
 const DIRECT_CONTROLS: readonly (string | RegExp)[] = [
+  ...SHARED_SCREEN_DIRECT_CONTROLS,
   /* Behavior-reviewed plugin-add controls: input/disclosure/cancel or installation that stays off.
    * Do not add destructive or publish controls here, including their final confirmation buttons. */
   // Plugin pickers and previews change local form state. The skills installer refuses collisions.
@@ -51,6 +54,8 @@ const DIRECT_CONTROLS: readonly (string | RegExp)[] = [
   /^theme-page-row-[a-z0-9-]+-(?:edit|view-live|menu)$/,
   /^themes-held-back-[a-z0-9-]+-check$/,
   /^theme-explore-file-[a-z0-9-]+-menu$/,
+  // View-only: show the file list, open and close the full screen preview.
+  'theme-explore-file-list-toggle', 'theme-explore-fullscreen-open', 'theme-explore-fullscreen-close',
   /^theme-explore-group-(?:page|partial|style|script|config|asset|other)$/,
   /^admin-themes-(?:scheme|card)-[a-z0-9-]+$/,
   'themes-view-site', 'themes-rescan', 'theme-page-details-close', 'theme-page-details-dialog',

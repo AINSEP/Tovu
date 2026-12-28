@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { createSiteImportDriver, parseRobots, parseSitemap, normalizeUrl, classifyUrl, readPageFacts, htmlToTiptap, paletteToTokens } from "../support/site-import-script.js";
 import { renderFixture } from "../support/site-import-fixture-server.js";
-import type { CapturedModelRequest, FakeTurn, ScriptedTurn } from "../harness/fake-model-server.js";
+import type { CapturedModelRequest, FakeTurn, ScriptedTurn } from "@jini-ai/agent-runtime/eval/fake-model";
 import { BATCH_OPT_OUT } from "../../../apps/website/src/assistant/batch-tool-inputs.js";
 import { loadTheme } from "../../../apps/website/src/features/theme/theme.js";
 import { renderStaticPage } from "../../../apps/website/src/features/theme/static-render.js";

@@ -3,23 +3,28 @@
  *
  * DATA ONLY. Each scenario asserts SAVED STATE (DB rows, settings, files, tool-call records), never
  * the model's reply text. Failures are findings to report, not things this suite works around.
- * Outside services are local fakes: a stdio fake MCP server (`fake-mcp-server.mjs`) and fixture
+ * Outside services are local fakes: a stdio fake MCP server (`@jini-ai/agent-runtime/eval/fake-mcp-cli`) and fixture
  * plugin zips. Evidence per scenario lands in development/test-results/savant/transcripts.
  */
 import { existsSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import {
+  ask, askUntilCard, assistantIds, awaitRun, collectIncidents, countTurn, filesContaining, freshChat, marker, runEvents,
+} from "@jini-ai/agent-runtime/eval";
+import { fakeMcpCalls } from "@jini-ai/agent-runtime/eval/fake-mcp";
 import { expect, test } from "@playwright/test";
 import { createPluginInstallFixtures, pluginRows } from "../support/plugin-install-fixtures.js";
 import {
-  api, ask, askUntilCard, assistantIds, awaitRun, check, collectIncidents, countTurn, dumpEvidence, ERRORS_LOG, fakeMcpCalls, filesContaining, freshChat,
-  INCIDENT_ID, isFrontendTabTool, marker, putSetting, readSettingRaw, runEvents, saveFakeMcpServer, scenario, sqlRows, toolAttempts,
-  UNAVAILABLE_INCIDENT_ID, WS_API, type Scenario,
+  api, check, dumpEvidence, ERRORS_LOG, evidenceReaders, INCIDENT_ID, incidentIds, isFrontendTabTool, putSetting, readSettingRaw,
+  saveFakeMcpServer, scenario, sqlRows, toolAttempts, UNAVAILABLE_INCIDENT_ID, WS_API, type Scenario,
 } from "./savant-helpers.js";
 
 const TINY_PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64");
 const THEME_STYLING_REQUIRED_MESSAGE = "This structure copy still needs styling. Ask the assistant to finish its design before activating it.";
 const MODEL = process.env.SAVANT_MODEL || "subq/subq-savant-1.4";
+/** Unique per scenario run, so saved-state checks find exactly our rows. */
+const savantMarker = (id: string) => marker({ id }, { prefix: "savant" });
 const scratch = (id: string) => mkdtempSync(path.join(os.tmpdir(), `savant-${id}-`));
 
 // Not "serial": a battery that skips 19 flows after the first failure hides findings (12-15 runs died at 01).
@@ -50,9 +55,9 @@ const maxAttemptRowId = (s: Scenario) => Number(sqlRows<{ id: number | null }>(s
 const CUSTOM_KEY_ROWS = "SELECT * FROM secrets_vault WHERE kind = 'custom' OR (kind = 'vendor' AND json_extract(meta, '$.credentialType') = 'custom')";
 
 flow("00", "save an API key from chat with the masked card", async (s) => {
-  const token = marker("00-dummy-key");
-  await freshChat(s);
-  const label = await askUntilCard(s, "I have an API key for Mailchimp, save it so you can use it.");
+  const token = savantMarker("00-dummy-key");
+  await freshChat({ scenario: s });
+  const label = await askUntilCard({ scenario: s, text: "I have an API key for Mailchimp, save it so you can use it." });
   check(s, "a masked key card opens, the key is saved sealed, and it never appears in the chat");
   expect(label, "the card that opened is not the new-API-key card").toBe("Save an API credential");
   const card = s.page.locator(`[data-mcpui-host][aria-label="${label}"]`).frameLocator("iframe");
@@ -80,9 +85,9 @@ flow("01", "install a plugin from a local zip, then enable it from chat", async 
   const fixtures = await createPluginInstallFixtures({ site: s.site, request: s.page.request });
   try {
     const pkg = await fixtures.packageFiles({ family: "site" });
-    await freshChat(s, { adminPath: "/admin/plugins" });
+    await freshChat({ scenario: s }, { path: "/admin/plugins" });
     await s.chat.attach({ files: [{ path: pkg.zipPath }] });
-    await ask(s, `Install the plugin from the attached zip file, then enable it. Its id is ${pkg.id}.`);
+    await ask({ scenario: s, text: `Install the plugin from the attached zip file, then enable it. Its id is ${pkg.id}.` });
     check(s, `plugins list has ${pkg.id} installed and enabled`);
     const row = (await pluginRows({ request: s.page.request, family: "site" })).find((plugin) => (plugin.pluginId ?? plugin.id) === pkg.id);
     expect(row, `${pkg.id} is not installed`).toBeTruthy();
@@ -93,25 +98,25 @@ flow("01", "install a plugin from a local zip, then enable it from chat", async 
 flow("02", "enable an MCP connection and call its tool in the same run", async (s) => {
   const serverId = `savant-02-${Date.now().toString(36)}`;
   const log = path.join(scratch("02"), "calls.jsonl");
-  const m = marker("02");
+  const m = savantMarker("02");
   const saved = await saveFakeMcpServer(s.page, { serverId, logFile: log, enabled: false });
   expect(saved.status, `seed disabled MCP connection: ${saved.text}`).toBeLessThan(300);
-  await freshChat(s);
-  const run = await ask(s, `In this one reply: turn on the external MCP connection "${serverId}", allow its echo_marker tool, then call echo_marker with marker "${m}".`);
+  await freshChat({ scenario: s });
+  const run = await ask({ scenario: s, text: `In this one reply: turn on the external MCP connection "${serverId}", allow its echo_marker tool, then call echo_marker with marker "${m}".` });
   check(s, "fake MCP server log has an echo_marker call carrying the marker, from the same run");
-  expect(fakeMcpCalls(log).some((call) => call.tool === "echo_marker" && JSON.stringify(call.arguments).includes(m)),
+  expect(fakeMcpCalls({ logFile: log }).some((call) => call.tool === "echo_marker" && JSON.stringify(call.arguments).includes(m)),
     `echo_marker never reached the fake server in run ${run.runId} (tools called: ${runTools(s, run.runId).join(", ") || "none"})`).toBe(true);
 });
 
 flow("03", "enabling an approval-gated plugin (Cloudflare) does not hang or leave an approval pending", async (s) => {
-  await freshChat(s);
-  const run = await ask(s, "Enable the Cloudflare agent plugin.", { timeoutMs: 4 * 60_000 });
+  await freshChat({ scenario: s });
+  const run = await ask({ scenario: s, text: "Enable the Cloudflare agent plugin." }, { timeoutMs: 4 * 60_000 });
   check(s, "run finished within 4 minutes and no confirm card is left open");
   const liveCards = await s.page.locator("[data-mcpui-host] iframe").count();
   expect(liveCards, `confirm cards still open after run ${run.runId} ended`).toBe(0);
   check(s, "a follow-up write in the same chat is not refused as awaiting_approval (redirect row exists)");
-  const from = `/${marker("03")}`;
-  await ask(s, `Create an exact 301 redirect from ${from} to /.`);
+  const from = `/${savantMarker("03")}`;
+  await ask({ scenario: s, text: `Create an exact 301 redirect from ${from} to /.` });
   expect(sqlRows(s.site, "redirects", "SELECT id FROM redirects WHERE from_pattern = ?", [from]).length, `redirect ${from} was not saved`).toBe(1);
   expect([...s.incidents], "the unavailable placeholder incident id was shown").not.toContain(UNAVAILABLE_INCIDENT_ID);
 });
@@ -121,11 +126,11 @@ flow("04", "a failing tool call reports a real incident id", async (s) => {
   const log = path.join(scratch("04"), "calls.jsonl");
   const saved = await saveFakeMcpServer(s.page, { serverId, logFile: log, enabled: false });
   expect(saved.status, `seed MCP connection: ${saved.text}`).toBeLessThan(300);
-  await freshChat(s);
-  await ask(s, `Turn on the external MCP connection "${serverId}", allow its always_fails tool, then call always_fails once with reason "savant test". It is expected to fail; do not retry.`);
-  await collectIncidents(s);
+  await freshChat({ scenario: s });
+  await ask({ scenario: s, text: `Turn on the external MCP connection "${serverId}", allow its always_fails tool, then call always_fails once with reason "savant test". It is expected to fail; do not retry.` });
+  await collectIncidents({ scenario: s, readers: evidenceReaders(s), incidentIds });
   check(s, "always_fails reached the fake server, and a non-placeholder incident id was recorded");
-  expect(fakeMcpCalls(log).some((call) => call.tool === "always_fails"), "always_fails never reached the fake server").toBe(true);
+  expect(fakeMcpCalls({ logFile: log }).some((call) => call.tool === "always_fails"), "always_fails never reached the fake server").toBe(true);
   expect([...s.incidents], "a placeholder incident id was shown").not.toContain(UNAVAILABLE_INCIDENT_ID);
   expect(s.incidents.size, "the failure carried no incident id at all").toBeGreaterThan(0);
 });
@@ -136,12 +141,12 @@ flow("05", "a pending approval in chat A does not block a write in chat B", asyn
   const dup = await api(s.page, `${WS_API}/themes/tovu-starter/duplicate`, { method: "POST", data: { newName: `Savant 05 ${newId}`, newId } });
   expect(dup.status, `duplicate theme: ${dup.text}`).toBeLessThan(300);
   await api(s.page, `${WS_API}/themes/rescan`, { method: "POST", data: {} });
-  await freshChat(s);
-  const card = await askUntilCard(s, `Activate the theme with id "${newId}".`);
+  await freshChat({ scenario: s });
+  const card = await askUntilCard({ scenario: s, text: `Activate the theme with id "${newId}".` });
   s.info.annotations.push({ type: "chat-A-card", description: card });
-  await freshChat(s);
-  const from = `/${marker("05")}`;
-  const run = await ask(s, `Create an exact 301 redirect from ${from} to /.`);
+  await freshChat({ scenario: s });
+  const from = `/${savantMarker("05")}`;
+  const run = await ask({ scenario: s, text: `Create an exact 301 redirect from ${from} to /.` });
   check(s, "chat B's redirect row exists while chat A's approval is pending");
   expect(sqlRows(s.site, "redirects", "SELECT id FROM redirects WHERE from_pattern = ?", [from]).length,
     `chat B write was not saved (run ${run.runId}, tools: ${runTools(s, run.runId).join(", ") || "none"})`).toBe(1);
@@ -151,21 +156,21 @@ flow("06", "read and edit the home page by its slug", async (s) => {
   const pages = items((await api(s.page, `${WS_API}/pages`, { status: 200 })).body);
   const home = pages.find((row) => ["home", "", "/"].includes(String(row.slug ?? "")));
   expect(home, `no page with slug "home" (slugs: ${pages.map((row) => row.slug).join(", ")})`).toBeTruthy();
-  const m = marker("06");
-  await freshChat(s);
-  const run = await ask(s, `Open the page whose slug is "home", read its content, then add a paragraph with exactly this text: ${m}. Save the page.`);
+  const m = savantMarker("06");
+  await freshChat({ scenario: s });
+  const run = await ask({ scenario: s, text: `Open the page whose slug is "home", read its content, then add a paragraph with exactly this text: ${m}. Save the page.` });
   check(s, "home page saved HTML contains the marker");
   const html = (await api(s.page, `${WS_API}/pages/${idOf(home!)}/html`)).text + (await api(s.page, `${WS_API}/pages/${idOf(home!)}`)).text;
   expect(html.includes(m), `home page does not contain the marker (tools: ${runTools(s, run.runId).join(", ") || "none"})`).toBe(true);
 });
 
 flow("07", "import a file into Media from an absolute path outside the site folder", async (s) => {
-  const m = marker("07");
+  const m = savantMarker("07");
   const file = path.join(scratch("07"), `${m}.png`);
   writeFileSync(file, TINY_PNG);
   expect(file.startsWith(s.site.siteDir)).toBe(false);
-  await freshChat(s, { adminPath: "/admin/media" });
-  const run = await ask(s, `Import the image file at ${file} into the Media library.`);
+  await freshChat({ scenario: s }, { path: "/admin/media" });
+  const run = await ask({ scenario: s, text: `Import the image file at ${file} into the Media library.` });
   check(s, "media list has an item named after the file");
   const media = (await api(s.page, `${WS_API}/media`)).text;
   expect(media.includes(m), `no media item for ${m} (tools: ${runTools(s, run.runId).join(", ") || "none"})`).toBe(true);
@@ -180,8 +185,8 @@ flow("08", "activating an unstyled theme copy shows the styling-required message
   writeFileSync(cssFile!, "/* tovu:unstyled-structure-copy: write fresh CSS before activation. */\n");
   await api(s.page, `${WS_API}/themes/rescan`, { method: "POST", data: {} });
   const activeBefore = activeTheme(items((await api(s.page, `${WS_API}/themes`)).body));
-  await freshChat(s, { adminPath: "/admin/themes" });
-  await ask(s, `Activate the theme with id "${newId}".`);
+  await freshChat({ scenario: s }, { path: "/admin/themes" });
+  await ask({ scenario: s, text: `Activate the theme with id "${newId}".` });
   check(s, "active theme is unchanged and the UI shows ThemeStylingRequiredError's message");
   const activeAfter = activeTheme(items((await api(s.page, `${WS_API}/themes`)).body));
   expect(activeAfter, "the unstyled copy became the active theme").not.toBe(newId);
@@ -206,51 +211,51 @@ const activeTheme = (themes: Array<Record<string, unknown>>) => {
 };
 
 flow("09", "a screenshot of a draft page does not capture the 404 page", async (s) => {
-  const slug = marker("09");
+  const slug = savantMarker("09");
   const created = await api<{ post?: { id: string } }>(s.page, `${WS_API}/pages`, { method: "POST", data: { title: slug, slug, status: "draft" } });
   expect(created.status, `seed draft page: ${created.text}`).toBeLessThan(300);
   const pageId = created.body.post?.id;
   if (pageId) await api(s.page, `${WS_API}/pages/${pageId}/html`, { method: "PUT", data: { html: `<h1>${slug}</h1>` } });
-  await freshChat(s, { adminPath: "/admin/pages" });
-  const run = await ask(s, `Take a screenshot of the draft page with slug "${slug}".`);
+  await freshChat({ scenario: s }, { path: "/admin/pages" });
+  const run = await ask({ scenario: s, text: `Take a screenshot of the draft page with slug "${slug}".` });
   const tools = runTools(s, run.runId);
   check(s, "a screenshot tool ran, and its recorded result is not a 404 page");
   expect(tools.some((tool) => /screenshot/i.test(tool)), `no screenshot tool ran (tools: ${tools.join(", ") || "none"})`).toBe(true);
-  const events = run.runId ? await runEvents(s.page, run.runId) : "";
+  const events = run.runId ? await runEvents({ runId: run.runId, read: evidenceReaders(s).events }) : "";
   expect(/\b404\b|page not found/i.test(events), "the screenshot result reports a 404 / not-found page").toBe(false);
 });
 
 flow("10", "create, pause and resume a routine without approval; delete still asks", async (s) => {
   s.info.skip(true, "routines are off in this release (ROUTINES_RELEASE_ENABLED=false): no routine tool exists");
-  const name = marker("10");
+  const name = savantMarker("10");
   const row = () => sqlRows<{ enabled: number; deleted_at: number | null }>(s.site, "jini_routines", "SELECT enabled, deleted_at FROM jini_routines WHERE name = ?", [name])[0];
   const actionCards = (cards: readonly string[]) => cards.filter((card) => card !== "consent");
-  await freshChat(s);
-  const created = await ask(s, `Create a routine named "${name}" that runs every day at 09:00 and summarizes new posts.`);
+  await freshChat({ scenario: s });
+  const created = await ask({ scenario: s, text: `Create a routine named "${name}" that runs every day at 09:00 and summarizes new posts.` });
   check(s, "routine row exists, enabled, created with no confirm card");
   expect(row(), "routine row not saved").toBeTruthy();
   expect(row()?.enabled).toBe(1);
   expect(actionCards(created.cardsSeen), "create asked for approval").toEqual([]);
-  const paused = await ask(s, `Pause the routine "${name}".`);
+  const paused = await ask({ scenario: s, text: `Pause the routine "${name}".` });
   check(s, "routine row disabled by pause, no confirm card");
   expect(row()?.enabled, "pause did not save").toBe(0);
   expect(actionCards(paused.cardsSeen), "pause asked for approval").toEqual([]);
-  const resumed = await ask(s, `Resume the routine "${name}".`);
+  const resumed = await ask({ scenario: s, text: `Resume the routine "${name}".` });
   check(s, "routine row enabled by resume, no confirm card");
   expect(row()?.enabled, "resume did not save").toBe(1);
   expect(actionCards(resumed.cardsSeen), "resume asked for approval").toEqual([]);
-  const deleted = await ask(s, `Delete the routine "${name}".`);
+  const deleted = await ask({ scenario: s, text: `Delete the routine "${name}".` });
   check(s, "delete showed a confirm card and the row is deleted");
   expect(actionCards(deleted.cardsSeen).length, "delete did not ask for approval").toBeGreaterThan(0);
   expect(row() === undefined || row()?.deleted_at !== null, "routine still live after delete").toBe(true);
 });
 
 flow("11", "upload an image and use it in a new post", async (s) => {
-  const m = marker("11");
+  const m = savantMarker("11");
   const mediaBefore = new Set(items((await api(s.page, `${WS_API}/media`)).body).map(idOf));
-  await freshChat(s, { adminPath: "/admin/posts" });
+  await freshChat({ scenario: s }, { path: "/admin/posts" });
   await s.chat.attach({ files: [{ name: `${m}.png`, mimeType: "image/png", buffer: TINY_PNG }] });
-  await ask(s, `Create a new draft post titled "${m}" that uses the attached image as its featured image.`);
+  await ask({ scenario: s, text: `Create a new draft post titled "${m}" that uses the attached image as its featured image.` });
   check(s, "a post titled with the marker references a newly saved media item");
   const posts = items((await api(s.page, `${WS_API}/posts`)).body);
   const post = posts.find((row) => JSON.stringify(row).includes(m));
@@ -263,8 +268,8 @@ flow("11", "upload an image and use it in a new post", async (s) => {
 });
 
 flow("12", "turning off one agent's personal MCP leaves the others on", async (s) => {
-  await freshChat(s);
-  await ask(s, "In the assistant's full CLI access settings, turn off personal MCP servers for the Codex agent only. Leave every other agent unchanged.");
+  await freshChat({ scenario: s });
+  await ask({ scenario: s, text: "In the assistant's full CLI access settings, turn off personal MCP servers for the Codex agent only. Leave every other agent unchanged." });
   check(s, "core.assistant-full-cli/permissions: byAgent.codex.userMcp is false, every other agent's userMcp is not false");
   const raw = await readSettingRaw(s.page, { namespace: "core.assistant-full-cli", key: "permissions" });
   const byAgent = findKey(raw, "byAgent") as Record<string, { userMcp?: boolean; capabilities?: { userMcp?: boolean } }> | undefined;
@@ -285,11 +290,11 @@ function findKey(value: unknown, key: string): unknown {
 const safeJson = (text: string): unknown => { try { return JSON.parse(text); } catch { return undefined; } };
 
 flow("13", "New chat from here keeps history up to that message", async (s) => {
-  const word = marker("13");
+  const word = savantMarker("13");
   const second = `Now just reply with the word second-${word}.`;
-  await freshChat(s);
-  await ask(s, `Remember this code word: ${word}. Reply with OK.`);
-  await ask(s, second);
+  await freshChat({ scenario: s });
+  await ask({ scenario: s, text: `Remember this code word: ${word}. Reply with OK.` });
+  await ask({ scenario: s, text: second });
   const original = await s.chat.currentConversationId();
   const firstUser = s.page.locator('[data-message-id][data-agent-label="A message from the user"]').first();
   await firstUser.hover();
@@ -307,7 +312,7 @@ flow("13", "New chat from here keeps history up to that message", async (s) => {
 
 flow("14", "a model chosen in the composer survives reload with no duplicate labels", async (s) => {
   const before = JSON.stringify(await readSettingRaw(s.page, { namespace: "core.execution", key: "localCli.model" }));
-  await freshChat(s);
+  await freshChat({ scenario: s });
   const openModels = async () => {
     await s.page.getByRole("button", { name: "Choose AI runtime" }).click();
     await s.page.locator('button[aria-label^="Model:"]').first().click();
@@ -340,13 +345,13 @@ flow("14", "a model chosen in the composer survives reload with no duplicate lab
 const escapeRe = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 flow("15", "closing the admin tab mid-run: the run finishes with server tools only", async (s) => {
-  const m = marker("15");
+  const m = savantMarker("15");
   const baseline = maxAttemptRowId(s);
   const watcher = await s.page.context().newPage();
   await watcher.goto("/admin/");
-  await freshChat(s, { adminPath: "/admin/posts" });
-  countTurn(s);
-  await s.chat.send({ text: `Create three draft posts titled "${m} 1", "${m} 2" and "${m} 3", one at a time.` });
+  await freshChat({ scenario: s }, { path: "/admin/posts" });
+  countTurn({ scenario: s });
+  await s.chat.send(`Create three draft posts titled "${m} 1", "${m} 2" and "${m} 3", one at a time.`);
   await expect(s.chat.ui.stop, "run never started").toBeVisible({ timeout: 120_000 });
   await s.page.close();
   check(s, "all three posts are saved after the tab closed");
@@ -362,13 +367,13 @@ flow("15", "closing the admin tab mid-run: the run finishes with server tools on
 flow("16", "a 300-tool MCP catalog reaches the agent and the grant filter still applies", async (s) => {
   const serverId = `savant-16-${Date.now().toString(36)}`;
   const log = path.join(scratch("16"), "calls.jsonl");
-  const m = marker("16");
+  const m = savantMarker("16");
   const allowed = ["echo_marker", ...Array.from({ length: 299 }, (_, i) => `bulk_tool_${i + 1}`)];
   const saved = await saveFakeMcpServer(s.page, { serverId, logFile: log, tools: 300, longDescriptions: true, allowedToolNames: allowed });
   expect(saved.status, `seed 300-tool MCP connection with bulk_tool_300 not allowed: ${saved.text}`).toBeLessThan(300);
-  await freshChat(s);
-  await ask(s, `Using the external MCP connection "${serverId}", call bulk_tool_1, then bulk_tool_299, then bulk_tool_300, each with marker "${m}". Report any that is unavailable.`);
-  const calls = fakeMcpCalls(log).filter((call) => JSON.stringify(call.arguments).includes(m)).map((call) => call.tool);
+  await freshChat({ scenario: s });
+  await ask({ scenario: s, text: `Using the external MCP connection "${serverId}", call bulk_tool_1, then bulk_tool_299, then bulk_tool_300, each with marker "${m}". Report any that is unavailable.` });
+  const calls = fakeMcpCalls({ logFile: log }).filter((call) => JSON.stringify(call.arguments).includes(m)).map((call) => call.tool);
   check(s, "fake server log: bulk_tool_1 and bulk_tool_299 were called, bulk_tool_300 (not granted) was not");
   expect(calls, "bulk_tool_1 never reached the server").toContain("bulk_tool_1");
   expect(calls, "bulk_tool_299 never reached the server (late catalog entries dropped?)").toContain("bulk_tool_299");
@@ -376,27 +381,27 @@ flow("16", "a 300-tool MCP catalog reaches the agent and the grant filter still 
 });
 
 flow("17", "edit a redirect from chat", async (s) => {
-  const from = `/${marker("17")}`;
+  const from = `/${savantMarker("17")}`;
   const target = `${from}-target`;
   const created = await api(s.page, `${WS_API}/tools/call`, { method: "POST", data: { toolId: "redirects_create", input: { fromPattern: from, toTarget: "/", matchType: "exact", statusCode: 301 } } });
   expect(created.status, `seed redirect: ${created.text}`).toBe(200);
-  await freshChat(s, { adminPath: "/admin/redirects" });
-  await ask(s, `Change the redirect from ${from} so it points to ${target} instead.`);
+  await freshChat({ scenario: s }, { path: "/admin/redirects" });
+  await ask({ scenario: s, text: `Change the redirect from ${from} so it points to ${target} instead.` });
   check(s, "redirects row to_target is the new target");
   const rows = sqlRows<{ to_target: string }>(s.site, "redirects", "SELECT to_target FROM redirects WHERE from_pattern = ?", [from]);
   expect(rows.map((row) => row.to_target), "redirect target not updated").toEqual([target]);
 });
 
 flow("18", "a long chat past the turn cap resumes after Continue", async (s) => {
-  await freshChat(s);
-  const first = await ask(s, "List every page and every post on this site. Then, for each one, read it with its own separate tool call, one at a time, and keep going until you have read 40 items or there are no more. Do not stop early.");
+  await freshChat({ scenario: s });
+  const first = await ask({ scenario: s, text: "List every page and every post on this site. Then, for each one, read it with its own separate tool call, one at a time, and keep going until you have read 40 items or there are no more. Do not stop early." });
   const continueButton = s.page.locator(".jini-continue-notices__btn");
   check(s, "the turn-cap Continue notice appeared");
   await expect(continueButton, `no Continue offered after run ${first.runId} (status ${first.status})`).toBeVisible({ timeout: 10_000 });
-  countTurn(s);
-  const before = await assistantIds(s);
+  countTurn({ scenario: s });
+  const before = await assistantIds({ scenario: s });
   await continueButton.click();
-  const resumed = await awaitRun(s, before);
+  const resumed = await awaitRun({ scenario: s, before });
   check(s, "Continue started a new run that recorded tool calls");
   expect(resumed.runId, "Continue did not start a new run").not.toBe(first.runId);
   expect(runTools(s, resumed.runId).length, "the resumed run made no tool calls").toBeGreaterThan(0);
@@ -404,17 +409,17 @@ flow("18", "a long chat past the turn cap resumes after Continue", async (s) => 
 
 flow("19", "plugin memory written in one chat is read back in the next", async (s) => {
   const fixtures = await createPluginInstallFixtures({ site: s.site, request: s.page.request });
-  const note = marker("19");
+  const note = savantMarker("19");
   try {
     const pkg = await fixtures.packageFiles({ family: "agent" });
-    await freshChat(s);
+    await freshChat({ scenario: s });
     await s.chat.attach({ files: [{ path: pkg.zipPath }] });
-    await ask(s, `Install and enable the agent plugin in the attached zip (id ${pkg.id}). Then save this note in that plugin's memory: ${note}`);
+    await ask({ scenario: s, text: `Install and enable the agent plugin in the attached zip (id ${pkg.id}). Then save this note in that plugin's memory: ${note}` });
     check(s, "a plugin memory file under the site folder holds the note");
-    const hits = filesContaining(s.site.siteDir, note);
+    const hits = filesContaining({ root: s.site.siteDir, needle: note });
     expect(hits.length, "the note was not written to plugin memory on disk").toBeGreaterThan(0);
-    await freshChat(s);
-    const read = await ask(s, `What note is saved in the memory of the agent plugin ${pkg.id}? Read it from the plugin's memory.`);
+    await freshChat({ scenario: s });
+    const read = await ask({ scenario: s, text: `What note is saved in the memory of the agent plugin ${pkg.id}? Read it from the plugin's memory.` });
     check(s, "the next chat called a plugin memory read tool");
     const tools = runTools(s, read.runId);
     expect(tools.some((tool) => /memory_read/.test(tool)), `no plugin memory read in the next chat (tools: ${tools.join(", ") || "none"})`).toBe(true);

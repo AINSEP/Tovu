@@ -14,7 +14,7 @@ import path from "node:path";
 import { orFallbackSync } from "@jini-ai/core/errors/idioms";
 
 import type { assertDistImportsDeclared } from "./dist-import-check.ts";
-import { shellStalenessFailure, isExcluded, resolveTargets } from "@jini-ai/devops/packaging/electron";
+import { shellStalenessFailure, isExcluded, resolveTargets, type stripNonRuntimeFiles } from "@jini-ai/devops/packaging/electron";
 import { EXCLUDED_PACKAGES, type ShellEntry } from "./stage-payload-lib.ts";
 import type * as lib from "./stage-payload-lib.ts";
 
@@ -35,7 +35,7 @@ interface StageSteps {
   stagePayloadFiles: (required: { repoRoot: string; outDir: string }, optional?: {}) => void;
   stageDir: typeof lib.stageDir;
   stageTransitiveDependencies: typeof lib.stageTransitiveDependencies;
-  stripNonRuntimeFiles: typeof lib.stripNonRuntimeFiles;
+  stripNonRuntimeFiles: (required: { outDir: string }) => ReturnType<typeof stripNonRuntimeFiles>;
   pruneNativePrebuilds: typeof lib.pruneNativePrebuilds;
   assertClosureComplete: typeof lib.assertClosureComplete;
   assertDistImportsDeclared: typeof assertDistImportsDeclared;

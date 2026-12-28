@@ -21,12 +21,14 @@ export function useAssistantSubagentsSettings(required: { port: AssistantSubagen
 function personalMcpConfirmation({ agentId, settings, t }: { agentId: string; settings: AssistantSubagentsSettings; t: (key: string) => string }) {
   const agent = settings.agents?.find(item => item.id === agentId);
   const name = agent?.name ?? agentId;
+  // Translate the template first and fill the name after: a key with the name in it never matches.
+  const named = (template: string) => t(template).split("{name}").join(name);
   const body = [
-    `Loads MCP servers set up in ${name} or this project. Tovu doesn't approve or log them. Applies to ${name}'s other chats on this site.`,
+    "Loads MCP servers set up in {name} or this project. Tovu doesn't approve or log them. Applies to {name}'s other chats on this site.",
     agent?.writesPersonalConfig ? "Allow also adds a credential-free connector and changes settings outside Tovu. Existing entries are kept and the original file is backed up first." : "",
     agent?.inheritedRunKey ? "Those servers can see this chat's run key while it runs." : "",
-  ].filter(Boolean).map(t).join("\n");
-  return { title: t(`Allow personal MCP servers for ${name}?`), body, confirmLabel: t("Allow"), cancelLabel: t("Cancel"), tone: "danger" as const };
+  ].filter(Boolean).map(named).join("\n");
+  return { title: named("Allow personal MCP servers for {name}?"), body, confirmLabel: t("Allow"), cancelLabel: t("Cancel"), tone: "danger" as const };
 }
 
 /** Subagent-specific copy and boolean payload; the shared hook owns locking and errors. */

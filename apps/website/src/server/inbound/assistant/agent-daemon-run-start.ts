@@ -354,7 +354,9 @@ async function prepareRun(ports: RunPorts, _optional = {}) {
   const attachmentRunFields = await resolveAttachmentRunFields({ run, attachmentIds, runLifecycle, agentId }, {});
   if (!attachmentRunFields) return;
   pluginAbort.signal.throwIfAborted();
-  ports.runState.startupStage = 'Agent Plugin preparation';
+  // Its own name: the slow-start log and failure reports must tell this roster fetch apart from
+  // the plugin preflight below, or a long wait cannot be attributed to either.
+  ports.runState.startupStage = 'site tool catalog';
   await siteTools.start({ runId: run.id, principalId: principal.id });
 
 // Serialized per conversation (`Jini packages/daemon/src/session-coordination.ts`): `resolveSessionBinding` is a

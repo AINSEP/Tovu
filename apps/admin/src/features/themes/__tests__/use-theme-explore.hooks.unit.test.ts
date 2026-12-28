@@ -486,6 +486,18 @@ describe("useThemeExplore — select guards a dirty buffer before switching file
     expect(result.current.source).toBe("<h1>Changed</h1>");
   });
 
+  it("words the leave prompt with the screen's translator", async () => {
+    window.history.replaceState(null, "", "/admin/themes/explore?theme=basic");
+    const port = createFakeThemeExplorePort({ files: FILES, contents: CONTENTS });
+    const t = (key: string) => translateThemes({ locale: "es", key });
+    const { result } = renderHook(() => useThemeExplore({ themeId: "basic", dependencies: { port, t } }));
+    await waitFor(() => expect(result.current.source).toBe("<h1>Home</h1>"));
+    act(() => result.current.setSource("<h1>Changed</h1>"));
+    const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(false);
+    act(() => result.current.select("render/pages/about.html"));
+    expect(confirmSpy).toHaveBeenCalledWith("Tienes cambios sin guardar. ¿Salir sin guardar?");
+  });
+
   it("switches files once the operator confirms leaving the dirty buffer", async () => {
     window.history.replaceState(null, "", "/admin/themes/explore?theme=basic");
     const port = createFakeThemeExplorePort({ files: FILES, contents: CONTENTS });

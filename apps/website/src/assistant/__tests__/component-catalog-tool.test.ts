@@ -59,6 +59,12 @@ test("describe_component returns a known entry and throws for an unknown id", as
   await assert.rejects(() => call(describe, { id: "no.such-component" }), /component 'no.such-component' was not found/);
 });
 
+test("describe_component refuses an unknown id as a tool input error, not an internal fault", async () => {
+  const describe = handlerFor(DESCRIBE_COMPONENT_TOOL_ID);
+  await assert.rejects(() => call(describe, { id: "no.such-component" }), (error: unknown) =>
+    error instanceof ToolInputError && error.message === "component 'no.such-component' was not found");
+});
+
 test("search and describe follow a provider becoming unavailable without rebuilding registrations", async () => {
   let current: AdminChartProviderSnapshot | Error = STATIC_TEST_SNAPSHOT;
   const registrations = buildComponentCatalogRegistrations({ readChartSnapshot: async () => {

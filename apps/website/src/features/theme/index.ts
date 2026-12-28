@@ -47,7 +47,7 @@ export { resolveActiveTheme, writableThemeIds, ThemeStylingRequiredError, DEFAUL
 // The Explore screen's file read/write surface (`apps/website/src/server/inbound/admin-http/routes/themes/explore.ts`) —
 // genuinely public, backing an admin route, no single-caller boot-sequence caveat like site-dir's.
 export { isGeneratedThemePath, resolveThemeFileWriteScope, type ThemeFileWriteScope } from "./theme-file-policy.js";
-export { listThemeFiles } from "./theme-file-listing.js";
+export { listThemeFiles, listThemeFilesWithStatus } from "./theme-file-listing.js";
 export { MAX_THEME_FILE_BYTES, readThemeFile, ThemePathError } from "./theme-files.js";
 export { themeFileMovePorts, themeOriginalFilePorts } from "./theme-file-write-ports.js";
 export { ORIGINAL_LAYOUT_MISMATCH_REFUSAL } from "./theme-file-errors.js";

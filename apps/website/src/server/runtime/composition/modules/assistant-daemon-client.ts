@@ -216,10 +216,15 @@ export function respondIfDaemonKnownFailed(res: Response, { reporter = failureRe
   const reasonCode = publicReadinessCode({ reason });
   const action = reasonCode === "daemon-port-conflict"
     ? "Close any other copy of Tovu. If the problem continues, report the error ID."
-    : "Copy the error ID and report the problem.";
+    : "Restart the site. If it fails again, copy the error ID and report the problem.";
+  const message = READINESS_MESSAGES[reasonCode];
   res.status(503).json({
-    error: READINESS_MESSAGES[reasonCode], action,
+    error: message, action,
     code: "AGENT_DAEMON_KNOWN_FAILED", reasonCode, errorId,
+    // The admin page notice shows only an approved `failure` block. Without it the notice used its
+    // route fallback ("could not be loaded. Try loading them again") and quoted the route and code;
+    // a latched start failure cannot be fixed by reloading.
+    details: { failure: { message, action, step: "Start the assistant", cause: "The error ID identifies the server report." } },
   });
   return true;
 }

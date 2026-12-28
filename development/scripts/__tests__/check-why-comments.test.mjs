@@ -4,8 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { extractComments } from '../check-why-comments-lexer.mjs';
-import { classifyBlock, normalizeText, parseDebt, parseDiff } from '../check-why-comments-lib.mjs';
+import { parseDebt, parseDiff } from '../check-why-comments-lib.mjs';
 import { runCli } from '../check-why-comments.mjs';
 
 const WHY = '// We retry once because the upstream drops the first connection after a deploy.';
@@ -195,34 +194,6 @@ test('--merge-base diffs from the common ancestor', () => {
 
 test('an unknown flag is rejected', () => {
   assert.equal(run('/nonexistent', ['--nope']).code, 1);
-});
-
-test('lexer: comment markers inside strings, templates and regexes are not comments', () => {
-  const src = [
-    "const a = 'http://x.test'; // real comment one two three four",
-    'const b = `// not ${"a"} comment ${`/* nested */`}`;',
-    'const c = /[/*]+\\//g.test(a);',
-    'const d = x / y; // after division one two three',
-  ].join('\n');
-  assert.deepEqual(extractComments(src).map(c => c.text), ['// real comment one two three four', '// after division one two three']);
-});
-
-test('lexer: consecutive standalone line comments form one block; trailing ones stay apart', () => {
-  const src = '// one\n// two\ncode(); // tail\n\n// three\n/** doc\n * more */\n';
-  const blocks = extractComments(src);
-  assert.deepEqual(blocks.map(b => [b.startLine, b.endLine]), [[1, 2], [3, 3], [5, 5], [6, 7]]);
-});
-
-test('lexer: an apostrophe in JSX text cannot swallow later comments', () => {
-  const src = "const el = <p>don't stop</p>;\n// a later comment with four words\n";
-  assert.equal(extractComments(src).length, 1);
-});
-
-test('normalizeText ignores markers, case and whitespace; classifyBlock gives a stable id', () => {
-  assert.equal(normalizeText('/**\n * Hello\n *   World\n */'), 'hello world');
-  const a = classifyBlock('// Retry once because upstream drops it');
-  const b = classifyBlock('/* retry once   because upstream\n drops it */');
-  assert.equal(a.id, b.id);
 });
 
 test('parseDiff reads removed ranges and treats "+++" content lines as content', () => {

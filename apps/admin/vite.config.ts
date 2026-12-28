@@ -107,11 +107,18 @@ const adminDevPort = Number(process.env.TOVU_ADMIN_DEV_PORT ?? 5173);
  */
 const injectAdminDevPort: Plugin = {
   name: "tovu:admin-dev-port-define",
-  config: (config) => ({
-    define: {
-      __TOVU_ADMIN_DEV_PORT__: JSON.stringify(String(config.server?.port ?? adminDevPort)),
-    },
-  }),
+  config: (config) => {
+    const port = config.server?.port ?? adminDevPort;
+    return {
+      define: {
+        __TOVU_ADMIN_DEV_PORT__: JSON.stringify(String(port)),
+      },
+      // The admin is often loaded through the API process, which would otherwise carry the HMR
+      // socket too. Every API watch restart then drops that socket, and Vite's client answers a
+      // dropped socket by reloading the page, losing the open chat. Connect it to Vite directly.
+      server: { hmr: { host: "localhost", clientPort: port, protocol: httpsOptions ? "wss" : "ws" } },
+    };
+  },
 };
 
 /** The Jini checkout `@jini-ai/ui` actually links to (empty when it is not linked). */

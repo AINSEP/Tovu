@@ -104,7 +104,7 @@ describe("SiteExportTab static download", () => {
     render(<FetchQueryProvider><SiteExportTab t={t} useExport={() => useSiteExport({ port, t })} /></FetchQueryProvider>);
     await waitFor(() => expect(screen.queryByText("Loading exports…")).toBeNull());
     expect(screen.queryByText(/No link host is set up/)).toBeNull();
-    expect(screen.getByRole("link", { name: "Download zip" }).getAttribute("download")).toBe("site-static-2026-10-30-1015.zip");
+    expect(screen.getByRole("link", { name: "Download zip Static site 2026-10-30 17:15" }).getAttribute("download")).toBe("site-static-2026-10-30-1015.zip");
   });
 });
 

@@ -398,20 +398,18 @@ function attemptIdentity({ audit, context }: { audit: ToolAttemptAudit; context:
   return { workspaceId: audit.workspaceId, principalId: context.principal.id, runId: context.run.id };
 }
 
-function isPlainObject(input: unknown): input is object {
-  return typeof input === "object" && input !== null && !Array.isArray(input);
-}
-
 function catalogAuditDetail({ name, input, text, ok }: { name: string; input: unknown; text?: string; ok: boolean }) {
-  if (!isPlainObject(input)) return undefined;
-  if (name === META_TOOLS.describe && "id" in input && typeof input.id === "string") {
-    const { id } = input;
+  const candidate = { value: input };
+  if (!isNonArrayRecord(candidate)) return undefined;
+  const params = candidate.value;
+  if (name === META_TOOLS.describe && "id" in params && typeof params.id === "string") {
+    const { id } = params;
     return describeToolAuditDetail({ id, entry: ok ? { id } : null }, {});
   }
-  if (name !== META_TOOLS.search || !("query" in input) || typeof input.query !== "string") return undefined;
+  if (name !== META_TOOLS.search || !("query" in params) || typeof params.query !== "string") return undefined;
   return searchToolsAuditDetail({
-    query: input.query,
-    limit: searchLimit({ input }),
+    query: params.query,
+    limit: searchLimit({ input: params }),
     hits: ok ? readSearchAuditHits({ text }) : [],
   }, {});
 }

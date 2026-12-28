@@ -14828,6 +14828,366 @@
     {
       "id": "a3d0184f305c",
       "reason": "Restart checks now require a fresh public navigation and cache version from the new live guest. Guest invalidation and cancellation have focused unit coverage."
+    },
+    {
+      "id": "c6352971dd65",
+      "reason": "Documented packaging code now owned by @jini-ai/devops/packaging/electron; the Tovu caller keeps the host-specific why."
+    },
+    {
+      "id": "a37494af5b08",
+      "reason": "Documented packaging code now owned by @jini-ai/devops/packaging/electron; the Tovu caller keeps the host-specific why."
+    },
+    {
+      "id": "c6457144e50b",
+      "reason": "Documented packaging code now owned by @jini-ai/devops/packaging/electron; the Tovu caller keeps the host-specific why."
+    },
+    {
+      "id": "b43bfa4104e3",
+      "reason": "Documented packaging code now owned by @jini-ai/devops/packaging/electron; the Tovu caller keeps the host-specific why."
+    },
+    {
+      "id": "449c4343fde6",
+      "reason": "Documented packaging code now owned by @jini-ai/devops/packaging/electron; the Tovu caller keeps the host-specific why."
+    },
+    {
+      "id": "0348036d0b2d",
+      "reason": "Documented packaging code now owned by @jini-ai/devops/packaging/electron; the Tovu caller keeps the host-specific why."
+    },
+    {
+      "id": "d883879b3f76",
+      "reason": "Documented packaging code now owned by @jini-ai/devops/packaging/electron; the Tovu caller keeps the host-specific why."
+    },
+    {
+      "id": "280d60277ae3",
+      "reason": "Documented the deleted e2e fake model server; @jini-ai/agent-runtime/eval/fake-model owns that code now."
+    },
+    {
+      "id": "9de4b1eb3c63",
+      "reason": "Documented the deleted e2e fake model server; @jini-ai/agent-runtime/eval/fake-model owns that code now."
+    },
+    {
+      "id": "ccfba290762e",
+      "reason": "Documented the deleted e2e fake model server; @jini-ai/agent-runtime/eval/fake-model owns that code now."
+    },
+    {
+      "id": "8fb0fc4c9c55",
+      "reason": "Documented the deleted e2e fake model server; @jini-ai/agent-runtime/eval/fake-model owns that code now."
+    },
+    {
+      "id": "44e4ca65054d",
+      "reason": "Documented the deleted e2e fake model server; @jini-ai/agent-runtime/eval/fake-model owns that code now."
+    },
+    {
+      "id": "1597f6d06a9e",
+      "reason": "Documented the deleted e2e fake model server; @jini-ai/agent-runtime/eval/fake-model owns that code now."
+    },
+    {
+      "id": "2edc31c52c69",
+      "reason": "Documented the deleted e2e fake model server; @jini-ai/agent-runtime/eval/fake-model owns that code now."
+    },
+    {
+      "id": "46ef3746eeb7",
+      "reason": "Documented the deleted e2e fake model server; @jini-ai/agent-runtime/eval/fake-model owns that code now."
+    },
+    {
+      "id": "bb612e45a24c",
+      "reason": "Documented the deleted e2e fake model server; @jini-ai/agent-runtime/eval/fake-model owns that code now."
+    },
+    {
+      "id": "37a328bc4378",
+      "reason": "Documented the deleted e2e fake model server; @jini-ai/agent-runtime/eval/fake-model owns that code now."
+    },
+    {
+      "id": "7ca059287f48",
+      "reason": "Documented the deleted e2e fake model server; @jini-ai/agent-runtime/eval/fake-model owns that code now."
+    },
+    {
+      "id": "7fba5cf776b7",
+      "reason": "Documented the deleted e2e fake model server; @jini-ai/agent-runtime/eval/fake-model owns that code now."
+    },
+    {
+      "id": "1878837f5ef3",
+      "reason": "Documented the deleted e2e fake model server; @jini-ai/agent-runtime/eval/fake-model owns that code now."
+    },
+    {
+      "id": "f46a79acc3ab",
+      "reason": "Documented the deleted e2e fake model server; @jini-ai/agent-runtime/eval/fake-model owns that code now."
+    },
+    {
+      "id": "1ebe6b47558a",
+      "reason": "Documented the deleted e2e fake model server; @jini-ai/agent-runtime/eval/fake-model owns that code now."
+    },
+    {
+      "id": "ed6377c4ac28",
+      "reason": "Documented the deleted e2e fake model server; @jini-ai/agent-runtime/eval/fake-model owns that code now."
+    },
+    {
+      "id": "42c60aeadd9b",
+      "reason": "Documented the deleted e2e fake model server; @jini-ai/agent-runtime/eval/fake-model owns that code now."
+    },
+    {
+      "id": "0ef6240b4f84",
+      "reason": "Documented the deleted fake MCP server; @jini-ai/agent-runtime/eval/fake-mcp-cli owns that code now."
+    },
+    {
+      "id": "4c73937c3059",
+      "reason": "Documented the deleted fake MCP server; @jini-ai/agent-runtime/eval/fake-mcp-cli owns that code now."
+    },
+    {
+      "id": "29008ce9bbbd",
+      "reason": "Documented Savant harness code now owned by @jini-ai/agent-runtime/eval; the Tovu file no longer holds it."
+    },
+    {
+      "id": "9ddbaade2729",
+      "reason": "Documented Savant harness code now owned by @jini-ai/agent-runtime/eval; the Tovu file no longer holds it."
+    },
+    {
+      "id": "9f458d65991a",
+      "reason": "Documented Savant harness code now owned by @jini-ai/agent-runtime/eval; the Tovu file no longer holds it."
+    },
+    {
+      "id": "a56fbc0d498c",
+      "reason": "Documented Savant harness code now owned by @jini-ai/agent-runtime/eval; the Tovu file no longer holds it."
+    },
+    {
+      "id": "3c0f25a86b45",
+      "reason": "Documented Savant harness code now owned by @jini-ai/agent-runtime/eval; the Tovu file no longer holds it."
+    },
+    {
+      "id": "05a92f1413fc",
+      "reason": "Documented Savant harness code now owned by @jini-ai/agent-runtime/eval; the Tovu file no longer holds it."
+    },
+    {
+      "id": "8d62825a5387",
+      "reason": "Documented Savant harness code now owned by @jini-ai/agent-runtime/eval; the Tovu file no longer holds it."
+    },
+    {
+      "id": "0b5a8fe406bf",
+      "reason": "Documented Savant harness code now owned by @jini-ai/agent-runtime/eval; the Tovu file no longer holds it."
+    },
+    {
+      "id": "54820364f3f6",
+      "reason": "Documented Savant harness code now owned by @jini-ai/agent-runtime/eval; the Tovu file no longer holds it."
+    },
+    {
+      "id": "58fd6ed18f67",
+      "reason": "Documented Savant harness code now owned by @jini-ai/agent-runtime/eval; the Tovu file no longer holds it."
+    },
+    {
+      "id": "b89f3a7d1cbd",
+      "reason": "Documented Savant harness code now owned by @jini-ai/agent-runtime/eval; the Tovu file no longer holds it."
+    },
+    {
+      "id": "0536ad703739",
+      "reason": "Documented Savant harness code now owned by @jini-ai/agent-runtime/eval; the Tovu file no longer holds it."
+    },
+    {
+      "id": "4ffc94e20df3",
+      "reason": "Documented Savant harness code now owned by @jini-ai/agent-runtime/eval; the Tovu file no longer holds it."
+    },
+    {
+      "id": "d1f2fa3a955f",
+      "reason": "Documented Savant harness code now owned by @jini-ai/agent-runtime/eval; the Tovu file no longer holds it."
+    },
+    {
+      "id": "1bffe12b407a",
+      "reason": "Documented comment extraction and classification now owned by @jini-ai/devops/host-checks."
+    },
+    {
+      "id": "5bd16dc60bb7",
+      "reason": "Documented comment extraction and classification now owned by @jini-ai/devops/host-checks."
+    },
+    {
+      "id": "d3d4521ddfd6",
+      "reason": "Documented comment extraction and classification now owned by @jini-ai/devops/host-checks."
+    },
+    {
+      "id": "d08a83ef9bb7",
+      "reason": "Documented comment extraction and classification now owned by @jini-ai/devops/host-checks."
+    },
+    {
+      "id": "dd8397570e7f",
+      "reason": "Documented comment extraction and classification now owned by @jini-ai/devops/host-checks."
+    },
+    {
+      "id": "42c5efa89e8a",
+      "reason": "Documented comment extraction and classification now owned by @jini-ai/devops/host-checks."
+    },
+    {
+      "id": "685cc960cf5a",
+      "reason": "Documented comment extraction and classification now owned by @jini-ai/devops/host-checks."
+    },
+    {
+      "id": "f98fd9046e7f",
+      "reason": "Documented Savant harness code now owned by @jini-ai/agent-runtime/eval; the Tovu file no longer holds it."
+    },
+    {
+      "id": "24519e779585",
+      "reason": "Documented the deleted local usePushToTalk hook, which only its own tests imported; the mic button uses @jini-ai/voice/react, whose hook and session own this behaviour."
+    },
+    {
+      "id": "5cbd42915e61",
+      "reason": "Documented the deleted local usePushToTalk hook, which only its own tests imported; the mic button uses @jini-ai/voice/react, whose hook and session own this behaviour."
+    },
+    {
+      "id": "a3fd0dd38de1",
+      "reason": "Documented the deleted local usePushToTalk hook, which only its own tests imported; the mic button uses @jini-ai/voice/react, whose hook and session own this behaviour."
+    },
+    {
+      "id": "2f744cc97070",
+      "reason": "Documented the deleted local usePushToTalk hook, which only its own tests imported; the mic button uses @jini-ai/voice/react, whose hook and session own this behaviour."
+    },
+    {
+      "id": "71b0cfee26f2",
+      "reason": "Documented the deleted local usePushToTalk hook, which only its own tests imported; the mic button uses @jini-ai/voice/react, whose hook and session own this behaviour."
+    },
+    {
+      "id": "1f56fb6db620",
+      "reason": "Documented the deleted local usePushToTalk hook, which only its own tests imported; the mic button uses @jini-ai/voice/react, whose hook and session own this behaviour."
+    },
+    {
+      "id": "61f2ba386c71",
+      "reason": "Documented the deleted local usePushToTalk hook, which only its own tests imported; the mic button uses @jini-ai/voice/react, whose hook and session own this behaviour."
+    },
+    {
+      "id": "f261b8091b98",
+      "reason": "Documented the deleted local usePushToTalk hook, which only its own tests imported; the mic button uses @jini-ai/voice/react, whose hook and session own this behaviour."
+    },
+    {
+      "id": "f09e75470608",
+      "reason": "Documented the deleted local useSpaceHoldToTalk hook, which only its own tests imported; @jini-ai/voice/react's PushToTalkMicButton binds its own hold-space hook."
+    },
+    {
+      "id": "d16cce5b26d3",
+      "reason": "Documented the deleted local useSpaceHoldToTalk hook, which only its own tests imported; @jini-ai/voice/react's PushToTalkMicButton binds its own hold-space hook."
+    },
+    {
+      "id": "c4d053629e19",
+      "reason": "Documented the deleted local useSpaceHoldToTalk hook, which only its own tests imported; @jini-ai/voice/react's PushToTalkMicButton binds its own hold-space hook."
+    },
+    {
+      "id": "63b59c3624de",
+      "reason": "Documented the deleted local useSpaceHoldToTalk hook, which only its own tests imported; @jini-ai/voice/react's PushToTalkMicButton binds its own hold-space hook."
+    },
+    {
+      "id": "cdd161924bca",
+      "reason": "Documented the deleted local useSpaceHoldToTalk hook, which only its own tests imported; @jini-ai/voice/react's PushToTalkMicButton binds its own hold-space hook."
+    },
+    {
+      "id": "f82314143872",
+      "reason": "Documented the deleted local usePushToTalk hook, which only its own tests imported; the mic button uses @jini-ai/voice/react, whose hook and session own this behaviour."
+    },
+    {
+      "id": "5568ba87226d",
+      "reason": "Documented the deleted local usePushToTalk hook, which only its own tests imported; the mic button uses @jini-ai/voice/react, whose hook and session own this behaviour."
+    },
+    {
+      "id": "134ec0f786eb",
+      "reason": "Documented the deleted local usePushToTalk hook, which only its own tests imported; the mic button uses @jini-ai/voice/react, whose hook and session own this behaviour."
+    },
+    {
+      "id": "7025aab3ccf3",
+      "reason": "Documented the deleted local usePushToTalk hook, which only its own tests imported; the mic button uses @jini-ai/voice/react, whose hook and session own this behaviour."
+    },
+    {
+      "id": "9db2e5dddfee",
+      "reason": "Documented the deleted local usePushToTalk hook, which only its own tests imported; the mic button uses @jini-ai/voice/react, whose hook and session own this behaviour."
+    },
+    {
+      "id": "849496fa0914",
+      "reason": "Documented the deleted local usePushToTalk hook, which only its own tests imported; the mic button uses @jini-ai/voice/react, whose hook and session own this behaviour."
+    },
+    {
+      "id": "7c6f1b230b19",
+      "reason": "Documented the deleted local usePushToTalk hook, which only its own tests imported; the mic button uses @jini-ai/voice/react, whose hook and session own this behaviour."
+    },
+    {
+      "id": "a816e5c9b98a",
+      "reason": "Documented the deleted local usePushToTalk hook, which only its own tests imported; the mic button uses @jini-ai/voice/react, whose hook and session own this behaviour."
+    },
+    {
+      "id": "ef49a7e85639",
+      "reason": "Documented the deleted local usePushToTalk hook, which only its own tests imported; the mic button uses @jini-ai/voice/react, whose hook and session own this behaviour."
+    },
+    {
+      "id": "4b48e7fc873f",
+      "reason": "Documented the deleted local usePushToTalk hook, which only its own tests imported; the mic button uses @jini-ai/voice/react, whose hook and session own this behaviour."
+    },
+    {
+      "id": "bb4c7da1e71f",
+      "reason": "Documented the deleted local usePushToTalk hook, which only its own tests imported; the mic button uses @jini-ai/voice/react, whose hook and session own this behaviour."
+    },
+    {
+      "id": "1961ee7978c5",
+      "reason": "Documented the deleted local usePushToTalk hook, which only its own tests imported; the mic button uses @jini-ai/voice/react, whose hook and session own this behaviour."
+    },
+    {
+      "id": "d92a87765c1a",
+      "reason": "Documented the deleted local usePushToTalk hook, which only its own tests imported; the mic button uses @jini-ai/voice/react, whose hook and session own this behaviour."
+    },
+    {
+      "id": "86b59f5bfba3",
+      "reason": "Documented the deleted local usePushToTalk hook, which only its own tests imported; the mic button uses @jini-ai/voice/react, whose hook and session own this behaviour."
+    },
+    {
+      "id": "b21df5597e72",
+      "reason": "Documented the deleted local usePushToTalk hook, which only its own tests imported; the mic button uses @jini-ai/voice/react, whose hook and session own this behaviour."
+    },
+    {
+      "id": "2049a36b1e65",
+      "reason": "Documented the deleted local useSpaceHoldToTalk hook, which only its own tests imported; @jini-ai/voice/react's PushToTalkMicButton binds its own hold-space hook."
+    },
+    {
+      "id": "31a5a8c2b99f",
+      "reason": "Documented the deleted local useSpaceHoldToTalk hook, which only its own tests imported; @jini-ai/voice/react's PushToTalkMicButton binds its own hold-space hook."
+    },
+    {
+      "id": "6b5ec4a57eb4",
+      "reason": "Documented the deleted local useSpaceHoldToTalk hook, which only its own tests imported; @jini-ai/voice/react's PushToTalkMicButton binds its own hold-space hook."
+    },
+    {
+      "id": "a25aa708dc1e",
+      "reason": "Documented the deleted local useSpaceHoldToTalk hook, which only its own tests imported; @jini-ai/voice/react's PushToTalkMicButton binds its own hold-space hook."
+    },
+    {
+      "id": "91835d31344c",
+      "reason": "Documented the deleted local useSpaceHoldToTalk hook, which only its own tests imported; @jini-ai/voice/react's PushToTalkMicButton binds its own hold-space hook."
+    },
+    {
+      "id": "20c9515e8506",
+      "reason": "Documented the deleted local useSpaceHoldToTalk hook, which only its own tests imported; @jini-ai/voice/react's PushToTalkMicButton binds its own hold-space hook."
+    },
+    {
+      "id": "c1a16593ac23",
+      "reason": "Documented the deleted local useSpaceHoldToTalk hook, which only its own tests imported; @jini-ai/voice/react's PushToTalkMicButton binds its own hold-space hook."
+    },
+    {
+      "id": "42b9e7b3c8ef",
+      "reason": "Documented the deleted local useSpaceHoldToTalk hook, which only its own tests imported; @jini-ai/voice/react's PushToTalkMicButton binds its own hold-space hook."
+    },
+    {
+      "id": "0846ffd689dc",
+      "reason": "Documented the deleted local useSpaceHoldToTalk hook, which only its own tests imported; @jini-ai/voice/react's PushToTalkMicButton binds its own hold-space hook."
+    },
+    {
+      "id": "63e01c621bda",
+      "reason": "Documented the deleted local useSpaceHoldToTalk hook, which only its own tests imported; @jini-ai/voice/react's PushToTalkMicButton binds its own hold-space hook."
+    },
+    {
+      "id": "7fadcde11cf5",
+      "reason": "Documented the deleted local useSpaceHoldToTalk hook, which only its own tests imported; @jini-ai/voice/react's PushToTalkMicButton binds its own hold-space hook."
+    },
+    {
+      "id": "f422430daf70",
+      "reason": "Documented the deleted local useSpaceHoldToTalk hook, which only its own tests imported; @jini-ai/voice/react's PushToTalkMicButton binds its own hold-space hook."
+    },
+    {
+      "id": "93804e448b29",
+      "reason": "Documented the deleted local useSpaceHoldToTalk hook, which only its own tests imported; @jini-ai/voice/react's PushToTalkMicButton binds its own hold-space hook."
+    },
+    {
+      "id": "4ea9e785373a",
+      "reason": "Documented the deleted local useSpaceHoldToTalk hook, which only its own tests imported; @jini-ai/voice/react's PushToTalkMicButton binds its own hold-space hook."
     }
   ]
 }

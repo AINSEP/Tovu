@@ -8,6 +8,7 @@
  * against its live binding before it acts, and its result is refused until it has.
  */
 import { PAGE_CAPABILITIES } from '@jini-ai/agentic';
+import { isNonArrayRecord } from '@jini-ai/core/records';
 
 /** The one AG-UI tool name a visitor page action travels under. Not a model tool name. */
 const VISITOR_PAGE_ACTION_TOOL_NAME = 'tovu.page_action';
@@ -27,16 +28,13 @@ function isReviewedCapabilityId(capabilityId: unknown): capabilityId is string {
   return typeof capabilityId === 'string' && REVIEWED_PAGE_CAPABILITIES.has(capabilityId);
 }
 
-function isInputObject(input: unknown): input is Record<string, unknown> {
-  return Boolean(input) && typeof input === 'object' && !Array.isArray(input);
-}
-
 function readRegistryInvocation({ invocation }: { invocation: unknown }, _optional = {}): VisitorBrowserAction | null {
   if (!invocation || typeof invocation !== 'object') return null;
   const { invocationId, capabilityId, input } = invocation as Record<string, unknown>;
   if (typeof invocationId !== 'string' || !invocationId.trim()) return null;
-  if (!isReviewedCapabilityId(capabilityId) || !isInputObject(input)) return null;
-  return { invocationId, capabilityId, input };
+  const candidate = { value: input };
+  if (!isReviewedCapabilityId(capabilityId) || !isNonArrayRecord(candidate)) return null;
+  return { invocationId, capabilityId, input: candidate.value };
 }
 
 /**

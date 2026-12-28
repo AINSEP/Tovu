@@ -144,6 +144,22 @@ describe("Trash screen", () => {
     expect(screen.getByRole("button", { name: "Restore" })).toBeDisabled();
   });
 
+  it("a first page with nothing the viewer may see offers Load more instead of saying the Trash is empty", async () => {
+    // The server pages first and hides kinds the viewer may not act on afterwards, so a person who
+    // can only moderate comments can get an empty page that still has a cursor behind it.
+    const user = userEvent.setup();
+    const port = createFakeTrashPort({ items: [], nextCursor: "next-page", retentionDays: 30 });
+    port.listTrash = async (options) => options.cursor
+      ? { items: [item({ id: "trash-9", entityType: "comment", entityId: "comment-9", title: "A deleted comment" })], nextCursor: null, retentionDays: 30 }
+      : { items: [], nextCursor: "next-page", retentionDays: 30 };
+    renderRealTrash(port);
+    await screen.findByRole("button", { name: "Load more" });
+    expect(screen.queryByText("The Trash is empty.")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Load more" }));
+    await screen.findByRole("checkbox", { name: 'Select "A deleted comment"' });
+    expect(screen.queryByText("The Trash is empty.")).not.toBeInTheDocument();
+  });
+
   it("shows one short subtitle and a closed info tip beside the title on empty Trash", () => {
     // 14, not the host's 30: the window must come from the server's list response, never be hard-coded.
     const { container } = render(<Trash useTrashHook={() => controller({ items: [], retentionDays: 14 })} />);

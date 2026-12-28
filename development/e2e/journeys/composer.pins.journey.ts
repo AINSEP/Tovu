@@ -9,7 +9,7 @@ import { loginAsAdmin } from "../support/bug-pin-auth.js";
 import { createAdminChatDriver } from "../support/admin-chat-driver.js";
 import { assistantJourneyApi, journeyJson } from "../support/assistant-journey-state.js";
 import { type AdminChatDriver } from "../support/admin-chat-driver.js";
-import { startFakeModelServer } from "../harness/fake-model-server.js";
+import { startFakeModelServer } from "@jini-ai/agent-runtime/eval/fake-model";
 import { configureScriptedByok, requestApi } from "../support/release-0113-fixtures.js";
 import assert from "node:assert/strict";
 import { rm, truncate, writeFile } from "node:fs/promises";
@@ -431,7 +431,7 @@ function registerAttachmentTypeMatrix() {
   // assistant CLI. A ready API-key setup keeps the composer live; uploads still hit the real daemon.
   let restoreAssistant: (() => Promise<void>) | undefined;
   test.beforeEach(async ({ request }) => {
-    const fake = await startFakeModelServer("anthropic");
+    const fake = await startFakeModelServer({ protocol: "anthropic" });
     try {
       const restore = await configureScriptedByok({ api: requestApi({ request }), fake });
       restoreAssistant = async () => { try { await restore(); } finally { await fake.close(); } };

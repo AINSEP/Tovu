@@ -14,6 +14,9 @@ const archivePassword = "generated-password-for-this-export";
 const omission = "Left out posts.content row 123.";
 const share = { shareId: "share-1", file: "site.tovu.zip", bytes: 1024, url: null, status: "active", createdAt: "2026-10-31T12:00:00Z", downloadUrl: "/download", hasEncryptedKeys: true, notices: [omission] };
 const pending = { importId: "import-1", source: { uploadId: "upload-1" }, newSiteName: "copy", state: "needs-owner", hasEncryptedKeys: true, createdAt: "2026-10-31T12:00:00Z" };
+// The row's buttons are named for their own export or import: the verb, then what it is and when.
+const DOWNLOAD_ZIP = "Download zip Tovu backup 2026-10-31 12:00";
+const FINISH_SETUP = "Finish setup copy, Uploaded zip, 2026-10-31 12:00";
 type Call = { path: string; method: string; body?: string; credentials?: RequestCredentials };
 
 function service({ owner = true, seededOwner = owner, carriesKeys = true, revealFails = false }: { owner?: boolean; seededOwner?: boolean; carriesKeys?: boolean; revealFails?: boolean } = {}) {
@@ -65,7 +68,7 @@ it("exports without a saved-keys option or saved-key request payload", async () 
   exportScreen();
   expect(screen.queryByLabelText("Include saved keys")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Export Tovu site" }));
-  await screen.findByRole("link", { name: "Download zip" });
+  await screen.findByRole("link", { name: DOWNLOAD_ZIP });
   expect(calls.filter(call => call.method === "POST").map(call => call.body)).toEqual(["{}", '{"jobId":"job-1"}']);
   expect(calls.some(call => call.path.endsWith("/password"))).toBe(false);
 }, 10000);
@@ -77,16 +80,16 @@ it("withholds key export and reveal from a non-owner even with a saved encrypted
   await defaultSiteTransferPort.createShare({});
   await defaultSiteTransferPort.createShare({ jobId: "job-1" });
   exportScreen();
-  await screen.findByRole("link", { name: "Download zip" });
+  await screen.findByRole("link", { name: DOWNLOAD_ZIP });
   await waitFor(() => expect(calls.some(call => call.path.endsWith("/users"))).toBe(true));
   expect(screen.queryByLabelText("Include saved keys")).toBeNull();
-  expect(screen.queryByRole("button", { name: "Reveal password" })).toBeNull();
+  expect(screen.queryByRole("button", { name: /^Reveal password/ })).toBeNull();
   expect(calls.some(call => call.path.endsWith("/password"))).toBe(false);
 }, 10000);
 
 /** Notices live in a warning sign's tooltip, which is the sign's accessible description. */
 function signedNotices(root: HTMLElement): string {
-  return within(root).queryAllByRole("button", { name: "Warning" })
+  return within(root).queryAllByRole("button", { name: /^Warning/ })
     .map(sign => document.getElementById(sign.getAttribute("aria-describedby") ?? "")?.textContent ?? "").join("\n");
 }
 
@@ -106,16 +109,16 @@ it("does not treat another wildcard policy owner as the designated site owner", 
   await defaultSiteTransferPort.createShare({});
   await defaultSiteTransferPort.createShare({ jobId: "job-1" });
   exportScreen();
-  await screen.findByRole("link", { name: "Download zip" });
+  await screen.findByRole("link", { name: DOWNLOAD_ZIP });
   await waitFor(() => expect(calls.some(call => call.path.endsWith("/users"))).toBe(true));
   expect(screen.queryByLabelText("Include saved keys")).toBeNull();
-  expect(screen.queryByRole("button", { name: "Reveal password" })).toBeNull();
+  expect(screen.queryByRole("button", { name: /^Reveal password/ })).toBeNull();
 }, 10000);
 
 it("keeps the saved keys password separate, submits it as a form field, and retains notices after refresh", async () => {
   const calls = service();
   const first = importScreen();
-  fireEvent.click(await screen.findByRole("button", { name: "Finish setup" }));
+  fireEvent.click(await screen.findByRole("button", { name: FINISH_SETUP }));
   const saved = screen.getByLabelText("Saved keys password");
   expect(saved).toHaveAttribute("type", "password");
   fireEvent.change(saved, { target: { value: "wrong key & password" } });
@@ -135,7 +138,7 @@ it("keeps the saved keys password separate, submits it as a form field, and reta
 it.each([true, false])("allows owner setup without a saved keys password (bundle present: %s)", async carriesKeys => {
   const calls = service({ carriesKeys });
   importScreen();
-  fireEvent.click(await screen.findByRole("button", { name: "Finish setup" }));
+  fireEvent.click(await screen.findByRole("button", { name: FINISH_SETUP }));
   expect(Boolean(screen.queryByLabelText("Saved keys password"))).toBe(carriesKeys);
   fireEvent.change(screen.getByLabelText("Password"), { target: { value: "administrator" } });
   fireEvent.change(screen.getByLabelText("Confirm password"), { target: { value: "administrator" } });

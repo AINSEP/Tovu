@@ -181,32 +181,39 @@ function parseReauthServerId(ctx: Parameters<ToolHandler>[0]): string {
 }
 
 /**
+ * A refusal about the connection id the caller named. It is a `ToolInputError` — a different `id`
+ * or a human reconnecting fixes it, and neither is a server fault — so the model gets the reason as
+ * a recoverable refusal instead of an incident id. The original error rides along as the cause.
+ */
+function reauthRefusal({ serverId, label }: { serverId: string; label: string | null }): ToolInputError {
+  const cause = new ExternalMcpReauthRequiredError({ serverId, label });
+  return new ToolInputError({ message: cause.message }, { cause });
+}
+
+/**
  * Loads the connection this notice is for, or degrades to a plain terminal error rather than
  * raising a dialog that cannot do anything useful — see this file's own header and the dispatch's
  * own "cannot proceed" rule. Split out purely to keep the handler's complexity under the shop
  * ceiling.
  *
- * @throws {ExternalMcpReauthRequiredError} No row exists, or it names no OAuth client identity at
- *   all — both reuse this error's wording ("ask the operator to reconnect it in Integrations → External
- *   MCP"), which is accurate for either case.
- * @throws {Error} The row exists but is not OAuth-authenticated — a distinct message, because
- *   "authorization expired" would be actively misleading for a `static_env`/`none` connection that
- *   was never going to have one.
+ * @throws {ToolInputError} No row exists, or it names no OAuth client identity at all — both use
+ *   {@link ExternalMcpReauthRequiredError}'s wording ("ask the operator to reconnect it in
+ *   Integrations → External MCP"), which is accurate for either case.
+ * @throws {ToolInputError} The row exists but is not OAuth-authenticated — a distinct message,
+ *   because "authorization expired" would be actively misleading for a `static_env`/`none`
+ *   connection that was never going to have one.
  */
 async function requireReauthableExternalMcpServer(
   { routeDeps, serverId }: { routeDeps: ExternalMcpReauthToolDeps; serverId: string }, _optional = {},
 ): Promise<ExternalMcpServerRecord> {
   const record = await routeDeps.externalMcpServerRepo.findByServerId({ workspaceId: routeDeps.workspaceId, serverId });
-  if (!record) throw new ExternalMcpReauthRequiredError({ serverId, label: null });
+  if (!record) throw reauthRefusal({ serverId, label: null });
   if (resolveExternalMcpAuthMode(record) !== "oauth") {
-    throw new Error(
+    throw new ToolInputError({ message:
       `${EXTERNAL_MCP_REAUTH_PROMPT_TOOL_ID}: '${record.label ?? serverId}' does not use OAuth ` +
-        `authorization, so there is nothing to reconnect. Check its configuration in ${EXTERNAL_MCP_SCREEN}.`,
-    );
+        `authorization, so there is nothing to reconnect. Check its configuration in ${EXTERNAL_MCP_SCREEN}.` });
   }
-  if (!record.oauthProviderId && !record.oauthClientId) {
-    throw new ExternalMcpReauthRequiredError({ serverId, label: record.label });
-  }
+  if (!record.oauthProviderId && !record.oauthClientId) throw reauthRefusal({ serverId, label: record.label });
   return record;
 }
 

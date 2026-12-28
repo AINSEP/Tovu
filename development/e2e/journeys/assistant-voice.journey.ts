@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test as base } from "./_fixtures.js";
-import { startFakeModelServer } from "../harness/fake-model-server.js";
+import { startFakeModelServer } from "@jini-ai/agent-runtime/eval/fake-model";
 import { createAdminChatDriver } from "../support/admin-chat-driver.js";
 import { configureScriptedByok, requestApi } from "../support/release-0113-fixtures.js";
 
@@ -8,7 +8,7 @@ import { configureScriptedByok, requestApi } from "../support/release-0113-fixtu
 // reads these settings, with no dependency on a CLI or daemon on the CI runner.
 const test = base.extend<{ scriptedByok: void }>({
   scriptedByok: [async ({ request }, use) => {
-    const fake = await startFakeModelServer("anthropic");
+    const fake = await startFakeModelServer({ protocol: "anthropic" });
     try {
       const restore = await configureScriptedByok({ api: requestApi({ request }), fake });
       try {

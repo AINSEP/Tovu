@@ -252,6 +252,12 @@ test.after(async () => {
   if (built) await new Promise<void>((resolve) => built.daemon.close(() => resolve()));
 });
 
+const PORT_CONFLICT_DETAILS = { failure: {
+  message: "The assistant could not start because another program is using its connection.",
+  action: "Close any other copy of Tovu. If the problem continues, report the error ID.",
+  step: "Start the assistant", cause: "The error ID identifies the server report.",
+} };
+
 test("GET /api/runs is proxied to the daemon instead of 404ing at Tovu's own router", async (t) => {
   const { baseUrl, cookie } = await bootProxy(t);
 
@@ -670,6 +676,7 @@ test("a known-failed daemon short-circuits every proxied route to an immediate 5
     action: "Close any other copy of Tovu. If the problem continues, report the error ID.",
     code: "AGENT_DAEMON_KNOWN_FAILED",
     reasonCode: "daemon-port-conflict",
+    details: PORT_CONFLICT_DETAILS,
   });
   assert.equal(
     recorded.length,
@@ -722,6 +729,7 @@ test("a known-failed daemon short-circuits run start and chat activation to the 
     action: "Close any other copy of Tovu. If the problem continues, report the error ID.",
     code: "AGENT_DAEMON_KNOWN_FAILED",
     reasonCode: "daemon-port-conflict",
+    details: PORT_CONFLICT_DETAILS,
   };
 
   const start = await fetch(`${baseUrl}/api/runs`, {
@@ -758,6 +766,7 @@ test("a known-failed daemon short-circuits the dedicated attachment-upload proxy
     action: "Close any other copy of Tovu. If the problem continues, report the error ID.",
     code: "AGENT_DAEMON_KNOWN_FAILED",
     reasonCode: "daemon-port-conflict",
+    details: PORT_CONFLICT_DETAILS,
   });
   assert.equal(recorded.length, 0);
 });
@@ -867,6 +876,7 @@ test("a known-failed daemon also short-circuits the tool catalog routes to 503, 
     action: "Close any other copy of Tovu. If the problem continues, report the error ID.",
     code: "AGENT_DAEMON_KNOWN_FAILED",
     reasonCode: "daemon-port-conflict",
+    details: PORT_CONFLICT_DETAILS,
   });
   assert.equal(recorded.length, 0, "the stand-in daemon is healthy and would have answered — reaching it means the short-circuit didn't fire");
 });

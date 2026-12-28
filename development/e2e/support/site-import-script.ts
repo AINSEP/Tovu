@@ -1,5 +1,5 @@
 import type { NavItemNode } from "@jini-ai/cms/navigation";
-import { toolResultsIn, type CapturedModelRequest, type FakeToolCall, type FakeTurn, type ScriptedTurn } from "../harness/fake-model-server.js";
+import { toolResultsIn, type CapturedModelRequest, type FakeToolCall, type FakeTurn, type ScriptedTurn } from "@jini-ai/agent-runtime/eval/fake-model";
 
 /**
  * @file The site-import journey's deterministic stand-in for a model following the `site-import`
@@ -1020,7 +1020,7 @@ function createScriptedImportTurn({ absorb, progress, batches, keyed, state, que
 
 function createImportResultAbsorber(state: SiteImportState, batches: Map<string, StepCall[]>) {
   return function absorb(request: CapturedModelRequest): void {
-    for (const result of toolResultsIn("anthropic", request)) {
+    for (const result of toolResultsIn({ protocol: "anthropic", request })) {
       if (state.results.has(result.toolUseId)) continue;
       const call = state.calls.find((candidate) => candidate.toolUseId === result.toolUseId);
       if (!call) continue;

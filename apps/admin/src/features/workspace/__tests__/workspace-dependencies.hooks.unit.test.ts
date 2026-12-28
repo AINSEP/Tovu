@@ -121,6 +121,31 @@ describe("useWiredWorkspace — composes the real port + real useAdminLocale", (
     expect(result.current.saved).toBe(true);
   });
 
+  it("shows the name and slug the server stored after a save, so the form is no longer unsaved", async () => {
+    // The server trims the name and lower-cases the slug; a draft that kept the typed spelling would
+    // differ from the saved workspace, leaving Save enabled and hiding the saved confirmation.
+    vi.stubGlobal("fetch", routeFetch([
+      { when: (u) => u.includes("/settings/effective"), respond: () => jsonResponse({ data: [] }) },
+      { when: (u, init) => u.endsWith("/workspaces/workspace-local") && (!init?.method || init.method === "GET"), respond: () => jsonResponse({ workspace: WORKSPACE }) },
+      { when: (u, init) => u.endsWith("/workspaces/workspace-local") && init?.method === "PATCH", respond: () => jsonResponse({ workspace: { ...WORKSPACE, name: "Wired Rename", slug: "wired-rename" } }) },
+    ]));
+    const { result } = renderHook(() => useWiredWorkspace());
+    await waitFor(() => expect(result.current.workspace).toEqual(WORKSPACE));
+
+    act(() => {
+      result.current.setName("  Wired Rename ");
+      result.current.setSlug("Wired-Rename");
+    });
+    await act(async () => result.current.onSave(fakeSubmitEvent()));
+
+    await waitFor(() => expect(result.current.saved).toBe(true));
+    expect([result.current.name, result.current.slug]).toEqual(["Wired Rename", "wired-rename"]);
+
+    // Edits made after the save are the operator's own and are not reverted.
+    act(() => result.current.setName("Another edit"));
+    expect(result.current.name).toBe("Another edit");
+  });
+
   it("falls back to this feature's 'failed to load workspace' copy for a non-Error load rejection", async () => {
     const port = createFakeWorkspacePort();
     port.getWorkspace = () => Promise.reject("network exploded");

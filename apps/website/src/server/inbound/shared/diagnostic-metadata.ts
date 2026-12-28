@@ -17,7 +17,7 @@ const PROCESS = /^(?:server|daemon|desktop-main|renderer|GPU|Utility|Zygote|sand
 const PROCESS_LOSS = /^(?:abnormal-exit|killed|crashed|oom|launch-failed|integrity-failure|unknown)$/;
 const TRACE = /^[a-f0-9]{32}$/;
 const SPAN = /^[a-f0-9]{16}$/;
-const STARTUP_STAGE = /^(?:custom-instructions|attachment-preparation|agent-plugin-preparation|tool-access-consent|session-binding|cli-launch|native-tool-policy|tool-gap-audit-subscription|runtime-preferences|shell-environment|cli-bridge-preparation|cli-execution)$/;
+const STARTUP_STAGE = /^(?:custom-instructions|attachment-preparation|site-tool-catalog|agent-plugin-preparation|tool-access-consent|session-binding|cli-launch|native-tool-policy|tool-gap-audit-subscription|runtime-preferences|shell-environment|cli-bridge-preparation|cli-execution)$/;
 
 export function admittedOperation({ operation }: { operation?: string }, _optional = {}): string {
   return operation && operation.length <= MAX_OPERATION_LENGTH && OPERATION_NAME.test(operation) ? operation : "application.error";

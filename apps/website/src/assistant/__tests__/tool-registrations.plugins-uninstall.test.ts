@@ -285,6 +285,17 @@ test("plugins_uninstall: refuses a built-in plugin — nothing to remove", async
   assert.deepEqual(uninstallCalls, []);
 });
 
+// An id the caller named that discovery does not list, and a plugin still switched on, are refusals the
+// caller can fix, so each must reach the model as a tool input error rather than an internal fault.
+test("plugins_uninstall: an unknown and a still-enabled plugin are tool input errors with a stable code", async () => {
+  const { deps, pluginActivationRepo } = fakeRouteDeps({ discovery: [SITE_PLUGIN] });
+  await pluginActivationRepo.save({ pluginId: SITE_PLUGIN.id, workspaceId: WORKSPACE_ID, version: "1.0.0", enabled: true, updatedAt: NOW });
+  const uninstall = (pluginId: string) => invokeFixtureHandler(wired(deps, "plugins_uninstall"), executionContext({ family: "site-runtime", pluginId }));
+
+  await assert.rejects(uninstall(SITE_PLUGIN.id), { name: "ToolInputError", message: /^PLUGIN_ENABLED: .*enabled/ });
+  await assert.rejects(uninstall("does-not-exist"), { name: "ToolInputError", message: /^PLUGINS_NOT_FOUND: .*was not found/ });
+});
+
 test("plugins_uninstall: refuses a plugin still enabled in a workspace", async () => {
   const { deps, uninstallCalls, pluginActivationRepo } = fakeRouteDeps({ discovery: [SITE_PLUGIN] });
   await pluginActivationRepo.save({ pluginId: SITE_PLUGIN.id, workspaceId: WORKSPACE_ID, version: "1.0.0", enabled: true, updatedAt: NOW });

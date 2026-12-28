@@ -271,6 +271,9 @@ export const {
   readTrustedPluginFile, importContainedModule, loadPluginContributionsFromSource,
   readInstalledSkillFile, readInstalledSkillMarkdown, readInstalledMcpServerIds, readInstalledMcpServers,
   classifyAgentPluginMcpServerTrust,
+  // The fail-closed activation gate for connection and tool entry: true only for an active verdict, so a
+  // missing record keeps the lifecycle default and an unreadable ledger reads as off.
+  isAgentPluginEnabled,
 } = explicitRootLifecycle;
 
 /** The federation/connect planners take a positional `classifyTrust(server)` callback; this adapts

@@ -45,6 +45,37 @@ function parseInput({ ctx }: { ctx: ToolExecutionContext }): { listId: string; s
   return { listId: requireString({ input, key: "listId" }), subscriberIds: ids as string[] };
 }
 
+/** Each new row sends one email, and the service takes no abort signal, so rows go in small
+ *  chunks and Stop is honoured between them. @complexity O(n) for n subscriber ids. */
+const CHUNK_SIZE = 10;
+
+async function importInChunks(
+  { deps, ctx, listId, subscriberIds }: { deps: NewsletterToolDeps; ctx: ToolExecutionContext; listId: string; subscriberIds: readonly string[] },
+  _optional = {},
+) {
+  let createdCount = 0;
+  let processedCount = 0;
+  const failed: { subscriberId: string | undefined; code: string; message: string }[] = [];
+  const undelivered: { subscriberId: string | undefined }[] = [];
+  while (processedCount < subscriberIds.length && !ctx.signal.aborted) {
+    const chunk = subscriberIds.slice(processedCount, processedCount + CHUNK_SIZE);
+    const result = await importSubscriptions({
+      deps: buildSubscriptionsDeps({ deps }),
+      input: { workspaceId: deps.workspaceId, listId, subscribers: chunk.map(subscriberId => ({ subscriberId, source: "import" as const })) },
+    });
+    createdCount += result.created.length;
+    failed.push(...result.failed.map(row => ({ subscriberId: chunk[row.index], code: row.code, message: redactDiagnosticDetail({ input: row.message }) })));
+    // A refused confirmation email leaves a saved, pending subscription, so it is not a failed row.
+    undelivered.push(...(result.undelivered ?? []).map(({ index, ...refusal }) => ({ ...refusal, subscriberId: chunk[index] })));
+    processedCount += chunk.length;
+  }
+  return {
+    imported: true, createdCount, failed,
+    ...(undelivered.length > 0 ? { undelivered, note: `The mail provider refused ${undelivered.length} confirmation email(s). Those subscribers stay pending and did not receive a link.` } : {}),
+    ...(processedCount < subscriberIds.length ? { stopped: true, notProcessedCount: subscriberIds.length - processedCount } : {}),
+  };
+}
+
 export function buildNewsletterImportRegistrations(
   { deps, surfaces }: { deps: NewsletterToolDeps; surfaces: AssistantSurfaceDeps }, _optional = {},
 ): ToolRegistration[] {
@@ -69,14 +100,9 @@ export function buildNewsletterImportRegistrations(
       warning: "Each new subscriber is emailed a confirmation link and stays pending until they click it.",
       danger: false, confirmLabel: "Import subscribers",
     }),
-    run: async ({ ctx, prepared: { listId, subscriberIds } }) => {
+    run: async ({ ctx, prepared }) => {
       ctx.signal.throwIfAborted();
-      const { created, failed } = await importSubscriptions({
-        deps: buildSubscriptionsDeps({ deps }),
-        input: { workspaceId: deps.workspaceId, listId, subscribers: subscriberIds.map(subscriberId => ({ subscriberId, source: "import" as const })) },
-      });
-      return { imported: true, createdCount: created.length,
-        failed: failed.map(row => ({ subscriberId: subscriberIds[row.index], code: row.code, message: redactDiagnosticDetail({ input: row.message }) })) };
+      return importInChunks({ deps, ctx, ...prepared });
     },
   }, { flag: "imported" });
   return buildDomainRegistrations({

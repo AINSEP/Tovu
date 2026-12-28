@@ -1354,7 +1354,7 @@ export function useThemeExplore(
   // are returned to the controller below under their original names. `useDirtyGuard`'s own
   // `beforeunload` listener also closes this screen's other gap from the same review finding: there
   // was no warning at all for leaving the TAB with unsaved theme-file edits.
-  const { isDirty: dirty, confirmLeave } = useDirtyGuard({ current: source, original: sourceLoaded ? savedSource : null }, { host: window, translate: (key) => key });
+  const { isDirty: dirty, confirmLeave } = useDirtyGuard({ current: source, original: sourceLoaded ? savedSource : null }, { host: window, translate: (key) => tRef.current(key) });
 
   const selectCopiedFile = useCallback((files: ThemeExploreFile[], path: string) => {
     const copied = files.find((file) => file.path === path);

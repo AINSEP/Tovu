@@ -22,15 +22,16 @@ interface SafeStorageReport {
 }
 export type StorageReportRead = { readonly state: "ok"; readonly report: SafeStorageReport } | { readonly state: "unknown" };
 /**
- * `compact` is the seam the removed `main/boot/storage-idle-compaction.ts` was built against
- * (deleted while still unbound). Its rules, for whoever binds an idle trigger again:
+ * `compact` is the seam `main/boot/storage-idle-compaction.ts` is built against (kept, still
+ * unbound). Its rules, for whoever binds that idle trigger:
  * P11 ST-7b.T (T4d) — the desktop idle trigger for stopped-site compaction.
  *
  * STAGED, NOT BOUND: `main/index.ts` does not construct this, and even when it does, the
  * factory returns `undefined` (no timer, no spawn) unless the bundled CLI's strict
  * `storage capabilities --json` lists `compact` (sheets-check T4d rule). When it was written the
- * website CLI bound `compactStoppedSite: undefined`, so `compact` was never listed; the CLI now
- * lists it whenever a compaction binding exists (`cli/commands/storage-program.ts`).
+ * website CLI bound `compactStoppedSite: undefined`, so `compact` was never listed; the CLI lists
+ * it only when a compaction binding exists (`cli/commands/storage-program.ts`), and the shipped
+ * `cli/program.ts` passes none.
  * Its test: P11 ST-7b.T (T4d) — the desktop idle compaction trigger stays inert unless every gate is positive.
  *
  * It never opens a database or takes a lease itself: it only spawns the SAME bundled CLI
@@ -45,7 +46,7 @@ export type StorageReportRead = { readonly state: "ok"; readonly report: SafeSto
  *   @complexity O(tracked sites) per tick.
  * - Reserve the one child slot before the async site selection, so an overlapping tick cannot
  *   pass the guard above while this one is still choosing a site.
- * - A failed spawn was swallowed: the child reports its own refusal; the cooldown still applies.
+ * - A failed spawn is only logged: the child reports its own refusal; the cooldown still applies.
  * - Idle time only grows while nobody touches the machine, so nothing can fall due before the
  *   threshold is reached. Sleeping until then keeps a machine in use from being polled every tick.
  * - Its tests held that a fired one-shot timer is spent; only the re-armed one may remain afterwards.
