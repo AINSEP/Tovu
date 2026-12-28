@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { createToolRegistry, type Principal, type ToolRegistry } from "@jini-ai/core";
+import { createToolRegistry, ToolInputError, type Principal, type ToolRegistry } from "@jini-ai/core";
 import { createInMemoryEventLog, createRunLifecycle, createToolExecutor } from "@jini-ai/daemon";
 import { delegatedToolExecuteRoute, type DelegatedToolsHttpDeps } from "@jini-ai/daemon/http";
 
@@ -73,6 +73,7 @@ function assertDescribed(result: Awaited<ReturnType<Harness["call"]>>, reason: s
   assert.equal(result.ok, false);
   if (result.ok) return;
   assert.equal(result.error.code, "INTERNAL_ERROR");
+  assert.equal(result.error.requestId, FIXED_ID);
   assert.equal(result.error.message, `Error ${FIXED_ID}: ${reason}`);
 }
 
@@ -83,6 +84,29 @@ test("ROUTE: an unknown tool id (the executor throws) reaches the model as its r
 
   // Caller input, not a server fault: a 400 with the executor's own text and no failure record.
   assert.deepEqual(result, { ok: false, error: { code: "BAD_REQUEST", message: 'ToolExecutor: unknown tool "search_components"' } });
+  assert.equal(h.entries.length, 0);
+});
+
+test("ROUTE: a rejected tool input keeps the tool and field names on the wire", async () => {
+  const registry = createToolRegistry({});
+  registry.register({
+    descriptor: { id: "sample_lookup" },
+    policy: { authorize: () => "allow" },
+    handler: ({ input }) => {
+      // The empty request exercises the same typed validation path used by registered handlers.
+      if (typeof (input as { item_id?: unknown }).item_id !== "string") {
+        throw new ToolInputError({ message: 'sample_lookup: "item_id" must be a string' });
+      }
+      return "ok";
+    },
+  });
+  const h = await harness(registry);
+  const result = await h.call("sample_lookup");
+
+  assert.deepEqual(result, {
+    ok: false,
+    error: { code: "BAD_REQUEST", message: 'sample_lookup: "item_id" must be a string' },
+  });
   assert.equal(h.entries.length, 0);
 });
 
@@ -118,6 +142,7 @@ test("ROUTE: a resolvePrincipal throw carries its reason, with secret-shaped val
   assert.equal(result.ok, false);
   if (result.ok) return;
   assert.equal(result.error.code, "INTERNAL_ERROR");
+  assert.equal(result.error.requestId, FIXED_ID);
   assert.match(result.error.message, new RegExp(`^Error ${FIXED_ID}: lookup failed: key=`));
   assert.equal(JSON.stringify(result).includes(STRIPE_KEY), false, `leaked the key: ${result.error.message}`);
   // The host record is the same incident the model was shown, and it carries no secret either.
@@ -142,6 +167,7 @@ test("ROUTE: a failed result that skipped the redaction layer is redacted here i
   assert.equal(result.ok, false);
   if (result.ok) return;
   assert.equal(result.error.code, "INTERNAL_ERROR");
+  assert.equal(result.error.requestId, FIXED_ID);
   assert.match(result.error.message, new RegExp(`^Error ${FIXED_ID}: lookup failed: key=`));
   assert.equal(JSON.stringify(result).includes(STRIPE_KEY), false, `leaked the key: ${result.error.message}`);
 });

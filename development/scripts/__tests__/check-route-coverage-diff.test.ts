@@ -180,7 +180,9 @@ test("CLI selects changed routes, loads both LCOV tiers, and returns failure or 
   const coverage = path.join(scratch, "development/coverage");
   const bin = path.join(scratch, "bin");
   for (const dir of [scripts, coverage, bin]) fs.mkdirSync(dir, { recursive: true });
-  for (const file of ["check-route-coverage-diff.ts", "route-coverage-lib.ts", "check-test-baseline.ts", "coverage-all-files.ts", "coverage-changed-model.ts"]) fs.copyFileSync(path.join(repoRoot, "development/scripts", file), path.join(scripts, file));
+  // The CLI's route filter uses the real source analyzer and its LCOV model.
+  const fixtureScripts = ["check-route-coverage-diff.ts", "route-coverage-lib.ts", "check-test-baseline.ts", "coverage-all-files.ts", "coverage-changed-model.ts"];
+  for (const file of fixtureScripts) fs.copyFileSync(path.join(repoRoot, "development/scripts", file), path.join(scripts, file));
   fs.writeFileSync(path.join(scratch, "package.json"), '{"type":"module"}');
   fs.symlinkSync(path.join(repoRoot, "node_modules"), path.join(scratch, "node_modules"), "dir");
   const route = "apps/website/src/server/inbound/admin-http/routes/example.ts";
