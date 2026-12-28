@@ -18,6 +18,7 @@ const HOST_KEYS = [
   "Tovu writes every published post, the home page, products and theme pages into the folder you name.",
   "token. Pick which one Tovu publishes with.",
   "Save your {credential} so Tovu can publish on your behalf.",
+  "This tab lists deploys started with the deploy tool.",
 ];
 
 const REGISTRAR_KEYS = [

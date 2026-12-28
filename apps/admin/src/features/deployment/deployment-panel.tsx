@@ -53,9 +53,13 @@ function DeploymentHistoryTab({ useAdminLocaleHook = useAdminLocale, useAdminBoo
     fallback: t({ locale, key: "Couldn't load publishing history." }),
   });
   // History supplies an empty options object where the host hook expects a locale port.
-  return <HistoryTab useAdminLocaleHook={() => locale} t={t} historyIcon={<HistoryIcon size={22} lineIcon={LINE_ICON} />}
-    runs={runs} loading={scope.checking || history.status === "loading"} error={error}
-    publishHref="/admin/deployment?tab=static-site" agentHandle={agentHandle} classes={HISTORY_TAB_CLASSES} />;
+  // Only the deploy tool records runs, so say so: a missing deploy is not a failed one.
+  return <>
+    <p className="field-hint">{t({ locale, key: "This tab lists deploys started with the deploy tool." })}</p>
+    <HistoryTab useAdminLocaleHook={() => locale} t={t} historyIcon={<HistoryIcon size={22} lineIcon={LINE_ICON} />}
+      runs={runs} loading={scope.checking || history.status === "loading"} error={error}
+      publishHref="/admin/deployment?tab=static-site" agentHandle={agentHandle} classes={HISTORY_TAB_CLASSES} />
+  </>;
 }
 
 export function Deployment({ tabId, useAdminLocaleHook = useAdminLocale }: { tabId?: string | null; useAdminLocaleHook?: typeof useAdminLocale } = {}) {
