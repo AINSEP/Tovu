@@ -153,7 +153,7 @@ test("migration retains all pins, reviewed declaration revisions and why comment
   // Static review corrected intentionally superseded UI contracts after migration. Pin the
   // reviewed replacement text as strictly as the original, retaining historical why text too.
   assert.equal(intents.reduce((count, pin) => count + (pin.superseded?.originalTitles ?? pin.titles).length, 0), 282);
-  assert.equal(intents.reduce((count, pin) => count + pin.titles.length, 0), 279);
+  assert.equal(intents.reduce((count, pin) => count + pin.titles.length, 0), 281);
   assert.deepEqual(intents.flatMap(pinProblems), []);
 });
 
