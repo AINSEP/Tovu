@@ -43,21 +43,24 @@ function skillsIn({ dir, source, plugin, version }: { dir: string; source: Local
   return subdirs({ dir }).map(skill => ({ id: `${source.id}:${plugin}:${skill}`, source, plugin, skill, dir: join(dir, skill), ...(version ? { version } : {}) }));
 }
 
-/** Every skill on this computer, first of two same-id skills winning. @complexity O(directories read). */
-function scanLocalCliSkills({ homeDir }: { homeDir: string }): LocalCliSkill[] {
+/** A cache may contain multiple installed versions of the same plugin. Use its newest one. */
+function cachedCliSkills({ homeDir, source }: { homeDir: string; source: LocalCliSkillSource }): LocalCliSkill[] {
   const found: LocalCliSkill[] = [];
-  for (const source of localCliSkillSources) {
-    const base = join(homeDir, source.homeDirectory);
-    const cache = join(base, "plugins", "cache");
-    for (const marketplace of subdirs({ dir: cache })) for (const plugin of subdirs({ dir: join(cache, marketplace) })) {
-      const newest = subdirs({ dir: join(cache, marketplace, plugin) }).sort(compareVersions).at(-1);
-      if (newest) found.push(...skillsIn({ dir: join(cache, marketplace, plugin, newest, "skills"), source, plugin, version: newest }));
-    }
+  const cache = join(homeDir, source.homeDirectory, "plugins", "cache");
+  for (const marketplace of subdirs({ dir: cache })) for (const plugin of subdirs({ dir: join(cache, marketplace) })) {
+    const newest = subdirs({ dir: join(cache, marketplace, plugin) }).sort(compareVersions).at(-1);
+    if (newest) found.push(...skillsIn({ dir: join(cache, marketplace, plugin, newest, "skills"), source, plugin, version: newest }));
   }
-  // The direct user directory follows every plugin cache, so the cache wins on a duplicate ID.
-  for (const source of localCliSkillSources) {
-    if (source.userSkillsDirectory) found.push(...skillsIn({ dir: join(homeDir, source.homeDirectory, source.userSkillsDirectory), source, plugin: USER_SKILLS_PLUGIN }));
-  }
+  return found;
+}
+
+/** Every skill on this computer. The cache's scan comes first, so later same-ID entries win as before.
+ * @complexity O(directories read). */
+function scanLocalCliSkills({ homeDir }: { homeDir: string }): LocalCliSkill[] {
+  const found = localCliSkillSources.flatMap(source => cachedCliSkills({ homeDir, source }));
+  found.push(...localCliSkillSources.flatMap(source => source.userSkillsDirectory
+    ? skillsIn({ dir: join(homeDir, source.homeDirectory, source.userSkillsDirectory), source, plugin: USER_SKILLS_PLUGIN })
+    : []));
   return [...new Map(found.map(skill => [skill.id, skill])).values()];
 }
 

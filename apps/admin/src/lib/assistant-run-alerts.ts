@@ -22,20 +22,27 @@ function pageIsInView(): boolean {
   return document.visibilityState === "visible" && document.hasFocus();
 }
 
-/**
- * Alerts exactly as the saved preferences say. The preferences are read when the run ends, so a
- * change in Settings applies without a reload. Never rejects: a missed alert must not become a
- * failed run, and blocked audio or a denied permission is the browser's answer, not an error.
- */
-export async function alertRunFinished({ status }: { status: RunOutcome }, {
-  load = loadNotifications, play = playSound, notify = showCompletionNotification, inView = pageIsInView, logger = adminLogger,
-}: {
+type RunAlertPorts = {
   load?: typeof loadNotifications;
   play?: typeof playSound;
   notify?: typeof showCompletionNotification;
   inView?: () => boolean;
   logger?: Pick<typeof adminLogger, "warn">;
-} = {}): Promise<void> {
+};
+
+function resolveAlertPorts({
+  load = loadNotifications, play = playSound, notify = showCompletionNotification, inView = pageIsInView, logger = adminLogger,
+}: RunAlertPorts) {
+  return { load, play, notify, inView, logger };
+}
+
+/**
+ * Alerts exactly as the saved preferences say. The preferences are read when the run ends, so a
+ * change in Settings applies without a reload. Never rejects: a missed alert must not become a
+ * failed run, and blocked audio or a denied permission is the browser's answer, not an error.
+ */
+export async function alertRunFinished({ status }: { status: RunOutcome }, optional: RunAlertPorts = {}): Promise<void> {
+  const { load, play, notify, inView, logger } = resolveAlertPorts(optional);
   try {
     const preferences = await load();
     if (preferences.soundEnabled) play({ id: status === "succeeded" ? preferences.successSoundId : preferences.failureSoundId });
