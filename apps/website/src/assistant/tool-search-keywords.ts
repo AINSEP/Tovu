@@ -1,6 +1,6 @@
 import { createSearchEnricher } from "@jini-ai/core/tool-catalog-memory";
 import { readAgentPluginMetadata } from "@jini-ai/agent-plugins/manifest";
-import { nativeToolMetadata } from '../contracts/core/tool-metadata/index.js';
+import { nativeToolIndexQueries, nativeToolMetadata } from '../contracts/core/tool-metadata/index.js';
 import type { ToolMetadata } from '@jini-ai/core';
 import { collectDeclaredToolKeywords, mergeKeywordMaps } from '@jini-ai/registry/tool-catalog-builder';
 import { readFileSync } from 'node:fs';
@@ -113,7 +113,7 @@ let enricher: ReturnType<typeof createSearchEnricher> | undefined;
 
 /** Defer vocabulary I/O until search first uses the shared fold/strip implementation. */
 function searchEnricher(_required: Record<string, never>, _optional: Record<string, never> = {}): ReturnType<typeof createSearchEnricher> {
-  enricher ??= createSearchEnricher({ marker: KEYWORD_MARKER, keywords: toolSearchKeywords({}), questions: nativeToolMetadata.queries });
+  enricher ??= createSearchEnricher({ marker: KEYWORD_MARKER, keywords: toolSearchKeywords({}), questions: { ...nativeToolMetadata.queries, ...nativeToolIndexQueries } });
   return enricher;
 }
 
@@ -147,6 +147,7 @@ export function indexedDescriptionFor(
     ...(options.metadata ? { metadata: { ...options.metadata, search: {
       ...options.metadata.search,
       keywords: [...new Set([options.metadata.search?.keywords, nativeToolMetadata.keywords[toolId], HOST_ACTION_KEYWORDS[toolId], bundledToolKeywords({})[toolId]])].filter(Boolean).join(' '),
+      queries: nativeToolIndexQueries[toolId] ?? options.metadata.search?.queries,
     } } } : {}),
   }, { includeDoc2query: options.includeDoc2query ?? true });
 }
