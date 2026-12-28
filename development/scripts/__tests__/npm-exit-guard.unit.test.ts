@@ -4,6 +4,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, sy
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { load } from 'js-yaml';
 
 const GUARD = path.resolve('.github/actions/npm-exit-guard/bin');
 const hasTimeout = spawnSync('bash', ['-c', 'type -P timeout']).status === 0;
@@ -53,4 +54,15 @@ test('npm ci that fails twice fails the step', { skip: !hasTimeout && 'needs the
   const { run, calls } = fakeNpm(t, { body: 'process.exit(9);' });
   assert.equal(run('npm', ['ci']).status, 9);
   assert.equal(calls().length, 2);
+});
+
+test('every release job that installs packages adds the guard after choosing Node and before the install', () => {
+  const workflow = load(readFileSync(path.resolve('.github/workflows/desktop-release.yml'), 'utf8')) as any;
+  const installing = Object.entries<any>(workflow.jobs).filter(([, job]) => job.steps?.some((step: any) => /\bnpm ci\b/.test(step.run ?? '')));
+  assert.ok(installing.length > 0);
+  for (const [name, job] of installing) {
+    const guard = job.steps.findIndex((step: any) => step.uses === './.github/actions/npm-exit-guard');
+    assert.ok(guard > job.steps.findIndex((step: any) => step.uses?.startsWith('actions/setup-node@')), `${name}: guard must follow setup-node`);
+    assert.ok(guard < job.steps.findIndex((step: any) => /\bnpm\b/.test(step.run ?? '')), `${name}: guard must come before the first npm command`);
+  }
 });
