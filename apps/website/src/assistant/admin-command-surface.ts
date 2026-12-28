@@ -38,6 +38,7 @@ import { chatDeleteRefusal } from "../contracts/core/chat-delete-grant.js";
 import { PERMANENT_DELETE_TOOL_IDS } from "../contracts/headless/index.js";
 import type { AssistantPermanentDeletesPolicy } from "@jini-ai/core/contracts/site/headless-assistant-permanent-deletes-policy";
 import { type AssistantToolRegistryDeps, buildAssistantToolRegistrations, reportDuplicateCommand, withHostInputExample } from "./tool-registrations.js";
+import { withMediaDescriptionGuidance } from "./media-description-guidance.js";
 import { createAssistantToolExecutor, type AssistantToolExecutorDeps } from "./tool-recovery-preset.js";
 import { isNonArrayRecord } from "@jini-ai/core/records";
 import { mapToolExecutionResult, resolveDelegatedInput } from "@jini-ai/daemon/byok-meta-tool-result";
@@ -282,7 +283,8 @@ function registerSurfaceTools(
       reportDuplicateCommand({ reporter, toolId, owner: "registered command", source: "supplemental registration" });
       continue;
     }
-    registry.register(withHostInputExample({ registration: withSurfaceToolRefusals(registration) }));
+    const documented = withHostInputExample({ registration: withSurfaceToolRefusals(registration) });
+    registry.register(withMediaDescriptionGuidance({ registration: documented }));
   }
 }
 function createSurfaceFederationLifecycle({ federation, connectionSource }: { federation: FederationRuntime | undefined; connectionSource: StoredExternalMcpConnectionSource }) {
