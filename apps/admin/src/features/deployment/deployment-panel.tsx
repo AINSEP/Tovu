@@ -31,10 +31,12 @@ export function downloadDockerfile({ contents }: { contents: string }, _options 
   jiniDownloadDockerfile({ contents, Blob, URL, document });
 }
 
-function DeploymentHistoryTab({ useAdminLocaleHook = useAdminLocale }: { useAdminLocaleHook?: typeof useAdminLocale }) {
+function DeploymentHistoryTab({ useAdminLocaleHook = useAdminLocale, useAdminBootScopeHook = useAdminBootScope, useFetchQueryHook = useFetchQuery }: {
+  useAdminLocaleHook?: typeof useAdminLocale; useAdminBootScopeHook?: typeof useAdminBootScope; useFetchQueryHook?: typeof useFetchQuery;
+}) {
   const locale = useAdminLocaleHook();
-  const scope = useAdminBootScope();
-  const history = useFetchQuery(
+  const scope = useAdminBootScopeHook();
+  const history = useFetchQueryHook(
     { key: ["deployment", "history", scope.queryScope], fetch: deploymentApi.listDeployHistory },
     { enabled: !scope.checking },
   );
