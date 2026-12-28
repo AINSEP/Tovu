@@ -3,7 +3,6 @@ import { useFetchQuery, useFetchMutation } from "@jini-ai/ui/fetch-query";
 import { useDirtyGuard } from "@jini-ai/ui/panel-kit";
 import { ApiError, describeApiError } from "@/lib/admin-http/request";
 import { useAdminLocale } from "@/hooks/use-admin-locale.hooks";
-import { COMMON_I18N } from "@/lib/i18n-common";
 import { t as defaultT } from "../deployment-host-i18n";
 import { dockerfileLoadErrorMessage, dockerfileSaveErrorMessage } from "@jini-ai/admin/deployment/deployment-i18n";
 import type { Translate } from "@jini-ai/core/text";
@@ -72,7 +71,7 @@ export function useDockerfileSource({ port, t, locale }: { port: DockerfileSourc
     readSaveConflict: ({ error }) => error instanceof ApiError && error.status === 412 ? readSaveConflictPayload(error) : null,
     describeFailure: ({ error, locale, operation }) => {
       const formatError = operation === "load" ? dockerfileLoadErrorMessage : dockerfileSaveErrorMessage;
-      return formatError({ locale, error: describeApiError({ e: error, fallback: COMMON_I18N[locale]?.["Try again"] ?? "Try again" }) });
+      return formatError({ locale, error: describeApiError({ e: error, fallback: defaultT({ locale, key: "Try again" }) }) });
     },
     writeClipboard: ({ contents }) => navigator.clipboard.writeText(contents),
   });
