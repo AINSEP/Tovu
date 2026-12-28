@@ -53,6 +53,27 @@ test("a live preflight refusal fails the daemon run and emits the explanation be
     failure: { code: "AGENT_EXECUTION_FAILED", runId: run.id, vendorMessage: "The assistant could not start: a selected Agent Plugin could not be loaded." } }]);
 });
 
+test("a refused pick tells the chat which plugin and why, with keys and local paths masked", async () => {
+  const { lifecycle, run } = await newRealLifecycleWithRun();
+  const appKey = `tovu_ak_0123456789ab.${'S'.repeat(32)}`;
+  const pinRefusal = `Agent Plugin 'missing' is not installed: ${appKey} at /Users/someone/site/plugins`;
+  await assert.rejects(captureDaemonRun({ prompt: "go", pluginRefIds: ["missing"] }, {
+    runId: run.id, lifecycle,
+    bindings: {
+      failRunBeforeStart,
+      siteTools: { start: async () => {}, preflight: async () => ({ prefix: null, refusalPrefix: "", pluginIds: [], pinRefusal }),
+        withRun: ({ fn }: { fn: () => unknown }) => fn(), finish() {} },
+    },
+  }), { message: "onStarted did not call the executor" });
+  const errors: string[] = [];
+  await lifecycle.stream({ runId: run.id, onEvent: event => {
+    if (event.kind === "error") errors.push((event.payload as { message: string }).message);
+  } });
+  assert.equal(errors.length, 1);
+  assert.match(errors[0]!, /could not be loaded\.\nAgent Plugin 'missing' is not installed: /);
+  for (const secret of ['S'.repeat(32), '/Users/someone']) assert.equal(errors[0]!.includes(secret), false, secret);
+});
+
 for (const agentId of ['claude', 'codex'] as const) test(`${agentId} launch carries plugin guidance exactly once through its declared carrier`, async () => {
   const capabilities = new AsyncLocalStorage<ReturnType<typeof assistantCliPermissions>['capabilities']>();
   const native = new AsyncLocalStorage<boolean>();

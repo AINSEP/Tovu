@@ -43,6 +43,27 @@ for (const configuredStore of [false, true]) {
   });
 }
 
+test("preflight says why a picked plugin cannot load and starts no optional guidance", async t => {
+  const deps = createRouteDeps();
+  await acceptToolRun({ deps, runId: "refused-pin", principalId: "member" });
+  const app = express();
+  registerAssistantToolExecRoutes({ router: app, workspaceId: deps.workspaceId, runStore: deps.chatRunLedger.durable,
+    toolSurface: { daemonCalls: { listToolsFor: async () => [], executor: {
+      execute: async () => assert.fail("unexpected execution"), cancel() {}, getAuditRecord: () => null,
+      resumeConfirmation: () => assert.fail("unexpected approval"),
+    } } },
+    plugins: {
+      controller: { start: async () => assert.fail("must not start"), forget() {} },
+      pinnedPrefix: async () => ({ refusal: "Agent Plugin 'picked' is not installed" }), refusalPrefix: () => "withheld tools",
+      emit: async () => {},
+    }, reporter: createRouteIncidentReporter().reporter }, {});
+  const baseUrl = await startTestServer(app, t);
+  const response = await fetch(`${baseUrl}/internal/agent-plugin-preflight`, { method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${ensureToolExecToken({}, {})}` }, body: JSON.stringify({ runId: "refused-pin" }) });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { prefix: null, refusalPrefix: "withheld tools", pluginIds: [], pinRefusal: "Agent Plugin 'picked' is not installed" });
+});
+
 test("preflight keeps pinned guidance and reports a controller rejection only for a live site attempt", async t => {
   const deps = createRouteDeps();
   await acceptToolRun({ deps, runId: "preflight-fault", principalId: "member" });

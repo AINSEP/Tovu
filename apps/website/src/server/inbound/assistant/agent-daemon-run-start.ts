@@ -194,11 +194,14 @@ async function terminalizePreparationFailure({ ports, error }: { ports: RunPorts
   const { errorId } = reporter.record({ error, step: "Prepare assistant execution", operation: "assistant.run.prepare" }, {
     attributes: { runId: run.id, stage: runState.startupStage.toLowerCase().replaceAll(" ", "-") },
   });
-  // Say the step and the cause, so the person can tell whether sending again can help. Jini's
-  // startup formatter does not know Tovu's own key shape or local paths, so those are masked here.
-  const failure = ports.startupMessage({ stage: runState.startupStage, error }, {});
-  const reason = maskLocalPaths({ text: redactSecretShapes({ text: failure }).text });
+  // Say the step and the cause, so the person can tell whether sending again can help.
+  const reason = maskForChat({ text: ports.startupMessage({ stage: runState.startupStage, error }, {}) });
   await failRunBeforeStart({ lifecycle: runLifecycle, runId: run.id, message: `${reason}\nReference ${errorId}.` }, {});
+}
+
+/** Jini's formatters do not know Tovu's own key shape or local paths, so failure text is masked here. */
+function maskForChat({ text }: { text: string }, _optional = {}): string {
+  return maskLocalPaths({ text: redactSecretShapes({ text }).text });
 }
 
 function holdRun({ ports, run, runLifecycle }: {
@@ -383,7 +386,9 @@ toolAccessRuns.set(run.id, { ...toolAccessRun, agentId });
 ports.runState.startupStage = 'Agent Plugin preparation';
 const pluginPreparation = await prepareSitePlugins(ports, { agentId }, {});
 if (pluginPreparation.prefix === null) {
-  await failRunBeforeStart({ lifecycle: runLifecycle, runId: run.id, message: "The assistant could not start: a selected Agent Plugin could not be loaded." }, {}); return;
+  const { pinRefusal } = pluginPreparation;
+  const why = pinRefusal ? `\n${maskForChat({ text: pinRefusal })}` : "";
+  await failRunBeforeStart({ lifecycle: runLifecycle, runId: run.id, message: `The assistant could not start: a selected Agent Plugin could not be loaded.${why}` }, {}); return;
 }
 const pluginPromptPrefix = pluginPreparation.prefix;
 ports.runState.startupStage = 'session binding';
@@ -429,7 +434,7 @@ function assembleRunPrompt(ports: RunPorts & { sessionBinding: RunSessionBinding
 /** The server owns pinned guidance and automatic consent, including later tool-triggered
  * preparation. No controller or plugin lifecycle is constructed in this process. Transport
  * failure remains optional for automatic guidance, but an explicit pinned pick fails closed. */
-async function prepareSitePlugins(ports: RunPorts, { agentId }: { agentId: string }, _optional = {}): Promise<{ prefix: string | null; refusalPrefix: string; pluginIds: string[]; offer?: AgentPluginGuidanceOffer | null }> {
+async function prepareSitePlugins(ports: RunPorts, { agentId }: { agentId: string }, _optional = {}): Promise<{ prefix: string | null; refusalPrefix: string; pluginIds: string[]; offer?: AgentPluginGuidanceOffer | null; pinRefusal?: string }> {
   const { siteTools, run, pluginAbort, console, pluginRefIds, getAgentDef } = ports;
   // Only an argv-bound def that takes the prompt last can try variants; a missing def stops that
   // optional path and keeps one-shot preparation rather than guessing.

@@ -31,7 +31,7 @@ const toolResponse = z.object({ tools: z.array(z.object({
   readOnly: z.boolean().optional(), requiresConfirmation: z.boolean().optional(),
   timeoutMs: z.number().optional(), maxOutputBytes: z.number().optional(),
 }).passthrough()) });
-const preflightResponse = z.object({ prefix: z.string().nullable(), refusalPrefix: z.string(), pluginIds: z.array(z.string()) }).strict();
+const preflightResponse = z.object({ prefix: z.string().nullable(), refusalPrefix: z.string(), pluginIds: z.array(z.string()), pinRefusal: z.string().optional() }).strict();
 const guidanceOffer = z.object({ offerId: z.string().min(1), fullSections: z.array(z.object({ pluginId: z.string().min(1), text: z.string() }).strict()),
   fullPrefix: z.string(), catalogPrefix: z.string() }).strict();
 const offerResponse = preflightResponse.extend({ offer: guidanceOffer.nullable() }).strict();
