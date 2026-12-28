@@ -391,6 +391,14 @@ function applyProductTelemetryEnv({ env, productTelemetry }: {
   }
 }
 
+function applyDesktopLaunchPreferences({ env, input }: {
+  env: NodeJS.ProcessEnv; input: Pick<BuildServeEnvInput, "isPackaged" | "localFailureRecords">;
+}, _optional = {}): void {
+  // buildCliEnv cleared inherited copies; main now supplies the authoritative launch fact.
+  if (input.isPackaged !== undefined) env.TOVU_PACKAGED_DESKTOP = input.isPackaged ? '1' : '0';
+  if (input.localFailureRecords !== undefined) env.TOVU_DESKTOP_FAILURE_RECORDS = input.localFailureRecords ? '1' : '0';
+}
+
 /**
  * Build the child's environment for `tovu serve`.
  *
@@ -482,9 +490,7 @@ function buildServeEnv(input: BuildServeEnvInput, { warn = console.warn }: { war
   // Serve alone consumes this capability over startup IPC. Other CLI commands need none.
   const inherited = splitNodeStartupSecrets({ env: input.baseEnv ?? process.env, keys: STARTUP_SECRET_KEYS });
   const env = buildCliEnv({ baseEnv: input.baseEnv, siteDir: input.siteDir }, { warn });
-  // buildCliEnv cleared inherited copies; main now supplies the authoritative launch fact.
-  if (input.isPackaged !== undefined) env.TOVU_PACKAGED_DESKTOP = input.isPackaged ? '1' : '0';
-  if (input.localFailureRecords !== undefined) env.TOVU_DESKTOP_FAILURE_RECORDS = input.localFailureRecords ? '1' : '0';
+  applyDesktopLaunchPreferences({ env, input });
   applyProductTelemetryEnv({ env, productTelemetry: input.productTelemetry });
   delete env.TOVU_PUBLIC_URL;
   // Ownership comes from the host that registers this connection, never from its display name.

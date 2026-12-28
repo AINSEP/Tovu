@@ -92,7 +92,7 @@ test("ROUTE: a rejected tool input keeps the tool and field names on the wire", 
   registry.register({
     descriptor: { id: "sample_lookup" },
     policy: { authorize: () => "allow" },
-    handler: ({ input }) => {
+    handler: async ({ input }) => {
       // The empty request exercises the same typed validation path used by registered handlers.
       if (typeof (input as { item_id?: unknown }).item_id !== "string") {
         throw new ToolInputError({ message: 'sample_lookup: "item_id" must be a string' });

@@ -38,11 +38,20 @@ export async function alertRunFinished({ status }: { status: RunOutcome }, {
 } = {}): Promise<void> {
   try {
     const preferences = await load();
-    if (preferences.soundEnabled) play({ id: status === "succeeded" ? preferences.successSoundId : preferences.failureSoundId });
+    playRunSound({ status, preferences, play });
     if (preferences.desktopEnabled && !inView()) await notifyRunFinished({ status, notify });
   } catch (error) {
     warnAlertFailure({ error, logger });
   }
+}
+
+function playRunSound({ status, preferences, play }: {
+  status: RunOutcome;
+  preferences: Awaited<ReturnType<typeof loadNotifications>>;
+  play: typeof playSound;
+}, _optional = {}): void {
+  if (!preferences.soundEnabled) return;
+  play({ id: status === "succeeded" ? preferences.successSoundId : preferences.failureSoundId });
 }
 
 async function notifyRunFinished({ status, notify }: { status: RunOutcome; notify: typeof showCompletionNotification }) {
