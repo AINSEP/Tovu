@@ -55,6 +55,7 @@ import { fetchTextWithTimeout } from "@jini-ai/platform/fetch-with-timeout";
 import { DEFAULT_AGENT_ID } from "#src/server/inbound/assistant/default-agent-id";
 import { refusalReason } from "#src/server/inbound/shared/refusal-reason";
 import { respondToApiError } from "#src/server/error-mapping/respond";
+import { translateRetiredPluginRefs } from "#src/features/agent-plugins/bundled-catalog";
 /** Host binding: the installed yauzl SDK + agent-plugins streaming reader back the document archive guard. */
 const documentArchiveDeps = { yauzl: yauzl as unknown as YauzlPort, createArchiveReader: createYauzlAgentPluginArchiveReader };
 
@@ -185,7 +186,7 @@ function sitePluginContext({ run, context, signal, plugins, lookup }: {
   };
   const pluginContext: AutomaticPluginRun = {
     principal: { id: run.principalId }, conversationId: run.conversationId, state: context.agentPluginState,
-    query: context.userPrompt ?? context.prompt, pinned: context.pluginRefIds, signal,
+    query: context.userPrompt ?? context.prompt, pinned: translateRetiredPluginRefs({ pluginRefIds: context.pluginRefIds }), signal,
     emitSurface: emission => emit({ ...emission.payload, type: emission.channel, ...(emission.channel === "mcp-ui" ? { toolUseId: `agent-plugins:${run.runId}` } : {}) }),
     publish: value => emit({ type: "agent_plugins", ...value }),
   };

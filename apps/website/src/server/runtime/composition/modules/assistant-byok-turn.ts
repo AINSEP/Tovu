@@ -18,6 +18,7 @@ import { createAiTraceRecorder } from "@jini-ai/core/contracts/ai-trace";
 import { readChatAgentPluginState } from "@jini-ai/agent-plugins/lifecycle";
 import { resolveAgentPluginRefs } from "#src/features/agent-plugins/lifecycle";
 import { omitPlaybook } from "#src/assistant/playbook";
+import { translateRetiredPluginRefs } from "#src/features/agent-plugins/bundled-catalog";
 import { randomUUID } from "node:crypto";
 import { createByokRunUsage } from "./assistant-byok-run-usage.js";
 import { prepareByokTurnSetup } from "./assistant-byok-preflight.js";
@@ -178,6 +179,16 @@ export type ByokTurnContext = {
   runProvider?: typeof runProviderToolTurn;
 };
 
+/** Retired picks load their replacement. Two different picks with one replacement load it once;
+ * the same id picked twice still repeats. O(n) in picks. */
+function currentPicks({ pinned }: { pinned: string[] }, _optional = {}): string[] {
+  const firstPick = new Map<string, string>();
+  return pinned.flatMap(picked => translateRetiredPluginRefs({ pluginRefIds: [picked] }).filter(current => {
+    if (!firstPick.has(current)) firstPick.set(current, picked);
+    return firstPick.get(current) === picked;
+  }));
+}
+
 /** Loads explicit picks independently, so one unavailable plugin cannot discard the others.
    * Returns the ordered prompt suffix and why each skipped pick failed; failures never escape.
    * @complexity One sequential lifecycle resolution per pinned reference; O(guidance bytes) space. */
@@ -189,7 +200,7 @@ async function loadPinnedPluginGuidance({ pinned }: { pinned: string[] }, routeD
     };
     let prefix = "";
     // The playbook is already in the system prompt (resolveByokSystemPrompt).
-    for (const pluginId of omitPlaybook({ items: pinned })) {
+    for (const pluginId of omitPlaybook({ items: currentPicks({ pinned }) })) {
       // Explicit attachments bypass relevance matching, but a failed attachment must not end a run
       // or discard guidance from the other picks. The lifecycle still enforces activation and trust.
       try {
@@ -215,7 +226,7 @@ async function appendAutomaticPluginGuidance({ run, principal, conversationId, p
     try {
       const guidance = await automaticPluginRuns.start({ runId: run.id, context: {
         principal, conversationId, state: readChatAgentPluginState({ value: pluginBody.agentPluginState }),
-        query: typeof pluginBody.userPrompt === 'string' ? pluginBody.userPrompt.slice(0, 16000) : messages[messages.length - 1]?.content ?? '', pinned, signal: abort.signal,
+        query: typeof pluginBody.userPrompt === 'string' ? pluginBody.userPrompt.slice(0, 16000) : messages[messages.length - 1]?.content ?? '', pinned: translateRetiredPluginRefs({ pluginRefIds: pinned }), signal: abort.signal,
         emitSurface: async emission => { writeStreamEvent({ res, event: 'agent', data: toWireSurfacePayload({ emission, toolUseId: `agent-plugins:${run.id}` }) }); },
         publish: async value => { writeStreamEvent({ res, event: 'agent', data: { type: 'agent_plugins', ...value } }); },
       } });
