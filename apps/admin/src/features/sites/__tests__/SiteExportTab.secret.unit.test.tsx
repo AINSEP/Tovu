@@ -22,6 +22,7 @@ it('keeps export-password reveal, value and copy human-only while retaining huma
   fireEvent.click(reveal);
   const field = await screen.findByLabelText('Export password');
   expect(field).toHaveValue(password);
+  expect(field).toHaveAccessibleDescription("Send this password separately");
   expect(field.closest('[data-agent-private]')).not.toBeNull();
   const copy = screen.getByRole('button', { name: 'Copy' });
   expect(copy).not.toHaveAttribute('data-agent-element');

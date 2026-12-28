@@ -2,7 +2,7 @@ import { adminFailureChannel } from "../../../lib/admin-failure-channel";
 import { WORKSPACE_ID } from "@jini-ai/admin/shell/lib/admin-http/config";
 import { request, requestDevSiteSwitch } from "../../../lib/admin-http/request";
 import type { AdminGeneratedSiteKey, AdminImportedSiteKey, AdminRevealedSiteKey, AdminSiteKeyStartFreshPreview, AdminSiteKeyStatus, AdminStartedFreshSiteKey } from "@jini-ai/core/contracts/site/site-key";
-import type { AdminCreatedSite, AdminCreatedSiteAgentPluginTokens, AdminLocalSiteAction, AdminSiteActivation, AdminSitesSnapshot, AdminTokenSignInPlugin, SitesUserConfig, SitesUserConfigPatch } from "@jini-ai/core/contracts/site/admin-sites";
+import type { AdminCreatedSite, AdminCreatedSiteAgentPluginTokens, AdminLocalSiteAction, AdminSiteActivation, AdminSitesSnapshot, SitesUserConfig, SitesUserConfigPatch } from "@jini-ai/core/contracts/site/admin-sites";
 
 /** The admin API calls of the sites feature. */
 export const sitesApi = {
@@ -23,10 +23,6 @@ export const sitesApi = {
       method: "POST",
       body: JSON.stringify(input),
     } }),
-  /** Installed Agent Plugins that take a pasted access token — the create form's optional
-   *  "connect now" fields. A given token is checked, then applied on the new site's first start. */
-  listTokenSignInPlugins: () =>
-    request<{ plugins: AdminTokenSignInPlugin[] }>({ path: `/workspaces/${WORKSPACE_ID}/system/sites/token-sign-in-plugins` }),
   /** Persist `name` as the site the NEXT boot serves. Writes `TOVU_SITE=<name>` to the repo-root
    *  `.env` and returns restart instructions — it does not kill, signal, or re-exec anything, and
    *  this process keeps serving whatever it booted with. See {@link AdminSiteActivation}. */

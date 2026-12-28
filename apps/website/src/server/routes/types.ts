@@ -16,7 +16,7 @@ import type { SiteProduct } from "@jini-ai/cms/public-http/http/site/render-cont
 import type { ExportReport } from "@tovu/contracts/export-report";
 import type { ObservabilityPort } from "@jini-ai/core/contracts/observability";
 import type { ContentKernel } from "#src/platform/db/content-kernel";
-import type { PeerSiteReads } from "#src/assistant/host-ports";
+import type { ChatBulkDeletionFor, PeerSiteReads } from "#src/assistant/host-ports";
 import type { SiteSearchRuntime } from "#src/server/runtime/composition/modules/site-search";
 import type { SiteBinding } from "@jini-ai/core/contracts/site/platform-site-dir";
 import type { SiteBackupSources } from "#src/features/site-backup/sources";
@@ -43,8 +43,7 @@ import type { EntryRepoPort, EntryListPort, EntryPublishReadPort } from "@jini-a
 import type { BeforeSaveHookPort } from "@jini-ai/cms/posts/post-before-save";
 import type { PagesHtmlDocumentStoreFactory } from "@jini-ai/core/contracts/site/page-html-store";
 import type { RecordedHtmlWrites } from "@jini-ai/core/contracts/site/page-html-store";
-import type { ChatStoreFactory } from "@jini-ai/chat/store/runtime";
-import type { ChatRunLedger } from "../../assistant/persistence/run-ledger.js";
+import type { ChatRunLedger, ChatStoreFactory } from "@jini-ai/chat/store/runtime";
 import type { AgentSessionStore } from "@jini-ai/daemon/store/agent-sessions";
 import type { PresentationSettingsRepoPort } from "../../features/presentation/index.js";
 import type { SettingsRepoPort, getEffective, set } from "../../features/settings/index.js";
@@ -1138,7 +1137,7 @@ export type RouteDeps = ClockDeps & IdentityDeps & MediaDeps & CredentialsDeps &
    * Per-owner bulk chat deletion (preview, then confirmed apply) over the same chat kernel as
    * `chatHistory`. Optional: compositions without one answer chat cleanup with a plain 503.
    */
-  chatBulkDeletionFor?: import("#src/assistant/persistence/store-factory").ChatBulkDeletionFor;
+  chatBulkDeletionFor?: ChatBulkDeletionFor;
   /**
    * How an assistant turn's run ENDS in chat history, over the same `chat.db` as `chatHistory`:
    * first terminal write wins per run, the server finalizer's settle, and the boot-time repair of

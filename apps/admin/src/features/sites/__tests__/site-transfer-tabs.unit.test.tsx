@@ -300,8 +300,12 @@ describe("SiteImportTab", () => {
       const live = liveSite();
       renderImport(createFakeSiteTransferPort(), live);
       expect(screen.getByText("Imports into this new site.")).toBeTruthy();
-      expect((screen.getByLabelText("Website address") as HTMLInputElement).value).toBe("https://example.com/about");
-      fireEvent.click(screen.getByRole("button", { name: "Import with the assistant" }));
+      const address = screen.getByLabelText("Website address");
+      expect(address).toHaveValue("https://example.com/about");
+      expect(address).toHaveAccessibleDescription("The assistant opens with the request written. Press Send to start.");
+      const start = screen.getByRole("button", { name: "Import with the assistant" });
+      handle(start, "sites-import-live-start", "button", "Open the assistant with the import request");
+      fireEvent.click(start);
       expect(insertText).toHaveBeenCalledWith("Import the live website at https://example.com/about into this site with the site-import agent plugin.");
       expect(live.start).not.toHaveBeenCalled();
     } finally {
@@ -456,6 +460,7 @@ describe("transfer tab presentation contracts", () => {
     const live = screen.getByLabelText("Website address");
     handle(live, "sites-import-live-address", "field", "Address of the live website to import");
     expect(live.getAttribute("type")).toBe("url");
+    expect(live).toHaveAccessibleDescription("The new site opens with the request written. Press Send there to start.");
     expect(live.getAttribute("inputmode")).toBe("url");
     expect(live.getAttribute("placeholder")).toBe("https://");
     expect(live.getAttribute("aria-describedby")).toBe("sites-import-live-hint");

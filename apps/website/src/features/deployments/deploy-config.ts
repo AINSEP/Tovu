@@ -34,7 +34,7 @@ import {
  * rather than silently guess.
  *
  * Architectural role:
- * `features/deployments` (a `PROMOTED_NO_DEEP_IMPORTS` module — `.dependency-cruiser.mjs`): reached
+ * `features/deployments` (a guarded module — `.dependency-cruiser.mjs`): reached
  * only through `./index.ts`, never by a deep import into this file directly.
  */
 

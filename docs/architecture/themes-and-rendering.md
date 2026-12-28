@@ -10,6 +10,12 @@ The website turns a site URL, content and the selected theme into a visitor docu
 
 **ADR difference.** Repository file [`ADS-memory/reports/architecture/ADR-020-theme-capability-tiers.md`](../../ADS-memory/reports/architecture/ADR-020-theme-capability-tiers.md) describes declarative, templated and code tiers. [`features/theme/theme-manifest-fields.ts`](../../apps/website/src/features/theme/theme-manifest-fields.ts) also accepts `handlebars` and `static`. The parser's list describes manifest values. For actual rendering behavior follow [`server/inbound/public-http/http/site/render-site.ts`](../../apps/website/src/server/inbound/public-http/http/site/render-site.ts).
 
+## Assistant theme changes
+
+The proposal for a once-per-run approval on existing-theme edits is closed. The assistant can write or patch theme files using its existing theme permissions. File replacements retain a previous revision for recovery. Changes to executable content follow their own review rules, and permanent deletions require visible approval.
+
+Changing the active theme follows the existing **Ask before switching the site theme** setting. The preference applies to theme switching and does not grant permission to edit theme files.
+
 ## Trace a visitor page
 
 1. [`server/runtime/composition/http-app/mount-public-site.ts`](../../apps/website/src/server/runtime/composition/http-app/mount-public-site.ts) registers theme assets and previews before site pages. [`server/inbound/public-http/routes/site/pages.ts`](../../apps/website/src/server/inbound/public-http/routes/site/pages.ts) orders listing rewrites, home, nested paths and finally `/:slug`. For redirect precedence inspect the pre-content and post-content callbacks in [`server/inbound/public-http/routes/site/pages/handlers/slug-routes.ts`](../../apps/website/src/server/inbound/public-http/routes/site/pages/handlers/slug-routes.ts).

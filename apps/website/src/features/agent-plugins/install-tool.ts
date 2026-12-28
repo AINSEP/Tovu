@@ -5,7 +5,7 @@ import { agentPluginsToolMetadata as toolMetadata } from '../../contracts/core/t
 import { createHash } from "node:crypto";
 import { createAgentPluginsInstallCatalog } from "@jini-ai/agent-plugins/site/tool-catalog";
 import { zipLocalFolder } from "@jini-ai/agent-plugins/folder-zip/node";
-import { PLUGIN_INSTALL_SOURCE_SCHEMA } from "../../contracts/headless/plugin-install-source.js";
+import { PLUGIN_INSTALL_SOURCE_SCHEMA } from "../../contracts/headless/index.js";
 import { listInstalledPlugins, maxAgentPluginInstallArchiveBytes, preferBundledAgentPluginDigests, readBundledAgentPluginDigests, seedBundledAgentPlugins } from "./lifecycle.js";
 import { previewUploadedAgentPlugin, installUploadedAgentPlugin } from "./install-upload.js";
 import { agentPluginActivations } from "./activation-effects.js";
