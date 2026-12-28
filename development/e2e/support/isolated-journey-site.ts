@@ -4,6 +4,7 @@ import path from "node:path";
 import type { PlaywrightTestConfig } from "@playwright/test";
 import { pickFreePort } from "../../scripts/free-port.mjs";
 import { resolvePackagedDesktopApp } from "../desktop/_app-target.js";
+import { processComposedBundledSourceRootSync } from "../../../apps/website/src/features/agent-plugins/__tests__/fixtures/bundled-source-root.js";
 
 export const JOURNEY_ADMIN_USER = "admin";
 export const JOURNEY_ADMIN_PASSWORD = "tovu-journeys";
@@ -74,6 +75,9 @@ export async function createIsolatedJourneySite(
   const site: IsolatedJourneySite = buildSite({ suite, runtimeDir, siteDir, ports, database, runtime, packaged });
   const env: Record<string, string> = buildEnv({ homeDir, runtimeDir, ports, database, siteDir, emptySeeds, site });
   configureJourneyRuntime({ env, site, recordAssistantTrace });
+  // Most bundled plugins live in npm packages, not in `content/agent-plugins/`, so a source boot
+  // needs the composed bundle or they are "not found". A packaged app carries its own bundle.
+  if (!packaged) env.TOVU_BUNDLED_AGENT_PLUGINS_DIR = processComposedBundledSourceRootSync();
   writeFileSync(site.manifestPath, JSON.stringify({ site, env }), { mode: 0o600 });
   process.env[cacheKey] = JSON.stringify(site);
   return site;
