@@ -142,6 +142,42 @@ test("page writes use the shared root resolver and still validate page kind and 
   assert.equal((await repo.findById({ workspaceId: "w", id: "ordinary-post" }))!.bodyHtml, barePost.bodyHtml);
 });
 
+test("page edits use the id returned by the read", async () => {
+  const root = { ...barePost, slug: "/" };
+  const literal = { ...barePost, id: "literal-home", slug: "home" };
+  const { deps, repo } = bareDeps([root, literal]);
+  const site = { ...deps, recordedHtmlWrites: "enabled" as const,
+    pagesHtmlStore: (scope: { workspaceId: string; postId: string }) => new InMemoryPagesHtmlDocumentStore({
+      scope, deps: { repo, clock: { nowMs: () => 0 }, reportUnindexedRef: warnUnindexedEntryRef,
+        restoredEntryRefs: (required: Omit<Parameters<typeof restoredEntryRefs>[0], "report">) => restoredEntryRefs({ ...required, report: warnUnindexedEntryRef }) },
+    }),
+  };
+  const registrations = withContentTargets({ deps: site, registrations: buildPagesRegistrations({ deps: site, host: pagesToolHost }) });
+  const read = registrations.find(tool => tool.descriptor.id === "pages_read_html")!;
+  const write = registrations.find(tool => tool.descriptor.id === "pages_write_html")!;
+  const stored = (id: string) => repo.findById({ workspaceId: "w", id });
+  const html = '<main data-agent-element="page">Updated</main>';
+  const refused = await executeRegisteredTool({ registration: write, input: { slug: "home", html, expectedVersion: root.version } });
+  assert.equal(refused.status, "failed");
+  assert.match(refused.error!, /Use the page id from the read result/);
+  assert.deepEqual(await stored(root.id), root);
+  assert.deepEqual(await stored(literal.id), literal);
+
+  for (const [selector, expectedId, untouchedId, nextHtml, untouchedHtml] of [
+    ["home", root.id, literal.id, html, literal.bodyHtml],
+    [literal.id, literal.id, root.id, "<main>Literal page</main>", html],
+  ] as const) {
+    const result = await executeRegisteredTool({ registration: read, input: { id: selector } });
+    assert.equal(result.status, "completed", result.error);
+    const { id, version } = result.output as { id: string; version: number };
+    assert.equal(id, expectedId);
+    const edit = await executeRegisteredTool({ registration: write, input: { id, html: nextHtml, expectedVersion: version } });
+    assert.equal(edit.status, "completed", edit.error);
+    assert.equal((await stored(expectedId))!.bodyHtml, nextHtml);
+    assert.equal((await stored(untouchedId))!.bodyHtml, untouchedHtml);
+  }
+});
+
 test("combined media deletion plans resolve all slugs after admission and preserve one plan", async () => {
   const { deps } = bareDeps();
   const mediaRepo = new InMemoryMediaRepo({});
@@ -190,8 +226,8 @@ function recordingDeps(overrides: Partial<ContentTargetDeps> = {}) {
   };
   return { deps, log };
 }
-function synthetic(id: string, properties: Record<string, unknown>, sink: { input?: unknown }): ToolRegistration {
-  return { descriptor: { id, inputSchema: { type: "object", properties }, sideEffects: "none" },
+function synthetic(id: string, properties: Record<string, unknown>, sink: { input?: unknown }, sideEffects: ToolRegistration["descriptor"]["sideEffects"] = "none"): ToolRegistration {
+  return { descriptor: { id, inputSchema: { type: "object", properties }, sideEffects },
     policy: { authorize: () => "allow" }, handler: async ctx => { sink.input = ctx.input; return {}; } };
 }
 
@@ -212,6 +248,55 @@ for (const [toolId, kind, authEntity] of [
     assert.equal(log.some(entry => entry.startsWith(kind === "post" ? "media" : "post:")), false, "the other resolver never runs");
   });
 }
+
+test("only page reads resolve the admin home handle before dispatch", async () => {
+  const { deps } = bareDeps([{ ...barePost, slug: "/" }, { ...barePost, id: "literal-home", slug: "home" }]);
+  for (const [toolId, input, expected] of [
+    ["pages_read_html", { slug: "home" }, { id: barePost.id }],
+    ["content_read.content_post", { id: "home", kind: "page" }, { id: barePost.id, kind: "page" }],
+    ["content_read.content_post", { id: "literal-home", kind: "page" }, { id: "literal-home", kind: "page" }],
+    ["content_read.content_post", { id: "home" }, { id: "literal-home" }],
+    ["content_read.content_post", { id: "home", kind: "post" }, { id: "literal-home", kind: "post" }],
+    ["content_post_update", { id: "literal-home", kind: "page" }, { id: "literal-home", kind: "page" }],
+    ["content_post_delete", { id: "home" }, { id: "literal-home" }],
+    ["content_post_preview", { id: "home" }, { id: "literal-home" }],
+    ["seo_analyze_entry", { entryId: "home" }, { entryId: "literal-home" }],
+  ] as const) {
+    const sink: { input?: unknown } = {};
+    const properties = toolId === "seo_analyze_entry" ? { entryId: {} } : { id: {}, kind: {} };
+    const [registration] = withContentTargets({ deps, registrations: [synthetic(toolId, properties, sink)] });
+    assert.ok(registration);
+    const result = await executeRegisteredTool({ registration, input });
+    assert.equal(result.status, "completed", result.error);
+    assert.deepEqual(sink.input, expected, toolId);
+  }
+
+  const sink: { input?: unknown } = {};
+  const update = synthetic("content_post_update", { id: {}, kind: {} }, sink, "mutates-durable-state");
+  const [pageUpdate] = withContentTargets({ deps, registrations: [update] });
+  for (const input of [{ id: "home", kind: "page" }, { id: "home", kind: "post" }, { id: "home" }]) {
+    const result = await executeRegisteredTool({ registration: pageUpdate!, input });
+    assert.equal(result.status, "failed");
+    assert.match(result.error!, /Use the page id from the read result/);
+    assert.equal(sink.input, undefined);
+  }
+  const { deps: postDeps } = bareDeps([{ ...barePost, slug: "/" }, { ...barePost, id: "post-home", slug: "home", kind: "post" }]);
+  const [postUpdate] = withContentTargets({ deps: postDeps, registrations: [update] });
+  const postResult = await executeRegisteredTool({ registration: postUpdate!, input: { id: "home", kind: "post" } });
+  assert.equal(postResult.status, "completed", postResult.error);
+  assert.deepEqual(sink.input, { id: "post-home", kind: "post" });
+});
+
+test("a missing root is a page read error even when another page has id home", async () => {
+  const { deps } = bareDeps([{ ...barePost, id: "home" }]);
+  const sink: { input?: unknown } = {};
+  const [registration] = withContentTargets({ deps, registrations: [synthetic("pages_read_html", { id: {} }, sink)] });
+  assert.ok(registration);
+  const result = await executeRegisteredTool({ registration, input: { id: "home" } });
+  assert.equal(result.status, "failed");
+  assert.match(result.error ?? "", /PAGES_NOT_FOUND: .*slug '\/'.*content_read\.content_post/);
+  assert.equal(sink.input, undefined);
+});
 
 test("tools outside the CMS target families, or without a target key, are returned untouched", () => {
   const { deps } = recordingDeps();
