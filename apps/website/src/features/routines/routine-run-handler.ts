@@ -180,7 +180,7 @@ async function watchToCompletion({ required, actor, assistantMessageId, signal, 
 async function deleteQuietly({ required, actor, conversationId }: { required: RoutineRunHandlerRequired; actor: RoutineActor; conversationId: string }): Promise<void> {
   try { await required.chatHistory({ kind: "user", workspaceId: actor.workspaceId, userId: actor.principalId }).delete({ id: conversationId }, {}); }
   catch (error) {
-    // Cleanup must preserve the original failure that prevented the routine from starting.
+    // Best effort: a stray empty chat is harmless
     console.warn("Could not clean up the empty routine conversation", describeErrorForLog({ err: error }));
   }
 }

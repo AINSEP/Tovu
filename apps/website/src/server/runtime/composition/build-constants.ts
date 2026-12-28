@@ -55,7 +55,8 @@ function manifestAt({ file, read }: { file: string; read: ReadText }): { name?: 
     const value: unknown = JSON.parse(read(file, "utf8"));
     return value !== null && typeof value === "object" ? value as { name?: unknown; version?: unknown } : undefined;
   } catch (error) {
-    // An intermediate build folder may have no manifest. Keep walking up to the package root.
+    // A missing or unreadable package.json at one level is normal (dist/ folders); keep walking up.
+    // Only a missing package manifest is expected, so keep a diagnostic for other read failures.
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
       console.debug("Could not read a version manifest", describeErrorForLog({ err: error }));
     }

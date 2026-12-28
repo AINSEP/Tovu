@@ -209,7 +209,8 @@ export async function disposeDesktopAgentRuntime(
   try {
     if (host) {
       const [binding] = await Promise.allSettled([host]);
-      // Failed boot created no host to close. Its owner already reported the failure.
+      // The boot owner already reported the failure.
+      // Only a fulfilled boot created a host that needs to be closed.
       if (binding.status === "fulfilled") await binding.value.close({});
     }
   } finally {

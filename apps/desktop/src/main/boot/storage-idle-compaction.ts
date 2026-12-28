@@ -94,7 +94,8 @@ export function createStorageIdleCompaction(
       deps.recordAttempt({ dir, at: deps.now() });
       try { await deps.spawnCompact({ dir }); }
       catch (error) {
-        // A failed spawn still counts as an attempt so the idle loop keeps its cooldown.
+        // The child reports its own refusal; the cooldown still applies
+        // Keep the failure type here as well because spawning the child can itself fail.
         console.debug("Could not complete idle compaction", describeErrorForLog({ err: error }));
       }
       return "ran";

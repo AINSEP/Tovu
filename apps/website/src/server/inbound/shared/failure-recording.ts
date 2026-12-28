@@ -62,7 +62,8 @@ export function reportServerFailure(
       ...(exactSecrets ? { exactSecrets } : {}),
     });
   } catch (reportError) {
-    // An unrecorded incident must keep the fixed unavailable ID. Log only the safe reporter failure type.
+    // A reporter breach answers with the fixed unavailable ID: no fallback mint (an ID nothing recorded
+    // would send the owner looking for a missing incident) and no raw console line in its place.
     console.warn("Could not record the request incident", describeErrorForLog({ err: reportError }));
     return { errorId: UNAVAILABLE_ERROR_ID };
   }

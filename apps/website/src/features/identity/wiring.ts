@@ -282,8 +282,8 @@ function buildIdentityRouteDeps(
   // SPEC-006 0.6.0: forked off `seedResult` (not a second seed call) so `disablePrincipal` can
   // await just the owner id without waiting on the permission-migration fan-out below.
   const ownerPrincipalId = seedResult.then((result) => result.ownerPrincipalId);
-  // Observe settlement of the optional fork. Boot already reports the same failure through identityReady,
-  // and readers of ownerPrincipalId must still see its original rejection.
+  // A failed seed already rejects `identityReady`, which boot awaits (one readable error). This fork is only
+  // read later (`disablePrincipal`), so mark it handled; whoever does await it still sees the rejection.
   void Promise.allSettled([ownerPrincipalId]);
 
   const identityReady = createIdentityReady(seedResult, repos, required);

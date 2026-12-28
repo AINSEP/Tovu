@@ -15,7 +15,7 @@ async function publishRecoveryScope(
 ): Promise<void> {
   try { await guest.send?.(GUEST_RECOVERY_CHANNELS.scope, navigation); }
   catch (error) {
-    // Navigation and teardown can race delivery to the guest preload.
+    // The guest was detached before the scope could be sent.
     console.debug("Could not send the guest recovery scope", describeErrorForLog({ err: error }));
   }
 }

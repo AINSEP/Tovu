@@ -324,6 +324,8 @@ function releaseChatSubscription(
   { bridge, subscriptionId }: { bridge: RunnerInventoryBridge; subscriptionId: string }, _optional = {},
 ): void {
   void bridge.chatDetach({ subscriptionId }).catch((error: unknown) => {
+    // The renderer is already done with this subscription; a failed teardown invoke (window
+    // closing, main already torn down) has no remedy and nothing left to report to.
     console.debug("Could not release the chat subscription", describeErrorForLog({ err: error }));
   });
 }

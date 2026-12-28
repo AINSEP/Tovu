@@ -49,7 +49,7 @@ export function createAssistantServerFederation(
         if (optional.reporter) {
           void runDetached({ reporter: optional.reporter, operation: "assistant.federation.reload-after-lowering", work: () => reload({}) });
         } else {
-          // Without a reporter, keep the failed refresh local and let subsequent requests retry.
+          // Legacy embedders can omit telemetry and still retain their existing fail-soft refresh.
           void reload({}).catch((error: unknown) => {
             console.warn("Could not refresh the external tool registrations", describeErrorForLog({ err: error }));
           });

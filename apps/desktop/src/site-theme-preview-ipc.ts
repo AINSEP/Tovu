@@ -40,6 +40,7 @@ function getPreviewOwner(
     for (const off of owner.claims.values()) {
       try { off(); }
       catch (error) {
+        // The claim was removed before its underlying stream closed.
         // A failed release must not prevent the remaining claims from being released.
         console.debug("Could not release a disconnected theme preview", describeErrorForLog({ err: error }));
       }

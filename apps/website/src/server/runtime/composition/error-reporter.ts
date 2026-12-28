@@ -98,7 +98,7 @@ function forwardReport({ tracker, report }: { tracker: Pick<Tracker, "error">; r
     tracker.error({ error }, { context: forwarded });
     return true;
   } catch (error) {
-    // The host already wrote the incident. Keep this diagnostic local to avoid recursive reporting.
+    // The reporter already wrote the host record; a provider failure must not replace the incident.
     console.debug("Could not forward the incident to the tracker", describeErrorForLog({ err: error }));
     return false;
   }
