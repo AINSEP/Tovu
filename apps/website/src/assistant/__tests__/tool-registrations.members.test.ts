@@ -1,3 +1,4 @@
+import { executeRegisteredTool } from "./fixtures/execute-registered-tool.js";
 import { createContributionRegistry } from "@jini-ai/core";
 import type { ToolContributor as OwnedToolContributor, DerivedToolContributor as OwnedDerivedToolContributor } from "#src/assistant/index";
 /**
@@ -484,3 +485,27 @@ for (const decision of ["confirm", "decline"] as const) {
     assert.equal(sentMail.length, Number(decision === "confirm"));
   });
 }
+
+test("the host confirms each member email in a batch before sending it", async () => {
+  const { deps, sentMail } = fakeRouteDeps({ seed: [
+    seedMember({ id: "member-a", email: "a@example.test" }),
+    seedMember({ id: "member-b", email: "b@example.test" }),
+  ] });
+  const store = magicLinkStore();
+  const tool = membersRegistrations(deps, { surfaceExchanges: store }).get("members_request_magic_link");
+  assert.ok(tool);
+  const decisions = ["decline", "confirm"] as const;
+  let cards = 0;
+  const result = await executeRegisteredTool({ registration: tool, input: { items: [{ email: "a@example.test" }, { email: "b@example.test" }] } }, {
+    principalId: PRINCIPAL_ID,
+    async emitSurface(surface) {
+      assert.deepEqual(sentMail, [], "neither item may have sent before this approval");
+      const decision = decisions[cards++];
+      assert.ok(decision, "each batch item needs exactly one card");
+      answerMagicLink(store, surface, decision);
+    },
+  });
+  assert.equal(result.status, "completed", JSON.stringify(result));
+  assert.equal(cards, 2);
+  assert.deepEqual(sentMail.map(mail => (mail as { to: unknown }).to), [{ email: "b@example.test" }]);
+});

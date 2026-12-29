@@ -6,7 +6,7 @@ import { InMemoryKeyring } from "#src/features/webhooks/keyring.env";
 import assert from "node:assert/strict";
 import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 import test from "node:test";
-import { ToolInputError, type ToolExecutionOptions, type ToolExecutionContext } from "@jini-ai/core";
+import { createContributionRegistry, ToolInputError, type ToolExecutionOptions, type ToolExecutionContext } from "@jini-ai/core";
 import { createSurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
 import { InMemoryEventBus, InMemoryOutbox } from "@jini-ai/infra/events/memory-bus";
 import { MCP_UI_REDEEMABLE_TOOL_IDS } from "#src/assistant/mcp-ui-tool-calls";
@@ -20,6 +20,12 @@ import { handleSendBatchClaimed, SEND_BATCH_CLAIMED_EVENT } from "@jini-ai/user-
 import type { SendBatchJob } from "@jini-ai/user-management/newsletter/ports";
 import { createSystemClock, createRandomUuidGenerator } from "@jini-ai/platform/system";
 import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
+import { buildAssistantToolRegistrations } from "#src/assistant/tool-registrations";
+import { installFirstPartyToolContributors } from "#src/server/runtime/composition/tool-catalog-manifest";
+import { toAssistantRegistryDeps } from "#src/assistant/__tests__/fixtures/registry-deps";
+import { executeRegisteredTool } from "#src/assistant/__tests__/fixtures/execute-registered-tool";
+import { createRouteDeps } from "#src/server/runtime/composition/app";
+import type { DerivedToolContributor, ToolContributor } from "#src/assistant/index";
 
 
 const NOW = "2026-10-01T00:00:00.000Z";
@@ -644,5 +650,44 @@ for (const decision of ["confirm", "decline"] as const) {
     confirmation.answer({ decision });
     await confirmation.pending;
     assert.equal(h.messages.length, 2 * Number(decision === "confirm"));
+  });
+}
+
+for (const { toolId, item } of [
+  { toolId: "newsletter_send_test", item: { campaignId: "campaign" } },
+  { toolId: "newsletter_resend_confirmation", item: { subscriptionId: "subscription" } },
+]) {
+  test(`the host confirms each ${toolId} email in a batch before sending it`, async () => {
+    const h = await fixture();
+    await h.deps.newsletterSubscriptionRepo.save({ id: "subscription", workspaceId: "ws", listId: "list", subscriberId: "subscriber", status: "pending", source: "admin", subscribedAt: null, unsubscribedAt: null, consentRevisionIdAtSubscribe: null, createdAt: NOW, updatedAt: NOW });
+    h.deps.newsletterSubscriberDirectory.getContact = async () => ({ workspaceId: "ws", subscriberId: "subscriber", email: "reader@example.com", emailDeliverable: true });
+    const contributions = {
+      contributors: createContributionRegistry({ keyOf: ({ contribution }: { contribution: ToolContributor }) => contribution.domain }),
+      derivedContributors: createContributionRegistry({ keyOf: ({ contribution }: { contribution: DerivedToolContributor }) => contribution.domain }),
+    };
+    installFirstPartyToolContributors({ contributions });
+    const base = createRouteDeps();
+    const owner = await h.deps.userRepo.findByPrincipalId({ workspaceId: h.deps.workspaceId, principalId: "owner" });
+    assert.ok(owner);
+    await base.userRepo.save(owner);
+    const routeDeps = { ...base, ...h.deps, clock: base.clock, reporter: base.reporter, userRepo: base.userRepo };
+    const tool = buildAssistantToolRegistrations(toAssistantRegistryDeps({ routeDeps }), {
+      surfaces: { surfaceExchanges: h.store }, options: { contributions },
+    }).find(entry => entry.descriptor.id === toolId);
+    assert.ok(tool);
+    const decisions = ["decline", "confirm"] as const;
+    let cards = 0;
+    const result = await executeRegisteredTool({ registration: tool, input: { items: [item, item] } }, {
+      principalId: "operator",
+      async emitSurface(surface) {
+        assert.deepEqual(h.messages, [], "neither item may have sent before this approval");
+        const decision = decisions[cards++];
+        assert.ok(decision, "each batch item needs exactly one card");
+        h.store.deliver({ exchangeId: confirmationExchangeId(surface), principalId: "operator", params: { decision } }, { toolId });
+      },
+    });
+    assert.equal(result.status, "completed", JSON.stringify(result));
+    assert.equal(cards, 2);
+    assert.equal(h.messages.length, 1, JSON.stringify(result));
   });
 }
