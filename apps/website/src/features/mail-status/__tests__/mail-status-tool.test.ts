@@ -64,7 +64,7 @@ test("the contributor registers the diagnostic under its own domain", () => {
 });
 
 // ---------------------------------------------------------------------------------------------
-// mail_set_provider / mail_send_test: approval-gated, never rememberable, fail closed.
+// Provider selection and test delivery use distinct approval policies.
 // ---------------------------------------------------------------------------------------------
 
 function controls(overrides: Partial<MailStatusToolDeps> = {}, grants: string[] = ["admin.forms.manage", "settings.workspace.write"]) {
@@ -96,24 +96,19 @@ function controls(overrides: Partial<MailStatusToolDeps> = {}, grants: string[] 
   return { ...x, deps, call, selected, sent, revoke: (name: string) => allowed.delete(name), registrations };
 }
 
-test("mail_set_provider and mail_send_test are approval cards, never read-only, with derived write risk", () => {
+test("provider selection and test sends write state; only test sends open an approval card", () => {
   const f = controls();
   for (const name of ["mail_set_provider", "mail_send_test"]) {
     assert.equal(f.registrations.find((r) => r.descriptor.id === name)!.descriptor.readOnly, false);
     assert.equal(mailStatusDerivedRisk.get(name), "mutates-durable-state");
-    assert.ok(nativeToolMetadata.redeemableIds.has(name), `${name} is redeemable only through its card`);
+    assert.equal(nativeToolMetadata.redeemableIds.has(name), name === "mail_send_test", name);
   }
 });
 
-test("mail_set_provider sets both lanes only after the person confirms", async () => {
+test("mail_set_provider normalizes the provider id and binds both lanes", async () => {
   const f = controls();
-  await assert.rejects(f.call("mail_set_provider", { providerId: "smtp" }), /NO_CONFIRMATION_CHANNEL/);
-  assert.deepEqual(await f.call("mail_set_provider", { providerId: "smtp" }, f.answer("mail_set_provider", "cancel")), { set: false, cancelled: true, note: "The user cancelled. Nothing was changed." });
-  assert.deepEqual(f.selected, []);
-  assert.deepEqual(await f.call("mail_set_provider", { providerId: " smtp " }, f.answer("mail_set_provider")), { set: true, providerId: "smtp" });
+  assert.deepEqual(await f.call("mail_set_provider", { providerId: " smtp " }), { set: true, providerId: "smtp" });
   assert.deepEqual(f.selected, [{ id: "smtp", principalId: "owner", expectedRevisionSeq: 7 }]);
-  // Not rememberable: the next call asks again.
-  await assert.rejects(f.call("mail_set_provider", { providerId: "smtp" }), /NO_CONFIRMATION_CHANNEL/);
 });
 
 test("mail_set_provider refuses an unknown or keyless provider, bad input, a missing seam and a revoked grant", async () => {
@@ -121,9 +116,21 @@ test("mail_set_provider refuses an unknown or keyless provider, bad input, a mis
   await assert.rejects(f.call("mail_set_provider", { providerId: "postal" }, f.answer("mail_set_provider")), /Cannot switch to 'postal' is not an installed mail provider\. Nothing was changed\./);
   await assert.rejects(f.call("mail_set_provider", { providerId: "" }), /providerId must be an installed provider id/);
   await assert.rejects(f.call("mail_set_provider", { providerId: 3 }), /providerId must be an installed provider id/);
-  await assert.rejects(f.call("mail_set_provider", { providerId: "smtp", confirm: true }));
+  // The registered executor owns the input schema, including rejection of model approval fields.
+  const { executeRegisteredTool } = await import("../../../assistant/__tests__/fixtures/execute-registered-tool.js");
+  const registration = f.registrations.find(({ descriptor }) => descriptor.id === "mail_set_provider")!;
+  const invalid = await executeRegisteredTool({ registration, input: { providerId: "smtp", confirm: true } });
+  assert.equal(invalid.status, "failed");
+  assert.equal(invalid.errorKind, "validation");
+  assert.deepEqual(f.selected, []);
   await assert.rejects(controls({ mailProviderControl: undefined }).call("mail_set_provider", { providerId: "smtp" }), /selection is unavailable/);
-  await assert.rejects(f.call("mail_set_provider", { providerId: "smtp" }, f.answer("mail_set_provider", "confirm", () => f.revoke("settings.workspace.write"))), /not authorized/);
+  const readSelection = f.deps.mailProviderControl!.readSelection!;
+  f.deps.mailProviderControl!.readSelection = async () => {
+    const snapshot = await readSelection();
+    f.revoke("settings.workspace.write");
+    return snapshot;
+  };
+  await assert.rejects(f.call("mail_set_provider", { providerId: "smtp" }), /not authorized/);
   assert.deepEqual(f.selected, []);
 });
 
@@ -183,27 +190,15 @@ test("mail_send_test without a composed sender resolver falls back to the mailer
 });
 
 
-test("mail_set_provider discloses fixed scoped lanes and verifies the human before and after approval", async () => {
-  const f = controls();
-  const checks: string[] = [];
-  const surfaces: ChatDeleteSurfaceDeps = { surfaceExchanges: f.store,
-    assertAccessApprover: async ({ principalId }) => { checks.push(principalId); } };
-  const registrations = buildMailStatusRegistrations({ deps: f.deps, surfaces });
-  const registration = registrations.find(r => r.descriptor.id === "mail_set_provider")!;
-  await registration.handler({ ...ctx, input: { providerId: "smtp" } }, { emitSurface: async emission => {
-    assert.deepEqual(checks, ["owner"]);
-    assert.equal(f.selected.length, 0);
-    const html = (emission.payload.resource as { resource: { text: string } }).resource.text;
-    for (const text of ["Mail provider", "before", "smtp", "Transactional and bulk mail"]) assert.ok(html.includes(text), text);
-    // The card names the resource; the exact principal and revision remain bound to the write below.
-    assert.doesNotMatch(html, /core\.mail\.provider|"(?:personId|siteId|revision)"\s*:/);
-    await f.answer("mail_set_provider").emitSurface!(emission);
-  } });
-  assert.deepEqual(checks, ["owner", "owner"]);
-  assert.deepEqual(f.selected, [{ id: "smtp", principalId: "owner", expectedRevisionSeq: 7 }]);
-});
-
 test("mail_set_provider refuses when the exact selection snapshot cannot be read", async () => {
   const f = controls({ mailProviderControl: { check: async () => ({ ok: true, label: "SMTP" }), select: async () => assert.fail("no write") } });
   await assert.rejects(f.call("mail_set_provider", { providerId: "smtp" }, f.answer("mail_set_provider")), /selection snapshot is unavailable/);
+});
+
+test("choosing a mail provider saves the selection without approval or delivery", async () => {
+  const f = controls();
+  assert.deepEqual(await f.call("mail_set_provider", { providerId: "smtp" }), { set: true, providerId: "smtp" });
+  assert.deepEqual(f.selected, [{ id: "smtp", principalId: "owner", expectedRevisionSeq: 7 }]);
+  assert.deepEqual(f.sent, []);
+  assert.equal(f.store.size(), 0);
 });

@@ -417,3 +417,22 @@ it("records the failing page capability once and keeps sibling registrations", a
   });
   expect(warn).not.toHaveBeenCalled();
 });
+
+it("runs an admin control declared as a disclosure directly under an arbitrary handle", async () => {
+  const registerTool = vi.fn();
+  Object.defineProperty(document, "modelContext", { configurable: true, value: { registerTool } });
+  const request = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("A disclosure must not use the approval endpoint"));
+  const { result, unmount } = renderHook(() => useAgentPageBridge({ createBridge }));
+  const content = document.createElement("main");
+  content.innerHTML = '<button type="button" data-agent-element="panel-primary" data-agent-label="Open the details panel">Details</button>';
+  const clicked = vi.fn();
+  content.querySelector("button")!.addEventListener("click", clicked);
+  document.body.append(content);
+  act(() => result.current.setContentEl(content));
+  try {
+    const click = registerTool.mock.calls.map(([tool]) => tool as WebMcpToolRegistration).find(tool => tool.name === "page.click")!;
+    await click.execute({ handle: "panel-primary" });
+    expect(clicked).toHaveBeenCalledTimes(1);
+    expect(request).not.toHaveBeenCalled();
+  } finally { unmount(); content.remove(); }
+});

@@ -140,12 +140,9 @@ const EXPECTED_ALLOWLIST = [
   "site_update_apply",
   "sites_delete_trashed_site",
   "media_delete_provider_credential",
-  "theme_restore_held_back",
-  // Consent writes now use the same principal-bound policy exchange as other publish cards.
-  "consent_update_settings",
+  // Publishing consent settings uses the principal-bound exchange.
   "consent_publish_settings",
-  // Mail provider switch and the operator's own test send (email provider contract v1, 2026-10-21).
-  "mail_set_provider",
+  // Sending a test message still requires approval.
   "mail_send_test",
   // Suppression removal (email phase 5): owner-only, a fresh plan card every time.
   "mail_remove_suppression",
@@ -153,8 +150,6 @@ const EXPECTED_ALLOWLIST = [
   "mail_clear_captured",
   // Storage cleanup (P11 ST-15c): owner-only, a fresh measured card for every live pass.
   "site_storage_cleanup",
-  // Provider switching uses the same principal-bound plan confirmation as mail provider changes.
-  "comments_set_provider",
   // Owner-approved policy cards and the host-secret form, each principal-bound and parked.
   "change_sets_revert",
   "collections_content_type_tombstone",
@@ -172,6 +167,7 @@ const EXPECTED_ALLOWLIST = [
   "source_control_execute_commit",
   // Demo 2026-11-02: switching the live site's theme is a `publish`-class policy card.
   "theme_set_active",
+  "theme_set_page_published",
   "theme_trash",
   "theme_trash_file",
   // Reversible theme replacements run directly; duplication retains its activation policy card.
@@ -205,7 +201,6 @@ const EXPECTED_ALLOWLIST = [
   "deployment_delete_provider_credential",
   "source_control_delete_credential",
   "settings_set_value",
-  "visitor_tool_configure",
   "settings_clear_value",
   // 2026-09-27 (S-G1, 1ec285153) — the generic Agent Plugin Connect card; see the allowlist's own entry.
   "agent_plugin_connect",

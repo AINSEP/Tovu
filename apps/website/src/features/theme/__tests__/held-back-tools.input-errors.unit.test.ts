@@ -2,9 +2,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { ToolInputError } from "@jini-ai/core";
-import { createSurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
-import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
-import { createRandomUuidGenerator, createSystemClock } from "@jini-ai/platform/system";
 
 import { HeldBackThemeError } from "../held-back-choice.js";
 import type { HeldBackOperations } from "../held-back-gated-hooks.js";
@@ -17,9 +14,8 @@ import { buildHeldBackRegistrations } from "../tool-registrations.js";
  */
 
 function tools(check: HeldBackOperations["check"]) {
-  const surfaces = { surfaceExchanges: createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" }) };
   const operations = { check } as unknown as HeldBackOperations;
-  const registrations = buildHeldBackRegistrations({ deps: { workspaceId: "ws-held-back-tools", authorize: async () => ({ allowed: true, reason: "matched" }), operations }, surfaces });
+  const registrations = buildHeldBackRegistrations({ deps: { workspaceId: "ws-held-back-tools", authorize: async () => ({ allowed: true, reason: "matched" }), operations } });
   const byId = (id: string) => registrations.find(registration => registration.descriptor.id === id)!;
   return { check: byId("theme_check_held_back"), restore: byId("theme_restore_held_back") };
 }

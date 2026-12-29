@@ -14,6 +14,6 @@ export const ASSISTANT_CONTENT_EDIT_GUIDANCE =
 /** Owner-facing policy belongs in the built-in prompts, even when plugin guidance is unavailable. */
 export const ASSISTANT_HOUSE_RULES =
   "Reuse existing content, themes, widgets, plugins and credentials. Use secure cards for secrets. " +
-  "Use a visible approval card before deleting anything. " +
+  "Only spending money, posting or publishing, sending, and deleting require an approval card. Do not ask for approval in chat for other actions. " +
   "Preview before publishing. Check desktop and mobile when possible. Report the verified address or blocker. " +
   "Ask about choices that need the owner's judgment. Lead with the result and preserve actionable error details. ";

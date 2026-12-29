@@ -8,7 +8,7 @@ import { formatErrorForLog } from '@jini-ai/core';
 import { TOVU_ERROR_REDACTION_OPTIONS } from '@tovu/contracts/secret-redaction';
 import type { ConsentServicePorts } from '@jini-ai/cookie-consent/site/service';
 import type { ConsentToolHost } from '@jini-ai/cookie-consent/site/tool-registrations';
-import { approvalToolHandler } from '#src/contracts/core/human-confirm';
+import { settingsApprovalToolHandler } from '#src/contracts/core/human-confirm';
 import { deploymentRefusal, TOVU_CONSENT_BANNER_MODE_REFUSAL } from '#src/contracts/core/consent-refusal';
 import { consentPagePath as pagePath, consentRevisionToken, readConsentRequest } from '@jini-ai/cookie-consent/site/request';
 
@@ -39,5 +39,5 @@ export const consentServiceHostPorts = {
  * contract the HTTP routes share, bound once where `contributeConsentTools` is registered. */
 export const consentToolHost = {
   bannerModeRefusal: TOVU_CONSENT_BANNER_MODE_REFUSAL,
-  approvalToolHandler, readConsentRequest, consentRevisionToken,
+  approvalToolHandler: settingsApprovalToolHandler, readConsentRequest, consentRevisionToken,
 } satisfies ConsentToolHost;

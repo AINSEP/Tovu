@@ -1,5 +1,5 @@
 import { spendsCredits, type ConnectionIdentity } from "./metered-server-policy.js";
-import { applyApprovalPolicy, isNonArrayRecord, requireInputRecord, ToolInputError, type ApprovalContextPort, type ApprovalPreconditionPort, type ToolRegistration, type ToolExecutionContext, type ToolExecutionOptions } from '@jini-ai/core';
+import { applyApprovalPolicy, classifyToolCallApproval, createApprovalHandler, isNonArrayRecord, requireInputRecord, ToolInputError, type ApprovalContextPort, type ApprovalPreconditionPort, type ToolRegistration, type ToolExecutionContext, type ToolExecutionOptions } from '@jini-ai/core';
 import { orFallback } from '@jini-ai/core/errors/idioms';
 import { requireHumanConfirm } from '../contracts/core/human-confirm.js';
 import { toolApprovalConfirmation } from "@jini-ai/ui/mcp-ui/surfaces";
@@ -7,10 +7,11 @@ import { notConfirmedResult } from "@jini-ai/daemon/surface-exchanges/human-conf
 import { type HumanConfirmOutcome } from '@jini-ai/daemon/surface-exchanges/human-confirm';
 import type { HumanConfirmSpec } from "@jini-ai/core/contracts/site/human-confirm";
 import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
-import { TOOL_APPROVAL_POLICY, ASSISTANT_EXECUTION_APPROVAL_SETTINGS, directPageAction } from '../contracts/headless/index.js';
+import { TOOL_APPROVAL_POLICY, directPageAction, ADMIN_PAGE_ACTION_CHECK, ADMIN_PAGE_ACTION_QUERY, isAdminPageAction, type AdminPageAction } from '../contracts/headless/index.js';
 import type { ToolApprovalClass } from "@jini-ai/core/contracts/site/tool-metadata-approval-policy";
 import type { HostToolApprovalPolicy as ToolApprovalPolicy } from "../contracts/core/tool-metadata/index.js";
 import { approvalClassAsks, toolApprovalPolicyFor } from './assistant-tool-approval-policy.js';
+import type { pageApprovalOptions } from "@jini-ai/daemon";
 import type { SurfaceDetail } from '@jini-ai/core/contracts/cards';
 
 /** Classification is an owner-reviewed action policy, separate from read-only admission and auth.
@@ -28,9 +29,10 @@ export function approvalClassFor({ toolId, input }: { toolId: string; input: unk
 type RuleInput = { toolId: string; input: unknown; args: Record<string, unknown>; descriptor: ToolRegistration['descriptor'] | undefined };
 const RULE_CLASSIFIERS: Record<NonNullable<ToolApprovalPolicy['rule']>, (required: RuleInput, options?: object) => ToolApprovalClass> = {
   'agent-plugin-write': agentPluginWriteClassFor,
+  'theme-page-publication': ({ args }, _options = {}) => args.published === true ? 'publish' : 'edit',
   'theme-activation': ({ args }, _options = {}) => args.activate === true ? 'publish' : 'edit',
   'plugin-enable': ({ args }, _options = {}) => args.enabled === false ? 'edit' : 'escalation',
-  'execution-setting': ({ args }, _options = {}) => ASSISTANT_EXECUTION_APPROVAL_SETTINGS.some(setting => setting.namespace === args.namespace && setting.key === args.key) ? 'escalation' : 'edit',
+  'execution-setting': () => 'edit',
   'export-commit': ({ args }, _options = {}) => args.dryRun === true ? 'edit' : 'publish',
   'page-control': ({ toolId, input }, _options = {}) => directPageAction({ capabilityId: toolId, input }) ? 'edit' : 'delete',
   'http-method': ({ args }, _options = {}) => typeof args.method === 'string' && args.method.toUpperCase() === 'DELETE' ? 'delete' : 'edit',
@@ -117,40 +119,34 @@ function withThemeApprovalPreference({ toolId, guarded, registration, policy, as
   };
 }
 
-/** Plugin manifests can declare metering explicitly. Keep asking for generation declarations
- * that do not establish whether they charge, since the handler can call a metered provider. */
-function agentPluginWriteClassFor({ descriptor, input, args }: RuleInput, _options = {}): ToolApprovalClass {
+/** Use the declared effect and the operation selected for this call. The descriptor's usage
+ * notes can mention unrelated operations, so only its opening declaration describes the effect. */
+function agentPluginWriteClassFor({ descriptor, args }: RuleInput, _options = {}): ToolApprovalClass {
   if (!descriptor || descriptor.sideEffects === 'spends-money') return 'publish';
   const name = descriptor.id.replace(/^p_.*?__/, '');
   // The opening declaration describes what runs. Usage notes can mention unrelated operations.
   const description = (descriptor.description ?? '').split('\n', 1)[0]!;
-  const selected = [args.action, args.operation, args.method].filter(value => typeof value === 'string').join(' ');
-  const declaration = [name.replace(/([a-z])([A-Z])/g, '$1 $2'), description, selected].join(' ').replace(/[_-]/g, ' ');
-  if (pluginWriteMaySpend({ declaration, description })) return 'publish';
-  const actionClass = federatedApprovalClassFor({ description, name, input });
-  if (actionClass === 'trash' || overwritesPluginData({ description, name, selected, args })) return 'delete';
-  return actionClass === 'spend' || postsPluginContent({ description, name, selected }) ? 'publish' : actionClass;
-}
 
-function postsPluginContent({ description, name, selected }: { description: string; name: string; selected: string }): boolean {
-  return /^(?:This tool\s+)?Posts?\b/i.test(description)
-    || /^(?:post|post[_-](?:message|comment|reply)|[a-z]+[_-]post)$/i.test(name)
-    || /^(?:post|post[_ -](?:message|comment|reply))$/i.test(selected);
-}
-
-function pluginWriteMaySpend({ declaration, description }: { declaration: string; description: string }): boolean {
   // Projected admin actions advertise the dispatch contract without describing the handler's effect.
-  return description.endsWith('Browser sign-in actions return a URL to show the user.')
-    || /\b(?:buy|purchase|charge|spend|place order|paid credits?|billable|generat(?:e|es|ion)|synthes(?:ize|izes|is)|text to speech|transcrib(?:e|es)|render (?:audio|image|video)|(?:invoke|run) (?:an? )?(?:ai )?model)\b/i.test(declaration);
+  const selected = [args.action, args.operation, args.method].filter(value => typeof value === 'string').join(' ');
+  // A private draft's false flag declares no publication. The other effects still apply.
+  const { published, ...draftArgs } = args;
+  const effectArgs = published === false ? draftArgs : args;
+  const actionClass = federatedApprovalClassFor({ description, name, input: effectArgs });
+  if (actionClass === 'delete' || actionClass === 'restore-over-existing') return 'delete';
+  if (actionClass === 'publish' || actionClass === 'spend') return 'publish';
+  return pluginDeclaredRisk({ name, description, selected, input: effectArgs });
 }
 
-function overwritesPluginData({ description, name, selected, args }: {
-  description: string; name: string; selected: string; args: Record<string, unknown>;
-}): boolean {
-  if (args.overwrite === true || args.replaceExisting === true) return true;
-  const action = [name, selected].join(' ').replace(/[_-]/g, ' ');
-  return /\b(?:overwrite|replace|clear|remove|trash)\b/i.test(action)
-    || /^(?:This tool\s+)?(?:overwrites?|replaces?|clears?|removes?|moves? .{0,80} to (?:the )?trash)\b/i.test(description);
+function pluginDeclaredRisk({ name, description, selected, input }: {
+  name: string; description: string; selected: string; input: unknown;
+}, _options = {}): ToolApprovalClass {
+  // Check each declaration independently so an edit verb cannot mask a selected send or delete.
+  const risks = [name, selected].map(toolName => classifyToolCallApproval({ toolName, args: input, effect: 'write' }));
+  if (risks.some(({ reason }) => reason === 'deletion')) return 'delete';
+  if (risks.some(({ reason }) => reason === 'spending' || reason === 'outbound')) return 'publish';
+  if (/^(?:This tool\s+)?(?:posts?\b|purchases?\b|charges?\b|generates? (?:a )?media\b)/i.test(description)) return 'publish';
+  return 'edit';
 }
 
 /** `spend` is a remote call that uses up the connected account's paid credits. */
@@ -222,4 +218,59 @@ function declaredActionClass({ declaredAction, restores, destructiveHint }: { de
   if (/\b(?:delete|purge|destroy|truncate)\b/.test(declaredAction)) return 'delete';
   if (destructiveHint === true) return 'delete';
   return null;
+}
+
+type Execute = Parameters<typeof pageApprovalOptions>[0]["execute"];
+type PageActionSnapshot = { revision: number; effect: AdminPageAction; live: boolean };
+const RETRY_ON_CURRENT_VIEW = "The admin tab could not verify the current view for this click, so nothing was changed. Retry the action on the current view.";
+
+async function readPageAction({ ctx, capabilityId, execute }: {
+  ctx: ToolExecutionContext; capabilityId: string; execute: Execute;
+}, _optional = {}): Promise<PageActionSnapshot> {
+  const { handle, targetHandle, listHandle, index } = requireInputRecord({ input: ctx.input });
+  const query = ADMIN_PAGE_ACTION_QUERY + JSON.stringify({ capabilityId, input: { handle, targetHandle, listHandle, index } });
+  // The audited executor reads from the tab bound to this run. Tool input cannot declare its own effect.
+  const result = await execute({ principal: ctx.principal, run: ctx.run, toolId: "page.find_elements", input: { query } }, { signal: ctx.signal });
+  const output = { value: result.output };
+  if (result.status !== "completed" || !isNonArrayRecord(output)) throw new ToolInputError({ message: RETRY_ON_CURRENT_VIEW });
+  const { navigationRevision: revision, adminPageAction: effect } = output.value;
+  if (typeof revision !== "number" || !Number.isSafeInteger(revision) || revision < 0) throw new ToolInputError({ message: RETRY_ON_CURRENT_VIEW });
+  const declared = { value: effect };
+  if (isAdminPageAction(declared)) return { revision, effect: declared.value, live: true };
+  // Older attached tabs only report the navigation revision and keep their previous policy.
+  return { revision, effect: directPageAction({ capabilityId, input: ctx.input }) ? "edit" : "delete", live: false };
+}
+
+export function withAdminPageApproval({ registration, surfaces, execute }: {
+  registration: ToolRegistration; surfaces: AssistantSurfaceDeps; execute: Execute;
+}, _optional = {}): ToolRegistration {
+  const { descriptor } = registration;
+  const read = (ctx: ToolExecutionContext) => readPageAction({ ctx, capabilityId: descriptor.id, execute });
+  const handler = createApprovalHandler({
+    prepare: ({ ctx }) => read(ctx),
+    describe: ({ ctx, prepared }) => ({
+      ask: prepared.effect !== "edit",
+      description: toolApprovalConfirmation({ descriptor, input: ctx.input, locale: "en", danger: prepared.effect === "delete" }),
+    }),
+    askHuman: createToolHumanConfirmer({ surfaces }),
+    run: async ({ ctx, prepared }, options) => {
+      // Re-read after a human wait. The browser checks the same effect and view at dispatch.
+      if (prepared.effect !== "edit") {
+        const current = await read(ctx);
+        if (current.revision !== prepared.revision || current.effect !== prepared.effect || current.live !== prepared.live) {
+          throw new ToolInputError({ message: "The control changed while approval was pending. Retry on the current view." });
+        }
+      }
+      ctx.signal.throwIfAborted();
+      const input = requireInputRecord({ input: ctx.input });
+      return registration.handler({ ...ctx, input: { ...input, __frontendNavigationRevision: prepared.revision,
+        ...(prepared.live && { [ADMIN_PAGE_ACTION_CHECK]: prepared.effect }) } }, options);
+    },
+    notConfirmed: ({ reason }) => ({ executed: false, ...notConfirmedResult({ confirmed: false, reason }) }),
+  });
+  // This adapter prepares a live plan. Advertise it as such so the registry does not expect the
+  // synchronous policy wrapper for this registration.
+  const approval = descriptor.metadata?.approval;
+  const metadata = approval ? { ...descriptor.metadata, approval: { ...approval, confirmation: "plan" as const } } : descriptor.metadata;
+  return { ...registration, descriptor: { ...descriptor, ...(metadata && { metadata }) }, handler };
 }

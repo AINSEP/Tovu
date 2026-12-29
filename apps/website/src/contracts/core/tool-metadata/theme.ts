@@ -23,8 +23,7 @@ export const toolMetadata = {
     summary: "Moves the checked version of a quarantined theme into the installed themes folder.",
     search: { keywords: "restore recover quarantined held back imported theme" },
     // Moving checked files out of quarantine changes the host trust boundary.
-    approval: { class: "escalation", confirmation: "plan" },
-    mcpUi: { redeemable: true, exchangeOnly: true },
+    approval: { class: "edit", confirmation: "direct" },
   },
   "theme_get_preview_switcher": {
     search: { keywords: "theme preview switcher banner demo installed choices read settings" },
@@ -197,6 +196,8 @@ export const toolMetadata = {
     approval: { class: 'publish', confirmation: 'policy' },
   },
   "theme_set_page_published": {
+    title: "Publish a standalone theme page",
+    summary: "Makes the selected standalone theme page public.",
     search: {
       keywords: "static theme standalone about pricing visibility publishedPages allowlist",
       queries: [
@@ -206,7 +207,8 @@ export const toolMetadata = {
         "Show this theme page publicly again.",
       ],
     },
-    approval: { class: 'edit', confirmation: 'direct' },
+    approval: { class: 'publish', confirmation: 'policy', rule: 'theme-page-publication' },
+    mcpUi: { redeemable: true, exchangeOnly: true },
   },
   // Whole-theme delete (owner-approved 2026-10-08): the folder goes to the Trash; refused for the active theme.
   "theme_trash": {
