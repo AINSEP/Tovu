@@ -463,8 +463,7 @@ async function addLocalTrace(
     path: state.path, env, registry,
     host: state.host, warn: state.warn, secrets,
   }, state.testProbe) : undefined;
-  const failureRecords = installedSiteFailureRecords({ dataDir: state.required.localFailureDataDir, env,
-    warn: state.warn }, { secrets });
+  const failureRecords = installedSiteFailureRecords({ dataDir: state.required.localFailureDataDir, env }, { secrets });
   state.secrets.clear();
   const trace = await local?.ready;
   if (failureRecords?.enabled) leases.set("observability", [...(leases.get("observability") ?? []), failureRecords.port]);

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
@@ -117,14 +117,16 @@ test("packaged site recording keeps masked errors only, independently of the dev
 test("switching installed recording off prevents new rows and still expires old rows on the next launch", async t => {
   const { dir, boot } = fixture(t);
   const first = await boot({ TOVU_PACKAGED_DESKTOP: "1" }, dir);
-  for (const message of ["expired fixture", "current fixture"]) {
+  for (const message of ["expired fixture", "engine-expired fixture", "current fixture"]) {
     first.reporter.record({ error: new Error(message), operation: "site.failure", step: "Read" });
   }
   await first.ports.dispose({});
   const path = join(dir, "failure-records", "errors.sqlite");
   const file = openSqliteDatabase(path);
   try {
-    file.prepare("UPDATE errors SET occurred_at = ? WHERE message = ?").run(Date.now() - 61 * 86400000, "expired fixture");
+    const age = file.prepare("UPDATE errors SET occurred_at = ? WHERE message = ?");
+    age.run(Date.now() - 61 * 86400000, "expired fixture");
+    age.run(Date.now() - 31 * 86400000, "engine-expired fixture");
   } finally { file.close(); }
   const next = await boot({ TOVU_PACKAGED_DESKTOP: "1", TOVU_DESKTOP_FAILURE_RECORDS: "0" }, dir);
   next.reporter.record({ error: new Error("disabled fixture"), operation: "site.failure", step: "Read" });
@@ -147,4 +149,30 @@ test("a production server keeps queryable masked failure records with no setting
   const file = openSqliteDatabase(join(dir, "failure-records", "errors.sqlite"), { readonly: true });
   try { assert.deepEqual(file.prepare("SELECT error_id FROM errors").all(), [{ error_id: errorId }]); }
   finally { file.close(); }
+});
+
+test("read-only failure storage warns once while production telemetry stays usable", async t => {
+  const { dir, boot, warnings } = fixture(t);
+  const folder = join(dir, "failure-records");
+  mkdirSync(folder);
+  chmodSync(folder, 0o500);
+  const engineWarnings: string[] = [];
+  const warn = console.warn;
+  t.mock.method(console, "warn", (message: string) => {
+    if (message.includes("OBSERVABILITY_SQLITE_UNAVAILABLE")) engineWarnings.push(message);
+    else warn(message);
+  });
+  try {
+    const { ports, reporter } = await boot({ TOVU_RUNTIME_MODE: "production" }, dir);
+    for (const operation of ["http.request", "assistant.run"]) {
+      const { errorId } = reporter.record({ error: new Error("read-only fixture"), operation, step: "Read" });
+      assert.match(errorId, /^ERR-/);
+    }
+    await ports.dispose({});
+    const storageWarnings = [...warnings.filter(message => message.includes("local failure records")), ...engineWarnings];
+    assert.equal(storageWarnings.length, 1);
+    assert.deepEqual(readdirSync(folder), []);
+  } finally {
+    chmodSync(folder, 0o700);
+  }
 });

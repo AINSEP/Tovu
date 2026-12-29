@@ -18,7 +18,7 @@ function lookup({ t }: { t: TestContext }) {
 test("the owner can find a masked local failure by the displayed reference", async t => {
   const { dir, run } = lookup({ t });
   const secret = "opaque-fixture-credential";
-  const record = openLocalFailureRecords({ dataDir: dir, enabled: true, env: {}, warn: assert.fail }, { secrets: [secret] });
+  const record = openLocalFailureRecords({ dataDir: dir, enabled: true, env: {} }, { secrets: [secret] });
   assert.ok(record);
   const error = Object.assign(new Error(`Could not read site with ${secret}`), { code: "SITE_READ_FAILED" });
   await record.port.reportError({ error, context: { incidentId: errorId, operation: "site.read" } });
