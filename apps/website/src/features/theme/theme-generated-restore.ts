@@ -6,7 +6,7 @@ import { loadTheme } from "./theme.js";
 import { validateThemeFileWrite, writeThemeFile } from "./theme-file-writing.js";
 import { readThemeFile, ThemePathError } from "./theme-files.js";
 import { resolveThemeFileWriteScope } from "./theme-file-policy.js";
-import { listThemeFiles } from "./theme-file-listing.js";
+import { listThemeFilesForRestore } from "./theme-file-listing.js";
 
 
 /**
@@ -22,16 +22,16 @@ import { listThemeFiles } from "./theme-file-listing.js";
  * before mutating anything — not an OS-level transaction; a crash mid-restore can still leave a
  * partial tree, the same caveat every other multi-file write in this codebase already accepts.
  *
- * Reuses {@link listThemeFiles}'s walk for both sides (live and catalog) rather than a second directory
+ * Reuses {@link listThemeFilesForRestore}'s walk for both sides (live and catalog) rather than a second directory
  * walker: `THEME_CATALOG_DIR`'s own layout mirrors a real themes root's `<tier>/<id>/` shape (see that
- * constant's doc), so `listThemeFiles({ themeDir: catalogDir, themesRoot: catalogRoot })` passes the
- * same recognized-root check a live theme's call does, and inherits the same symlink-refusing,
- * bounded walk for free.
+ * constant's doc), so `listThemeFilesForRestore({ themeDir: catalogDir, themesRoot: catalogRoot })` passes the
+ * same recognized-root check a live theme's call does. Both inventories use the same
+ * symlink-refusing walk as the file listing. The file listing's response limits do not apply to
+ * the inventory of a complete release.
  *
  * @throws {ThemePathError} If this theme is not a compiled build (nothing to restore — every file
  * already resets per-file), or has no catalog original to restore from at all.
- * @complexity O(f) in the theme's own generated file count — two bounded directory walks plus one
- * `rmSync`/`copyFileSync` per generated file.
+ * @complexity Two directory walks and sorts, plus one `rmSync`/`copyFileSync` per generated file.
  */
 export function restoreBuiltThemeGeneratedTree(
   required: { themeDir: string; themesRoot: string; manifest: Pick<ThemeManifest, "id" | "tier" | "build" | "apiVersion"> },
@@ -52,9 +52,9 @@ export function restoreBuiltThemeGeneratedTree(
 
   // Enumerate both sides fully before touching disk, so a read failure on either side aborts before
   // any file is removed.
-  const liveGenerated = listThemeFiles({ themeDir, themesRoot }).filter((relativePath) => isGenerated({ relativePath }));
+  const liveGenerated = listThemeFilesForRestore({ themeDir, themesRoot }).filter((relativePath) => isGenerated({ relativePath }));
   const catalogRoot = join(themesRoot, THEME_CATALOG_DIR);
-  const catalogGenerated = listThemeFiles({ themeDir: catalogDir, themesRoot: catalogRoot }).filter((relativePath) => isGenerated({ relativePath }));
+  const catalogGenerated = listThemeFilesForRestore({ themeDir: catalogDir, themesRoot: catalogRoot }).filter((relativePath) => isGenerated({ relativePath }));
 
   const manifestWrite = prepareRestoredArtifactManifest({ ...required, catalogDir });
   for (const relativePath of liveGenerated) {
