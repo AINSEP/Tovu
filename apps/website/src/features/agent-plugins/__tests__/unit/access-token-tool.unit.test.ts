@@ -115,7 +115,7 @@ async function setup(
       if (options.switchOnFails) throw new Error("activations file busy");
       connected.push(serverId);
       const row = await repo.findByServerId({ workspaceId: WORKSPACE, serverId });
-      if (row && (row.allowedToolNames ?? "[]") === "[]") await repo.upsert({ ...row, enabled: true, allowedToolNames: JSON.stringify(["list_tables"]) });
+      if (row && (JSON.parse(row.allowedToolNames ?? "[]") as string[]).length === 0) await repo.upsert({ ...row, enabled: true, allowedToolNames: JSON.stringify(["list_tables"]) });
     },
     isPluginOffByOperator: async () => options.pluginOffByOperator === true,
     // Never the real activations file (switch-on-saved-token.unit.test.ts covers that one).
