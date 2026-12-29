@@ -35,13 +35,13 @@ export function bindContentTargetInputs(
     },
     resolvePost: async ({ selector }, { pageRead, checkPageWrite } = {}) => {
       const lookup = pageRead ? getAdminPageByHandle : getAdminPostByIdOrSlug;
+      const homeNotFoundCode = pageRead === "html" ? "PAGES_NOT_FOUND" : "CONTENT_POST_NOT_FOUND";
       let post: Awaited<ReturnType<typeof getAdminPostByIdOrSlug>>["post"];
       try {
         ({ post } = await lookup({ deps: { repo: routeDeps.postRepo }, input: { workspaceId: routeDeps.workspaceId, idOrSlug: selector } }));
       } catch (error) {
         if (error instanceof HomePageNotFoundError) {
-          const code = pageRead === "html" ? "PAGES_NOT_FOUND" : "CONTENT_POST_NOT_FOUND";
-          throw new ToolInputError({ message: `${code}: ${error.message} Use content_read.content_post without id to list ids and slugs.` });
+          throw new ToolInputError({ message: `${homeNotFoundCode}: ${error.message} Use content_read.content_post without id to list ids and slugs.` });
         }
         // Preserve the domain's own not-found reply, including Pages' stable error code.
         if (error instanceof PostNotFoundError) return selector;
