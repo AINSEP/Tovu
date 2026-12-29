@@ -233,3 +233,20 @@ test("installed execution agents can be rescanned through the tool with the scre
   });
   assert.deepEqual(calls, [true]);
 });
+
+test("the assistant can read and change all four saved chat behavior preferences", async () => {
+  const { call, principalId, deps } = await harness();
+  await deps.settingsUiTabsReady;
+  await Promise.all([deps.siteTitleReady, deps.siteConsentReady]);
+  const settings = [
+    { namespace: "core.assistant-chat-history", key: "compact", scope: "workspace", value: false },
+    { namespace: "core.assistant-live-chats", key: "always_on", scope: "workspace", value: false },
+    { namespace: "core.assistant-live-chats", key: "stop_on_exit", scope: "workspace", value: true },
+    { namespace: "core.interface", key: "preferSubagents", scope: "user", value: false },
+  ];
+  for (const { namespace, key, scope, value } of settings) {
+    await call("settings_set_value", principalId, { namespace, key, scope, value });
+    const { data } = await call("settings_get_effective", principalId, { namespace });
+    assert.equal(data.find((entry: { key: string }) => entry.key === key)?.value, value, `${namespace}.${key}`);
+  }
+});

@@ -6,6 +6,7 @@ import { assistantLiveChatsApi } from "../../lib/admin-http/assistant-live-chats
 import { redactSecretShapes } from "@tovu/contracts/secret-redaction";
 import { ApiError } from "../../lib/admin-http/request";
 import { settingsApi } from "../../lib/admin-http/settings-api";
+import { useAssistantRuntimePreferencesPreference } from "./assistant-runtime-preferences.adapter";
 
 type Port = NonNullable<Parameters<typeof ChatSettingsDialog>[0]["historyCompaction"]>;
 
@@ -71,7 +72,7 @@ function useLiveChatsHostLock({ open }: { open: boolean }, _optional = {}): bool
   return locked;
 }
 
-/** Jini's chat settings dialog with Tovu's saved site switches wired in: history compaction, Always on and Stop on exit. */
+/** Jini's chat settings dialog with Tovu's saved site switches and the per-person delegation preference. */
 export function ChatSettingsDialogWithCompaction({
   useSiteSwitchPortHook = useSiteSwitchPort, useLiveChatsHostLockHook = useLiveChatsHostLock, ...props
 }: Parameters<typeof ChatSettingsDialog>[0] & {
@@ -81,5 +82,12 @@ export function ChatSettingsDialogWithCompaction({
   const alwaysOn = useSiteSwitchPortHook({ open: props.open, namespace: ASSISTANT_LIVE_CHATS_NAMESPACE, settingKey: ASSISTANT_ALWAYS_ON_KEY, defaultOn: true });
   const stopOnExit = useSiteSwitchPortHook({ open: props.open, namespace: ASSISTANT_LIVE_CHATS_NAMESPACE, settingKey: ASSISTANT_STOP_ON_EXIT_KEY, defaultOn: false });
   const locked = useLiveChatsHostLockHook({ open: props.open });
-  return <ChatSettingsDialog {...props} {...(historyCompaction ? { historyCompaction } : {})} {...(alwaysOn ? { alwaysOn: { ...alwaysOn, locked } } : {})} {...(stopOnExit ? { stopOnExit } : {})} />;
+  // Use the dock's controller so the settings dialog and the existing gear share updates and one saved value.
+  const { preferences, update, saveFailed } = useAssistantRuntimePreferencesPreference({ enabled: props.open });
+  const multipleAgents = {
+    on: preferences.preferSubagents,
+    onChange: ({ on }: { on: boolean }) => update({ preferSubagents: on }),
+    error: saveFailed ? SWITCH_SAVE_FAILED : null,
+  };
+  return <ChatSettingsDialog {...props} multipleAgents={multipleAgents} {...(historyCompaction ? { historyCompaction } : {})} {...(alwaysOn ? { alwaysOn: { ...alwaysOn, locked } } : {})} {...(stopOnExit ? { stopOnExit } : {})} />;
 }

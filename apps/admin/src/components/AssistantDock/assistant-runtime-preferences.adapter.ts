@@ -17,6 +17,14 @@ export const assistantRuntimePreferencesPort: AssistantRuntimePreferencesPort = 
 };
 
 /** Composition hook used by the dock; the controller itself only receives an injected port. */
-export function useAssistantRuntimePreferencesPreference(): AssistantRuntimePreferencesController {
-  return useAssistantRuntimePreferences({ port: assistantRuntimePreferencesPort, namespace: CHAT_DISPLAY_NAMESPACE, defaults: DEFAULT_ASSISTANT_RUNTIME_PREFERENCES, useFetchQuery, useInvalidate });
+export function useAssistantRuntimePreferencesPreference(
+  { enabled = true }: { enabled?: boolean } = {},
+): AssistantRuntimePreferencesController {
+  // A closed settings dialog shares the cache but should not initiate its own ledger read.
+  const useRuntimeQuery: typeof useFetchQuery = (input, options) =>
+    useFetchQuery(input, { ...options, enabled: enabled && options?.enabled !== false });
+  return useAssistantRuntimePreferences({
+    port: assistantRuntimePreferencesPort, namespace: CHAT_DISPLAY_NAMESPACE, defaults: DEFAULT_ASSISTANT_RUNTIME_PREFERENCES,
+    useFetchQuery: useRuntimeQuery, useInvalidate,
+  });
 }

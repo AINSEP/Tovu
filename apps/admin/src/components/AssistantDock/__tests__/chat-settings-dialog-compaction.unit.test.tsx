@@ -92,3 +92,17 @@ it("keeps an unsuccessful setting change and its private backend detail out of t
   expect(box).toBeChecked();
   expect(screen.queryByText(/private storage description/)).not.toBeInTheDocument();
 });
+
+it("reads and writes Use multiple agents through the existing per-person preference", async () => {
+  vi.spyOn(settingsApi, "getSettingsEffective").mockImplementation(async ({ namespace }) => ({
+    data: namespace === "core.interface" ? [{ key: "preferSubagents", value: false }] : [],
+  } as never));
+  const write = vi.spyOn(settingsApi, "setSetting").mockResolvedValue({} as never);
+  render(<ChatSettingsDialogWithCompaction {...dialogProps} />);
+  const box = await behaviorSwitch("Use multiple agents");
+  await waitFor(() => expect(box).not.toBeChecked());
+  fireEvent.click(box);
+  await waitFor(() => expect(write).toHaveBeenCalledExactlyOnceWith({
+    namespace: "core.interface", key: "preferSubagents", scope: "user", valueJson: true,
+  }));
+});
