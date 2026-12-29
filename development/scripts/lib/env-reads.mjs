@@ -1,6 +1,6 @@
 /**
- * @file Env-read AST walk, shared by `hygiene-audit.mjs` (inventory) and `check-env-schema.mjs`
- * (enforcement). Side-effect free: TypeScript is injected and nothing runs at import.
+ * @file Env-read AST walk for `check-env-schema.mjs` (enforcement). Side-effect free: TypeScript is
+ * injected and nothing runs at import.
  *
  * Returns `[name, source, line]` rows. Assignment targets and `delete` operands are writes, not
  * reads, so they are not reported; a dynamic `process.env[expr]` read is reported as `<dynamic…>`.

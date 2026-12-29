@@ -40,7 +40,7 @@ Import line to add (path relative to the file, `.js` suffix like its other impor
 - Do not touch `apps/desktop` (Express 5) or Jini.
 
 ## Verify a site
-1. `node development/scripts/bug-class-audit.mjs --repo tovu=<clone> --out <tmp>` -> the site no longer appears in `<tmp>/hung-express-handler.tsv` (a handler passed through a call is treated as wrapped).
+1. Read the registration: the async handler is passed through `asyncRoute`. (The audit script that listed these sites was a one-off and has been removed.)
 2. `rg -n "asyncRoute\(\{ handler" <file>` shows one hit per fixed registration.
 
 ## Status 2026-11-13: ready to dispatch
