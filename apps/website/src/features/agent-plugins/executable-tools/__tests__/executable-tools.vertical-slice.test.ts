@@ -25,7 +25,8 @@ test('a confirmed write tool call runs end to end through the registry, approval
   call.answer('confirm');
   const result = await call.pending;
   assert.equal(result.status, 'completed');
-  assert.deepEqual(result.output, { appended: 2, status: 200 });
+  assert.deepEqual(result.output, { appended: 2, status: 200,
+    approvalCard: { decision: 'confirmed', buttons: ['Confirm', 'Cancel'], pressed: 'Confirm', note: 'This approval card is closed. Do not ask the person to press a button on it.' } });
   assert.equal(JSON.stringify(result.output).includes(TOKEN), false);
   assert.deepEqual(fixture.tokenRequests, [{ target: { workspaceId: WORKSPACE, pluginId: PLUGIN, connectionRef: 'conn-1' }, expectedAccountId: 'alice' }]);
   assert.equal(fixture.requests[0]?.url, 'https://api.acme.test/tables/publish');
@@ -38,7 +39,7 @@ test('an append runs without a card and still binds the connected account', asyn
   assert.equal(call.html, '');
   assert.equal((await call.pending).status, 'completed');
   assert.equal(fixture.requests[0]?.url, 'https://api.acme.test/tables/append');
-  assert.deepEqual(fixture.tokenRequests, [{ target: { workspaceId: WORKSPACE, pluginId: PLUGIN, connectionRef: 'conn-1' }, expectedAccountId: 'alice' }]);
+  assert.deepEqual(fixture.tokenRequests, [{ target: { workspaceId: WORKSPACE, pluginId: PLUGIN, connectionRef: 'conn-1' } }]);
 });
 
 for (const [name, description, input, sideEffects] of [

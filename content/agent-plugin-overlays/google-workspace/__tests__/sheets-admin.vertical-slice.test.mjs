@@ -40,7 +40,8 @@ test('vertical slice: a confirmed sheets_tab_modify rename registers, discloses,
   call.answer('confirm');
   const result = await call.pending;
   assert.equal(result.status, 'completed');
-  assert.deepEqual(result.output, { action: 'rename', tab: { sheetId: 7, title: 'Leads 2026' } });
+  assert.deepEqual(result.output, { action: 'rename', tab: { sheetId: 7, title: 'Leads 2026' },
+    approvalCard: { decision: 'confirmed', buttons: ['Confirm', 'Cancel'], pressed: 'Confirm', note: 'This approval card is closed. Do not ask the person to press a button on it.' } });
   assert.deepEqual(batches, [{ authorization: `Bearer ${TOKEN}`, body: { requests: [{ updateSheetProperties: { properties: { sheetId: 7, title: 'Leads 2026' }, fields: 'title' } }] } }]);
   assert.equal(JSON.stringify(result.output).includes(TOKEN), false);
   assert.deepEqual(booted.tokenRequests, [{ target: { workspaceId: WORKSPACE, pluginId: PLUGIN, connectionRef: CONNECTION }, expectedAccountId: 'perm-alice' }]);

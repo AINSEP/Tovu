@@ -316,6 +316,7 @@ test("security: the composition gives the assistant's tool registrar and the adm
     const shown = await startConfirmingCall(f, "p_acme_office__account_whoami", { payload: {} });
     assert.deepEqual(shown.rows.filter(([label]) => label === "Account"), [["Account", "Ada"]]);
     shown.answer("confirm");
-    assert.deepEqual((await shown.pending).output, { ok: true, result: { name: "Ada" } });
+    assert.deepEqual((await shown.pending).output, { ok: true, result: { name: "Ada" },
+      approvalCard: { decision: "confirmed", buttons: ["Confirm", "Cancel"], pressed: "Confirm", note: "This approval card is closed. Do not ask the person to press a button on it." } });
   } finally { registered.dispose(); }
 });
