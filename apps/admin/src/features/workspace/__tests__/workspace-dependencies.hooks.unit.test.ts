@@ -47,7 +47,7 @@ function stubLocaleFetch(localeData: Array<{ key: string; value: string }> = [])
 /** Routes on method + a distinguishing URL substring, matching `Jini redirects/react/__tests__/use-redirects.hooks.unit.test.tsx`'s
  *  `routeFetch` helper — used only by the `useWiredWorkspace` end-to-end test below, which needs
  *  BOTH the locale call and the real `/workspaces/workspace-local` GET/PATCH routed. */
-function routeFetch(routes: Array<{ when: (url: string, init?: RequestInit) => boolean; respond: () => Response }>) {
+function routeFetch(routes: Array<{ when: (url: string, init?: RequestInit) => boolean; respond: () => Response | Promise<Response> }>) {
   return vi.fn(async (url: string, init?: RequestInit) => {
     const route = routes.find((r) => r.when(String(url), init));
     if (!route) throw new Error(`unrouted fetch: ${init?.method ?? "GET"} ${String(url)}`);
@@ -144,6 +144,37 @@ describe("useWiredWorkspace — composes the real port + real useAdminLocale", (
     // Edits made after the save are the operator's own and are not reverted.
     act(() => result.current.setName("Another edit"));
     expect(result.current.name).toBe("Another edit");
+  });
+
+  it("keeps an edit typed while saving and adopts the stored spelling for the untouched field", async () => {
+    let resolvePatch!: (response: Response) => void;
+    const patch = new Promise<Response>((resolve) => { resolvePatch = resolve; });
+    vi.stubGlobal("fetch", routeFetch([
+      { when: (u) => u.includes("/settings/effective"), respond: () => jsonResponse({ data: [] }) },
+      { when: (u, init) => u.endsWith("/workspaces/workspace-local") && init?.method === "GET", respond: () => jsonResponse({ workspace: WORKSPACE }) },
+      { when: (u, init) => u.endsWith("/workspaces/workspace-local") && init?.method === "PATCH", respond: () => patch },
+    ]));
+    const { result } = renderHook(() => useWiredWorkspace());
+    await waitFor(() => expect(result.current.workspace).toEqual(WORKSPACE));
+
+    act(() => {
+      result.current.setName("  Wired Rename ");
+      result.current.setSlug("Wired-Rename");
+    });
+    let save!: Promise<void>;
+    act(() => { save = result.current.onSave(fakeSubmitEvent()); });
+    await waitFor(() => expect(result.current.saving).toBe(true));
+    act(() => result.current.setName("Another edit"));
+
+    const stored = { ...WORKSPACE, name: "Wired Rename", slug: "wired-rename" };
+    await act(async () => {
+      resolvePatch(jsonResponse({ workspace: stored }));
+      await save;
+    });
+
+    expect(result.current.workspace).toEqual(stored);
+    expect(result.current.name).toBe("Another edit");
+    expect(result.current.slug).toBe("wired-rename");
   });
 
   it("falls back to this feature's 'failed to load workspace' copy for a non-Error load rejection", async () => {
