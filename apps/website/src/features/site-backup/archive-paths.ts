@@ -64,7 +64,7 @@ export function archiveToRuntimePath(required: { path: string; files: ReadonlyMa
     if (!["static", "declarative", "code"].includes(manifest.tier)) throw new Error("Archived theme manifest names no known tier");
     tier = manifest.tier;
   } catch (error) {
-    // The whole theme stays in quarantine.
+    // A malformed/missing manifest preserves the whole theme in quarantine.
     reportQuarantine({ files: required.files, theme: prefix + theme[2], error });
   }
   const result = `themes/${theme[1] ? "__original-themes__/" : ""}${tier}/${theme[2]}/${theme[3]}`;

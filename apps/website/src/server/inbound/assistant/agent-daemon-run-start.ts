@@ -353,6 +353,11 @@ async function prepareRun(ports: RunPorts, _optional = {}) {
   // One generic preparation turns every claimed file into image pixels or a file notice.
   // Runtime wire adapters decide how to carry those pixels; the CMS adapter owns authorization.
   ports.runState.startupStage = 'attachment preparation';
+  // Fails the run outright rather than silently continuing without the image: the same severity
+  // this handler already gives a malformed `contextRef` above. A user who attached a screenshot
+  // and gets a run that never saw it (already-claimed, expired past `retentionMs`, or an
+  // integrity check failure) would otherwise get a confusing answer about content the agent never
+  // looked at, with nothing explaining why.
   const attachmentRunFields = await resolveAttachmentRunFields({ run, attachmentIds, runLifecycle, agentId }, {});
   if (!attachmentRunFields) return;
   pluginAbort.signal.throwIfAborted();

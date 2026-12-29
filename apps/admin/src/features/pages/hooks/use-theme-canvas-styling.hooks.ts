@@ -204,6 +204,8 @@ async function fetchTemplateMarkupWithPageShellFallback(
     try {
       return { markup: await port.fetchTemplateMarkup({ url: templateMarkupUrl({ themeId, apiVersion, templateChoice: candidate }) }) };
     } catch (error) {
+      // Try the next ordered candidate; the loop's own fall-through to `null` below is the "every
+      // candidate failed" outcome, matching the pre-existing single-fetch `.catch(() => null)`.
       // A missing page shell only means this theme ships none.
       if (isPageShell && isMissingFile({ error })) continue;
       failed = true;

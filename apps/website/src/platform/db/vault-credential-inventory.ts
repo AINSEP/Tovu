@@ -243,7 +243,7 @@ async function checkActiveKey({ deps }: { deps: SealedCredentialInventoryDeps })
   let key: RootKeyHandle | null = null;
   const report = (what: string) => ({ error }: { error: unknown }) =>
     console.warn(`[vault-credential-inventory] The active key ${what}: ${formatErrorForLog({ error }, TOVU_ERROR_REDACTION_OPTIONS)}`);
-  if (present) { try { key = await deps.keyring.activeKey({}); } catch (error) { report("could not be read")({ error }); } }
+  if (present) { try { key = await deps.keyring.activeKey({}); } catch (error) { /* Safe unknown verdict below. */ report("could not be read")({ error }); } }
   const alg = key ? await probe({ deps, key }, { onFailure: report("failed its probe") }) : null;
   return { present, key, alg };
 }

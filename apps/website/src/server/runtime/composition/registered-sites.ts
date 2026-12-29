@@ -54,7 +54,7 @@ function readRegisteredEntries({ workspace }: { workspace: SitesWorkspace }, _op
       if (!meta) JSON.parse(fs.readFileSync(path.join(dir, ".site-meta.json"), "utf8"));
       if (typeof meta?.siteId === "string" && meta.siteId) entries.push({ siteId: meta.siteId, name: entry.name, dir, registeredId: entry.id });
     } catch (error) {
-      // Left out, never repaired here. Without an id it cannot be listed as a source.
+      // Missing/unreadable folders are unavailable choices, never repaired here.
       reportSkipped({ name: entry.name, error });
     }
   }

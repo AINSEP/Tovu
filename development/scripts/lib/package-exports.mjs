@@ -3,7 +3,7 @@
  * patterns, so a reader that only walks the literal keys misses most of the public surface.
  */
 
-/** Conditions can nest (`{ import: { types, default } }`): the first string, preferring import. */
+// Conditions can nest ({ import: { types, default } }); take the first string, preferring import.
 function pickTarget(entry) {
   if (typeof entry === "string") return entry;
   if (!entry || typeof entry !== "object") return null;
