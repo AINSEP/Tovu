@@ -54,9 +54,8 @@ function cachedCliSkills({ homeDir, source }: { homeDir: string; source: LocalCl
   return found;
 }
 
-/** Every skill on this computer, preferring the newer cache entry for a repeated id.
- * The cache's scan comes first, so explicitly installed user skills still take precedence.
- * @complexity O(directories read). */
+/** Every skill on this computer, last of two same-id skills winning when cached versions match. @complexity O(directories read).
+ * The cache's scan comes first. Explicitly installed user skills still take precedence. */
 function scanLocalCliSkills({ homeDir }: { homeDir: string }): LocalCliSkill[] {
   const found = localCliSkillSources.flatMap(source => cachedCliSkills({ homeDir, source }));
   found.push(...localCliSkillSources.flatMap(source => source.userSkillsDirectory

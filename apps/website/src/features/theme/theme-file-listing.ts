@@ -77,16 +77,22 @@ export function listThemeFilesWithStatus(
   const base = resolveListedThemeRoot({ themeDir, themesRoot });
   if (base === undefined) return { files: [], truncated: false };
 
+  // One walk's accumulator: what was kept, and whether a limit left something out.
   const walk: ThemeWalk = { base, maxDepth: MAX_WALK_DEPTH, depthCut: false };
-  const files: string[] = [];
+  /**
+   * Descends real directories under `base` only, collecting relative file paths into `found`
+   * (mutated in place), bounded by {@link MAX_WALK_DEPTH} and {@link MAX_LISTED_FILES}. Split from
+   * {@link visitThemeDirEntry} so the loop itself carries none of the per-entry branching.
+   * `found` keeps one file past the ceiling so the caller can tell a full list from a cut one.
+   */
+  const found: string[] = [];
   for (const file of walkThemeDir({ dir: base, depth: 0, walk })) {
-    // Filter before counting so hidden files never use up the ceiling.
+    // Filtered here, not after the walk, so hidden files never use up the ceiling.
     if (!keep(file)) continue;
-    // One more matching file tells a full list from a cut one.
-    if (files.length === MAX_LISTED_FILES) return { files: files.sort(), truncated: true };
-    files.push(file);
+    found.push(file);
+    if (found.length > MAX_LISTED_FILES) break;
   }
-  return { files: files.sort(), truncated: walk.depthCut };
+  return { files: found.slice(0, MAX_LISTED_FILES).sort(), truncated: walk.depthCut || found.length > MAX_LISTED_FILES };
 }
 
 /** A compiled release needs a complete inventory before either tree can be changed. */
