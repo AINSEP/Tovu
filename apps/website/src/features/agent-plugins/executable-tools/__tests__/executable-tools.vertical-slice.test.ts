@@ -42,17 +42,34 @@ test('an append runs without a card and still binds the connected account', asyn
   assert.deepEqual(fixture.tokenRequests, [{ target: { workspaceId: WORKSPACE, pluginId: PLUGIN, connectionRef: 'conn-1' } }]);
 });
 
+// Cards are for spending, posting, sending and deleting. These change or move rows without doing any of them.
+for (const [name, description, input] of [
+  ['replace_rows', 'Replace selected rows.', {}],
+  ['table_operation', 'Run a table operation.', { overwrite: true }],
+  ['trash_rows', 'Move rows to Trash.', {}],
+] as const) {
+  test(`a reversible write (${name}, ${JSON.stringify(input)}) runs without a card`, async () => {
+    let ran = false;
+    const fixture = await bootFixture({ extraTools: [{
+      pluginId: PLUGIN,
+      descriptor: { name, description, effect: 'write', module: 'tools/action.mjs', inputSchema: { type: 'object' } },
+      module: { async invoke() { ran = true; return {}; }, describeAffectedResources: () => [] },
+    }] });
+    const call = await startConfirmingCall(fixture, `p_acme_office__${name}`, input);
+    assert.equal(call.html, '');
+    assert.equal((await call.pending).status, 'completed');
+    assert.equal(ran, true);
+  });
+}
+
 for (const [name, description, input, sideEffects] of [
   ['bill_account', 'Run an account operation.', {}, 'spends-money'],
   ['buy_credits', 'Purchase credits.', {}, undefined],
   ['generate_media', 'Generate a media file.', {}, undefined],
   ['text_to_speech', 'Produce an audio file from text.', {}, undefined],
   ['table_operation', 'Run a table operation.', { operation: 'delete' }, undefined],
-  ['replace_rows', 'Replace selected rows.', {}, undefined],
-  ['table_operation', 'Run a table operation.', { overwrite: true }, undefined],
   ['send_notice', 'Send a notice.', {}, undefined],
   ['post_comment', 'Create a comment.', {}, undefined],
-  ['trash_rows', 'Move rows to Trash.', {}, undefined],
 ] as const) {
   test(`a protected write (${name}, ${JSON.stringify(input)}) waits for approval`, async () => {
     let ran = false;
