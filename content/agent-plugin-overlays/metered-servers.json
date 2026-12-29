@@ -3,6 +3,7 @@
     "host": "mcp.higgsfield.ai",
     "pluginId": "higgsfield-media",
     "paid": "(^|_)generate(_|$)|^(dubbing|create_voice_from_confirmed_audio|motion_control|outpaint_image|reframe|remove_background|upscale(_image|_video)?|canvas_run|confirm_billing_purchase)$",
+    "free": ["cancel_trial_auto_renewal"],
     "priceOnly": [
       "generate_image",
       "generate_video",

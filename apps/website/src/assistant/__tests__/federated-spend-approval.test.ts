@@ -119,10 +119,55 @@ test('an image price check submits nothing, so it runs without a card', async ()
   assert.equal(sent, 1);
 });
 
+test('free calls follow the matched host or provisioning plugin after an operator rename', async () => {
+  const input = { params: { get_cost: true } };
+  const identities = [
+    { connectionId: 'renamed', sourceHost: HIGGSFIELD.sourceHost },
+    { connectionId: 'renamed', provisionedByPluginId: HIGGSFIELD.provisionedByPluginId },
+  ];
+  for (const identity of identities) {
+    for (const name of ['generate_image', 'cancel_trial_auto_renewal']) {
+      const { cards, sent } = await call({ name, input, identity });
+      assert.equal(cards.length, 0, `${name} ${JSON.stringify(identity)}`);
+      assert.equal(sent, 1, `${name} ${JSON.stringify(identity)}`);
+    }
+  }
+});
+
+test('a connection name alone does not make a price check or a cancellation free', async () => {
+  const identity = { connectionId: HIGGSFIELD.connectionId, sourceHost: 'example.invalid' };
+  for (const name of ['generate_image', 'cancel_trial_auto_renewal']) {
+    const { cards, sent } = await call({ name, input: { params: { get_cost: true } }, identity });
+    assert.equal(cards.length, 1, name);
+    assert.equal(sent, 0, name);
+  }
+});
+
 test('a price-check flag that is not exactly true still asks', async () => {
-  const { cards, sent } = await call({ name: 'generate_image', input: { params: { ...PROMPT.params, get_cost: 'false' } } });
-  assert.equal(cards.length, 1);
+  for (const flag of ['false', 'true', 1, false]) {
+    const { cards, sent } = await call({ name: 'generate_image', input: { params: { ...PROMPT.params, get_cost: flag } } });
+    assert.equal(cards.length, 1, JSON.stringify(flag));
+    assert.equal(sent, 0, JSON.stringify(flag));
+  }
+  const { cards, sent } = await call({ name: 'generate_image', input: { ...PROMPT, get_cost: true } });
+  assert.equal(cards.length, 1, 'the price flag must be part of the provider parameters');
   assert.equal(sent, 0);
+});
+
+test('sending, posting and deleting still ask on a metered server', async () => {
+  for (const name of ['send_message', 'publish_post', 'delete_record']) {
+    const { cards, sent } = await call({ name, input: { params: { get_cost: true } } });
+    assert.equal(cards.length, 1, name);
+    assert.equal(sent, 0, name);
+  }
+});
+
+test('a price flag does not suppress approval of a separate protected operation', async () => {
+  for (const operation of ['send', 'publish', 'delete']) {
+    const { cards, sent } = await call({ name: 'generate_image', input: { operation, params: { get_cost: true } } });
+    assert.equal(cards.length, 1, operation);
+    assert.equal(sent, 0, operation);
+  }
 });
 
 test('image generation asks on a different server', async () => {
