@@ -31,10 +31,10 @@ import { testToolReporter } from "#src/assistant/__tests__/helpers/tool-reporter
 // Built at runtime so no secret-shaped literal sits in the repo.
 const secret = ["sk", "ant", "T".repeat(12) + "u".repeat(12)].join("-");
 
-const prompt = "my private question";
-
 for (const throwAfterError of [false, true]) {
 test(`a failed BYOK turn reports once, including a throw after its error event (${throwAfterError})`, async (t) => {
+  // A short chat line can equal part of a host-owned operation label.
+  const prompt = throwAfterError ? "run" : "my private question";
   // A provider that drops every connection: the turn streams an error event.
   const provider = createServer((req) => { req.socket.destroy(); });
   provider.listen(0, "127.0.0.1");
@@ -105,6 +105,7 @@ test(`a failed BYOK turn reports once, including a throw after its error event (
   assert.equal(saved.outcome, "found");
   assert.equal(saved.row?.operation, "assistant.run");
   assert.match(saved.row?.message ?? "", /provider failure/);
+  assert.ok(!saved.row?.message?.includes(`: ${prompt}`));
   assert.doesNotMatch(JSON.stringify(saved), /private question/);
   assert.ok(!JSON.stringify(saved).includes(secret));
   assert.ok(!sent.includes(secret) && !sent.includes("private question"));

@@ -1,4 +1,5 @@
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
+import { redactedTovuError } from "@tovu/contracts/diagnostics-redaction";
 import { markTerminalResponse } from "#src/server/inbound/shared/request-admissions";
 import { reportAutomaticPreflightFailure } from "./assistant-plugin-preflight-diagnostics.js";
 import { abortIfAlreadyClosed, beginStream, writeStreamEvent } from "../stream-response.js";
@@ -149,9 +150,10 @@ function createByokFailureWriter({ res, reporter, runId, credential, messages, a
     write: ({ error }) => {
       if (errorId || abort.signal.aborted || res.destroyed || res.writableEnded) return;
       // Latch before writing so an emitted error and a subsequent throw keep one incident and frame.
-      ({ errorId } = reporter.record({ error, step: "Finish assistant reply", operation: "assistant.run" }, {
-        // A provider can echo chat text in a refusal. Give the reporter the original text only as masking input.
-        exactSecrets: [credential.apiKey, ...messages.map(({ content }) => content)], attributes: { agent: credential.protocol, runId },
+      // A provider can echo chat text. Mask it in the thrown value so ordinary chat words cannot erase fixed incident labels.
+      const safeError = redactedTovuError({ error }, { exactSecrets: [credential.apiKey, ...messages.map(({ content }) => content)] });
+      ({ errorId } = reporter.record({ error: safeError, step: "Finish assistant reply", operation: "assistant.run" }, {
+        exactSecrets: [credential.apiKey], attributes: { agent: credential.protocol, runId },
       }));
       markTerminalResponse({ res }, { errorId });
       try {
