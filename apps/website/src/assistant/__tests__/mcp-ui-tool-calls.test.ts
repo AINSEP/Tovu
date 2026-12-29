@@ -138,6 +138,13 @@ test("custom_credential_write_files runs normally and cannot be executed by a su
 // Each reply can only resolve a confirmation already parked for that one action.
 const ADMIN_PARITY_CONFIRMATION_IDS = [
   "publish_backstop_send", "publish_backstop_undo", "theme_restore_original_release",
+  "assistant_chat_delete",
+  "assistant_chats_cleanup",
+  "assistant_chats_delete_selected",
+  "assistant_clear_execution_credential",
+  "assistant_clear_visitor_credential",
+  "content_autosave_clear",
+  "publish_content_delete_peer",
 ] as const;
 
 const EXPECTED_ALLOWLIST = [
