@@ -28,16 +28,24 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
+# A stalled git transfer can hold a checkout until the job limit. Git now abandons one that stays
+# under 1 kB/s for a minute, and actions/checkout retries the fetch.
+env:
+  GIT_HTTP_LOW_SPEED_LIMIT: "1000"
+  GIT_HTTP_LOW_SPEED_TIME: "60"
+
 jobs:
   root-tests:
     if: github.event.pull_request.draft != true && inputs.runner == 'root'
     name: Selected root tests
-    runs-on: ubuntu-latest
+    # The dump and restore client version must match the service.
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     # Keep setup in sync with the Root tests job in test-branch.yml.
     services:
       postgres:
-        image: postgres:16
+        # The client setup below uses this major version for both pg_dump and pg_restore.
+        image: postgres:18
         env: { POSTGRES_USER: postgres, POSTGRES_PASSWORD: postgres, POSTGRES_DB: postgres }
         ports: ["5432:5432"]
         options: >-
@@ -47,9 +55,12 @@ jobs:
           --health-retries 5
     steps:
       - uses: actions/checkout@v4
+        timeout-minutes: 5
+        id: checkout
         with:
           ref: ${{ inputs.target_ref }}
       - uses: actions/setup-node@v4
+        id: node
         with:
           node-version: 24
           check-latest: true
@@ -57,21 +68,46 @@ jobs:
           cache-dependency-path: |
             package-lock.json
             apps/site-chat/package-lock.json
+            apps/admin/package-lock.json
+      - uses: ./.github/actions/npm-exit-guard
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
       - name: Install root dependencies (website-only, as nightly)
-        run: node development/scripts/install-without-desktop.mjs ci
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
+        id: install
+        run: npm run ci
       - name: Build packages/sdk
+        id: sdk
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: npm run build --workspace=packages/sdk
       - name: Install site-chat dependencies
+        id: chat
+        if: ${{ !cancelled() }}
         run: npm ci --prefix apps/site-chat
+      # Some server tests load the admin's own package (editor schema, assistant activation).
+      - name: Install admin dependencies
+        id: admin
+        if: ${{ !cancelled() }}
+        run: npm ci --prefix apps/admin
       - name: Headless Chromium for the layout tests
-        run: npx --no-install playwright install --with-deps --only-shell chromium
+        id: browser
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        timeout-minutes: 10
+        run: npx --no-install playwright install --only-shell chromium
+      - name: Match PostgreSQL archive tools to the test service
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
+        uses: ./.github/actions/postgres18-client
       - name: Commerce test database
+        id: db
+        if: ${{ !cancelled() }}
         run: psql postgresql://postgres:postgres@localhost:5432/postgres -c 'CREATE DATABASE commerce_test'
       - name: Video preview binaries
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y coreutils ffmpeg
+        id: video
+        if: ${{ !cancelled() }}
+        # A stalled download once held a shard until the job limit, so its tests never ran.
+        timeout-minutes: 10
+        uses: ./.github/actions/video-binaries
       - name: Test selected files
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.admin.outcome == 'success' && steps.chat.outcome == 'success' && steps.browser.outcome == 'success' && steps.sdk.outcome == 'success' }}
         env:
           PGHOST: localhost
           PGPORT: 5432
@@ -96,7 +132,8 @@ jobs:
             fi
           done
           # Match the PGlite/V8 workaround in the sharded root tests (nodejs/node#67556).
-          node --no-wasm-code-gc --import tsx --import ./development/test-support/composed-bundle-env.ts \
+          # The timeout names a hung test; without it the job limit cancels the run with no result.
+          node --no-wasm-code-gc --test-timeout=240000 --import tsx --import ./development/test-support/composed-bundle-env.ts \
             --test --experimental-test-module-mocks \
             ${TEST_CONCURRENCY:+--test-concurrency=$TEST_CONCURRENCY} \
             -- "${test_files[@]}"
@@ -108,9 +145,12 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+        timeout-minutes: 5
+        id: checkout
         with:
           ref: ${{ inputs.target_ref }}
       - uses: actions/setup-node@v4
+        id: node
         with:
           node-version: 24
           check-latest: true
@@ -118,10 +158,19 @@ jobs:
           cache-dependency-path: |
             package-lock.json
             apps/admin/package-lock.json
-      - run: node development/scripts/install-without-desktop.mjs ci
-      - run: npm run build --workspace=packages/sdk
-      - run: npm ci --prefix apps/admin
+      - uses: ./.github/actions/npm-exit-guard
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
+      - id: install
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
+        run: npm run ci
+      - id: sdk
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run build --workspace=packages/sdk
+      - id: admin
+        if: ${{ !cancelled() }}
+        run: npm ci --prefix apps/admin
       - name: Test selected admin files
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.sdk.outcome == 'success' && steps.admin.outcome == 'success' }}
         env:
           TEST_FILES: ${{ inputs.files }}
         shell: bash
@@ -140,9 +189,12 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+        timeout-minutes: 5
+        id: checkout
         with:
           ref: ${{ inputs.target_ref }}
       - uses: actions/setup-node@v4
+        id: node
         with:
           node-version: 24
           check-latest: true
@@ -151,11 +203,25 @@ jobs:
             package-lock.json
             apps/admin/package-lock.json
             apps/site-chat/package-lock.json
-      - run: node development/scripts/install-without-desktop.mjs ci
-      - run: npm run build --workspace=packages/sdk
-      - run: npm ci --prefix apps/admin
-      - run: npm ci --prefix apps/site-chat
-      - run: npx --no-install playwright install --with-deps --only-shell chromium
-      - run: >-
+      - uses: ./.github/actions/npm-exit-guard
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
+      - id: install
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
+        run: npm run ci
+      - id: sdk
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run build --workspace=packages/sdk
+      - id: admin
+        if: ${{ !cancelled() }}
+        run: npm ci --prefix apps/admin
+      - id: chat
+        if: ${{ !cancelled() }}
+        run: npm ci --prefix apps/site-chat
+      - id: browser
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        timeout-minutes: 10
+        run: npx --no-install playwright install --only-shell chromium
+      - if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.admin.outcome == 'success' && steps.chat.outcome == 'success' && steps.browser.outcome == 'success' && steps.sdk.outcome == 'success' }}
+        run: >-
           npm run e2e:journeys -- media.journey.ts --project=chromium-media
           --grep 'medium media card keeps a 20-character filename readable' --retries=0

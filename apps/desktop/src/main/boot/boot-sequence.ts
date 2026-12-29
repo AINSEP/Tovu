@@ -56,7 +56,7 @@ export async function runDesktopBoot({ ports }: { ports: DesktopBootPorts }, _op
 
   ports.registerAppWideIpc();
   ports.applyDockIcon();
-  // App-wide Settings is available in attach mode too; own-server mode replaces this below.
+  // Attach and own-server mode each replace this below: their windows have no tabs to route to.
   ports.installAppWideMenu();
   // Not awaited: the updater's first check waits on its own timer, and a failure to load it must
   // never block or fail the boot.
@@ -208,8 +208,10 @@ export async function disposeDesktopAgentRuntime(
 ): Promise<void> {
   try {
     if (host) {
-      const bound = await host.catch(() => undefined); // The boot owner already reported the failure.
-      await bound?.close({});
+      const [binding] = await Promise.allSettled([host]);
+      // The boot owner already reported the failure.
+      // Only a fulfilled boot created a host that needs to be closed.
+      if (binding.status === "fulfilled") await binding.value.close({});
     }
   } finally {
     await runtime.dispose({});

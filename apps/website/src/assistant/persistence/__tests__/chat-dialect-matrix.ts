@@ -27,6 +27,7 @@ let sharedPg: KyselyKernel<unknown> | undefined;
 let migrated: Promise<unknown> | undefined;
 let sharedRealPg: KyselyKernel<unknown> | undefined;
 let realPgMigrated: Promise<unknown> | undefined;
+let realPgReady: Promise<void> | undefined;
 
 /** Explicit acceptance only: a real server, guarded by a disposable database-name prefix. */
 function emptiedPostgresChatKernel(): ChatKernel {
@@ -43,6 +44,7 @@ function emptiedPostgresChatKernel(): ChatKernel {
     base.execute(sql`TRUNCATE ai_chat.ai_chats, ai_chat.ai_chat_messages, ai_chat.assistant_agent_sessions, ai_chat.assistant_conversation_tool_approvals CASCADE`)
   );
   pending.catch(() => {});
+  realPgReady = pending;
   return heldUntil(pgChatKernel({ kernel: base }), pending);
 }
 
@@ -102,11 +104,21 @@ export function describeEachChatDialect<R>(
         held = await holdRealPostgresChatDatabase({ connectionString: process.env.TOVU_CHAT_TEST_POSTGRES_URL as string });
       });
       after(async () => {
-        await held?.release();
-        held = undefined;
-        await sharedRealPg?.close();
+        const kernel = sharedRealPg;
+        const ready = realPgReady;
         sharedRealPg = undefined;
         realPgMigrated = undefined;
+        realPgReady = undefined;
+        try {
+          // A test can build a store and mock all its reads. Its lazy reset still owns the pool.
+          await ready;
+        } finally {
+          try {
+            await kernel?.close();
+          } finally {
+            await held?.release();
+          }
+        }
       });
       body(() => make(emptiedPostgresChatKernel()), "postgres");
     });

@@ -120,16 +120,29 @@ function runCompareAndSetSuite(adapterName: string, make: () => Adapter): void {
 
   test(`[${adapterName}] two concurrent import-as-creates of one id: one row, one revision, one event; the loser is a Result error`, async () => {
     const { repo, revisionCount } = make();
+    const findById = repo.findById.bind(repo);
+    const bothReads = Promise.withResolvers<void>();
+    let reads = 0;
+    repo.findById = async (params) => {
+      const row = await findById(params);
+      reads += 1;
+      // Both callers must see the empty slot to exercise the insert conflict, not the preflight refusal.
+      if (reads === 2) bothReads.resolve();
+      await bothReads.promise;
+      return row;
+    };
     const events: string[] = [];
     const deps = { entryRepo: repo, contentTypeRepo: activeType, clock: { nowMs: () => Date.parse(NOW) }, authorize: async () => ({ allowed: true, reason: "ok" }), outbox: { enqueue: async (event: { name: string }) => void events.push(event.name) } };
     const create = (title: string) =>
-      importEntry({ deps, input: { workspaceId: WS, actorId: "user-1", actor: { id: "user-1", kind: "user" }, id: "entry-1", type: "recipe", slug: "chili", title, status: "published", fieldsJson: { ext: { site: {} } }, publishedAt: NOW, expectedVersion: undefined } });
+      importEntry({ deps, input: { workspaceId: WS, actorId: "user-1", actor: { id: "user-1", kind: "user" }, id: "entry-1", type: "recipe", slug: "chili", title, status: "published", fieldsJson: { ext: { site: {} } }, publishedAt: NOW, expectedVersion: undefined } })
+        // If either call exits early, let the other finish so the assertions can show the failure.
+        .finally(bothReads.resolve);
     const results = await Promise.all([create("First"), create("Second")]);
 
     assert.deepEqual(results.map((result) => result.ok).sort(), [false, true]);
     const lost = results.find((result) => !result.ok);
     assert.ok(lost && !lost.ok && createConflict("entry-1", 1)(lost.error));
-    const stored = await repo.findById({ workspaceId: WS, id: "entry-1" });
+    const stored = await findById({ workspaceId: WS, id: "entry-1" });
     assert.deepEqual([stored?.title, stored?.version], [results[0]?.ok ? "First" : "Second", 1]);
     assert.equal(await revisionCount(), 1, "the losing create appends no revision");
     assert.deepEqual(events, ["entry.imported"]);

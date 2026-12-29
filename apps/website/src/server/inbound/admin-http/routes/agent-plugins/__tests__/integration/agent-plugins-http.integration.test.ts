@@ -2,7 +2,7 @@ import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route
 import { assertAdminResponse } from "#src/server/inbound/admin-http/http/__tests__/assert-admin-response";
 import { resolveSiteRoot } from "#src/platform/site-dir/index";
 import "../../../../../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
-import { createNoopTracker } from "@jini-ai/diagnostics/observability";
+import { createNoopTracker } from "@jini-ai/observability";
 import { testSiteLayoutContext } from "#src/__tests__/fixtures/site-layout-context";
 
 // activation.ts was deleted; Jini owns the lifecycle, this host binding owns its effects.

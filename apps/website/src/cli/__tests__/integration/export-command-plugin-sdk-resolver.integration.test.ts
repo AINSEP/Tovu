@@ -7,6 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import test, { after } from "node:test";
 
+import { cliLaunchArgs } from "../helpers/cli-launch-args.js";
 import { childProcessCoverageEnv } from "#src/contracts/core/__tests__/helpers/child-process-coverage-env";
 
 const require = createRequire(import.meta.url);
@@ -21,7 +22,7 @@ const require = createRequire(import.meta.url);
  * `exportSite()` boots the same `createApp()`-equivalent internally, but never called
  * `registerPluginSdkResolver()` either.
  *
- * Unlike `serve-command-plugin-sdk-resolver.integration.test.ts` (which drives the full attacker
+ * Unlike the plugin SDK resolver case in `serve-command.integration.test.ts` (which drives the full attacker
  * path — plant a shadow `node_modules/@tovu/sdk`, enable the plugin over the real admin route,
  * observe which SDK a real `import()` resolved to), this file proves the narrower WIRING claim
  * directly: `registerPluginSdkResolver()` throws `PluginSdkResolverAlreadyRegisteredError` on any
@@ -41,7 +42,6 @@ const require = createRequire(import.meta.url);
  */
 
 const TSX_LOADER = require.resolve("tsx");
-const CLI_MAIN = path.resolve(import.meta.dirname, "../../main.ts");
 const EXPORT_COMMAND_MODULE = path.resolve(import.meta.dirname, "../../commands/export.ts");
 const PLUGIN_SDK_RESOLVER_MODULE = path.resolve(
   import.meta.dirname,
@@ -56,9 +56,9 @@ function mkTempParent(): string {
 }
 
 function runCliSync(args: string[]): { status: number | null; stderr: string } {
-  const result = spawnSync(process.execPath, ["--import", TSX_LOADER, CLI_MAIN, ...args], {
+  const result = spawnSync(process.execPath, [...cliLaunchArgs(), ...args], {
     encoding: "utf8",
-    env: childProcessCoverageEnv(WORKER_COVERAGE_DIR),
+    env: childProcessCoverageEnv(WORKER_COVERAGE_DIR, { onlyWhenParentCollects: true }),
   });
   return { status: result.status, stderr: result.stderr };
 }
@@ -132,7 +132,7 @@ test("CIC U-002 (ESCALATE_SECURITY): tovu export's runExportCommand() must regis
 
     const probe = spawnSync(process.execPath, ["--import", TSX_LOADER, "--experimental-test-module-mocks", probeScriptPath], {
       encoding: "utf8",
-      env: childProcessCoverageEnv(WORKER_COVERAGE_DIR),
+      env: childProcessCoverageEnv(WORKER_COVERAGE_DIR, { onlyWhenParentCollects: true }),
       timeout: 60000,
     });
     assert.equal(probe.status, 0, `probe script must run to completion (stderr: ${probe.stderr})`);

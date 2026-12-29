@@ -43,8 +43,7 @@ console.log('published import has no startup effects');\n`);
 test('resolved emitted contracts document the security and ordering obligations a second host needs', () => {
   let functions = 0;
   const requiredNotes: Record<string, RegExp> = {
-    enabled: /Every enable requires a fresh explicit human answer.*previously approved revisions/i,
-    authorize: /same permission evaluator.*after human approval/i,
+    authorize: /same permission evaluator.*during preparation.*immediately before the write/i,
     approvalFingerprint: /same fingerprint owner.*every supplied revision/i,
     executeCommand: /existing command gateway.*rollback/i,
     lowerToolAccess: /after durable OFF.*propagate cleanup failure/i,
@@ -53,7 +52,7 @@ test('resolved emitted contracts document the security and ordering obligations 
     compatibility: /every supplied revision.*without relisting/i,
     handler: /authenticated actor\/tool\/exchange.*missing transport.*unanswered required approval/i,
     prepare: /Authorize before disclosing.*detach the proposal identity/i,
-    run: /Reauthorize and revalidate.*before.*mutation/i,
+    run: /Reauthorize and revalidate.*after confirmation.*before.*mutation/i,
     inactivePluginIds: /Strict approval reads must refuse.*non-strict list reads/i,
     setEnabled: /Share the workspace admission queue and activation repository/i,
     provisionMcp: /only after successful enable.*approved access key unchanged/i,

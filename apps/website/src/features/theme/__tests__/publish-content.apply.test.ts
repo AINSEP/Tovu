@@ -406,7 +406,7 @@ test("round trip: a destination still equal to its original plans 'applied', and
   const report = await planImport({ bundle: bundleOf(entity), deps: planDeps(fixture) });
   assert.deepEqual(report.rows, [
     // Named by its theme.json `name` (`PackedEntity.displayLabel`), not the tree key.
-    { entityType: "theme-files", entityId: "static/basic", entityLabel: "Basic", outcome: "applied", writes: true, reason: null, canOverwrite: false, retires: null },
+    { entityType: "theme-files", entityId: "static/basic", entityLabel: "Basic", destinationVersion: 0, outcome: "applied", writes: true, reason: null, canOverwrite: false, retires: null },
   ]);
 
   await handlerFor(fixture.deps).apply({ entity, expectedVersion: 0, principalId: OPERATOR_ID, idempotencyKey: "key-rt" });
@@ -783,9 +783,13 @@ test("backup pruning failure after a swap keeps the new tree live and the old ba
     throw eio(oldestTree);
   });
 
+  const log = t.mock.method(console, "error", () => {});
   const idempotencyKey = "backup-prune-failed";
   await handlerFor(fixture.deps).apply({ entity, expectedVersion: 0, principalId: OPERATOR_ID, idempotencyKey });
   assert.deepEqual(pruneCalls, [[oldestTree, { recursive: true, force: true }]]);
+  assert.deepEqual(log.mock.calls.map(call => call.arguments.map(line => JSON.parse(String(line)))), [[{
+    level: "error", event: "theme.publish", errorCode: "EIO", message: "Could not remove old backup copies", error: "Error(EIO)",
+  }]]);
   assert.deepEqual(await readTree(path.join(fixture.destThemes, "static/basic")), SOURCE_BASIC);
   assert.deepEqual(await readTree(oldestTree), priorBackup);
   const key = createHash("sha256").update(idempotencyKey).digest("hex").slice(0, 32);
@@ -811,9 +815,9 @@ test("an unexpected empty backup directory cleanup error is logged without disru
   const log = t.mock.method(console, "error", () => {});
 
   await handlerFor(fixture.deps).apply({ entity, expectedVersion: 0, principalId: OPERATOR_ID, idempotencyKey: "rmdir-fault" });
-  assert.deepEqual(log.mock.calls.map(call => call.arguments), [
-    ["[theme-publish] Could not remove an empty backup directory", "Error(EIO)"],
-  ]);
+  assert.deepEqual(log.mock.calls.map(call => call.arguments.map(line => JSON.parse(String(line)))), [[{
+    level: "error", event: "theme.publish", errorCode: "EIO", message: "Could not remove an empty backup directory", error: "Error(EIO)",
+  }]]);
   assert.deepEqual(await readTree(path.join(fixture.destThemes, "static/basic")), SOURCE_BASIC);
   assert.deepEqual(await readdir(oldTier), []);
   assert.deepEqual(await readTree(path.join(previousRoot, "newer-backup/static/basic")), ORIGINAL_BASIC);

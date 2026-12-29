@@ -9,11 +9,9 @@
  */
 import test from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { readMainSources } from "./test-support/main-source.test-support.ts";
 
-const MAIN = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "main", "index.ts"), "utf8");
+const MAIN = readMainSources();
 
 test("a site start never calls the owner-store CLI: the sync-on-start path is gone", () => {
   for (const removed of ["syncOnStart", "finishStartedSite", "listSites"]) assert.equal(MAIN.includes(removed), false, removed);

@@ -3,6 +3,7 @@ import { readCliPermissionLayer, patchCliPermissionLayer } from '#src/assistant/
 import { set } from '#src/features/settings/index';
 import { ASSISTANT_SUBAGENTS_NAMESPACE, ASSISTANT_CLI_PERMISSIONS_KEY, ASSISTANT_CLI_CAPABILITIES, type AssistantCliCapability } from '@tovu/contracts/assistant-subagents-policy';
 import { toWriteServiceDeps } from '#src/server/inbound/admin-http/routes/settings/shared';
+import { assistantCliPermissions } from '@tovu/contracts/assistant-native-fallbacks';
 import type { AssistantOwnerGrantDeps } from '#src/server/runtime/composition/modules/system-assistant';
 
 type Deps = AssistantOwnerGrantDeps;
@@ -10,7 +11,9 @@ type Deps = AssistantOwnerGrantDeps;
 export async function readAssistantToolConsentSnapshot(required: AssistantRunToolPolicyInput, _optional = {}) {
   const policy = await readAssistantRunToolPolicy(required);
   const layer = await readCliPermissionLayer({ ...required.deps, principalId: required.principalId });
-  return { permissions: { enabled: policy.effective.enabled, capabilities: policy.effective.capabilities },
+  // The card describes switches this person may change; a full-access-only CLI's run grant is not one.
+  const switches = policy.lock === 'not_owner' ? assistantCliPermissions({ enabled: false }) : policy.effective;
+  return { permissions: { enabled: switches.enabled, capabilities: switches.capabilities },
     revisionSeq: layer.revisionSeq, allowed: policy.lock === undefined, ...(policy.lock ? { reason: policy.lock } : {}) };
 }
 

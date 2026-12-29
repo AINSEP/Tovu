@@ -1,4 +1,6 @@
 import "../../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
+import { createInMemoryToolAttemptAuditSink } from "@jini-ai/observability/tool-audit/repo.memory";
+import { daemonStoreRequest } from "#src/assistant/daemon-core-protocol";
 import { createAgentDaemonIdlePark } from "../agent-daemon-idle-park.js";
 import assert from "node:assert/strict";
 import test, { mock } from "node:test";
@@ -6,6 +8,7 @@ import express from "express";
 import { EventEmitter, once } from "node:events";
 import * as http from "@jini-ai/daemon/http";
 import * as mounting from "../../../../platform/express/jini-routes.js";
+import { existsSync, readFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -55,6 +58,8 @@ const controls = {
   runCredentials: undefined as ReturnType<typeof access.createRunScopedCredentials> | undefined,
   /** The bridge injection the scope hands its agent executor (whose launch mints each run's credential). */
   injection: undefined as NonNullable<Parameters<typeof daemon.createAgentExecutor>[1]>["mcpJsonInjection"],
+  /** The delete and personal-tool approval ports the scope hands its agent executor. */
+  approvalPorts: [] as unknown[],
   deps: undefined as core.AgentDaemonCoreDeps | undefined,
   /** The real host deps the scope hands Jini's delegated route list (the route list itself is stubbed). */
   delegatedDeps: undefined as Parameters<typeof http.delegatedToolRoutes>[0]["deps"] | undefined,
@@ -69,6 +74,8 @@ const controls = {
   storeCloseError: undefined as Error | undefined,
   /** The site's settings read may fail at run start (custom instructions fail open). */
   getEffectiveError: undefined as Error | undefined,
+  /** The site's `/internal/tool-catalog` may fail at run start. */
+  catalogFails: false,
   retainedAttempt: false,
 };
 
@@ -148,7 +155,7 @@ mock.module("@jini-ai/agent-runtime/custom-instructions", { namedExports: { ...i
 } });
 mock.module("../../../runtime/composition/agent-daemon-core-deps.js", { namedExports: { ...core,
   createAgentDaemonCoreDeps: async (required: Parameters<typeof core.createAgentDaemonCoreDeps>[0], optional: core.AgentDaemonCoreOptions = {}) => {
-    const actual = await core.createAgentDaemonCoreDeps(required, { ...optional, onStoreOpened: ({ resource }) => optional.onStoreOpened?.({ resource: {
+    const actual = await core.createAgentDaemonCoreDeps(required, { ...optional, onResourceOpened: ({ resource }) => optional.onResourceOpened?.({ resource: {
       close: async () => { await resource.close(); if (controls.storeCloseError) throw controls.storeCloseError; },
     } }) });
     const store = actual.agentSessions;
@@ -194,6 +201,7 @@ mock.module("@jini-ai/daemon", { namedExports: { ...daemon,
   createAgentExecutor: (_required: Parameters<typeof daemon.createAgentExecutor>[0], optional: Parameters<typeof daemon.createAgentExecutor>[1]) => {
     const augmenter: PromptAugmenter | undefined = optional?.promptAugmenter;
     controls.injection = optional?.mcpJsonInjection;
+    controls.approvalPorts = [optional?.personalToolApproval, optional?.nativeDeleteApproval];
     return { run: async (required: daemon.AgentExecutorRunInput, options: Partial<daemon.AgentExecutorRunInput> = {}) => {
       controls.launches.push({ ...required, ...options }); controls.note("dispatch");
       await controls.overlay?.promise;
@@ -219,19 +227,19 @@ function fixtureActivity(_required = {}, _optional = {}) {
 }
 
 
-async function harness({ rehydrateError, retainedAttempt = false, createErrorReporter }: {
-  rehydrateError?: Error; retainedAttempt?: boolean; createErrorReporter?: ScopeReporterFactory;
+async function harness({ rehydrateError, retainedAttempt = false, createErrorReporter, durableSiteDir }: {
+  rehydrateError?: Error; retainedAttempt?: boolean; createErrorReporter?: ScopeReporterFactory; durableSiteDir?: string;
 } = {}) {
   controls.events = []; controls.handlers = []; controls.launches = []; controls.failures = []; controls.overlays.clear();
   controls.refresh = undefined; controls.write = undefined; controls.execution = undefined; controls.overlay = undefined;
   controls.dispatchError = undefined; controls.credential = undefined; controls.memory = true; controls.deps = undefined; controls.delegatedDeps = undefined; controls.componentCatalog = undefined;
-  controls.inventoryDisposals = 0; controls.inventoryDisposeError = undefined; controls.storeCloseError = undefined; controls.getEffectiveError = undefined;
+  controls.inventoryDisposals = 0; controls.inventoryDisposeError = undefined; controls.storeCloseError = undefined; controls.getEffectiveError = undefined; controls.catalogFails = false;
   controls.rehydrateError = rehydrateError;
   controls.retainedAttempt = retainedAttempt;
   controls.runDeps = undefined; controls.recordMessages = false; controls.messages = [];
-  const dir = await mkdtemp(join(tmpdir(), "scope-behavior-"));
+  const dir = durableSiteDir ?? await mkdtemp(join(tmpdir(), "scope-behavior-"));
   const host = express();
-  host.get("/internal/tool-catalog", (_req, res) => res.json({ tools: [] }));
+  host.get("/internal/tool-catalog", (_req, res) => { if (controls.catalogFails) res.status(500).json({}); else res.json({ tools: [] }); });
   host.get("/internal/component-catalog", (_req, res, next) => { if (controls.componentCatalog === undefined) next(); else res.json(controls.componentCatalog); });
   host.post("/internal/agent-plugin-preflight", (_req, res) => res.json({ prefix: "", refusalPrefix: "", pluginIds: [] }));
   const server = host.listen(0, "127.0.0.1");
@@ -239,11 +247,29 @@ async function harness({ rehydrateError, retainedAttempt = false, createErrorRep
   const address = server.address(); assert.ok(address && typeof address !== "string", "the harness listens on a TCP address");
   const url = `http://127.0.0.1:${address.port}`;
   const token = "scope-behavior-token";
+  const sessions = new Map<string, string>();
+  const audit = createInMemoryToolAttemptAuditSink({});
   const scope = await createSiteScope({ idlePark: fixtureActivity(), siteId: "behavior", token: "rpc-token", env: {
-    PATH: "", HOME: dir, TOVU_SITE_DIR: dir, TOVU_DB: "memory", TOVU_SITE_LISTENER_ORIGIN: url,
+    PATH: "", HOME: dir, TOVU_SITE_DIR: dir, TOVU_DB: durableSiteDir === undefined ? "memory" : "sqlite", TOVU_SITE_LISTENER_ORIGIN: url,
     TOVU_AGENT_DAEMON_TOKEN: token, JINI_AGENT_DAEMON_URL: url, TOVU_AGENT_DAEMON_IDLE_MINUTES: "0",
   } }, { probeBridge: async () => {}, ...(createErrorReporter ? { createErrorReporter } : {}), coreOptions: { fetch: async (_input, init) => {
-    const request = JSON.parse(String(init?.body)) as { operation: string; input?: { runId?: string } };
+    const request = JSON.parse(String(init?.body)) as { operation: string; input?: { runId?: string; conversationId?: string; agentId?: string; sessionId?: string } };
+    if (request.operation === "auditAppend") {
+      const auditCall = daemonStoreRequest.parse(request);
+      assert.equal(auditCall.operation, "auditAppend");
+      const { detail, ...event } = auditCall.input;
+      await audit.append(event, detail === undefined ? {} : { detail });
+      return Response.json({ value: null });
+    }
+    if (request.operation === "captureSession") return Response.json({ value: controls.retainedAttempt });
+    const sessionKey = JSON.stringify([request.input?.conversationId, request.input?.agentId]);
+    if (request.operation === "sessionSet") {
+      const sessionId = request.input?.sessionId;
+      assert.ok(typeof sessionId === "string", "The daemon returns a string session ID");
+      sessions.set(sessionKey, sessionId);
+    }
+    if (request.operation === "sessionClear") sessions.delete(sessionKey);
+    if (request.operation === "sessionGet") return Response.json({ value: sessions.get(sessionKey) ?? null });
     return Response.json({ value: request.operation === "bootstrap" ? {
       workspaceId: "behavior", ownerPrincipalId: "owner", siteBinding: { dir, name: "behavior" },
       siteStoragePaths: { contentDbPath: join(dir, "content.db"), mediaUploadsDir: join(dir, "uploads"), chatAttachmentsDir: join(dir, "attachments") },
@@ -262,7 +288,7 @@ async function harness({ rehydrateError, retainedAttempt = false, createErrorRep
     return ((await response.json()) as { run: { id: string } }).run.id;
   };
   const flush = () => new Promise<void>(resolve => setImmediate(resolve));
-  return { scope, url, token, start, flush,
+  return { scope, url, token, start, flush, dir, audit,
     close: async () => {
       controls.refresh?.release(); controls.write?.release(); controls.overlay?.release(); controls.execution?.release();
       for (const run of await scope.lifecycle.list({})) {
@@ -270,10 +296,51 @@ async function harness({ rehydrateError, retainedAttempt = false, createErrorRep
       }
       await scope.dispose({}, {}); server.closeAllConnections();
       await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
-      await rm(dir, { recursive: true, force: true });
+      if (durableSiteDir === undefined) await rm(dir, { recursive: true, force: true });
     },
   };
 }
+
+void test("an owned last-event cursor replays the remaining assistant events after the site restarts", async t => {
+  const dir = await mkdtemp(join(tmpdir(), "scope-replay-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const before = await harness({ durableSiteDir: dir });
+  let runId: string;
+  let cursor: string;
+  try {
+    controls.execution = gate();
+    runId = await before.start("reconnect");
+    await until(() => controls.launches.length === 1);
+    await before.scope.lifecycle.emit({ runId, input: { event: "stdout", data: { chunk: "already seen" } } });
+    await before.scope.lifecycle.emit({ runId, input: { event: "stdout", data: { chunk: "still unseen" } } });
+    await before.scope.lifecycle.finish({ runId, status: "succeeded", code: 0, signal: null, resumable: false });
+    const stream = await fetch(`${before.url}/api/runs/${runId}/events`, {
+      headers: { authorization: `Bearer ${before.token}`, "x-tovu-principal-id": "owner" },
+    });
+    assert.equal(stream.status, 200);
+    const seen = (await stream.text()).match(/^id: (\d+)\nevent: stdout\ndata: .*already seen/m);
+    assert.ok(seen?.[1], "the first connection supplies a real SSE cursor");
+    cursor = seen[1];
+  } finally { await before.close(); }
+
+  const after = await harness({ durableSiteDir: dir });
+  try {
+    const url = `${after.url}/api/runs/${runId}/events`;
+    const headers = { authorization: `Bearer ${after.token}`, "Last-Event-ID": cursor };
+    const stranger = await fetch(url, { headers: { ...headers, "x-tovu-principal-id": "stranger" } });
+    assert.doesNotMatch(await stranger.text(), /still unseen/);
+    const resumed = await fetch(url, { headers: { ...headers, "x-tovu-principal-id": "owner" } });
+    assert.equal(resumed.status, 200);
+    const remaining = await resumed.text();
+    assert.match(remaining, /still unseen/);
+    assert.match(remaining, /event: end/);
+    assert.doesNotMatch(remaining, /already seen/);
+    assert.equal(controls.launches.length, 0, "replaying events never launches an agent");
+
+    const malformed = await fetch(url, { headers: { ...headers, "x-tovu-principal-id": "owner", "Last-Event-ID": "invalid" } });
+    assert.equal(malformed.status, 400);
+  } finally { await after.close(); }
+});
 
 test("scope stays available after run rehydration fails and records the bootstrap fault", async t => {
   const fault = new Error("retained attempts could not be loaded");
@@ -361,17 +428,26 @@ test("lowering tool access notifies and cancels the affected run before confirmi
     assert.equal(cancellations, 1);
     unsubscribe();
     const notices: unknown[] = [];
+    const statusNotice = () => notices.some(value => typeof value === "object" && value !== null
+      && "label" in value && value.label === "tool_access_changed"
+      && "detail" in value && value.detail === "Stopped because tool access changed.");
+    const chatNotice = () => notices.some(value => typeof value === "object" && value !== null
+      && "type" in value && value.type === "text_delta"
+      && "delta" in value && value.delta === "\n\nStopped because tool access changed.");
+    let noticed!: () => void;
+    const bothNoticed = new Promise<void>(resolve => { noticed = resolve; });
     const replay = await h.scope.lifecycle.stream({ runId, onEvent: event => {
       if (event.kind === "agent") notices.push(event.payload);
+      if (statusNotice() && chatNotice()) noticed();
     } });
     if (replay.kind !== "ok") assert.fail("the live run's notice stream must be readable");
+    // Why: the stop notices are best effort and never delay Stop, so the chat line can land just
+    // after the cleanup wait starts. Both must still reach the live run before cleanup is confirmed.
+    await Promise.race([bothNoticed, new Promise<never>((_, reject) => setTimeout(() => reject(new Error(`stop notices missing: ${JSON.stringify(notices)}`)), 2_000).unref())]);
     replay.unsubscribe();
-    assert.ok(notices.some(value => typeof value === "object" && value !== null
-      && "label" in value && value.label === "tool_access_changed"
-      && "detail" in value && value.detail === "Stopped because tool access changed."));
-    assert.ok(notices.some(value => typeof value === "object" && value !== null
-      && "type" in value && value.type === "text_delta"
-      && "delta" in value && value.delta === "\n\nStopped because tool access changed."));
+    assert.equal(answered, false, "both notices arrive while the lowering request is still waiting for cleanup");
+    assert.ok(statusNotice(), "The status stream emits its notice");
+    assert.ok(chatNotice(), "The chat stream emits its notice");
     await h.scope.lifecycle.finish({ runId, status: "cancelled", code: null, signal: null, resumable: false });
     const reply = await response;
     assert.equal(reply.status, 200);
@@ -391,6 +467,27 @@ test("a failed resumed run clears its matching stored session", async () => {
     await until(() => controls.events.includes("clear:resume:claude"));
     assert.ok(controls.events.includes("clear:resume:claude"), "a failed resume clears its matching stored binding");
     assert.equal(await controls.deps!.agentSessions.getSessionId({ conversationId: "resume", agentId: "claude" }), null);
+  } finally { await h.close(); }
+});
+
+// bug#7881: a shared daemon hosts several sites, so each site's run lines are kept in that site's own log.
+test("how a run ended and the scope's incident lines are kept in the site's ops/logs/daemon.log", async t => {
+  t.mock.method(console, "error", () => {});
+  const h = await harness();
+  const logFile = join(h.dir, "ops", "logs", "daemon.log");
+  const logged = () => existsSync(logFile) ? readFileSync(logFile, "utf8") : "";
+  try {
+    controls.execution = gate();
+    const runId = await h.start("site-log"); await until(() => controls.launches.length === 1);
+    await h.scope.lifecycle.finish({ runId, status: "failed", code: 3, signal: null, resumable: false });
+    for (let turn = 0; turn < 100 && !logged().includes(`run ${runId} ended`); turn++) await h.flush();
+    assert.ok(logged().includes(`[agent-daemon] run ${runId} ended: failed (code=3, signal=none`), "the exit code outlives the daemon");
+
+    controls.execution.release(); controls.execution = undefined; controls.dispatchError = new Error("dispatch sentinel");
+    const failedRunId = await h.start("site-log-incident");
+    await h.scope.lifecycle.waitForTerminal({ runId: failedRunId }, { signal: AbortSignal.timeout(2_000) });
+    for (let turn = 0; turn < 100 && !logged().includes("[agent-daemon site=behavior]"); turn++) await h.flush();
+    assert.ok(logged().includes("[agent-daemon site=behavior]"), "the reporter's incident line is filed with the site");
   } finally { await h.close(); }
 });
 
@@ -487,7 +584,20 @@ test("dispatch failure retains its error object and CLI execution stage", async 
     assert.equal(incidents.forwarded[0]?.context?.attributes?.incidentId, id);
     assert.equal(incidents.forwarded[0]?.context?.attributes?.stage, "cli-execution");
     assert.equal(controls.failures.length, 1);
-    assert.equal(controls.failures[0]?.message, `The assistant could not start this execution attempt. Send your message again. Reference ${id}.`);
+    assert.equal(controls.failures[0]?.message,
+      `The assistant could not start. Correct the reported cause, then send again.\nStartup stage: CLI execution\nCause: dispatch sentinel\nReference ${id}.`);
+  } finally { await h.close(); }
+});
+
+test("a failed tool catalog read reports its own startup stage, not the plugin preflight's", async () => {
+  const incidents = createComposedIncidentReporter({ clock: createSystemClock() });
+  const h = await harness({ createErrorReporter: () => incidents.reporter });
+  try {
+    controls.catalogFails = true;
+    const runId = await h.start("catalog-error");
+    await h.scope.lifecycle.waitForTerminal({ runId }, { signal: AbortSignal.timeout(2_000) });
+    const report = incidents.reports.find(entry => entry.context.operation === "assistant.run.prepare");
+    assert.equal(report?.context.attributes?.stage, "site-tool-catalog");
   } finally { await h.close(); }
 });
 
@@ -522,8 +632,17 @@ test("a bridge credential minted for a live run admits its claim calls until the
   } finally { await h.close(); }
 });
 
+test("the executor gets both approval ports, so a full-access run is not refused for lack of a delete card", async () => {
+  const h = await harness();
+  try {
+    assert.equal(controls.approvalPorts.length, 2);
+    for (const port of controls.approvalPorts) assert.equal(typeof port, "object");
+  } finally { await h.close(); }
+});
+
 // Mutations: drop the revoked-run check from principalOfLiveRun; mint through a fixed run id instead of the launch's.
 // (Lowering revokes the run's existing token itself, so only a credential minted after it isolates the check.)
+
 test("the bridge credential the executor mints for a run is admitted until tool access is lowered, then cannot be re-minted", { timeout: 10_000 }, async () => {
   const h = await harness();
   try {
@@ -603,33 +722,77 @@ test("a run naming an attachment the opened store never registered fails before 
     assert.equal(response.status, 201);
     const runId = ((await response.json()) as { run: { id: string } }).run.id;
     await until(() => controls.failures.length === 1);
-    assert.deepEqual(controls.failures.map(failure => [failure.runId, failure.message]), [[runId, "The assistant could not start: an attached file could not be read."]]);
+    assert.deepEqual(controls.failures.map(failure => failure.runId), [runId]);
+    assert.match(controls.failures[0]!.message, /\nStartup stage: attachment preparation\nCause: .+\nReference ERR-/s);
     assert.equal(controls.launches.length, 0);
     assert.equal((await h.scope.lifecycle.get({ runId }))?.state, "failed");
   } finally { await h.close(); }
 });
 
-// Mutations: page approval reads the view through something other than the scope's own executor (the closure
-// answers directly, so no audited page.find_elements attempt exists); hasExchanges reports a parked exchange that is not there.
-test("an opaque click with no admin tab reads the view through the scope's audited executor, then refuses without parking", { timeout: 10_000 }, async () => {
+// Mutations: drop the frontend control's own descriptor (the no-tab explanation is lost and the click reads as a
+// permission denial); ask or read the view before the missing tab refuses; hasExchanges reports a parked exchange.
+test("an opaque click with no admin tab is refused as a missing tab before it asks, reads the view or parks", { timeout: 10_000 }, async () => {
   const h = await harness();
   try {
     controls.execution = gate();
     const runId = await h.start("click-without-tab");
     await until(() => controls.launches.length === 1);
     const result = await controls.delegatedDeps!.toolExecutor.execute({ principal: { id: "owner" }, run: { id: runId }, toolId: "page.click", input: { handle: "btn-1" } });
+    assert.deepEqual({ ...result, executionId: undefined }, { executionId: undefined, status: "denied", errorCode: "TOOL_OPERATION_DENIED",
+      error: "frontend_disconnected (retryable): no admin tab is connected to this run, so this tool could not run and nothing was changed. Ask the user to open or reload the admin page, then retry once it reconnects; or use the server-side tool for the same action if one exists (e.g. publish_content_publish instead of admin.publish_content)." });
+    assert.deepEqual(h.audit.events.filter(event => event.runId === runId).map(event => [event.toolId, event.principalId, event.phase, event.detail]), [
+      ["page.click", "owner", "requested", "keys: handle"],
+      ["page.click", "owner", "denied", null],
+    ]);
+    assert.equal(h.scope.hasExchanges(), false);
+  } finally { await h.close(); }
+});
+
+// Mutations: page approval reads the view through something other than the scope's own executor (the closure
+// answers directly, so no audited page.find_elements attempt exists); hasExchanges reports a parked exchange that is not there.
+test("an opaque click on an attached tab reads the view through the scope's audited executor, then refuses without parking when the view cannot be read", { timeout: 10_000 }, async () => {
+  const h = await harness();
+  const controller = new AbortController();
+  try {
+    controls.execution = gate();
+    const tab = { authorization: `Bearer ${h.token}`, "x-tovu-principal-id": "owner", "x-frontend-tab-id": "tab-click" };
+    const stream = await fetch(`${h.url}/api/frontend-sessions/stream?capability=page.click&capability=page.approval&capability=page.find_elements`, { headers: tab, signal: controller.signal });
+    assert.equal(stream.status, 200);
+    const reader = stream.body!.getReader();
+    let buffered = "";
+    const nextEvent = async () => {
+      while (!buffered.includes("\n\n")) buffered += new TextDecoder().decode((await reader.read()).value);
+      const frame = buffered.slice(0, buffered.indexOf("\n\n"));
+      buffered = buffered.slice(buffered.indexOf("\n\n") + 2);
+      return JSON.parse(frame.slice(frame.indexOf("data: ") + "data: ".length)) as Record<string, unknown>;
+    };
+    const attached = await nextEvent() as { type: string; sessionId: string; bindToken: string };
+    assert.equal(attached.type, "attached");
+    const started = await fetch(`${h.url}/api/runs`, { method: "POST", headers: { authorization: `Bearer ${h.token}`, "x-tovu-principal-id": "owner", "content-type": "application/json" },
+      body: JSON.stringify({ agentId: "claude", contextRef: JSON.stringify({ prompt: "hello", principalId: "owner", conversationId: "click-with-tab", frontendTabId: "tab-click", frontendBindToken: attached.bindToken }) }) });
+    assert.equal(started.status, 201);
+    const runId = ((await started.json()) as { run: { id: string } }).run.id;
+    await until(() => controls.launches.length === 1);
+    const clicked = controls.delegatedDeps!.toolExecutor.execute({ principal: { id: "owner" }, run: { id: runId }, toolId: "page.click", input: { handle: "btn-1" } });
+    const invocation = await nextEvent() as { type: string; invocationId: string; capabilityId: string };
+    assert.deepEqual([invocation.type, invocation.capabilityId], ["invocation", "page.find_elements"], "the click asks the tab for its view before any card");
+    const answered = await fetch(`${h.url}/api/frontend-sessions/${attached.sessionId}/responses`, { method: "POST",
+      headers: { ...tab, "content-type": "application/json", "x-frontend-bind-token": attached.bindToken },
+      body: JSON.stringify({ invocationId: invocation.invocationId, ok: false, message: "the view could not be read" }) });
+    assert.deepEqual(await answered.json(), { settled: true });
+    const result = await clicked;
     assert.deepEqual([result.status, result.status === "failed" ? result.error : undefined],
       ["failed", "The admin tab could not verify the current view for this click, so nothing was changed. Retry the action on the current view."]);
-    // The memory-mode sink keeps its rows readable; the view read is the click's own nested, audited attempt.
-    const sink = controls.deps!.toolAttemptAuditSink as { events?: readonly { runId: string; toolId: string; principalId: string; phase: string; detail: string | null }[] };
-    assert.deepEqual(sink.events?.filter(event => event.runId === runId).map(event => [event.toolId, event.principalId, event.phase, event.detail?.startsWith("errorId=") ? "errorId" : event.detail]), [
+    // Observe the site end of the audit transport, including the nested view read.
+    // Reading the view is the click's own nested, audited attempt recorded by the site sink.
+    assert.deepEqual(h.audit.events.filter(event => event.runId === runId).map(event => [event.toolId, event.principalId, event.phase, event.detail?.startsWith("errorId=") ? "errorId" : event.detail]), [
       ["page.click", "owner", "requested", "keys: handle"],
       ["page.find_elements", "owner", "requested", "keys: query"],
       ["page.find_elements", "owner", "failed", "errorId"],
       ["page.click", "owner", "failed", null],
     ]);
     assert.equal(h.scope.hasExchanges(), false);
-  } finally { await h.close(); }
+  } finally { controller.abort(); await h.close(); }
 });
 
 // Mutations: fabricate a principal for an untracked run; ignore `requireReadOnly`; attenuate every call.
@@ -713,7 +876,7 @@ test("component discovery for a live run answers 503 with the recorded reference
     await until(() => controls.launches.length === 1);
     controls.credential = token => token === "run-token" ? { runId, principalId: "owner" } : undefined;
     const response = await fetch(`${h.url}/api/components/search?q=chart`, { headers: { authorization: "Bearer run-token" } });
-    const { code, errorId } = await response.json();
+    const { error: { code, details: { errorId } } } = await response.json();
     assert.equal(response.status, 503);
     assert.equal(code, "COMPONENT_CATALOG_UNAVAILABLE");
     assert.match(errorId, /^ERR-/);

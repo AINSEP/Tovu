@@ -34,7 +34,7 @@ const WS = "11111111-1111-4111-8111-111111111111" as never;
 const SERVER = "docs";
 const clock = { nowMs: () => Date.parse("2026-09-27T12:00:00.000Z"), nowIso: () => "2026-09-27T12:00:00.000Z" };
 const CANARY = "/var/lib/canary/db.sqlite sk-CANARY-77 https://canary.invalid/x";
-const TOVU_WORDS = ["plugins_set_enabled", "agent-plugin", "Settings → External MCP", "EXTERNAL_MCP", "[external-mcp]", "tovu"];
+const TOVU_WORDS = ["plugins_set_enabled", "agent-plugin", "Integrations → External MCP", "EXTERNAL_MCP", "[external-mcp]", "tovu"];
 
 async function fixture(input: { plugin?: string; enabled?: boolean } = {}) {
   const repo = new InMemoryExternalMcpServerRepo();

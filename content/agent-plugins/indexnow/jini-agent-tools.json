@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "tools": [
+    {
+      "name": "prepare_submission",
+      "description": "Build an IndexNow POST for URLs already verified against this site's current sitemap. Accepts a root-hosted IndexNow key. Returns the request; performs no network operations.",
+      "effect": "read",
+      "module": "tools/prepare-submission.mjs",
+      "inputSchema": {
+        "type": "object",
+        "required": ["siteOrigin", "key", "urlList"],
+        "additionalProperties": false,
+        "properties": {
+          "siteOrigin": { "type": "string" },
+          "key": { "type": "string", "pattern": "^[A-Za-z0-9-]{8,128}$" },
+          "urlList": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 10000,
+            "items": { "type": "string" }
+          }
+        }
+      }
+    }
+  ]
+}

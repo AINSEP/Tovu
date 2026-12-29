@@ -4,27 +4,22 @@ import { AdminContentEditorContext, completeAdminContentResponse, createAdminCon
 import { readAgentScreenContext } from "@jini-ai/admin/shell/lib/agent-screen-context";
 import { getAdminDraftIdentity } from "@jini-ai/admin/shell/lib/admin-draft-identity";
 import { useAdminBootScope } from "@jini-ai/admin/shell/lib/admin-boot-scope";
-import { parsePublishContentToolInput, PUBLISH_CONTENT_CAPABILITY, PUBLISH_CRITERIA_QUERY_PARAM, decodePublishCriteriaFromQuery } from "@tovu/publish-content-ui";
-import { lockedSessionMessage, ensureInitialSession, acceptSession, handleSessionUnauthenticated, signInSession, signOutSession, type AdminSessionOptions, type MeResponse } from "./App.session";
+import { PUBLISH_CONTENT_CAPABILITY, PUBLISH_CRITERIA_QUERY_PARAM, decodePublishCriteriaFromQuery } from "@tovu/publish-content-ui";
+import { isLocalAccessLocked, LOCKED_SESSION_MESSAGE, ensureInitialSession, acceptSession, handleSessionUnauthenticated, signInSession, signOutSession, type AdminSessionOptions, type MeResponse } from "./App.session";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ContextType, type DragEvent } from "react";
 import { createFrontendSessionBridge, createFrontendRequestCaller, createFrontendNavigationGuard, type FrontendSessionBridge } from "@jini-ai/chat/react";
 import { createAdminShellNavigation } from "@jini-ai/admin/browser/shell-navigation";
 import { createDomPageDriver, createDriverPagePort } from "@jini-ai/agentic/dom";
 import { toWebMcpTool, type WebMcpRegisterToolOptions, type WebMcpToolRegistration } from "@jini-ai/agentic";
 import { registerAdminPageWebMcpTools } from "@jini-ai/agentic/dom/admin-page-tools";
-import { directPageAction } from "@tovu/headless";
+import { describeAdminPageAction, directAdminPageAction, verifyAdminPageAction } from "./features/webmcp/admin-page-action.js";
 import { browserAgentSettingsPort, useAdminBrowserAgentSettings } from "./features/webmcp/browser-agent-settings.hooks";
 import { adminFrontendTabId, publishAdminPageSurface } from "@jini-ai/admin/shell/lib/admin-frontend-session";
 import { prepareAssistantPageBinding } from "./lib/assistant-daemon-activation";
 
 import { buildAdminAgentPages } from "./lib/agent-pages";
-import {
-  ADMIN_CAPTURE_SCREENSHOT_CAPABILITY_ID,
-  captureAdminScreenshotToolResult,
-  type RenderElementToCanvas,
-} from "@jini-ai/admin/shell/lib/agent-screenshot";
-import { renderAdminScreenshotCanvas } from "./lib/agent-screenshot";
-import { publishScreenshotCaptured, subscribeToScreenshotCaptured } from "@jini-ai/admin/shell/lib/agent-screenshot-bus";
+import { buildAdminCapabilityExecutors } from "./lib/admin-capability-executors";
+import { subscribeToScreenshotCaptured } from "@jini-ai/admin/shell/lib/agent-screenshot-bus";
 import { ADMIN_BASE, currentRoutePath, installInternalLinkInterceptor, useRouteLocation } from "@jini-ai/admin/shell/lib/router";
 import { aiAssistantApi } from "./features/ai-assistant/api/ai-assistant-api";
 import type { AdminUser } from "@jini-ai/core/contracts/site/user-management-react";
@@ -32,7 +27,7 @@ import { authApi } from "./features/auth/api/auth-api";
 import { WORKSPACE_ID } from "@jini-ai/admin/shell/lib/admin-http/config";
 import { onUnauthenticated } from "./lib/admin-http/request";
 import { takePublishCriteriaFromQuery } from "@jini-ai/cms/react/publish-content/publish-criteria-deep-link";
-import { requestPublish, unplannedResult } from "./features/publish-content/hooks/publish-request.store";
+import { requestPublish } from "./features/publish-content/hooks/publish-request.store";
 import { type PublishCriteria, type PublishRequestResult } from "@jini-ai/cms/publish/content/ui";
 import { subscribeToSettingsChanges } from "./lib/settings-events";
 import { openTabEventSource } from "@jini-ai/admin/shell/lib/tab-event-source";
@@ -43,6 +38,7 @@ import { ASSISTANT_DOCK_HOST_FIELDS } from "./app-i18n";
 import type { AdminNavGroup } from "@jini-ai/core/contracts/site/nav";
 import { orFallbackSync } from "@jini-ai/core/errors/idioms";
 import { adminBrowserStreamPorts } from "./lib/shell-collaborators";
+import { useFabPosition } from "@jini-ai/admin/shell/components/ChatFab/ChatFab.hooks";
 
 /**
  * @file `App`'s state/effects/refs/DOM logic (2026-08-12 extraction, same pattern
@@ -131,7 +127,7 @@ export function useAdminSession(_required: Record<string, never> = {}, {
       })
       .catch((error: unknown) => {
         if (sessionEpoch.current !== readEpoch) return;
-        setLockedMessage(lockedSessionMessage({ error }));
+        setLockedMessage(isLocalAccessLocked({ error }) ? LOCKED_SESSION_MESSAGE : undefined);
         setUser(null);
         setEffectivePermissions([]);
       })
@@ -420,6 +416,13 @@ function translateAssistantDockLabel({ locale, key }: { locale: string; key: str
   return translateAssistantDockDictLabel({ locale, key, ...ASSISTANT_DOCK_HOST_FIELDS });
 }
 
+/** Let the desktop layout constrain the rendered position while preserving the saved drag position. */
+export function useSidebarAwareFabPosition(options: Parameters<typeof useFabPosition>[0]) {
+  const fab = useFabPosition(options);
+  const style = { ...fab.style, "--admin-chat-fab-right": `${fab.style.right}px` };
+  return { ...fab, style };
+}
+
 /**
  * The clearance `ChatFab` needs to avoid overlapping the assistant dock/sheet — pure derived state
  * from `useChatDockLayout`'s own output, factored out for the same "no derived logic in `.tsx`"
@@ -492,6 +495,25 @@ export interface UseChatDockLayout {
   publishDropCapture: (handler: (event: DragEvent<HTMLElement>) => void) => void;
 }
 
+/** Per browser tab, so a reload brings the dock back as it was while a new tab starts closed. */
+const CHAT_DOCK_SESSION_KEY = "tovu.admin.chatDockOpen";
+
+function readChatDockOpen(): boolean {
+  return orFallbackSync({
+    work: () => window.sessionStorage.getItem(CHAT_DOCK_SESSION_KEY) === "1",
+    fallback: false,
+    step: "Read whether the chat dock is open",
+  });
+}
+
+function rememberChatDockOpen({ open }: { open: boolean }): void {
+  orFallbackSync({
+    work: () => window.sessionStorage.setItem(CHAT_DOCK_SESSION_KEY, open ? "1" : "0"),
+    fallback: undefined,
+    step: "Remember whether the chat dock is open",
+  });
+}
+
 /**
  * Owns every piece of state behind the assistant dock's chrome (MSG-06/MSG-09): open/closed,
  * mobile-sheet vs. desktop-docked mode, the sheet's expand/collapse toggle, the measured
@@ -505,7 +527,8 @@ export interface UseChatDockLayout {
  *   dockWidthPx, chatDockRef, chatFabRef } = useChatDockLayout();
  */
 export function useChatDockLayout(): UseChatDockLayout {
-  const [chatOpen, setChatOpen] = useState(false);
+  const [chatOpen, setChatOpen] = useState(readChatDockOpen);
+  useEffect(() => rememberChatDockOpen({ open: chatOpen }), [chatOpen]);
   const [sheetExpanded, setSheetExpanded] = useState(false);
   const chatDockRef = useRef<HTMLElement | null>(null);
   const chatFabRef = useRef<HTMLButtonElement | null>(null);
@@ -581,7 +604,8 @@ export function useChatDockLayout(): UseChatDockLayout {
   // `<aside>` makes it a valid programmatic focus target without adding it to the normal Tab
   // sequence. Keyed off the open/closed *transition*, not `chatOpen` alone, so this does not fight
   // the user's own focus once the dock has been open for a while.
-  const chatWasOpen = useRef(false);
+  // Starts from the restored state: a dock reopened by a reload does not take the keyboard focus.
+  const chatWasOpen = useRef(chatOpen);
   useEffect(() => {
     // Only an open/closed transition moves focus: into the dock on open, back to the FAB on close.
     if (chatOpen !== chatWasOpen.current) (chatOpen ? chatDockRef : chatFabRef).current?.focus();
@@ -646,82 +670,6 @@ interface UseAgentPageBridge {
  * const { contentEl, setContentEl, agentBridge } = useAgentPageBridge();
  */
 /**
- * Plan §2's cap on how long `admin.publish_content` waits for the dialog's FIRST plan before
- * answering early with {@link unplannedResult}. Comfortably under
- * `DEFAULT_FRONTEND_CAPABILITY_TIMEOUT_MS` (30s — `@jini-ai/daemon`'s `frontend-capability-tools.ts`,
- * the relay's own per-call timeout), so a slow plan still gets an ANSWER rather than the whole relay
- * call failing with no answer at all. `requestPublishFn`'s own promise is not cancelled when this
- * timer wins the race — the dialog keeps planning in the background and the operator sees the real
- * result on screen regardless of which branch answered the model.
- */
-const PUBLISH_CONTENT_FIRST_PLAN_TIMEOUT_MS = 20_000;
-
-/**
- * Races `requestPublishFn(criteria)` against {@link PUBLISH_CONTENT_FIRST_PLAN_TIMEOUT_MS}. Never
- * rejects on the timeout side; the real promise, if it wins, propagates its own rejection (there
- * isn't one today — {@link requestPublish} never rejects — but this stays correct if that changes).
- *
- * @complexity O(1); one timer, cleared once either side settles first.
- */
-function withFirstPlanTimeout({ publishing }: { publishing: Promise<PublishRequestResult> }, _options: Record<string, never> = {}): Promise<PublishRequestResult> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timedOut = new Promise<PublishRequestResult>((resolve) => {
-    timer = setTimeout(() => resolve(unplannedResult({}, { nextStep: "Still working out what would change; the dialog will show it." })), PUBLISH_CONTENT_FIRST_PLAN_TIMEOUT_MS);
-  });
-  return Promise.race([publishing, timedOut]).finally(() => clearTimeout(timer));
-}
-
-/**
- * Builds the `executors` map `createFrontendSessionBridge` claims under the `"admin."` prefix — the
- * host-extension seam `frontend-session-bridge.ts`'s own module doc describes ("Product capabilities,
- * keyed by id prefix... This is how a consumer exposes verbs the engine has never heard of"), used
- * here for the first time by a Tovu-native verb rather than a Jini one. See `@jini-ai/admin/shell/lib/agent-screenshot`'s
- * module doc for why `admin.capture_screenshot` lives outside `page.*`/`chat.*`.
- *
- * A plain function, not inlined into {@link useAgentPageBridge}'s effect, so it is directly
- * unit-testable with no `EventSource`/React involved — see `app-hooks-admin-capability-executors.unit.test.tsx`.
- *
- * @param input.contentEl - The element to capture. `null` is handled by
- * {@link captureAdminScreenshotToolResult} itself (reported as a text failure, not thrown).
- * @param options.renderElementToCanvas - Test seam; defaults to the real `html2canvas`-backed adapter.
- * @param options.requestPublishFn - Test seam for `admin.publish_content` (plan §4 S3); defaults to the real
- * module-level {@link requestPublish} store call. Named distinctly from that import — a default
- * parameter initializer sharing its own parameter's name would read the not-yet-initialized
- * parameter, not the outer import.
- * @throws Rejects (never throws synchronously) for a capability id under this prefix this module does
- * not recognize — mirrors `frontend-session-bridge.ts`'s own "nothing on this page serves ..." wording
- * for an unclaimed id, since `serveLocally` there always awaits this. Also rejects, by field name,
- * when `admin.publish_content`'s own input fails {@link parsePublishContentToolInput} — see plan §3:
- * nothing upstream of this validates a relayed chat call's shape.
- * @complexity O(1) to build; the returned handler's cost is `captureAdminScreenshotToolResult`'s or
- * `requestPublishFn`'s own.
- */
-export function buildAdminCapabilityExecutors(
-  { contentEl }: { contentEl: HTMLElement | null },
-  { renderElementToCanvas = renderAdminScreenshotCanvas, requestPublishFn = requestPublish }: {
-    renderElementToCanvas?: RenderElementToCanvas;
-    requestPublishFn?: (criteria: PublishCriteria) => Promise<PublishRequestResult>;
-  } = {},
-): Record<string, (capabilityId: string, input: Record<string, unknown>) => Promise<unknown>> {
-  return {
-    "admin.": async (capabilityId: string, input: Record<string, unknown>) => {
-      if (capabilityId === PUBLISH_CONTENT_CAPABILITY.id) {
-        return withFirstPlanTimeout({ publishing: requestPublishFn(parsePublishContentToolInput({ input })) });
-      }
-      if (capabilityId !== ADMIN_CAPTURE_SCREENSHOT_CAPABILITY_ID) {
-        throw new Error(`no admin capability serves "${capabilityId}"`);
-      }
-      const result = await captureAdminScreenshotToolResult({ element: contentEl, renderElementToCanvas });
-      // Announce on success only: a failure (no content area attached, capture error, over budget)
-      // never actually showed the operator's screen to anyone, so nothing needs announcing — see
-      // `agent-screenshot-bus.ts`'s own module doc for why every REAL capture must be, though.
-      if (result.content.some((block) => block.type === "image")) publishScreenshotCaptured();
-      return result;
-    },
-  };
-}
-
-/**
  * Routes a `createFrontendSessionBridge` `onError` call to the right console level.
  *
  * The bridge fans every non-tool-call failure through one callback: a malformed frame, a failed
@@ -741,7 +689,9 @@ export function logFrontendSessionError({ error }: { error: unknown }, _options:
     const source = error.target as { readyState?: unknown } | null;
     if (source?.readyState === EventSource.CLOSED) {
       // Native Events stringify to "[object Event]" in desktop logs. Keep the actionable fact.
-      console.warn("[admin] frontend session stream closed; reopen the admin to reconnect");
+      // Usual cause: the page loaded while the agent daemon was asleep (503). Opening the dock or
+      // sending a message wakes the daemon and rebinds the bridge, so no reload is needed.
+      console.warn("[admin] the assistant is not connected to this page right now; it reconnects when you open the assistant or send a message");
     }
     return;
   }
@@ -832,6 +782,7 @@ export function registerAdminWebMcpTool(
 }
 
 type AdminPageBridgePorts = {
+  root: HTMLElement;
   pageDriver: ReturnType<typeof createDomPageDriver>;
   editorSlot: ContextType<typeof AdminContentEditorContext>;
   principalId: string | null;
@@ -842,7 +793,7 @@ type AdminPageBridgePorts = {
 };
 
 function attachAdminPageBridge(
-  { pageDriver, editorSlot, principalId, executors, createBridge, openStream, setAgentBridge }: AdminPageBridgePorts,
+  { root, pageDriver, editorSlot, principalId, executors, createBridge, openStream, setAgentBridge }: AdminPageBridgePorts,
   _optional = {},
 ): () => void {
   const pageNavigation = createFrontendNavigationGuard({});
@@ -863,9 +814,9 @@ function attachAdminPageBridge(
     openStream: ({ url }) => openStream({ url: `${url}&tabId=${encodeURIComponent(adminFrontendTabId)}` }, { ports: adminBrowserStreamPorts() }),
   }, {
     page: createDriverPagePort({ driver: pageDriver }),
-    preparePageInput: pageNavigation.preparePageInput,
+    preparePageInput: ({ action }) => verifyAdminPageAction({ root, action, input: pageNavigation.preparePageInput({ action }) }),
     onBeforeResponse: ({ action, output }) => pageNavigation.onBeforeResponse({
-      action, output: completeAdminContentResponse({ capabilityId: action.capabilityId, output }),
+      action, output: describeAdminPageAction({ root, action, output: completeAdminContentResponse({ capabilityId: action.capabilityId, output }) }),
     }),
     executors: { ...executors, ...contentExecutors },
     onError: (error) => logFrontendSessionError({ error }),
@@ -886,7 +837,7 @@ function attachAdminPageBridge(
 }
 
 function registerAdminBrowserTools(
-  { pageDriver, agentBridge, executors, reportFailure }: Pick<AdminPageBridgePorts, "pageDriver" | "executors"> & {
+  { root, pageDriver, agentBridge, executors, reportFailure }: Pick<AdminPageBridgePorts, "root" | "pageDriver" | "executors"> & {
     agentBridge: FrontendSessionBridge;
     reportFailure: AdminBrowserFailureReporter;
   },
@@ -903,7 +854,7 @@ function registerAdminBrowserTools(
     bindToken: () => agentBridge.bindToken(), onSurface: emission => publishAdminPageSurface({ emission }),
   }, { headers: () => ({ "x-frontend-tab-id": adminFrontendTabId }) });
   registerAdminPageWebMcpTools({
-    driver: pageDriver, signal: webMcpController.signal, directPageAction,
+    driver: pageDriver, signal: webMcpController.signal, directPageAction: action => directAdminPageAction({ root, action }),
     isEnabled: () => browserAgentSettingsPort.getEnabled({}),
     // Jini supplies the name from its static PAGE_CAPABILITIES manifest.
     onError: ({ name, error }) => reportFailure({ error, operation: "admin.webmcp.page.register", capabilityId: name }),
@@ -935,16 +886,16 @@ export function useAgentPageBridge(
   const executors = useMemo(() => buildAdminCapabilityExecutors({ contentEl }), [contentEl]);
 
   useEffect(() => {
-    if (!pageDriver) return undefined;
+    if (!pageDriver || !contentEl) return undefined;
     return attachAdminPageBridge({
-      pageDriver, editorSlot, principalId: checking ? null : principalId, executors, createBridge, openStream, setAgentBridge,
+      root: contentEl, pageDriver, editorSlot, principalId: checking ? null : principalId, executors, createBridge, openStream, setAgentBridge,
     });
-  }, [pageDriver, executors, createBridge, openStream, editorSlot, principalId, checking]);
+  }, [contentEl, pageDriver, executors, createBridge, openStream, editorSlot, principalId, checking]);
 
   useEffect(() => {
-    if (!pageDriver || !webMcpEnabled || !agentBridge) return undefined;
-    return registerAdminBrowserTools({ pageDriver, agentBridge, executors, reportFailure });
-  }, [pageDriver, executors, webMcpEnabled, agentBridge, routeLocation, reportFailure]);
+    if (!contentEl || !pageDriver || !webMcpEnabled || !agentBridge) return undefined;
+    return registerAdminBrowserTools({ root: contentEl, pageDriver, agentBridge, executors, reportFailure });
+  }, [contentEl, pageDriver, executors, webMcpEnabled, agentBridge, routeLocation, reportFailure]);
 
   return { contentEl, setContentEl, agentBridge };
 }

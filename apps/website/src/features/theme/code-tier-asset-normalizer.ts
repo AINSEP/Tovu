@@ -103,11 +103,12 @@
  * either (that remains a separate, unbuilt piece).
  */
 
-import { escapeRegExpLiteral } from "./literal-regexp.js";
+import { escapeRegExp } from "@jini-ai/core/text";
 import { lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import { TOKEN_STYLESHEET_SENTINEL } from "./static-asset-contract.js";
+import { resolveThemeLayout } from "@jini-ai/cms/themes/layout";
 
 /** Framework-emitted output files this module deletes outright rather than relocating or leaving in
  * place — see this module's file header ("Resolved risks") for why each entry is here. A file only
@@ -201,7 +202,7 @@ function rewriteExactBareAttributeValue({ html, attr, fileName, replacementValue
    * only a literal dot, not "any character", or `stylesXcss` would wrongly match too. The lookbehind
    * requires `attr` to be the WHOLE attribute name, so a sibling `data-src=`/`data-href=` carrying the
    * same filename is left untouched rather than rewritten alongside the real `src=`/`href=`. */
-  const pattern = new RegExp(`(?<![\\w-])(${attr}=)(["'])${escapeRegExpLiteral({ text: fileName })}\\2`, "g");
+  const pattern = new RegExp(`(?<![\\w-])(${attr}=)(["'])${escapeRegExp({ text: fileName })}\\2`, "g");
   return html.replace(pattern, (_match, attrEquals: string, quote: string) => `${attrEquals}${quote}${replacementValue}${quote}`);
 }
 
@@ -355,6 +356,22 @@ export interface NormalizeBuildOutputResult {
   readonly discardedFiles: readonly string[];
 }
 
+/** The sentinel links the theme layout's own stylesheet path, so the primary stylesheet has to land
+ *  there whatever the build called it. */
+function retargetPrimaryStylesheet({ plan, primaryStylesheetFile }: { plan: AssetRelocationPlan; primaryStylesheetFile: string }): AssetRelocationPlan {
+  const target = resolveThemeLayout({}).stylesheetPath;
+  const relocations = plan.relocations.map((relocation) =>
+    relocation.from === primaryStylesheetFile ? { from: relocation.from, to: target } : relocation
+  );
+  if (new Set(relocations.map((relocation) => relocation.to)).size !== relocations.length) {
+    throw new Error(
+      `The main stylesheet '${primaryStylesheetFile}' has to be saved as '${target}', but the build already has another file with that name. ` +
+        `Rename the other file, or make it the main stylesheet, then build again.`
+    );
+  }
+  return { relocations };
+}
+
 /**
  * The thin filesystem-effectful wrapper around this module's pure planning/rewriting functions: deletes
  * {@link DISCARDED_FRAMEWORK_ARTIFACTS}, reads `outputDir`'s remaining flat top-level listing, decides the
@@ -393,12 +410,19 @@ export function normalizeBuildOutputDirectory(
 
   const allFileNames = readdirSync(outputDir).filter((name) => !lstatSync(join(outputDir, name)).isDirectory());
   const discardedFiles = allFileNames.filter((name) => name === DISCARDED_FRAMEWORK_ARTIFACT);
+  const fileNames = allFileNames.filter((name) => name !== DISCARDED_FRAMEWORK_ARTIFACT);
+  const plan = retargetPrimaryStylesheet({ plan: planAssetRelocation({ fileNames }), primaryStylesheetFile });
+
+  // Every page is read and rewritten in memory before the first change, so a build that cannot be
+  // converted is left exactly as it was and can be fixed and run again.
+  const pages = pageFileNames.map((pageFileName) => {
+    const path = join(outputDir, pageFileName);
+    return { path, html: rewriteBundlerHtml({ html: readFileSync(path, "utf8"), plan, primaryStylesheetFile }) };
+  });
+
   for (const name of discardedFiles) {
     unlinkSync(join(outputDir, name));
   }
-
-  const fileNames = allFileNames.filter((name) => name !== DISCARDED_FRAMEWORK_ARTIFACT);
-  const plan = planAssetRelocation({ fileNames });
 
   for (const relocation of plan.relocations) {
     const destination = join(outputDir, relocation.to);
@@ -409,10 +433,8 @@ export function normalizeBuildOutputDirectory(
     }
   }
 
-  for (const pageFileName of pageFileNames) {
-    const pagePath = join(outputDir, pageFileName);
-    const rewritten = rewriteBundlerHtml({ html: readFileSync(pagePath, "utf8"), plan, primaryStylesheetFile });
-    writeFileSync(pagePath, rewritten, "utf8");
+  for (const page of pages) {
+    writeFileSync(page.path, page.html, "utf8");
   }
 
   return { plan, rewrittenPageFiles: pageFileNames, discardedFiles };

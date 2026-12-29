@@ -14,6 +14,12 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
+# A stalled git transfer can hold a checkout until the job limit. Git now abandons one that stays
+# under 1 kB/s for a minute, and actions/checkout retries the fetch.
+env:
+  GIT_HTTP_LOW_SPEED_LIMIT: "1000"
+  GIT_HTTP_LOW_SPEED_TIME: "60"
+
 jobs:
   semgrep:
     if: github.event.pull_request.draft != true
@@ -25,9 +31,10 @@ jobs:
       SEMGREP_IMAGE: semgrep/semgrep:1.180.0@sha256:529ee8a277ec8adc5b534d7c74eea0a47e9de21d62852b6ba7ac6ba9566845c3
     steps:
       - uses: actions/checkout@v4
+        timeout-minutes: 5
         with:
           fetch-depth: 0
-          # Scan the PR head, not GitHub's synthetic merge; compare its merge base below.
+          # Scan the PR head, not GitHub's synthetic merge; compare its merge base with the current target below.
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -37,29 +44,25 @@ jobs:
       # Host Node runs only the dependency-free adapter. Semgrep runs inside its official image;
       # using docker run avoids Alpine job-container incompatibility with JS-based Actions.
       - name: Test custom rules (blocking)
+        if: ${{ !cancelled() }}
         run: node development/scripts/quality-semgrep.mjs --test --docker
-      - name: Resolve PR merge base
-        if: ${{ always() && github.event_name == 'pull_request' }}
-        id: baseline
-        env:
-          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: |
-          set -eu
-          baseline=$(git merge-base "$PR_BASE_SHA" HEAD)
-          echo "sha=$baseline" >> "$GITHUB_OUTPUT"
+      - name: Resolve the comparison base
+        id: gate-base
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        run: node development/scripts/gate-base.mjs
       - name: Diff-aware application scan (report-only)
-        if: ${{ always() && github.event_name == 'pull_request' && steps.baseline.outputs.sha != '' }}
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && steps.gate-base.outputs.pr-sha != '' }}
         continue-on-error: true
         env:
-          SEMGREP_BASE: ${{ steps.baseline.outputs.sha }}
+          SEMGREP_BASE: ${{ steps.gate-base.outputs.pr-sha }}
         run: node development/scripts/quality-semgrep.mjs --docker --baseline-commit "$SEMGREP_BASE"
       - name: Historical migrations (report-only)
-        if: ${{ always() && github.event_name == 'pull_request' && steps.baseline.outputs.sha != '' }}
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && steps.gate-base.outputs.pr-sha != '' }}
         continue-on-error: true
         env:
-          SEMGREP_BASE: ${{ steps.baseline.outputs.sha }}
+          SEMGREP_BASE: ${{ steps.gate-base.outputs.pr-sha }}
         run: node development/scripts/check-immutable-migrations.mjs "$SEMGREP_BASE"
       - name: Manual full scan (report-only)
-        if: ${{ always() && github.event_name == 'workflow_dispatch' }}
+        if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' }}
         continue-on-error: true
         run: node development/scripts/quality-semgrep.mjs --docker

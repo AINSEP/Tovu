@@ -56,7 +56,9 @@
 </section>
 {%- endif -%}
 
+{% render_block region: "footer" %}
 {% render_block component: "tovu/site-footer" %}
 
+{% comment %}The animation runtime waits for the document. Defer it so parsing can finish during the download.{% endcomment %}
 <!-- kuinetic: remove these lines to drop the library -->
-<script src="/theme-assets/storefront/assets/vendor/kuinetic/kuinetic.all.min.js"></script>
+<script src="/theme-assets/storefront/assets/vendor/kuinetic/kuinetic.all.min.js" defer></script>

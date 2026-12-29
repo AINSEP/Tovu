@@ -16,14 +16,27 @@ const repo = await import('@jini-ai/commerce/repo');
 mock.module('@jini-ai/commerce/repo', { namedExports: { ...repo, readCommerceDrain: async () => null, commerceStorefrontFor: () => ({
   listProducts: async () => { throw failure(); }, findProduct: async () => { throw failure(); },
 }) } });
-const sql = await import('@jini-ai/commerce/payments/ledger/sql');
-mock.module('@jini-ai/commerce/payments/ledger/sql', { namedExports: { ...sql,
-  migrateCommercePayments: async () => { paymentMigrations += 1; if (paymentMigrationFailures > 0) { paymentMigrationFailures -= 1; throw failure(); } }, sqlPaymentsLedger: () => ({ transaction: async () => { if (ledgerFailure) throw failure(); return false; } }),
-} });
-const worker = await import('../commerce-worker.js');
-mock.module(new URL('../commerce-worker.js', import.meta.url).href, { namedExports: { ...worker, createCommerceWorker: (options: { run: () => Promise<void> }) => { workerRun = options.run; return { kick: async () => {}, close: async () => {} }; } } });
-const settings = await import('@jini-ai/commerce');
-mock.module('@jini-ai/commerce', { namedExports: { ...settings, readCommerceConfiguration: async () => { if (configFailure) throw failure(); return null; } } });
+// Resolve the host’s actual imports so each fixture still fails at its original dependency.
+const engineHost = import.meta.resolve('@jini-ai/commerce/host');
+const repoSqlPath = new URL('../payments/ledger/sql/repo.sql.js', engineHost).href;
+const sql = await import(repoSqlPath);
+mock.module(repoSqlPath, { namedExports: { ...sql, sqlPaymentsLedger: () => ({ transaction: async () => { if (ledgerFailure) throw failure(); return false; } }) } });
+const migrationPath = new URL('../payments/ledger/sql/migrations/index.js', engineHost).href;
+const migrations = await import(migrationPath);
+mock.module(migrationPath, { namedExports: { ...migrations, migrateCommercePayments: async () => {
+  paymentMigrations += 1;
+  if (paymentMigrationFailures > 0) { paymentMigrationFailures -= 1; throw failure(); }
+} } });
+const workerPath = new URL('./worker.js', engineHost).href;
+const worker = await import(workerPath);
+type SettlementCycle = { setStage: () => void; traceWork: <T>(run: () => Promise<T>) => Promise<T> };
+mock.module(workerPath, { namedExports: { ...worker, createCommerceHostWorker: (options: { run: (cycle: SettlementCycle) => Promise<void> }) => {
+  workerRun = () => options.run({ setStage: () => {}, traceWork: run => run() });
+  return { kick: async () => {}, close: async () => {} };
+} } });
+const settingsPath = new URL('../catalog/index.js', engineHost).href;
+const settings = await import(settingsPath);
+mock.module(settingsPath, { namedExports: { ...settings, readCommerceConfiguration: async () => { if (configFailure) throw failure(); return null; } } });
 const paymentsKernel = await import('@jini-ai/commerce/payments/kernel');
 type InboxWorkerArgs = Parameters<typeof paymentsKernel.createInboxWorker>;
 let capturedAlerts: NonNullable<InboxWorkerArgs[1]>['alerts'] | undefined;
@@ -59,6 +72,25 @@ test('unreadable activation warns once with a redacted cause', async t => {
   assert.equal(warnings.length, 1);
   assert.match(warnings[0] ?? '', /Commerce activation cannot be confirmed/);
   redacted(warnings[0]);
+});
+
+test('status says the on/off setting could not be read, not that commerce is off', async t => {
+  reset(); activeFailure = true;
+  const { runtime } = fixture(t); await settled();
+  const status = await runtime.commerce.status();
+  assert.equal(status.active, false);
+  assert.equal(status.ready, false);
+  assert.match(status.reason ?? '', /on\/off setting could not be read/);
+  const statusTool = runtime.commerce.toolRegistrations({
+    authorize: async () => ({ allowed: true, reason: 'fixture-owner' }),
+    askHuman: async () => ({ confirmed: false, reason: 'declined' }),
+  }).find(({ descriptor }) => descriptor.id === 'commerce_get_status');
+  assert.ok(statusTool, "the shared commerce runtime registers its status tool");
+  const result = await statusTool.handler({
+    executionId: 'status', principal: { id: 'owner' }, run: { id: 'status' },
+    signal: new AbortController().signal, input: {},
+  }) as { checkout: { reason: string } };
+  assert.equal(result.checkout.reason, status.reason);
 });
 
 test('warmup failure keeps the site online and logs a redacted cause', async t => {

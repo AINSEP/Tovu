@@ -73,6 +73,6 @@ test("failed HTTP status or missing binary body records a failed import without 
   assert.equal(rows.length, 2);
   // Why: Jini 0.7.43 files a failed verification as one fixed sentence plus an error id on the row; the refusal's own wording is what the caller was thrown, and the cause goes to the incident record.
   assert.ok(rows.every(row => row.state === "failed" && /^Archive verification failed\. No site was created\. \(error ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}\)$/.test(String(row.error))));
-  assertReporterDiagnostics({ records, operation: "application.error", diagnostics: [/Share download failed|DOWNLOAD_FAILED/, /Share download failed|DOWNLOAD_FAILED/] });
+  assertReporterDiagnostics({ records, operation: "Verify import archive", diagnostics: [/Share download failed|DOWNLOAD_FAILED/, /Share download failed|DOWNLOAD_FAILED/] });
   assert.deepEqual(h.workspace.registry({}).list({}), []);
 });

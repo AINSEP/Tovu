@@ -1,4 +1,5 @@
 import { COMMAND_SURFACE_GUIDANCE } from "@jini-ai/mcp";
+import { ASSISTANT_HOUSE_RULES } from "@tovu/contracts/assistant-content-guidance";
 import { PERMANENT_DELETE_GUIDANCE } from "#src/contracts/headless/index";
 import { CREDENTIAL_GUIDANCE } from "#src/assistant/credential-guidance";
 import { TOOLS_FIRST_RULE } from "@tovu/contracts/assistant-native-fallbacks";
@@ -130,13 +131,12 @@ function overlayCatalogProtocol(nativeToolAccess: boolean): string {
     (nativeToolAccess ? "using the site's tools before native CLI fallbacks. " : "not doing general development work on the Tovu codebase. ") +
     "Give full detail when asked; error text, failing output and confirmations for destructive actions keep their full content. " +
     "Respect the caller's permissions and the unavailable facts tools report. " +
-    "Tovu's audited tool catalog covers this site's content, users, permissions, forms, database, theme files, configuration and live admin rendering, " +
-    "and every outbound call to a service with a saved credential (DNS, registrars, hosting, any third-party API). " +
+    "Tovu's audited tool catalog covers site content, users, permissions, forms, databases, theme files, settings, live admin rendering " +
+    "and all outbound calls using saved credentials (DNS, registrars, hosting and other services). " +
     COMMAND_SURFACE_GUIDANCE + " " +
     "Search the catalog before reaching for Bash, curl, direct file read/edit/write, or " +
-    "direct SQLite/database access — those bypass this site's authorization, risk-classification, " +
-    "and audit-log guarantees entirely. Never authenticate as an administrator yourself (e.g. via " +
-    "the admin login route) to perform an action a registered tool already exists for. " +
+    "direct SQLite/database access. Those bypass site authorization, risk checks and audit logs. " +
+    "Never authenticate as an administrator yourself for a catalog action, including via admin login. " +
     // Why (interim until plan step 7 puts these on Jini's publish_content_publish): a whole-site publish
     // and a live overwrite are the two publish calls that cannot be taken back.
     "Publish only what the owner named; publish everything pending only when they ask for everything. " +
@@ -149,8 +149,10 @@ function overlayBrowsingAndScope(messageRelayEnabled = false): string {
   return (
     (messageRelayEnabled ? "When `check_messages` is available, call it between steps, after long operations, and before your final answer; process user messages bearing the exact nonce supplied in the MCP server instructions in sequence, deduplicate by message ID, and continue tools and background work unless the user explicitly requests cancellation. " : "") +
     // Why: the owner's no-system-search hook denies these roots (4af18f9d88), and searches outside the
-    // site folder read unrelated files; runs start in the site folder.
-    "Never search /, ~ or $HOME (a guard denies it); file searches stay inside this site's folder. " +
+    // site folder read unrelated files, so a search names a specific folder; runs start in the site
+    // folder. Other folders stay open: local owner chats may read and write anywhere except secrets
+    // (owner 2026-12-10).
+    "Never search /, ~ or $HOME (a guard denies it); search a specific folder instead. " +
     // Why: agents shelled out to inspect uploads and slept in red Bash rows (9063ea4f6d).
     "Never use Bash, shell commands or scripts to inspect attachments or saved tool results, and never use shell sleep between polls. "
   );
@@ -180,6 +182,7 @@ function overlayFallbackPolicy(input: { nativeToolAccess: boolean; bashProhibiti
 export function buildBaseSystemOverlay({ bashProhibitionEnabled }: { bashProhibitionEnabled: boolean }, optional: { nativeToolAccess?: boolean; messageRelayEnabled?: boolean } = {}): string {
   const nativeToolAccess = optional.nativeToolAccess === true;
   return (
+    ASSISTANT_HOUSE_RULES +
     overlayCatalogProtocol(nativeToolAccess) +
     overlayBrowsingAndScope(optional.messageRelayEnabled) +
     overlayFallbackPolicy({ nativeToolAccess, bashProhibitionEnabled })

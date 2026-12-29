@@ -49,6 +49,24 @@ test('search finds a Codex skill (newest version only) and marks where it comes 
   assert.ok(ids.includes('claude-code:user-skills:pdf-tricks'));
 });
 
+test('search and load use the newest cached plugin across marketplaces', async t => {
+  const home = fixtureHome(t);
+  const cache = path.join(home, '.codex', 'plugins', 'cache');
+  for (const [market, version, guidance] of [
+    ['alpha', '2.0.0', 'Current layout guidance'],
+    ['zeta', '1.0.0', 'Earlier layout guidance'],
+  ] as const) {
+    const skillDir = path.join(cache, market, 'layout-helper', version, 'skills', 'layout');
+    fs.mkdirSync(skillDir, { recursive: true });
+    fs.writeFileSync(path.join(skillDir, 'SKILL.md'), `---\ndescription: ${guidance}\n---\n${guidance}`);
+  }
+
+  const match = (await search(home, {}, 'layout')).find(({ pluginId }) => pluginId === 'codex:layout-helper:layout');
+  assert.match(match?.description ?? '', /Current layout guidance/, 'search should describe the newest cache entry');
+  const loaded = await load(home, {}, { pluginId: 'codex:layout-helper:layout' });
+  assert.match(String(loaded.guidance), /Current layout guidance/, 'load should read the same version found by search');
+});
+
 test('hosted Tovu never lists or loads local CLI skills', async t => {
   const home = fixtureHome(t);
   assert.deepEqual((await search(home, { TOVU_HOSTED: '1' }, '')).map(match => match.pluginId), []);

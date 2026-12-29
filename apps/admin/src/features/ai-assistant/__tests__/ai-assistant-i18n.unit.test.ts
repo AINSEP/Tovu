@@ -1,3 +1,4 @@
+import { SUBAGENT_DANGERS } from "@jini-ai/admin/shell/lib/assistant-subagents";
 import { describe, expect, it } from "vitest";
 
 import { PERMANENT_DELETE_TOOLS, PERMANENT_DELETE_DANGERS } from "@tovu/headless";
@@ -71,6 +72,11 @@ describe("AI_ASSISTANT_DICT: t() falls back to COMMON_I18N", () => {
 describe("subagent owner consent and dock status translations", () => {
   const keys = [
     "Waiting for confirmation or saving…", "failed to save subagent access", "This chat can use subagents",
+    "Enable Full CLI access?", "Enable Full CLI access", ...SUBAGENT_DANGERS,
+    "Allow personal MCP servers for {name}?",
+    "Loads MCP servers set up in {name} or this project. Tovu doesn't approve or log them. Applies to {name}'s other chats on this site.",
+    "Allow also adds a credential-free connector and changes settings outside Tovu. Existing entries are kept and the original file is backed up first.",
+    "Those servers can see this chat's run key while it runs.", "Allow",
   ];
   it("translates every new string in all 21 locales without English fallback", () => {
     for (const locale of Object.keys(AI_ASSISTANT_DICT)) for (const key of keys) {

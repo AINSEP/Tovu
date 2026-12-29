@@ -1,5 +1,5 @@
 import { createContentRevertRegistry } from "../../content-revert-registry.js";
-import { MEDIA_CREDENTIAL_POLICY } from "#src/features/media/provider-credential-bindings";
+import { MEDIA_CREDENTIAL_POLICY } from "#src/platform/secrets/media-provider-credentials";
 import { InMemoryAdminExecutionCredentialRepo, InMemoryExternalMcpToolApprovalRepo } from "../../../../../assistant/index.js";
 import { TurnLock } from "@jini-ai/db/kernel";
 import { InMemoryMediaProviderCredentialRepo } from "@jini-ai/cms/media/site/provider-credential-store.memory";
@@ -19,8 +19,8 @@ import { createLazyProxy } from "@jini-ai/core/primitives";
 import { createSiteConsentStore } from '@jini-ai/cookie-consent/site/revisions.repo';
 import { contentKernel } from '#src/platform/db/content-kernel';
 import { createSite } from "../../site-dir.js";
-import { describeSiteBinding } from "#src/platform/site-dir/index";
-import { createNoopTracker } from "@jini-ai/diagnostics/observability";
+import { describeMemorySiteBinding } from "../memory-site-binding.js";
+import { createNoopTracker } from "@jini-ai/observability";
 import { createNoopObservabilityPort } from "@jini-ai/core/contracts/observability";
 import { createLocalAnalyticsSink } from "@jini-ai/analytics/site/jini-adapters";
 import { createSettingsAnalyticsConfig } from "@jini-ai/analytics/site/config.settings";
@@ -188,8 +188,8 @@ export function memorySiteBindingDeps(required: MemoryRootContext, _optional = {
     // an in-memory agent daemon (`TOVU_DB=memory`, which composes from THIS root) writes uploads under.
     siteStoragePaths: resolveSiteStoragePaths({
       contentDbPath: defaultContentDbPath(),
-      siteDir: describeSiteBinding().dir,
-      uploadsDir: mediaUploadsDir({ siteDir: describeSiteBinding().dir }),
+      siteDir: describeMemorySiteBinding().dir,
+      uploadsDir: mediaUploadsDir({ siteDir: describeMemorySiteBinding().dir }),
     }),
     outbox,
     bus,

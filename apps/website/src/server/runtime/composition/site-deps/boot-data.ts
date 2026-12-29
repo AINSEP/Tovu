@@ -13,7 +13,7 @@ import { createHostBlobWriteBindings } from "@jini-ai/cms/media/site/blob-write-
 import { hydrateBlobStoreFromSeed } from "@jini-ai/cms/media/site/hydrate-blob-store-from-seed";
 import { installCommentsDataModule } from "@jini-ai/cms/comments/site/data-module-install";
 import { installNewsletterDataModule } from "@jini-ai/user-management/newsletter/data-module-manifest";
-import { declareDataModule } from "@jini-ai/db/data-modules";
+import { recordedDataModuleInstaller } from "./data-module-report.js";
 import { FIRST_PARTY_PUBLISHER, COMMENTS_DATA_MODULE_PROVENANCE } from "../data-modules.js";
 import { rebuildNavLocationBindings } from "@jini-ai/cms/navigation";
 import type { SiteStore } from "../open-site-store.js";
@@ -35,19 +35,17 @@ interface StartBootDataRequired {
 export function startBootData(required: StartBootDataRequired, { mediaStorageReady = Promise.resolve() }: { mediaStorageReady?: Promise<void> } = {}) {
   const { kernel, clock, workspaceId, dbPath, idGen, resolvedSiteBinding, blobStore, consoleLogger } = required;
 
-  // ADR-PIPE-012 D-5/D-8 (T043/T044): the persistent composition root uses the real SQLite
-  // adapters for both navigation repo ports, and runs the binding-index rebuild once at boot
-  // (after the SQLite db above has already opened) so the derived index starts in sync with
-  // whatever menus this content.db already holds. Fire-and-forget, mirroring `settingsReady`'s
-  // shape — logged and swallowed rather than aborting boot, matching W-003's "logs and continues
-  // on failure" contract (ADR-PIPE-012 Wiring Map).
+  // Rebuild the derived index once per boot from the menus in the open database. Both
+  // repositories must share its kernel so reads and replacement use the same transaction.
+  // Like settingsReady, this promise lets callers await readiness while a logged rebuild
+  // failure still allows the rest of the site to start.
   const menuRepo = new SqlMenuRepo({ kernel: schemaErasedKernel({ store: kernel }), tables: NAVIGATION_TABLES }, {});
   const navLocationBindingRepo = new SqlNavLocationBindingRepo({ kernel: schemaErasedKernel({ store: kernel }), tables: NAVIGATION_TABLES }, {});
-  const menuBindingsReady = rebuildNavLocationBindings({
-    menuRepo,
-    bindingRepo: navLocationBindingRepo,
-    clock,
-    workspaceId: workspaceId,
+  const menuBindingsReady = kernel.transaction(async () => {
+    // In Postgres, simultaneous replacements can both delete the same snapshot and then insert
+    // the same keys. Take the lock before reading menus so the next boot rebuilds from a fresh view.
+    await kernel.lockKey(`nav_location_bindings:${workspaceId}`);
+    return rebuildNavLocationBindings({ menuRepo, bindingRepo: navLocationBindingRepo, clock, workspaceId });
   })
     .then(() => undefined)
     .catch((err) => {
@@ -61,6 +59,7 @@ export function startBootData(required: StartBootDataRequired, { mediaStorageRea
   // failure/rollback path separately). Fire-and-forget, mirroring `menuBindingsReady`'s shape: logged
   // and swallowed rather than aborting boot on failure — a failed install leaves Newsletter's admin
   // routes 404/500ing against missing tables, but never bricks the rest of the server.
+  const declareDataModule = recordedDataModuleInstaller({ logger: consoleLogger });
   const newsletterListRepo = new SqlNewsletterListRepo(newsletterSqlDeps({ store: kernel }));
   // T030: seed the workspace's default "all subscribers" list right after the tables exist —
   // idempotent (`ensureDefaultList` is itself a find-or-create), matching `declareDataModule()`'s own

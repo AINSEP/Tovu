@@ -1,7 +1,7 @@
 import type { SqlContentTypeRepo } from "@jini-ai/cms/content-types/sql";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
-import { RECHARTS_BROWSER_APPROVAL } from "../charts-recharts-source.js";
-import { RECHARTS_RUNTIME_SOURCE } from "../charts-recharts-source.js";
+import { RECHARTS_BROWSER_APPROVAL } from "#plugin-adapters/default-chart";
+import { RECHARTS_RUNTIME_SOURCE } from "#plugin-adapters/default-chart";
 import { TOVU_CORE_EXTENSION_CLAIMS } from "../core-extension-claims.js";
 import { BUILT_IN_RUNTIME_SOURCES } from "../built-in-plugin-sources.js";
 import { composePluginRuntime } from "../plugin-runtime.js";
@@ -45,6 +45,8 @@ export function composeSitePluginRuntime(required: ComposeSitePluginRuntimeRequi
     // invisible to every real boot of this composition root, no matter how it got there.
     installDir: pluginsInstallDir({ siteDir: resolvedSiteBinding.dir }),
     coreClaims: TOVU_CORE_EXTENSION_CLAIMS,
+    // Install has no approval card, so it must not also run the package's code.
+    enableInstalledPlugins: false,
     // AW-7 Tier 1: plugins' declared content types go through core's own `registerContentType`.
     // Deferred: `contentTypeRepo`/`outbox` are declared further down, and enable never runs during
     // composition.

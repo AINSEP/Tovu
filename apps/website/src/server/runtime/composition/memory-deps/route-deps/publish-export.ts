@@ -5,17 +5,19 @@ import type { ExportEngine } from "@jini-ai/devops/deploy/site/export-run";
 import type { RouteDeps } from "../../../../routes/types.js";
 // 2026-09-05 (fix-cycle) — used to be a lazy `require()` here; see `runExportSite`'s doc below for
 // why a plain static import is now correct.
-import { exportSite } from "#src/features/site-export/site-exporter";
+import { exportSite, exportSiteFolder } from "#src/features/site-export/site-exporter";
+import { rewriteExportPhotoResponse } from "#src/features/media/index";
 import { createStaticSitePackager } from "#src/features/site-backup/static-site-packager";
 import { bindStaticSiteContext } from "../../static-site-context.js";
 import { bindCredentialsHostPorts } from "../../credentials-host-ports.js";
 import { resolvePublishContentPeerHttpClient } from "../../publish-content-http.js";
 import { resolveExportOutputRootDir, resolvePublishOutputRootDir, bundledAgentPluginsDir, resolveSourceControlExportRootDir } from "../../site-paths.js";
-import { describeSiteBinding } from "#src/platform/site-dir/index";
+import { describeMemorySiteBinding } from "../memory-site-binding.js";
 import { isAdminAssistantEnabled } from "../../admin-assistant-enabled.js";
 import { resolveStorefrontProducts } from "@jini-ai/cms/public-http/routes/site/products";
 import { resolveActiveThemeId } from "@jini-ai/cms/presentation/site/active-theme-id";
 import { listPublishedPosts } from "#src/features/post/index";
+import { listEntryPageLinks } from "#src/features/entries/public-pages";
 import { InMemoryPublishHistoryStore } from "@jini-ai/devops/deploy/site/static-publish/publish-history";
 import { InMemoryPublishCredentialVerificationCache } from "@jini-ai/devops/deploy/site/static-publish/verify";
 import { executionModeFromEnv } from "@jini-ai/devops/deploy/site/publish-credentials/execution-mode";
@@ -79,7 +81,7 @@ import type { MemoryRootContext, MemoryRouteDeps } from "./context.js";
  * lcov merges into one corrupted `SF:` block — see
  * `ADS-memory/reports/2026-09-05-coverage-dual-instantiation-routes-W-and-A.md`'s "Route A".
  */
-const runExportSite: ExportEngine<RouteDeps> = (options, _optional = {}) => exportSite(options);
+const runExportSite: ExportEngine<RouteDeps> = (options, _optional = {}) => exportSiteFolder(options);
 
 /** Publish-content stores, the export engine and the nullary closures over the final routeDeps. */
 export function memoryPublishExportDeps(required: MemoryRootContext, _optional = {}) {
@@ -125,11 +127,12 @@ export function memoryPublishExportDeps(required: MemoryRootContext, _optional =
     // any more; see {@link runExportSite} (the local const below, shadowing this field's own name)
     // for why a plain static import replaced the `require()` this used to carry.
     runExportSite,
+    rewriteExportPhotoResponse,
     // Read ONCE here rather than deep in `export-run.ts`/`cli/commands/export.ts` — see
     // `apps/website/src/server/runtime/composition/deps.ts`'s `resolveExportOutputRootDir` doc and `routes/types.ts`'s
-    // `exportOutputRootDir` doc. Rooted at the same `describeSiteBinding()` this root reports as
+    // `exportOutputRootDir` doc. Rooted at the same `describeMemorySiteBinding()` this root reports as
     // `siteBinding`, as are the publish and source-control roots below.
-    exportOutputRootDir: resolveExportOutputRootDir({ siteDir: describeSiteBinding().dir }),
+    exportOutputRootDir: resolveExportOutputRootDir({ siteDir: describeMemorySiteBinding().dir }),
     // Read ONCE here — see `routes/types.ts`'s `adminAssistantEnabled` doc. This module's own
     // mount-gating code below reads THIS field rather than calling `isAdminAssistantEnabled()` a
     // second time, so the value never disagrees with which admin-assistant routes are actually live.
@@ -156,6 +159,8 @@ export function memoryPublishExportDeps(required: MemoryRootContext, _optional =
     resolveActiveThemeId: () => resolveActiveThemeId(routeDeps()),
     listPublishedPosts: () =>
       listPublishedPosts({ deps: { repo: routeDeps().postRepo }, input: { workspaceId: routeDeps().workspaceId } }),
+    listPublishedEntryPages: () =>
+      listEntryPageLinks({ entryRepo: routeDeps().entryRepo, contentTypeRepo: routeDeps().contentTypeRepo, workspaceId: routeDeps().workspaceId }),
   } satisfies Partial<MemoryRouteDeps>;
 }
 
@@ -172,7 +177,7 @@ export function memoryDeployRegistryDeps(_required: MemoryRootContext, _optional
     publishExecutionMode: executionModeFromEnv({ env: process.env, envVarName: "TOVU_EXECUTION_MODE" }),
     // Read ONCE here rather than deep in `static-publish/adapter.ts` — see `apps/website/src/server/runtime/composition/deps.ts`'s
     // `resolvePublishOutputRootDir` doc and `routes/types.ts`'s `publishOutputRootDir` doc.
-    publishOutputRootDir: resolvePublishOutputRootDir({ siteDir: describeSiteBinding().dir }),
+    publishOutputRootDir: resolvePublishOutputRootDir({ siteDir: describeMemorySiteBinding().dir }),
     // Hermetic: every bundled plugin's own source directory (each hosting plugin ships its own
     // targets), no install or activation step — see `routes/types.ts`'s `loadDeployTargets` doc.
     loadDeployTargets: () =>
@@ -200,7 +205,7 @@ export function memoryDeployRegistryDeps(_required: MemoryRootContext, _optional
     // Read ONCE here rather than deep in `source-control/commit-site.ts` — see `apps/website/src/server/runtime/composition/deps.ts`'s
     // `resolveSourceControlExportRootDir` doc and `routes/types.ts`'s `sourceControlExportRootDir`
     // doc.
-    sourceControlExportRootDir: resolveSourceControlExportRootDir({ siteDir: describeSiteBinding().dir }),
+    sourceControlExportRootDir: resolveSourceControlExportRootDir({ siteDir: describeMemorySiteBinding().dir }),
     // 2026-08-16 (Phase 3) — hermetic double for `apps/website/src/server/runtime/composition/deps.ts`'s real
     // `SqlVendorCredentialSetRepo`; see `routes/types.ts`'s `vendorCredentialSetRepo` doc.
     vendorCredentialSetRepo: new InMemoryVendorCredentialSetRepo({}),

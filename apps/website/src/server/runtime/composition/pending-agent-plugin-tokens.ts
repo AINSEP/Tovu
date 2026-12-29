@@ -1,3 +1,4 @@
+import { orFallback, orFallbackSync } from "@jini-ai/core/errors/idioms";
 import fs from "node:fs";
 import path from "node:path";
 import { createNodeAtomicFilesystem, writeJsonFileAtomic } from "@jini-ai/platform/fs";
@@ -67,6 +68,91 @@ export async function sealPendingAgentPluginTokensForNewSite(
   writePendingTokensFile({ siteDir, file });
 }
 
+/**
+ * Site key recovery: moves the waiting tokens onto the new key. A token that already opens stays, one
+ * that opens under the previous key moves (opened again before it is written), anything else is
+ * counted and left in the file. No file means nothing to do.
+ *
+ * @throws The file could not be read or rewritten; it is then unchanged.
+ * @complexity At most two opens and one seal per token, one small file rewrite.
+ */
+export async function resealPendingAgentPluginTokens(
+  required: {
+    siteDir: string;
+    sealer: SecretSealerPort;
+    key: Awaited<ReturnType<SiteSecretSealer["keyring"]["activeKey"]>>;
+    previous: SecretSealerPort;
+  },
+  _optional: Record<string, never> = {},
+): Promise<{ resealed: number; unreadable: number }> {
+  const found = readPendingTokens({ target: path.join(required.siteDir, PENDING_AGENT_PLUGIN_TOKENS_FILENAME) });
+  if (found === "absent") return { resealed: 0, unreadable: 0 };
+  if (typeof found === "string") return { resealed: 0, unreadable: 1 };
+  const tokens: Record<string, SealedSecret> = { ...found };
+  let resealed = 0;
+  let unreadable = 0;
+  for (const [pluginId, sealed] of Object.entries(tokens)) {
+    const aad = pendingTokenAad({ pluginId });
+    if (await openedToken({ sealer: required.sealer, sealed, aad }) !== undefined) continue;
+    const token = await openedToken({ sealer: required.previous, sealed, aad });
+    if (token === undefined) {
+      unreadable += 1;
+      continue;
+    }
+    const moved = await required.sealer.seal({ plaintext: token, key: required.key, aad });
+    if (await required.sealer.open({ sealed: moved }, { aad }) !== token) throw new Error("Credential recovery verification failed");
+    tokens[pluginId] = moved;
+    resealed += 1;
+  }
+  if (resealed > 0) writePendingTokensFile({ siteDir: required.siteDir, file: { version: 1, tokens } });
+  return { resealed, unreadable };
+}
+
+/** How many waiting tokens open under this sealer; `undefined` when none are waiting. A file that
+ *  cannot be read proves nothing and counts none. Changes nothing.
+ *  @complexity One open per pending token. */
+export async function checkPendingAgentPluginTokens({ siteDir, sealer }: { siteDir: string; sealer: SecretSealerPort }, _optional = {}): Promise<{ opens: number } | undefined> {
+  const found = orFallbackSync({
+    work: () => readPendingTokens({ target: path.join(siteDir, PENDING_AGENT_PLUGIN_TOKENS_FILENAME) }),
+    fallback: "invalid",
+    step: "read pending credential inventory",
+  });
+  if (typeof found === "string") return undefined;
+  const entries = Object.entries(found);
+  let opens = 0;
+  for (const [pluginId, sealed] of entries) {
+    if (await openedToken({ sealer, sealed, aad: pendingTokenAad({ pluginId }) }) !== undefined) opens += 1;
+  }
+  return entries.length === 0 ? undefined : { opens };
+}
+
+// JSON syntax failures have a separate status so boot can describe the cause accurately.
+/** The file's sealed tokens by plugin id; `invalid` when its text is not a pending-tokens file.
+ *  @throws The file is there but could not be read. */
+function readPendingTokens({ target }: { target: string }, _optional = {}): PendingTokensFile["tokens"] | "absent" | "invalid-json" | "invalid" {
+  let raw: string;
+  try {
+    raw = fs.readFileSync(target, "utf8");
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return "absent";
+    throw err;
+  }
+  try {
+    const tokens = (JSON.parse(raw) as Partial<PendingTokensFile> | null)?.tokens;
+    return tokens && typeof tokens === "object" && !Array.isArray(tokens) ? tokens : "invalid";
+  } catch {
+    return "invalid-json";
+  }
+}
+
+async function openedToken({ sealer, sealed, aad }: { sealer: SecretSealerPort; sealed: SealedSecret; aad: string }, _optional = {}): Promise<string | undefined> {
+  return orFallback({
+    work: () => sealer.open({ sealed }, { aad }),
+    fallback: undefined,
+    step: "check pending credential readability",
+  });
+}
+
 /** Writes the file 0600 via a temp file and rename, so a rewrite never leaves it half-written and
  *  never inherits a wider mode from the file it replaces. */
 function writePendingTokensFile({ siteDir, file }: { siteDir: string; file: PendingTokensFile }, _optional = {}): void {
@@ -75,19 +161,15 @@ function writePendingTokensFile({ siteDir, file }: { siteDir: string; file: Pend
 
 /**
  * The plugin ids `siteDir`'s pending file holds a token for, without opening any. Empty for a
- * missing or unreadable file. Boot keeps the env token import off these (`bootstrap.ts`), so an
- * ambient token never takes the place of the one chosen at create time.
+ * missing file or one that is not valid JSON. Boot keeps the env token import off these
+ * (`bootstrap.ts`), so an ambient token never takes the place of the one chosen at create time.
  *
+ * @throws The file is there but could not be read, so which plugins it names is unknown.
  * @complexity One small file read.
  */
 export function listPendingAgentPluginTokenIds({ siteDir }: { siteDir: string }, _optional = {}): ReadonlySet<string> {
-  try {
-    const file = JSON.parse(fs.readFileSync(path.join(siteDir, PENDING_AGENT_PLUGIN_TOKENS_FILENAME), "utf8")) as Partial<PendingTokensFile> | null;
-    const tokens = file?.tokens;
-    return new Set(tokens && typeof tokens === "object" && !Array.isArray(tokens) ? Object.keys(tokens) : []);
-  } catch {
-    return new Set();
-  }
+  const found = readPendingTokens({ target: path.join(siteDir, PENDING_AGENT_PLUGIN_TOKENS_FILENAME) });
+  return new Set(typeof found === "string" ? [] : Object.keys(found));
 }
 
 export interface PendingTokenLog {
@@ -98,8 +180,9 @@ export interface PendingTokenLog {
 /**
  * Boot: opens `siteDir`'s pending tokens with this site's sealer and passes each to `importToken`.
  * The file is deleted once every token was handled (saved, or the row already had a credential); a
- * token whose import threw stays for the next boot. A file that will not open is removed with a
- * warning, since no later boot could open it either. Never throws.
+ * token whose import threw stays for the next boot. A file with invalid JSON or a missing token map, or a token that
+ * will not open, is removed with a warning, since no later boot could use it either. A file that
+ * cannot be read is kept. Never throws.
  *
  * @complexity One open and one import per pending token.
  */
@@ -113,17 +196,10 @@ export async function applyPendingAgentPluginTokens(
   _optional: Record<string, never> = {},
 ): Promise<void> {
   const target = path.join(required.siteDir, PENDING_AGENT_PLUGIN_TOKENS_FILENAME);
-  let file: PendingTokensFile;
-  try {
-    file = JSON.parse(fs.readFileSync(target, "utf8")) as PendingTokensFile;
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return;
-    required.log.warn(`[agent-plugins] ${target} is not valid JSON; removing it. Connect the plugin from chat instead.`);
-    fs.rmSync(target, { force: true });
-    return;
-  }
+  const tokens = readPendingTokensForBoot({ target, log: required.log });
+  if (tokens === undefined) return;
   const remaining: Record<string, SealedSecret> = {};
-  for (const [pluginId, sealed] of Object.entries(file?.tokens ?? {})) {
+  for (const [pluginId, sealed] of Object.entries(tokens)) {
     if (await applyPendingToken({ required, log: required.log, pluginId, sealed })) remaining[pluginId] = sealed;
   }
   if (Object.keys(remaining).length === 0) {
@@ -131,6 +207,27 @@ export async function applyPendingAgentPluginTokens(
     return;
   }
   writePendingTokensFile({ siteDir: required.siteDir, file: { version: 1, tokens: remaining } });
+}
+
+/** The pending file's contents, or undefined when there is nothing to import this boot. A failed read
+ *  keeps the file, because a later boot may read it; only contents that can never parse are removed. */
+function readPendingTokensForBoot({ target, log }: { target: string; log: PendingTokenLog }, _optional = {}): PendingTokensFile["tokens"] | undefined {
+  let found: ReturnType<typeof readPendingTokens>;
+  try {
+    found = readPendingTokens({ target });
+  } catch (err) {
+    const { code } = err as NodeJS.ErrnoException;
+    log.warn(`[agent-plugins] could not read ${target} (${code}); it was kept and will be tried again next start.`);
+    return undefined;
+  }
+  if (found === "absent") return undefined;
+  if (typeof found !== "string") return found;
+
+  // Recovery uses the same reader but keeps invalid records for its inventory.
+  const reason = found === "invalid-json" ? "is not valid JSON" : "does not contain a pending token map";
+  log.warn(`[agent-plugins] ${target} ${reason}; removing it. Connect the plugin from chat instead.`);
+  fs.rmSync(target, { force: true });
+  return undefined;
 }
 
 /** Handle one sealed credential; true retains it for retry, false consumes it. O(1) plus import I/O. */

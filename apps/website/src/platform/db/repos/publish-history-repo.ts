@@ -68,13 +68,20 @@ function toValues({ workspaceId, entry }: { workspaceId: UUID; entry: PublishHis
     credential_id: entry.credentialId ?? null,
     config_fields_json: entry.configFields === undefined ? null : JSON.stringify(entry.configFields),
     published_at: entry.publishedAt,
+    ...sourceValues({ entry }),
+    triggered_by: entry.triggeredBy,
+  };
+}
+
+/** The optional repository coordinates a publish recorded, stored as NULL when absent. */
+function sourceValues({ entry }: { entry: PublishHistoryEntry }) {
+  return {
     owner: entry.owner ?? null,
     repo: entry.repo ?? null,
     base_path: entry.basePath ?? null,
     deployment_id: entry.deploymentId ?? null,
     commit_sha: entry.commitSha ?? null,
     branch: entry.branch ?? null,
-    triggered_by: entry.triggeredBy,
   };
 }
 
@@ -127,6 +134,14 @@ export class SqlPublishHistoryStore implements PublishHistoryStore {
     const rows = await this.kernel.run(db => db.selectFrom("publish_history").select("url")
       .where("workspace_id", "=", input.workspaceId).distinct().orderBy("url").limit(201).execute());
     return rows.map(row => row.url);
+  }
+
+  /** Serialize the deploy transition across connections. Ordinary publishes still append directly. */
+  async withDeployHistoryLock<T>({ workspaceId, work }: { workspaceId: UUID; work: () => Promise<T> }, _optional = {}): Promise<T> {
+    return this.kernel.transaction(async () => {
+      await this.kernel.lockKey(`publish_history:deployment:${workspaceId}`);
+      return work();
+    });
   }
 
   /** Append-only insert, no transaction control of its own: a single-row append has no group

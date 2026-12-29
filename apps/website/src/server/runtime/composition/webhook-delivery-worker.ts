@@ -6,6 +6,7 @@ import { TOVU_WEBHOOK_HEADERS } from "#src/features/webhooks/wire-headers";
 import type { WebhookSigner } from "@jini-ai/integrations/webhooks/site/signing";
 import { createDefaultHttpClient } from "#src/platform/http/client";
 import { SINGLE_HOP_HTTPS_EGRESS_POLICY } from "#src/platform/http/egress-policies";
+import { createTracker } from "@jini-ai/observability/node";
 import type { ObservabilityPort } from "@jini-ai/core/contracts/observability";
 import { startWebhookDeliveryWorker, type WebhookDeliveryWorker, type WebhookDeliveryWorkerOptional } from "@jini-ai/integrations/webhooks";
 import { webhookEnvelopeStoreFor } from "./modules/integrations.js";
@@ -82,7 +83,8 @@ export function startServingWebhookDeliveryWorker(
   const { deps } = required;
   const { httpClient = createDefaultHttpClient({ policy: SINGLE_HOP_HTTPS_EGRESS_POLICY }, { observability: deps.observability }), ...workerOptional } = optional;
   const envelopeStore: DeliveryEnvelopeStore = webhookEnvelopeStoreFor({ deliveryRepo: deps.webhookDeliveryRepo });
-  const processDue = ({ signal }: { signal: AbortSignal }) => processDueDeliveries({ deps: {
+  const tracker = createTracker({ observability: deps.observability });
+  const deliveryDeps = {
     deliveryRepo: deps.webhookDeliveryRepo,
     subscriptionRepo: deps.webhookSubscriptionRepo,
     envelopeStore,
@@ -90,7 +92,19 @@ export function startServingWebhookDeliveryWorker(
     signer: deps.webhookSigner,
     headers: TOVU_WEBHOOK_HEADERS,
     clock: deps.clock,
-  } }, { signal, isAgentEnabled: agentWorkAllowedFor({ deps }) });
+  };
+  const isAgentEnabled = agentWorkAllowedFor({ deps });
+  const processDue = ({ signal }: { signal: AbortSignal }) => tracker.trace({
+    name: "webhook.delivery.batch",
+    run: async span => {
+      const result = await processDueDeliveries({ deps: deliveryDeps }, { signal, isAgentEnabled });
+      // Retries and exhausted deliveries are represented by a normal return. Preserve the exported
+      // outcome using the provider's standard operation attributes.
+      const outcome = signal.aborted ? "cancelled" : "completed";
+      const failed = !signal.aborted && result.failed + result.dead > 0;
+      span.setOutcome({ outcome: failed ? "delivery_failed" : outcome, failed });
+    },
+  });
   return startWebhookDeliveryWorker({ processDue }, workerOptional);
 }
 

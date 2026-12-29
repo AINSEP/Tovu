@@ -5,16 +5,25 @@
  */
 import path from "node:path";
 import type { MenuItemConstructorOptions } from "electron";
-import { refreshCheckboxesByLabel } from "@jini-ai/desktop-host/electron/preferences";
+import { formatErrorForLog } from "@jini-ai/core";
+import { TOVU_ERROR_REDACTION_OPTIONS } from "@tovu/contracts/secret-redaction";
+import { persistedCheckbox, refreshCheckboxesByLabel } from "@jini-ai/desktop-host/electron/preferences";
 import type { ApplicationMenuPort } from "@jini-ai/desktop-host/electron/preferences";
 import { automaticUpdatesMenu, readAutomaticUpdates } from "../../desktop-update-preference.ts";
 import { maximumLiveSiteViewsMenu, readMaximumLiveSiteViews } from "../../site-view-preference.ts";
-import { desktopCopy } from "../../desktop-i18n.ts";
+import { readLocalPreference, writeLocalPreference, type LocalPreference } from "../../desktop-local-preferences.ts";
+import { desktopCopy, localPreferencesCopy } from "../../desktop-i18n.ts";
+import { appMenus, CLOSE_ITEM, EDIT_MENU, pageWindowMenus, WINDOW_MENU } from "../windows/page-window-menu.ts";
 import { CRASHES_LABEL, USAGE_LABEL, productTelemetryMenu, readProductTelemetryPreference, writeProductTelemetryPreference } from "../../product-telemetry-preference.ts";
 import type { ProductTelemetryPreference } from "../../product-telemetry-preference.ts";
 
 /** Shown when a sharing choice cannot be persisted; the same words the first-run dialog uses. */
 export const SHARING_SAVE_ERROR = "Your sharing choice could not be saved. No choice was changed.";
+
+/** Retain the cause locally while the native dialog uses fixed guidance. */
+export function logSharingFailure({ error }: { error: unknown }, _optional = {}): void {
+  console.warn("Could not complete the sharing prompt or preference change.", formatErrorForLog({ error }, TOVU_ERROR_REDACTION_OPTIONS));
+}
 
 /** The durable desktop preferences file (automatic updates, product sharing) in Electron's userData. */
 export function desktopPreferencesPath({ userData }: { userData: string }, _optionalArgs = {}): string {
@@ -62,14 +71,37 @@ export function desktopSettingsMenu({ locale, preferencePath, product, setAutoma
     preference: readSharing({ preferencePath }),
     save: ({ patch }) => writeSharing({ preferencePath, patch }),
     changed: ({ preference }) => product.consentChanged(preference),
-    onError: () => showErrorBox({ title: "Tovu", content: SHARING_SAVE_ERROR }),
+    onError: ({ error }) => {
+      logSharingFailure({ error });
+      showErrorBox({ title: "Tovu", content: SHARING_SAVE_ERROR });
+    },
   }));
   submenu.push(maximumLiveSiteViewsMenu({
     maximumLiveSiteViews: readViewMaximum({ preferencePath }),
     setMaximum: setMaximumLiveSiteViews,
     onError: ({ error }) => showErrorBox({ title: 'Tovu', content: error instanceof Error ? error.message : String(error) }),
   }));
+  submenu.push(...localPreferencesMenu({ locale, preferencePath, showErrorBox }));
   return { label: settings.label, submenu };
+}
+
+const LOCAL_MENU_KEYS = ["desktopAutomation", "localFailureRecords"] as const;
+
+function localPreferencesMenu({ locale, preferencePath, showErrorBox }: {
+  locale: string; preferencePath: string; showErrorBox: (required: { title: string; content: string }) => void;
+}, _optional = {}): MenuItemConstructorOptions[] {
+  const copy = localPreferencesCopy({ locale });
+  return LOCAL_MENU_KEYS.map(key => persistedCheckbox({
+    label: copy[key], checked: readLocalPreference({ preferencePath, key }),
+    save: ({ checked }) => writeLocalPreference({ preferencePath, key, enabled: checked }),
+    onError: () => showErrorBox({ title: copy.saveError, content: copy.retry }),
+  }));
+}
+
+export function refreshLocalPreference({ menu, locale, key, enabled }: {
+  menu: ApplicationMenuPort; locale: string; key: LocalPreference; enabled: boolean;
+}, _optional = {}): void {
+  refreshCheckboxesByLabel({ menu, checked: { [localPreferencesCopy({ locale })[key]]: enabled } });
 }
 
 /** Refresh checkbox state after the dialog without rebuilding other menus. O(n) menu items. */
@@ -95,8 +127,7 @@ export function ownServerMenuTemplate({ platform, recents, settings, openNewSite
   openRecent: (args: { dir: string }) => void;
 }, _optionalArgs = {}): MenuItemConstructorOptions[] {
   return [
-    // `as const`: a conditional spread otherwise widens this role, and every entry after it, to `string`.
-    ...(platform === "darwin" ? [{ role: "appMenu" } as const] : []),
+    ...appMenus({ platform }),
     {
       label: "File",
       submenu: [
@@ -109,11 +140,12 @@ export function ownServerMenuTemplate({ platform, recents, settings, openNewSite
               : recents.map((dir) => ({ label: dir, click: () => openRecent({ dir }) })),
         },
         { type: "separator" },
-        { role: "close" },
+        CLOSE_ITEM,
       ],
     },
-    { role: "editMenu" },
+    EDIT_MENU,
+    ...pageWindowMenus({}),
     settings,
-    { role: "windowMenu" },
+    WINDOW_MENU,
   ];
 }

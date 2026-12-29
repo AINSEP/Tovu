@@ -1,6 +1,7 @@
 import type { HttpClientPort, HttpRequest, HttpResponse } from "@jini-ai/core/primitives";
 import { createOAuthUrlGuard, defaultOAuthMessages, OAuthError as JiniOAuthError, type OAuthDiscoveryPolicy, type OAuthFetch, type OAuthHttpPorts, type OAuthUrlGuard } from "@jini-ai/oauth";
 import { isBlockedExternalApiHostname, isLoopbackApiHost } from "@jini-ai/core/net";
+import { EXTERNAL_MCP_SCREEN } from "#src/contracts/core/external-mcp-screen";
 
 /** Operator-configured endpoints use the host guard; provider-supplied links also pass Jini's
  * credential-in-link gate. Production HTTP pins DNS at connection time through the guarded port. */
@@ -121,7 +122,7 @@ export async function withTovuOAuthCopy<T>({ call }: { readonly call: () => Prom
     if (caught instanceof JiniOAuthError && caught.code === "OAUTH_PROVIDER_UNREACHABLE"
       && caught.cause instanceof JiniOAuthError && caught.cause.code === "OAUTH_MALFORMED_RESPONSE") error = caught.cause;
     if (!(error instanceof JiniOAuthError)) throw error;
-    const operatorAction = error.operatorAction.replace("the connection settings", "Settings → External MCP");
+    const operatorAction = error.operatorAction.replace("the connection settings", EXTERNAL_MCP_SCREEN);
     if (operatorAction === error.operatorAction) throw error;
     throw new JiniOAuthError({ code: error.code, message: error.message, operatorAction }, {
       cause: error.cause, providerErrorCode: error.providerErrorCode, retryAfterSeconds: error.retryAfterSeconds,

@@ -17,7 +17,8 @@ export interface CreateAppOptions {
   siteListener?: () => import("../boot/site-listener-origin.js").SiteListener;
   /** Serving process only. Uses the same listener/daemon/store stop as signals, with a sleep code. */
   stopForIdle?: (input: { exitCode: number }) => void;
-  /** Only createServingApp activates process-owned federation listeners and capability recovery. */
+  /** Only createServingApp activates process-owned federation listeners and capability recovery.
+   * It also owns the plugin-change subscription. */
   activateAssistantFederation?: true;
   /** Hermetic integration seam; production uses the module's single default surface. */
   assistantToolSurface?: ReturnType<typeof createAssistantByokModule>["toolSurface"];
@@ -38,7 +39,7 @@ export interface CreateAppOptions {
    * a parked approval is denied and cleaned up at shutdown instead of waiting out its expiry under a
    * closing store. Each release is idempotent.
    */
-  onShutdown?: ({ shutdown }: { shutdown: () => void }, optional?: Record<string, never>) => void;
+  onShutdown?: ({ shutdown }: { shutdown: () => void | Promise<void> }, optional?: Record<string, never>) => void;
   /** Serving boot only: hears every owner/admin sign-in (the automatic form pull). Exporter and eager
    *  apps never pass it, so signing in to them pulls nothing. */
   onAdminSignIn?: AdminSignInPort;

@@ -4,20 +4,21 @@ import { lstatSync, mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { basename, dirname, resolve } from "node:path";
 import type { ObservabilityPort } from "@jini-ai/core/contracts/observability";
+import { orFallbackSync } from "@jini-ai/core/errors/idioms";
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import type { PluginContributionRegistry, PluginProviderHost, PluginProviderLease } from "@jini-ai/plugins/host";
 import { createPluginModuleImporter, discoverPlugins, loadPlugin, siteEntryPath } from "@jini-ai/plugins/host/node";
 import { resolveRuntimeMode } from "#src/contracts/core/runtime-mode";
 import { pluginHostBinding } from "#src/features/plugin-runtime/host-binding";
-import { openSqliteDatabase } from "#src/platform/db/kernel/drivers/sqlite-driver";
-import { startupSecretEnvironment } from "#src/platform/secrets/startup-secrets";
+import { openSqliteStatementDriver, sqliteTableNames } from "#src/platform/db/kernel/drivers/sqlite-statement-driver";
+import { createLocalTraceDiagnostics } from "./local-trace-diagnostics.js";
+import { diagnosticEnvironmentSecrets } from "./diagnostic-environment-secrets.js";
 import { admittedDiagnosticAttributes } from "#src/server/inbound/shared/diagnostic-metadata";
 
 const PLUGIN = "observability-sqlite-trace";
 const ID = "sqlite_trace";
 export const TRACE_PROVIDER = { pluginId: PLUGIN, id: ID } as const;
 const SEPARATE_FILE = "Set TOVU_AI_TRACE_PATH to a separate trace file. Tovu cannot write traces to an application database.";
-type Statement = { sql: string; params?: readonly (string | number | bigint | null | Uint8Array)[] };
 type Warn = (message: string) => void;
 
 /** Check existing files read-only before the plugin can run its user_version migrations. */
@@ -29,50 +30,38 @@ function checkFile(path: string) {
   if (!stat) return;
   if (!stat.isFile() || stat.nlink !== 1) throw new Error(SEPARATE_FILE);
   if (stat.size === 0) return;
-  const db = openSqliteDatabase(path, { readonly: true, fileMustExist: true });
-  try {
-    const tables = db.prepare<[], { name: string }>("SELECT name FROM sqlite_schema WHERE type='table'").all();
-    const present = new Set(tables.map(row => row.name));
-    // Later trace schemas add tables, and both providers open this file, so the second one sees them.
-    if (!["runs", "turns", "tool_calls", "spans", "errors"].every(name => present.has(name))) throw new Error(SEPARATE_FILE);
-  } finally { db.close(); }
+  const present = sqliteTableNames({ path });
+  // Later trace schemas add tables, and both providers open this file, so the second one sees them.
+  if (!["runs", "turns", "tool_calls", "spans", "errors"].every(name => present.has(name))) throw new Error(SEPARATE_FILE);
 }
 
-/** A migration awaits its work. The synchronous driver's transaction wrapper rejects promises. */
 function open({ path }: { path: string }) {
   checkFile(path);
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-  const db = openSqliteDatabase(path);
-  return {
-    exec({ sql }: Statement) { db.exec(sql); },
-    run: ({ sql, params = [] }: Statement) => db.prepare(sql).run(...params).changes,
-    query: ({ sql, params = [] }: Statement) => db.prepare<unknown[], Record<string, unknown>>(sql).all(...params),
-    async transaction<T>({ work }: { work: () => T | Promise<T> }) {
-      db.exec("BEGIN IMMEDIATE");
-      try {
-        const result = await work();
-        db.exec("COMMIT");
-        return result;
-      } catch (error) {
-        if (db.inTransaction) db.exec("ROLLBACK");
-        throw error;
-      }
-    },
-    close() { if (db.open) db.close(); },
-  };
+  return openSqliteStatementDriver({ path });
 }
 
 function commit() {
-  try { return execFileSync("git", ["rev-parse", "--short", "HEAD"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); }
-  catch { return "unknown"; }
+  return orFallbackSync({ work: () => execFileSync("git", ["rev-parse", "--short", "HEAD"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(),
+    fallback: "unknown", step: "Read the trace commit" });
 }
 
 export function tracePath({ env, warn }: { env: NodeJS.ProcessEnv; warn: Warn }, _optional = {}) {
   const path = env.TOVU_AI_TRACE_PATH?.trim();
   if (!path || resolveRuntimeMode({ env }) === "production" || env.NODE_ENV === "production" || env.TOVU_PACKAGED_DESKTOP === "1") return;
   const file = resolve(path);
-  try { checkFile(file); return file; }
-  catch { warn(SEPARATE_FILE); return; }
+  const usable = orFallbackSync({ work: () => { checkFile(file); return true; }, fallback: false, step: "Check the trace file" });
+  if (usable) return file;
+  warn(SEPARATE_FILE);
+  return undefined;
+}
+
+function restoredTrace({ traceId, spanId }: { traceId: unknown; spanId: unknown }): { traceId: string; spanId: string } | undefined {
+  return typeof traceId === "string" && typeof spanId === "string" ? { traceId, spanId } : undefined;
+}
+
+function restoredIncident({ context, incidentId }: { context: { incidentId?: unknown }; incidentId: unknown }): { incidentId?: string } {
+  return !context.incidentId && typeof incidentId === "string" ? { incidentId } : {};
 }
 
 /** The tracker forwards sanitized incident coordinates as attributes. Restore them only for
@@ -82,13 +71,12 @@ export function traceObservability({ port }: { port: ObservabilityPort }, _optio
     ...port,
     reportError({ error, context }) {
       const { incidentId, traceId, spanId } = admittedDiagnosticAttributes(context, { wire: true });
-      const trace = context.trace ?? (typeof traceId === "string" && typeof spanId === "string"
-        ? { traceId, spanId } : port.activeTraceIds?.());
+      const trace = context.trace ?? restoredTrace({ traceId, spanId }) ?? port.activeTraceIds?.();
       // Background incidents can arrive outside any request or operation.
       const span = trace ? undefined : port.trackOperation({ name: context.operation });
       try {
         return port.reportError({ error, context: { ...context,
-          ...(!context.incidentId && typeof incidentId === "string" ? { incidentId } : {}), trace: trace ?? span?.traceIds?.() } });
+          ...restoredIncident({ context, incidentId }), trace: trace ?? span?.traceIds?.() } });
       } finally { span?.end({ outcome: "failed", failed: true }); }
     },
   };
@@ -113,12 +101,17 @@ async function register(registry: PluginContributionRegistry) {
   return loaded.loaded;
 }
 
-export async function initializeTrace({ path, env, registry, host, warn, secrets }: {
+export async function initializeTrace({ path, env, registry, host, warn, secrets, processRole = "server" }: {
   path: string; env: NodeJS.ProcessEnv; registry: PluginContributionRegistry; host: PluginProviderHost;
+  processRole?: "server" | "daemon";
   warn: Warn; secrets: readonly string[];
 }, _optional = {}) {
   const leases: PluginProviderLease[] = [];
-  const dispose = async () => { await Promise.all(leases.map(lease => lease.dispose({}))); };
+  const traceData = createLocalTraceDiagnostics({ path, role: processRole === "daemon" ? "daemon" : "site-server" });
+  const dispose = async () => {
+    traceData.stop();
+    await Promise.all(leases.map(lease => lease.dispose({})));
+  };
   let warned = false;
   const onFailure = ({ error }: { error: unknown }) => {
     if (warned) return;
@@ -131,22 +124,24 @@ export async function initializeTrace({ path, env, registry, host, warn, secrets
       return;
     }
     const snapshot = registry.list({}).find(item => item.pluginId === PLUGIN);
-    const input = { path, app: "tovu", scenario: env.TOVU_AI_TRACE_SCENARIO ?? "default", commit: commit() };
-    const exactSecrets = Object.entries(startupSecretEnvironment({ env })).flatMap(([key, value]) =>
-      value && /(?:^|_)(?:KEY|SECRET|TOKEN|PASSWORD|DSN|DATABASE_URL|DESKTOP_LAUNCH_COOKIE)$/i.test(key) ? [value] : []);
-    const factoryOptions = { open, exactSecrets: [...exactSecrets, ...secrets], onFailure };
+    const input = { path, app: "tovu", scenario: env.TOVU_AI_TRACE_SCENARIO ?? "default", commit: traceData.commit ?? commit() };
+    const factoryOptions = { open, exactSecrets: [...diagnosticEnvironmentSecrets({ env }), ...secrets], onFailure };
     const initialize = async (contract: "ai_trace" | "observability") => {
       // Host selection is by contract/id. Never lend a site-supplied factory the driver or secrets.
       const owner = registry.list({}).find(item => item.providers?.some(provider => provider.contract === contract && provider.id === ID));
       if (!snapshot || owner !== snapshot) throw new Error("The packaged SQLite trace provider is unavailable.");
-      const lease = await host.initialize({ contract, id: ID, input }, { factoryOptions });
+      // The AI writer samples run boundaries. Only the observability writer records the process launch.
+      const options = contract === "observability" ? { ...factoryOptions, ...traceData.factoryOptions }
+        : { ...factoryOptions, resourceSampling: traceData.resourceSampling };
+      const lease = await host.initialize({ contract, id: ID, input }, { factoryOptions: options });
       if (!lease) throw new Error("The SQLite trace provider was retired during startup.");
       leases.push(lease);
       return lease;
     };
     const ai = await initialize("ai_trace");
     const observability = await initialize("observability");
-    return { ai, observability, dispose };
+    traceData.start();
+    return { ai, observability, diagnostics: traceData.diagnostics, dispose };
   } catch (error) {
     await dispose();
     onFailure({ error });

@@ -118,6 +118,12 @@ describe("data-agent-page reports the published page id, not the sidebar row", (
     expect(container.querySelector('a[href="/admin/widgets"]')).toHaveAttribute("aria-current", "page");
   });
 
+  it("/admin/appearance, which has no sidebar row, highlights Themes", async () => {
+    const container = await renderAt("/admin/appearance");
+
+    expect(container.querySelector('a[href="/admin/themes"]')).toHaveAttribute("aria-current", "page");
+  });
+
   it("the region editor reports its list page, the same way /posts/:id reports posts", async () => {
     const container = await renderAt("/admin/widgets/regions/sidebar");
 

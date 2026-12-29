@@ -28,9 +28,11 @@ function renderScreen(node: React.ReactElement) {
 }
 
 let holdOverview = false;
+let deploys: unknown[] = [];
 
 beforeEach(() => {
   holdOverview = false;
+  deploys = [];
   vi.stubGlobal("fetch", (url: string) => {
     const href = String(url);
     if (href.includes("/settings/effective") && href.includes("namespace=core.language")) {
@@ -54,6 +56,9 @@ beforeEach(() => {
           ],
         }),
       );
+    }
+    if (href.endsWith("/system/deploy-history")) {
+      return Promise.resolve(jsonResponse({ deploys }));
     }
     if (href.includes("/system/dockerfile")) {
       return Promise.resolve(jsonResponse({ exists: false, contents: null }));
@@ -123,15 +128,35 @@ describe("?tab= deep linking", () => {
     expect(await screen.findByText("No Dockerfile yet")).toBeInTheDocument();
   });
 
-  it("uses the shell's injected locale inside History", () => {
+  it("uses the shell's injected locale inside History", async () => {
     renderScreen(<Deployment tabId="history" useAdminLocaleHook={() => "es"} />);
-    expect(screen.getByText("Aún no hay despliegues")).toBeInTheDocument();
+    expect(await screen.findByText("Aún no hay despliegues")).toBeInTheDocument();
   });
 
-  it("opens directly on History when given that tabId", () => {
+  it("opens directly on History when given that tabId", async () => {
     renderScreen(<Deployment tabId="history" />);
-    expect(screen.getByText("No deploys yet")).toBeInTheDocument();
+    expect(await screen.findByText("No deploys yet")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "See how to publish today" })).toHaveAttribute("href", "/admin/deployment?tab=static-site");
+    expect(screen.getByText("This tab lists deploys started with the deploy tool.")).toBeInTheDocument();
+  });
+  it("shows recorded deploys as accepted when opening History", async () => {
+    deploys = [{
+      kind: "deploy",
+      target: "example-host",
+      projectName: "Example project",
+      url: "https://example.test/",
+      status: "accepted",
+      publishedAt: "2026-12-22T12:00:00.000Z",
+      triggeredBy: "agent_tool",
+    }];
+
+    renderScreen(<Deployment tabId="history" />);
+
+    expect(await screen.findByRole("heading", { name: "Example project" })).toBeInTheDocument();
+    expect(screen.getByText("example-host · Accepted")).toBeInTheDocument();
+    // A deploy made any other way is not recorded, so the list has to say what it covers.
+    expect(screen.getByText("This tab lists deploys started with the deploy tool.")).toBeInTheDocument();
+    expect(screen.queryByText("No deploys yet")).not.toBeInTheDocument();
   });
 });
 

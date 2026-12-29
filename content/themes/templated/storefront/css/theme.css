@@ -1,0 +1,7 @@
+/* Keep the entry heading, body and related links in one reading column. */
+.wrap--article {
+  box-sizing: border-box;
+  max-width: var(--measure, 40rem);
+  margin-inline: auto;
+  padding-inline: 1.5rem;
+}

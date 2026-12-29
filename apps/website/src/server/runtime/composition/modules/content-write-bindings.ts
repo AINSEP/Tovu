@@ -34,7 +34,7 @@ export function contentWriteBaseDeps({ deps }: { deps: ContentRouteDeps }, _opti
     // `authorize` is read per request: tests reassign `deps.authorize` after registration.
     commandDeps: { clock: deps.clock, idGen: deps.idGen, changeSets: deps.changeSets, outbox: deps.outbox, authorize: portDeps.authorize },
     drainOutbox: async (): Promise<void> => {
-      await processOutbox({ outbox: deps.outbox, bus: deps.bus, clock: deps.clock });
+      await processOutbox({ outbox: deps.outbox, bus: deps.bus, clock: deps.clock, tracker: deps.tracker });
     },
     toAdminPostResponse: ({ post }: { post: PostRecord }) => toAdminPostResponse(post),
     findEntry: ({ workspaceId, id }: { workspaceId: string; id: string }) => deps.postRepo.findById({ workspaceId, id }),
@@ -69,7 +69,7 @@ export const contentWriteHostErrors = {
 };
 
 /** The id-or-slug lookup the post update and delete resolve the URL with. `deps.postRepo` is read per request. */
-export function postIdLookup({ deps }: { deps: ContentRouteDeps }, _optional: Record<string, never> = {}) {
+export function postIdLookup({ deps }: { deps: Pick<ContentRouteDeps, "postRepo"> }, _optional: Record<string, never> = {}) {
   return async (input: { workspaceId: string; idOrSlug: string }) => (await getAdminPostByIdOrSlug({ deps: { repo: deps.postRepo }, input })).post.id;
 }
 
@@ -115,7 +115,7 @@ export function pageCreateInput(required: { body: unknown; workspaceId: string; 
   };
 }
 
-/** This route's seven writable PUT fields, read off an untyped body in one place.
+/** The post route's writable PUT fields, read off an untyped body in one place.
  *  Return type is pinned to `UpdatePostInput` itself (minus the id fields the
  *  route supplies separately) rather than left inferred, so a field this route
  *  stops forwarding — or a shape change in `UpdatePostInput` — fails to compile
@@ -125,7 +125,7 @@ export function parsePostUpdateBody(
   { rawBody }: { rawBody: unknown }, _options: Record<string, never> = {}
 ): Pick<
   UpdatePostInput,
-  "title" | "slug" | "bodyJson" | "status" | "templateChoice" | "overridesThemePage" | "expectedVersion" | "publishAt" | "featuredMediaId" | "author" | "showAuthor" | "hideCoverImageInBody" | "slugFromTitle"
+  "title" | "slug" | "bodyJson" | "status" | "templateChoice" | "overridesThemePage" | "expectedVersion" | "publishAt" | "featuredMediaId" | "author" | "showAuthor" | "hideCoverImageInBody" | "slugFromTitle" | "pageSlugFromTitle"
 > {
   const body = (rawBody ?? {}) as Record<string, unknown>;
   return {
@@ -140,11 +140,12 @@ export function parsePostUpdateBody(
 }
 
 /** The page PUT's writable fields (the post PUT's shared subset). @complexity O(1). */
-export function parsePageUpdateBody({ rawBody }: { rawBody: unknown }, _optional = {}): Pick<UpdatePostInput, "title" | "slug" | "bodyJson" | "status" | "expectedVersion" | "publishAt" | "featuredMediaId"> {
+export function parsePageUpdateBody({ rawBody }: { rawBody: unknown }, _optional = {}): Pick<UpdatePostInput, "title" | "slug" | "bodyJson" | "status" | "expectedVersion" | "publishAt" | "featuredMediaId" | "pageSlugFromTitle"> {
   const body = (rawBody ?? {}) as Record<string, unknown>;
   return {
     title: String(body.title ?? ""),
     slug: String(body.slug ?? ""),
+    pageSlugFromTitle: body.pageSlugFromTitle as UpdatePostInput["pageSlugFromTitle"],
     bodyJson: body.bodyJson as UpdatePostInput["bodyJson"],
     status: body.status as UpdatePostInput["status"],
     // Omitted ⇒ unchanged, `null` ⇒ cleared; `updatePost` validates both (scheduled publishing /
@@ -222,6 +223,8 @@ export function pageUpdateInverse({ prior }: { prior: PostRecord }, _optional = 
     status: prior.status,
     publishAt: prior.publishAt ?? null,
     featuredMediaId: prior.featuredMediaId ?? null,
+    // The post reverter treats a missing extension bag as an empty pre-image.
+    ...(prior.ext !== undefined ? { ext: prior.ext } : {}),
   };
 }
 

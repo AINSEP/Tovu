@@ -1,4 +1,5 @@
 /** Private spawning-main capability. Never a stored credential or a CLI launch setting. */
+import { isRecord } from "@jini-ai/core/records";
 import { FEDERATED_CONNECTION_DEFAULTS, type ResolvedFederatedConnection, type McpBearerTokenSupplier } from "@jini-ai/mcp/federation";
 import { createPinnedCapabilityRuntime, type PinnedCapabilityNames } from "@jini-ai/mcp/federation/hosted";
 import { startupSecretEnvironment } from "../platform/secrets/startup-secrets.js";
@@ -10,8 +11,8 @@ export interface DesktopMcpCapability { readonly url: string; readonly token: st
 
 /** Strict loopback endpoint contract; canonical spelling also scopes the bearer supplier. O(1). */
 export function isDesktopMcpCapability(required: { value: unknown }, _options = {}): required is { value: DesktopMcpCapability } {
+  if (!isRecord(required)) return false;
   const { value } = required;
-  if (typeof value !== "object" || value === null) return false;
   if (!("url" in value) || !("token" in value)) return false;
   if (typeof value.url !== "string" || typeof value.token !== "string") return false;
   return isDesktopMcpUrl({ url: value.url }) && /^[a-f0-9]{64}$/.test(value.token);
@@ -52,8 +53,8 @@ export function createDesktopMcpRuntime({ env }: { env: NodeJS.ProcessEnv }, _op
       const url = pinned.endpointUrl({});
       if (url === null) return null;
       return { config: { ...FEDERATED_CONNECTION_DEFAULTS, connectionId: DESKTOP_MCP_ID, label: "Tovu Desktop",
-        origin: { kind: "preset" }, allowedToolNames: ["list_sites", "add_site_pointer", "reveal_site_folder", "get_page_context", "site_open", "site_power"],
-        writeAllowedToolNames: ["add_site_pointer", "reveal_site_folder", "site_open", "site_power"], readOnlyRemoteNames: new Set(["list_sites", "get_page_context"]),
+        origin: { kind: "preset" }, allowedToolNames: ["list_sites", "add_site_pointer", "reveal_site_folder", "get_page_context", "site_open", "site_power", "page_window_history", "get_desktop_setting", "set_desktop_setting"],
+        writeAllowedToolNames: ["add_site_pointer", "reveal_site_folder", "site_open", "site_power", "page_window_history", "set_desktop_setting"], readOnlyRemoteNames: new Set(["list_sites", "get_page_context", "get_desktop_setting"]),
       }, launch: { url, headers: {} } };
     },
   };

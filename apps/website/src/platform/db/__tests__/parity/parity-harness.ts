@@ -1,4 +1,4 @@
-import { MEDIA_CREDENTIAL_BINDINGS, MEDIA_CREDENTIAL_POLICY } from "#src/features/media/provider-credential-bindings";
+import { MEDIA_CREDENTIAL_BINDINGS, MEDIA_CREDENTIAL_POLICY } from "#src/platform/secrets/media-provider-credentials";
 import { createHostMediaProviderRegistry } from "#src/features/media-generation/host-media-providers";
 import { exampleRegistry } from "#src/features/source-control/__tests__/fixtures/example-provider";
 import { createCoreTableCatalog } from "#src/server/runtime/composition/database-transfer-adapters";
@@ -605,6 +605,17 @@ const publishCompatibility = mapOk((value: Row | Row[]) => {
   return Array.isArray(value) ? value.map(add) : add(value);
 });
 
+/** `new-env` is the one row the write script saves itself, with explicitly empty lists, which stay
+ * empty; every other empty, never-stamped row was seeded as legacy data. */
+const legacyGrantsReadAsAll = mapOk((value: Row[] | { configs: Row[] }) => {
+  const isEmpty = (names: unknown) => Array.isArray(names) && names.length === 0;
+  const widen = (row: Row) => row.serverId !== "new-env" && !row.writeGrantsUpdatedAt && isEmpty(row.allowedToolNames) && isEmpty(row.writeAllowedToolNames)
+    ? { ...row, allowedToolNames: ["*"], writeAllowedToolNames: ["*"] } : row;
+  return Array.isArray(value) ? value.map(widen) : { ...value, configs: value.configs.map(widen) };
+});
+const legacyGrants = { before: "a legacy MCP row with two empty lists grants no tools", after: "it grants every tool",
+  reason: "Jini 0.7.62: a row with no recorded write decision and two empty lists predates per-tool access", apply: legacyGrantsReadAsAll };
+
 export const PARITY_DELTAS: readonly ParityDelta[] = [
   { transcript: "read", keys: /^vendor\.hasDefault\.legacy-host@ws$/, before: "boolean availability", after: "selected credential identity",
     reason: "Jini 0.7.15 returns the selected row basis so callers can pin a later write", apply: () => ({ ok: { id: "collision" } }) },
@@ -646,6 +657,9 @@ export const PARITY_DELTAS: readonly ParityDelta[] = [
   { transcript: "write", keys: /^media\.3\.get-unchanged$/, before: "whole-map save tombstoned the omitted legacy 'media-test' row", after: "'media-test' kept",
     reason: "7bb4f6c3/7a1447ab: an admin save tombstones only omitted BUILT-IN ids; any other row (a plugin vendor's key) is kept",
     apply: mapOk((map: Row) => ({ ...map, "media-test": { model: "media-model", apiKeyConfigured: true, apiKeyHint: { length: 5, last4: null } } })) },
+  { transcript: "read", keys: /^mcp\.(list|enabled)@(ws|ws2)$/, ...legacyGrants },
+  { transcript: "write", keys: /^mcp\.(3\.enabled|10\.list)$/, ...legacyGrants },
+  { transcript: "cascade", keys: /^principal\.3\.mcp$/, ...legacyGrants },
 ];
 
 /** Real behaviour differences these transcripts found (2026-10-11). Each is pinned by a `todo`

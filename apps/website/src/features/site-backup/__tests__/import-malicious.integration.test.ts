@@ -280,8 +280,8 @@ test("B malicious ZIP matrix: no registered/partial site and no mutation to an e
       const record = m.files.find((file: any) => file.path === media.name); record.bytes = wrong.length; record.sha256 = createHash("sha256").update(wrong).digest("hex");
     }));
   } });
-  cases.push({ name: "2 MiB manifest cap", make: () => pack(items.map(item => item.name === "manifest.json" ? { ...item, bytes: Buffer.alloc(SHARE_LIMITS.maxManifestBytes + 1, 32) } : item)) });
-  cases.push({ name: "2,000 entry cap", make: () => pack(Array.from({ length: 2001 }, (_, i) => ({ name: "uploads/file-" + i, bytes: Buffer.alloc(0) }))) });
+  cases.push({ name: "manifest cap", make: () => pack(items.map(item => item.name === "manifest.json" ? { ...item, bytes: Buffer.alloc(SHARE_LIMITS.maxManifestBytes + 1, 32) } : item)) });
+  cases.push({ name: "entry cap", make: () => pack(Array.from({ length: SHARE_LIMITS.maxFiles + 1 }, (_, i) => ({ name: "uploads/file-" + i, bytes: Buffer.alloc(0) }))) });
   cases.push({ name: "declared ZIP bomb", make: async () => {
     const bytes = await pack(items), entry = centralEntries(bytes)[0]!;
     bytes.writeUInt32LE(SHARE_LIMITS.maxExpandedBytes + 1, entry.central + 24); return bytes;
@@ -373,7 +373,7 @@ test("verifier refuses malformed manifest contracts before invoking the database
     ["manifest lists itself", m => { m.files[0].path = "manifest.json"; }],
     ["unrecognized scope", m => { m.files[0].path = "unknown/content.txt"; }],
     ["missing settings inventory", m => { m.files = m.files.filter((f: any) => f.path !== "settings.json"); }],
-    ["oversized manifest inventory", m => { m.files = Array(2000).fill(m.files[0]); }],
+    ["oversized manifest inventory", m => { m.files = Array(SHARE_LIMITS.maxFiles).fill(m.files[0]); }],
   ];
   for (const [label, change] of mutations) await t.test(label, { timeout: 120000 }, async () => {
     await assert.rejects(verifySiteImport({ archive: await pack(mutateManifest(items, change)), reader, schema: h.plan.schema, sanitize: async () => assert.fail("invalid manifest must not invoke database owner") }), { code: "INVALID_ARCHIVE" });

@@ -77,6 +77,18 @@ test("a lost mutation response reports an uncertain outcome and never retries", 
   assert.equal(h.requests.filter(row => row.path.endsWith("/executions")).length, 1);
 });
 
+test("a refused site execution keeps its status and redacted reason", async () => {
+  const h = harness({ scheduleDeadline: () => () => {} });
+  const view = (await h.prepare())!;
+  const fixtureToken = "sk-ant-api03-" + "a".repeat(40);
+  h.respond(async () => Response.json({ error: { message: `Reopen the site and sign in again. ${fixtureToken}` } }, { status: 403 }));
+  await assert.rejects(view.executor.execute(call), (error: Error & { code?: string }) =>
+    error.code === "TOOL_NOT_DISPATCHED" &&
+    error.message.includes("HTTP 403") &&
+    error.message.includes("Reopen the site and sign in again.") &&
+    !error.message.includes(fixtureToken));
+});
+
 test("forwards approval surfaces in order and preserves terminal denial", async () => {
   const h = harness();
   const view = (await h.prepare())!;
@@ -88,6 +100,22 @@ test("forwards approval surfaces in order and preserves terminal denial", async 
   const result = await view.executor.execute(call, { emitSurface: async value => { surfaces.push(value); } });
   assert.deepEqual(surfaces, [emission]);
   assert.equal(result.status, "confirmation-denied");
+});
+
+test("preserves validated record IDs from the authenticated site's execution stream", async () => {
+  const h = harness({ scheduleDeadline: () => () => {} });
+  const view = (await h.prepare())!;
+  try {
+    h.respond(async ({ path }) => {
+      if (!path.endsWith("/executions")) return new Response(null, { status: 204 });
+      const result = { executionId: "e", status: "failed", errorKind: "validation", error: "Unknown record",
+        recordIds: ["page-1", "page-1", "invalid id"] };
+      return new Response(JSON.stringify({ type: "result", result }) + "\n");
+    });
+    const result = await view.executor.execute(call);
+    assert.equal(result.status, "failed");
+    assert.deepEqual(result.recordIds, ["page-1"]);
+  } finally { await view.release({}); }
 });
 
 test("rejects calls from another run and execution after release before dispatch", async () => {
@@ -164,11 +192,55 @@ test("approval replies preserve upstream references and handle malformed failure
     await assert.rejects(h.gateway.answerSurface(approval), { errorId });
     await assert.rejects(h.gateway.answerSurface(approval), { errorId });
     await assert.rejects(h.gateway.answerSurface(approval), { message: "Unknown or expired site approval" });
-    for (let remaining = replies.length; remaining > 0; remaining--) {
+    for (let remaining = replies.length; remaining > 1; remaining--) {
       await assert.rejects(h.gateway.answerSurface(approval), { message: "Could not deliver site approval (HTTP 500)" });
     }
+    await assert.rejects(h.gateway.answerSurface(approval), {
+      message: "Could not deliver site approval (HTTP 500): The site returned invalid JSON. Try again from the site's admin screen.",
+    });
   } });
   assert.equal(result.status, "confirmation-denied");
+});
+
+test("a refused approval keeps the site's code and message beside the status, with secrets masked", async () => {
+  const h = harness({ scheduleDeadline: () => () => {} });
+  const view = (await h.prepare())!;
+  const approval = { toolName: call.toolId, params: { __exchangeId: "approval-1" } };
+  const emission = { channel: "mcp-ui", payload: approval };
+  const secret = "sk-ant-api03-" + "a".repeat(40);
+  const replies = [
+    Response.json({ code: "SURFACE_CLOSED", message: "This card was already answered" }, { status: 409 }),
+    Response.json({ error: { code: "BAD_ANSWER", message: `rejected ${secret}` } }, { status: 400 }),
+  ];
+  h.respond(async ({ path }) => path.endsWith("/executions") ? new Response([
+    { type: "surface", emission }, { type: "result", result: { executionId: "e", status: "confirmation-denied" } },
+  ].map(line => JSON.stringify(line)).join("\n") + "\n") : replies.shift()!);
+  await view.executor.execute(call, { emitSurface: async () => {
+    await assert.rejects(h.gateway.answerSurface(approval), { message: "Could not deliver site approval (HTTP 409): SURFACE_CLOSED: This card was already answered" });
+    await assert.rejects(h.gateway.answerSurface(approval), (error: Error) => error.message.includes("(HTTP 400): BAD_ANSWER: rejected ") && !error.message.includes(secret));
+  } });
+});
+
+test("a refusal body that cannot be read keeps why, redacted, and is logged", async t => {
+  const h = harness({ scheduleDeadline: () => () => {} });
+  const view = (await h.prepare())!;
+  const approval = { toolName: call.toolId, params: { __exchangeId: "approval-1" } };
+  const emission = { channel: "mcp-ui", payload: approval };
+  const secret = "sk-ant-api03-" + "a".repeat(40);
+  const warnings: string[] = [];
+  t.mock.method(console, "warn", (...args: unknown[]) => { warnings.push(args.join(" ")); });
+  const cutOff = () => new Response(new ReadableStream({ start(controller) {
+    controller.error(new TypeError(`connection reset by the site ${secret}`));
+  } }), { status: 502 });
+  h.respond(async ({ path }) => path.endsWith("/executions") ? new Response([
+    { type: "surface", emission }, { type: "result", result: { executionId: "e", status: "confirmation-denied" } },
+  ].map(line => JSON.stringify(line)).join("\n") + "\n") : cutOff());
+  await view.executor.execute(call, { emitSurface: async () => {
+    await assert.rejects(h.gateway.answerSurface(approval), (error: Error) =>
+      error.message.includes("(HTTP 502): The site response could not be read (TypeError: connection reset by the site") && !error.message.includes(secret));
+  } });
+  assert.ok(warnings.some(line => line.includes("TypeError: connection reset by the site")), "the read failure is logged with its class and redacted message");
+  assert.ok(warnings.every(line => !line.includes(secret)), "the log never carries the secret");
 });
 
 test("server errors retain their machine code rather than becoming an uncertain transport failure", async () => {

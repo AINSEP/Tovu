@@ -40,4 +40,6 @@ export interface OpenSiteStoreOptional {
   sealer?: SecretSealerPort;
   /** Postgres/PGlite: the first-run seed (default: the demo seed; `tovu init` passes its template's). */
   seed?: ContentDbSeedData;
+  /** Postgres/PGlite: more first-run rows, committed with the seed or not at all. */
+  afterSeed?: (required: { kernel: ContentKernel }) => Promise<void>;
 }

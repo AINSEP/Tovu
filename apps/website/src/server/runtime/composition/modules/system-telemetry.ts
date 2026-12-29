@@ -16,6 +16,24 @@ import type { RouteDeps } from "#src/server/routes/types";
 
 type AdminBrowserTelemetryDeps = Pick<RouteDeps, "clock" | "tracker">;
 
+const MAX_LOGGED_MESSAGE_CHARS = 300;
+
+/**
+ * The reference the person was shown must be findable on this machine: the tracker sends nothing
+ * while analytics is off. The message arrives already scrubbed; the route budget bounds the volume.
+ */
+function withServerLogLine(tracker: AdminBrowserTelemetryDeps["tracker"]): AdminBrowserTelemetryDeps["tracker"] {
+  return {
+    ...tracker,
+    error: (required, optional) => {
+      const route = String(optional?.context?.attributes?.route ?? "/admin");
+      const message = String(required.error instanceof Error ? required.error.message : required.error);
+      console.warn(`[admin] screen error on ${route}: ${message.replace(/\s+/g, " ").slice(0, MAX_LOGGED_MESSAGE_CHARS)}`);
+      tracker.error(required, optional);
+    },
+  };
+}
+
 /** This route's own per-principal budget (a browser with a render loop must not flood a vendor). */
 export function createBrowserTelemetryLimiter(deps: Pick<RouteDeps, "clock">): RateLimiter {
   return createRateLimiter({ profile: ADMIN_BROWSER_TELEMETRY_PER_PRINCIPAL, clock: deps.clock });
@@ -34,7 +52,7 @@ export function registerAdminBrowserTelemetryRoute({ errors, app, deps }: { erro
     deps: {
       workspaceId: "",
       authorize: async () => ({ allowed: false, reason: "browser telemetry authorizes no permission" }),
-      tracker: deps.tracker,
+      tracker: withServerLogLine(deps.tracker),
       limiter,
       // `context` is the principal copy these admin ports authenticated (the spec only narrows its type).
       credentialKind: ({ context }) => adminRequestFactsFor({ context: context as OperatorPrincipalRecord | undefined }).credentialKind,

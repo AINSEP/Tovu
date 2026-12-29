@@ -1,8 +1,8 @@
 import { createContributionRegistry } from "@jini-ai/core";
 import type { ToolContributor as OwnedToolContributor, DerivedToolContributor as OwnedDerivedToolContributor } from "#src/assistant/index";
 /**
- * @file Covers the 14 Newsletter tools: catalog completeness (including the 5 deliberately
- * withheld send/schedule/resume/import operations), published contracts, risk cross-check, the
+ * @file Covers the 15 Newsletter tools: catalog completeness (including the 4 deliberately
+ * withheld send/schedule/resume operations and the card-gated import), published contracts, risk cross-check, the
  * ADR-021 authorization half (explicit-handler style — none of Newsletter's domain functions call
  * `authorize()` themselves; see `http/admin/newsletter.ts`'s own file header), and a multi-tool
  * workflow test proving the tools compose correctly in sequence.
@@ -34,8 +34,11 @@ import { assertRiskMetadataIsWirable } from "./fixtures/risk-metadata.js";
 import { type RegistryDepsWithoutLimiter, toAssistantRegistryDeps } from "#src/assistant/__tests__/fixtures/registry-deps";
 
 import { contributeNewsletterTools } from "../../features/newsletter/tool-registrations.js";
+import { contributeNewsletterImportTools, newsletterImportCatalog } from "../../features/newsletter/import-tool.js";
+import { TOOL_APPROVAL_POLICY } from "../../contracts/headless/index.js";
 import { createSystemClock, createRandomUuidGenerator } from "@jini-ai/platform/system";
 import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
+import { approvedToolExchange } from "./fixtures/approved-tool-exchange.js";
 import { publishedCatalogDescriptor } from "./fixtures/published-catalog-descriptor.js";
 
 
@@ -48,6 +51,7 @@ const contributions = {
 // Explicit contributor installation: see ../tool-contribution-registry.ts.
 contributions.contributors.clear({});
 contributions.contributors.register({ contribution: contributeNewsletterTools() });
+contributions.contributors.register({ contribution: contributeNewsletterImportTools() });
 
 const WORKSPACE_ID = "ws-newsletter-tools";
 const PRINCIPAL_ID = "principal-under-test";
@@ -189,20 +193,22 @@ function executionContext(input: Record<string, unknown>): ToolExecutionContext 
   return { executionId: "exec-1", principal: { id: PRINCIPAL_ID }, run: { id: "run-1" }, input, signal: new AbortController().signal };
 }
 
-/** Ordinary opt-in acknowledgement runs directly; subscriber privacy and token supersession
- * are the newsletter owner's responsibility, independent of approval transport. */
-async function resendDirectly(deps: RegistryDepsWithoutLimiter, subscriptionId: string): Promise<unknown> {
-  const store = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
-  const tool = buildAssistantToolRegistrations(toAssistantRegistryDeps({ routeDeps: deps }), { surfaces: { surfaceExchanges: store }, options: { contributions } })
-    .find(r => r.descriptor.id === "newsletter_resend_confirmation");
+/** Before resends required approval, ordinary opt-in acknowledgement ran directly.
+ * Subscriber privacy and token supersession are the newsletter owner's responsibility,
+ * independent of approval transport. These assertions exercise delivery after the operator answers. */
+async function resendAfterApproval(deps: RegistryDepsWithoutLimiter, subscriptionId: string): Promise<unknown> {
+  const toolId = "newsletter_resend_confirmation";
+  const { surfaces, confirm } = approvedToolExchange({ principalId: PRINCIPAL_ID, toolId });
+  const tool = buildAssistantToolRegistrations(toAssistantRegistryDeps({ routeDeps: deps }), { surfaces, options: { contributions } })
+    .find(r => r.descriptor.id === toolId);
   assert.ok(tool, "expected 'newsletter_resend_confirmation' to be wired");
-  const result = await tool.handler(executionContext({ subscriptionId }), { emitSurface: async () => assert.fail("ordinary resend asked") });
-  assert.equal(store.size(), 0);
+  const result = await tool.handler(executionContext({ subscriptionId }), { emitSurface: confirm });
+  assert.equal(surfaces.surfaceExchanges.size(), 0);
   return result;
 }
 
 function catalogEntry(toolId: string): AgentToolDefinition {
-  const entry = newsletterAgentToolCatalog.find((tool) => tool.name === toolId);
+  const entry = [...newsletterImportCatalog, ...newsletterAgentToolCatalog].find((tool) => tool.name === toolId);
   assert.ok(entry, `catalog has no entry for '${toolId}'`);
   return entry;
 }
@@ -247,6 +253,7 @@ const EXPECTED_TOOL_IDS = [
   "newsletter_create_list",
   "newsletter_create_subscription",
   "newsletter_get_campaign",
+  "newsletter_import_subscriptions",
   "newsletter_list_campaigns",
   "newsletter_list_lists",
   "newsletter_list_send_log",
@@ -257,8 +264,7 @@ const EXPECTED_TOOL_IDS = [
   "newsletter_update_campaign",
 ].sort();
 
-// The distinct ids actually WIRED after the collapse: 14 designed tools minus the 3 collapsed minus
-// 1 for the merge (get+list share one id) plus the 1 list-only card = 12.
+// The distinct ids actually WIRED: 15 designed tools, with get+list sharing one content_read id = 14.
 const EXPECTED_WIRED_IDS = [...new Set(EXPECTED_TOOL_IDS.map(newsletterWiredId))].sort();
 
 const WITHHELD_TOOL_IDS = [
@@ -266,21 +272,20 @@ const WITHHELD_TOOL_IDS = [
   "newsletter_send_test_campaign",
   "newsletter_schedule_campaign",
   "newsletter_resume_campaign",
-  "newsletter_import_subscriptions",
 ];
 
 // ---------------------------------------------------------------------------
-// 1. Catalog completeness — exactly 14 tools, the 5 send/schedule/resume/import ones absent
+// 1. Catalog completeness — exactly 14 tools, the 4 send/schedule/resume ones absent
 // ---------------------------------------------------------------------------
 
-test("exactly the 14 designed Newsletter tools are wired", () => {
+test("exactly the 15 designed Newsletter tools are wired", () => {
   const { deps } = fakeRouteDeps();
   assert.deepEqual([...newsletterRegistrations(deps).keys()].sort(), EXPECTED_WIRED_IDS);
-  assert.equal(EXPECTED_TOOL_IDS.length, 14, "14 catalog entries");
-  assert.equal(EXPECTED_WIRED_IDS.length, 13, "13 distinct wired ids: 14 minus the get+list merge (-1)");
+  assert.equal(EXPECTED_TOOL_IDS.length, 15, "14 package catalog entries plus the import, which the host's own tool replaces");
+  assert.equal(EXPECTED_WIRED_IDS.length, 14, "14 distinct wired ids: 15 minus the get+list merge (-1)");
 });
 
-test("none of the 5 withheld send/schedule/resume/import operations are wired OR even catalogued", () => {
+test("none of the 4 withheld send/schedule/resume operations are wired OR even catalogued", () => {
   const { deps } = fakeRouteDeps();
   const wiredIds = new Set(newsletterRegistrations(deps).keys());
   const catalogueIds = new Set(newsletterAgentToolCatalog.map((tool) => tool.name));
@@ -357,6 +362,7 @@ function toolInputs(fixtures: { listId: string; campaignId: string; subscription
     newsletter_create_list: { name: "VIP", slug: "vip" },
     newsletter_archive_list: { listId: fixtures.listId },
     newsletter_create_subscription: { listId: fixtures.listId, subscriberId: "subscriber-1" },
+    newsletter_import_subscriptions: { listId: fixtures.listId, subscriberIds: ["subscriber-1"] },
     newsletter_remove_subscription: { listId: fixtures.listId, subscriptionId: fixtures.subscriptionId },
     newsletter_resend_confirmation: { subscriptionId: fixtures.subscriptionId },
   };
@@ -468,10 +474,10 @@ test("newsletter_resend_confirmation: sends the confirmation link, preserving th
   await newsletterSubscriptionRepo.save(seedSubscription({ id: "sub-1", subscriberId: "subscriber-1" }));
 
   const before = await newsletterSubscriptionRepo.findById({ workspaceId: WORKSPACE_ID, id: "sub-1" });
-  await resendDirectly(deps, "sub-1");
+  await resendAfterApproval(deps, "sub-1");
   const [prior] = await newsletterConfirmationTokenRepo.findUnconsumedBySubscription({ workspaceId: WORKSPACE_ID, subscriptionId: "sub-1" });
   sentMail.length = 0;
-  const result = await resendDirectly(deps, "sub-1");
+  const result = await resendAfterApproval(deps, "sub-1");
   // The acknowledgement now also says mail delivery is available; see the
   // newsletter_resend_confirmation catalog description in features/newsletter/agent-tools.ts.
   assert.deepEqual(result, { delivered: true, mailDeliveryAvailable: true });
@@ -494,7 +500,7 @@ test("newsletter_resend_confirmation: unknown subscription writes no token or ma
   // An unknown subscription gets the same constant acknowledgement as a real one, so the tool is
   // not an enumeration oracle (catalog description in features/newsletter/agent-tools.ts; pinned
   // by features/newsletter/__tests__/delivery-tools.test.ts "hides missing contacts").
-  assert.deepEqual(await resendDirectly(deps, "unknown"), { delivered: true, mailDeliveryAvailable: true });
+  assert.deepEqual(await resendAfterApproval(deps, "unknown"), { delivered: true, mailDeliveryAvailable: true });
   assert.deepEqual(await newsletterConfirmationTokenRepo.findUnconsumedBySubscription({ workspaceId: WORKSPACE_ID, subscriptionId: "unknown" }), []);
   assert.deepEqual(sentMail, []);
 });
@@ -503,7 +509,7 @@ test("newsletter_resend_confirmation: an already subscribed contact retains its 
   const { deps, newsletterSubscriptionRepo } = fakeRouteDeps();
   const before = seedSubscription({ status: "subscribed", subscribedAt: NOW, consentRevisionIdAtSubscribe: "consent-1" });
   await newsletterSubscriptionRepo.save(before);
-  assert.deepEqual(await resendDirectly(deps, before.id), { delivered: true, mailDeliveryAvailable: true });
+  assert.deepEqual(await resendAfterApproval(deps, before.id), { delivered: true, mailDeliveryAvailable: true });
   assert.deepEqual(await newsletterSubscriptionRepo.findById({ workspaceId: WORKSPACE_ID, id: before.id }), before);
 });
 
@@ -582,4 +588,63 @@ test("workflow: newsletter_create_list -> newsletter_create_campaign -> newslett
 
   const storedList = await newsletterListRepo.findById({ workspaceId: WORKSPACE_ID, id: listResult.list.id });
   assert.equal(storedList?.status, "active", "canceling the campaign must not affect the list it targeted");
+});
+
+/** The import bound to a real exchange store that answers its card with `decision`. */
+async function importFixture() {
+  const routes = fakeRouteDeps();
+  await routes.newsletterListRepo.save(seedList());
+  const surfaces = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: { newId: () => "exchange-import" }, defaultChannel: "mcp-ui" });
+  const tool = buildAssistantToolRegistrations(toAssistantRegistryDeps({ routeDeps: routes.deps }), {
+    surfaces: { surfaceExchanges: surfaces }, options: { contributions },
+  }).find((r) => r.descriptor.id === "newsletter_import_subscriptions")!;
+  const cards: string[] = [];
+  const answer = (decision: "confirm" | "cancel", { subscriberIds = ["subscriber-1", "nobody"], signal }: { subscriberIds?: string[]; signal?: AbortSignal } = {}) => tool.handler({ ...executionContext({ listId: "list-1", subscriberIds }), ...(signal ? { signal } : {}) }, {
+    emitSurface: async (surface: unknown) => {
+      cards.push(JSON.stringify(surface));
+      setImmediate(() => { surfaces.deliver({ exchangeId: "exchange-import", principalId: PRINCIPAL_ID, params: { decision } }, { toolId: "newsletter_import_subscriptions" }); });
+    },
+  });
+  const stored = async () => (await routes.newsletterSubscriptionRepo.list({ workspaceId: WORKSPACE_ID, listId: "list-1" })).items;
+  return { ...routes, answer, cards, stored };
+}
+
+test("newsletter_import_subscriptions: needs a confirmation card, and cancelling it imports and mails nothing", async () => {
+  assert.deepEqual(TOOL_APPROVAL_POLICY.newsletter_import_subscriptions, { class: "escalation", confirmation: "plan" });
+  const f = await importFixture();
+  const result = await f.answer("cancel") as { imported: boolean };
+  assert.equal(result.imported, false);
+  assert.deepEqual(await f.stored(), []);
+  assert.deepEqual(f.sentMail, []);
+});
+
+test("newsletter_import_subscriptions: the card states the count; confirming adds the members and reports the rest", async () => {
+  const f = await importFixture();
+  const result = await f.answer("confirm") as { createdCount: number; failed: { subscriberId: string; code: string }[] };
+  assert.equal(f.cards.length, 1);
+  assert.match(f.cards[0]!, /Subscribers to import/);
+  assert.equal(result.createdCount, 1);
+  assert.deepEqual(result.failed.map((row) => [row.subscriberId, row.code]), [["nobody", "NEWSLETTER_SUBSCRIBER_NOT_FOUND"]]);
+  assert.equal((await f.stored()).length, 1);
+  assert.equal(f.sentMail.length, 1, "one confirmation email, for the one new subscriber");
+});
+
+test("newsletter_import_subscriptions: Stop after approval ends the import and says how many ids were left", async () => {
+  const f = await importFixture();
+  const stop = new AbortController();
+  f.deps.mailer.send = async () => { stop.abort(); return { ok: true, providerMessageId: "m-1", acceptedAt: "2026-01-01T00:00:00.000Z" }; };
+  const subscriberIds = ["subscriber-1", ...Array.from({ length: 24 }, (_, index) => `nobody-${index}`)];
+  const result = await f.answer("confirm", { subscriberIds, signal: stop.signal }) as { stopped: boolean; notProcessedCount: number; failed: { subscriberId: string }[] };
+  assert.equal(result.stopped, true);
+  assert.equal(result.notProcessedCount, 15);
+  assert.deepEqual(result.failed.map((row) => row.subscriberId), subscriberIds.slice(1, 10));
+});
+
+test("newsletter_import_subscriptions: a refused confirmation email is reported, not counted as sent", async () => {
+  const f = await importFixture();
+  f.deps.mailer.send = async () => ({ ok: false, retryable: false, errorCode: "MAILBOX_UNAVAILABLE", message: "mailbox unavailable" });
+  const result = await f.answer("confirm") as { createdCount: number; undelivered?: { subscriberId: string }[]; note?: string };
+  assert.equal(result.createdCount, 1);
+  assert.deepEqual(result.undelivered?.map((row) => row.subscriberId), ["subscriber-1"]);
+  assert.match(result.note ?? "", /did not receive a link/);
 });

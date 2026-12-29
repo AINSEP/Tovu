@@ -1,3 +1,4 @@
+import { respondToApiError } from "#src/server/error-mapping/respond";
 import { failureReporterOf, sendAdminFailure } from "#src/server/inbound/shared/admin-failure";
 import { decideMediaOriginalForAsset, lookupMediaOriginalBlob } from "@jini-ai/cms/media";
 import { parseRangeHeader } from "@jini-ai/http-kit/range";
@@ -52,7 +53,7 @@ export const registerAdminMediaOriginalRoute: MediaRouteRegistrar = ({ app, deps
 
       const lookup = await lookupMediaOriginalBlob({ deps, params: { workspaceId: deps.workspaceId, mediaId } });
       if (lookup.outcome === "not-found") {
-        res.status(404).json({ error: `media '${mediaId}' was not found` });
+        respondToApiError({ res, code: "NOT_FOUND", message: `media '${mediaId}' was not found` });
         return;
       }
       if (lookup.outcome === "trashed") {

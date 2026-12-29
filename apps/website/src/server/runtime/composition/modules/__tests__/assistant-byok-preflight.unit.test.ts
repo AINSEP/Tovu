@@ -117,7 +117,7 @@ test("an attachment reference the store does not hold is a 400 that asks to reat
   const { toolSurface, federationWaits } = surface({});
   const { result, answers } = await setup({ body: { ...userTurn, attachmentIds: ["att-missing"] }, toolSurface });
   assert.equal(result, null);
-  assert.deepEqual(answers, [{ status: 400, body: { error: "Attachment is unavailable. Reattach it before sending.", code: "VALIDATION_ERROR" } }]);
+  assert.deepEqual(answers, [{ status: 400, body: { error: { code: "VALIDATION_ERROR", message: "Attachment is unavailable. Reattach it before sending." } } }]);
   assert.deepEqual(federationWaits, []);
 });
 
@@ -125,7 +125,7 @@ test("picked folders that are not a list are a 400 before any credential is reso
   const { toolSurface, federationWaits } = surface({});
   const { result, answers, resolved } = await setup({ body: { ...userTurn, folders: "not-a-list" }, toolSurface });
   assert.equal(result, null);
-  assert.deepEqual(answers, [{ status: 400, body: { error: "Invalid picked folders", code: "VALIDATION_ERROR" } }]);
+  assert.deepEqual(answers, [{ status: 400, body: { error: { code: "VALIDATION_ERROR", message: "Invalid picked folders" } } }]);
   assert.deepEqual(resolved, []);
   assert.deepEqual(federationWaits, []);
 });
@@ -156,7 +156,7 @@ test("an omitted body returns the history validation error before credentials or
   const { toolSurface, federationWaits } = surface({});
   const { result, answers, resolved } = await setup({ body: undefined, toolSurface });
   assert.equal(result, null);
-  assert.deepEqual(answers, [{ status: 400, body: { error: "'messages' must end with a non-empty user message", code: "VALIDATION_ERROR" } }]);
+  assert.deepEqual(answers, [{ status: 400, body: { error: { code: "VALIDATION_ERROR", message: "'messages' must end with a non-empty user message" } } }]);
   assert.deepEqual(resolved, []);
   assert.deepEqual(federationWaits, []);
 });

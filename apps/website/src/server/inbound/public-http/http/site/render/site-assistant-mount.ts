@@ -39,7 +39,7 @@ const siteChatAssetsReady = createSiteChatAssetReadiness({
 
 /** Both widgets share the tiny loader once deployment artifacts are ready. Default remains React.
  * Readiness fails closed so incomplete builds cannot eagerly fetch the React widget. */
-export function siteAssistantMarkup({ enabled }: { enabled: SiteChatSelection }, _optional: Record<string, never> = {}): { head: string; body: string } {
+export function siteAssistantMarkup({ enabled }: { enabled: SiteChatSelection }, { language }: { language?: string } = {}): { head: string; body: string } {
   if (!enabled) return { head: "", body: "" };
   const variant = enabled === "vanilla" ? "vanilla" : "react";
   const distDir = process.env.TOVU_SITE_CHAT_DIST ?? resolveAppDistDir({ app: "site-chat" });
@@ -47,7 +47,7 @@ export function siteAssistantMarkup({ enabled }: { enabled: SiteChatSelection },
     siteChatAssetsReady({ directory: distDir, variant });
   // Incomplete deployments cannot fall back to eagerly fetching the widget.
   if (!assetsReady) return { head: "", body: "" };
-  return renderLazySiteChatMarkup({ variant });
+  return renderLazySiteChatMarkup({ variant }, { language });
 }
 
 /**
@@ -66,7 +66,9 @@ export function siteAssistantMarkup({ enabled }: { enabled: SiteChatSelection },
  * inert tag" contract.
  */
 export function injectSiteAssistantIntoStaticPage({ html, enabled }: { html: string; enabled: SiteChatSelection }, _optional = {}): string {
-  const { head, body } = siteAssistantMarkup({ enabled });
+  // The theme's own page declares its language; the widget reads the same attribute once it loads.
+  const language = html.match(/<html\b[^>]*?\slang\s*=\s*["']([A-Za-z0-9-]+)["']/i)?.[1];
+  const { head, body } = siteAssistantMarkup({ enabled }, { language });
   if (!head && !body) return html;
   const withHead = insertBeforeUncommentedTag({ html, tag: "head", markup: head });
   return insertBeforeUncommentedTag({ html: withHead, tag: "body", markup: body });

@@ -93,7 +93,7 @@ function concretise(body: string, helpers: ReadonlyMap<string, string>): string 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const adminSrc = path.join(repoRoot, "apps/admin/src");
 
-/** Every file that holds admin API calls: one client per feature, plus the transport's URL builders. */
+/** Every file that holds admin API calls: one client per feature. */
 function clientFiles(_required: Record<string, never> = {}, _optional: Record<string, never> = {}): string[] {
   const features = path.join(adminSrc, "features");
   const clients = readdirSync(features).flatMap((feature) => {
@@ -101,7 +101,7 @@ function clientFiles(_required: Record<string, never> = {}, _optional: Record<st
     if (!existsSync(dir)) return [];
     return readdirSync(dir).filter((name) => name.endsWith("-api.ts")).map((name) => path.join(dir, name));
   });
-  return [...clients, path.join(adminSrc, "lib/admin-http/urls.ts")].sort();
+  return clients.sort();
 }
 
 const app = createApp(createRouteDeps()) as unknown as { _router: { stack: RouterLayer[] } };

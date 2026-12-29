@@ -102,14 +102,20 @@ function applyMoves({ themeDir, stagingDir, plan }: { themeDir: string; stagingD
  * same partial staging output, and token-mode enumeration must follow the base-token copy. */
 function copyCarryOverFiles({ themeDir, stagingDir }: { themeDir: string; stagingDir: string }, _optional = {}): void {
   for (const entry of MIGRATION_CARRY_OVER) {
-    if (typeof entry === "string") {
-      const source = join(themeDir, entry);
-      if (existsSync(source)) cpSync(source, join(stagingDir, entry), { recursive: entry === "screenshots" });
-    } else {
-      for (const name of readdirSync(themeDir)) {
-        if (entry.test(name)) cpSync(join(themeDir, name), join(stagingDir, name));
-      }
-    }
+    if (typeof entry === "string") copyNamedCarryOver({ themeDir, stagingDir, entry });
+    else copyMatchingCarryOver({ themeDir, stagingDir, pattern: entry });
+  }
+}
+
+function copyNamedCarryOver({ themeDir, stagingDir, entry }: { themeDir: string; stagingDir: string; entry: string }): void {
+  const source = join(themeDir, entry);
+  if (existsSync(source)) cpSync(source, join(stagingDir, entry), { recursive: entry === "screenshots" });
+}
+
+/** Enumerated when its turn comes, so token-mode names follow the base-token copy. */
+function copyMatchingCarryOver({ themeDir, stagingDir, pattern }: { themeDir: string; stagingDir: string; pattern: RegExp }): void {
+  for (const name of readdirSync(themeDir)) {
+    if (pattern.test(name)) cpSync(join(themeDir, name), join(stagingDir, name));
   }
 }
 

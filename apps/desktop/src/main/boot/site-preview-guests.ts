@@ -2,7 +2,7 @@
 import { isPublicPreviewUrl, type LivePreviewGuest } from './site-preview.ts';
 import type { PreviewTarget } from './site-preview.ts';
 
-type GuestEvent = 'did-start-navigation' | 'did-finish-load' | 'did-navigate-in-page' | 'destroyed';
+type GuestEvent = 'did-start-navigation' | 'did-finish-load' | 'did-stop-loading' | 'did-navigate-in-page' | 'destroyed';
 interface PreviewGuestContents {
   getURL(): string;
   isDestroyed(): boolean;
@@ -57,9 +57,11 @@ function createPreviewGuestRegistrar<Owner extends { isDestroyed(): boolean }, G
   return function register({ owner, guest }: { owner: Owner; guest: Guest }, _options = {}): () => void {
       let generation = 0;
       let disposed = false;
+      let finishedLoad = false;
       let previous: { siteDir: string; snapshot: LivePreviewGuest } | undefined;
       const invalidate = () => {
         generation++;
+        finishedLoad = false;
         if (!previous || live.get(previous.siteDir) !== previous.snapshot) return;
         live.delete(previous.siteDir);
         cancel({ siteDir: previous.siteDir });
@@ -84,16 +86,28 @@ function createPreviewGuestRegistrar<Owner extends { isDestroyed(): boolean }, G
         previous = { siteDir: target.siteDir, snapshot };
         schedule({ siteDir: target.siteDir });
       };
+      const settleLoad = () => {
+        // Loading can still be true at did-finish-load. A later loading stop alone
+        // can also follow a failed or cancelled navigation, so require a successful finish.
+        if (!finishedLoad || guest.isLoading()) return;
+        ready();
+      };
+      const finishLoad = () => {
+        finishedLoad = true;
+        settleLoad();
+      };
       const off = () => {
         disposed = true;
         invalidate();
         guest.removeListener('did-start-navigation', invalidate);
-        guest.removeListener('did-finish-load', ready);
+        guest.removeListener('did-finish-load', finishLoad);
+        guest.removeListener('did-stop-loading', settleLoad);
         guest.removeListener('did-navigate-in-page', ready);
         guest.removeListener('destroyed', off);
       };
       guest.on('did-start-navigation', invalidate);
-      guest.on('did-finish-load', ready);
+      guest.on('did-finish-load', finishLoad);
+      guest.on('did-stop-loading', settleLoad);
       guest.on('did-navigate-in-page', ready);
       guest.on('destroyed', off);
       return off;

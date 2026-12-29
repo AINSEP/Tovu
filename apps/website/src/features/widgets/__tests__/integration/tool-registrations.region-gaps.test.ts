@@ -371,6 +371,24 @@ test("widgets_get_region: an unbound regionKey is rejected with WidgetAreaNotFou
   );
 });
 
+test("widgets_get_region and widgets_set_region_placements accept the area id that widgets_list_regions lists, as well as the region key", async () => {
+  const deps = makeDeps();
+  const widget = await createInstance(deps, "By id");
+  const region = await bindRegion(deps);
+  const listed = (await wired("widgets_list_regions", deps).handler(executionContext({}))) as { regions: Array<{ regionKey: string; areaEntryId: string }> };
+  assert.deepEqual(listed.regions.map(({ regionKey, areaEntryId }) => ({ regionKey, areaEntryId })), [{ regionKey: "footer", areaEntryId: region.areaEntryId }]);
+
+  const byKey = (await wired("widgets_get_region", deps).handler(executionContext({ regionKey: "footer" }))) as { area: { id: string; regionKey: string } };
+  const byId = (await wired("widgets_get_region", deps).handler(executionContext({ regionKey: region.areaEntryId }))) as { area: { id: string; regionKey: string } };
+  assert.deepEqual(byId.area, byKey.area, "the listed area id reads the same region as its key, not WIDGETS_AREA_NOT_FOUND");
+
+  await wired("widgets_set_region_placements", deps).handler(executionContext({
+    regionKey: region.areaEntryId, baseVersion: region.version, placements: [{ placementId: "p-by-id", widgetEntryId: widget.id, enabled: true }],
+  }));
+  const after = (await wired("widgets_get_region", deps).handler(executionContext({ regionKey: "footer" }))) as { placements: Array<{ placementId: string }> };
+  assert.deepEqual(after.placements.map(({ placementId }) => placementId), ["p-by-id"], "a write addressed by area id lands on the region");
+});
+
 test('placement content rejects null, arrays and scalars before binding lookup', async () => {
   for (const content of [null, [], 'text', 1, false]) {
     await assert.rejects(wired('widgets_set_region_placements', makeDeps()).handler(executionContext({ regionKey: 'unbound', baseVersion: 1, placements: [{ placementId: 'p', widgetEntryId: 'w', enabled: true, content }] })), { message: 'placement content must be an object' });

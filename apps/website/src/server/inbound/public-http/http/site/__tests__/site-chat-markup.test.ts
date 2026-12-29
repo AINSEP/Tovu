@@ -193,3 +193,11 @@ for (const { variant, stylesheet } of [
   assert.match(recovered, /<\/script><\/body><\/html>$/);
   assert.equal(injectSiteAssistantIntoStaticPage({ html: page, enabled: variant }), recovered);
 });
+
+test('a static theme page gets launcher labels in the language it declares', t => {
+  useSiteChatBuild({ test: t, ready: true });
+  const html = injectSiteAssistantIntoStaticPage({ html: '<!doctype html><html lang="fr"><head></head><body></body></html>', enabled: 'react' });
+  assert.match(html, /aria-label="Discuter avec ce site"/);
+  assert.match(html, /data-loading-label="Chargement du chat…"/);
+  assert.match(html, /data-retry-label="Le chat n'a pas pu se charger\. Activez pour réessayer\."/);
+});

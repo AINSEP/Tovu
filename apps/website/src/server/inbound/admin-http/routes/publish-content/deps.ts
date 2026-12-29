@@ -69,6 +69,7 @@ export type PublishContentRouteDeps = Pick<
   | "outbox"
   | "workspaceRepo"
   | "blobStore"
+  | "siteStoragePaths"
   | "publishContentBundleRepo"
   | "publishContentRunRepo"
   | "publishContentBaselineRepo"

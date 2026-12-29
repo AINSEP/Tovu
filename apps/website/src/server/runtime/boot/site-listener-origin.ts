@@ -1,3 +1,15 @@
+/** A supervised local site binds IPv4 loopback but advertises this name. Admission accepts only the
+ * advertised spelling, so its entrypoint and the parent that calls it must both read it from here. */
+export const LOCAL_SITE_ADVERTISED_HOST = 'localhost';
+
+/** The origin a supervised local site accepts requests for. @complexity O(1). */
+export function localSiteOrigin(
+  { scheme, port }: { scheme: string; port: number },
+  _options = {},
+): string {
+  return `${scheme}://${LOCAL_SITE_ADVERTISED_HOST}:${port}`;
+}
+
 /** Publish the site's selected listener to its tool host and inherited daemon environment.
  * Explicit CLI host/port selections win over inherited values; wildcard binds use localhost.
  * @complexity O(1); writes one environment variable and returns the same origin.

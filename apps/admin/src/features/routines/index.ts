@@ -1,5 +1,6 @@
 import { t, UNAVAILABLE_KEY } from "./routines-i18n";
 import { createElement } from "react";
+import { startVisibleInterval } from "@jini-ai/ui/visible-interval";
 import { useRoutineSchedulePicker } from "./routine-schedule-picker";
 import { useHostAdminLocale } from "../../hooks/admin-locale-dependencies.hooks";
 import { authenticatedAdminRequest } from "../../lib/admin-http/request";
@@ -20,7 +21,12 @@ const api = createRoutinesApi({
   basePath: ROUTINES_BASE_PATH,
   requestAdminJson: (request) => authenticatedAdminRequest(request, { basePath: ROUTINES_BASE_PATH, requireJson: true }),
 });
-const timers: RoutinesTimers = { setInterval: (callback, ms) => window.setInterval(callback, ms), clearInterval: (handle) => window.clearInterval(handle as number) };
+// The handle is the helper's stop function. It pauses the poll while the window is hidden and
+// refreshes once as soon as it is shown again.
+const timers: RoutinesTimers = {
+  setInterval: (callback, ms) => startVisibleInterval({ tick: callback, periodMs: ms }),
+  clearInterval: (stop) => (stop as () => void)(),
+};
 const focus: RoutinesFocus = { subscribe: (callback) => { window.addEventListener("focus", callback); return () => window.removeEventListener("focus", callback); } };
 const useBoundRoutinesController = ({ visible }: { visible: boolean }) => useRoutinesController({ api, visible, focus, timers });
 

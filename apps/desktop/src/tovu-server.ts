@@ -314,7 +314,7 @@ function buildCliEnv({ baseEnv, siteDir }: { baseEnv?: NodeJS.ProcessEnv; siteDi
       STARTUP_SECRETS_ENV, DESKTOP_AGENT_SERVICE_ENV,
       // Packaging evidence is supplied afresh by main for serve, never inherited (including
       // differently-cased Windows copies) by serve or another CLI command.
-      'TOVU_PACKAGED_DESKTOP',
+      'TOVU_PACKAGED_DESKTOP', 'TOVU_DESKTOP_FAILURE_RECORDS',
       // Each site gets a fresh native-render capability from its launcher, never an inherited one.
       "JINI_DESKTOP_RENDER_URL", "JINI_DESKTOP_RENDER_TOKEN",
       // Only a main that spawned this server may supply its desktop capability.
@@ -359,6 +359,7 @@ interface DesktopCredential {
 interface BuildServeEnvInput {
   /** Electron main supplies app.isPackaged independently of product telemetry configuration. */
   isPackaged?: boolean;
+  localFailureRecords?: boolean;
   productTelemetry?: { configPath: string; preferencePath: string; release: string };
   repoRoot: string;
   siteDir?: string;
@@ -388,6 +389,14 @@ function applyProductTelemetryEnv({ env, productTelemetry }: {
     env.TOVU_PRODUCT_TELEMETRY_PREFS = productTelemetry.preferencePath;
     env.TOVU_PRODUCT_RELEASE = productTelemetry.release;
   }
+}
+
+function applyDesktopLaunchPreferences({ env, input }: {
+  env: NodeJS.ProcessEnv; input: Pick<BuildServeEnvInput, "isPackaged" | "localFailureRecords">;
+}, _optional = {}): void {
+  // buildCliEnv cleared inherited copies; main now supplies the authoritative launch fact.
+  if (input.isPackaged !== undefined) env.TOVU_PACKAGED_DESKTOP = input.isPackaged ? '1' : '0';
+  if (input.localFailureRecords !== undefined) env.TOVU_DESKTOP_FAILURE_RECORDS = input.localFailureRecords ? '1' : '0';
 }
 
 /**
@@ -481,8 +490,7 @@ function buildServeEnv(input: BuildServeEnvInput, { warn = console.warn }: { war
   // Serve alone consumes this capability over startup IPC. Other CLI commands need none.
   const inherited = splitNodeStartupSecrets({ env: input.baseEnv ?? process.env, keys: STARTUP_SECRET_KEYS });
   const env = buildCliEnv({ baseEnv: input.baseEnv, siteDir: input.siteDir }, { warn });
-  // buildCliEnv cleared inherited copies; main now supplies the authoritative launch fact.
-  if (input.isPackaged !== undefined) env.TOVU_PACKAGED_DESKTOP = input.isPackaged ? '1' : '0';
+  applyDesktopLaunchPreferences({ env, input });
   applyProductTelemetryEnv({ env, productTelemetry: input.productTelemetry });
   delete env.TOVU_PUBLIC_URL;
   // Ownership comes from the host that registers this connection, never from its display name.
@@ -723,6 +731,7 @@ interface StartTovuServerInput {
   /** Main's instance-owned daemon. Attached servers keep their original owner's binding. */
   agentService?: Pick<DesktopAgentService, "bindServer">;
   isPackaged?: boolean;
+  localFailureRecords?: boolean;
   productTelemetry?: BuildServeEnvInput['productTelemetry'];
   repoRoot: string;
   siteDir: string;
@@ -801,6 +810,19 @@ export interface TovuServerHandle {
   sendRoutineReconcile?(message: { reason: "wake" }, optional?: {}): void;
 }
 
+// serve.ts drains SQLite and its daemon on polite Stop; forced Stop must reap the whole tree.
+function createServeStopper({ child, stopGraceMs, platform, killTree }: {
+  child: SpawnedChild; stopGraceMs: number;
+} & Pick<StartTovuServerInput, "platform" | "killTree">): () => Promise<void> {
+  return () => {
+    return stopSpawnedChild({ child, graceMs: stopGraceMs, killTree: killTree ?? taskkillTree,
+      describeFailure: (failure) => failure.type === "timeout"
+        ? `tovu serve (pid ${failure.pid}) did not exit within ${failure.graceMs}ms after forced Stop.`
+        : failure.phase === "force" ? "tovu serve has no process id for forced stop" : "tovu serve has no process id for Windows tree stop",
+    }, { platform });
+  };
+}
+
 /**
  * Spawn `tovu serve <siteDir> --port <port>` and resolve once it reports the port it bound.
  *
@@ -845,15 +867,7 @@ async function startTovuServer(input: StartTovuServerInput): Promise<TovuServerH
   const exitSignal = createChildExitSignal({ child });
   const state: BootState = { outputTail: "", bootToken: null };
   const redactOutput = createBootRedactor({ startup, serveEnv, state });
-  // serve.ts drains SQLite and its daemon on polite Stop; forced Stop must reap the whole tree.
-  const stop = () => {
-    const { platform, killTree } = input;
-    return stopSpawnedChild({ child, graceMs: stopGraceMs, killTree: killTree ?? taskkillTree,
-      describeFailure: (failure) => failure.type === "timeout"
-        ? `tovu serve (pid ${failure.pid}) did not exit within ${failure.graceMs}ms after forced Stop.`
-        : failure.phase === "force" ? "tovu serve has no process id for forced stop" : "tovu serve has no process id for Windows tree stop",
-    }, { platform });
-  };
+  const stop = createServeStopper({ child, stopGraceMs, platform: input.platform, killTree: input.killTree });
   const mirror = input.mirror ?? { stdout: process.stdout, stderr: process.stderr };
   return await waitForChildReady({ child, readyTimeoutMs, parseReady: parseBootLine,
     onReady: ({ ready, text }) => {
@@ -887,7 +901,7 @@ async function startTovuServer(input: StartTovuServerInput): Promise<TovuServerH
         await agentBinding?.stopIfIdle({ inspectOnly: true }, { onActiveRuns: value => { count = value; } });
         return count;
       },
-      stopIfIdle: createStopIfIdle({ agentBinding, exitSignal, stopGraceMs }),
+      stopIfIdle: createStopIfIdle({ agentBinding, child, stopGraceMs }),
       ...ownedServerCapabilities({ state, child, routinesReleaseEnabled: input.routinesReleaseEnabled }),
     };
   }).catch(async (error) => {
@@ -922,7 +936,7 @@ function spawnServeChild({ input, port }: { input: StartTovuServerInput; port: n
     ],
   });
 
-  const serveEnv = buildServeEnv({ repoRoot: input.repoRoot, siteDir: input.siteDir, baseEnv: input.baseEnv, desktopCredential: input.desktopCredential, adminDevProxyUrl: input.adminDevProxyUrl, nodeToolchainEnv: input.nodeToolchainEnv, desktopMcpEnv: input.desktopMcpEnv, productTelemetry: input.productTelemetry, isPackaged: input.isPackaged });
+  const serveEnv = buildServeEnv({ repoRoot: input.repoRoot, siteDir: input.siteDir, baseEnv: input.baseEnv, desktopCredential: input.desktopCredential, adminDevProxyUrl: input.adminDevProxyUrl, nodeToolchainEnv: input.nodeToolchainEnv, desktopMcpEnv: input.desktopMcpEnv, productTelemetry: input.productTelemetry, isPackaged: input.isPackaged, localFailureRecords: input.localFailureRecords });
   if (input.agentService) {
     serveEnv.TOVU_DESKTOP_LAUNCH_COOKIE = randomBytes(32).toString("hex");
     delete serveEnv.TOVU_AGENT_DAEMON_TOKEN;
@@ -962,17 +976,25 @@ function createBootRedactor(
  * @complexity O(1) plus one private IPC request; at most one exit wait per accepted sleep.
  */
 function createStopIfIdle(
-  { agentBinding, exitSignal, stopGraceMs }: {
-    agentBinding: ReturnType<DesktopAgentService["bindServer"]> | undefined; exitSignal: ReturnType<typeof createChildExitSignal>; stopGraceMs: number;
+  { agentBinding, child, stopGraceMs }: {
+    agentBinding: ReturnType<DesktopAgentService["bindServer"]> | undefined; child: SpawnedChild; stopGraceMs: number;
   },
   _optional = {},
 ): NonNullable<TovuServerHandle["stopIfIdle"]> {
   return async (request = {}, options = {}) => orFallback({ work: async () => {
       if (!agentBinding || !(await agentBinding.stopIfIdle(request, {}))) return false;
       options.onAccepted?.();
+      if (child.exitCode !== null || child.signalCode !== null) return child.exitCode === SITE_SLEEP_EXIT_CODE;
       return await new Promise<boolean>(resolve => {
-        const timer = setTimeout(() => resolve(false), stopGraceMs * 2);
-        exitSignal.onExit({ listener: exit => { clearTimeout(timer); resolve(exit.code === SITE_SLEEP_EXIT_CODE); } });
+        const onExit = (code: number | null): void => {
+          clearTimeout(timer);
+          resolve(code === SITE_SLEEP_EXIT_CODE);
+        };
+        const timer = setTimeout(() => {
+          child.removeListener("exit", onExit);
+          resolve(false);
+        }, stopGraceMs * 2);
+        child.once("exit", onExit);
       });
     }, fallback: false, step: "desktop-stop-if-idle" });
 }

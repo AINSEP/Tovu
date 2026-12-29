@@ -441,6 +441,9 @@ test("golden (e): injectExtraHeadIntoStaticPage / injectSiteAssistantIntoStaticP
 
 // --------------------------------------------------------------------------- compare
 
+// Why two sets of hashes moved after the first pinning: contact forms take the engine's `jini-form-success`
+// class and `data-jini-form-success` hook (87775ab4aa, theme CSS changed with it), and pages with the
+// assistant take Jini's bubble style without the theme-colour fallback (Jini 27faa0f404).
 const GOLDEN: Record<string, string> = {
   "doc-node:doc": "f645a2d96c230fc3407d8bde8458ebf0785ff949",
   "doc-node:paragraph": "68604897b3db46ca74e1e04cab1c30802782f808",
@@ -515,10 +518,10 @@ const GOLDEN: Record<string, string> = {
   "widget:menu-html": "9be4e88363d455a71bbfeea74412c2ca81a70933",
   "widget:taxonomy-list": "d48c0829557872d5cf99536b463f1f9b4d937607",
   "widget:contact-form-no-slug": "97d3dcec516f4dcee32c864597405ece0523046a",
-  "widget:contact-form-default": "6db3accbc5c1f70701fc658bf17a895e78ee140b",
-  "widget:contact-form-range": "92b94806407fb86230ff8164086d8926be0a42ae",
-  "widget:contact-form-html": "8aa335c224914f73be0a27031ba7ab98d3504a1c",
-  "widget:contact-form-collection": "c0f35b5382f3ce2930c6906dbbdf7eff887e9259",
+  "widget:contact-form-default": "df17c743dd09bada5bd4b64c45592de244ff3d2c",
+  "widget:contact-form-range": "c83e999cc14369a127f2627e8710ec4dcd602669",
+  "widget:contact-form-html": "459429c025fe8ca9f6aa7c216654070f14e5aecd",
+  "widget:contact-form-collection": "02e2913928fa2e4b757ad8e01fe84f4f2df4969a",
   "widget:media-image-no-id": "97d3dcec516f4dcee32c864597405ece0523046a",
   "widget:media-image-image": "6c5581f29105895e6d8ab2ff5fc6ce0e7342abae",
   "widget:media-image-video": "6d1251a578f8161374141ca15d11cabe9a4ebe31",
@@ -552,20 +555,20 @@ const GOLDEN: Record<string, string> = {
   "shell:theme": "c91a93d9d1e2c02d87364a949523dd8b0d1eac9b",
   "shell:extra-head-title": "e63cac95682ad64c217ab62ee0d740e1ffabee3d",
   "shell:assets": "731b8e66c9ce27060a30fe327ae3ff319d8c38b5",
-  "shell:assistant-on": "9f46afa3a2164a84585a5b38f33fae2898da48b9",
+  "shell:assistant-on": "b71c165c6e3fb59ac3d92d5e3c798420e78ebc3b",
   "shell:assistant-off": "735395b46352ed51d6a86fb1d2b1054f076a93ef",
   "site:fallback-home": "7460743b345e2fb134303ca7136d2a0ec7de24f2",
   "site:fallback-home-listing": "331b6f01c1e54b5e6aceceab095fcafdacd5864a",
   "site:fallback-post": "616150877699bd0c57ef6c321e37096f38b7d9a0",
   "site:fallback-products": "87efc30b0c75b3cc197272893ed5903638bfa9ff",
-  "site:static-home": "9ab81b65c77051098997e0cbf2eecd05fdd1605c",
-  "site:static-home-assistant": "cb886642853e2d4945cb8747b97fdf662a945a72",
-  "site:fallback-home-assistant": "2f1e5f10052605fbf9bbfb512d76be2888f33dc5",
+  "site:static-home": "0d558ba7e76970d1f35dfa16c81089cb581420ea",
+  "site:static-home-assistant": "63f2dde43b13db2a357b68d4bcd912fc64c9f464",
+  "site:fallback-home-assistant": "fde30fd230cf44f174ae9fb7f330f8991714b523",
   "site:liquid-home": "312d891ce1f47aeb2de1d19d67d6f2c693127f95",
   "site:handlebars-home": "ab2e377a1ec23dead8fd44d2501307e5a3e06b38",
   "site:handlebars-post": "4db51c1700de3da3bff8617d489783df80a46063",
-  "site:declarative-home": "3922c5f264be6a6a4e2ad722aa96a1a342a04ad9",
-  "site:declarative-post": "39cfe61f92864fe2af02b9547bba7d6425bc1ee6",
+  "site:declarative-home": "ef20f8eeb0cc3f32c9f0c6b7abd896c729b03757",
+  "site:declarative-post": "2e2e31b68959db25dda9b8f451e06b95a4a2fe7f",
   "inject-head:basic": "abda4b464cf6d5ec7e293d028eaca451ce159397",
   "inject-head:preserve-title": "6451331bc5813044538e491f2a50b48addca8af3",
   "inject-head:commented-title-only": "6f7834083e6900ecebd0b74594742194c43b2827",
@@ -573,8 +576,8 @@ const GOLDEN: Record<string, string> = {
   "inject-head:no-head": "2ff0be90feb46c193fd5e0d42b48dc01ef8499e8",
   "inject-head:empty-extra": "0db460ac43dcf2ed1b225d5a5f1b682a1ee3dcc6",
   "inject-assistant:off": "0db460ac43dcf2ed1b225d5a5f1b682a1ee3dcc6",
-  "inject-assistant:on": "96ed49d692819718a4fd484e84bf318022f0a8d7",
-  "inject-assistant:commented-tags": "02b2bbadbc6725f7d5f3918711b1c48dafbc6227",
+  "inject-assistant:on": "8f81f10d5cd5dd53375d5ffc3938811a04c2b9b2",
+  "inject-assistant:commented-tags": "2d279db1467a33cef29275d61fb5818f3e9733ab",
 };
 
 test("golden: every pinned hash matches the committed table", () => {

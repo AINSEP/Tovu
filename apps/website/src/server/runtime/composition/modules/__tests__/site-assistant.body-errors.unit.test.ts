@@ -35,27 +35,27 @@ async function boot(t: import("node:test").TestContext, deps: RouteDeps = create
 
 async function post(baseUrl: string, body: string, headers: Record<string, string> = {}) {
   const res = await fetch(`${baseUrl}${CHAT}`, { method: "POST", headers: { "content-type": "application/json", ...headers }, body });
-  return { status: res.status, body: await res.json() as { error: string; errorId: string; code: string } };
+  return { status: res.status, body: await res.json() as { error: { code: string; message: string; details: { errorId: string } } } };
 }
 
 test("a malformed JSON chat body is the visitor's 400 VALIDATION answer with its incident id", async (t) => {
   const { baseUrl, logged } = await boot(t);
   const answer = await post(baseUrl, '{"message":');
   assert.match(String(logged[0]?.diagnostic), /JSON/);
-  assert.deepEqual([answer.status, answer.body.code], [400, "VALIDATION"]);
-  assert.match(answer.body.errorId, /^[0-9a-f-]{36}$/);
-  assert.ok(answer.body.error.includes(answer.body.errorId), answer.body.error);
-  assert.deepEqual(logged.map(entry => [entry.errorId, entry.code]), [[answer.body.errorId, answer.body.code]], "one incident, the one the visitor was told about");
+  assert.deepEqual([answer.status, answer.body.error.code], [400, "VALIDATION"]);
+  assert.match(answer.body.error.details.errorId, /^[0-9a-f-]{36}$/);
+  assert.ok(answer.body.error.message.includes(answer.body.error.details.errorId), answer.body.error.message);
+  assert.deepEqual(logged.map(entry => [entry.errorId, entry.code]), [[answer.body.error.details.errorId, answer.body.error.code]], "one incident, the one the visitor was told about");
 });
 
 test("a body-parser failure that is neither oversized nor malformed is a redacted 500", async (t) => {
   const { baseUrl, logged } = await boot(t);
   const answer = await post(baseUrl, '{"message":"hello"}', { "content-encoding": "x-made-up" });
   assert.match(String(logged[0]?.diagnostic), /unsupported content encoding/);
-  assert.deepEqual([answer.status, answer.body.code], [500, "unavailable"]);
-  assert.match(answer.body.errorId, /^[0-9a-f-]{36}$/);
-  assert.equal(answer.body.error.includes("x-made-up"), false, "the parser's own words never reach the visitor");
-  assert.deepEqual(logged.map(entry => [entry.errorId, entry.code]), [[answer.body.errorId, answer.body.code]], "one incident, the one the visitor was told about");
+  assert.deepEqual([answer.status, answer.body.error.code], [500, "unavailable"]);
+  assert.match(answer.body.error.details.errorId, /^[0-9a-f-]{36}$/);
+  assert.equal(answer.body.error.message.includes("x-made-up"), false, "the parser's own words never reach the visitor");
+  assert.deepEqual(logged.map(entry => [entry.errorId, entry.code]), [[answer.body.error.details.errorId, answer.body.error.code]], "one incident, the one the visitor was told about");
 });
 
 test("a turn that throws before its stream opened answers a JSON 500 with the incident id", async (t) => {
@@ -64,10 +64,10 @@ test("a turn that throws before its stream opened answers a JSON 500 with the in
   const { baseUrl, logged } = await boot(t, failing);
   const answer = await post(baseUrl, JSON.stringify({ message: "hello" }));
   assert.match(String(logged[0]?.diagnostic), /settings store offline/);
-  assert.deepEqual([answer.status, answer.body.code], [500, "unavailable"]);
-  assert.match(answer.body.errorId, /^[0-9a-f-]{36}$/);
-  assert.equal(answer.body.error.includes("settings store offline"), false);
-  assert.deepEqual(logged.map(entry => [entry.errorId, entry.code]), [[answer.body.errorId, answer.body.code]], "one incident, the one the visitor was told about");
+  assert.deepEqual([answer.status, answer.body.error.code], [500, "unavailable"]);
+  assert.match(answer.body.error.details.errorId, /^[0-9a-f-]{36}$/);
+  assert.equal(answer.body.error.message.includes("settings store offline"), false);
+  assert.deepEqual(logged.map(entry => [entry.errorId, entry.code]), [[answer.body.error.details.errorId, answer.body.error.code]], "one incident, the one the visitor was told about");
 });
 
 test("an AG-UI approval answer whose settings read fails returns a no-store 500 and one incident", async (t) => {
@@ -82,7 +82,7 @@ test("an AG-UI approval answer whose settings read fails returns a no-store 500 
   const [report] = incidents.reports;
   const errorId = assertRecordedIncidentId({ report });
   assert.deepEqual(await res.json(), {
-    error: `The assistant could not continue this request. Ask again. Reference ${errorId}.`, code: "unavailable", errorId,
+    error: { code: "unavailable", message: `The assistant could not continue this request. Ask again. Reference ${errorId}.`, details: { errorId } },
   });
   assert.match((report?.error as Error).message, /settings store offline/);
   assert.equal(incidents.forwarded[0]?.context?.attributes?.incidentId, errorId);

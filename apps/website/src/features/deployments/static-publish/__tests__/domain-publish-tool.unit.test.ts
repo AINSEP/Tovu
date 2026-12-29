@@ -339,7 +339,10 @@ for (const noPreview of [false, true]) test(`assembled publish (provider preview
     assert.equal(f.surfaceExchanges.deliver({ exchangeId: match[1]!, principalId: f.ctx.principal.id, params: { decision: 'cancel' } }, { toolId: request.toolId }).ok, true);
   } });
   assert.equal(cancelled.status, 'completed');
-  assert.deepEqual(cancelled.output, { published: false, cancelled: true, note: 'The user cancelled. Nothing was changed.' });
+  // With a provider preview the card also offers the domain change it lists.
+  const confirmLabel = noPreview ? 'Publish' : 'Publish and apply these changes';
+  assert.deepEqual(cancelled.output, { published: false, cancelled: true, note: 'The user cancelled. Nothing was changed.',
+    approvalCard: { decision: 'declined', buttons: [confirmLabel, 'Cancel'], pressed: 'Cancel', note: 'This approval card is closed. Do not ask the person to press a button on it.' } });
   assert.equal(approvalCards, 1);
   assert.deepEqual(f.counts(), { exports: 0, publishes: 0 });
 });
@@ -363,7 +366,7 @@ test('ordinary publish rechecks permission when it resumes after the human card'
     assert.equal(f.surfaceExchanges.deliver({ exchangeId: match[1]!, principalId: f.ctx.principal.id, params: { decision: 'confirm' } }, { toolId: 'deployment_execute_static_publish' }).ok, true);
   } });
   assert.equal(executed.status, 'failed', JSON.stringify(executed));
-  assert.match(executed.error ?? '', /not authorized.*deployments\.publish/);
+  assert.match(executed.error ?? '', /^You are not allowed to do this\. Required permission: deployments\.publish\.$/);
   assert.deepEqual(f.counts(), { exports: 0, publishes: 0 });
 });
 
@@ -389,7 +392,8 @@ test('ordinary publish rechecks consent readiness when it resumes after the huma
     assert.equal(f.surfaceExchanges.deliver({ exchangeId: match[1]!, principalId: f.ctx.principal.id, params: { decision: 'confirm' } }, { toolId: 'deployment_execute_static_publish' }).ok, true);
   } });
   assert.equal(executed.status, 'completed', JSON.stringify(executed));
-  assert.deepEqual(executed.output, { published: false, cancelled: false, ...refusal });
+  assert.deepEqual(executed.output, { published: false, cancelled: false, ...refusal,
+    approvalCard: { decision: 'confirmed', buttons: ['Publish', 'Cancel'], pressed: 'Publish', note: 'This approval card is closed. Do not ask the person to press a button on it.' } });
   assert.deepEqual(f.counts(), { exports: 0, publishes: 0 });
 });
 

@@ -2,16 +2,8 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import test from "node:test";
 import type { DatabaseCopy } from "@jini-ai/db/sqlite";
-import {
-  createCopyCoordinator,
-  listMigrationCopies,
-  pruneMigrationCopies,
-  quickCheckSqliteCopy,
-  sqliteCopyPorts,
-  type DatabaseCopyFs,
-  type PruneMigrationCopiesRequired,
-  type ReadonlySqliteOpener,
-} from "../copy-coordinator.js";
+import { createCopyCoordinator, quickCheckSqliteCopy, type DatabaseCopyFs } from "@jini-ai/db/sqlite";
+import { listMigrationCopies, pruneMigrationCopies, sqliteCopyPorts, type PruneMigrationCopiesRequired, type ReadonlySqliteOpener } from "../copy-coordinator.js";
 
 const OPS = path.resolve("/ops-unit");
 const A = "pre-migrations-2026-01-02T03-04-05-006Z.db";
@@ -73,6 +65,7 @@ test("listing skips non-files, unreadable entries, impossible stamps and foreign
   const { fs } = fakeFs({
     [A]: { size: 100 },
     [`${A}-wal`]: { size: 7 },
+    [`${A}\n`]: { size: 8 },
     [B]: { size: 50, file: false },
     "pre-migrations-2026-01-03T00-00-00-000Z.db": "lstat-fails",
     "pre-migrations-2026-13-45T00-00-00-000Z.db": { size: 9 },

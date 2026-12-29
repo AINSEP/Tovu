@@ -1,11 +1,12 @@
 import { assertSocketPathFits, ensurePrivateDir, pgliteLowMemoryStartParams } from "@jini-ai/db/pglite";
 import assert from "node:assert/strict";
-import { type ChildProcess, spawn, spawnSync } from "node:child_process";
+import { type ChildProcess, fork, spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
 import { chmodSync, cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
-import { after, before, describe, test } from "node:test";
+import { after, before, describe, test, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { PGlite } from "@electric-sql/pglite";
@@ -63,6 +64,21 @@ function deadPid(): number {
   return Number(child.stdout);
 }
 
+function startOwnerContender(t: TestContext, dataDir: string) {
+  const child = fork(join(here, "fixtures/owner-lock-race-child.ts"), [dataDir], {
+    execArgv: ["--import", "tsx"],
+    stdio: ["ignore", "inherit", "inherit", "ipc"],
+  });
+  const exit = once(child, "exit");
+  const receive = () => Promise.race([
+    once(child, "message").then(([message]: unknown[]) => message),
+    exit.then(([code, signal]) => assert.fail(`owner contender exited before replying: ${code ?? signal}`)),
+  ]);
+  const ready = receive();
+  t.after(() => { child.kill(); });
+  return { child, exit, receive, ready };
+}
+
 test("@electric-sql/pglite is pinned to exactly 0.5.8 (the ReadyForQuery filter is version-specific)", () => {
   const manifest = JSON.parse(readFileSync(join(repoRoot, "package.json"), "utf8")) as { dependencies: Record<string, string> };
   assert.equal(manifest.dependencies["@electric-sql/pglite"], "0.5.8");
@@ -104,22 +120,24 @@ describe("owner lock", () => {
     release();
   });
 
-  test("starters racing for one data dir (over a dead pid's lock): exactly one becomes owner", async () => {
+  test("starters racing for one data dir (over a dead pid's lock): exactly one becomes owner", async t => {
     const dir = mkdtempSync(join(scratch, "lock-"));
     writeFileSync(join(dir, OWNER_LOCK_FILE), `${deadPid()}\n`);
-    const startAt = Date.now() + 4_000;
-    const results = await Promise.all(
-      Array.from({ length: 8 }, async () => {
-        const child = spawn(process.execPath, ["--import", "tsx", join(here, "fixtures/owner-lock-race-child.ts"), dir, String(startAt)], {
-          stdio: ["ignore", "pipe", "inherit"],
-        });
-        let out = "";
-        child.stdout!.on("data", (chunk: Buffer) => (out += chunk.toString()));
-        const code = await new Promise<number | null>((resolve) => child.once("exit", resolve));
-        assert.equal(code, 0, `child output: ${out}`);
-        return (JSON.parse(out.trim()) as { owner: boolean }).owner;
-      })
-    );
+    const contenders = Array.from({ length: 8 }, () => startOwnerContender(t, dir));
+    const ready = await Promise.all(contenders.map(contender => contender.ready));
+    assert.deepEqual(ready, Array(8).fill("ready"), "every contender is ready before the race starts");
+
+    const attempts = contenders.map(({ child, receive }) => {
+      const result = receive();
+      child.send("acquire");
+      return result;
+    });
+    const results = await Promise.all(attempts);
+    for (const { child } of contenders) child.send("release");
+    const exits = await Promise.all(contenders.map(contender => contender.exit));
+    assert.deepEqual(exits, Array.from({ length: 8 }, () => [0, null]), "every contender exits cleanly");
+    assert.ok(results.every(result => typeof result === "boolean"), "every contender reports its lock result");
+
     assert.equal(results.filter(Boolean).length, 1, `owners: ${JSON.stringify(results)}`);
     assert.equal(existsSync(join(dir, OWNER_LOCK_FILE)), false, "the owner released on exit");
     assert.deepEqual(readdirSync(dir), [], "no temp or stale-aside files are left behind");

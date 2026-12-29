@@ -50,6 +50,7 @@ function makeThemesRoot(): string {
 
   const pageHtml = `<!doctype html><html><head>${SENTINEL}</head><body>Compiled</body></html>`;
   const cssContent = "body{margin:0}";
+  const tokensContent = "{}";
   const manifest = JSON.stringify({
     id: "compiled",
     name: "Compiled",
@@ -60,7 +61,11 @@ function makeThemesRoot(): string {
     build: {
       source: "compiled",
       sourceDir: "src",
-      artifactHashes: { "pages/index.html": sha256(pageHtml), "css/styles.css": sha256(cssContent) },
+      artifactHashes: {
+        "pages/index.html": sha256(pageHtml),
+        "css/styles.css": sha256(cssContent),
+        "tokens.json": sha256(tokensContent),
+      },
     },
   });
 
@@ -68,13 +73,13 @@ function makeThemesRoot(): string {
   // removes it too. Catalog copy: the pristine originals restore pulls from.
   fs.writeFileSync(path.join(root, "static", "compiled", "pages", "index.html"), pageHtml, "utf8");
   fs.writeFileSync(path.join(root, "static", "compiled", "css", "styles.css"), cssContent, "utf8");
-  fs.writeFileSync(path.join(root, "static", "compiled", "tokens.json"), "{}", "utf8");
+  fs.writeFileSync(path.join(root, "static", "compiled", "tokens.json"), tokensContent, "utf8");
   fs.writeFileSync(path.join(root, "static", "compiled", "src", "Header.tsx"), "live source", "utf8");
   fs.writeFileSync(path.join(root, "static", "compiled", "theme.json"), manifest, "utf8");
 
   fs.writeFileSync(path.join(root, "__original-themes__", "static", "compiled", "pages", "index.html"), pageHtml, "utf8");
   fs.writeFileSync(path.join(root, "__original-themes__", "static", "compiled", "css", "styles.css"), cssContent, "utf8");
-  fs.writeFileSync(path.join(root, "__original-themes__", "static", "compiled", "tokens.json"), "{}", "utf8");
+  fs.writeFileSync(path.join(root, "__original-themes__", "static", "compiled", "tokens.json"), tokensContent, "utf8");
   fs.writeFileSync(path.join(root, "__original-themes__", "static", "compiled", "src", "Header.tsx"), "catalog source", "utf8");
   fs.writeFileSync(path.join(root, "__original-themes__", "static", "compiled", "theme.json"), manifest, "utf8");
 

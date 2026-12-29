@@ -14,9 +14,14 @@ const NEW_KEY = ':new-key';
 /** Trusted host ports: the owner inventory is rendered only inside the principal-bound card. */
 export type CredentialCopyToolDeps = CredentialCopyRequired;
 export const catalog: AgentToolDefinition[] = [{ name: CREDENTIAL_COPY_TOOL_ID,
-  description: 'Use a saved key or OAuth connection on this site. Opens the owner-only picker of Shared Keys and keys saved on other sites of this install, with one approval card. ' +
-    'Choose Enter a new key to open the normal secure key card. Accepts no selections, site identity or secrets from the model. ' +
-    'Returns only the approved credentialId, or {granted:false, reason} where reason is dismissed (owner closed the card), interrupted (the run ended first) or nothing-to-pick (no saved keys exist).',
+  description: [
+    'Use a saved key or OAuth connection on this site. Opens the owner-only picker of Shared Keys ' +
+      'and keys saved on other sites of this install, with one approval card.',
+    'Arguments: Choose Enter a new key to open the normal secure key card. Accepts no selections, ' +
+      'site identity or secrets from the model.',
+    'Returns: Only the approved credentialId, or {granted:false, reason} where reason is dismissed ' +
+      '(owner closed the card), interrupted (the run ended first) or nothing-to-pick (no saved keys exist).',
+  ].join('\n'),
   sideEffects: 'mutates-durable-state', authorization: { permission: 'system.write' },
   inputSchema: { type: 'object', additionalProperties: false, properties: {} } }];
 export const credentialCopyDerivedRisk: DerivedRiskByToolId = new Map([[CREDENTIAL_COPY_TOOL_ID, 'mutates-durable-state']]);

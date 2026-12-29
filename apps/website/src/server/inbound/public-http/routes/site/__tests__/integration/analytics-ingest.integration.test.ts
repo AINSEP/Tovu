@@ -5,8 +5,10 @@ import test from "node:test";
 
 import { createApp, createRouteDeps } from "#src/server/runtime/composition/app";
 import { startTestServer } from "#src/server/__tests__/helpers/http-test-server";
+import { createAnalyticsForwarderRegistry } from "@jini-ai/analytics";
 import { createLocalAnalyticsSink } from "@jini-ai/analytics/site/jini-adapters";
 import type { RouteDeps } from "#src/server/routes/types";
+import { extractHandler } from "#src/server/__tests__/helpers/extract-handler";
 
 /**
  * @file Integration-tier coverage for `POST /_analytics/e` — through the REAL composed app
@@ -165,24 +167,10 @@ test("analytics-ingest: a caller with no User-Agent/Accept-Language still 204s t
  *  connection always has SOME socket, so Express always derives a non-empty `req.ip`, meaning
  *  `buildContext`'s `req.ip ?? req.socket.remoteAddress ?? ""` double fallback is unreachable
  *  through any real HTTP request, on the real composed app or otherwise. */
-interface ExpressHandlerLayer {
-  route?: { path: string; stack: { handle: (req: unknown, res: unknown) => unknown }[] };
-}
-interface ExpressAppWithRouter {
-  _router: { stack: ExpressHandlerLayer[] };
-}
-
-function extractHandler(app: ReturnType<typeof createApp>, path: string): (req: unknown, res: unknown) => unknown {
-  const stack = (app as unknown as ExpressAppWithRouter)._router.stack;
-  const layer = stack.find((l) => l.route?.path === path);
-  if (!layer?.route) throw new Error(`route '${path}' was not found in the router stack`);
-  return layer.route.stack[0].handle;
-}
-
 test("analytics-ingest: `req.ip ?? req.socket.remoteAddress ?? \"\"` double fallback, forced via a direct handler call on the REAL composed app with both left undefined -- still 204s and the hit still lands", async () => {
   const deps = testDeps();
   const app = createApp(deps);
-  const handler = extractHandler(app, "/_analytics/e");
+  const handler = extractHandler(app, "post", "/_analytics/e");
   let statusCode: number | undefined;
   const res = {
     on() { return res; },
@@ -238,4 +226,26 @@ test("analytics-ingest: a sink that throws is swallowed by the real app too — 
     body: JSON.stringify({ host: "example.com", path: "/x" }),
   });
   assert.equal(res.status, 204);
+});
+
+test("analytics-ingest serves a dormant sender for static export and records locally with providers configured", async (t) => {
+  const deps = testDeps({
+    analyticsProviders: {
+      load: async () => ({ forwarders: createAnalyticsForwarderRegistry({}), hooks: [], refusals: [] }),
+      resolveCredential: async () => null,
+      httpClient: { send: async () => { throw new Error("no vendor configured"); } },
+    },
+  });
+  const baseUrl = await startTestServer(createApp(deps), t);
+  const sender = await fetch(`${baseUrl}/_analytics/pageview.js`, { headers: { "x-tovu-static-export": "1" } });
+  assert.equal(sender.status, 200);
+  assert.match(sender.headers.get("content-type") ?? "", /javascript/);
+  assert.equal(await sender.text(), "/* Page views are not recorded on a static copy of the site. */\n");
+
+  const beacon = await fetch(`${baseUrl}/_analytics/e`, {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ host: "example.com", path: "/about" }),
+  });
+  assert.equal(beacon.status, 204);
+  assert.equal(deps.analyticsSink.all().length, 1);
 });

@@ -1,3 +1,4 @@
+import { createApiError, createApiErrorResponse, type ApiErrorCode } from "@jini-ai/protocol";
 import { adminRoutePortsWithoutEntityType } from "#src/server/inbound/admin-http/admin-request-ports";
 import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
 import { postListRoute } from "@jini-ai/cms/admin-http/routes/posts/list";
@@ -14,7 +15,7 @@ import { createTemplatePreviewEmbedsRoute, type PreviewEmbedsInput } from "@jini
 import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
 import { registerAdminPostAutosaveRoute, registerAdminPostCreateRoute, registerAdminPostDeleteRoute, registerAdminPostUpdateRoute } from "./posts.js";
 import {
-  registerAdminPageListRoute, registerAdminPageGetRoute, registerAdminPageUpdateHtmlRoute, registerAdminPageCreateRoute, registerAdminPageUpdateRoute, registerAdminPageDeleteRoute,
+  registerAdminPageListRoute, registerAdminPageGetRoute, registerAdminPageUpdateHtmlRoute, registerAdminPageHtmlConversionRoute, registerAdminPageCreateRoute, registerAdminPageUpdateRoute, registerAdminPageDeleteRoute,
 } from "./pages.js";
 import { registerAdminEmailTemplateRoutes } from "./email-templates.js";
 import { registerAdminChangeSetListRoute, registerAdminChangeSetGetRoute, registerAdminChangeSetRevertRoute } from "./change-sets.js";
@@ -239,6 +240,11 @@ async function readAdminPost(
 /** The embed inspection spec, built once: the host injects every collaborator at mount. */
 const templatePreviewEmbedsRoute = createTemplatePreviewEmbedsRoute<{ youtubeIds: string[] }>({});
 
+/** One known preview outcome as the shared error envelope. @complexity O(1). */
+function previewRefusal({ status, code, message }: { status: number; code: ApiErrorCode; message: string }, _options: Record<string, never> = {}): RouteRefusalError {
+  return new RouteRefusalError({ status, body: createApiErrorResponse({ error: createApiError({ code, message }) }) });
+}
+
 /** The shared draft render with the HTML preview's known outcomes as plain JSON refusals; anything
  *  else stays private and reaches the mount's failure reporter.
  *  @complexity One post lookup plus one template render. */
@@ -249,8 +255,8 @@ async function renderPreviewForEmbeds(
   try {
     return await renderAuthorizedTemplatePreview({ deps, ...input });
   } catch (err) {
-    if (err instanceof TemplatePreviewRenderError) throw new RouteRefusalError({ status: err.status, body: { error: err.message } });
-    if (err instanceof PostNotFoundError) throw new RouteRefusalError({ status: 404, body: { error: err.message } });
+    if (err instanceof TemplatePreviewRenderError) throw previewRefusal({ status: err.status, code: err.status === 409 ? "CONFLICT" : "INTERNAL_ERROR", message: err.message });
+    if (err instanceof PostNotFoundError) throw previewRefusal({ status: 404, code: "NOT_FOUND", message: err.message });
     throw err;
   }
 }
@@ -296,6 +302,7 @@ export function createContentModule(deps: ContentRouteDeps): ServerModuleHandle<
       // reach this one. (It would not today, since that route has no trailing segment, but the
       // ordering is the guarantee, not the current path shapes.)
       registerAdminPageUpdateHtmlRoute({ errors, app, deps });
+      registerAdminPageHtmlConversionRoute({ errors, app, deps });
       registerAdminPageDeleteRoute({ errors, app, deps });
       // HTML email templates: Pages storage (kind "email-template"), same HTML store and gates.
       registerAdminEmailTemplateRoutes({ errors, app, deps });

@@ -17,6 +17,7 @@ import type { DiscoveredTheme } from "#src/features/theme/index";
 import type { RedirectRecord } from "@jini-ai/cms/redirects";
 import { registerTransform, uploadMedia } from "@jini-ai/cms/media";
 import { setPublicAssistantSettings, setSiteAssistantCredential } from "#src/assistant/index";
+import { NO_THEME_ID } from "#src/contracts/core/theme-ids";
 import { startTestServer } from "../../../server/__tests__/helpers/http-test-server.js";
 import { createCommerceSiteTestApp } from "#src/server/inbound/public-http/routes/site/__tests__/commerce-site-app";
 import { useSiteChatBuild } from "#src/server/inbound/public-http/http/site/__tests__/site-chat.fixture";
@@ -1238,6 +1239,22 @@ test("exportSite: --base-path does not double-prefix a redirect target that alre
   assert.equal(succeeded.data.includes("/my-repo/my-repo/"), false, "must never double-prefix a value that already starts with the base path");
 });
 
+test("exportSite: published posts still export when the site has turned its theme off", async (t) => {
+  const outputDir = makeTmpOutputDir();
+  t.after(() => rmSync(outputDir, { recursive: true, force: true }));
+  const routeDeps = createRouteDeps();
+  await routeDeps.presentationRepo.save({
+    workspaceId: routeDeps.workspaceId, activeThemeId: NO_THEME_ID, updatedAt: routeDeps.clock.nowIso(),
+  });
+
+  const report = await exportSite({ routeDeps, outputDir, publicUrl: PUBLIC_URL });
+
+  assert.ok(report.routes.succeeded.some((route) => route.path === "/welcome" && route.kind === "post"),
+    "a themeless export still renders the published post");
+  assert.match(readFileSync(path.join(outputDir, "welcome", "index.html"), "utf8"), /Welcome to Tovu/);
+  assert.deepEqual(report.unreferencedThemeFiles, []);
+});
+
 test("exportSite: unreferencedThemeFiles is empty when no active theme was resolved", async (t) => {
   const outputDir = makeTmpOutputDir();
   t.after(() => rmSync(outputDir, { recursive: true, force: true }));
@@ -1578,6 +1595,24 @@ test("exportSite: explicit inactive theme owns its manifest, HTML and assets wit
   assert.ok(report.assets.succeeded.some(asset => asset.url === "/theme-assets/inactive-export/marker.svg"));
   assert.ok(!report.routes.succeeded.some(route => route.path.startsWith("/_themes/")));
   assert.deepEqual(await deps.presentationRepo.findByWorkspaceId({ workspaceId: deps.workspaceId }), before);
+});
+
+// Regression: GitHub/GitLab publishing and per-theme downloads always name the theme they export, and
+// those copies went out with no cookie banner while the live site had one.
+test("exportSite: a copy of a chosen theme keeps the site's cookie banner", async t => {
+  const deps = createRouteDeps(), outputDir = makeTmpOutputDir();
+  t.after(() => rmSync(outputDir, { recursive: true, force: true }));
+  await deps.siteConsentReady;
+  await deps.set({ deps: { repo: deps.settingsRepo, clock: deps.clock, ids: deps.idGen,
+    principals: deps.principalRepo, authorize: deps.authorize }, input: { namespace: "core.consent", key: "enabled",
+    value: true, scope: "workspace", workspaceId: deps.workspaceId, callerPrincipalId: await deps.ownerPrincipalId } });
+  await exportSite({ routeDeps: deps, outputDir, themeId: "tovu-starter", includeThemePreviews: false });
+  const dom = new JSDOM(readFileSync(path.join(outputDir, "index.html"), "utf8"));
+  try {
+    const loader = dom.window.document.querySelector("script[data-jini-consent-loader]");
+    assert.ok(loader ?? dom.window.document.querySelector("#jini-consent"), "the exported home page must carry the banner or its loader");
+    if (loader) assert.ok(existsSync(path.join(outputDir, "_consent/load.js")), "the loader the page names must be in the copy");
+  } finally { dom.window.close(); }
 });
 
 test("exportSite: selected theme binds app and manifest together through the existing transport", async t => {

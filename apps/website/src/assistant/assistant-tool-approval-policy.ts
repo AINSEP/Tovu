@@ -5,7 +5,9 @@ import { nativeToolMetadata, type HostToolApprovalPolicy as ToolApprovalPolicy }
 
 /** Owner rule (2026-09-24, restated 2026-10-08 after a site import asked once per page): no
  * per-item confirmation for anything the owner can undo. Permanent deletes, overwrites of current
- * data, secret replacement, permission escalation and actions that leave this site still ask. */
+ * data, secret replacement, permission escalation and actions that leave this site still ask when
+ * the registration's policy calls for a card. Spending money, posting, sending and deleting require approval.
+ * A call that spends money is classed 'publish'. */
 const DIRECT_APPROVAL_CLASSES: ReadonlySet<string> = new Set<ToolApprovalClass>(['read', 'edit', 'trash']);
 
 /** Whether an action of this class must wait for a human click. Fails closed: a class this table
@@ -22,9 +24,8 @@ export function withExtensionApprovalPolicy(
 }
 
 /** Gives a tool the fields this site declares for it, also when its package already ships metadata.
- * Jini's `withToolMetadata` leaves such a tool alone, which lost its approval, title and summary as
- * soon as a package added its own search words. This site's declaration wins field by field; a field
- * only the package has stays. @complexity O(1) per registration. */
+ * Jini's `withToolMetadata` only fills fields the package left out; here this site's own approval,
+ * title and summary win over the package's, field by field. A field only the package has stays. @complexity O(1) per registration. */
 export function withDeclaredToolMetadata({ registration }: { registration: ToolRegistration }, _optional = {}): ToolRegistration {
   const { descriptor } = registration;
   if (!Object.hasOwn(nativeToolMetadata.byId, descriptor.id)) return registration;
@@ -43,8 +44,8 @@ export function toolApprovalPolicyFor({ registration }: { registration: ToolRegi
 }
 
 /** Tools supplied by a dependency (a newer Jini) can arrive before this table classifies them; one
- * missing line once stopped the whole assistant (BUG-1, 2026-12-10). Owner rule: only permanent
- * deletes ask. So an unclassified tool gets the default: it runs without asking, unless its
+ * missing line once stopped the whole assistant (BUG-1, 2026-12-10). Only deletes can be told
+ * from a descriptor. So an unclassified tool gets the default: it runs without asking, unless its
  * descriptor declares it deletes stored data, which asks as a delete. @complexity O(n). */
 export function withDefaultApprovalForUnclassified(
   { registrations }: { registrations: readonly ToolRegistration[] },

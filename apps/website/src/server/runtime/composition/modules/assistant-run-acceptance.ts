@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { setTimeout as delay } from "node:timers/promises";
 import { peerChatMessage } from "@jini-ai/chat/core";
 import type { DaemonPeerRequest } from "#src/assistant/daemon-core-protocol";
 import type { DurableRun, DurableRunStore } from "@jini-ai/chat/server/durable-runs";
@@ -8,6 +9,7 @@ import type { RouteDeps } from "#src/server/routes/types";
 import type { ensureAssistantDaemonReady } from "../../lifecycle/daemon-supervisor.js";
 import { createHttpRunDaemonClient } from "./run-daemon-http-client.js";
 import { assistantRunFinalizerFor } from "./run-finalizer/shared.js";
+import { DEFAULT_AGENT_ID } from "#src/server/inbound/assistant/default-agent-id";
 
 /**
  * @file The owner-chat acceptance seam: the ONE way a run (browser send or routine fire) is durably
@@ -28,15 +30,23 @@ import { assistantRunFinalizerFor } from "./run-finalizer/shared.js";
  * applies the same marker strip: no browser path can stamp routine authority.
  */
 
+/** A live run of the owner's own chat with the default agent, in this workspace. */
+function isOwnerDefaultChat<R extends Pick<DurableRun, "principalId" | "workspaceId" | "cancelReason" | "request">>(
+  run: R, { workspaceId, ownerPrincipalId }: { workspaceId: string; ownerPrincipalId: unknown },
+): run is R & { principalId: string } {
+  if (!run.principalId || run.workspaceId !== workspaceId || run.principalId !== ownerPrincipalId || run.cancelReason) return false;
+  return !run.request.agentId || run.request.agentId === DEFAULT_AGENT_ID;
+}
+
 // Peer text has no owner authority. Save it without launching a run, creating an approval
 // receipt or handing the text back to Claude. The store upserts the reply under the same id.
+// Peer messaging exists only for the default agent, so a chat under any other agent has no match.
 export async function appendPeerMessage({ deps, input }: {
   deps: Pick<RouteDeps, "workspaceId" | "ownerPrincipalId" | "chatRunLedger" | "chatHistory">;
   input: DaemonPeerRequest["input"];
 }): Promise<void> {
   const run = await deps.chatRunLedger.durable?.find({ runId: input.runId }, {});
-  if (!run?.principalId || run.workspaceId !== deps.workspaceId || run.principalId !== await deps.ownerPrincipalId
-    || run.cancelReason || (run.request.agentId && run.request.agentId !== "claude")) {
+  if (!run || !isOwnerDefaultChat(run, { workspaceId: deps.workspaceId, ownerPrincipalId: await deps.ownerPrincipalId })) {
     throw new Error("The peer message has no matching owner chat. Reopen the chat and ask the sender to resend.");
   }
   const store = deps.chatHistory({ kind: "user", workspaceId: deps.workspaceId, userId: run.principalId });
@@ -166,10 +176,13 @@ export function ownerChatAcceptanceFor({ deps }: { deps: AssistantAcceptanceRout
   if (!ports) return undefined;
   return createOwnerChatAcceptance({
     ...ports, attach: ports.watch,
-    sleep: optional.sleep ?? (({ ms, signal }) => new Promise<void>((resolve) => {
-      const timer = setTimeout(resolve, ms);
-      signal?.addEventListener("abort", () => { clearTimeout(timer); resolve(); }, { once: true });
-    })),
+    sleep: optional.sleep ?? (async ({ ms, signal }) => {
+      try {
+        await delay(ms, undefined, { signal });
+      } catch (error) {
+        if (!signal?.aborted) throw error;
+      }
+    }),
   }, {});
 }
 

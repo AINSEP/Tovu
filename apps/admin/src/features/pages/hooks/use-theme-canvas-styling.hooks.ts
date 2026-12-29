@@ -144,12 +144,17 @@ export function tokensToCanvasCss({ tokens, lightTokens }: { tokens: ThemeTokens
  *  once at mount and never again — a caller that mounted the editor while this was still resolving
  *  would get an unstyled canvas permanently. `ready` covers success AND every failure: on failure
  *  `styling` is `{}`, which reproduces the pre-existing unstyled canvas rather than blocking the
- *  tab on a theme asset the operator cannot do anything about. */
-type ThemeCanvasStylingState = { status: "pending" } | { status: "ready"; styling: CanvasStyling };
+ *  tab; `failed` lets the editor say why the canvas looks different. */
+type ThemeCanvasStylingState = { status: "pending" } | { status: "ready"; styling: CanvasStyling; failed?: true };
 
 /** What a theme with no usable tokens resolves to — the exact behavior every caller had before this
  *  hook existed. */
 const NO_CANVAS_STYLING: ThemeCanvasStylingState = { status: "ready", styling: {} };
+const FAILED_CANVAS_STYLING: ThemeCanvasStylingState = { status: "ready", styling: {}, failed: true };
+
+function isMissingFile({ error }: { error: unknown }, _options = {}): boolean {
+  return error instanceof ThemeServerResponseError && error.status === 404;
+}
 
 /** Bug B, Slice B2 (pages-redo plan, repro 2): upper bound on how long the Interactive tab can sit on
  *  "Loading the theme's styles…" before it gives up and renders unstyled. Without this, a hung
@@ -182,9 +187,8 @@ function logCanvasStylingSettle({ phase }: { phase: string }, _options = {}): vo
  * (`apps/website/src/features/theme/static-render.ts`), preserving installed legacy themes that
  * still use `page-shell.html` instead of `pages-default.html`.
  *
- * @returns The first candidate's markup that resolves, or `null` once every candidate has rejected —
- *   folded into the SAME "no wrapper" degrade {@link useThemeCanvasStyling} already applies to a
- *   single fetch failure, not a new outcome.
+ * @returns The first candidate's markup that resolves, or `null` markup once every candidate has
+ *   rejected, with `failed` set unless the theme merely ships no page shell.
  * @complexity O(1) network round trips in the common case (one), bounded by
  *   `STATIC_TIER_PAGE_SHELL_TEMPLATES.length` in the worst case — never unbounded.
  */
@@ -193,17 +197,54 @@ async function fetchTemplateMarkupWithPageShellFallback(
     port: ThemeCanvasPort; themeId: string; apiVersion: 2 | undefined; templateChoice: string;
   },
   _options = {},
-): Promise<string | null> {
-  const candidates = templateChoice === STATIC_TIER_PAGE_SHELL_TEMPLATES[0] ? STATIC_TIER_PAGE_SHELL_TEMPLATES : [templateChoice];
-  for (const candidate of candidates) {
+): Promise<{ markup: string | null; failed?: true }> {
+  const isPageShell = templateChoice === STATIC_TIER_PAGE_SHELL_TEMPLATES[0];
+  let failed: true | undefined;
+  for (const candidate of isPageShell ? STATIC_TIER_PAGE_SHELL_TEMPLATES : [templateChoice]) {
     try {
-      return await port.fetchTemplateMarkup({ url: templateMarkupUrl({ themeId, apiVersion, templateChoice: candidate }) });
-    } catch {
+      return { markup: await port.fetchTemplateMarkup({ url: templateMarkupUrl({ themeId, apiVersion, templateChoice: candidate }) }) };
+    } catch (error) {
       // Try the next ordered candidate; the loop's own fall-through to `null` below is the "every
       // candidate failed" outcome, matching the pre-existing single-fetch `.catch(() => null)`.
+      // A missing page shell only means this theme ships none.
+      if (isPageShell && isMissingFile({ error })) continue;
+      failed = true;
+      console.error("[theme-canvas] Could not load the page template", describeErrorForLog({ err: error }));
     }
   }
-  return null;
+  return { markup: null, failed };
+}
+
+function fetchCanvasInputs({ port, themeId, apiVersion, templateChoice }: {
+  port: ThemeCanvasPort;
+  themeId: string;
+  apiVersion: 2 | undefined;
+  templateChoice: string | null;
+}) {
+  // `null` (no fetch at all) for "no template chosen" — resolved immediately rather than left out of
+  // the `Promise.all` below, so readiness always waits on exactly one settle shape regardless of
+  // whether a template is selected.
+  const template = templateChoice
+    ? fetchTemplateMarkupWithPageShellFallback({ port, themeId, apiVersion, templateChoice })
+    : Promise.resolve({ markup: null, failed: undefined });
+  return Promise.all([
+    port.fetchThemeTokens({ url: themeTokensUrl({ themeId }) }),
+    // A theme with no light variant is normal, not an error — see `themeLightTokensUrl`.
+    port.fetchThemeTokens({ url: themeLightTokensUrl({ themeId }) }).catch((error: unknown) => {
+      if (!isMissingFile({ error })) {
+        console.error("[theme-canvas] Could not load light theme tokens", describeErrorForLog({ err: error }));
+      }
+      return undefined;
+    }),
+    template,
+    // Fire-and-forget (Bug B, Slice B1): warms the browser's HTTP cache for the SAME stylesheet URL
+    // `InteractiveHtmlEditor` is about to link into its canvas, so that request has a better chance
+    // of resolving fast instead of the canvas showing browser-default styling until it does. Belt-
+    // and-braces `.catch` alongside the real port's own internal swallow (`ThemeCanvasPort.
+    // warmStylesheet`'s doc) — a rejection here must never turn a perfectly good token+CSS resolution
+    // into "no canvas styling at all".
+    port.warmStylesheet({ url: themeStylesheetUrl({ themeId, apiVersion }) }).catch(() => undefined),
+  ]);
 }
 
 /**
@@ -235,7 +276,7 @@ async function fetchTemplateMarkupWithPageShellFallback(
  *   count to build the CSS, O(m) in the template markup's size to derive the wrapper. The stylesheet
  *   warm (Bug B, Slice B1) is fire-and-forget and never affects this count's success/failure outcome.
  *   Bug B, Slice B2: bounded by {@link CANVAS_STYLING_TIMEOUT_MS} — a fetch that never settles resolves
- *   to {@link NO_CANVAS_STYLING} once the timer fires, so `pending` can never last forever, and the
+ *   to {@link FAILED_CANVAS_STYLING} once the timer fires, so `pending` can never last forever, and the
  *   timer is cleared on both a normal settle and unmount so it never fires or leaks after either.
  */
 export function useThemeCanvasStyling(
@@ -260,33 +301,11 @@ export function useThemeCanvasStyling(
       inactive = true;
       // Same outcome a fetch REJECTION already produces — see `CANVAS_STYLING_TIMEOUT_MS`'s own doc.
       logCanvasStylingSettle({ phase: "styling:timeout" });
-      setState(NO_CANVAS_STYLING);
+      console.error("[theme-canvas] Timed out loading the theme styles");
+      setState(FAILED_CANVAS_STYLING);
     }, CANVAS_STYLING_TIMEOUT_MS);
-    // `null` (no fetch at all) for "no template chosen" — resolved immediately rather than left out of
-    // the `Promise.all` below, so readiness always waits on exactly one settle shape regardless of
-    // whether a template is selected.
-    const templateMarkup: Promise<string | null> = templateChoice
-      ? fetchTemplateMarkupWithPageShellFallback({ port, themeId, apiVersion, templateChoice })
-      : Promise.resolve(null);
-    Promise.all([
-      port.fetchThemeTokens({ url: themeTokensUrl({ themeId }) }),
-      // A theme with no light variant is normal, not an error — see `themeLightTokensUrl`.
-      port.fetchThemeTokens({ url: themeLightTokensUrl({ themeId }) }).catch((error: unknown) => {
-        if (!(error instanceof ThemeServerResponseError && error.status === 404)) {
-          console.error("[theme-canvas] Could not load light theme tokens", describeErrorForLog({ err: error }));
-        }
-        return undefined;
-      }),
-      templateMarkup,
-      // Fire-and-forget (Bug B, Slice B1): warms the browser's HTTP cache for the SAME stylesheet URL
-      // `InteractiveHtmlEditor` is about to link into its canvas, so that request has a better chance
-      // of resolving fast instead of the canvas showing browser-default styling until it does. Belt-
-      // and-braces `.catch` alongside the real port's own internal swallow (`ThemeCanvasPort.
-      // warmStylesheet`'s doc) — a rejection here must never turn a perfectly good token+CSS resolution
-      // into "no canvas styling at all".
-      port.warmStylesheet({ url: themeStylesheetUrl({ themeId, apiVersion }) }).catch(() => undefined),
-    ])
-      .then(([tokens, lightTokens, markup]) => {
+    fetchCanvasInputs({ port, themeId, apiVersion, templateChoice })
+      .then(([tokens, lightTokens, { markup, failed }]) => {
         if (inactive) return;
         inactive = true;
         clearTimeout(timeoutId);
@@ -303,14 +322,16 @@ export function useThemeCanvasStyling(
         setState({
           status: "ready",
           styling: { stylesheets: [themeStylesheetUrl({ themeId, apiVersion })], css, contentWrapper },
+          ...(failed && { failed }),
         });
       })
-      .catch(() => {
+      .catch((error: unknown) => {
         if (inactive) return;
         inactive = true;
         clearTimeout(timeoutId);
         logCanvasStylingSettle({ phase: "styling:fetch-error" });
-        setState(NO_CANVAS_STYLING);
+        console.error("[theme-canvas] Could not load the theme styles", describeErrorForLog({ err: error }));
+        setState(FAILED_CANVAS_STYLING);
       });
     return () => {
       inactive = true;

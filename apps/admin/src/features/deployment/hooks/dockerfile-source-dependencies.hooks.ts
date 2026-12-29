@@ -67,11 +67,12 @@ function readSaveConflictPayload(err: ApiError): { exists: boolean; contents: st
 export function useDockerfileSource({ port, t, locale }: { port: DockerfileSourcePort; t: Translate; locale: string }, _options = {}) {
   return useJiniDockerfileSource({ port, t, locale,
     useFetchQueryHook: useFetchQuery, useFetchMutationHook: useFetchMutation,
-    useDirtyGuardHook: required => useDirtyGuard(required, { host: window }),
+    // The second argument carries the translator that words the leave-without-saving prompt.
+    useDirtyGuardHook: (required, optional = {}) => useDirtyGuard(required, { ...optional, host: window }),
     readSaveConflict: ({ error }) => error instanceof ApiError && error.status === 412 ? readSaveConflictPayload(error) : null,
     describeFailure: ({ error, locale, operation }) => {
       const formatError = operation === "load" ? dockerfileLoadErrorMessage : dockerfileSaveErrorMessage;
-      return formatError({ locale, error: describeApiError({ e: error, fallback: "unknown error" }) });
+      return formatError({ locale, error: describeApiError({ e: error, fallback: t("Try again") }) });
     },
     writeClipboard: ({ contents }) => navigator.clipboard.writeText(contents),
   });

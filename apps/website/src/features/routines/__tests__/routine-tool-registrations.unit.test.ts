@@ -10,7 +10,8 @@ import { nativeToolMetadata } from "../../../contracts/core/tool-metadata/index.
 import { ROUTINE_TOOL_IDS } from "@jini-ai/core/tool-metadata/routines";
 import type { HumanConfirmOutcome } from "@jini-ai/daemon/surface-exchanges/human-confirm";
 import { installFirstPartyToolContributors } from "../../../server/runtime/composition/tool-catalog-manifest.js";
-import { contributeRoutineTools, createRoutineToolDiscovery, ROUTINE_TOOL_COPY } from "../routine-tool-registrations.js";
+import { createRoutineToolDiscovery } from "@jini-ai/daemon";
+import { contributeRoutineTools, ROUTINE_TOOL_COPY } from "../routine-tool-registrations.js";
 
 /**
  * @file Routine tools over the serving-site federation (P3-T4.T). The tools are thin: the site's
@@ -68,6 +69,15 @@ test("create saves without a card", async () => {
   const result = await call("routine_create", CREATE_INPUT);
   assert.deepEqual(events, ["create"]);
   assert.equal(result.created, true);
+});
+
+test("a routine the assistant creates is recorded as agent-made, whatever the model sends", async () => {
+  const { host, call } = rig();
+  const options: unknown[] = [];
+  // The same commands object the registrations hold, so the replacement is what the tool calls.
+  (host.commands as unknown as { create: unknown }).create = async (_required: unknown, optional: unknown) => { options.push(optional); return { ok: true, routine: ROW }; };
+  await call("routine_create", { ...CREATE_INPUT, createdByKind: "person" });
+  assert.deepEqual(options, [{ createdByKind: "agent" }]);
 });
 
 test("delete opens the card before deleting", async () => {

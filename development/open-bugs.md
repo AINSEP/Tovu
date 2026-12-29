@@ -1,5 +1,10 @@
 # Open bugs
 
+### 2026-12-27 - Consent publish approval omits the visitor impact
+
+- The approval card shows the configuration diff and a generic publishing summary. On first publish with consent enabled, it omits that visitors will be asked for consent. When publishing with the banner disabled, it omits what happens to optional declared scripts.
+- Reproduced in the HTML emitted by the approval workflow. The engine upgrade branch adds checks for first publish, a new prompt after a policy change, and both script behaviors when the banner is disabled.
+
 ### 2026-12-17 - A fake API key is reported "verified working" (found by: tovu-63 stress test, SubQ Savant; cloud run 50142776098). Not fixed
 
 - Layer: Jini `@jini-ai/integrations` `credentialed-http/credentialed-request.js`.
@@ -267,7 +272,8 @@ Static findings from the checkout and its installed Admin dependencies follow. T
 ## 2026-12-10 — MCP consent card shown as a "Settings Set Value" tool row
 - Discovery: stress run 2, R2-BUG-2.
 - Symptom: the consent card reuses tool id `settings_set_value`, so it looks like the AI is changing settings; jargon text, no alternative; "Canceled." gives no next step.
-- Status: OPEN.
+- The consent and setup cards, their MCP-UI callbacks, and the `tool_use` row above each card now share the `assistant_tool_access` id. The consent card says "Allow tools for <agent>" and explains what Cancel does and how to turn tools on later in Settings → AI assistant. `assistant-tool-consent.unit.test.ts` checks the card id and labels. `agent-daemon-run-tool-access.no-write.unit.test.ts` checks the emitted row name.
+- Status: FIXED-PENDING-CI.
 
 ## 2026-12-10 — Chat composer ignores the saved model; duplicate model labels
 - Discovery: stress runs 1 and 2 (BUG-3, R2-BUG-3).
@@ -299,7 +305,7 @@ Static findings from the checkout and its installed Admin dependencies follow. T
 
 ## 2026-12-10 — No test-stack start command; `.env` mixes the owner site into test stacks
 - Discovery: stress run 1 BUG-7. `node development/scripts/dev.mjs` fails ("Run agent asset staging through npm…"); `.env` pins TOVU_PUBLIC_URL :3000 and TOVU_SITE evolve-mkd. Seed script now exists: development/scripts/seed-stress-ashgrove.mjs.
-- Status: OPEN.
+- Status: FIXED-PENDING-CI. `npm run dev:scratch` is the test stack: its own ports (3100/5373/4419) and scratch site, no repo `.env`, and its own composed plugin folder. Dev composition resolves npm from the Node installation when `npm_execpath` is absent (npm-cli-entrypoint.mjs), so bare `node development/scripts/dev.mjs` works. The seed CLI confirms the scratch site before signing in through local-boot-session (needs `TOVU_DEV_OWNER_SIGNIN=1`) when no seed cookie/API key is set.
 
 ## 2026-12-10 — 193-prompt capability inventory marks shipped tools as gaps
 - Discovery: found by the Opus scenario drafter for tovu-d6.
@@ -317,7 +323,7 @@ Static findings from the checkout and its installed Admin dependencies follow. T
 - Symptom: `development/scripts/backfill-media-slugs.ts`, `backfill-slug-collision-defaults.ts`, `backfill-trashed-items.ts`, `cleanup-stale-owner-sessions.ts` and `convert-legacy-doc-pages-to-html.ts` crashed in `captureRestorePoint` because `copies` was undefined; `agent-plugin-activation.ts` always exited 1 because `siteDir` was read from an undefined argument; `extraction-dossier.mjs` could not load because it contained TypeScript annotations.
 - Class / Root: unchecked development scripts; no CI typecheck covered development scripts.
 - Status: FIXED on `chore/tsrs-oxlint`. Restore-point scripts now inject `processCopyCoordinator`, plugin activation passes the resolved site directory, and the `.mjs` file uses JavaScript syntax. CI now blocks on `typecheck:scripts` and `typecheck:site-chat`.
-- Needs test: no regression tests for these crashes yet.
+- Needs test: regression tests added 2026-12-16 — `development/scripts/__tests__/agent-plugin-activation.test.ts` (siteDir resolves), `extraction-dossier.test.ts` (`node --check` as a plain Node ES module), and the restore-point apply path now asserted for `backfill-trashed-items.ts` (plus an explicit restore-point assertion in the existing `convert-legacy-doc-pages-to-html` apply test; the media-slugs, slug-collision and cleanup tests already asserted it).
 
 
 
@@ -1372,7 +1378,7 @@ When the Codex child process exits before reporting a result, the adapter emits 
 
 ## 2026-12-09 — Tovu's push-to-talk hook duplicates Jini's (found by: Opus reviewer (tovu-8f))
 
-- OPEN — `apps/admin/src/features/voice-input/hooks/use-push-to-talk.hooks.ts` keeps a local orchestration fork because Jini Voice 0.7.11 bounds capture duration but does not time out transcription. The two hooks can drift, as their error copy did.
+- FIXED (Jini 0.7.48, needs CI) — `apps/admin/src/features/voice-input/hooks/use-push-to-talk.hooks.ts` kept a local orchestration fork because Jini Voice 0.7.11 bounds capture duration but does not time out transcription. The two hooks can drift, as their error copy did.
 - Add a transcription timeout option to Jini's `usePushToTalk`. Once it ships, migrate Tovu to that hook and `createPcmVoiceSource`, preserve the 30-second timeout, and remove the fork.
 
 ## 2026-12-09 (tovu-8f) Desktop CLI orphan check runs only after the whole CLI graph loads; boundary tests time out under load
@@ -1400,7 +1406,7 @@ When the Codex child process exits before reporting a result, the adapter emits 
 - Found by: tovu-8f, on the third pre-push attempt. Layer: Tovu desktop tests (`src/speech/mac-on-device-transcriber.test.ts`, "the real Swift helper (darwin toolchain)").
 - Symptom: `swiftc` hit its 110 s timeout at load ~30, so "check command emits the availability JSON contract" failed. Run on its own, it passes (21/21).
 - Root: the unit gate does real toolchain work, a full Swift compile, with a fixed timeout, and the gate shares the machine with several Electron apps and agents. This is the same class as the CLI boundary timeouts fixed in e6413765f6.
-- Fix (proposed): move the real-toolchain contract test into a separate darwin smoke lane (the packaged-speech smoke). Keep only the hermetic contract tests in the unit gate.
+- Fixed 2026-12-23: the test moved to `apps/desktop/scripts/smoke-speech-helper.ts` (`npm run smoke:speech-helper`), run by the Mac `assistant-gate` job in `desktop-release.yml`. Linux CI had always skipped it, so no CI job ran it before. Not run in CI yet.
 
 ## Route coverage CI hangs in "Route tests + coverage (src/server-scoped)" (found 2026-12-09 by tovu-8f)
 - Runs on main hang in `npm run test:cov:server` until GitHub's 6 h limit; 3 of the last 6 runs were cancelled after hours (48007428987, 48122745635, 48436587158) and the other 2 that finished failed. The job has no `timeout-minutes`, so a hang burns a runner for 6 h.

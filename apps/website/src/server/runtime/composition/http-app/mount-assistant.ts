@@ -4,6 +4,7 @@
  * handed in by `createApp`. Registration order is behaviour. Moved verbatim out of `app.ts`.
  */
 
+import { registerAdminMcp } from "../modules/admin-mcp.js";
 import { createAssistantModule } from "../modules/assistant.js";
 import { createAssistantChatsModule } from "../modules/assistant-chats.js";
 import { createAssistantSettingsModule } from "../modules/assistant-settings.js";
@@ -22,6 +23,7 @@ import type { siteAppBootWorkByDeps } from "../site-app-boot-work.js";
 import type { ErrorBoundMountInput } from "./module-handles.js";
 import { siteLocalAccess } from "../../boot/local-access.js";
 import { acceptsDesktopOwnerCapability, bootLocalOwnerSignIn } from "../../boot/local-owner-signin.js";
+import { readSeparateProviderKeys } from "#src/server/inbound/admin-http/routes/assistant/provider-key-preference";
 import { ROUTINES_RELEASE_ENABLED } from "@tovu/contracts/routines";
 
 /** Builds the BYOK assistant module once, tracks its boot pass, and mounts the admin/BYOK assistant surfaces and the daemon-facing router, in registration order. */
@@ -54,8 +56,12 @@ export function mountAssistant({ app, routeDeps, errors, internalRouter, bootWor
   // The admin AG-UI approval table (P6-T2.T): one per host, shared by the AG-UI route (park and
   // resume) and the owned Stop (which settles what a stopped run parked). Composed whenever the
   // admin assistant is; reachable only through the AG-UI canary route, whose client default stays off.
+  // The answer goes to the store the approval parked in: a SITE tool parks in this process's BYOK
+  // exchange store, a frontend `page.*` tool in the daemon's. Local first, the daemon as fallback.
   const adminAgUiApprovals = createAdminAgUiApprovals({ nowMs: () => routeDeps.clock.nowMs(), scheduler: createTimeoutScheduler({}),
-    newInterruptId: randomUUID, answerExchange: bindDaemonApprovalAnswer({ observability: routeDeps.observability }) });
+    newInterruptId: randomUUID, reportError: reporter,
+    answerExchange: bindDaemonApprovalAnswer({ observability: routeDeps.observability,
+      deliver: (required, optional) => byokAssistantModule.toolSurface.surfaceExchanges.deliver(required, optional) }) });
   // Shutdown forgets every park and clears its timer, so no expiry fires under a closing store and
   // a late resume gets the plain refusal; the daemon closes the held exchanges as it stops.
   options.onShutdown?.({ shutdown: () => adminAgUiApprovals.shutdownAdminApprovals() });
@@ -80,7 +86,9 @@ export function mountAssistant({ app, routeDeps, errors, internalRouter, bootWor
   // The same admin section's "Execution mode" tab — Local CLI detection + BYOK connection
   // test/model discovery. Separate module from the settings pair above for the reason
   // `modules/assistant-execution.ts`'s header gives (stateless egress probes, not settings CRUD).
-  mountRoutes({ app, errors, mod: createAssistantExecutionModule(routeDeps) });
+  mountRoutes({ app, errors, mod: createAssistantExecutionModule({
+    ...routeDeps, separateProviderKeys: ({ principalId }) => readSeparateProviderKeys({ deps: routeDeps, principalId }),
+  }) });
   // 2026-08-04: the admin dock's "API · BYOK" execution mode — a second, provider-direct run path
   // alongside `createAssistantModule`'s daemon proxy above. Composes its own registry/executor over
   // the SAME `buildAssistantToolRegistrations` catalog the daemon uses (see `modules/assistant-byok.ts`'s
@@ -125,7 +133,9 @@ function bootAssistantByok(
   // both fan-in and fan-out above the graph median) — this file already transitively reaches that
   // module THROUGH `createAssistantByokModule`, so reading the value off its return object is free.
   // See `AssistantByokModuleHandle`'s own doc for the full trace.
-  const byokAssistantModule = createAssistantByokModule({ routeDeps, reporter }, { toolSurface: options.assistantToolSurface, siteStorage: options.siteStorage, ...(routines ? { routines } : {}),
+  // Same serving-only rule as federation below: an export/inspection app is dropped after use, and a plugin-change
+  // subscription on the site-wide contributions would keep its whole tool registry alive.
+  const byokAssistantModule = createAssistantByokModule({ routeDeps, reporter }, { toolSurface: options.assistantToolSurface, siteStorage: options.siteStorage, followPluginChanges: options.activateAssistantFederation === true, ...(routines ? { routines } : {}),
     ...(localAccess ? { localAccess } : {}),
     ...(options.routineApprovalReceiptsFor ? { routineApprovalReceiptsFor: options.routineApprovalReceiptsFor } : {}) });
   trackByokBootWork({ routeDeps, byokAssistantModule, bootWorkByDeps }, options);
@@ -134,7 +144,10 @@ function bootAssistantByok(
   byokAssistantModule.registerAdminToolCallRoute({ app, errors });
 
   // Export/inspection apps keep federation cold; only serving composition binds process listeners.
-  if (options.activateAssistantFederation) byokAssistantModule.activateServerFederation({ router: internalRouter }, {});
+  if (options.activateAssistantFederation) {
+    byokAssistantModule.activateServerFederation({ router: internalRouter }, {});
+    registerAdminMcp({ router: internalRouter, deps: routeDeps, surface: byokAssistantModule.toolSurface, reporter: errors.reporter });
+  }
 
   return byokAssistantModule;
 }

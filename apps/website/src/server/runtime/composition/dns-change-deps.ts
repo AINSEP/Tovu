@@ -16,6 +16,12 @@ import type { DnsChangeToolDeps } from "@jini-ai/devops/dns/site/tool-deps";
 import type { RouteDeps } from "../../routes/types.js";
 import { createAuthoritativeDnsResolver } from "./authoritative-dns.js";
 
+import { contributeDomainDnsAndChangeTools } from "@jini-ai/devops/dns/site/dns-tools";
+import { DOMAIN_DNS_EGRESS_POLICY, DOMAIN_DNS_PUBLIC_NAMES, bindDomainDnsChecks, createBundledPublicDnsResolver, createTlsProbe, listSavedHostingHosts } from "./domain-dns-adapters.js";
+import type { AssistantToolRegistryDeps } from "#src/assistant/tool-registrations";
+import type { createDefaultHttpClient } from "#src/platform/http/client";
+import type { ObservabilityPort } from "@jini-ai/core/contracts/observability";
+
 type DnsRouteDeps = Pick<RouteDeps, "workspaceId" | "authorize" | "contentKernel" | "mailDomainRequirements" | "mailSenderDomainVerification">;
 type DnsShared = Pick<DnsChangePorts, "registry" | "resolver"> & { now: () => number; httpClient: DnsChangePorts["context"]["httpClient"] };
 
@@ -77,4 +83,20 @@ export function createDomainBindingSweep(
   const ports = workspaceDnsPorts(sharedDnsPorts(required, optional), { workspaceId: required.workspaceId });
   const bindings = createDomainBindingStore({ kernel: required.contentKernel, sql, workspaceId: required.workspaceId });
   return ({ limit }) => verifyDueDomainBindings({ limit }, { ...ports, bindings });
+}
+
+export function buildDomainDnsContribution({ createHttpClient, observability, bundledPluginsRoot }: {
+  createHttpClient: typeof createDefaultHttpClient;
+  observability?: ObservabilityPort;
+  bundledPluginsRoot: string;
+}, _optional = {}) {
+  const domainDnsHttpClient = createHttpClient({ policy: DOMAIN_DNS_EGRESS_POLICY }, { observability });
+  const domainDnsDiagnostics = { observe: ({ operation, outcome }: { operation: "dns" | "tls"; outcome: string }) => console.info(`[domain-dns] ${operation}: ${outcome}`) };
+  const publicDnsResolver = createBundledPublicDnsResolver({ client: domainDnsHttpClient, sourceRoot: bundledPluginsRoot }, domainDnsDiagnostics);
+  return contributeDomainDnsAndChangeTools<AssistantToolRegistryDeps>({ createDnsDeps: createDnsChangeDepsFactory({ httpClient: domainDnsHttpClient }), createDeps: routeDeps => ({
+    workspaceId: routeDeps.workspaceId,
+    authorize: routeDeps.authorize,
+    publicNames: DOMAIN_DNS_PUBLIC_NAMES,
+    createChecks: bindDomainDnsChecks({ resolver: publicDnsResolver, probeTls: createTlsProbe(domainDnsHttpClient, domainDnsDiagnostics), listExpectedHosts: () => listSavedHostingHosts(routeDeps) }),
+  }) });
 }

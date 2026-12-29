@@ -1,3 +1,4 @@
+import { LOCAL_PREFERENCE_TITLES, readLocalPreference, writeLocalPreference, type LocalPreference } from "./desktop-local-preferences.ts";
 /**
  * @file The tool table the desktop shell publishes to the assistant, and the handlers behind it.
  *
@@ -62,6 +63,9 @@ import { readTrackedSites, type BeforeAddedRows, type TrackedSiteRow } from "./t
 import type { DesktopSiteOpen, SiteLifecycleStatus, SitePowerInput, SitePowerReceipt } from "./contracts/project.ts";
 import { SitePowerRefusal } from "./desktop-ipc-failure.ts";
 import { classifySiteDirSafely } from "./site-dir-store.ts";
+import { readSiteName } from "./site-name.ts";
+import { siteDisplayName } from "./project-ipc.records.ts";
+import type { PageHistoryDirection } from "./main/windows/page-window-menu.ts";
 
 /** One `tools/call` arguments bag, as received off the wire — untrusted until a handler validates
  *  it field by field. */
@@ -75,6 +79,8 @@ type ClassifySiteDirFn = typeof classifySiteDirSafely;
 /** Dependencies used by the desktop site tools. */
 interface ToolContext {
   projectsPath: string;
+  preferencePath?: string;
+  preferenceChanged?: (required: { key: LocalPreference; enabled: boolean }) => void;
   /** The tracked-list writer's required effect (`tracked-sites.ts` `BeforeAddedRows`). */
   beforeAddedRows: BeforeAddedRows;
   revealPath: (required: { target: string }) => Promise<void>;
@@ -84,6 +90,7 @@ interface ToolContext {
   siteRef?: (required: { siteDir: string; createdAt: string; siteId?: string | null }, optional?: {}) => string;
   readSiteState?: (required: { row: TrackedSiteRow }, optional?: {}) => SiteLifecycleStatus;
   readScreen?: (required: Record<string, never>, optional?: {}) => object;
+  navigatePage?: (required: { direction: PageHistoryDirection }, optional?: {}) => boolean;
   openSiteTab?: (required: DesktopSiteOpen, optional?: {}) => Promise<void>;
   powerSite?: (required: SitePowerInput, optional?: { assertCurrent?: () => void }) => Promise<unknown>;
   powerReceipt?: (required: { id: string; operationId: string }, optional?: {}) => SitePowerReceipt | undefined;
@@ -169,15 +176,22 @@ const SITE_DIR_SCHEMA = Object.freeze({
  * @complexity O(n) in the tracked-row count, with no effects on tracked site state.
  */
 function listSites(_args: ToolArgs, context: ToolContext): ToolHandlerResult {
-  const sites = readTrackedSites({ projectsPath: context.projectsPath }).map((row) => ({
-    siteDir: row.siteDir,
-    ...(context.siteRef ? { id: context.siteRef(row) } : {}),
-    ...(context.readSiteState ? { lifecycle: context.readSiteState({ row }) } : {}),
-    name: path.basename(row.siteDir),
-    origin: row.origin,
-    addedAt: row.createdAt,
-    present: (context.classifySiteDir ?? classifySiteDirSafely)({ dir: row.siteDir }) === "site",
-  }));
+  const sites = readTrackedSites({ projectsPath: context.projectsPath }).map((row) => {
+    const present = (context.classifySiteDir ?? classifySiteDirSafely)({ dir: row.siteDir }) === "site";
+    const name = path.basename(row.siteDir);
+    const displayName = siteDisplayName({ row, validSite: present, readSiteName });
+    return {
+      siteDir: row.siteDir,
+      ...(context.siteRef ? { id: context.siteRef(row) } : {}),
+      ...(context.readSiteState ? { lifecycle: context.readSiteState({ row }) } : {}),
+      name,
+      // Keep the folder name for existing callers and use the same display label as the Sites cards.
+      ...(displayName !== name ? { displayName } : {}),
+      origin: row.origin,
+      addedAt: row.createdAt,
+      present,
+    };
+  });
   return {
     structured: { sites, count: sites.length },
     text:
@@ -187,9 +201,9 @@ function listSites(_args: ToolArgs, context: ToolContext): ToolHandlerResult {
   };
 }
 
-function describeListedSite({ site }: { site: { name: string; siteDir: string; id?: string; lifecycle?: string; present: boolean } }, _optional = {}): string {
+function describeListedSite({ site }: { site: { name: string; displayName?: string; siteDir: string; id?: string; lifecycle?: string; present: boolean } }, _optional = {}): string {
   const details = [site.id && "id " + site.id, site.lifecycle, !site.present && "folder missing"].filter(Boolean);
-  return `${site.name} — ${site.siteDir}${details.length ? " (" + details.join(", ") + ")" : ""}`;
+  return `${site.displayName ?? site.name} — ${site.siteDir}${details.length ? " (" + details.join(", ") + ")" : ""}`;
 }
 
 /**
@@ -297,6 +311,17 @@ function getPageContext(args: ToolArgs, context: ToolContext): ToolHandlerResult
   const operationId = requireOperationId({ args });
   const receipt = context.powerReceipt?.({ id, operationId }) ?? { operationId, outcome: "unknown" };
   return { structured: { ...screen, receipt }, text: JSON.stringify(receipt) };
+}
+
+function navigatePageWindow(args: ToolArgs, context: ToolContext): ToolHandlerResult {
+  const { direction } = args ?? {};
+  if (direction !== "back" && direction !== "forward") {
+    throw new SitePowerRefusal({ guidance: "Choose back or forward." });
+  }
+  if (!context.navigatePage?.({ direction: direction === "back" ? "goBack" : "goForward" })) {
+    throw new SitePowerRefusal({ guidance: "Focus a standalone site window before moving through its history." });
+  }
+  return { structured: { direction, requested: true }, text: `Requested ${direction} in the focused site window.` };
 }
 
 async function openTrackedSite(args: ToolArgs, context: ToolContext): Promise<ToolHandlerResult> {
@@ -418,7 +443,60 @@ const SITES_MCP_TOOLS: readonly ToolEntry[] = Object.freeze([
       required: ["id", "action", "expectedState", "operationId"], additionalProperties: false },
     annotations: { title: "Manage desktop site power", readOnlyHint: false }, handler: requestSitePower,
   },
+  {
+    name: "page_window_history",
+    description: "Go back or forward in the focused standalone site window using its native History menu action. Use get_page_context to check where it landed.",
+    inputSchema: { type: "object", properties: { direction: { enum: ["back", "forward"] } }, required: ["direction"], additionalProperties: false },
+    annotations: { title: "Navigate standalone site history", readOnlyHint: false }, handler: navigatePageWindow,
+  },
 ]);
+
+const LOCAL_PREFERENCE_KEYS = ["desktopAutomation", "localFailureRecords"] as const;
+
+function preferenceKey({ args }: { args: ToolArgs }, _optional = {}): LocalPreference {
+  const key = args?.setting;
+  if (key === "desktopAutomation" || key === "localFailureRecords") return key;
+  throw new ToolInputError({ message: "Choose desktopAutomation or localFailureRecords." });
+}
+
+function readDesktopPreference(args: ToolArgs, { preferencePath }: ToolContext): ToolHandlerResult {
+  if (!preferencePath) throw new ToolInputError({ message: "Open Tovu Desktop to read its settings." });
+  const key = preferenceKey({ args });
+  const enabled = readLocalPreference({ preferencePath, key });
+  return { structured: { setting: key, enabled, appliesOn: "next-launch" },
+    text: `${LOCAL_PREFERENCE_TITLES[key]} is saved as ${enabled ? "on" : "off"} for the next launch.` };
+}
+
+function setDesktopPreference(args: ToolArgs, context: ToolContext): ToolHandlerResult {
+  const { preferencePath } = context;
+  if (!preferencePath) throw new ToolInputError({ message: "Open Tovu Desktop to change its settings." });
+  const key = preferenceKey({ args });
+  if (typeof args?.enabled !== "boolean") throw new ToolInputError({ message: "Set enabled to true or false." });
+  writeLocalPreference({ preferencePath, key, enabled: args.enabled });
+  context.preferenceChanged?.({ key, enabled: args.enabled });
+  return readDesktopPreference(args, context);
+}
+
+const SETTING_PROPERTY = { type: "string", enum: [...LOCAL_PREFERENCE_KEYS] };
+const PREFERENCE_TOOLS: readonly ToolEntry[] = [
+  {
+    name: "get_desktop_setting",
+    description: "Read the saved desktop automation or local failure recording setting. Changes apply at the next app launch.",
+    inputSchema: { type: "object", properties: { setting: SETTING_PROPERTY }, required: ["setting"], additionalProperties: false },
+    annotations: { title: "Read desktop setting", readOnlyHint: true }, handler: readDesktopPreference,
+  },
+  {
+    name: "set_desktop_setting",
+    description: "Turn desktop automation or local failure recording on or off. The saved change applies at the next app launch.",
+    inputSchema: { type: "object", properties: { setting: SETTING_PROPERTY, enabled: { type: "boolean" } }, required: ["setting", "enabled"], additionalProperties: false },
+    annotations: { title: "Change desktop setting", readOnlyHint: false }, handler: setDesktopPreference,
+  },
+];
+
+function toolsFor({ legacyOnly, preferences }: { legacyOnly?: boolean; preferences?: boolean }, _optional = {}): readonly ToolEntry[] {
+  const sites = legacyOnly ? SITES_MCP_TOOLS.filter(({ name }) => LEGACY_TOOL_NAMES.has(name)) : SITES_MCP_TOOLS;
+  return preferences ? [...sites, ...PREFERENCE_TOOLS] : sites;
+}
 
 const LEGACY_TOOL_NAMES: ReadonlySet<string> = new Set(["list_sites", "add_site_pointer", "reveal_site_folder"]);
 type McpToolDefDescription = Omit<ToolEntry, "handler">;
@@ -426,8 +504,8 @@ type McpToolDefDescription = Omit<ToolEntry, "handler">;
 /** The `tools/list` payload: the table minus its handlers. Built rather than stored so a tool can
  *  never be published with a description that drifts from the handler it dispatches to.
  *  @complexity O(n) in the tool count. */
-function describeSitesMcpTools(_required: Record<string, never> = {}, { legacyOnly = false } = {}): McpToolDefDescription[] {
-  const tools = legacyOnly ? SITES_MCP_TOOLS.filter(({ name }) => LEGACY_TOOL_NAMES.has(name)) : SITES_MCP_TOOLS;
+function describeSitesMcpTools(_required: Record<string, never> = {}, { legacyOnly = false, preferences = false } = {}): McpToolDefDescription[] {
+  const tools = toolsFor({ legacyOnly, preferences });
   return tools.map(({ name, description, inputSchema, annotations }) => ({
     name,
     description,
@@ -448,9 +526,10 @@ function describeSitesMcpTools(_required: Record<string, never> = {}, { legacyOn
  * @complexity O(n) in the tool count, plus the chosen handler's own cost.
  */
 async function runSitesMcpTool({ name, args, context }: { name: string; args: ToolArgs; context: ToolContext }, _optional = {}): Promise<McpToolResult> {
-  const tool = SITES_MCP_TOOLS.find((entry) => entry.name === name);
+  const available = toolsFor({ preferences: Boolean(context.preferencePath) });
+  const tool = available.find((entry) => entry.name === name);
   if (tool === undefined) {
-    return toolError({ message: `Unknown tool '${name}'. Available: ${SITES_MCP_TOOLS.map((entry) => entry.name).join(", ")}.` });
+    return toolError({ message: `Unknown tool '${name}'. Available: ${available.map((entry) => entry.name).join(", ")}.` });
   }
   try {
     const { text, structured } = await tool.handler(args ?? {}, context);
@@ -468,7 +547,10 @@ const UNEXPECTED_TOOL_GUIDANCE: ReadonlyMap<string, string> = new Map([
   ["add_site_pointer", "Could not add the site. Check Projects before trying again."],
   ["site_open", "Could not open the project tab. Open the site in Projects."],
   ["get_page_context", "Could not read desktop context. Focus a Tovu window and try again."],
+  ["get_desktop_setting", "Could not read the desktop setting. Check Settings in Tovu Desktop."],
+  ["set_desktop_setting", "Could not save the desktop setting. Try changing it in Tovu Desktop Settings."],
   ["site_power", "Could not look up the site for this power action. Refresh Projects before trying again."],
+  ["page_window_history", "Could not move through the focused site window's history."],
 ]);
 
 function unexpectedToolFailure(
@@ -496,7 +578,7 @@ export function createSitesMcpToolHost({ context }: { context: ToolContext }, _o
   drain(required: Record<string, never>, optional?: Record<string, never>): Promise<void>;
 } {
   let pending = Promise.resolve();
-  const tools = SITES_MCP_TOOLS.map((tool): McpToolDef => ({
+  const tools = toolsFor({ preferences: Boolean(context.preferencePath) }).map((tool): McpToolDef => ({
     name: tool.name, description: tool.description, annotations: tool.annotations,
     inputSchema: tool.inputSchema as McpToolDef['inputSchema'],
     handler: ({ args, ctx }) => new Promise<McpToolResult>((resolve, reject) => {

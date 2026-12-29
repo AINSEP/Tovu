@@ -24,9 +24,11 @@ export function createWindowRecovery<W extends LiveWindow>(
     recovering.set(window, result);
     // A process-gone event and the rejected load may describe the same lost navigation.
     // Keep the claim after a dismissal too: the pending load may still reject.
-    void Promise.resolve().then(() => !window.isDestroyed() && askToRetry({ window, errorId })).then(
+    const isCurrent = () => !window.isDestroyed() && recovering.get(window) === result;
+    // A successful load can clear this claim while the prompt is still queued.
+    void Promise.resolve().then(() => isCurrent() && askToRetry({ window, errorId })).then(
       shouldRetry => {
-        if (!shouldRetry || window.isDestroyed() || recovering.get(window) !== result) return;
+        if (!shouldRetry || !isCurrent()) return;
         recovering.delete(window);
         retry();
       },

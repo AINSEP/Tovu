@@ -41,6 +41,13 @@ export async function completeSiteOwner(
   }
 }
 
+/** Why the chosen source cannot start an import, as a message key; `null` when it can. */
+function importSourceRefusal({ file, link }: { file: File | null; link: string }): string | null {
+  if (!file && !validShareLink({ link: link })) return "Paste an https:// share link.";
+  if (file && file.size > MAX_IMPORT_ZIP_BYTES) return "This zip is over the 300 MB limit.";
+  return null;
+}
+
 export async function startSiteImport(
   { importing, unavailable, file, link, setImportError, t, setImporting, setSavedKeysPassword, port, setCurrent, setLinkState, setFile, refresh }:
     Pick<ReturnType<typeof useSiteImportState>, "importing" | "unavailable" | "file" | "link" | "setImportError" | "setImporting" | "setSavedKeysPassword"
@@ -48,14 +55,10 @@ export async function startSiteImport(
     Pick<Parameters<typeof useSiteImport>[0], "t" | "port">,
   _optional = {},
 ) {
-  if (importing) return;
-  if (unavailable) return;
-  if (!file && !validShareLink({ link: link })) {
-    setImportError(t("Paste an https:// share link."));
-    return;
-  }
-  if (file && file.size > MAX_IMPORT_ZIP_BYTES) {
-    setImportError(t("This zip is over the 300 MB limit."));
+  if (importing || unavailable) return;
+  const refusal = importSourceRefusal({ file, link });
+  if (refusal) {
+    setImportError(t(refusal));
     return;
   }
   setImporting(true);

@@ -11,6 +11,7 @@ import { InMemoryPostRepo } from "#src/features/post/repo.memory";
 import type { ContentRouteDeps } from "#src/server/runtime/composition/modules/content";
 import { registerAdminPostCreateRoute } from "#src/server/runtime/composition/modules/posts";
 import { registerAdminPostUpdateRoute } from "#src/server/runtime/composition/modules/posts";
+import { registerAdminPageCreateRoute, registerAdminPageUpdateRoute } from "#src/server/runtime/composition/modules/pages";
 import { registerAdminPostAutosaveRoute } from "#src/server/runtime/composition/modules/posts";
 
 async function fixture(t: { after: (cleanup: () => Promise<void>) => void }) {
@@ -27,12 +28,14 @@ async function fixture(t: { after: (cleanup: () => Promise<void>) => void }) {
   registerAdminPostCreateRoute({ errors: routeErrors, app, deps });
   registerAdminPostUpdateRoute({ errors: routeErrors, app, deps });
   registerAdminPostAutosaveRoute({ errors: routeErrors, app, deps });
+  registerAdminPageCreateRoute({ errors: routeErrors, app, deps });
+  registerAdminPageUpdateRoute({ errors: routeErrors, app, deps });
   const server = createServer(app);
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(() => new Promise<void>(resolve => server.close(() => resolve())));
-  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/admin/v1/workspaces/ws/posts`;
-  const send = (method: string, suffix: string, body: unknown) => fetch(url + suffix, { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/admin/v1/workspaces/ws`;
+  const send = (method: string, suffix: string, body: unknown, collection = "posts") => fetch(`${url}/${collection}${suffix}`, { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
   return { postRepo, send };
 }
 
@@ -92,4 +95,29 @@ test("REST create, update and autosave reject overlong credit with the same erro
     assert.deepEqual(await postRepo.findById({ workspaceId: "ws", id: post.id }), saved);
     assert.equal(await postRepo.readAutosave({ workspaceId: "ws", id: post.id }), null);
   }
+});
+
+for (const collection of ["posts", "pages"]) test(`REST ${collection} caps new titles and preserves a legacy title on save`, async t => {
+  const { send, postRepo } = await fixture(t);
+  const rejected = await send("POST", "", { title: "x".repeat(201) }, collection);
+  assert.equal(rejected.status, 400);
+  assert.equal((await rejected.json() as { error: string }).error, "title must be 200 characters or fewer");
+
+  const created = await send("POST", "", { title: "x".repeat(200), slug: "title-test" }, collection);
+  assert.equal(created.status, 201);
+  const { post } = await created.json() as { post: { id: string } };
+  const key = { workspaceId: "ws", id: post.id };
+  const saved = await postRepo.findById(key);
+  assert.ok(saved, 'the post was saved');
+  assert.equal(saved.title, "x".repeat(200));
+
+  const legacy = { ...saved, title: "y".repeat(201) };
+  await postRepo.save(legacy);
+  const body = { title: legacy.title, slug: legacy.slug, bodyJson: legacy.bodyJson, status: legacy.status };
+  const unchanged = await send("PUT", `/${post.id}`, body, collection);
+  assert.equal(unchanged.status, 200);
+  const changed = await send("PUT", `/${post.id}`, { ...body, title: "z".repeat(201) }, collection);
+  assert.equal(changed.status, 400);
+  assert.equal((await changed.json() as { error: string }).error, "title must be 200 characters or fewer");
+  assert.equal((await postRepo.findById(key))?.title, legacy.title);
 });

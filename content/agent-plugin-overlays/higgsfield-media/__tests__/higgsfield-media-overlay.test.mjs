@@ -44,7 +44,7 @@ test('the Tovu-only claims an agent cannot infer reach the run through GUIDANCE.
   const guidance = await readGuidance();
   for (const claim of [
     'remote-declares-not-read-only', 'not-in-operator-allowlist', 'Restart the assistant', 'daemon start',
-    'may write', 'TOVU_PUBLIC_URL', 'Settings → External MCP', '15,000 ms', 'daemon 500',
+    'may write', 'TOVU_PUBLIC_URL', 'Integrations → External MCP', '15,000 ms', 'daemon 500',
   ]) assert.ok(guidance.includes(claim), claim);
 });
 

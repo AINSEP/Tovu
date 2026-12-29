@@ -1,0 +1,36 @@
+name: Video preview binaries
+description: Install ffmpeg and coreutils from a cached download, with a bounded retry.
+runs:
+  using: composite
+  steps:
+    # A weekly key lets the cached packages follow the distribution's security updates.
+    - id: week
+      shell: bash
+      run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+    - uses: actions/cache@v4
+      with:
+        path: ${{ runner.temp }}/apt-video
+        key: apt-video-${{ runner.os }}-${{ runner.arch }}-${{ steps.week.outputs.week }}
+        restore-keys: apt-video-${{ runner.os }}-${{ runner.arch }}-
+    - shell: bash
+      run: |
+        cache="$RUNNER_TEMP/apt-video"
+        mkdir -p "$cache/partial"
+        apt=(apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o DPkg::Lock::Timeout=60
+          -o "Dir::Cache::Archives=$cache" -o APT::Keep-Downloaded-Packages=true)
+        status=1
+        # A mirror can stall without failing. Each command is cut off so that a second attempt still
+        # fits inside the caller's 10 minute step limit.
+        for attempt in 1 2; do
+          if sudo timeout -k 10 90 "${apt[@]}" update && sudo timeout -k 10 180 "${apt[@]}" install -y coreutils ffmpeg; then
+            status=0
+            break
+          fi
+          echo "::warning::Video binary install attempt $attempt did not finish."
+          # An install cut off part way leaves dpkg half configured.
+          sudo timeout -k 10 60 dpkg --configure -a || true
+        done
+        # The cache step runs as the runner user and cannot read apt's root-only working files.
+        sudo rm -rf "$cache/partial" "$cache/lock"
+        sudo chown -R "$(id -u):$(id -g)" "$cache"
+        exit "$status"

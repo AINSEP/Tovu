@@ -7,7 +7,7 @@ import { composedBundledPluginDirs } from "../../../apps/website/src/features/ag
 import path from "node:path";
 import ts from "typescript";
 import { ADDONS_PANEL_PATHS } from "../support/addons-route-fixture.js";
-import { adminPanelsLiteral } from "../support/admin-panels-literal.js";
+import { readShippedPanelDeclarations, type PanelDeclaration } from "../support/admin-panel-declarations.js";
 import { topLevelConstString } from "../support/top-level-const-string.js";
 import { test as base } from "../support/bug-pin-fixtures.js";
 import { expect } from "../support/bug-pin-fixtures.js";
@@ -21,7 +21,6 @@ import { BASELINE_TIME, narrowListForBaseline } from "./_fixtures.js";
 {
 
 
-interface PanelCapture { id: string; label: string; soon: boolean }
 
 
 interface TabPage { route: string; ids: string[]; shell?: boolean; clickOnly?: boolean }
@@ -42,22 +41,8 @@ function property(object: ts.ObjectLiteralExpression, name: string): ts.Expressi
 }
 function createPanelInventoryReader({ REPO_ROOT }: { REPO_ROOT: ReturnType<typeof path.resolve> }) {
 
-function readPanelCaptures(): PanelCapture[] {
-  const filename = path.join(REPO_ROOT, "apps/admin/src/panels.tsx");
-  const source = ts.createSourceFile(filename, readFileSync(filename, "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
-  const captures = adminPanelsLiteral(source).elements.map(element => {
-    if (!ts.isObjectLiteralExpression(element)) throw new Error("Unrecognized panel declaration; refusing to silently lose coverage.");
-    const id = property(element, "id");
-    if (!id || !ts.isStringLiteral(id)) throw new Error("Panel id must be a string literal.");
-    const nav = property(element, "nav");
-    const label = nav && ts.isObjectLiteralExpression(nav) ? property(nav, "label") : undefined;
-    const soon = nav && ts.isObjectLiteralExpression(nav) ? property(nav, "soon") : undefined;
-    return { id: id.text, label: label && ts.isStringLiteral(label) ? label.text : id.text, soon: soon?.kind === ts.SyntaxKind.TrueKeyword };
-  });
-  if (captures.length === 0 || new Set(captures.map(p => p.id)).size !== captures.length) {
-    throw new Error("Empty/duplicate admin capture manifest.");
-  }
-  return captures;
+function readPanelCaptures(): PanelDeclaration[] {
+  return readShippedPanelDeclarations({ repoRoot: REPO_ROOT });
 }
   return readPanelCaptures;
 }

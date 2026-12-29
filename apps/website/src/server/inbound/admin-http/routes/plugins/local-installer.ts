@@ -1,4 +1,4 @@
-import { resolveHostSignals } from "#src/server/runtime/composition/host-signals";
+import { resolveHostSignals } from "#src/features/agent-plugins/host-signals";
 import type { PluginInstallerPort } from "@jini-ai/core/contracts/site/host-node";
 import { sitePluginLocalInstallEnabled } from "#src/features/plugin-runtime/install";
 import type { PluginsRouteDeps } from "#src/server/runtime/composition/modules/plugins";

@@ -20,6 +20,9 @@ import { installWebviewGuestPolicy } from "@jini-ai/desktop-host/shell/guest-nav
 import * as signInLinks from "@tovu/contracts/hosted-sign-in-links";
 import { createAppWindow } from "./main/windows/app-window.ts";
 import { openSignInInBrowser } from "./main/windows/sign-in-browser-handoff.ts";
+import { bindWindowSessionFetch } from "./main/boot/site-session-fetch.ts";
+import { NOOP_OPERATION_TRACKER } from "@jini-ai/core/errors/reporter";
+import { handSitePagesToBrowser } from "./main/windows/admin-link-handoff.ts";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -34,8 +37,11 @@ import {
   isShellPageUrl,
 } from "@jini-ai/desktop-host/electron/navigation-policy";
 import type { ElectronNavigableContents as NavigableContents, WindowOpenResponse } from "@jini-ai/desktop-host/electron/navigation-policy";
+import { readMainSources } from "./test-support/main-source.test-support.ts";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+// The sign-in handoff reaches the window session through the tracked fetch adapter.
+const signInFetchPorts = { bindWindowSessionFetch, desktopOperations: { trackOperation: () => NOOP_OPERATION_TRACKER } };
 
 const APP_ORIGIN = "http://127.0.0.1:4567";
 
@@ -110,8 +116,17 @@ test("a same-origin popup is still allowed in the app, and nothing is handed to 
 test("a denied http(s) popup is handed to the OS browser, exactly as requested", () => {
   const fake = installOnFake();
   assert.deepEqual(fake.windowOpen("https://example.com/view?x=1"), { action: "deny" });
-  assert.deepEqual(fake.windowOpen("http://127.0.0.1:4567@evil.example/admin"), { action: "deny" });
-  assert.deepEqual(fake.opened, ["https://example.com/view?x=1", "http://127.0.0.1:4567@evil.example/admin"]);
+  assert.deepEqual(fake.opened, ["https://example.com/view?x=1"]);
+});
+
+test("a URL carrying credentials is refused and never handed to the OS browser", () => {
+  const fake = installOnFake();
+  for (const url of ["http://127.0.0.1:4567@evil.example/admin", "https://user:secret@example.com/"]) {
+    assert.deepEqual(fake.windowOpen(url), { action: "deny" }, url);
+    assert.equal(fake.navigate(url), true, url);
+    assert.equal(fake.redirect(url, true), true, url);
+  }
+  assert.deepEqual(fake.opened, []);
 });
 
 test("a popup with any non-http(s) scheme is denied and never reaches shell.openExternal", () => {
@@ -137,7 +152,7 @@ test("in-window navigation to another origin is prevented and handed to the OS b
   assert.equal(fake.navigate("http://127.0.0.1:4567@evil.example/admin"), true);
   assert.equal(fake.navigate("http://127.0.0.1:4568/admin"), true);
   assert.equal(fake.navigate("https://example.com/"), true);
-  assert.deepEqual(fake.opened, ["http://127.0.0.1:4567@evil.example/admin", "http://127.0.0.1:4568/admin", "https://example.com/"]);
+  assert.deepEqual(fake.opened, ["http://127.0.0.1:4568/admin", "https://example.com/"]);
 });
 
 test("in-window navigation to a non-http(s) scheme is prevented and never reaches shell.openExternal", () => {
@@ -164,7 +179,7 @@ test("a main-frame server redirect to another origin is prevented and handed to 
   assert.equal(fake.redirect("https://partner.example/landing", true), true);
   assert.equal(fake.redirect("http://127.0.0.1:4567@evil.example/admin", true), true);
   assert.equal(fake.redirect("smb://evil.example/share", true), true);
-  assert.deepEqual(fake.opened, ["https://partner.example/landing", "http://127.0.0.1:4567@evil.example/admin"]);
+  assert.deepEqual(fake.opened, ["https://partner.example/landing"]);
 });
 
 test("a same-origin main-frame redirect, and any subframe redirect, is left alone", () => {
@@ -298,7 +313,7 @@ test("isShellPageUrl refuses foreign pages and garbage without throwing", () => 
 // (`src/main/index.ts`), which imports "electron" at module scope and cannot load under node --test.
 // `isShellPageUrl` itself is covered above; this pins only that the entry feeds it the live inputs.
 test("main.ts registers the speech channels with the shell-page sender check and incident reporter", () => {
-  const source = fs.readFileSync(path.join(__dirname, "main", "index.ts"), "utf8");
+  const source = readMainSources();
   assert.match(source, /registerNativeSpeechIpc\(\s*\{ ipcMain, isTrustedSender: \(\{ senderUrl \}\) => isShellPage\(\{ raw: senderUrl \}\), host, port: speechPort \},\s*\{ reporter: desktopReporter \},?\s*\)/);
   const shellPage = source.slice(source.indexOf("function isShellPage("), source.indexOf("function registerGuestNavigationPolicy("));
   assert.match(
@@ -370,12 +385,12 @@ function registeredSignInGuest(current = `${APP_ORIGIN}/admin`, { mintStatus = 2
   const start = source.indexOf("function registerGuestNavigationPolicy(");
   const registrar = source.slice(start, source.indexOf("\n}\n", start) + 2);
   runInNewContext(`${stripTypeScriptTypes(registrar)}; registerGuestNavigationPolicy();`, {
-    app, URL, SELFTEST: false, openSignInInBrowser,
+    app, URL, SELFTEST: false, openSignInInBrowser, ...signInFetchPorts,
     BrowserWindow: class { constructor() { windows.push(this); } static fromWebContents() { return { isDestroyed: () => false }; } },
     dialog: { showMessageBox: async (_parent: unknown, options: { detail: string }) => { dialogs.push(options.detail); } },
     desktopReporter: { record: () => ({ errorId: "ERR-0000-0000-0000-0001" }) },
     shell: { openExternal: async (url: string) => { opened.push(url); } },
-    installWebviewGuestPolicy, isSameOrigin, ...signInLinks,
+    installWebviewGuestPolicy, isSameOrigin, handSitePagesToBrowser, ...signInLinks,
     isSupervisedGuestUrl: ({ raw }: { raw: string }) => { try { return [APP_ORIGIN, "http://127.0.0.1:4568"].includes(new URL(raw).origin); } catch { return false; } },
   });
   app.emit("web-contents-created", {}, guest);
@@ -401,7 +416,9 @@ function registeredSignInAppWindow() {
     } };
     isDestroyed() { return false; }
     setWindowOpenHandler(handler: Contents["open"]) { this.open = handler; }
-    on() { return this; }
+    getURL() { return `${APP_ORIGIN}/admin/`; }
+    navigations: NavigationListener[] = [];
+    on(event: string, listener: NavigationListener) { if (event === "will-navigate") this.navigations.push(listener); return this; }
   }
   class Window {
     static instances: Window[] = [];
@@ -418,7 +435,7 @@ function registeredSignInAppWindow() {
   const create = runInNewContext(`${stripTypeScriptTypes(composition)}; createWindow;`, {
     createAppWindow, BrowserWindow: Window, SPEECH_PRELOAD_PATH: "/speech.cjs", SELFTEST: false,
     shell: { openExternal: async (url: string) => { opened.push(url); } },
-    desktopPartitions: { assertPartitionHeld() {} }, trackAppWindow() {}, openSignInInBrowser,
+    desktopPartitions: { assertPartitionHeld() {} }, trackAppWindow() {}, openSignInInBrowser, ...signInFetchPorts,
     desktopReporter: { record: () => ({ errorId: "ERR-0000-0000-0000-0001" }) },
     dialog: { showMessageBox: async () => undefined },
   }) as (required: { url: string }) => Window;
@@ -484,4 +501,37 @@ test("registered guest requires a supervised site before minting a handoff", asy
   assert.equal(windows.length, 0);
   assert.deepEqual(mints, []);
   assert.deepEqual(opened, [url]);
+});
+
+type NavigationListener = (event: { preventDefault(): void }, url: string) => void;
+
+/** Fire `will-navigate` on every listener; answers whether any of them kept the window where it was. */
+function navigate(listeners: readonly unknown[], url: string): boolean {
+  let prevented = false;
+  for (const listener of listeners as NavigationListener[]) listener({ preventDefault: () => { prevented = true; } }, url);
+  return prevented;
+}
+
+// Regression: a chat link to the site's own preview took over the app's Site tab.
+test("registered guest: a link from the admin to a site page opens in the default browser", () => {
+  const { guest, opened } = registeredSignInGuest(`${APP_ORIGIN}/admin/pages`);
+  assert.equal(navigate(guest.listeners("will-navigate"), `${APP_ORIGIN}/preview-home`), true);
+  assert.deepEqual(opened, [`${APP_ORIGIN}/preview-home`]);
+});
+
+test("registered guest: the admin, its api round trips and the app's site view stay in the app", () => {
+  const admin = registeredSignInGuest(`${APP_ORIGIN}/admin/`);
+  for (const pathname of ["/admin", "/admin/pages", "/api/admin/v1/exports"]) {
+    assert.equal(navigate(admin.guest.listeners("will-navigate"), APP_ORIGIN + pathname), false, pathname);
+  }
+  const siteView = registeredSignInGuest(`${APP_ORIGIN}/`);
+  assert.equal(navigate(siteView.guest.listeners("will-navigate"), `${APP_ORIGIN}/about`), false);
+  assert.deepEqual([...admin.opened, ...siteView.opened], []);
+});
+
+test("own-server app window: a link from the admin to a site page opens in the default browser", () => {
+  const { window, opened } = registeredSignInAppWindow();
+  assert.equal(navigate(window.webContents.navigations, `${APP_ORIGIN}/preview-home`), true);
+  assert.equal(navigate(window.webContents.navigations, `${APP_ORIGIN}/admin/posts`), false);
+  assert.deepEqual(opened, [`${APP_ORIGIN}/preview-home`]);
 });

@@ -74,9 +74,10 @@ function clearFailedRunResume({ event, run, resolvedConversationId, console, run
 }
 }
 
-/** A durable memory attempt reads its site's locator: local memory sessions deliberately
- * survive only this daemon, while early capture writes at the site owner. Called inside the
- * existing conversation lock. O(1), one session lookup; no identity comes from wire fields. */
+/** A durable attempt reads its locator through the accepted attempt at the site owner.
+ * The fallback looks up the site-owned session for runs without a durable message. Neither
+ * lookup trusts a locator from the wire. Called inside the existing conversation lock.
+ * O(1), one site-owned session lookup. */
 async function readPriorSessionId(ports: RunPorts, _required: Record<string, never>, _options = {}): Promise<string | null> {
   const { durableMessageId, routeDeps, run, conversationId } = ports;
   const { agentId } = ports.runState;

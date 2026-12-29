@@ -3,6 +3,7 @@ import type { Page } from "@playwright/test";
 
 import { attemptLoginAsAdmin } from "../auth-fixtures.js";
 import { API, JOURNEY_ADMIN_PASSWORD, JOURNEY_ADMIN_USER, PUBLIC_URL, WS_API, expect, fetchPublic, stubPostsListForBaseline, test, uniq, uniqSlug } from "./_fixtures.js";
+import { LOGIN_CARD_SELECTOR } from "../support/login-screen.js";
 
 /**
  * Posts journeys (SCOPE.md W2) plus the stress cases from the 2026-10-04 ideas report: two-tab
@@ -275,7 +276,7 @@ test.describe("session expiry mid-edit", () => {
     // Revokes ONLY this test's own session (fresh context), never the shared storageState one.
     expect((await page.request.post(`${API}/auth/logout`)).ok()).toBe(true);
     await page.getByRole("button", { name: /^Save/ }).click();
-    await expect(page.locator(".login-card")).toBeVisible();
+    await expect(page.locator(LOGIN_CARD_SELECTOR)).toBeVisible();
 
     await attemptLoginAsAdmin(page, { username: JOURNEY_ADMIN_USER, password: JOURNEY_ADMIN_PASSWORD });
     await expect(page.locator(".jini-admin-layout")).toBeVisible();
@@ -344,9 +345,15 @@ test.describe.serial("Content analysis card (AW-7 Tier 2)", () => {
 });
 
 test.describe("post preview sandbox", () => {
-  test("every post preview iframe is sandboxed without top navigation", { tag: ["@unrun"] }, async ({ page }) => {
-    await newPost(page);
+  test("every post preview iframe is sandboxed without top navigation", async ({ page }) => {
+    // The server-rendered preview needs the post created by the editor's first save.
+    await page.goto("/admin/posts");
+    await page.getByRole("button", { name: "New Post" }).click();
+    await titleInput(page).fill(uniq("Preview sandbox"));
     await typeBody(page, "Preview sandbox body");
+    const created = page.waitForResponse((response) => response.request().method() === "POST" && POSTS_COLLECTION.test(new URL(response.url()).pathname));
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    expect((await created).ok()).toBe(true);
     await page.getByRole("tab", { name: "Preview" }).click();
     const frame = page.getByTitle("Post preview", { exact: true });
     await expect(frame).toBeVisible();
@@ -354,6 +361,8 @@ test.describe("post preview sandbox", () => {
     expect(sandbox.split(/\s+/)).toEqual(expect.arrayContaining(["allow-scripts"]));
     expect(sandbox).not.toContain("allow-top-navigation");
     expect(sandbox).not.toContain("allow-popups-to-escape-sandbox");
+    expect(sandbox).not.toContain("allow-same-origin");
+    await expect(frame.contentFrame().locator("body")).toContainText("Preview sandbox body");
     await expect(page).toHaveURL(/\/admin\/posts\/[^/]+$/);
   });
 });

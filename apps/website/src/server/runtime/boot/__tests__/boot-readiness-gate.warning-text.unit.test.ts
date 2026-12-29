@@ -43,7 +43,7 @@ async function gateLines(env: Record<string, string | undefined>): Promise<strin
 test("production boot: each failure is named by its check, else its capability, else its code, with the known remedy or the gate's own message", async () => {
   gateCalls.length = 0;
   failures = [
-    failure({ code: "PRODUCTION_BOOT_UNSAFE_DEFAULT", message: "Refusing to boot in production mode: default-owner-password detected.", details: { checkName: "default-owner-password" } }),
+    failure({ code: "PRODUCTION_BOOT_UNSAFE_DEFAULT", message: "Refusing to boot in production mode: dev-secret-placeholder detected.", details: { checkName: "dev-secret-placeholder" } }),
     failure({ code: "PRODUCTION_CAPABILITY_NOT_DURABLE", message: "Refusing to boot in production mode: capability \"media-store\" has no durable adapter configured.",
       details: { capabilityName: "media-store", missingRequirement: "durable-adapter" } }),
     failure({ code: "PRODUCTION_CAPABILITY_NOT_DURABLE", message: "Refusing to boot in production mode: fixture capability has no durable adapter.", details: {} }),
@@ -51,13 +51,13 @@ test("production boot: each failure is named by its check, else its capability, 
   const lines = await gateLines({ TOVU_RUNTIME_MODE: "production", TOVU_ADMIN_PASSWORD: undefined, ANALYTICS_ROOT_KEY_SEED: undefined });
 
   assert.deepEqual(lines, [
-    "[production-readiness-gate] WARNING PRODUCTION_BOOT_UNSAFE_DEFAULT (default-owner-password): TOVU_ADMIN_PASSWORD is unset or the default. If you already changed the owner password in Admin, set this variable to match or ignore this warning. Otherwise change the owner password in Admin. Boot continues.",
+    "[production-readiness-gate] WARNING PRODUCTION_BOOT_UNSAFE_DEFAULT (dev-secret-placeholder): Analytics uses a development seed. Set ANALYTICS_ROOT_KEY_SEED to a private, stable value in the deployment environment. Boot continues.",
     "[production-readiness-gate] WARNING PRODUCTION_CAPABILITY_NOT_DURABLE (media-store): capability \"media-store\" has no durable adapter configured. Check this capability's deployment configuration. Boot continues.",
     "[production-readiness-gate] WARNING PRODUCTION_CAPABILITY_NOT_DURABLE (PRODUCTION_CAPABILITY_NOT_DURABLE): fixture capability has no durable adapter. Check this capability's deployment configuration. Boot continues.",
   ]);
   assert.equal(gateCalls.length, 1);
   assert.equal(gateCalls[0]!.mode, "production");
-  assert.equal(gateCalls[0]!.envSnapshot.hasDefaultOwnerPassword, true, "an unset owner password is the seeded default");
+  assert.equal(gateCalls[0]!.envSnapshot.hasDefaultOwnerPassword, undefined, "the environment does not say what the stored password is");
   assert.equal(gateCalls[0]!.envSnapshot.hasDevSecretPlaceholder, true, "an unset analytics seed falls back to the dev placeholder");
 });
 
@@ -68,7 +68,7 @@ test("production boot with a changed owner password and an analytics seed report
 
   assert.deepEqual(lines, []);
   assert.equal(gateCalls.length, 1);
-  assert.equal(gateCalls[0]!.envSnapshot.hasDefaultOwnerPassword, false);
+  assert.equal(gateCalls[0]!.envSnapshot.hasDefaultOwnerPassword, undefined);
   assert.equal(gateCalls[0]!.envSnapshot.hasDevSecretPlaceholder, false);
 });
 

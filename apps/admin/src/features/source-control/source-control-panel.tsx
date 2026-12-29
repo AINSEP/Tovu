@@ -25,7 +25,7 @@ interface SourceControlProps {
   /** The `?tab=` query value from `panels.tsx`'s `source-control` route (`URLSearchParams.get`
    *  returns `null` when the param is absent). */
   tabId?: string | null;
-  useSourceControlCredentialsHook?: () => ReturnType<typeof useWiredSourceControlCredentials>;
+  useSourceControlCredentialsHook?: typeof useWiredSourceControlCredentials;
   useAdminLocaleHook?: (required: Record<string, never>, optional?: Record<string, never>) => string;
 }
 
@@ -39,11 +39,11 @@ function useShellAdminLocale(_required: Record<string, never>, _optional: Record
 const SOURCE_CONTROL_CLASSES = { page: "page", pageHeader: "page-header", pageHeaderText: "page-header-text", pageKicker: "page-kicker", pageTitle: "page-title", pageDescription: "page-description" } as const;
 
 export function SourceControl({
-  useAdminLocaleHook = useShellAdminLocale, useSourceControlCredentialsHook, ...props
+  useAdminLocaleHook = useShellAdminLocale, useSourceControlCredentialsHook = useWiredSourceControlCredentials, ...props
 }: SourceControlProps) {
   // Providers subscribes with no arguments. Its controller owns the translated copy.
   const useProviderLocale = () => useAdminLocaleHook({}, {});
-  const useCredentials = useSourceControlCredentialsHook ?? (() => useWiredSourceControlCredentials({ useAdminLocaleHook: useProviderLocale }));
+  const useCredentials = () => useSourceControlCredentialsHook({ useAdminLocaleHook: useProviderLocale });
   return (
     <SourceControlShell
       tabId={props.tabId}
@@ -60,7 +60,7 @@ export function SourceControl({
         label: "Source Control panel header — connect a git account so Tovu can read and later push to your repositories",
       })}
       copy={{
-        descriptionKey: "Connect an account so Tovu can read your repositories, and push to them later. This doesn't turn your content into git-versioned files — that's a separate feature, not built yet.",
+        descriptionKey: "Connect an account so Tovu can read your repositories, and push to them later. This doesn't turn your content into git-versioned files.",
         providerTabHandleLabel: "Switch to the Providers tab — connect a plugin-provided source control host so Tovu can read (and later push to) your repositories",
       }}
     />

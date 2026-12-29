@@ -160,17 +160,17 @@ describe("loading and error states", () => {
 describe("settings-dialog translation: two dictionary sources", () => {
   /**
    * `t()` now merges three lookup tiers (see `SettingsUi.tsx`'s own doc comment): `@jini-ai/ui`'s
-   * `SETTINGS_DIALOG_DICTIONARIES` for the OD-generic keys, `@jini-ai/cms`'s
-   * `SETTINGS_DIALOG_DICTIONARIES` for the 24 relocated chrome keys (tab labels like
+   * `SETTINGS_DIALOG_DICTIONARIES` for the OD-generic keys, the published locale-loaded
+   * chrome dictionary for tab labels (tab labels like
    * "Instructions"), and Tovu's own `settings-capabilities-i18n.ts` (via `tCap`) for the 8
    * capability-fact notes. This pins that a non-English locale actually resolves real translations
    * from BOTH of the relocated sources, not just from whichever dictionary still lives in
    * `@jini-ai/ui` — a real regression risk the relocation introduces that pure typechecking can't
    * catch.
    */
-  it("renders a Category B tab label (from @jini-ai/cms) translated when locale is es", () => {
+  it("renders a Category B tab label (from the published chrome dictionary) translated when locale is es", async () => {
     render(<SettingsUi useSettingsUiHook={() => baseController({ language: makeSlice("es") })} />);
-    expect(within(screen.getByTestId("settings-dialog-nav-instructions")).getByText("Instrucciones")).toBeInTheDocument();
+    expect(await within(screen.getByTestId("settings-dialog-nav-instructions")).findByText("Instrucciones")).toBeInTheDocument();
   });
 
   it("renders a Category A capability note (from Tovu's own dictionary) translated when locale is es", async () => {

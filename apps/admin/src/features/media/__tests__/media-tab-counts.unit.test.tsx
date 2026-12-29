@@ -59,7 +59,7 @@ const requiredMediaHooks = {
  * node (`TabBar.tsx`'s own `count` span has none), so `screen.getByRole("tab", { name: "Videos" })`
  * cannot exact-match once a badge is present — `TabBar.unit.test.tsx`'s own count test already
  * documents this ("Tab A3") and matches by substring for the same reason; this file's render tests
- * do too, then read the actual number back out of the tab's own `.tab-bar-count` child rather than
+ * do too, then read the actual number back out of the tab's own `.jini-ui-tab-bar-count` child rather than
  * parsing it back out of the concatenated accessible name.
  */
 

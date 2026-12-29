@@ -18,7 +18,7 @@ import type { NewsletterRouteDeps } from "../../../inbound/admin-http/routes/new
 import { AlwaysUnavailableWatermarkSource } from "@jini-ai/db/recovery/lookup-adapters";
 import { DOMAIN_DNS_EGRESS_POLICY } from "../domain-dns-adapters.js";
 import { InMemorySiteStatusRepo } from "@jini-ai/db/site/repo.memory";
-import { RECHARTS_DEFAULT_PROVIDER } from "../charts-recharts-source.js";
+import { RECHARTS_DEFAULT_PROVIDER } from "#plugin-adapters/default-chart";
 import { RestorePointDeepLinkLookup } from "@jini-ai/db/recovery/lookup-adapters";
 import { SITE_ASSISTANT_PER_IP } from "#src/contracts/core/rate-limit/rate-limit";
 import { createSqliteTokenStore } from "#src/platform/db/sqlite/gated-mutation-token-repo.sqlite";
@@ -50,7 +50,7 @@ import { withToolUseEvents } from "../tool-use-events.js";
 // copy of that module and its whole graph, so the site app built here read empty copies of the
 // routing, page-head and event-subscription registries — exports and site inspection served no
 // redirects. `src/__tests__/no-first-party-require.boundary.test.ts` now forbids that pattern.
-import { exportSite } from "#src/features/site-export/site-exporter";
+import { exportSiteFolder } from "#src/features/site-export/site-exporter";
 import { createApp } from "../app.js";
 
 interface RouteDepsTaxonomyCommentsRequired {
@@ -185,7 +185,11 @@ export function routeDepsTaxonomyComments(required: RouteDepsTaxonomyCommentsReq
 }
 
 export function routeDepsPluginsSiteApp(required: RouteDepsPluginsSiteAppRequired, _optional = {}): Pick<NewsletterRouteDeps & AdminCommandSurfaceDeps, "commentsProviders" | "commentsReady" | "commentsSettingsReady" | "widgetBindingRepo" | "entryRefsRepo" | "pluginActivationRepo" | "discoverPlugins" | "onPluginEnabled" | "onPluginDisabled" | "listPluginConflicts" | "removePlugin" | "removeTheme" | "readPluginPackageFiles" | "previewPluginBeforeSave" | "pluginInstaller" | "pluginSource" | "pluginSourcePolicy" | "pluginLoadedVersion" | "browserProviders" | "chartProviderSnapshot" | "pluginContributions" | "pluginBeforeSaveHook" | "pluginRuntimeReady" | "publishContentBundleRepo" | "fileBlobIndex" | "publishContentBaselineRepo" | "publishContentApplyPort" | "publishContentSeedHash" | "publishContentRunRepo" | "publishContentPeerRepo" | "publishContentPeerHttpClient" | "runExportSite" | "exportOutputRootDir" | "createSiteApp" | "siteAppBootWork" | "resolveStorefrontProducts" | "resolveActiveThemeId"> {
-  const { resolvedSiteBinding, workspaceId, pluginActivationRepo, pluginRuntime, settingsRepo, commentsSettingsReady, commentsReady, removePlugin, publishContentRunRepo, widgetBindingRepo, entryRefsRepo, commentsCapability, providerPlugins, publishContentPeerHttpClient, publishContentBundleRepo, publishContentBaselineRepo, publishContentFileBlobIndex, publishContentPeerRepo, publishContentSeedHash, removeTheme, publishContentApplyPort, siteAppBootWork, routeDeps } = required;
+  const { resolvedSiteBinding, workspaceId, pluginActivationRepo, pluginRuntime, settingsRepo, commentsSettingsReady, commentsReady, removePlugin, publishContentRunRepo, widgetBindingRepo, entryRefsRepo, commentsCapability, providerPlugins, publishContentPeerHttpClient, publishContentBundleRepo, publishContentBaselineRepo, publishContentFileBlobIndex, publishContentPeerRepo, publishContentSeedHash, removeTheme, publishContentApplyPort, routeDeps } = required;
+  const { createSiteApp, siteAppBootWork, resolveStorefrontProducts, resolveActiveThemeId } = siteAppReaders({
+    routeDeps: () => routeDeps(),
+    siteAppBootWork: required.siteAppBootWork,
+  });
   return {
     commentsProviders: commentsCapability.providers,
     commentsReady,
@@ -240,11 +244,20 @@ export function routeDepsPluginsSiteApp(required: RouteDepsPluginsSiteAppRequire
     publishContentPeerRepo,
     publishContentPeerHttpClient,
     // Keep deployment consumers behind the export engine's injected host boundary.
-    runExportSite: exportSite,
+    runExportSite: exportSiteFolder,
     // Read ONCE here rather than deep in `export-run.ts`/`cli/commands/export.ts` — see
     // `resolveExportOutputRootDir`'s own doc immediately above and `routes/types.ts`'s
     // `exportOutputRootDir` doc.
     exportOutputRootDir: resolveExportOutputRootDir({ siteDir: resolvedSiteBinding.dir }),
+    createSiteApp,
+    siteAppBootWork,
+    resolveStorefrontProducts,
+    resolveActiveThemeId,
+  };
+}
+
+function siteAppReaders({ routeDeps, siteAppBootWork }: Pick<RouteDepsPluginsSiteAppRequired, "routeDeps" | "siteAppBootWork">) {
+  return {
     // 2026-08-20 (RouteDeps-narrowing pass 2) — nullary, closed over the `const routeDeps` binding
     // below rather than taking it per call; same self-referencing-closure shape `exportSiteBound`
     // below already uses, same TEST GOTCHA (`routes/types.ts`'s `exportSiteBound` doc, generalized:

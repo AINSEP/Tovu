@@ -28,6 +28,8 @@
  * a watcher, or a staleness badge — a slightly old thumbnail is normal, and a badge saying so is
  * noise on every card.
  */
+import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
+import { describeRedactedError } from "./describe-redacted-error.ts";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -133,7 +135,8 @@ function readPreviewDataUrl({ userDataDir, siteDir }: { userDataDir: string; sit
  *   decoration, and failing to cache one must never take down the site start that triggered it.
  * @complexity O(n) in the byte length.
  */
-function writePreview({ userDataDir, siteDir, bytes }: { userDataDir: string; siteDir: string; bytes: Buffer }, _optional = {}): number | null {
+function writePreview({ userDataDir, siteDir, bytes }: { userDataDir: string; siteDir: string; bytes: Buffer },
+  { reporter }: { reporter?: Pick<ErrorReporter, "record"> } = {}): number | null {
   const filePath = previewPath({ userDataDir, siteDir });
   const tempPath = `${filePath}.${process.pid}.tmp`;
   try {
@@ -141,7 +144,9 @@ function writePreview({ userDataDir, siteDir, bytes }: { userDataDir: string; si
     fs.writeFileSync(tempPath, bytes);
     fs.renameSync(tempPath, filePath);
     return fs.statSync(filePath).mtimeMs;
-  } catch {
+  } catch (error) {
+    // The message names the failing step; the description masks the local path it carries.
+    reporter?.record({ error: new Error(`site preview write failed: ${describeRedactedError({ err: error })}`), operation: "desktop.site-preview.write", step: "Save the site preview" });
     try {
       fs.rmSync(tempPath, { force: true });
     } catch {
@@ -196,6 +201,15 @@ function sweepOrphanedPreviews({ userDataDir, trackedSiteDirs }: { userDataDir: 
       // Leave it; the next boot tries again.
     }
   }
+}
+
+/** Use the host's current profile for every operation so isolated runs stay isolated. */
+export function bindPreviewStore({ userDataDir }: { userDataDir: () => string }, _optional = {}) {
+  return {
+    readPreviewVersion: ({ siteDir }: { siteDir: string }) => readPreviewVersion({ userDataDir: userDataDir(), siteDir }),
+    readPreviewDataUrl: ({ id }: { id: string }) => readPreviewDataUrl({ userDataDir: userDataDir(), siteDir: id }),
+    deletePreview: ({ id }: { id: string }) => deletePreview({ userDataDir: userDataDir(), siteDir: id }),
+  };
 }
 
 export {

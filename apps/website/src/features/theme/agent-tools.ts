@@ -116,9 +116,9 @@ export const THEME_WRITE_PERMISSION = "theme.edit";
 /** Shared discovery guidance for the five tools using the content-replacement preflight. */
 /** Script consent for theme files: only the page and post writers got this through `editGuidance`, and a theme
  *  template is where tracker tags most often land (overlay-playbook plan row B5). */
-const THEME_SCRIPT_CONSENT_GUIDANCE = ' Declare optional scripts as {src, consent:[category]} instead of pasting executable tracker tags; omitted consent runs automatically, and several categories must all be allowed. Check permission with window.jiniConsent.allows({consent:[...]}). Existing raw scripts need author review: adding a declaration does not disable the old tag. Full-document themes need a supported document asset slot before consent can load; report that gap rather than rewriting stored pages.';
+const THEME_SCRIPT_CONSENT_GUIDANCE = ' Declare optional scripts as {src, consent:[category]} instead of pasting executable tracker tags. Omitted consent runs automatically, and several categories must all be allowed. Check permission with window.jiniConsent.allows({consent:[...]}). Scripts and iframes added directly to HTML load without asking visitors for cookie consent. Adding a declaration does not disable the old tag. When consent is enabled, the server adds the consent loader to served theme pages with a supported document asset slot. Keep authored standalone pages intact and report any missing consent readiness separately.';
 
-export const THEME_FILE_REPLACEMENT_GUIDANCE = ' Reversible file replacements run directly without confirmation, including items batches. Previous bytes are retained in .trash/revisions until you explicitly permanently delete them. Read text revisions with theme_read_file; theme_restore_trashed_file can recover to an unoccupied path where the existing file-identity rules allow. New files need no replacement confirmation.';
+export const THEME_FILE_REPLACEMENT_GUIDANCE = ' Reversible file replacements run directly without confirmation, including items batches. Adding or changing direct script or iframe markup requires explicit approval in chat. Previous bytes are retained in .trash/revisions until you explicitly permanently delete them. Read text revisions with theme_read_file; theme_restore_trashed_file can recover to an unoccupied path where the existing file-identity rules allow. New files need no replacement confirmation.';
 
 const THEME_ID_PROPERTY = {
   type: "string",
@@ -213,6 +213,10 @@ const WRITE_FILE_SCHEMA = {
     overwriteOversized: {
       type: "boolean",
       description: `Set to true only to replace an EXISTING file larger than ${MAX_THEME_FILE_BYTES} bytes. theme_read_file cannot read a file that size, so without this flag the write is refused instead of discarding contents you never saw. Not needed for a new file or one within the limit.`,
+    },
+    expectedHash: {
+      type: "string",
+      description: "The contentHash that theme_read_file (or your last write or edit of this file) returned. Pass it when you are replacing a file you read: if the file has been saved since, nothing is written and you are told to read it again. Leave it out for a new file.",
     },
   },
 } as const;

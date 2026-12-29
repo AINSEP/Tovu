@@ -1,6 +1,6 @@
 import type { ObservabilityPort } from '@jini-ai/core/contracts/observability';
 
-type Target = 'desktop.site-preview.fetch' | 'desktop.site-tools.fetch';
+type Target = 'desktop.site-preview.fetch' | 'desktop.site-tools.fetch' | 'desktop.sign-in-handoff.fetch';
 type SiteFetch = (required: { partition: string; url: string; init?: RequestInit }) => Promise<Response>;
 
 /** Electron 44+ otherwise sends the first matching OS certificate on background requests. */
@@ -34,4 +34,17 @@ export function bindDesktopSiteFetch(
     span.end({ outcome: response.ok ? 'completed' : 'http-error', failed: !response.ok });
     return response;
   };
+}
+
+/** A window's own session for the sign-in handoff, tracked like the site fetches. The window's
+ * session already carries its partition, so the binding ignores the partition it is handed. */
+export function bindWindowSessionFetch(
+  { contents, operations }: {
+    contents: { readonly session: { fetch: (input: string, init?: RequestInit) => Promise<Response> } };
+    operations: Pick<ObservabilityPort, 'trackOperation'>;
+  },
+  _optional = {},
+): (url: string, init?: RequestInit) => Promise<Response> {
+  const send = bindDesktopSiteFetch({ session: () => contents.session, operation: 'desktop.sign-in-handoff.fetch', operations });
+  return (url, init) => send({ partition: '', url, init });
 }

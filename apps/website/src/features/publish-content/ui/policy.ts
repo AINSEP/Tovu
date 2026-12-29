@@ -359,12 +359,12 @@ export const PUBLISH_CRITERIA_QUERY_PARAM = "publish";
 /** {@link decodePublishCriteriaFromQuery}'s cap on the raw (still-encoded) query value's own length —
  *  comfortably under every browser's address-bar limit, and short-circuits a value built to make the
  *  decoder do a lot of work for nothing. */
-const MAX_QUERY_LENGTH = 4000;
+const MAX_QUERY_LENGTH = 8000;
 /** Cap on `types`/`items` array length once decoded — plan §2 never needs more than a handful of
- *  named things in one request. */
-const MAX_LIST_LENGTH = 50;
+ *  named things in one request, so this is generous headroom; the query cap above already bounds the work. */
+const MAX_LIST_LENGTH = 500;
 /** Cap on one `types`/`items` entry's own length — a type name or a title, never a paragraph. */
-const MAX_ENTRY_LENGTH = 200;
+const MAX_ENTRY_LENGTH = 500;
 
 
 /** The caps handed to the neutral decoder. */
@@ -394,8 +394,8 @@ export const PUBLISH_CRITERIA_LIMITS: PublishCriteriaLimits = {
 export const PUBLISH_CONTENT_CAPABILITY = {
   id: "admin.publish_content",
   description:
-    "Opens this site's Publish dialog with the things you name already chosen and tells you what it " +
-    "would publish or overwrite. Use `types` for kinds of things (pages, posts, media, menus, redirects), " +
+    "Opens this site's Publish dialog and lists pending items it would publish or overwrite. " +
+    "Preselects the things you name. Use `types` for kinds of things (pages, posts, media, menus, redirects), " +
     "`items` for specific ones by title, and `overwrite: true` only when the person asked to replace " +
     "what's on the live site. It publishes nothing itself: the person confirms in the dialog. So it is " +
     "also how to see what is waiting to be published; call it with no arguments for everything.",

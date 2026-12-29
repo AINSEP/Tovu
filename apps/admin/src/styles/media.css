@@ -63,9 +63,10 @@
 .media-grid[data-size="small"] .media-card-body { padding: var(--space-2); }
 .media-grid[data-size="small"] .media-card-specs { display: none; }
 .media-grid[data-size="small"] .media-card-size { justify-content: flex-end; }
-/* No room for the middle-cut name ("…ter.jpg" alone says nothing): show its start, ellipsis at the end. */
-.media-grid[data-size="small"] .jini-middle-truncate__tail { display: none; }
-.media-grid[data-size="small"] .jini-middle-truncate__head { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* No room for the middle-cut name ("…ter.jpg" alone says nothing): run both halves as one line, so it
+   reads from the start and any cut shows an ellipsis. */
+.media-grid[data-size="small"] .media-card-title .jini-middle-truncate { display: block; overflow: hidden; text-overflow: ellipsis; }
+.media-grid[data-size="small"] .media-card-title .jini-middle-truncate > span { display: inline; overflow: visible; }
 .media-grid[data-size="small"] .media-card-title { flex: 1 1 0; }
 /* Smaller overlay cues so they do not cover the whole thumbnail. */
 .media-grid[data-size="small"] .media-card-expand-fill > svg.media-card-play { width: 12px; height: 12px; padding: 7px; }
@@ -327,11 +328,15 @@
   font-size: var(--text-xs);
 }
 
-/* Specs ellipsize first at narrow widths; the date never wraps. */
-.media-card-specs { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Nothing on this line may be cut: the card has no tooltip, so an ellipsis hides the file size for
+   good. A card too narrow for both moves the date below (the date itself never wraps), and specs
+   longer than the card wrap. Small cards hide the specs instead (above). */
+.media-card-specs { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
 .media-card-size time { flex: none; white-space: nowrap; margin-inline-start: auto; }
 .media-card-size {
   display: flex;
+  /* On a narrow card the date drops to its own line, or the file size is never readable. */
+  flex-wrap: wrap;
   justify-content: space-between;
   gap: var(--space-2);
   margin: 0;
@@ -365,6 +370,7 @@
   background-image: var(--jini-panel-texture, none);
 }
 .media-edit-dialog[open] { display: block; }
+.media-edit-dialog h2 { font-family: var(--font-display); }
 .media-edit-dialog::backdrop { background: var(--jini-overlay-bg);
   backdrop-filter: var(--tovu-admin-scrim-backdrop, none);
 }
@@ -404,6 +410,8 @@
 /* "Order by" label + dropdown (`Media.tsx`'s `MediaOrderControl`). Had no rule at all, so the label
    sat flush against the select (owner screenshot 2026-09-12, #14). Same row spacing as `.toolbar`. */
 .media-order-control { display: flex; align-items: center; gap: var(--space-2); }
+/* Jini draws a bare `<label>` here; without a size it takes body text, larger than its select. */
+.media-order-control label { font-size: var(--text-sm); }
 /* `.media-order-row` is the `.toolbar` row the order control and the two entry-point buttons share
    (`Media.tsx`). The buttons group in `.media-actions` and sit flush right, vertically centred with
    the dropdown; the row's own `.toolbar` rules supply the wrap and bottom spacing. */
@@ -418,7 +426,7 @@
    OD-parity pass 2026-08-08). Retired 2026-09-06: the strip is drawn by the shared
    `components/TabBar` now (`Media.tsx`, `Media.hooks.tsx`'s `resolveMediaTabs`), the same
    underline-and-icon primitive every other tab row in this admin uses, so its rules are
-   `styles.css`'s `.tab-bar*` block. Nothing else ever used these two classes. */
+   `styles.css`'s `.jini-ui-tab-bar*` block. Nothing else ever used these two classes. */
 
 /* Upload image / Import from URL (owner item #9, 2026-10-13): two buttons side by side; the
    fields live in their dialogs (`Media.tsx`'s `MediaToolbar`, `RemoteImageImport.tsx`). Closed

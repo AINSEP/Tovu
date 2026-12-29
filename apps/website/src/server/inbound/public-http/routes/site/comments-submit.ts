@@ -32,6 +32,8 @@ interface CommentsSubmitDeps extends VisitorAnalyticsDeps<Request> {
    *  async while route registration is not; requests wait for it (it settles during boot). */
   ipHashSalt: Promise<string>;
   providers?: CommentsProviderRegistry;
+  /** Records a setup failure; the visitor sees only its reference. */
+  reporter?: Parameters<typeof registerCommentsSubmitRouteWithPorts>[0]["deps"]["reporter"];
 }
 
 /** CSRF gate bound to this host's origin and proxy policy: a configured TOVU_PUBLIC_URL also counts, for
@@ -54,6 +56,7 @@ export const registerCommentsSubmitRoute = ({ app, deps }: { app: Express; deps:
   get rateLimiter() { return deps.rateLimiter; },
   get ipHashSalt() { return deps.ipHashSalt; },
   get providers() { return deps.providers!; },
+  get reporter() { return deps.reporter; },
   createCommentSubmitHandler,
   clientIp: ({ request }) => resolveClientIp(request),
   onAccepted: ({ request, submission, comment }) => captureVisitorEvent({ deps, request, name: "comment_submitted", properties: {

@@ -99,3 +99,11 @@ it("every admin panel has a one-line plain-language description, including opted
     expect(screen.routeTemplates).toContain(screen.path.split("?")[0]);
   }
 });
+
+// Assistant screen search reads only the label and description, so a tab is findable only if named.
+it("the Integrations screen's description names its tabs", () => {
+  const providers = listAdminAgentScreens().find((screen) => screen.id === "providers");
+  for (const tab of ["External MCP", "Always allow", "MCP Server", "Webhooks"]) {
+    expect(providers?.description).toContain(tab);
+  }
+});

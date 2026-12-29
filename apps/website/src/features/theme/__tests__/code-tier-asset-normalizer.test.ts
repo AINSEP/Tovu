@@ -376,3 +376,58 @@ test("rewriting a relocated script changes src but preserves data-src on the sam
   assert.equal(rewriteBundlerHtml({ html, plan, primaryStylesheetFile: "styles.css" }),
     TOKEN_STYLESHEET_SENTINEL + '<script type="module" src="../js/main.js" data-src="main.js"></script>');
 });
+
+function writeBuildOutput(files: Record<string, string>): string {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "tovu-normalize-"));
+  for (const [name, content] of Object.entries(files)) fs.writeFileSync(path.join(root, name), content);
+  return root;
+}
+
+function readBuildOutput(root: string): Record<string, string> {
+  return Object.fromEntries(fs.readdirSync(root).sort().map((name) => [name, fs.readFileSync(path.join(root, name), "utf8")]));
+}
+
+test("a page that cannot be rewritten leaves the whole build output untouched", () => {
+  const files = {
+    "about.html": "<style>inlined</style>",
+    "index.csr.html": "<app-root></app-root>",
+    "index.html": REAL_ANGULAR_INDEX_HTML,
+    "main.js": "console.log(1)",
+    "styles.css": "body{background:url(a.png)}",
+  };
+  const root = writeBuildOutput(files);
+  try {
+    assert.throws(
+      () => normalizeBuildOutputDirectory({ outputDir: root, pageFileNames: ["index.html", "about.html"], primaryStylesheetFile: "styles.css" }),
+      /inlineCritical/
+    );
+    assert.deepEqual(readBuildOutput(root), files);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a primary stylesheet with another name lands where the sentinel link points", () => {
+  const root = writeBuildOutput({ "index.html": '<head><link rel="stylesheet" href="main.css"></head>', "main.css": "body{}" });
+  try {
+    normalizeBuildOutputDirectory({ outputDir: root, pageFileNames: ["index.html"], primaryStylesheetFile: "main.css" });
+    assert.equal(fs.readFileSync(path.join(root, "index.html"), "utf8"), `<head>${TOKEN_STYLESHEET_SENTINEL}</head>`);
+    assert.equal(fs.readFileSync(path.join(root, "css", "styles.css"), "utf8"), "body{}");
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a second stylesheet already named styles.css is refused rather than overwritten", () => {
+  const files = { "index.html": '<link rel="stylesheet" href="main.css">', "main.css": "a{}", "styles.css": "b{}" };
+  const root = writeBuildOutput(files);
+  try {
+    assert.throws(
+      () => normalizeBuildOutputDirectory({ outputDir: root, pageFileNames: ["index.html"], primaryStylesheetFile: "main.css" }),
+      /styles\.css/
+    );
+    assert.deepEqual(readBuildOutput(root), files);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

@@ -9,6 +9,7 @@ import { buildMembersRegistrations, type MembersToolRuntimeDeps as MembersToolDe
 import { membersAgentToolCatalog } from "@jini-ai/user-management/members/agent-tools";
 import { contentReadVocabulary } from "#src/contracts/core/tool-metadata/content-read";
 import { membersMailTransport } from "../mail-transport.js";
+import { approvedToolExchange } from "#src/assistant/__tests__/fixtures/approved-tool-exchange";
 import { createFakeClock } from "#src/__tests__/support/fake-clock";
 
 const NOW = "2026-10-01T00:00:00Z";
@@ -22,8 +23,9 @@ function harness(driver = "console", allowed = true) {
     originRegistry: { canonicalOrigin: async () => ({ scheme: "https", host: "localhost", port: 3000, verifiedAt: NOW, source: "dev-capability" }), isAllowedRedirectTarget: async () => false, isAllowedEgressTarget: async () => false },
     mailSenderIdentity: { resolve: async () => ({ email: "hello@example.com", name: "Example Site" }) },
   };
-  const tool = buildMembersRegistrations({ ...deps, settleMailer: async () => { await deps.settleMailer?.(); }, catalog: membersAgentToolCatalog, hostReads: contentReadVocabulary, mailTransport: membersMailTransport }).find((r) => r.descriptor.id === "members_request_magic_link")!;
-  const call = (email: string) => tool.handler({ executionId: "e", principal: { id: "owner" }, run: { id: "r" }, input: { email }, signal: new AbortController().signal } satisfies ToolExecutionContext);
+  const { approvalToolHandler, surfaces, confirm } = approvedToolExchange({ principalId: "owner", toolId: "members_request_magic_link" });
+  const tool = buildMembersRegistrations({ ...deps, approvalToolHandler, settleMailer: async () => { await deps.settleMailer?.(); }, catalog: membersAgentToolCatalog, hostReads: contentReadVocabulary, mailTransport: membersMailTransport }, surfaces).find((r) => r.descriptor.id === "members_request_magic_link")!;
+  const call = (email: string) => tool.handler({ executionId: "e", principal: { id: "owner" }, run: { id: "r" }, input: { email }, signal: new AbortController().signal } satisfies ToolExecutionContext, { emitSurface: confirm });
   return { deps, sent, call };
 }
 

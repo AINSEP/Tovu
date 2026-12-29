@@ -53,7 +53,7 @@ test("managed document media, markers and nested post content emit the current c
   }
   assert.match(MEDIA_IR({ assetId: "a1", slug: "cover", sha256, transformName: "public", version: 3 }), /\?v=0123456789ab"/);
   const nested = renderWidgetIr({ componentId: "post-content", props: { title: "T", updatedAt: "", bodyJson: coverBody,
-    mediaTransformVersions: { public: 3 }, mediaAssetMetadata: { a1: { ...meta({ slug: "cover" }), sha256 } } } });
+    mediaTransformVersions: { public: 3 }, mediaAssetMetadata: { a1: { ...meta({ slug: "cover" }), sha256 } as unknown as JsonObject } } });
   assert.match(nested, /src="\/m\/cover\/public\.v3\/image\.jpg\?v=0123456789ab"/);
 });
 

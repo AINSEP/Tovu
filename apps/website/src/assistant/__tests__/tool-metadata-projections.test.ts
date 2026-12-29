@@ -14,9 +14,77 @@ import { realToolCatalog } from './real-tool-catalog.fixture.js';
 /** Phase 16 baseline with reviewed discovery additions, visitor-tool management and phase 7's
  * vendor-neutral native vocabulary. Bundled declarations enrich search separately; exact native
  * strings and callback restrictions remain independently pinned. */
-const baseline = JSON.parse(readFileSync(new URL('./fixtures/tool-metadata.baseline.json', import.meta.url), 'utf8')) as {
+const priorBaseline = JSON.parse(readFileSync(new URL('./fixtures/tool-metadata.baseline.json', import.meta.url), 'utf8')) as {
   keywords: Record<string, string>; queries: Record<string, string[]>; approvals: Record<string, unknown>;
   policyConfirmationIds: string[]; secretForms: Record<string, unknown>; redeemableIds: string[]; exchangeOnlyIds: string[];
+};
+
+// Pin the new admin parity projections alongside the existing fixture, which still checks every old key.
+const addedAdminProjections = [
+  ['plugins_get_preview_status', 'plugin draft analysis preview enabled status',
+    'Is the content analysis plugin ready to preview drafts?', { class: 'read', confirmation: 'direct' }],
+  ['deployment_list_publish_destinations', 'previous publish destination deployment history picker',
+    'Where have I published this site before?', { class: 'read', confirmation: 'direct' }],
+  ['assistant_set_execution_provider_settings', 'set choose assistant provider model my execution BYOK',
+    'Use a different model for my assistant.', { class: 'edit', confirmation: 'direct' }],
+  ['assistant_set_visitor_provider_settings', 'set choose visitor public chat assistant provider model',
+    "Change the model for my site's visitor assistant.", { class: 'edit', confirmation: 'direct' }],
+  ['publish_backstop_status', 'manual hand send backstop availability',
+    'Can I send content by hand?', { class: 'read', confirmation: 'direct' }],
+  ['publish_backstop_get_run', 'manual hand send backstop history details',
+    'What did this hand-send change?', { class: 'read', confirmation: 'direct' }],
+  ['publish_backstop_plan', 'stage plan manual hand send backstop files rows',
+    'Check what this hand-send would change.', { class: 'edit', confirmation: 'direct' }],
+  ['publish_backstop_send', 'publish manually send staged backstop items',
+    'Publish the staged hand-send.', { class: 'publish', confirmation: 'plan' }],
+  ['publish_backstop_undo', 'undo rollback restore manual hand send backstop',
+    'Undo this hand-send.', { class: 'delete', confirmation: 'plan' }],
+  ['theme_restore_original_release', 'theme restore reset original compiled generated release files',
+    'Restore the original generated files of this built theme.', { class: 'restore-over-existing', confirmation: 'plan' }],
+  ['assistant_detect_execution_agents', 'detect rescan execution agents installed local CLI models',
+    'Which execution agents are installed?', { class: 'read', confirmation: 'direct' }],
+  ['assistant_test_execution_agent', 'test local execution agent CLI installed authenticated model',
+    'Is my local agent ready to use?', { class: 'read', confirmation: 'direct' }],
+  ['content_autosave_read', 'read post page editor parked draft autosave recovery',
+    'Is there a recovered draft for this post?', { class: 'read', confirmation: 'direct' }],
+  ['content_autosave_write', 'park write editor unsaved draft autosave recovery',
+    'Park this draft so I can recover it later.', { class: 'edit', confirmation: 'direct' }],
+  ['content_autosave_clear', 'discard clear delete recovered editor autosave',
+    'Discard the recovered draft for this post.', { class: 'delete', confirmation: 'plan' }],
+  ['assistant_clear_execution_credential', 'remove clear delete my saved assistant execution credential key',
+    'Remove the saved key for my assistant.', { class: 'delete', confirmation: 'plan' }],
+  ['assistant_clear_visitor_credential', 'remove clear saved visitor chat assistant credential key',
+    'Remove the key for visitor chat.', { class: 'delete', confirmation: 'plan' }],
+  ['assistant_chats_cleanup_preview', 'preview find old conversations chat cleanup',
+    'Which chat histories can be cleaned up?', { class: 'read', confirmation: 'direct' }],
+  ['assistant_chats_cleanup', 'delete clean remove old chats before cutoff conversations',
+    'Clean up old conversations.', { class: 'delete', confirmation: 'plan' }],
+  ['assistant_chats_delete_selected', 'delete selected chosen saved conversations chat history',
+    'Delete these selected conversations.', { class: 'delete', confirmation: 'plan' }],
+  ['assistant_chat_create', 'create new saved conversation chat',
+    'Start a new saved conversation.', { class: 'edit', confirmation: 'direct' }],
+  ['assistant_chat_update', 'rename title pin unpin saved chat conversation',
+    'Pin this conversation.', { class: 'edit', confirmation: 'direct' }],
+  ['assistant_chat_delete', 'delete remove saved conversation messages history',
+    'Delete this saved conversation.', { class: 'delete', confirmation: 'plan' }],
+  ['publish_content_rename_peer', 'rename named publishing peer destination label',
+    'Rename my staging peer.', { class: 'edit', confirmation: 'direct' }],
+  ['publish_content_delete_peer', 'remove delete forget named publishing peer destination',
+    'Remove the old staging peer.', { class: 'delete', confirmation: 'plan' }],
+] as const;
+
+// Confirmations can only answer an existing exchange. Staging does not open one.
+const addedExchangeIds = addedAdminProjections
+  .filter(([, , , approval]) => approval.confirmation === 'plan')
+  .map(([id]) => id);
+const baseline = {
+  ...priorBaseline,
+  keywords: { ...priorBaseline.keywords, ...Object.fromEntries(addedAdminProjections.map(([id, words]) => [id, words])) },
+  queries: { ...priorBaseline.queries, ...Object.fromEntries(addedAdminProjections.map(([id, , query]) => [id, [query]])) },
+  approvals: { ...priorBaseline.approvals, ...Object.fromEntries(addedAdminProjections.map(([id, , , approval]) => [id, approval])) },
+  policyConfirmationIds: [...priorBaseline.policyConfirmationIds, ...addedExchangeIds],
+  redeemableIds: [...priorBaseline.redeemableIds, ...addedExchangeIds],
+  exchangeOnlyIds: [...priorBaseline.exchangeOnlyIds, ...addedExchangeIds],
 };
 
 // Consent policy cards and the opt-in theme preview switcher extend the reviewed metadata inventory.

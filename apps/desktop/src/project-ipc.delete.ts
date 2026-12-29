@@ -1,3 +1,4 @@
+import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { DesktopIpcRefusal } from "./desktop-ipc-failure.ts";
 import { type SitesWorkspace } from "./shared-sites.ts";
 import { formatErrorForLog } from "@jini-ai/core";
@@ -236,6 +237,16 @@ function closeStoppedProject(
   }
 }
 
+/** What the operator can act on. An unrecognised failure keeps its system code, so a report names the
+ * cause; the system message itself is withheld because it carries the owner's paths.
+ * @complexity O(1).
+ */
+function eraseFailureReason({ code }: { code: string | undefined }, _options = {}): string {
+  if (code === 'EACCES' || code === 'EPERM') return 'Permission was denied.';
+  if (code === 'EBUSY') return 'A file in it is in use. Close anything using the folder.';
+  return `The folder could not be removed${code ? ` (${code})` : ''}.`;
+}
+
 /** Erase the folder; translate failures while leaving untracking to the caller.
  * @throws {Error} with the existing retry instruction on a partial erase.
  * @complexity O(n) in filesystem entries, delegated to removeDirectoryTree.
@@ -246,8 +257,7 @@ async function eraseProjectDirectory(
   // The row is the recovery handle for a partial erase: keep it until removal succeeds.
   try { await (deps.removeSiteTree ?? removeDirectoryTree)({ root: id }, {}); }
   catch (error) {
-    const reason = (error as NodeJS.ErrnoException).code === 'EACCES'
-      ? 'Permission was denied.' : 'The folder could not be removed.';
+    const reason = eraseFailureReason({ code: (error as NodeJS.ErrnoException).code });
     throw new Error(`Could not delete this website. ${reason} Its card has been kept so you can try again.`, { cause: error });
   }
 }
@@ -273,7 +283,10 @@ function captureRetirement(
 ): ErasedRetirementCandidate | null {
   if (siteId === undefined) return null;
   try { return retirement.capture({ siteDir, siteId }); }
-  catch { return null; }
+  catch (error) {
+    console.warn("Could not capture the site retirement proof", describeErrorForLog({ err: error }));
+    return null;
+  }
 }
 
 /**

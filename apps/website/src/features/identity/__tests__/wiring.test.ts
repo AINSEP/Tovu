@@ -487,7 +487,7 @@ test("createSqliteIdentityRouteDeps: identityReady grants pages.edit_html to adm
       return (await boot.policyPermissionRepo.listByPolicyId({ workspaceId, policyId: policy.id })).map((row) => row.permission);
     };
     const adminPermissions = await permissionsOfPolicyNamed("admin-builtin-policy");
-    assert.ok(!adminPermissions.includes("theme.edit"), "the old workspace still has no fan-out anchor");
+    assert.ok(adminPermissions.includes("theme.edit"), "the same boot restores the seeded theme.edit itself");
     assert.ok(adminPermissions.includes(PAGES_EDIT_HTML_PERMISSION), "the real boot backfill must reach deployed admins");
     for (const name of ["editor-builtin-policy", "viewer-builtin-policy"] as const) {
       assert.ok(!(await permissionsOfPolicyNamed(name)).includes(PAGES_EDIT_HTML_PERMISSION), `${name} must NOT gain raw-page-HTML authoring`);

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createNoopObservabilityPort, type ErrorReport, type OperationTracker } from "@jini-ai/core/contracts/observability";
 import type { Tracker, TrackerErrorContext } from "@jini-ai/core/contracts/site/diagnostics-observability";
-import { createTracker } from "@jini-ai/diagnostics/observability/node";
+import { createTracker } from "@jini-ai/observability/node";
 import { createTovuErrorReporter, trackerReportPort } from "../error-reporter.js";
 import { runWithRequestOccurrence } from "#src/platform/observability/request-occurrence";
 

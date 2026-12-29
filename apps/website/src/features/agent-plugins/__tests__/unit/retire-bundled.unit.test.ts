@@ -115,9 +115,9 @@ async function installedIds(workspaceRoot: string): Promise<string[]> {
   return (await listInstalledPlugins({ workspaceRoot })).map((plugin) => plugin.pluginId).sort();
 }
 
-const DEPLOY_SUCCESSORS = ["fly", "render", "railway", "github", "vercel", "netlify", "cloudflare", "github-pages", "s3-compatible"];
+const DEPLOY_SUCCESSORS = ["fly", "render", "railway", "vercel", "netlify", "cloudflare", "github-pages", "s3-compatible"];
 
-test("the retirement map sends tovu-deploy-fly to fly, and deploy to every plugin split out of it, Fly first", () => {
+test("the retirement map sends tovu-deploy-fly to fly, and deploy to every hosting plugin split out of it, Fly first", () => {
   assert.equal(RETIRED_BUNDLED_AGENT_PLUGINS.get("tovu-deploy-fly"), "fly");
   assert.deepEqual(RETIRED_BUNDLED_AGENT_PLUGINS.get("deploy"), DEPLOY_SUCCESSORS);
 });

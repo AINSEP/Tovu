@@ -30,7 +30,7 @@ export { resolveSiteRoot, pinDefaultSiteRoot } from "./site-root.js";
  * `server/runtime/composition/deps.ts` — is either inside `site-dir` itself or a composition root),
  * so it needs the same door `site-root.ts` above already opened for `features/skills/layout.ts`/
  * `features/agent-plugins/layout.ts` (`no-deep-imports:platform/site-dir` is `error`-severity — see
- * `.dependency-cruiser.mjs`'s `PROMOTED_NO_DEEP_IMPORTS`).
+ * the generated rules in `.dependency-cruiser.mjs`).
  */
 export { bundledAgentPluginsDir, resolveAppDistDir, resolveCheckoutRoot, resolveProductRoot } from "./product-root.js";
 export { DEFAULT_OWNER_PASSWORD, resolveNewSiteAdminPassword } from "./new-site-owner.js";
@@ -91,6 +91,9 @@ export { runtimeSchemaVersion, isBundledSchemaIdentity } from "./schema-guard.js
  * into `ensureSiteKey`.
  */
 export { findSiteKeyDependentData } from "./site-key-dependent-data.js";
+// Share the listener ownership types without loading boot modules through this barrel.
+export type { BootSiteDirResult } from "./boot-site-dir.js";
+export type { claimSiteRunning } from "./site-running.js";
 /** Activation observes the same lease owner as server boot, through this domain's public door. */
 export { readSiteRunning, runningSiteUrl } from "./site-running.js";
 

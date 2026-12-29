@@ -107,11 +107,18 @@ const adminDevPort = Number(process.env.TOVU_ADMIN_DEV_PORT ?? 5173);
  */
 const injectAdminDevPort: Plugin = {
   name: "tovu:admin-dev-port-define",
-  config: (config) => ({
-    define: {
-      __TOVU_ADMIN_DEV_PORT__: JSON.stringify(String(config.server?.port ?? adminDevPort)),
-    },
-  }),
+  config: (config) => {
+    const port = config.server?.port ?? adminDevPort;
+    return {
+      define: {
+        __TOVU_ADMIN_DEV_PORT__: JSON.stringify(String(port)),
+      },
+      // The admin is often loaded through the API process, which would otherwise carry the HMR
+      // socket too. Every API watch restart then drops that socket, and Vite's client answers a
+      // dropped socket by reloading the page, losing the open chat. Connect it to Vite directly.
+      server: { hmr: { host: "localhost", clientPort: port, protocol: httpsOptions ? "wss" : "ws" } },
+    };
+  },
 };
 
 /** The Jini checkout `@jini-ai/ui` actually links to (empty when it is not linked). */
@@ -133,6 +140,8 @@ export default defineConfig({
   // Vite hashes plugin names into its optimizer config hash. Installed Jini upgrades must
   // invalidate prebundles even when npm leaves the lockfile/dependency ranges unchanged.
   plugins: [{ name: `tovu:jini-deps:${jiniDependencyFingerprint}` }, injectAdminDevPort, redirectBareAdmin, react()],
+  // Lists the licences of every dependency the bundle inlines; the bundle itself keeps none.
+  build: { license: { fileName: "third-party-licenses.md" } },
   resolve: {
     // The `@jini-ai/*` deps are `file:` links into a sibling Jini checkout, and three of them
     // (`admin`, `chat`, `ui`) carry their OWN `node_modules/react`. Without
@@ -226,6 +235,8 @@ export default defineConfig({
       // `@jini-ai/chat-react`'s runtime picker requests agent icons from this root-relative path
       // (see `apps/website/src/server/runtime/composition/app.ts`'s matching route for why it can't just live under `/admin/`).
       "/agent-icons": { target: process.env.TOVU_API_URL ?? `${apiScheme}://localhost:3000`, changeOrigin: false, secure: false },
+      // Assistant Image cards load imported media from the same site path as the deployed admin.
+      "/m/": { target: process.env.TOVU_API_URL ?? `${apiScheme}://localhost:3000`, changeOrigin: false, secure: false },
       // `theme-static-assets.ts`'s `express.static` mount — a `static`-tier theme's own `css/`/
       // `js/`/`screenshots/` files, requested root-relative by the theme's own rendered HTML and by
       // `apps/admin/src/features/themes/Themes.tsx`'s theme-card preview thumbnail. Without this, those requests 404 against

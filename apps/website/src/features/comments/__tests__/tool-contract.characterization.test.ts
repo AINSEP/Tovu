@@ -244,37 +244,14 @@ test("(e) a moderation write with a stale version is refused with the same model
 });
 
 const providerInput = { providerId: null, expectedRevision: 0 };
-const confirmedEmit = (store: SurfaceExchangeStore): SurfaceEmitter => async () => {
-  store.deliver({ exchangeId: "exchange-1", principalId: PRINCIPAL_ID, params: { decision: "confirm" } }, { toolId: "comments_set_provider" });
-};
-
-test("(e) comments_set_provider confirmed runs the write once", async () => {
+test("(e) comments_set_provider runs the write once without opening an approval exchange", async () => {
   const fixture = await makeFixture();
   const { store } = newSurfaceStore();
   const call = caller(buildThroughContributor(fixture.deps, store));
-  const result = await call("comments_set_provider", providerInput, { emitSurface: confirmedEmit(store) });
+  const result = await call("comments_set_provider", providerInput, { emitSurface: async () => assert.fail("provider settings must not ask") });
   assert.deepEqual(result, { changed: true, providerId: null });
   assert.equal(fixture.selections.count, 1);
-});
-
-test("(e) comments_set_provider declined returns the not-confirmed result and writes nothing", async () => {
-  const fixture = await makeFixture();
-  const { store } = newSurfaceStore();
-  const call = caller(buildThroughContributor(fixture.deps, store));
-  const emit: SurfaceEmitter = async () => { store.deliver({ exchangeId: "exchange-1", principalId: PRINCIPAL_ID, params: { decision: "cancel" } }, { toolId: "comments_set_provider" }); };
-  assert.deepEqual(await call("comments_set_provider", providerInput, { emitSurface: emit }), { changed: false, cancelled: true, note: "The user cancelled. Nothing was changed." });
-  assert.equal(fixture.selections.count, 0);
-});
-
-test("(e) comments_set_provider expired returns the not-confirmed result and writes nothing", async () => {
-  const fixture = await makeFixture();
-  const { store, timers } = newSurfaceStore();
-  const call = caller(buildThroughContributor(fixture.deps, store));
-  const emit: SurfaceEmitter = async () => { timers.fireAll(); };
-  const result = (await call("comments_set_provider", providerInput, { emitSurface: emit })) as Record<string, unknown>;
-  assert.deepEqual({ ...result, note: undefined }, { changed: false, cancelled: false, reason: "expired", note: undefined });
-  assert.match(String(result.note), /^The user did not answer the confirmation dialog before it expired\. Nothing was changed\./);
-  assert.equal(fixture.selections.count, 0);
+  assert.equal(store.size(), 0);
 });
 
 test("(f) a settings write refused by the host returns the same refusal code and message, and stores nothing", async () => {
@@ -292,12 +269,11 @@ test("(f) an out-of-range settings value is refused as a model-facing input erro
   await assert.rejects(call("comments_update_settings", { maxPerIpPerHour: 1001 }), (error: unknown) => error instanceof ToolInputError && /maxPerIpPerHour/.test(error.message));
 });
 
-test("(g) comments_set_provider declined makes no settings call and creates no stray exchange", async () => {
+test("(g) comments_set_provider preserves general settings and creates no stray exchange", async () => {
   const fixture = await makeFixture();
   const { store } = newSurfaceStore();
   const call = caller(buildThroughContributor(fixture.deps, store));
-  const emit: SurfaceEmitter = async () => { store.deliver({ exchangeId: "exchange-1", principalId: PRINCIPAL_ID, params: { decision: "cancel" } }, { toolId: "comments_set_provider" }); };
-  await call("comments_set_provider", providerInput, { emitSurface: emit });
+  await call("comments_set_provider", providerInput);
   assert.equal(store.size(), 0);
   assert.deepEqual(await call("comments_get_settings", {}), { settings: DEFAULT_SETTINGS });
 });

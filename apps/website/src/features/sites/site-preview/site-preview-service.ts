@@ -17,6 +17,7 @@
  *
  * The browser, store, clock and deferral are ports; this module does no I/O itself.
  */
+import { orFallback } from "@jini-ai/core/errors/idioms";
 import type { SitePreviewStore } from "./site-preview-store.js";
 
 /** Capture targets come from the same producer the Sites HTTP route uses. */
@@ -64,8 +65,13 @@ function createPreviewQueue({ store, capture, now, defer, capturedLifecycle, fai
     try {
       for (let target = queue.shift(); target !== undefined; target = queue.shift()) {
         active = target.name;
-        const bytes = await capture.capture({ url: target.url });
-        const written = bytes === null ? null : store.write({ name: target.name, bytes });
+        const { name, url } = target;
+        const written = await orFallback<number | null | undefined>({ work: async () => {
+          const bytes = await capture.capture({ url });
+          return bytes === null ? null : store.write({ name, bytes });
+        }, fallback: undefined, step: "Capture a site preview" });
+        // An unexpected port exception stays eligible for retry on the next listing.
+        if (written === undefined) continue;
         if (written === null) {
           failedAt.set(target.name, now());
         } else {
@@ -84,11 +90,21 @@ function createPreviewQueue({ store, capture, now, defer, capturedLifecycle, fai
     const wasIdle = queue.length === 0 && active === null;
     queue.push(target);
     if (!wasIdle) return;
+    const previousDrain = drain;
     drain = new Promise<void>((resolve) => {
-      defer(() => { void runQueue().then(resolve, resolve); });
+      // A listing can enqueue work while the previous browser is still closing.
+      defer(() => { void previousDrain.then(runQueue).then(resolve, resolve); });
     });
   }
-  return { enqueue, get active() { return active; }, idle: () => drain };
+  async function idle(): Promise<void> {
+    // Closing the browser can overlap a listing that schedules another drain.
+    let current: Promise<void>;
+    do {
+      current = drain;
+      await current;
+    } while (current !== drain);
+  }
+  return { enqueue, get active() { return active; }, idle };
 }
 
 

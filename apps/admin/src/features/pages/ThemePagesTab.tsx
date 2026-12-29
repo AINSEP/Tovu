@@ -1,4 +1,5 @@
 import "../../styles/theme-pages-tab.css";
+import { LoadFailed } from "../../components/LoadFailed/LoadFailed";
 import { DataTable, RowMenu } from "@jini-ai/admin/react";
 import { agentHandle, buildAgentListHandles } from "@jini-ai/core/agent-handles";
 import { useState, type ReactNode } from "react";
@@ -115,7 +116,9 @@ function ThemePagePublishCell({
   handle: string;
   t: Translate;
 }): ReactNode {
-  const state = themePagePublishState({ row, t });
+  const published = themePagePublishState({ row, t });
+  // Every template shell gives the same reason, so the page leads it: the lock icon's name is its row's.
+  const state = published.kind === "locked" ? { ...published, reason: `${row.pageId}: ${published.reason}` } : published;
 
   return (
     <div className="theme-page-publish-cell">
@@ -174,7 +177,7 @@ export function ThemePagesTab({
   const [detailPageId, setDetailPageId] = useState<string | null>(null);
 
   // Localize controller fallback keys at the view boundary; unknown server details pass through.
-  if (error && !pages) return <div className="notice error">{t(error)}</div>;
+  if (error && !pages) return <LoadFailed message="Couldn't load theme pages." detail={t(error)} requestPath="/themes/" />;
   // `activeThemeId` is gated together with `pages` rather than separately: both land from the same
   // chained load, so this second condition is unreachable in practice — it exists to make a row
   // with page data but no theme id UNREPRESENTABLE in the markup below, since that state could only

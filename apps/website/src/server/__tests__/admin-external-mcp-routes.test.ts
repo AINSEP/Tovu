@@ -238,13 +238,19 @@ test("an unconfigured secret store fails closed with 503 rather than storing a p
 });
 
 test("deleting a server removes it, and deleting an unknown id is 404", async (t) => {
+  const dropped: unknown[] = [];
+  onExternalMcpRosterChanged({ key: "delete-observer", listener: (lowered) => { dropped.push(lowered); } });
+  t.after(() => resetExternalMcpRosterChangeListenersForTests());
   const { app } = buildTestApp();
   const { baseUrl, cookie } = await bootAuthenticated(app, t);
   await req(baseUrl, `${BASE}/github`, cookie, { method: "PUT", body: JSON.stringify(validBody) });
 
+  dropped.length = 0;
   const removed = await req(baseUrl, `${BASE}/github`, cookie, { method: "DELETE" });
   assert.equal(removed.status, 200);
-  assert.match(await removed.text(), /"restartRequired":true/);
+  // The running assistant was told to drop the connection, so nothing needs a restart.
+  assert.match(await removed.text(), /"restartRequired":false/);
+  assert.deepEqual(dropped, [{ serverIds: ["github"] }]);
 
   assert.equal((await req(baseUrl, `${BASE}/github`, cookie, { method: "DELETE" })).status, 404);
   const list = (await (await req(baseUrl, BASE, cookie)).json()) as { servers: unknown[] };
@@ -431,7 +437,7 @@ test("a write entry not in the allowlist is a 400 naming the writeAllowedToolNam
   assert.equal(body.details.field, "writeAllowedToolNames");
 });
 
-test("omitting writeAllowedToolNames on a later PUT clears it, exactly as allowedToolNames does — it is resent in full, not tri-state", async (t) => {
+test("omitting writeAllowedToolNames on a later PUT keeps it, and an empty value clears it", async (t) => {
   const { app } = buildTestApp();
   const { baseUrl, cookie } = await bootAuthenticated(app, t);
   await req(baseUrl, `${BASE}/github`, cookie, {
@@ -446,10 +452,18 @@ test("omitting writeAllowedToolNames on a later PUT clears it, exactly as allowe
   assert.equal(resaved.status, 200);
 
   const server = await fetchServer(baseUrl, cookie, "github");
-  assert.deepEqual(server.writeAllowedToolNames, []);
+  assert.deepEqual(server.writeAllowedToolNames, ["delete_repository"]);
+
+  // The admin form and tool picker send both lists on every edit, so switching the last one off sends "".
+  const cleared = await req(baseUrl, `${BASE}/github`, cookie, {
+    method: "PUT",
+    body: JSON.stringify({ ...validBody, allowedToolNames: "search_repositories, delete_repository", writeAllowedToolNames: "" }),
+  });
+  assert.equal(cleared.status, 200);
+  assert.deepEqual((await fetchServer(baseUrl, cookie, "github")).writeAllowedToolNames, []);
 });
 
-test("(task #30 / R-3, pinned not fixed) an array body value for writeAllowedToolNames collapses to '' via asStringField, clearing every write grant — fails CLOSED", async (t) => {
+test("an array body value for writeAllowedToolNames is a 400 that names the field and leaves the stored grants alone", async (t) => {
   const { app } = buildTestApp();
   const { baseUrl, cookie } = await bootAuthenticated(app, t);
   await req(baseUrl, `${BASE}/github`, cookie, {
@@ -457,9 +471,7 @@ test("(task #30 / R-3, pinned not fixed) an array body value for writeAllowedToo
     body: JSON.stringify({ ...validBody, allowedToolNames: "search_repositories, delete_repository", writeAllowedToolNames: "delete_repository" }),
   });
 
-  // The same pre-existing `asStringField` behaviour `allowedToolNames` already has (task #30):
-  // a non-string body value silently becomes `""` rather than a 400. Documented as a known,
-  // NOT-fixed-here bug — the assertion below pins that it fails CLOSED (grants cleared), not open.
+  // The list route returns tool names as arrays, so a caller can easily send one straight back.
   const put = await req(baseUrl, `${BASE}/github`, cookie, {
     method: "PUT",
     body: JSON.stringify({
@@ -468,10 +480,11 @@ test("(task #30 / R-3, pinned not fixed) an array body value for writeAllowedToo
       writeAllowedToolNames: ["delete_repository"],
     }),
   });
-  assert.equal(put.status, 200, await put.text().catch(() => ""));
+  assert.equal(put.status, 400);
+  assert.match(await put.text(), /'writeAllowedToolNames' must be a single string, not a list or other value\. Nothing was saved\./);
 
   const server = await fetchServer(baseUrl, cookie, "github");
-  assert.deepEqual(server.writeAllowedToolNames, [], "an array input must clear the write list, never silently pass it through");
+  assert.deepEqual(server.writeAllowedToolNames, ["delete_repository"]);
 });
 
 test("authMode is not silently demoted to static_env by a PUT that omits it", async (t) => {

@@ -1,6 +1,6 @@
 import { notifyExternalMcpRosterChanged } from "#src/assistant/external-mcp-roster-change";
 import { saveExternalMcpServer } from "#src/features/external-mcp/external-mcp-store";
-import { ExternalMcpValidationError, ExternalMcpSecretStoreUnconfiguredError } from "@jini-ai/mcp/federation/hosted";
+import { ExternalMcpValidationError, ExternalMcpSecretStoreUnconfiguredError, readExternalMcpToolGrants } from "@jini-ai/mcp/federation/hosted";
 import { composeAgentPluginMcp, composePluginProviderFaces } from "../agent-plugin-service-ports.js";
 import { InMemoryExternalMcpServerRepo } from "#src/features/external-mcp/external-mcp-store.memory";
 import { InMemoryKeyring } from "#src/features/webhooks/keyring.env";
@@ -178,7 +178,7 @@ test('search_tools indexes a site plugin keyword and provides capability', async
   for (const row of pluginCapabilityTools.buildRegistrations({ sources: sources, deps: { ...ctx.deps, postRead: requiredPostReader({ repo: { findById: async () => assert.fail('catalog search must not read posts') } }) }, applyApprovalPolicy: withExtensionApprovalPolicy })) registry.register(row);
   const catalog = buildToolCatalogQuery(registry);
   assert.deepEqual(catalog.search({ query: 'content-metrics' }, { limit: 10 }).map(row => row.id), ['plugin_capability_word_count']);
-  assert.deepEqual(catalog.search({ query: 'reading-time' }, { limit: 10 }).map(row => row.id), ['plugin_capability_word_count']);
+  assert.deepEqual(catalog.search({ query: 'count' }, { limit: 10 }).map(row => row.id), ['plugin_capability_word_count']);
 });
 
 
@@ -454,9 +454,10 @@ test('the composed MCP port preserves store errors by identity and persists thro
   await deps.mcp.saveServer({ workspaceId: deps.workspaceId, serverId: 'bound-store', transport: 'streamable_http', authMode: 'none',
     enabled: false, command: '', url: 'https://mcp.example.test/mcp', args: '', allowedToolNames: '', writeAllowedToolNames: '', principalId: 'operator' });
   const row = await deps.mcp.repo.findByServerId({ workspaceId: deps.workspaceId, serverId: 'bound-store' });
-  assert.equal(row?.url, 'https://mcp.example.test/mcp');
-  assert.equal(row?.enabled, false);
-  assert.equal(row?.allowedToolNames, "[]");
+  assert.ok(row, "the newly saved connection is readable through the composed port");
+  assert.equal(row.url, 'https://mcp.example.test/mcp');
+  assert.equal(row.enabled, false);
+  assert.deepEqual(readExternalMcpToolGrants(row, { strict: true }), { allowedToolNames: [], writeAllowedToolNames: [] });
 });
 
 test('an approved enable reports the failed server and redacted reason to the owner', async t => {

@@ -8,8 +8,7 @@ import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-s
 import { withAgentPluginMcpPorts } from "./mcp-host-bindings.js";
 import { chooseApiConnectionDestination } from "./connect-destination.js";
 import { waitAtAgentPluginSignInCard } from "./connect-sign-in-wait.js";
-import { readInstalledMcpServers, mcpServerTrustClassifier, preferBundledAgentPluginDigests, readBundledAgentPluginDigests, listInstalledPlugins, readTrustedPluginFile } from "./lifecycle.js";
-import { isAgentPluginEnabled } from "./activation-effects.js";
+import { readInstalledMcpServers, mcpServerTrustClassifier, preferBundledAgentPluginDigests, readBundledAgentPluginDigests, listInstalledPlugins, readTrustedPluginFile, isAgentPluginEnabled } from "./lifecycle.js";
 import type { DeclaredApiConnection } from "@jini-ai/integrations/api-connections";
 import { agentPluginConnectAgentToolCatalogFor, agentPluginConnectDerivedRiskFor, parsePluginCredentialCards,
   type AgentPluginConnectHost, type AgentPluginConnectMessages } from "@jini-ai/agent-plugins/connect";

@@ -136,14 +136,15 @@ describe("deploymentEnvVarNoteKey", () => {
     const notes = names.map((name) => deploymentEnvVarNoteKey({ envVarNotes, name }));
     expect(new Set(notes).size).toBe(names.length);
     expect(notes.every((n) => n.length > 0)).toBe(true);
-    expect(deploymentEnvVarNoteKey({ envVarNotes, name: "TOVU_ADMIN_PASSWORD" })).toBe("Falls back to a public default.");
+    expect(deploymentEnvVarNoteKey({ envVarNotes, name: "TOVU_ADMIN_PASSWORD" })).toBe("If this is not set, a public default password is used.");
     expect(deploymentEnvVarNoteKey({ envVarNotes, name: "TOVU_ADMIN_USER" })).toBe('Falls back to "admin".');
     expect(deploymentEnvVarNoteKey({ envVarNotes, name: "JINI_AGENT_DAEMON_PORT" })).toBe("Falls back to port 4319.");
   });
 
-  it("states the integrations Site key is boot-blocking in production, with the local-mode 503 fallback noted too", () => {
-    expect(deploymentEnvVarNoteKey({ envVarNotes, name: "TOVU_SITE_KEY" })).toMatch(/required to boot in production/i);
-    expect(deploymentEnvVarNoteKey({ envVarNotes, name: "TOVU_SITE_KEY" })).toMatch(/503/);
+  it("states the Site key is needed to start in production, and by the AI Assistant screen on your own computer", () => {
+    expect(deploymentEnvVarNoteKey({ envVarNotes, name: "TOVU_SITE_KEY" })).toBe(
+      "The site needs this to start in production. On your own computer, the AI Assistant screen can't start without it.",
+    );
   });
 
   it("returns an empty string for an unrecognized name rather than throwing or fabricating a note", () => {

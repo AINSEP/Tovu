@@ -1,10 +1,11 @@
 import { createPluginHookErrorEnvelope } from "@jini-ai/cms/admin-http/http/plugin-hook-error";
-import { createConsoleLogger } from "@jini-ai/core/primitives";
+import { createServerLogger } from "#src/platform/observability/server-logger";
 import { pluginHookRefusalText } from "@jini-ai/plugins/host/hook-refusals";
 import { PluginHookFailedError } from "@jini-ai/plugins/host";
 import { redactSecretShapes } from "@tovu/contracts/secret-redaction";
+import { processIncidentReporter } from "#src/platform/observability/process-incident-reporter";
 
-const consoleLogger = createConsoleLogger({ prefix: "" });
+const consoleLogger = createServerLogger({ event: "plugin.hook" });
 
 /**
  * @file Tovu's binding of the Jini `PLUGIN_HOOK_FAILED` envelope (RT-K1-adm-plugin-hook-error).
@@ -21,6 +22,8 @@ const envelope = createPluginHookErrorEnvelope<PluginHookFailedError>({
   refusalText: (err) => pluginHookRefusalText({ err }),
   redact: (text) => redactSecretShapes({ text }).text,
   warn: (message) => consoleLogger.warn({ message }),
+  // The response carries only fixed copy, so the incident record is where the cause survives.
+  reporter: processIncidentReporter,
 });
 
 /** The 500 `PLUGIN_HOOK_FAILED` body with Tovu's refusal copy; logs the redacted cause. */

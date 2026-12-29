@@ -16,6 +16,7 @@ import { buildMediaImportRegistrations, contributeMediaImportTools } from "../to
 import type { VideoImportHostOptions as VideoImportOptions } from "@jini-ai/cms/media/site/import-video-conversion";
 import { createMediaBlobStore } from "../../object-storage/media-store.js";
 import { MAX_UPLOAD_BYTES } from "@tovu/contracts/upload-limits";
+import { recordingComposedReporter } from "#src/server/__tests__/helpers/composed-reporter-probe";
 
 /**
  * @file The assistant's two import tools (URL and local file) apply the owner's video import rule
@@ -111,12 +112,17 @@ test("assistant import: a failed conversion keeps the original, hands the raw ca
   assert.doesNotMatch(JSON.stringify(result), /secret|ENOENT|spawn/);
 });
 
-test("the production note sink logs the plain sentence and hands the raw cause over separately", async () => {
+test("the production note sink logs the plain sentence and keeps the raw cause in the incident record", async () => {
   const { operatorLogVideoNote } = await import("@jini-ai/cms/media/site/import-video-conversion");
   const lines: Array<{ line: string; cause: unknown }> = [];
   const cause = new Error("spawn /opt/secret/ffmpeg ENOENT");
-  operatorLogVideoNote({ warn: (line, raw) => lines.push({ line, cause: raw }) })({ note: "The video was saved as uploaded, but a web-playable copy could not be made.", cause });
-  assert.deepEqual(lines, [{ line: "[media-import] The video was saved as uploaded, but a web-playable copy could not be made.", cause }]);
+  const { reporter, records } = recordingComposedReporter();
+  operatorLogVideoNote({ warn: (line, raw) => lines.push({ line, cause: raw }) }, { reporter })({ note: "The video was saved as uploaded, but a web-playable copy could not be made.", cause });
+  assert.equal(records.length, 1);
+  const { errorId, diagnostic } = (records[0]![1] as { meta: { errorId: string; diagnostic: string } }).meta;
+  assert.match(diagnostic, /ENOENT/);
+  // The log line carries the record's id and the cause's class only.
+  assert.deepEqual(lines, [{ line: `[media-import] The video was saved as uploaded, but a web-playable copy could not be made. (error ${errorId})`, cause: "Error" }]);
 });
 
 async function setupStaged({ t, mode }: { t: test.TestContext; mode: "success" | "failure" | "cancel" }, _optional = {}) {

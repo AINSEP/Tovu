@@ -112,7 +112,7 @@ test("seeding installs the real bundled package and records it ENABLED (default 
 
 /** The curated set whose tool and prompt gates are asserted open below, sorted. Seeding itself no
  *  longer reads it: every bundled plugin seeds enabled (owner: plugins default on). */
-const SEEDED_ENABLED = ["github", "how-tovu-works", "kuinetic", "site-import", "tovu-theme", "ui-ux-design"];
+const SEEDED_ENABLED = ["citation-review", "crawler-review", "github", "how-tovu-works", "indexnow", "kuinetic", "page-freshness", "site-import", "tovu-theme", "ui-ux-design"];
 
 /** The operator's own off switch, the one the admin screen and `plugins_set_enabled` write. */
 async function switchOff(workspaceRoot: string, pluginIds: readonly string[]): Promise<void> {

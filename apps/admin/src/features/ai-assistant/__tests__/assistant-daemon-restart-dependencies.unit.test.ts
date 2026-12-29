@@ -12,7 +12,7 @@ it("retains malformed readiness cause behind safe HTTP wording", async () => {
   vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("{}", { status: 503, headers: { "content-type": "application/json" } }));
   vi.spyOn(Response.prototype, "json").mockRejectedValue(cause);
   await expect(aiAssistantApi.getAssistantDaemonReadyz()).rejects.toMatchObject({
-    message: "Could not check the assistant's status (malformed response, HTTP 503).", cause,
+    message: "Could not check the assistant's status (malformed response, HTTP 503). Reload this page; if it keeps happening, restart the site.", cause,
   });
 });
 
@@ -52,4 +52,12 @@ it("keeps the readiness failure's diagnostic and clears it after a successful ma
 
   expect(result.current).toMatchObject({ knownFailed: true, statusError: null });
   expect(getReadyz.mock.calls).toEqual([[], []]);
+});
+
+it("shows what was wrong with the readiness answer and what to do", async () => {
+  vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("The server", { status: 404, headers: { "content-type": "text/plain" } }));
+  const { result } = renderHook(() => useWiredAssistantDaemonRestart());
+  await waitFor(() => expect(result.current.statusError).toBe(
+    "Could not check the assistant's status (unexpected response, HTTP 404). Reload this page; if it keeps happening, restart the site.",
+  ));
 });

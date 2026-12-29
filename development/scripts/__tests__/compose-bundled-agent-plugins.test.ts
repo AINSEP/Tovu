@@ -1,10 +1,12 @@
 /** Plugins plan v2 §3.3-3.4 (D0a): one composed bundled root; the build fails, never the boot. */
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
 import * as fs from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test, { type TestContext } from 'node:test';
-import { composeBundledAgentPluginRoot, composeDevBundledAgentPlugins, DEV_COMPOSED_AGENT_PLUGINS_DIR } from '../compose-bundled-agent-plugins.mjs';
+import { promisify } from 'node:util';
+import { composeBundledAgentPluginRoot, composeDevBundledAgentPlugins, DEV_COMPOSED_AGENT_PLUGINS_DIR, swapInFolder } from '../compose-bundled-agent-plugins.mjs';
 
 // Agent plugins ship as subpaths of one package: `@jini-ai/agent-plugins/<id>`.
 const PACKAGE = '@jini-ai/agent-plugins/jev';
@@ -64,6 +66,36 @@ test('repeat composition follows unchanged packages, changed bytes and a changed
   assert.deepEqual(composeBundledAgentPluginRoot(input, { selection: new Map() }).pluginIds, ['fly', 'how-tovu-works']);
   assert.equal(fs.existsSync(path.join(f.outputRoot, 'jev')), false);
   assert.deepEqual(f.siblings(), ['agent-plugins']);
+});
+
+test('swapping the folder in never deletes the shared one in place, survives a parallel run and restores on failure', t => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(tmpdir(), 'tovu-swap-in-folder-')));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const folder = (name: string, text: string) => {
+    fs.mkdirSync(path.join(root, name), { recursive: true });
+    fs.writeFileSync(path.join(root, name, 'v'), text);
+    return path.join(root, name);
+  };
+  const [to, asideRoot] = [folder('shared', 'old'), folder('work', '')];
+  const current = () => fs.readFileSync(path.join(to, 'v'), 'utf8');
+
+  // A parallel run puts its copy back between our two renames.
+  let parallelRuns = 0;
+  const raced = (source: fs.PathLike, target: fs.PathLike) => {
+    if (target === to && parallelRuns++ === 0) folder('shared', 'parallel');
+    fs.renameSync(source, target);
+  };
+  swapInFolder({ from: folder('new', 'new'), to, asideRoot }, { rename: raced });
+  assert.equal(current(), 'new');
+  assert.deepEqual(['previous-1', 'previous-2'].map(name => fs.readFileSync(path.join(asideRoot, name, 'v'), 'utf8')), ['old', 'parallel']);
+
+  const from = folder('next', 'next');
+  const refused = (source: fs.PathLike, target: fs.PathLike) => {
+    if (source === from) throw Object.assign(new Error('disk refused'), { code: 'EIO' });
+    fs.renameSync(source, target);
+  };
+  assert.throws(() => swapInFolder({ from, to, asideRoot: folder('work-2', '') }, { rename: refused }), /disk refused/);
+  assert.equal(current(), 'new', 'the old folder is put back');
 });
 
 test('an id in both content and a selected package fails and keeps the previous output', t => {
@@ -157,4 +189,26 @@ test('development composes into the gitignored folder unless the operator alread
   const composedDir = composeDevBundledAgentPlugins({ repoRoot: f.repoRoot, env: {} }, f.options);
   assert.equal(composedDir, path.join(f.repoRoot, '.generated/bundled-agent-plugins'));
   assert.equal(fs.readFileSync(path.join(composedDir, 'jev/skills/jev/SKILL.md'), 'utf8'), '# jev v1');
+});
+
+test('ordinary dev and the scratch stack compose their plugin trees in parallel', async t => {
+  const f = fixture(t);
+  const scratchRoot = path.join(f.repoRoot, 'scratch-stack');
+  const composerUrl = new URL('../compose-bundled-agent-plugins.mjs', import.meta.url).href;
+  const run = (input: { repoRoot: string; scratchRoot?: string }) =>
+    promisify(execFile)(process.execPath, ['--input-type=module', '--eval', `
+      import { composeDevBundledAgentPlugins } from ${JSON.stringify(composerUrl)};
+      console.log(composeDevBundledAgentPlugins({ ...${JSON.stringify(input)}, env: {} }, {
+        selection: new Map(${JSON.stringify([...f.options.selection])}),
+        listPackageFiles: () => ${JSON.stringify(f.files)},
+      }));
+    `], { timeout: 15_000 });
+  const [ordinary, isolated] = await Promise.all([run({ repoRoot: f.repoRoot }), run({ repoRoot: f.repoRoot, scratchRoot })]);
+  const roots = [ordinary.stdout.trim(), isolated.stdout.trim()];
+  assert.deepEqual(roots, [
+    path.join(f.repoRoot, DEV_COMPOSED_AGENT_PLUGINS_DIR), path.join(scratchRoot, 'bundled-agent-plugins'),
+  ]);
+  for (const root of roots) {
+    assert.equal(fs.readFileSync(path.join(root, 'jev/skills/jev/SKILL.md'), 'utf8'), '# jev v1');
+  }
 });

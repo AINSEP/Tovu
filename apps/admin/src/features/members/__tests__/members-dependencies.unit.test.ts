@@ -43,7 +43,13 @@ describe("defaultMembersPort", () => {
     const result = { members: [member()] };
     listMembers.mockResolvedValue(result);
     await expect(defaultMembersPort.listMembers({})).resolves.toEqual(result);
-    expect(listMembers).toHaveBeenCalledWith();
+    expect(listMembers).toHaveBeenCalledWith({}, undefined);
+  });
+
+  it("listMembers forwards the page cursor, so Load more asks for the next page", async () => {
+    listMembers.mockResolvedValue({ members: [] });
+    await defaultMembersPort.listMembers({}, { cursor: "m100" });
+    expect(listMembers).toHaveBeenLastCalledWith({}, { cursor: "m100" });
   });
 
   it("getMember forwards id to api.getMember", async () => {

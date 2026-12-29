@@ -2,6 +2,7 @@ import { useTabBarKeyboard } from "@jini-ai/ui/tab-strip";
 import { useThemePreviewFrame } from "@/features/themes/hooks/use-theme-preview-refresh.hooks";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@/__tests__/fetch-query-render";
 import userEvent from "@testing-library/user-event";
+import { useEffect, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { publishThemePreviewRefresh } from "../../themes/theme-preview-refresh";
@@ -9,6 +10,7 @@ import { PageEditor } from "../PageEditor";
 import type { PageEditorController } from "@jini-ai/admin/pages/hooks/use-page-editor.hooks";
 import type { AdminPost } from "@jini-ai/admin/posts/api/posts-api.types";
 import { postsApi } from "@/features/posts/posts-host-ports";
+import { ApiError } from "@/lib/admin-http/request";
 import { PAGE_PREVIEW_IFRAME_SANDBOX } from "@jini-ai/admin/pages/page-editor-rules";
 
 const requiredPageEditorHooks = {
@@ -209,14 +211,24 @@ describe("View Template button and modal", () => {
     vi.unstubAllGlobals();
   });
 
-  it("disables the View Template button when no template is chosen", () => {
+  // Jini 0.7.48 shows the button only when the page uses a named template (a theme default that
+  // resolves to a real file counts), so there is nothing to disable for these two choices.
+  it("shows no View Template button when no template is chosen and the theme ships no page shell", () => {
     renderEditor({ availableTemplates: ["pages-sidebar.html"], templateChoice: null });
-    expect(screen.getByRole("button", { name: /view template/i })).toBeDisabled();
+    expect(templateSelect()).toHaveDisplayValue("Theme default");
+    expect(screen.queryByRole("button", { name: /view template/i })).not.toBeInTheDocument();
   });
 
-  it("disables the View Template button for the explicit bare 'No template' choice", () => {
+  it("shows no View Template button for the explicit bare 'No template' choice", () => {
     renderEditor({ availableTemplates: ["pages-sidebar.html"], templateChoice: "" });
-    expect(screen.getByRole("button", { name: /view template/i })).toBeDisabled();
+    expect(templateSelect()).toHaveDisplayValue("No template — HTML only");
+    expect(screen.queryByRole("button", { name: /view template/i })).not.toBeInTheDocument();
+  });
+
+  it("shows an enabled View Template button when the theme default resolves to the theme's page shell", () => {
+    renderEditor({ availableTemplates: ["pages-default.html", "blog-post.html"], templateChoice: null });
+    expect(templateSelect()).toHaveValue("pages-default.html");
+    expect(screen.getByRole("button", { name: /view template/i })).toBeEnabled();
   });
 
   it("enables the button once a template is chosen, and clicking it calls onViewTemplateClick", async () => {
@@ -259,6 +271,20 @@ describe("View Template button and modal", () => {
     // own title node, same disambiguation `PostEditor.unit.test.tsx`'s identical test uses.
     await waitFor(() => expect(document.querySelector("[data-preview-modal-title]")).toHaveTextContent("pages-sidebar.html"));
     expect(await screen.findByText("<p>sidebar template</p>")).toBeInTheDocument();
+  });
+});
+
+describe("theme styles that did not load", () => {
+  const failed = { status: "ready" as const, styling: {}, failed: true };
+
+  it("says so above the Interactive editor", () => {
+    renderEditor({ view: "interactive", canvasStyling: failed });
+    expect(screen.getByText(/theme's styles could not be loaded/)).toBeInTheDocument();
+  });
+
+  it("says nothing on the Preview tab, which does not use them", () => {
+    renderEditor({ view: "preview", canvasStyling: failed });
+    expect(screen.queryByText(/theme's styles could not be loaded/)).not.toBeInTheDocument();
   });
 });
 
@@ -513,8 +539,9 @@ describe("title and slug fields", () => {
   // Flipped 2026-09-24 (was a characterisation test pinning the working-copy slug). The link opens
   // the PUBLIC site, which only knows the saved slug, so an unsaved slug edit made it a 404. Posts
   // already build theirs from `post.slug`.
+  // Jini 0.7.50 shows the link only for a live page (published, not scheduled), so these pages are published.
   it("the 'view live' link is built from the last-saved slug, not an unsaved slug edit", () => {
-    renderEditor({ slug: "draft-slug", page: { ...BASE_PAGE, slug: "saved-slug" } });
+    renderEditor({ slug: "draft-slug", page: { ...BASE_PAGE, status: "published", slug: "saved-slug" } });
     const link = screen.getByRole("link", { name: /view/i });
     expect(link.getAttribute("href")).toMatch(/\/saved-slug$/);
   });
@@ -524,10 +551,19 @@ describe("title and slug fields", () => {
   // router can never match ("Cannot GET //", confirmed live in a browser before this fix). Asserts
   // the href ends in a single trailing slash, not two.
   it("the 'view live' link renders a single '/' for the root-slug page, not '//'", () => {
-    renderEditor({ slug: "/", page: { ...BASE_PAGE, slug: "/" } });
+    renderEditor({ slug: "/", page: { ...BASE_PAGE, status: "published", slug: "/" } });
     const link = screen.getByRole("link", { name: /view/i });
     expect(link.getAttribute("href")).toMatch(/\/$/);
     expect(link.getAttribute("href")).not.toMatch(/\/\/$/);
+  });
+
+  // Jini 0.7.50: a draft or a not-yet-due scheduled page answers 404 on the public site, so no link is offered.
+  it("offers no 'view live' link for a draft page or a page scheduled for later", () => {
+    const { unmount } = renderEditor({ page: { ...BASE_PAGE, status: "draft" } });
+    expect(screen.queryByRole("link", { name: /view/i })).not.toBeInTheDocument();
+    unmount();
+    renderEditor({ page: { ...BASE_PAGE, status: "published", publishAt: "2999-01-01T00:00:00.000Z" } });
+    expect(screen.queryByRole("link", { name: /view/i })).not.toBeInTheDocument();
   });
 });
 
@@ -948,6 +984,13 @@ describe("view toggle (Preview / Interactive / HTML)", () => {
     expect(screen.getByTitle("Page preview")).toBeInTheDocument();
   });
 
+  it("shows the cookie consent warning for a direct frame while keeping its source editable", () => {
+    const html = '<iframe src="https://video.example/player"></iframe>';
+    renderEditor({ view: "html", html });
+    expect(screen.getByText(/load without asking visitors for cookie consent/)).toBeVisible();
+    expect(screen.getByDisplayValue(html)).not.toHaveAttribute("readonly");
+  });
+
   it("renders an editable HTML textarea (not the preview) in html view", () => {
     renderEditor({ view: "html", html: "<p>hi</p>" });
     expect(screen.getByLabelText("Page HTML")).toHaveValue("<p>hi</p>");
@@ -1176,5 +1219,135 @@ describe("doc-format pages and production logging", () => {
       info.mockRestore();
       vi.resetModules();
     }
+  });
+});
+
+// bug#4617: the HTML and Interactive editors showed an empty body for such a page, and whatever was
+// typed there was thrown away by Save.
+describe("PageEditor: a page stored as a document (body format doc)", () => {
+  const NOTICE =
+    "This page was saved in the older document format, so its text can't be edited here. Convert it to an HTML page to edit it. Until then, Save changes only the title, URL and status.";
+  const DOC_PAGE: AdminPost = {
+    ...BASE_PAGE,
+    bodyFormat: "doc",
+    bodyHtml: null,
+    bodyJson: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Have a question?" }] }] },
+  };
+
+  it.each(["html", "interactive"] as const)("says why and offers no %s editor", (view) => {
+    renderEditor({ view, html: "", page: DOC_PAGE });
+
+    expect(screen.getByText(NOTICE)).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "Page HTML" })).toBeNull();
+    expect(screen.queryByTestId("interactive-editor")).toBeNull();
+    expect(screen.getByRole("tab", { name: "Preview" })).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("leaves a new page, whose document is still empty, editable", () => {
+    renderEditor({ view: "html", html: "", page: { ...DOC_PAGE, bodyJson: { type: "doc", content: [] } } });
+
+    expect(screen.queryByText(NOTICE)).toBeNull();
+    expect(screen.getByRole("textbox", { name: "Page HTML" })).toBeInTheDocument();
+  });
+
+  const CONVERTED_HTML = "<p>Have a question?</p>";
+  const CHANGED = "This page was changed somewhere else, so it was not converted. The latest version is shown now.";
+  const FAILED = "Converting this page failed. Check the preview before saving.";
+
+  /** An editor whose stored page the fake write turns into an HTML page, and that counts how often
+   *  it was opened (each open is a fresh read of the page). */
+  function renderConvertible(overrides: { read?: () => Promise<{ html: string; version: number }>; write?: () => Promise<unknown>; dirty?: boolean } = {}) {
+    let stored: AdminPost = DOC_PAGE;
+    const opened = vi.fn();
+    const api = {
+      read: vi.fn(overrides.read ?? (async () => ({ html: CONVERTED_HTML, version: 1 }))),
+      write: vi.fn(
+        overrides.write ??
+          (async () => {
+            stored = { ...DOC_PAGE, bodyFormat: "html", bodyHtml: CONVERTED_HTML, version: 2 };
+          })
+      ),
+    };
+    function useFakeEditor() {
+      const [view, setView] = useState<PageEditorController["view"]>("preview");
+      useEffect(() => void opened(), []);
+      return controller({ page: stored, html: stored.bodyHtml ?? "", view, setView, dirty: overrides.dirty ?? false });
+    }
+    render(<PageEditor {...requiredPageEditorHooks} slug="pg1" usePageEditorHook={useFakeEditor} conversionApi={api as never} />);
+    return { api, opened };
+  }
+
+  async function confirmConversion() {
+    await userEvent.click(screen.getByRole("button", { name: "Convert to HTML to edit" }));
+    await userEvent.click(screen.getByRole("button", { name: "Convert page" }));
+  }
+
+  it("asks for confirmation before reading or writing anything", async () => {
+    const { api } = renderConvertible();
+
+    expect(screen.queryByRole("button", { name: "Convert page" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Convert to HTML to edit" }));
+    expect(screen.getByRole("dialog")).toHaveTextContent("The page becomes an HTML page");
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+    expect(api.read).not.toHaveBeenCalled();
+    expect(api.write).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Convert page" })).toBeNull();
+  });
+
+  it("writes the page's own content as HTML at the loaded version, then opens the HTML editor", async () => {
+    const { api, opened } = renderConvertible();
+
+    await confirmConversion();
+
+    expect(await screen.findByRole("textbox", { name: "Page HTML" })).toHaveValue(CONVERTED_HTML);
+    expect(api.read).toHaveBeenCalledWith({ id: "pg1" });
+    expect(api.write).toHaveBeenCalledWith({ id: "pg1", html: CONVERTED_HTML, expectedVersion: 1 });
+    expect(opened).toHaveBeenCalledTimes(2);
+    expect(screen.queryByText(NOTICE)).toBeNull();
+  });
+
+  it("does not write when the page changed since it was loaded", async () => {
+    const { api, opened } = renderConvertible({ read: async () => ({ html: CONVERTED_HTML, version: 2 }) });
+
+    await confirmConversion();
+
+    expect(await screen.findByText(CHANGED)).toBeInTheDocument();
+    expect(api.write).not.toHaveBeenCalled();
+    expect(opened).toHaveBeenCalledTimes(2);
+  });
+
+  it("reports a conflicting write as a change made elsewhere", async () => {
+    renderConvertible({
+      write: async () => {
+        throw new ApiError({ message: "version conflict", status: 409 }, {});
+      },
+    });
+
+    await confirmConversion();
+
+    expect(await screen.findByText(CHANGED)).toBeInTheDocument();
+  });
+
+  it("shows the server's reason when the page cannot be converted", async () => {
+    const reason = "This page's content could not be turned into HTML, so nothing was changed.";
+    const { api } = renderConvertible({
+      read: async () => {
+        throw new ApiError({ message: reason, status: 422 }, {});
+      },
+    });
+
+    await confirmConversion();
+
+    expect(await screen.findByText(`${FAILED} ${reason}`)).toBeInTheDocument();
+    expect(api.write).not.toHaveBeenCalled();
+    expect(screen.getByText(NOTICE)).toBeInTheDocument();
+  });
+
+  it("does not convert over unsaved changes", () => {
+    renderConvertible({ dirty: true });
+
+    expect(screen.getByRole("button", { name: "Convert to HTML to edit" })).toBeDisabled();
+    expect(screen.getByText("Save your other changes before converting.")).toBeInTheDocument();
   });
 });

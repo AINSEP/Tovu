@@ -14,6 +14,7 @@ import { buildSiteBackupManifest, captureDatabaseSnapshot, checkSiteBackupLimits
 import { formatByteSize, skipOversizedFiles, type SiteBackupInclude } from "@jini-ai/devops/backup/site/sources";
 import { installSitePlugin, jiniSitePlugins } from "./fixtures/site-plugin.fixture.js";
 import { assertReporterDiagnostics, recordingComposedReporter } from "#src/server/__tests__/helpers/composed-reporter-probe";
+import { TOVU_BUNDLED_PLUGIN_IDS } from "#src/server/runtime/composition/site-deps/bundled-plugin-ids";
 
 /**
  * @file `sources.ts`'s proof: which bytes on disk a site backup picks up for each scope switch, what
@@ -76,6 +77,7 @@ function makeSite(): { root: string; sources: SiteBackupSources; cleanup: () => 
     mediaUploadsDir: path.join(root, "uploads"),
     themesDir: path.join(root, "themes"),
     agentPlugins: resolveAgentPluginLayout({ siteDir: process.cwd() }, { env: { TOVU_AGENT_PLUGINS_DIR: path.join(root, "agent-plugins") } }),
+    bundledPluginIds: TOVU_BUNDLED_PLUGIN_IDS,
     skillsDir: path.join(root, "skills"),
     tovuVersion: "0.1.0",
   };
@@ -120,9 +122,28 @@ test("share profile drops Finder's .DS_Store instead of refusing the share", asy
     write(path.join(root, "themes", ".DS_Store"), "junk");
     write(path.join(root, "themes", "static", "demo", ".DS_Store"), "junk");
     write(path.join(root, "themes", "static", "demo", "index.html"), "<html>");
-    const sources = { siteDir: root, mediaUploadsDir: null, themesDir: path.join(root, "themes"), agentPlugins: resolveAgentPluginLayout({ siteDir: process.cwd() }, { env: { TOVU_AGENT_PLUGINS_DIR: path.join(root, "agent-plugins") } }), skillsDir: path.join(root, "skills"), tovuVersion: "0.1.0" };
+    const sources = { siteDir: root, mediaUploadsDir: null, themesDir: path.join(root, "themes"), agentPlugins: resolveAgentPluginLayout({ siteDir: process.cwd() }, { env: { TOVU_AGENT_PLUGINS_DIR: path.join(root, "agent-plugins") } }), bundledPluginIds: TOVU_BUNDLED_PLUGIN_IDS, skillsDir: path.join(root, "skills"), tovuVersion: "0.1.0" };
     const collected = await collectSiteBackupFiles({ sources, include: { database: false, media: false, themes: true, plugins: false, settings: false } }, { profile: "share" });
     assert.deepEqual(paths(collected.files), ["themes/static/demo/index.html"]);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test("share profile leaves a bundled plugin's __tests__ out and keeps the owner's own plugin whole", async () => {
+  const root = mkdtempSync(path.join(tmpdir(), "site-share-plugin-tests-"));
+  try {
+    const plugins = path.join(root, "agent-plugins", "ws", "workspace-local");
+    for (const id of ["composio", "tovu-theme", "owner-plugin"]) {
+      write(path.join(plugins, id, "package", "sha256", "d2", "plugin.json"), "{}");
+      write(path.join(plugins, id, "package", "sha256", "d2", "skills", "s", "__tests__", "s.test.mjs"), "// t");
+    }
+    const sources = { siteDir: root, mediaUploadsDir: null, themesDir: path.join(root, "themes"), agentPlugins: resolveAgentPluginLayout({ siteDir: process.cwd() }, { env: { TOVU_AGENT_PLUGINS_DIR: path.join(root, "agent-plugins") } }), bundledPluginIds: TOVU_BUNDLED_PLUGIN_IDS, skillsDir: path.join(root, "skills"), tovuVersion: "0.1.0" };
+    const collected = await collectSiteBackupFiles({ sources, include: { ...NONE, plugins: true } }, { profile: "share" });
+    assert.deepEqual(paths(collected.files), [
+      "agent-plugins/ws/workspace-local/composio/package/sha256/d2/plugin.json",
+      "agent-plugins/ws/workspace-local/owner-plugin/package/sha256/d2/plugin.json",
+      "agent-plugins/ws/workspace-local/owner-plugin/package/sha256/d2/skills/s/__tests__/s.test.mjs",
+      "agent-plugins/ws/workspace-local/tovu-theme/package/sha256/d2/plugin.json",
+    ]);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
@@ -328,7 +349,7 @@ test("a snapshot capture failure returns a safe message and a separate diagnosti
     assert.match(result.message, /^the database snapshot failed; nothing was backed up \(error ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}\)$/);
     assert.equal(result.logDetail, result.message);
     assert.doesNotMatch(JSON.stringify(result), /\/secret\/content\.db/);
-    assertReporterDiagnostics({ records, operation: "application.error", diagnostics: [/disk failure/] });
+    assertReporterDiagnostics({ records, operation: "Snapshot site database", diagnostics: [/disk failure/] });
   } finally { site.cleanup(); }
 });
 
@@ -345,7 +366,7 @@ test("an unreadable snapshot artifact is removed even on failure; failed cleanup
     assert.equal(result.ok, false);
     if (result.ok) assert.fail("artifact read must fail");
     assert.match(result.message, /^the database snapshot could not be read back; nothing was backed up \(error ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}\)$/);
-    assertReporterDiagnostics({ records, operation: "application.error", diagnostics: [/ENOENT/] });
+    assertReporterDiagnostics({ records, operation: "Snapshot site database", diagnostics: [/ENOENT/] });
     assert.throws(() => lstatSync(artifact), { code: "ENOENT" }, "read failure must still unlink the artifact");
 
     const directoryArtifact = path.join(site.root, "directory-artifact");
@@ -356,7 +377,9 @@ test("an unreadable snapshot artifact is removed even on failure; failed cleanup
     assert.equal(cleanupFailure.ok, false);
     if (cleanupFailure.ok) assert.fail("directory read must fail");
     assert.match(cleanupFailure.message, /^the database snapshot could not be read back; nothing was backed up \(error ERR-/);
-    assertReporterDiagnostics({ records: second.records, operation: "application.error", diagnostics: [/EISDIR/, /EPERM|EISDIR/] });
+    assert.equal(second.records.length, 2);
+    assertReporterDiagnostics({ records: second.records.slice(0, 1), operation: "Snapshot site database", diagnostics: [/EISDIR/] });
+    assertReporterDiagnostics({ records: second.records.slice(1), operation: "Read backup files", diagnostics: [/EPERM|EISDIR/] });
     assert.equal(lstatSync(directoryArtifact).isDirectory(), true);
   } finally { site.cleanup(); }
 });

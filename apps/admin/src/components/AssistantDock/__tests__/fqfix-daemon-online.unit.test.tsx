@@ -2,8 +2,8 @@ import { act, waitFor } from '@testing-library/react';
 import { renderHook } from '@/__tests__/chat-surfaces-render';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
-import { FetchQueryProvider, useFetchQuery } from '@jini-ai/ui/fetch-query';
-import { FetchQueryProvider as AdminFetchQueryProvider } from '@/__tests__/fetch-query-provider.test-helper';
+import { useFetchQuery } from '@jini-ai/ui/fetch-query';
+import { FetchQueryProvider } from '@/__tests__/fetch-query-provider.test-helper';
 import { useRuntimeAccess } from '../hooks/runtime-access.hooks';
 
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
@@ -18,7 +18,7 @@ it('probes localhost outside an offline query gate and shares only the pending t
     return new Promise<Response>(resolve => { finish = resolve; });
   });
   const environment = { isOnline: () => false, subscribeOnline: () => () => {}, subscribeFocus: () => () => {} };
-  const wrapper = ({ children }: { children: ReactNode }) => <FetchQueryProvider environment={environment}>{children}</FetchQueryProvider>;
+  const wrapper = ({ children }: { children: ReactNode }) => <FetchQueryProvider adapter="builtin" environment={environment}>{children}</FetchQueryProvider>;
   const { result } = renderHook(() => useRuntimeAccess(), { wrapper });
   const first = result.current.daemonOnline();
   const joined = result.current.daemonOnline();
@@ -38,7 +38,7 @@ it.each(['builtin', 'tanstack'] as const)('production %s admin queries reach the
   vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
   let calls = 0;
   const fetch = async () => { calls++; return 'Local daemon reached'; };
-  const wrapper = ({ children }: { children: ReactNode }) => <AdminFetchQueryProvider adapter={adapter}>{children}</AdminFetchQueryProvider>;
+  const wrapper = ({ children }: { children: ReactNode }) => <FetchQueryProvider adapter={adapter}>{children}</FetchQueryProvider>;
   const { result } = renderHook(() => useFetchQuery({ key: ['local-daemon-contract'], fetch }), { wrapper });
   await waitFor(() => expect(result.current.data).toBe('Local daemon reached'));
   expect(calls).toBe(1);

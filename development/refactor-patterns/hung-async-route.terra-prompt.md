@@ -31,7 +31,7 @@ Two already-done examples to copy: `apps/website/src/server/inbound/admin-http/d
 - Run NO test suites. You may run single files: `TSX_TSCONFIG_PATH=apps/site-chat/tsconfig.json node --import tsx --import ./development/test-support/composed-bundle-env.ts --test --test-concurrency=1 --experimental-test-module-mocks <one file>`. Leave nothing running.
 
 ## Done check
-`node development/scripts/bug-class-audit.mjs --repo tovu=$PWD --out /tmp/terra-hung` then `/tmp/terra-hung/hung-express-handler.tsv` must have no `tovu` rows. Report any row still present with the reason. `rg -c "asyncRoute\(\{ handler" <file>` gives one hit per fixed registration. Run `npx eslint <changed files>` (no new errors).
+Read every listed site: its async handler must go through `asyncRoute`. Report any that does not, with the reason. (The audit script that listed them was a one-off and has been removed.) `rg -c "asyncRoute\(\{ handler" <file>` gives one hit per fixed registration. Run `npx eslint <changed files>` (no new errors).
 
 Commit once: `git add -- <paths> && git commit -F msg -- <paths>`, message "fix(website): forward async route rejections to the error handler (asyncRoute)". Never push.
 

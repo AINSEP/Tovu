@@ -31,6 +31,12 @@ it("shows an initial error instead of loading, then keeps loaded rows visible wi
   expect(screen.getByRole("switch", { name: "Publish pricing" })).toHaveAttribute("aria-checked", "true");
 });
 
+it("offers Try again when the theme pages cannot load", () => {
+  render(<ThemePagesTab {...props()} pages={null} error="Theme unavailable" />);
+  expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load theme pages.");
+  expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+});
+
 it("assigns lock and saving state to the owning row and dispatches the correct publish boolean", async () => {
   // F1.3/F2.5 regression target: disable all rows during one save, or always dispatch true.
   const user = userEvent.setup();

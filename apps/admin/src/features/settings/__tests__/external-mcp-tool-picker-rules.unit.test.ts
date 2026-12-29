@@ -23,12 +23,13 @@ function driftCopyFor(locale: string): Translate {
  * agent-drive suite. That module's own header names the two invariants this file is responsible
  * for pinning directly:
  *
- * - **INV-002** (the outline's two-list coupling): a name on the write list but not the allowlist
+ * - **Two-list coupling**: a name on the write list but not the allowlist
  *   is `writeAllowedButNotAllowlisted` drift and grants nothing, so the picker must make that
  *   combination unreachable from both checkboxes, in both directions.
- * - **INV-003 / D-1**: a `destructiveHint: true` tool is refused by `trust.ts` regardless of both
- *   lists in this slice, so its row must be inoperable — locked, not merely unticked — while still
- *   rendering whatever value it was already saved with.
+ * - **Destructive tools**: previously, a `destructiveHint: true` tool is refused by
+ *   `trust.ts` regardless of both lists in this slice, so its row must be inoperable — locked,
+ *   not merely unticked — while still rendering whatever value it was already saved with.
+ *   A grant now lets the assistant ask. The row can be ticked manually, and bulk selection skips it.
  *
  * Every case here asks "what would this still pass under?" before it is written — see the setter
  * tests below, which always assert BOTH fields a coupling touches, never just the one the setter
@@ -86,7 +87,7 @@ describe("isRecommendedByDefault — the hints-absent rule", () => {
   });
 });
 
-describe("isToolRowLocked — INV-003 / D-1", () => {
+describe("isToolRowLocked — bulk selection skips destructive rows", () => {
   it("is true exactly when destructiveDeclared is true", () => {
     expect(isToolRowLocked(row({ destructiveDeclared: true }))).toBe(true);
   });
@@ -134,34 +135,27 @@ describe("setToolRowMayWrite — INV-002", () => {
   });
 });
 
-describe("locked rows are inoperable, not merely unticked — INV-003 / D-1", () => {
-  it("setToolRowEnabled cannot tick a locked row on", () => {
-    const locked = row({ destructiveDeclared: true, enabled: false, mayWrite: false });
-    const next = setToolRowEnabled({ rows: [locked], remoteName: "list_styles", enabled: true });
-    expect(next[0]).toBe(locked);
-    expect(next[0]?.enabled).toBe(false);
+describe("destructive rows are edited one at a time — the approval card guards the call", () => {
+  const edited = (next: ToolPickerRow[]) => [next[0]?.enabled, next[0]?.mayWrite];
+
+  it("setToolRowEnabled ticks a destructive row on without granting write", () => {
+    const rows = [row({ destructiveDeclared: true, enabled: false, mayWrite: false })];
+    expect(edited(setToolRowEnabled({ rows, remoteName: "list_styles", enabled: true }))).toEqual([true, false]);
   });
 
-  it("setToolRowEnabled cannot tick a locked row off — an already-saved destructive grant survives", () => {
-    const locked = row({ destructiveDeclared: true, enabled: true, mayWrite: true });
-    const next = setToolRowEnabled({ rows: [locked], remoteName: "list_styles", enabled: false });
-    expect(next[0]).toBe(locked);
-    expect(next[0]?.enabled).toBe(true);
-    expect(next[0]?.mayWrite).toBe(true);
+  it("setToolRowEnabled unticks a saved destructive grant, write included", () => {
+    const rows = [row({ destructiveDeclared: true, enabled: true, mayWrite: true })];
+    expect(edited(setToolRowEnabled({ rows, remoteName: "list_styles", enabled: false }))).toEqual([false, false]);
   });
 
-  it("setToolRowMayWrite cannot grant write on a locked row", () => {
-    const locked = row({ destructiveDeclared: true, enabled: false, mayWrite: false });
-    const next = setToolRowMayWrite({ rows: [locked], remoteName: "list_styles", mayWrite: true });
-    expect(next[0]).toBe(locked);
-    expect(next[0]?.mayWrite).toBe(false);
+  it("setToolRowMayWrite grants write on a destructive row and ticks it", () => {
+    const rows = [row({ destructiveDeclared: true, enabled: false, mayWrite: false })];
+    expect(edited(setToolRowMayWrite({ rows, remoteName: "list_styles", mayWrite: true }))).toEqual([true, true]);
   });
 
-  it("setToolRowMayWrite cannot revoke an already-saved destructive tool's write grant", () => {
-    const locked = row({ destructiveDeclared: true, enabled: true, mayWrite: true });
-    const next = setToolRowMayWrite({ rows: [locked], remoteName: "list_styles", mayWrite: false });
-    expect(next[0]).toBe(locked);
-    expect(next[0]?.mayWrite).toBe(true);
+  it("setToolRowMayWrite revokes a destructive tool's write grant and leaves it ticked", () => {
+    const rows = [row({ destructiveDeclared: true, enabled: true, mayWrite: true })];
+    expect(edited(setToolRowMayWrite({ rows, remoteName: "list_styles", mayWrite: false }))).toEqual([true, false]);
   });
 });
 
@@ -197,6 +191,7 @@ describe("seedToolPickerRows — existing servers do not change", () => {
       tool({ remoteName: "list_styles" }),
       tool({ remoteName: "generate_image", writeDeclared: true }),
       tool({ remoteName: "mystery_tool", hintsAbsent: true }),
+      tool({ remoteName: "erase_style", destructiveDeclared: true }),
     ];
 
     const rows = seedToolPickerRows({ tools, allowedToolNames: undefined, writeAllowedToolNames: undefined });
@@ -205,6 +200,7 @@ describe("seedToolPickerRows — existing servers do not change", () => {
       ["list_styles", true, false],
       ["generate_image", false, false],
       ["mystery_tool", false, false],
+      ["erase_style", false, false],
     ]);
   });
 });
@@ -396,16 +392,16 @@ describe("describeProbeUnreachable — the local-command refusal points at where
 });
 
 describe("refreshToolRowDeclarations — a re-probe updates declarations without re-seeding the draft", () => {
-  it("locks a tool that turns destructive and drops its UNSAVED grant back to the saved value", () => {
+  it("marks a tool that turns destructive and keeps its unsaved grant in the draft", () => {
     // Saved: nothing on "erase". Draft: the operator ticked it with write before the refresh.
     const draft = [row({ remoteName: "erase", enabled: true, mayWrite: true, writeDeclared: true })];
     const refreshed = refreshToolRowDeclarations({ rows: draft, tools: [tool({ remoteName: "erase", writeDeclared: true, destructiveDeclared: true })], allowedToolNames: "", writeAllowedToolNames: "" });
-    expect(refreshed).toEqual([row({ remoteName: "erase", enabled: false, mayWrite: false, writeDeclared: true, destructiveDeclared: true })]);
+    expect(refreshed).toEqual([row({ remoteName: "erase", enabled: true, mayWrite: true, writeDeclared: true, destructiveDeclared: true })]);
     expect(isToolRowLocked(refreshed[0]!)).toBe(true);
-    expect(toolPickerFieldValues({ rows: refreshed })).toEqual({ allowedToolNames: "", writeAllowedToolNames: "" });
+    expect(toolPickerFieldValues({ rows: refreshed })).toEqual({ allowedToolNames: "erase", writeAllowedToolNames: "erase" });
   });
 
-  it("keeps a SAVED grant on a tool that turns destructive — the lock does not rewrite saved state", () => {
+  it("keeps a SAVED grant on a tool that turns destructive", () => {
     const draft = [row({ remoteName: "erase", enabled: true, mayWrite: true })];
     const refreshed = refreshToolRowDeclarations({ rows: draft, tools: [tool({ remoteName: "erase", destructiveDeclared: true })], allowedToolNames: "erase", writeAllowedToolNames: "erase" });
     expect(refreshed).toEqual([row({ remoteName: "erase", enabled: true, mayWrite: true, destructiveDeclared: true })]);
@@ -423,7 +419,7 @@ describe("refreshToolRowDeclarations — a re-probe updates declarations without
     ]);
   });
 
-  it("does not re-apply a lock revert to a row that was already destructive", () => {
+  it("keeps the draft grant on a row that was already destructive", () => {
     // A saved-elsewhere grant on an already-destructive row stays as the draft has it.
     const draft = [row({ remoteName: "erase", enabled: true, destructiveDeclared: true })];
     const refreshed = refreshToolRowDeclarations({ rows: draft, tools: [tool({ remoteName: "erase", destructiveDeclared: true })], allowedToolNames: "", writeAllowedToolNames: "" });

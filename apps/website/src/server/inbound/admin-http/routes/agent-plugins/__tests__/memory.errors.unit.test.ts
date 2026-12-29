@@ -15,8 +15,7 @@ const { registerAgentPluginMemoryRoutes } = await import('#src/server/runtime/co
 test('note validation is a refusal while filesystem errors report a redacted incident', async (t) => {
   const recorded = recordingComposedReporter();
   const routeErrors = { ...createRouteIncidentReporter().errors, reporter: recorded.reporter };
-  const logs: unknown[][] = [];
-  t.mock.method(console, 'error', (...args: unknown[]) => { logs.push(args); });
+  const consoleError = t.mock.method(console, 'error', () => {});
   let put: ((req: Request, res: Response) => Promise<void>) | undefined;
   const app = { get() {}, put: (_path: string, handler: typeof put) => { put = handler; } } as unknown as Express;
   const deps = { workspaceId: 'ws', authorize: async () => ({ allowed: true }), agentPluginLayout: { forWorkspace: () => ({ root: '/tmp/plugins' }) } };
@@ -51,5 +50,5 @@ test('note validation is a refusal while filesystem errors report a redacted inc
   assert.equal(detail.errorId, failure.body.errorId);
   assert.match(detail.diagnostic, /boom/);
   assert.match(detail.diagnostic, /memory\.errors\.unit\.test\.ts/);
-  assert.doesNotMatch(JSON.stringify({ body: failure.body, logs: recorded.records }), /SECRETSECRETSECRETSECRET|PRIVATE_NOTE_BODY/);
+  assert.doesNotMatch(JSON.stringify({ body: failure.body, logs: recorded.records, console: consoleError.mock.calls.map(call => call.arguments) }), /SECRETSECRETSECRETSECRET|PRIVATE_NOTE_BODY/);
 });

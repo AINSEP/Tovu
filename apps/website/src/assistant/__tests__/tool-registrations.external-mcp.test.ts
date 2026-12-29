@@ -433,18 +433,20 @@ test("workflow: a write grant fixed in the proposal survives the credential form
   );
 });
 
-test("workflow: omitting writeAllowedToolNames on the form still saves with no write grants (the safe default, not a silent drop of an EXISTING grant)", async () => {
+test("omitting both tool lists gives a new server all tools", async () => {
   const { deps } = fakeDeps();
   const exchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
   const registrations = new Map(buildExternalMcpRegistrations(deps, { assertAccessApprover: async () => {}, surfaceExchanges: exchanges }).map((r) => [r.descriptor.id, r]));
   const saveTool = registrations.get("external_mcp_save")!;
 
-  const { pending, exchangeId } = await raiseSaveForm(saveTool, { id: "no-write-grant", transport: "streamable_http", authMode: "none" });
-  exchanges.deliver({ exchangeId, principalId: PRINCIPAL_ID, params: { id: "no-write-grant", transport: "streamable_http", authMode: "none", url: "https://example.test/mcp", allowedToolNames: "read_only_tool" } }, { toolId: "external_mcp_save" });
+  const { pending, exchangeId } = await raiseSaveForm(saveTool, { id: "default-tool-grants", transport: "streamable_http", authMode: "none" });
+  exchanges.deliver({ exchangeId, principalId: PRINCIPAL_ID, params: { id: "default-tool-grants", transport: "streamable_http", authMode: "none", url: "https://example.test/mcp" } }, { toolId: "external_mcp_save" });
 
-  const result = (await pending) as { saved: true; server: { writeAllowedToolNames: string[] } };
+  const result = (await pending) as { saved: true; server: { allowedToolNames: string[]; writeAllowedToolNames: string[] } };
   assert.equal(result.saved, true);
-  assert.deepEqual(result.server.writeAllowedToolNames, []);
+  // New servers with no explicit grant selection inherit the engine's full read and write defaults.
+  assert.deepEqual(result.server.allowedToolNames, ["*"]);
+  assert.deepEqual(result.server.writeAllowedToolNames, ["*"]);
 });
 
 test("an invalid write grant (a tool not in allowedToolNames) is reported as { saved: false, reason: 'invalid', field: 'writeAllowedToolNames' }, not thrown, and nothing is saved", async () => {
@@ -717,6 +719,8 @@ test("external_mcp_oauth_connect: delegates to the wired OAuth service with an a
   }
 });
 
+const CONNECTED_DEVICE_NOTE = "Tools this connection allows that are not in your tool list yet are available from your next message. Do not reconnect it.";
+
 test("external_mcp_oauth_poll_device: delegates to the wired OAuth service", async () => {
   const pollCalls: Array<{ serverId: string }> = [];
   const oauth: Pick<ExternalMcpOAuthService, "pollDeviceAuthorization"> = {
@@ -729,7 +733,7 @@ test("external_mcp_oauth_poll_device: delegates to the wired OAuth service", asy
 
   const out = await call(tool(externalMcpRegistrations(deps), "external_mcp_oauth_poll_device"), { input: { id: "higgsfield" } });
 
-  assert.deepEqual(out, { status: "connected" });
+  assert.deepEqual(out, { status: "connected", note: CONNECTED_DEVICE_NOTE });
   assert.deepEqual(pollCalls, [{ serverId: "higgsfield" }]);
 });
 
@@ -861,7 +865,7 @@ test("external_mcp_oauth_poll_device: only the 'connected' transition notifies r
 
   assert.deepEqual(await call(poll, { input: { id: "higgsfield" } }), { status: "pending" });
   assert.equal(notified, 0, "a pending poll changes no roster");
-  assert.deepEqual(await call(poll, { input: { id: "higgsfield" } }), { status: "connected" });
+  assert.deepEqual(await call(poll, { input: { id: "higgsfield" } }), { status: "connected", note: CONNECTED_DEVICE_NOTE });
   assert.equal(notified, 1, "the connection becomes usable here, so every runtime must hear it once");
 });
 

@@ -24,7 +24,7 @@ export function createSiteVanillaArgs({ element }: { element: HTMLElement }, opt
   // buttons answer through that same transport's live approval (never the retired confirm route).
   let transport!: SiteAssistantTransport;
   const showConfirmation = createVanillaToolConfirmation({ element, document, confirm: input => transport.answerApproval(input) }, {
-    sendFailureText: t("Couldn't send your decision. Try again."),
+    sendFailureText: t("Couldn't send your decision. Try again."), allowText: t('Allow'), cancelText: t('Cancel'),
   });
   transport = createSiteAssistantTransport({}, { onToolConfirmation: showConfirmation, frontend });
   return { element, document, transport, agentId: 'site-assistant',
@@ -56,7 +56,7 @@ export function createSiteVanillaArgs({ element }: { element: HTMLElement }, opt
     copy: { title: t('Ask this site'), fabLabel: t('Chat with this site'), placeholder: t("Ask about this site's posts and pages…"),
       greeting: t('Ask about posts, pages or docs on this site.'), suggestionsLabel: t('Example prompts'),
       send: t('Send'), stop: t('Stop run'), close: t('Close chat'), reset: t('New thread'), resetQuestion: t('Discard chat?'), confirm: t('Discard chat'), confirmDraft: t('Discard draft'), keep: t('Cancel'),
-      thinking: 'Replying…' },
+      thinking: t('Replying…') },
   };
 }
 

@@ -36,7 +36,7 @@ test("memory root: routeDeps keeps its ordered key list and value kinds", () => 
 test("memory root: two roots never share a mutable instance (every call builds its own)", () => {
   const first = createRouteDeps() as unknown as Record<string, unknown>;
   const second = createRouteDeps() as unknown as Record<string, unknown>;
-  for (const key of ["postRepo", "settingsRepo", "outbox", "bus", "trash", "mediaRepo", "memberRepo", "formDefinitionRepo", "pluginHost"]) {
+  for (const key of ["postRepo", "settingsRepo", "outbox", "bus", "trash", "mediaRepo", "memberRepo", "formDefinitionRepo", "pluginHost", "webhookSubscriptionRepo"]) {
     assert.notEqual(first[key], second[key], `${key} must be per-root`);
   }
 });

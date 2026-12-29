@@ -148,11 +148,12 @@ export const FRONTEND_CONTROL_CAPABILITIES: readonly CapabilityDef[] = [
  * Named one by one rather than taken from `risk: 'read'`: `page.highlight` and `page.scroll_to` are
  * `risk: 'read'` too, but they change what the person sees.
  * - `page.find_elements` queries the DOM (`dom-page-driver.ts`'s `findElements`).
+ * - `page.query` matches published controls by text or one tag/class/ID selector (`queryElements`).
  * - `admin.capture_screenshot` rasterizes a copy (`apps/admin/src/lib/agent-screenshot.ts`).
  * - `chat.get_state` reads pane fields and summarizes the last message (Jini's `getStateAction`),
  *   without focusing, scrolling, opening, marking as read, or writing state.
  */
-export const READ_ONLY_FRONTEND_CAPABILITY_IDS: ReadonlySet<string> = new Set(["page.find_elements", "admin.capture_screenshot", "chat.get_state", "get_page_context", "content_locate", "content_draft_state", "agent_plugin_memory_read", "site_transfer_context"]);
+export const READ_ONLY_FRONTEND_CAPABILITY_IDS: ReadonlySet<string> = new Set(["page.find_elements", "page.query", "admin.capture_screenshot", "chat.get_state", "get_page_context", "content_locate", "content_draft_state", "agent_plugin_memory_read", "site_transfer_context"]);
 
 /**
  * Marks the {@link READ_ONLY_FRONTEND_CAPABILITY_IDS} registrations `readOnly: true`. Every other

@@ -1,8 +1,8 @@
 import { InMemoryVaultRepo, SecretsVaultService } from "@jini-ai/platform/secrets/credential-sets";
-import type { VaultMeta, VaultRepoPort } from "@jini-ai/core/contracts/vault";
+import { VaultError, type VaultMeta, type VaultRepoPort } from "@jini-ai/core/contracts/vault";
 import { credentialTokenHint } from "@jini-ai/platform/secrets/credential-token";
 import { byVaultLabel, createTovuVaultKinds } from "#src/platform/secrets/vault-kinds";
-import { VaultPublishContentPeerRepo as PeerRegistryVaultRepo, type PublishContentPeerVaultBinding } from "@jini-ai/cms/publish/content/peer-registry";
+import { VaultPublishContentPeerRepo as PeerRegistryVaultRepo, type PublishContentPeerVaultBinding, type PublishContentPeerRepoPort } from "@jini-ai/cms/publish/content/peer-registry";
 
 /**
  * @file Host binding for the publish-content peer registry (`@jini-ai/cms/publish/content/peer-registry`).
@@ -39,4 +39,44 @@ export class VaultPublishContentPeerRepo extends PeerRegistryVaultRepo {
 /** Same facade as SQL, backed by Jini's memory adapter rather than a second lifecycle. */
 export class InMemoryPublishContentPeerRepo extends VaultPublishContentPeerRepo {
   constructor(_required = {}, _options = {}) { super({ vault: new InMemoryVaultRepo({}) }); }
+}
+
+
+/** During grant changes the registry needs manual peers' labels for collision checks, but only a
+ * keyless row represents an address it can reconnect. Keep the full records available to peer CRUD.
+ */
+export function connectedPeerRepo({ repo }: { repo: PublishContentPeerRepoPort }, _options = {}): PublishContentPeerRepoPort {
+  const { vault, binding } = repo;
+  const guardedVault: VaultRepoPort = {
+    find: vault.find.bind(vault),
+    list: vault.list.bind(vault),
+    patchMeta: vault.patchMeta.bind(vault),
+    async put(input, options) {
+      if (input.expectedRevision !== null) await requireKeylessPeer({ vault, record: input.record });
+      return vault.put(input, options);
+    },
+    async delete(input, options) {
+      await requireKeylessPeer({ vault, record: input });
+      return vault.delete(input, options);
+    },
+  };
+  const connected = new PeerRegistryVaultRepo({ vault: guardedVault, binding });
+  return {
+    vault: guardedVault,
+    binding,
+    insert: connected.insert.bind(connected),
+    update: connected.update.bind(connected),
+    delete: connected.delete.bind(connected),
+    findById: repo.findById.bind(repo),
+    listByWorkspace: async (input, options) => (await repo.listByWorkspace(input, options)).map(row =>
+      row.sealed === null ? row : { ...row, baseUrl: "" }),
+  };
+}
+
+/** Recheck at the storage boundary. The vault's revision check covers a key saved concurrently
+ * between this read and the conditional write.
+ */
+async function requireKeylessPeer({ vault, record }: { vault: VaultRepoPort; record: { workspaceId: string; id: string } }): Promise<void> {
+  const current = await vault.find(record);
+  if (!current || current.sealed !== null) throw new VaultError({ code: "conflict" });
 }

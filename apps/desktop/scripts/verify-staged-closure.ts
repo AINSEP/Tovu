@@ -1,6 +1,6 @@
 /** Audit the actual app.asar and its sibling Resources/tovu.
  * Node's parent-aware resolver is enabled by the package script's explicit runtime flag. */
-import { cpSync, existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { constants, cpSync, existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { extractAll } from '@electron/asar';
@@ -41,10 +41,17 @@ const archive = archiveIndex < 0 ? undefined : process.argv[archiveIndex + 1];
 if (!archive) throw new Error('--asar requires an archive path');
 const resources = mkdtempSync(path.join(tmpdir(), 'tovu-closure-'));
 try {
-  const app = path.join(resources, 'app');
+  // Shared website modules address this archive by its packaged name.
+  const app = path.join(resources, 'app.asar');
   extractAll(path.resolve(archive), app);
   // Preserve the archive's sibling website imports at the same relative resource location.
-  cpSync(path.join(path.dirname(path.resolve(archive)), 'website'), path.join(resources, 'website'), { recursive: true });
-  check({ payload: path.join(path.dirname(path.resolve(archive)), 'tovu'), resources, app });
+  // Shared website modules can reach either the shell's dependencies or the site's. Audit both
+  // inside the extracted layout so the closure guard still rejects imports outside the package.
+  const packagedResources = path.dirname(path.resolve(archive));
+  const copyOptions = { recursive: true, mode: constants.COPYFILE_FICLONE, verbatimSymlinks: true };
+  cpSync(path.join(packagedResources, 'website'), path.join(resources, 'website'), copyOptions);
+  const payload = path.join(resources, 'tovu');
+  cpSync(path.join(packagedResources, 'tovu'), payload, copyOptions);
+  check({ payload, resources, app });
   checkSpeechHelperAsset({ app });
 } finally { rmSync(resources, { recursive: true, force: true }); }

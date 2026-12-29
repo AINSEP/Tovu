@@ -425,7 +425,7 @@ test("a real, seeded 'admin' principal still authors page HTML through this rout
 // BUILTIN_ADMIN_PERMISSIONS. `sites/tovu-com/content.db` is exactly this — its `admin-builtin-policy`
 // has no `theme.edit` row, so `migrateDeprecatedPermissionGrants`' fan-out matches nothing and grants
 // nothing at this sink either. Without this case, this file's admin-allow test above only ever proves
-// the fan-out path; if `applyBuiltinRoleGrants` (or its registration in `features/pages/permissions.ts`)
+// the fan-out path; if `applyBuiltinRoleGrants` (or its registration in `server/runtime/composition/admin-role-backfill.ts`)
 // were ever dropped, that test would keep passing GREEN while admin silently lost `pages.edit_html` on
 // every real deployed workspace at this exact HTTP-route sink.
 // ---------------------------------------------------------------------------

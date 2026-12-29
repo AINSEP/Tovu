@@ -14,9 +14,9 @@
     }
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json"
+    "build": "tsrs -p tsconfig.json"
   },
   "dependencies": {
-    "@jini-ai/core": "0.7.43"
+    "@jini-ai/core": "0.7.64"
   }
 }

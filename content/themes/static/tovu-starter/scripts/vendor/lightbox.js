@@ -2,6 +2,7 @@
 // kuinetic.all.min.js bundle — a separate, self-contained script, included here directly
 // beside it under scripts/vendor/, same vendored-not-CDN rationale as kuinetic.all.min.js
 // (see NOTICE.md). Prototype: click-to-enlarge lightbox for post/page body images.
+// Local change (not yet upstream): an authored data-kui-lightbox-src is kept. Re-apply on re-vendor.
 /**
  * lightbox.js — click any demo image to open it full-size over a lightly dimmed page.
  *
@@ -232,7 +233,8 @@
     var open = build()
 
     images.forEach(function (img) {
-      img.setAttribute('data-kui-lightbox-src', img.getAttribute('src') || '')
+      // a page may name a larger file here; only fill in the address when it did not
+      if (!img.getAttribute('data-kui-lightbox-src')) img.setAttribute('data-kui-lightbox-src', img.getAttribute('src') || '')
       // an <img> is not focusable or operable on its own; give it the affordances of the button
       // it now behaves like, so it is reachable by keyboard and announced as actionable
       img.setAttribute('role', 'button')

@@ -54,18 +54,13 @@ function clickGuestButton(app: ElectronApplication, pattern: RegExp): Promise<bo
   })()`);
 }
 
-/** Focuses the guest control whose accessible name is `name` (aria-label or wrapping label). */
-function focusGuestField(app: ElectronApplication, name: string): Promise<boolean> {
+/** Focuses the guest control whose accessible name is the editor's post title, once the guest has
+ * mounted it. The agent handle replaces the lookup by `name` (aria-label or wrapping label). */
+function focusGuestPostTitle(app: ElectronApplication): Promise<boolean> {
   return guestEval<boolean>(app, `(() => {
-    const wanted = ${JSON.stringify(name)};
-    let field = document.querySelector('[aria-label="' + wanted + '"]');
-    if (!field) {
-      const label = [...document.querySelectorAll("label")].find((l) => (l.textContent || "").trim().startsWith(wanted));
-      field = label ? (label.control || label.querySelector("input, textarea")) : null;
-    }
-    if (!field) return false;
-    field.focus();
-    return document.activeElement === field;
+    const field = document.querySelector('textarea[data-agent-element="post-title"]');
+    field?.focus();
+    return field !== null && document.activeElement === field;
   })()`);
 }
 
@@ -81,23 +76,22 @@ test("the guest admin is signed in, a draft written in the guest persists, and s
 
     await guestEval(app, `location.assign("/admin/posts")`);
     await expect.poll(() => clickGuestButton(app, /^New Post$/), { timeout: 30_000 }).toBe(true);
-    await expect.poll(() => guestUrl(app), { timeout: 30_000 }).toMatch(/\/admin\/posts\/[^/]+$/);
-    // The URL carries the slug, and the first save renames it from the title (0e8ca8ac7, e5ec2a662),
-    // so read back by the row's id.
-    const postId = (await guestFetch(app, `${POSTS_API}/${(await guestUrl(app))!.split("/").pop()}`)).body.post.id as string;
-
-    await expect.poll(() => focusGuestField(app, "Post title")).toBe(true);
+    await expect.poll(() => guestUrl(app), { timeout: 30_000 }).toMatch(/\/admin\/posts\?create=1$/);
+    await expect.poll(() => focusGuestPostTitle(app)).toBe(true);
+    // The initial editor stays local until the first Save.
     // New Post deliberately seeds "Untitled"; replace it through Chromium's real input path.
     await guestEval(app, `(document.activeElement).select()`);
     await guestInsertText(app, title);
     await expect.poll(() => guestEval<string>(app, `document.activeElement.value`)).toBe(title);
-    await expect.poll(() => clickGuestButton(app, /^Save/)).toBe(true);
-    await expect
-      .poll(async () => (await guestFetch(app, `${POSTS_API}/${postId}`)).body?.post?.title, { timeout: 30_000 })
-      .toBe(title);
-    expect((await guestFetch(app, `${POSTS_API}/${postId}`)).body.post.status).toBe("draft");
-    await expect.poll(() => guestUrl(app), { timeout: 15_000 }).toMatch(/\/admin\/posts\/desktop-draft-[a-z0-9]+$/);
+    await expect.poll(() => clickGuestButton(app, /^Save$/)).toBe(true);
+    await expect.poll(() => guestUrl(app), { timeout: 30_000 }).toMatch(/\/admin\/posts\/desktop-draft-[a-z0-9]+$/);
     const postUrl = (await guestUrl(app))!;
+    const saved = await guestFetch(app, `${POSTS_API}/${postUrl.split("/").pop()}`);
+    expect(saved.status).toBe(200);
+    expect(saved.body.post).toMatchObject({ title, status: "draft" });
+    // The URL carries the slug, and the first save renames it from the title (0e8ca8ac7, e5ec2a662),
+    // so read back by the row's id.
+    const postId = saved.body.post.id as string;
 
     // Tab switching preserves the route, whether the page stays pinned or a released guest
     // restores it. Wait for restoration instead of assuming the old guest is still mounted.
@@ -107,7 +101,9 @@ test("the guest admin is signed in, a draft written in the guest persists, and s
     await expect.poll(() => guestUrl(app), { timeout: 60_000 }).toBe(postUrl);
 
     // Closing the tab unmounts the guest; reopening comes back signed in with the draft intact.
+    // Leave its server running so reopen exercises the same site session.
     await win.getByRole("button", { name: `Close ${SITE}` }).click();
+    await win.getByRole("dialog").getByRole("button", { name: "Keep running", exact: true }).click();
     await expect(win.locator("webview")).toHaveCount(0);
     await openSiteTab(app, win, SITE);
     expect((await guestFetch(app, "/api/admin/v1/auth/me")).status).toBe(200);

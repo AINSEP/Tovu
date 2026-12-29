@@ -112,6 +112,7 @@ test("t02: no new params retains the pinned pre-change output and bytes", async 
         // 21e385e7e (post author) added these two to every list row.
         author: null,
         showAuthor: false,
+        featured: false,
       },
     ],
     total: 1,
@@ -237,6 +238,7 @@ test("t02: list publishes the optional query, real status enum and exact project
       // 21e385e7e (post author) made both projectable.
       "author",
       "showAuthor",
+      "featured",
     ],
   } }, { type: "string" }]);
   assert.deepEqual(schema.required, []);

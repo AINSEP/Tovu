@@ -2,6 +2,7 @@ import type { FederatedPolicyConfirmationRequest } from "./registrations.js";
 import { defaultFederationMessages, type FederationMessages } from "@jini-ai/mcp/federation";
 import type { FederatedMcpPresetRegistry } from "@jini-ai/mcp/federation";
 import { DESKTOP_MCP_ID, type DesktopMcpRuntime } from "../desktop-mcp-runtime.js";
+import { EXTERNAL_MCP_SCREEN } from "#src/contracts/core/external-mcp-screen";
 
 /** Register only the spawning main's runtime endpoint; no stored row or launch rewrite.
  * Resolution is live so a late successful bind is available on the next admission pass.
@@ -22,8 +23,15 @@ export const TOVU_MCP_CLIENT_INFO = { name: "tovu-assistant", version: "0.1.0" }
 /** Persisted approval hash domain: keep these bytes stable for existing stored grants. */
 export const TOVU_MCP_APPROVAL_FINGERPRINT_DOMAIN = "g3-approval-v2";
 
+function spendWarning({ remoteName, connectionLabel }: FederatedPolicyConfirmationRequest): string {
+  const cost = remoteName === "confirm_billing_purchase"
+    ? `charges the payment card saved in your ${connectionLabel} account` : `spends credits from your ${connectionLabel} account`;
+  return `This action ${cost}. Approval applies to this call only.`;
+}
+
 // Mandatory per-call approval also sets destructive for actions that do not delete data.
 function actionWarning(request: FederatedPolicyConfirmationRequest): string | undefined {
+  if (request.approvalClass === "spend") return spendWarning(request);
   const action = request.approvalClass === "publish" ? "publishes, unpublishes or deploys content"
     : request.approvalClass === "trash" ? "moves data to Trash"
     : request.approvalClass === "restore-over-existing" ? "restores over existing data" : undefined;
@@ -40,10 +48,10 @@ function actionWarning(request: FederatedPolicyConfirmationRequest): string | un
 export const tovuFederationMessages: FederationMessages = {
   ...defaultFederationMessages,
   refusalExplanations: {
-    "not-in-operator-allowlist": "the administrator has not allowed this tool for this connection. Fix: in Settings → External MCP, add it to \"Allowed tools\", then restart the assistant.",
+    "not-in-operator-allowlist": `the administrator has not allowed this tool for this connection. Fix: in ${EXTERNAL_MCP_SCREEN}, add it to "Allowed tools", then restart the assistant.`,
     "remote-declares-not-read-only":
       "the server says this tool makes changes, and it is not in this connection's \"Allowed to make changes\" list. " +
-      "Fix: in Settings → External MCP, add it to BOTH \"Allowed tools\" and \"Allowed to make changes\", then restart the assistant.",
+      `Fix: in ${EXTERNAL_MCP_SCREEN}, add it to BOTH "Allowed tools" and "Allowed to make changes", then restart the assistant.`,
     "remote-declares-destructive":
       "the server marks this tool as destructive. Tovu does not enable destructive external tools at all, and there is no " +
       "setting that turns this one on. Fix: there is none — the administrator would have to use this server's own interface directly.",
@@ -66,8 +74,8 @@ export const tovuFederationMessages: FederationMessages = {
     "missing feature and not a fault of yours. If a user asks for something one of these would do, say exactly which tool was withheld " +
     "and repeat the fix below verbatim. Never guess at, or invent, a different reason for the capability being unavailable. This list " +
     "is fixed for the lifetime of this assistant process: a setting changed now takes effect only after the assistant is restarted.",
-  omittedRefusals: ({ omitted, total }) => `- …and ${omitted} more, for ${total} withheld in total. The administrator can see the complete list in Settings → External MCP.`,
-  authenticationRefused: ({ method }) => `mcp-federation: the server refused '${method}' with 401 — its authorization has expired or been revoked, reconnect it in Settings → External MCP`,
+  omittedRefusals: ({ omitted, total }) => `- …and ${omitted} more, for ${total} withheld in total. The administrator can see the complete list in ${EXTERNAL_MCP_SCREEN}.`,
+  authenticationRefused: ({ method }) => `mcp-federation: the server refused '${method}' with 401 — its authorization has expired or been revoked, reconnect it in ${EXTERNAL_MCP_SCREEN}`,
   closedByHost: "closed by Tovu",
   nativeCollision: ({ toolId }) => `mcp-federation: federated tool id '${toolId}' collides with a natively-registered tool — an external server must never be able to shadow Tovu's own catalog`,
   confirmationWarning: ({ request }) => {

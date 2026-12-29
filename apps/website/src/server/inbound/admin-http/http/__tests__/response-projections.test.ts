@@ -91,9 +91,16 @@ test("media projection preserves metadata and uses the supplied content type and
   assert.deepEqual(toAdminMediaResponse({ media: media("asset-9", "blob-sha-3"), contentType: "video/mp4", publicUrl: "/m/launch-clip", byteSize: 13 }), {
     kind: "media", originalFilename: null, displayFilename: "Launch clip",
     id: "asset-9", workspaceId: "ws-7", title: "Launch clip", slug: "launch-clip", alt: "Launch", caption: "Day one", credit: "Studio",
+    captions: null, // a video always reports its caption tracks; none are recorded on this fixture
     createdBy: null, byteSize: 13, sha256: "blob-sha-3", status: "active", createdAt: "2026-09-10T00:00:00Z", updatedAt: "2026-09-11T00:00:00Z",
     version: 8, width: 854, height: 480, cssClass: "hero-video", htmlAttributes: 'loading="lazy"', contentType: "video/mp4", publicUrl: "/m/launch-clip",
   });
+});
+
+test("media projection reports caption tracks for video only", () => {
+  const image = toAdminMediaResponse({ media: media("asset-9", "blob-sha-3"), contentType: "image/png", publicUrl: "/m/launch-clip", byteSize: 13 });
+  assert.equal("captions" in image, false);
+  assert.equal(image.contentType, "image/png");
 });
 
 // F4.3/F6.2: distinct id/sha keys, reversed map insertion, and independently absent entries.

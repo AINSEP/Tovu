@@ -8,11 +8,3 @@ import { explicitRootAgentPluginActivations } from "./lifecycle.js";
 // The revision-checked reader lives in @jini-ai/agent-plugins/site/activation-effects; callers inject
 // `agentPluginActivations.resolveAgentPluginActivation` from here.
 export const agentPluginActivations = explicitRootAgentPluginActivations;
-
-/** Bind the existing fail-closed activation owner for connection and tool-entry gates.
- * @returns True only for an active verdict; missing activation records retain the lifecycle default.
- * @complexity One existing activation-file read per check, no database or network calls.
- */
-export async function isAgentPluginEnabled({ workspaceRoot, pluginId }: { workspaceRoot: string; pluginId: string }, _options = {}): Promise<boolean> {
-  return (await agentPluginActivations.resolveAgentPluginActivation({ workspaceRoot, pluginId })).verdict === 'active';
-}

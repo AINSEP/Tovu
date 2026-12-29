@@ -8,5 +8,20 @@ export const adminLiveContentMetadata = {
   get_page_context: { approval: { class: "read", confirmation: "direct" } },
   content_locate: { approval: { class: "read", confirmation: "direct" } },
   content_draft_state: { approval: { class: "read", confirmation: "direct" } },
+  content_autosave_read: {
+    search: { keywords: "read post page editor parked draft autosave recovery", queries: ["Is there a recovered draft for this post?"] },
+    approval: { class: "read", confirmation: "direct" },
+  },
+  content_autosave_write: {
+    search: { keywords: "park write editor unsaved draft autosave recovery", queries: ["Park this draft so I can recover it later."] },
+    approval: { class: "edit", confirmation: "direct" },
+  },
+  content_autosave_clear: {
+    title: "Discard recovered draft",
+    summary: "Discards the parked autosave for the selected post or page.",
+    search: { keywords: "discard clear delete recovered editor autosave", queries: ["Discard the recovered draft for this post."] },
+    approval: { class: "delete", confirmation: "plan" },
+    mcpUi: { redeemable: true, exchangeOnly: true },
+  },
   content_draft_resolve: { approval: { class: "edit", confirmation: "direct" } },
 } as const satisfies ToolMetadataById<ToolApprovalPolicy>;

@@ -1,5 +1,5 @@
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
-import { createConsoleLogger } from "@jini-ai/core/primitives";
+import { createServerLogger } from "#src/platform/observability/server-logger";
 import { bindProcessIncidents } from "../error-reporter.js";
 import { processBuildConstants } from "../build-constants.js";
 import type { SiteStorage } from "#src/platform/site-dir/types";
@@ -149,14 +149,15 @@ function startOwnerSweeps(
   const incidents = overrides.sweepReporter
     ? { reporter: overrides.sweepReporter, admit: () => {} }
     : bindProcessIncidents({
-      logger: createConsoleLogger({ prefix: "" }), clock: { nowMs: Date.now }, versions: sweepBuildVersions ??= processBuildConstants(),
+      logger: createServerLogger({ event: "store.lifecycle" }), clock: { nowMs: Date.now }, versions: sweepBuildVersions ??= processBuildConstants(),
     });
   const { reporter } = incidents;
   const stops: Array<() => Promise<void>> = [];
   const start = (): void => {
     stops.push(startChatExpirySweep({ store: opened.chat, settingsGated: true }, overrides.chatExpirySweep));
     stops.push(startSubmissionIpExpirySweep({ kernel: opened.content }, { reporter }));
-    stops.push(startMailRetention({ db: mailRetentionKernel({ db: opened.content, reporter }) }));
+    // The retention pass must clear the ledger text that migration 0052's column holds, so both flags come together.
+    stops.push(startMailRetention({ db: mailRetentionKernel({ db: opened.content, reporter }) }, { storeErrorMessage: true }));
   };
   if (overrides.deferBackgroundWork) overrides.deferBackgroundWork({ start });
   else start();

@@ -33,14 +33,16 @@ interface AdminThemeDocumentState {
   scheme: AdminThemeScheme;
 }
 
-/** Classic's unverified screens stay light; Glass uses the resolved document scheme. */
+/** Screens with their own theme boundary follow the scheme the page behind them is painted in.
+ * A light boundary on a dark page gives near-black text on a near-black canvas. Only Glass also
+ * needs the canonical attribute here, to re-derive its tokens at the boundary. */
 export function resolveAdminThemeBoundary(
   { state }: { state: AdminThemeDocumentState },
   _optional: object = {},
 ): { "data-theme": AdminThemeScheme; "data-color-scheme"?: AdminThemeScheme } {
   return state.themeId === "glass"
     ? { "data-theme": state.scheme, "data-color-scheme": state.scheme }
-    : { "data-theme": "light" };
+    : { "data-theme": state.scheme };
 }
 
 export interface AdminThemeStoragePort {

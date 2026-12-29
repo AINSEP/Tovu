@@ -22,6 +22,7 @@ afterEach(async () => {
   await act(async () => { root?.unmount(); });
   root = undefined;
   document.body.replaceChildren();
+  document.documentElement.lang = "";
   adminTelemetry.setSignedIn(false);
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
@@ -36,6 +37,7 @@ it("offers reload when the admin bootstrap never reaches React", () => {
 
 it.each([false, true])("recovers above the session provider with one matching incident (session admitted=%s)", async (admitted) => {
   const host = installBootMarkup();
+  document.documentElement.lang = admitted ? "de" : "en";
   const tracker = { error: vi.fn(), capture: vi.fn() };
   const fetch = vi.fn<typeof globalThis.fetch>(async (_url, request) => {
     const parsed = parseBrowserTelemetry({ body: JSON.parse(String(request?.body)) });
@@ -58,10 +60,11 @@ it.each([false, true])("recovers above the session provider with one matching in
   });
 
   const recovery = screen.getByRole("alert");
-  expect(recovery).toHaveTextContent("Tovu Admin could not open.");
+  expect(recovery).toHaveTextContent(admitted ? "Die Verwaltung konnte nicht geöffnet werden." : "Admin could not open.");
   const reference = recovery.textContent?.match(/ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}/)?.[0];
   expect(reference).toBeDefined();
-  expect(screen.getByRole("button", { name: "Try opening admin again" })).toBeVisible();
+  expect(recovery).toHaveTextContent(`${admitted ? "Referenz" : "Reference"} ${reference}.`);
+  expect(screen.getByRole("button", { name: admitted ? "Verwaltung erneut öffnen" : "Try opening admin again" })).toBeVisible();
   expect(screen.queryByText("Reload Tovu Admin")).toBeNull();
   expect(local).toHaveBeenCalledExactlyOnceWith(expect.stringContaining(reference!), expect.objectContaining({ errorId: reference }));
   expect(guestReport).toHaveBeenCalledExactlyOnceWith({ code: "ADMIN_RENDER_FAILED", errorId: reference });

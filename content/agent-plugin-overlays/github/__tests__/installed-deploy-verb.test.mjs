@@ -51,7 +51,9 @@ test("upgrade: a site holding the previous github digest loads the changed adapt
       await seedBundledAgentPlugins({ layout, workspaceId: WORKSPACE_ID, sourceRoot });
       const modulePath = path.join(sourceRoot, "github", "deploy-ops", "github-actions.mjs");
       const source = await readFile(modulePath, "utf8");
-      await writeFile(modulePath, source.replace("export default { status, logs, deploy };", "export default { status, logs, deploy, nextBuild: true };"));
+      const changed = source.replace("export default {", "export default { nextBuild: true,");
+      assert.notEqual(changed, source, "the fixture must change the installed package digest");
+      await writeFile(modulePath, changed);
       const lifecycle = createTovuAgentPluginLifecycle({ layout });
       const packed = await lifecycle.packAgentPluginDirectory({ sourceDir: path.join(sourceRoot, "github") });
       const installed = await lifecycle.installAgentPlugin({ layout, workspaceId: WORKSPACE_ID, archive: packed.bytes, expectedSha256: packed.sha256, archiveReader: lifecycle.createBundledSourceArchiveReader() });

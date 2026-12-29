@@ -1,6 +1,6 @@
 import type { NativeSqliteDatabase } from "../kernel/drivers/sqlite.js";
 import type { SqliteSyncOpener } from "@jini-ai/core/contracts/storage";
-import { openNativeSqlite } from "../kernel/drivers/sqlite.js";
+import { openNativeSqlite, sqliteHasColumn } from "../kernel/drivers/sqlite.js";
 
 import { sqliteKernel } from "@jini-ai/db/kernel/sqlite";
 import { openSqliteConnection } from "@jini-ai/db/sqlite";
@@ -42,11 +42,13 @@ function openChatConnection({ filePath }: { filePath: string }, { open = openNat
  * is, every chat DDL statement being `IF NOT EXISTS`). Returns the raw handle
  * `createChatStoreFactory`/`createSqliteAgentSessionStore` take (none of the chat tables has a
  * `sqliteTable` declaration, by design: `RAW_SQL_MANAGED_TABLES` in `schema-migration-drift.test.ts`).
+ *
+ * `backupPath`: where the runner copies an existing file before its first pending step (boot takes none).
  */
-export async function openSiteChatDb({ filePath }: { filePath: string }, options: ChatDbOpenOptions = {}): Promise<NativeSqliteDatabase> {
+export async function openSiteChatDb({ filePath }: { filePath: string }, { backupPath, onBackup, ...options }: ChatDbOpenOptions & { backupPath?: string; onBackup?: () => void } = {}): Promise<NativeSqliteDatabase> {
   const sqlite = openChatConnection({ filePath }, options);
   try {
-    await migrateChatDatabase({ kernel: sqliteKernel<unknown>({ source: sqlite }) });
+    await migrateChatDatabase({ kernel: sqliteKernel<unknown>({ source: sqlite }) }, { backupPath, onBackupComplete: async () => onBackup?.() });
   } catch (err) {
     sqlite.close();
     throw err;
@@ -67,7 +69,7 @@ export function openChatDb({ filePath }: { filePath: string }, options: ChatDbOp
   for (const statement of durableRunStatements({ dialect: "sqlite" }, {})) sqlite.exec(statement);
   sqlite.exec(activeRunIndexStatement({ dialect: "sqlite" }, {}));
   const statements = chatPinnedStatements({ dialect: "sqlite" }, {});
-  if (!sqlite.prepare("SELECT 1 FROM pragma_table_info('ai_chats') WHERE name='pinned_at'").get()) sqlite.exec(statements[0]!);
+  if (!sqliteHasColumn({ db: sqlite, table: "ai_chats", column: "pinned_at" })) sqlite.exec(statements[0]!);
   sqlite.exec(statements[1]!);
   return sqlite;
 }

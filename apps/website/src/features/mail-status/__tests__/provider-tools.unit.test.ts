@@ -138,23 +138,29 @@ function statusTools(control: MailProviderControl, mailStatus?: (optional?: { re
   return { call, confirm, cards };
 }
 
-test("mail_set_provider shows a split-lane setup on its card and re-checks the provider at the moment of the switch", async () => {
+test("mail_set_provider switches both lanes directly and rechecks the provider at the moment of the switch", async () => {
   const selected: string[] = [];
   let available = true;
   let invalidated = 0;
+  let expireAfterRead = false;
   const control: MailProviderControl = {
     check: async () => (available ? { ok: true, label: "Fake" } : { ok: false, reason: "'fakemail' has no saved credential" }),
     select: async ({ id }) => { selected.push(id); },
     describe: async () => report([], { transactional: "smtp", bulk: "other" }),
-    readSelection: async () => ({ setting: { transactional: "smtp", bulk: "other" }, revisionSeq: 4 }),
+    readSelection: async () => {
+      if (expireAfterRead) available = false;
+      return { setting: { transactional: "smtp", bulk: "other" }, revisionSeq: 4 };
+    },
     invalidate: () => { invalidated += 1; },
   };
   const f = statusTools(control);
   assert.deepEqual(await f.call("mail_set_provider", { providerId: "fakemail" }, f.confirm("mail_set_provider")), { set: true, providerId: "fakemail" });
-  assert.match(JSON.stringify(f.cards[0]), /Transactional: smtp; bulk: other\. Both lanes will use the new provider\./);
+  assert.deepEqual(f.cards, []);
   assert.deepEqual([selected, invalidated], [["fakemail"], 1]);
-  // The key disappears while the card is open: the switch refuses and writes nothing.
-  await assert.rejects(f.call("mail_set_provider", { providerId: "fakemail" }, f.confirm("mail_set_provider", () => { available = false; })), /Cannot switch to 'fakemail' has no saved credential\. Nothing was changed\./);
+  // Former race: The key disappears while the card is open: the switch refuses and writes nothing.
+  // Direct selection makes the same check after reading its selection snapshot.
+  expireAfterRead = true;
+  await assert.rejects(f.call("mail_set_provider", { providerId: "fakemail" }), /Cannot switch to 'fakemail' has no saved credential\. Nothing was changed\./);
   assert.deepEqual(selected, ["fakemail"]);
 });
 

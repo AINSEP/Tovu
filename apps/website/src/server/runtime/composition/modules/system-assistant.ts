@@ -16,7 +16,7 @@ import { SETTINGS_WRITE_FENCE, toWriteServiceDeps } from "#src/server/inbound/ad
 import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
 import { type AdminJsonRoutePortDeps } from "@jini-ai/http-kit/admin/request-ports";
 import { lowerAssistantToolAccess } from "#src/server/runtime/composition/modules/assistant-tool-access-lowering";
-import { resolveHostSignals } from "#src/server/runtime/composition/host-signals";
+import { resolveHostSignals } from "#src/features/agent-plugins/host-signals";
 import type { RouteDeps } from "#src/server/routes/types";
 
 /**

@@ -4,6 +4,7 @@ import { I18nProvider, SettingsDialogShell } from "@jini-ai/admin/react/kit";
 import { SETTINGS_DIALOG_DICTIONARIES } from "@jini-ai/ui";
 import "@jini-ai/ui/settings-dialog.css";
 import { ServerLabel } from "@/components/status-labels";
+import { distinctRowNames } from "@/lib/distinct-row-names";
 import { useRecoveryNavigation } from "@jini-ai/admin/recovery/hooks/use-recovery-navigation.hooks";
 import { navigate } from "@jini-ai/admin/shell/lib/router";
 import { VIEWER_TIME_ZONE } from "@jini-ai/admin/shell/lib/viewer-time-zone";
@@ -20,12 +21,29 @@ const recoveryKit: RecoveryProps["kit"] = { DataTable, I18nProvider: RecoveryI18
 /** Module-level so `useRecoveryNavigation`'s memoized handlers stay stable across renders. */
 const recoveryNavigationPort = { navigate };
 
+type RecoveryController = ReturnType<typeof useWiredRecovery>;
+
+function restoreRowNames({ points, locale }: Pick<RecoveryController, "points" | "locale">) {
+  const rows = (points ?? []).filter(point => point.costClass !== "unavailable").map(point => ({
+    id: point.id,
+    name: restoreButtonAccessibleName({ locale, point, viewerTimeZone: VIEWER_TIME_ZONE }),
+  }));
+  // Multiple points may share the displayed minute. Keep the visible label and number only ties.
+  return distinctRowNames({ rows });
+}
+
 export function Recovery({ useRecoveryHook = useWiredRecovery, useRestoreFlowHook = useWiredRestoreFlow,
   useRecoveryNavigationHook = useRecoveryNavigation, ...props }: Pick<RecoveryProps, "tabId"> & Partial<Pick<RecoveryProps, "useRecoveryHook" | "useRestoreFlowHook" | "useRecoveryNavigationHook">>) {
-  return <JiniRecovery {...props} useRecoveryHook={useRecoveryHook} useRestoreFlowHook={useRestoreFlowHook}
+  const recovery = useRecoveryHook();
+  const names = restoreRowNames(recovery);
+  return <JiniRecovery {...props} useRecoveryHook={() => recovery} useRestoreFlowHook={useRestoreFlowHook}
     useRecoveryNavigationHook={useRecoveryNavigationHook} navigationPort={recoveryNavigationPort}
     kit={recoveryKit} ServerLabel={ServerLabel}
     dictionaries={SETTINGS_DIALOG_DICTIONARIES} viewerTimeZone={VIEWER_TIME_ZONE}
     copy={{ t, sinceDiscardMessage, discardCountLine, baselineUnavailableMessage, restorePlanReadyMessage, restoreDoneMessage,
-      categoryLabel, costClassLabel, isAssertiveRecoveryBanner, recoveryBannerTone, restoreButtonAccessibleName }} />;
+      categoryLabel, costClassLabel, isAssertiveRecoveryBanner, recoveryBannerTone,
+      restoreButtonAccessibleName: input => {
+        const pointId = "id" in input.point && typeof input.point.id === "string" ? input.point.id : undefined;
+        return (pointId && names.get(pointId)) || restoreButtonAccessibleName(input);
+      } }} />;
 }

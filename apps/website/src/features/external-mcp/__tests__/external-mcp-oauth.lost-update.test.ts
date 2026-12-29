@@ -10,7 +10,7 @@ import { createDeviceAuthorizationStore } from "@jini-ai/integrations/api-connec
 import { OAuthError, type OAuthProviderDescriptor } from "@jini-ai/oauth";
 import { InMemoryExternalMcpServerRepo } from "../external-mcp-store.memory.js";
 import { openExternalMcpOAuthPayload, saveExternalMcpServer } from "../external-mcp-store.js";
-import { applyExternalMcpAccess, externalMcpAccessSnapshot } from "@jini-ai/mcp/federation/hosted";
+import { applyExternalMcpAccess, externalMcpAccessSnapshot, readExternalMcpToolGrants } from "@jini-ai/mcp/federation/hosted";
 
 /**
  * @file Lost updates on the external-MCP row (design S1): a token refresh reads the row, calls the
@@ -80,7 +80,10 @@ test("refresh-vs-disable: a refresh in flight does not re-enable a server an adm
   assert.equal(await h.service.tokenResolver.resolveAccessToken({ serverId: SERVER }), "at-2");
   const after = await h.row();
   assert.equal(after.enabled, false, "the refresh restored the enabled flag it read before the admin's disable");
-  assert.equal(after.allowedToolNames, "[]", "the refresh restored the tool grants it read before the admin's change");
+  // The admission decoder distinguishes explicitly revoked grants from legacy empty rows.
+  assert.deepEqual(readExternalMcpToolGrants(after, { strict: true }), {
+    allowedToolNames: [], writeAllowedToolNames: [],
+  }, "the refresh restored the tool grants it read before the admin's change");
   assert.equal(after.version, before.version + 1, "only the admin's edit advances the version; the refresh does not");
   assert.equal((await openExternalMcpOAuthPayload(h.sealer, after)).tokens?.accessToken, "at-2", "the refreshed token is still stored");
 });

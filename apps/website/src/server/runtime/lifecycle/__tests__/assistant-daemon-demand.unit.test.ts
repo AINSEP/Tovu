@@ -193,3 +193,32 @@ test("an aborted demand cannot spawn after its asynchronous readiness prerequisi
   assert.equal(spawns, 1);
   child.emit("exit", 88, null);
 });
+
+test("a slow first demand records how long preparation and the child's start each took", async (t) => {
+  let clock = 0;
+  t.mock.method(performance, "now", () => clock);
+  const lines: string[] = [];
+  t.mock.method(console, "log", (line: unknown) => { lines.push(String(line)); });
+  startAssistantDaemon({ workspaceId: "site-a", siteDir: "/fake-site" }, {
+    registerProcessSignalHandlers: false, refreshPort: async () => {},
+    beforeStart: async () => { clock += 4_000; },
+    readDiscovery: async () => { clock += 9_000; return { pid: 321, url: "http://127.0.0.1:9876" }; },
+    spawnDaemonProcess: () => Object.assign(new EventEmitter(), { pid: 321, kill: () => true }),
+  });
+  await ensureAssistantDaemonReady({}, {});
+  assert.ok(lines.includes("[daemon-supervisor] agent daemon ready after 13000ms: preparation 4000ms, start 9000ms"), lines.join("\n"));
+});
+
+test("a failed readiness prerequisite attributes its wait to preparation", async (t) => {
+  let clock = 0;
+  t.mock.method(performance, "now", () => clock);
+  const lines: string[] = [];
+  t.mock.method(console, "log", (line: unknown) => { lines.push(String(line)); });
+  startAssistantDaemon({ workspaceId: "site-a", siteDir: "/fake-site" }, {
+    parentIpc: false, registerProcessSignalHandlers: false,
+    beforeStart: async () => { clock += 4_000; throw new Error("preparation failed"); },
+    spawnDaemonProcess: () => assert.fail("a failed prerequisite cannot spawn a daemon"),
+  });
+  await assert.rejects(ensureAssistantDaemonReady({}, {}), { message: "preparation failed" });
+  assert.ok(lines.includes("[daemon-supervisor] agent daemon failed after 4000ms: preparation 4000ms, start 0ms"), lines.join("\n"));
+});

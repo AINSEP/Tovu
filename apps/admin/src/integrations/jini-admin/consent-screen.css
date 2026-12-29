@@ -3,12 +3,12 @@
    not `.jini-page`, so jini-media.css's `:is(.jini-page, .jini-dialog)` rules never reach it (they
    would also restyle the consent engine's fields and links). Each rule below carries the SAME
    declarations as the app's own `.page-*`, `.card*`, `.notice`, `.btn-*` and `.status` rule in
-   styles.css, scoped so it keeps that rule's specificity (the page root and its `> .tab-bar` rule
+   styles.css, scoped so it keeps that rule's specificity (the page root and its `> .jini-ui-tab-bar` rule
    name the root class itself, like `.page`; every other rule scopes through `:where()`): the Jini sheet's
    `.jini-consent-page .jini-card` flattening (0,2,0) still wins over `.jini-card` (0,1,0), and
    `button:disabled` (0,1,1) still beats `.jini-btn-primary`, exactly as before the rename. */
 .jini-consent-page { display: flex; flex-direction: column; gap: var(--space-6); }
-.jini-consent-page > .tab-bar { margin-bottom: 0; }
+.jini-consent-page > .jini-ui-tab-bar { margin-bottom: 0; }
 :where(.jini-consent-page) .jini-page-header { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-4); flex-wrap: wrap; }
 :where(.jini-consent-page) .jini-page-header-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 :where(.jini-consent-page) .jini-page-header .jini-page-kicker { font-size: var(--text-2xs); font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin: 0; }
@@ -36,7 +36,7 @@
 :where(.jini-consent-page) .jini-notice.jini-notice-warning { border-color: var(--warning); background: var(--warning-bg); color: var(--warning); margin: 0.6rem 0; }
 :where(.jini-consent-page) .jini-notice.jini-notice-warning label { display: flex; align-items: center; gap: 0.4rem; margin-top: 0.5rem; font-size: 0.85rem; color: var(--fg-2); cursor: pointer; }
 :where(.jini-consent-page) .jini-notice.jini-notice-warning > .jini-btn-secondary + .jini-btn-secondary,
-:where(.jini-consent-page) .jini-notice.jini-notice-error > .jini-btn-secondary + .jini-btn-secondary { margin-left: var(--space-2); }
+:where(.jini-consent-page) .jini-notice.jini-notice-error > .jini-btn-secondary + .jini-btn-secondary { margin-inline-start: var(--space-2); }
 
 :where(.jini-consent-page) :is(.jini-btn-primary, .jini-btn-secondary) {
   border-radius: var(--r-sm); padding: 0.5rem 0.95rem; cursor: pointer;
@@ -53,7 +53,7 @@
 
 :where(.jini-consent-page) .jini-status { padding: 0.15rem 0.55rem; border-radius: var(--r-pill); font-size: 0.72rem; font-weight: 600; white-space: nowrap; }
 :where(.jini-consent-page) .jini-status-ok { background: var(--ok-bg); color: var(--ok); }
-:where(.jini-consent-page) .jini-status-neutral { background: var(--surface-3); color: var(--muted); }
+:where(.jini-consent-page) .jini-status-neutral { background: var(--surface-3); color: var(--fg-2); }
 
 /* The Jini consent sheet reads its paint through `--jini-admin-*` names (each falls back to a shared
    `--jini-*` token for hosts that map nothing). Map every one to the admin's own name, declared on
@@ -72,3 +72,6 @@
   --jini-admin-surface: var(--surface); --jini-admin-surface-2: var(--surface-2);
   --jini-admin-accent-text: var(--accent-text, var(--accent));
 }
+
+/* Script paths have no spaces to break at and ran off a phone's right edge. */
+.jini-consent-page .jini-card code { overflow-wrap: anywhere; }

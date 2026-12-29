@@ -9,7 +9,7 @@ import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { bindSiteConsentService } from '../site-consent.js';
 import { registerAdminConsentRoutes } from '../modules/consent.js';
 import { registerAdminSiteShareRoutes } from "#src/server/runtime/composition/modules/system-site-shares";
-import { registerSiteImportRoutes, type SiteImportIncident } from "@jini-ai/cms/admin-http/routes/system/site-imports";
+import { registerSiteImportRoutes, siteImportListRouteSpec, type SiteImportIncident } from "@jini-ai/cms/admin-http/routes/system/site-imports";
 import type { FailureOptions } from "#src/server/inbound/shared/admin-failure";
 import { ImportHistoryUnavailable, mapSqliteError } from "@jini-ai/devops/backup/site/import-index/errors";
 import { parseSiteImportInput } from "@jini-ai/devops/backup/site/import-backend";
@@ -31,11 +31,11 @@ import { moduleStatusRoute } from "@jini-ai/cms/admin-http/routes/system/module-
 import { getReadinessSnapshot } from "#src/server/runtime/lifecycle/readiness-state";
 import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
 import type { RouteDeps } from "#src/server/routes/types";
-import { observabilityStatusRoute, observabilityTestErrorRoute } from "@jini-ai/cms/admin-http/routes/system/observability-status";
+import { observabilityStatusRoute, observabilitySelfTestRoute } from "@jini-ai/cms/admin-http/routes/system/observability-status";
 import { registerAdminBrowserTelemetryRoute } from "../modules/system-telemetry.js";
 import { serverLogsRoute } from "@jini-ai/cms/admin-http/routes/system/server-logs";
 import { processServerLogSource } from "#src/features/server-logs/process-source";
-import { parseServerLogFilters, readServerLogs, ServerLogFilterError, type ServerLogSourcePort } from "@jini-ai/diagnostics/server-logs/read-server-logs";
+import { parseServerLogFilters, readServerLogs, ServerLogFilterError, type ServerLogSourcePort } from "@jini-ai/observability/server-logs/read-server-logs";
 import type { ServerLogFilters } from "@jini-ai/core/contracts/site/platform-server-logs";
 import { registerAdminMailStatusRoute, registerAdminMailProviderRoutes, registerAdminMailDnsRoutes, registerAdminMailTestSendRoute, registerAdminMailActivityRoutes } from "../modules/system-mail.js";
 import { createDnsChangeDepsFactory } from "../dns-change-deps.js";
@@ -43,10 +43,12 @@ import { DOMAIN_DNS_EGRESS_POLICY } from "../domain-dns-adapters.js";
 import { assistantDaemonRestartRoute, type AdminAssistantDaemonDeps } from "@jini-ai/cms/admin-http/routes/system/assistant-daemon";
 import { restartAssistantDaemon as restartAssistantDaemonReal } from "#src/server/runtime/lifecycle/daemon-supervisor";
 import { registerAdminAssistantPermanentDeletesRoutes, registerAdminAssistantSubagentsRoutes } from "../modules/system-assistant.js";
+import { registerAdminAssistantLiveChatsRoute } from "../../../inbound/admin-http/routes/system/assistant-live-chats.js";
 import { registerAdminDeploymentOverviewRoute, registerAdminExportSiteRoutes, registerAdminPublishSiteRoutes } from "../modules/system-deploy.js";
 import { registerAdminSitesRoutes } from "../modules/sites.js";
 import { registerAdminSiteProfileRoute } from "../modules/site.js";
 import { registerAdminDockerfileSourceRoute } from "../../../inbound/admin-http/routes/system/dockerfile-source.js";
+import { registerAdminDeployHistoryRoute } from "../../../inbound/admin-http/routes/system/deploy-history.js";
 import { registerAdminCustomCredentialsRoutes, registerAdminPublishCredentialsRoutes, registerAdminSourceControlCredentialsRoutes } from "../modules/system-credentials.js";
 import { registerAdminCredentialCopyRoutes } from "../modules/system-credential-copy.js";
 import { registerAdminSiteKeyRoutes } from "../../../inbound/admin-http/routes/system/site-key.js";
@@ -76,19 +78,19 @@ export function registerAdminModuleStatusRoute({ errors, app, deps }: { errors: 
 }
 
 /** The `RouteDeps` fields the observability routes read (`tracker` only for the failure report). */
-export type AdminObservabilityStatusDeps = Pick<RouteDeps, "workspaceId" | "authorize" | "observability" | "observabilityEnabled" | "telemetryStatus" | "sendTelemetryTest" | "tracker">;
+export type AdminObservabilityStatusDeps = Pick<RouteDeps, "workspaceId" | "authorize" | "observability" | "observabilityEnabled" | "telemetryStatus" | "runSelfTest" | "tracker">;
 
-/** `GET .../system/observability-status` + `POST .../system/observability/test-error` (Jini specs),
+/** `GET .../system/observability-status` + `POST .../system/observability/self-test` (Jini specs),
  * reported under this product's service name. Both authorize directly (no publish-credential
  * override), as the hand-written routes did; the POST answers its own 403 copy.
  * @complexity O(1) setup.
  */
 export function registerAdminObservabilityStatusRoute({ errors, app, deps }: { errors: RouteErrorPorts; app: Express; deps: AdminObservabilityStatusDeps }, _optional: Record<string, never> = {}): void {
   const options = { authorization: "direct", failure: { operation: "routes/system/observability-status", code: "INTERNAL_ERROR" } } as const;
-  const { workspaceId, authorize, sendTelemetryTest } = deps;
-  mountAdminJsonRoute({ errors, app, spec: observabilityStatusRoute, deps: { workspaceId, authorize, sendTelemetryTest, observability: deps.observability,
+  const { workspaceId, authorize, runSelfTest } = deps;
+  mountAdminJsonRoute({ errors, app, spec: observabilityStatusRoute, deps: { workspaceId, authorize, runSelfTest, observability: deps.observability,
     observabilityEnabled: deps.observabilityEnabled, telemetryStatus: deps.telemetryStatus, serviceName: "tovu" } }, options);
-  mountAdminJsonRoute({ errors, app, spec: observabilityTestErrorRoute, deps: { workspaceId, authorize, sendTelemetryTest } }, options);
+  mountAdminJsonRoute({ errors, app, spec: observabilitySelfTestRoute, deps: { workspaceId, authorize, runSelfTest } }, options);
 }
 
 // Tool gaps are owner-only, never RBAC-gated: the spec compares the session principal with the
@@ -193,11 +195,13 @@ function mountSiteAdmin({ app, routeDeps, errors, reporter }: ErrorBoundMountInp
   // own header for why its response never claims the daemon is healthy again.
   registerAdminAssistantDaemonRoutes({ errors, app, deps: routeDeps });
   registerAdminAssistantSubagentsRoutes({ errors, app, deps: routeDeps });
+  registerAdminAssistantLiveChatsRoute({ errors, app, deps: routeDeps });
   registerAdminAssistantPermanentDeletesRoutes({ errors, app, deps: routeDeps });
   // Admin Deployment panel (Overview + Dockerfile tabs) — same `system.read`-gated shape as the
   // module-status route just above; see each route file's own header for why they share it.
   registerAdminDeploymentOverviewRoute({ errors, app, deps: routeDeps });
   registerAdminDockerfileSourceRoute({ errors, app, deps: routeDeps });
+  registerAdminDeployHistoryRoute({ errors, app, deps: routeDeps });
   // Admin "Sites" screen (2026-09-04 sites-switcher decision) — list/create/activate the sites
   // under `sites/<name>/`. `system.read`/`system.write`-gated, same shape as the routes just
   // above; Create/Activate additionally refuse when `TOVU_ENABLE_SITE_SWITCHER` is off (default),
@@ -322,18 +326,22 @@ export function registerAdminSiteImportRoutes(
     ownerSessionMessage: "Open owner setup in your signed-in browser; passwords are never submitted through an agent tool.",
     originRefusalMessage: "Import owner setup failed: submit this form from the same signed-in Tovu site.",
     maxArchiveBytes: SHARE_LIMITS.maxArchiveBytes, uploadDeadlineMs, uploadIdleMs, setTimeout, clearTimeout,
-    mount: ({ method, path, handle }) => { app[method](path, (req, res) => handle({
-      workspaceId: () => String(req.params.workspaceId), principalId: () => getAuthedPrincipal(res).id,
-      authorize: params => authorizeOrRespond({ res, authorize: deps.authorize, params }),
-      requireSession: options => rejectUnlessSessionCredential({ res, ...options }),
-      noStore: headers => { res.set(headers); }, json: (body, status) => res.status(status).json(body),
-      failure: (error, options) => sendAdminFailure({ res, error, reporter: errors.reporter }, siteImportFailureOptions({ options })),
-      body: () => req.body, query: () => req.query, importId: () => String(req.params.importId),
-      origin: () => req.get("origin"), protocol: () => req.protocol, host: () => req.get("host"),
-      parseZip: options => new Promise<void>((resolve, reject) => express.raw(options)(req, res, error => error ? reject(error) : resolve())),
-      parseForm: options => new Promise<void>((resolve, reject) => express.urlencoded(options)(req, res, error => error ? reject(error) : resolve())),
-      isBuffer: Buffer.isBuffer, onClose: callback => { res.once("close", callback); }, onAborted: callback => { req.once("aborted", callback); },
-      writableEnded: () => res.writableEnded, destroy: () => { req.destroy(); }, setIdleTimeout: (milliseconds, callback) => { req.setTimeout(milliseconds, callback); },
-    })); },
+    mount: ({ method, path, handle }) => {
+      // Copy updates require a staging backend, which this host does not provide.
+      if (method === "post" && path === siteImportListRouteSpec.path + "/:importId/update") return;
+      app[method](path, (req, res) => handle({
+        workspaceId: () => String(req.params.workspaceId), principalId: () => getAuthedPrincipal(res).id,
+        authorize: params => authorizeOrRespond({ res, authorize: deps.authorize, params }),
+        requireSession: options => rejectUnlessSessionCredential({ res, ...options }),
+        noStore: headers => { res.set(headers); }, json: (body, status) => res.status(status).json(body),
+        failure: (error, options) => sendAdminFailure({ res, error, reporter: errors.reporter }, siteImportFailureOptions({ options })),
+        body: () => req.body, query: () => req.query, importId: () => String(req.params.importId),
+        origin: () => req.get("origin"), protocol: () => req.protocol, host: () => req.get("host"),
+        parseZip: options => new Promise<void>((resolve, reject) => express.raw(options)(req, res, error => error ? reject(error) : resolve())),
+        parseForm: options => new Promise<void>((resolve, reject) => express.urlencoded(options)(req, res, error => error ? reject(error) : resolve())),
+        isBuffer: Buffer.isBuffer, onClose: callback => { res.once("close", callback); }, onAborted: callback => { req.once("aborted", callback); },
+        writableEnded: () => res.writableEnded, destroy: () => { req.destroy(); }, setIdleTimeout: (milliseconds, callback) => { req.setTimeout(milliseconds, callback); },
+      }));
+    },
   });
 }

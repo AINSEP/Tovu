@@ -1,4 +1,4 @@
-import type { VideoImportOptions } from "#src/features/media/import-video-conversion";
+import type { VideoImportOptions } from "#src/features/media-import/import-video-conversion";
 import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 /** Quick wins A contract: guarded admin URL import uses the real upload repositories. */
 import "../../../../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";

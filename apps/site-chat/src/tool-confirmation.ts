@@ -2,6 +2,10 @@ import type { ToolConfirmationDirective } from "@jini-ai/core/contracts/site/cli
 
 // Visitor confirmation is a live transport directive, never a transcript/history event.
 
+/** How long a live card can be answered. The server holds the call this long and no longer, so the
+ *  card and the parked turn end together. */
+export const VISITOR_APPROVAL_WAIT_MS = 60_000;
+
 /** Keep field bounds explicit without folding four decisions into the directive parser. */
 function boundedText({ value, max }: { value: unknown; max: number }, _options = {}): boolean {
   return typeof value === 'string' && value.length <= max;

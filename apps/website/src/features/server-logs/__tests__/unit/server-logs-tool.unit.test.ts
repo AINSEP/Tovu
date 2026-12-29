@@ -8,7 +8,7 @@ import type { ToolExecutionContext } from "@jini-ai/core";
 
 import { attachServerLogFile } from "#src/platform/server-logs/index";
 import type { ServerLogEntry } from "@jini-ai/core/contracts/site/platform-server-logs";
-import { contributeServerLogsTools } from "@jini-ai/diagnostics/server-logs/tool-registrations";
+import { contributeServerLogsTools } from "@jini-ai/observability/server-logs/tool-registrations";
 import { processServerLogSource } from "../../process-source.js";
 
 const ctx = (input: unknown): ToolExecutionContext => ({ executionId: "e", principal: { id: "owner" }, run: { id: "r" }, input, signal: new AbortController().signal });

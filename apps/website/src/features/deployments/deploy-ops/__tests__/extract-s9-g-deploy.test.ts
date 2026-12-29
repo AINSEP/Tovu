@@ -9,7 +9,9 @@ test('G-deploy real-tool results, card bytes, history, and I/O counts equal the 
   const text = readFileSync(new URL('./fixtures/extract-s9/recordings.json', import.meta.url), 'utf8');
   // Re-pinned once (combine-6): the only change is Jini's history-failure log line gaining the error
   // class label (log-safety); results, card bytes, history and I/O counts are byte-identical.
-  assert.equal(createHash('sha256').update(text).digest('hex'), 'b1b973eadf6e3591bcfb699e2a035161d2dbc9901e5d78d9a74589e2da3042ae');
+  // Re-pinned for bbf55aba (Jini 0.7.15 raised the approval wait to 30 minutes): the only change is each
+  // confirmation card's expires-at, 12:05 to 12:31 on the fixed clock.
+  assert.equal(createHash('sha256').update(text).digest('hex'), '3437b6a092f5b890d3db07ebf9fc799bd281c36420b52b2e0910913c81453deb');
   const actual = await recordDeployOps();
   assert.equal(JSON.stringify(actual, null, 2) + '\n', text);
   const site = parseSiteKeyHex({ raw: S9_SITE_KEY }); assert.ok(site.ok);

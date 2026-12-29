@@ -1,4 +1,4 @@
-import { describeSiteBinding } from "#src/platform/site-dir/index";
+import { describeMemorySiteBinding } from "../memory-site-binding.js";
 import { resolveAgentPluginLayout } from "#src/features/agent-plugins/layout";
 import { createTovuAgentPluginLifecycle } from "#src/features/agent-plugins/lifecycle";
 import { bundledAgentPluginsDir } from "../../site-paths.js";
@@ -12,7 +12,7 @@ import type { AdminCommandSurfaceDeps } from "#src/assistant/index";
 
 export function composeMemoryAgentPlugins(required: { routeDeps: () => NewsletterRouteDeps & AdminCommandSurfaceDeps }, _optional = {}) {
   const { routeDeps } = required;
-  const siteBinding = describeSiteBinding();
+  const siteBinding = describeMemorySiteBinding();
   const agentPluginLayout = resolveAgentPluginLayout({ siteDir: siteBinding.dir });
   const agentPluginLifecycle = createTovuAgentPluginLifecycle({ layout: agentPluginLayout }, {
     bundledSourceRoot: bundledAgentPluginsDir(),

@@ -61,7 +61,7 @@ describe("resolved screen boundary", () => {
     for (const [themeId, scheme] of [["classic", "dark"], ["glass", "dark"], ["glass", "light"], ["classic", "light"]] as const) {
       act(() => applyAdminThemeToDocument({ state: { themeId, scheme } }, { root }));
       await waitFor(() => expect(result.current.state).toEqual({ themeId: "classic", scheme }));
-      expect(result.current.props).toEqual({ "data-theme": "light" });
+      expect(result.current.props).toEqual({ "data-theme": scheme });
     }
     unmount();
     root.setAttribute("data-color-scheme", "dark");

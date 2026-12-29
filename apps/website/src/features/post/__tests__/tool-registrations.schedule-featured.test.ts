@@ -214,3 +214,22 @@ test("catalog: create/update schemas publish publishAt + featuredImage, and thei
     assert.match(featured.description ?? "", /featured image: the id or slug of an EXISTING image in the media library/);
   }
 });
+
+for (const kind of ["post", "page"] as const) test(`assistant saves enforce the title limit for ${kind}s`, async () => {
+  const { deps, postRepo } = await fakeRouteDeps();
+  const create = tool(deps, "content_post_create");
+  const update = tool(deps, "content_post_update");
+  const tooLong = "a".repeat(201);
+
+  await assert.rejects(() => call(create, { kind, title: tooLong }), /title must be 200 characters or fewer/);
+  await call(create, { kind, title: "a".repeat(200) });
+
+  const legacyTitle = "b".repeat(201);
+  await seedPost(postRepo, { kind, title: legacyTitle });
+  await call(update, { kind, id: "p1", title: legacyTitle, slug: "different-slug" });
+  await assert.rejects(() => call(update, { kind, id: "p1", title: tooLong }), /title must be 200 characters or fewer/);
+
+  const saved = await postRepo.findById({ workspaceId: WORKSPACE_ID, id: "p1" });
+  assert.equal(saved?.title, legacyTitle);
+  assert.equal(saved?.slug, "different-slug");
+});

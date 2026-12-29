@@ -27,9 +27,15 @@ test("dev keeps the checkout default despite Documents sites, while explicit sel
     assert.equal(fs.existsSync(path.join(dir, ".tovu-running.json.lock")), false);
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
-test("Jini linking includes the Desktop consumer that needs the shared home exports", () => {
-  const desktop = jiniConsumers({ root: tovuRepoRoot }).find((consumer) => consumer.dir.endsWith(path.join("apps", "desktop")));
-  assert.ok(desktop); assert.ok(desktop.names.includes("platform"));
+// apps/desktop is a root workspace member, so its Jini packages are hoisted and linked at the root.
+test("Jini linking covers the Desktop dependencies that need the shared home exports", () => {
+  const manifest = JSON.parse(fs.readFileSync(path.join(tovuRepoRoot, "apps", "desktop", "package.json"), "utf8"));
+  const desktopNames = Object.keys({ ...manifest.dependencies, ...manifest.devDependencies })
+    .filter((name) => name.startsWith("@jini-ai/")).map((name) => name.slice("@jini-ai/".length));
+  assert.ok(desktopNames.includes("platform"));
+  const root = jiniConsumers({ root: tovuRepoRoot }).find((consumer) => consumer.dir === tovuRepoRoot);
+  assert.ok(root);
+  assert.deepEqual(desktopNames.filter((name) => !root.direct.includes(name) || !root.names.includes(name)), []);
 });
 
 test("an existing owner exit explains no server was started and gives the exact alternate-site command", () => {

@@ -3,7 +3,7 @@ import test, { describe } from "node:test";
 
 import type { AgentExecutorRunInput } from "@jini-ai/daemon";
 import { assistantCliPermissions } from "@tovu/contracts/assistant-native-fallbacks";
-import { resolveHostSignals } from "#src/server/runtime/composition/host-signals";
+import { resolveHostSignals } from "#src/features/agent-plugins/host-signals";
 import { captureDaemonRun } from "./helpers/daemon-source.js";
 
 /**
@@ -153,6 +153,34 @@ describe("executeRun — filesystem access level", () => {
       assert.ok(input.disallowedTools?.some(tool => tool.startsWith("Read(")), "Tovu's Read deny list still applies");
     });
   }
+});
+
+// A scheduled run has nobody to click a card, so it must not wait on one.
+describe("executeRun — approvals", () => {
+  test("a scheduled run is unattended", async () => {
+    const routine = { routineId: "r1", runId: "rr1", catchUp: false, slotAt: null };
+    const input = await captureDaemonRun({ prompt: "go", conversationId: "routine-rr1", routine }, { bindings: { routeDeps: {} } });
+    assert.equal(input.approvals, "unattended");
+  });
+
+  test("a chat run states no approvals override, so it keeps the site's cards", async () => {
+    const input = await captureDaemonRun({ prompt: "go" });
+    assert.equal("approvals" in input, false);
+  });
+});
+
+// A run that omits `liveChat` gets an identity guessed by Jini, which counts it as a second person
+// and closes every live chat on the site. Another admin's run must opt out instead.
+describe("executeRun — live chat identity", () => {
+  test("a run that is not the owner's opts out of live chats", async () => {
+    const input = await captureDaemonRun({ prompt: "go" }, { bindings: { routeDeps: {} } });
+    assert.equal(input.liveChat, false);
+  });
+
+  test("the owner's run names the owner", async () => {
+    const input = await captureDaemonRun({ prompt: "go" }, { bindings: { routeDeps: { ownerPrincipalId: Promise.resolve("daemon-test-principal") } } });
+    assert.equal(input.liveChat && input.liveChat.principalId, "daemon-test-principal");
+  });
 });
 
 describe("observeRunToolGaps — the owner's audit", () => {

@@ -1,13 +1,11 @@
 /** Tovu's server build and runtime-asset staging. Node filesystem operations work on Windows too. */
 import { cpSync, mkdirSync, rmSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
-import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { composeBundledAgentPluginRoot, skipTestFolders } from './compose-bundled-agent-plugins.mjs';
 
 export function buildServer({ repoRoot }, { npmCli = process.env.npm_execpath,
-  tscCli = createRequire(path.join(repoRoot, 'package.json')).resolve('typescript/bin/tsc'),
   runNode = ({ args }) => {
     const result = spawnSync(process.execPath, args, { cwd: repoRoot, stdio: 'inherit' });
     if (result.error) throw result.error;
@@ -21,7 +19,8 @@ export function buildServer({ repoRoot }, { npmCli = process.env.npm_execpath,
   runNode({ args: [npmCli, 'run', 'build', '--workspace=@tovu/sdk'] });
   // Deleted source files must not survive into the next runtime as stale compiled modules.
   rmSync(path.join(repoRoot, 'dist/src'), { recursive: true, force: true });
-  runNode({ args: [tscCli, '-p', 'tsconfig.json'] });
+  rmSync(path.join(repoRoot, 'dist/plugin-adapters'), { recursive: true, force: true });
+  runNode({ args: [npmCli, 'run', 'build:server:emit'] });
   runNode({ args: [path.join(repoRoot, 'development/scripts/emit-dist-package-json.mjs')] });
   stageServerRuntimeAssets({ repoRoot }, { npmCli, selection });
 }

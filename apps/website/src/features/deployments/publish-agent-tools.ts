@@ -6,6 +6,7 @@ import type { AssistantSurfaceDeps } from '@jini-ai/core/contracts/site/daemon-s
 import type { StaticPublishToolDeps } from './publish-tool-deps.js';
 import type { StaticPublishToolDeps as JiniStaticPublishToolDeps } from '@jini-ai/devops/deploy/site/publish-tool-deps';
 import { staticPublishPorts } from './static-publish/adapter.js';
+import { exportForPublish } from './static-publish/host-warnings.js';
 import { credentialStorePorts, describeCredential, hasDefaultForPublish, resolveForPublish, resolveDefaultForPublish } from './publish-credentials/store.js';
 import { verificationPorts } from './static-publish/verify.js';
 import { requireToolPermission } from '@jini-ai/core';
@@ -92,10 +93,10 @@ export const staticPublishAgentToolCatalog: AgentToolDefinition[] = [
   {
     name: "deployment_preview_static_publish",
     description:
-      "Previews publishing the current site WITHOUT publishing anything. Hosts with authenticatedPreview require projectName (same value at execute) and resolve the selected credential server-side for authenticated READS of resource collisions and current domain records/bindings/routes. providerInspection includes the exact hosting/domain changes and per-hostname states; inventoryStatus unknown refuses domain changes. This never uploads or provisions. Other hosts retain local-only previews: validates the target's config fields, reports the base path a real publish would use (computed from the host and its config, never passed in, so it can never mismatch the export), and reports whether a publish credential is configured for that target (true/false only, never the credential itself). Use this before telling a human what a publish would do, or to check readiness. This tool NEVER publishes or changes remote state. Authenticated previews send provider API reads; secrets never reach the caller. Account fields: when a host's config field names the account to publish under (an owner, user or organization), do NOT guess it from the human's name, email address or any other context. Call deployment_get_static_publish_capabilities first: a verified credential reports its real account login as that provider's accountLabel. Use the requested account, or default to accountLabel when present. Ask only when the target account is missing or ambiguous. If accountLabel is null and no account was supplied the account is UNKNOWN: say so plainly and ask the human directly. Never soften that question with an illustrative example, placeholder, or 'e.g. <name>' value of any kind: this tool cannot know whether a made-up example matches a real account, and offering one is how an invented account name once got published to.",
+      "Previews publishing the current site WITHOUT publishing anything. Hosts with authenticatedPreview require projectName (same value at execute) and resolve the selected credential server-side for authenticated READS of resource collisions and current domain records/bindings/routes. providerInspection includes the exact hosting/domain changes and per-hostname states; inventoryStatus unknown refuses domain changes. For registrar changes, read providerInspection.domains.registrarInstructions and give the person its exact nameservers or record type, name and value, plus any attachFirst step. Review managedRecords with the person before asking them to approve the publish. The person saves nameserver changes in the registrar’s Nameservers settings and enters DNS records in the DNS editor where their zone is hosted. Then wait for propagation and preview again. Tovu and its assistant cannot change nameservers. This never uploads or provisions. Other hosts retain local-only previews: validates the target's config fields, reports the base path a real publish would use (computed from the host and its config, never passed in, so it can never mismatch the export), and reports whether a publish credential is configured for that target (true/false only, never the credential itself). Use this before telling a human what a publish would do, or to check readiness. This tool NEVER publishes or changes remote state. Authenticated previews send provider API reads; secrets never reach the caller. Account fields: when a host's config field names the account to publish under (an owner, user or organization), do NOT guess it from the human's name, email address or any other context. Call deployment_get_static_publish_capabilities first: a verified credential reports its real account login as that provider's accountLabel. Use the requested account, or default to accountLabel when present. Ask only when the target account is missing or ambiguous. If accountLabel is null and no account was supplied the account is UNKNOWN: say so plainly and ask the human directly. Never soften that question with an illustrative example, placeholder, or 'e.g. <name>' value of any kind: this tool cannot know whether a made-up example matches a real account, and offering one is how an invented account name once got published to.",
     sideEffects: "none",
     authorization: { permission: DEPLOYMENTS_READ_PERMISSION },
-    inputExample: { target: "cloudflare-pages", projectName: "studio-preview" },
+    inputExample: { target: "example-host", projectName: "studio-preview" },
     inputSchema: PREVIEW_STATIC_PUBLISH_SCHEMA,
   },
   {
@@ -126,7 +127,7 @@ export const staticPublishAgentToolCatalog: AgentToolDefinition[] = [
       "Generates the exact steps (and, where applicable, the exact policy JSON with the real names substituted in) a host needs in the human's own console before a published site is reachable, such as making a storage bucket publicly readable. Only some hosts have such steps; for the others this refuses with the reason. Tovu composes this but NEVER applies it: the human applies it themselves in their own provider console. This is a PURE READ: it writes nothing, calls no API, and does not need a saved credential (call it before or after credential_save with kind publish-host). Relay the returned 'steps' as prose plus copyable code blocks for any 'consoleJson' present, and relay 'warning' verbatim if present: it can say the step needs a DIFFERENT login than the saved credential, so say so plainly.",
     sideEffects: "none",
     authorization: { permission: DEPLOYMENTS_READ_PERMISSION },
-    inputExample: { target: "s3-compatible", bucket: "studio-public", region: "us-east-1" },
+    inputExample: { target: "example-object-storage", bucket: "studio-public", region: "us-east-1" },
     inputSchema: GENERATE_BUCKET_HOSTING_SETUP_SCHEMA,
   },
 ];
@@ -157,7 +158,9 @@ export function buildPublishHostCredentialHandler(required: { deps: StaticPublis
   return credentialWithPorts({ ...required, deps: { ...required.deps, ...publishToolPorts, get env() { return process.env; } } });
 }
 export function buildStaticPublishRegistrations(deps: StaticPublishToolDeps, surfaces: AssistantSurfaceDeps) {
-  return buildWithPorts({ ...deps, ...publishToolPorts, get env() { return process.env; } }, surfaces);
+  // Read the exporter per run: composition and tests may rebind it after registration.
+  const exportSiteBound = exportForPublish<Parameters<StaticPublishToolDeps['exportSiteBound']>[0]>({ exportSiteBound: options => deps.exportSiteBound(options) });
+  return buildWithPorts({ ...deps, ...publishToolPorts, exportSiteBound, get env() { return process.env; } }, surfaces);
 }
 export function contributeStaticPublishTools(): ToolContributor<StaticPublishToolDeps, AssistantSurfaceDeps> {
   return { domain: 'static-publish', build: buildStaticPublishRegistrations, risk: staticPublishDerivedRisk };

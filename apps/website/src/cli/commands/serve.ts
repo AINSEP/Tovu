@@ -1,20 +1,19 @@
 import { bindProcessIncidents } from "../../server/runtime/composition/error-reporter.js";
 import { processBuildConstants } from "../../server/runtime/composition/build-constants.js";
-import { parsePortValue } from "@jini-ai/cli";
+import { parsePort } from "./serve-port.js";
 import { reportSitesSyncWarning } from "../../platform/site-dir/sites-home.js";
 import { resolveSiteDatabasePaths } from "../../platform/site-dir/site-databases.js";
 import { claimServingSite, claimSiteRunning } from "../../platform/site-dir/site-running.js";
 import { setTimeout as sleep } from "node:timers/promises";
 import path from "node:path";
 
-import { createServingApp } from "../../server/runtime/composition/serving-app.js";
 import { createSiteRouteDeps } from "../../server/runtime/composition/deps.js";
 import { pinSiteListenerOrigin } from "../../server/runtime/boot/site-listener-origin.js";
 import { ValidationError, type ConfigJson } from "../../platform/site-dir/index.js";
+import { readSiteConfig } from "../../platform/site-dir/read-site-dir.js";
 import { SITE_BINDING_NOT_SWITCHABLE_ENV } from "../../platform/site-dir/site-registry.js";
 import { closeSiteDirBoot, type BootSiteDirResult } from "../../platform/site-dir/boot-site-dir.js";
 import { bootSiteDir } from "#src/server/runtime/composition/site-dir";
-import type { SiteStore } from "../../server/runtime/composition/open-site-store.js";
 import type { CreateSiteRouteDepsOverrides } from "../../server/runtime/composition/site-deps/overrides.js";
 import { awaitBootWorkWithinBound } from "@jini-ai/server/shutdown/boot-work";
 import { closeWithinBound } from "@jini-ai/server/shutdown";
@@ -27,6 +26,7 @@ import { registerPluginSdkResolver } from "../../features/plugin-runtime/sdk-res
 import { ensureAgentDaemonToken, ensureToolExecToken } from "../../assistant/index.js";
 import { initializeStartupSecrets } from '../../platform/secrets/startup-secrets.js';
 import { runProductionReadinessGateOrExit } from "../../server/runtime/boot/boot-readiness-gate.js";
+import { warnOnStoredDefaultOwnerPassword } from "../../server/runtime/boot/default-owner-password-warning.js";
 import { warnIfNoSiteKeyAtBoot } from "../../server/runtime/boot/site-key-boot-notice.js";
 import { ensureSiteKeyForBoot } from "../../server/runtime/composition/site-key-write-bindings.js";
 import { findSiteKeyDependentData } from "../../platform/site-dir/site-key-dependent-data.js";
@@ -34,13 +34,14 @@ import { runBootLifecycle } from "../../server/runtime/lifecycle/boot-lifecycle.
 import { buildBootModules, logCriticalBootFailures } from "../../server/runtime/boot/bootstrap.js";
 import { resolveBindHost, DEFAULT_LOCAL_BIND_HOST } from "@jini-ai/devops/local-dev";
 import { setReadinessSnapshot } from "../../server/runtime/lifecycle/readiness-state.js";
-import type { prepareSiteHttpServing } from "../../server/runtime/boot/site-http-readiness.js";
+import type { RunServeCommandInput, RunServeCommandOptional, ServeOwnership } from "./serve.types.js";
+export type { RunServeCommandInput, RunServeCommandOptional, ServeOwnership } from "./serve.types.js";
 import { serveListening } from "./serve-listen.js";
-import { createConsoleLogger } from "@jini-ai/core/primitives";
+import { createServerLogger } from "#src/platform/observability/server-logger";
 import { EnvConfigError } from "@jini-ai/core/config/env-schema";
 import { readTovuBootEnv, type TovuBootConfig } from "../../server/runtime/configuration/env-schema.js";
 
-const consoleLogger = createConsoleLogger({ prefix: "" });
+const consoleLogger = createServerLogger({ event: "server.lifecycle" });
 
 
 /**
@@ -72,52 +73,32 @@ const consoleLogger = createConsoleLogger({ prefix: "" });
  * The helper gates itself on the dev-proxy env and SEA packaging.
  */
 
-export interface RunServeCommandInput {
-  dir: string;
-  port?: string;
-  workspaceId?: string;
-  /**
-   * IP address to bind (LAN-bind plan, 2026-09-23). Wins over `TOVU_HOST` — same precedence shape
-   * as `--port` over the `PORT` env var, and the same reason: an explicit flag on THIS invocation is
-   * a stronger signal than an ambient env var that might be stale or inherited from a parent shell.
-   * Unset means "defer to `TOVU_HOST`, then `DEFAULT_LOCAL_BIND_HOST`" — see `resolveBindHost`.
-   */
-  host?: string;
-  /**
-   * Print a single-use loopback boot token on stdout once the listener is up, for a launching
-   * process to exchange for an admin session (`features/identity/boot-session-token-binding.ts`). Default
-   * OFF: an operator running this by hand must never have a secret appear in their terminal, and a
-   * server that mints nothing has the redemption route permanently closed.
-   */
-  emitBootToken?: boolean;
-}
-
 const DEFAULT_PORT = 3000;
 
-/** behavior.spec.md §4: `--port` must be an integer in 1..65535 — out-of-range/non-integer is VALIDATION, not a fall-through. */
-function parsePort({ raw }: { raw: string | number }, _options = {}): number {
-  return parsePortValue({ raw }, { invalid: ({ reason, value }) => new ValidationError({ message: reason === "not-integer"
-    ? `--port must be an integer between 1 and 65535 (got "${raw}")`
-    : `--port must be between 1 and 65535 (got ${value})` }) });
-}
-
 /** BR-02: `--port` flag, then `config.json.port`, then `PORT` env, then 3000 — first PRESENT value wins; a present-but-invalid value at any tier is VALIDATION, never a fall-through to the next tier. */
-function resolveServePort(input: RunServeCommandInput, config: ConfigJson, envPort: number | undefined): number {
+function resolveServePort(
+  { input, configPort, envPort }: { input: RunServeCommandInput; configPort: ConfigJson["port"]; envPort: number | undefined },
+  _optional = {},
+): number {
   if (input.port !== undefined) return parsePort({ raw: input.port });
-  if (config.port !== null && config.port !== undefined) return parsePort({ raw: config.port });
+  if (configPort != null) return parsePort({ raw: configPort });
   // Already validated by `readServeBootEnv` before `bootSiteDir` opened anything.
-  if (envPort !== undefined) return envPort;
-  return DEFAULT_PORT;
+  return envPort ?? DEFAULT_PORT;
 }
 
 /**
  * Reads this process's boot env once, before `bootSiteDir` opens a store or anything listens. An
  * explicit `--port` on this invocation outranks the ambient `PORT`, so a stale `PORT` is not
  * validated when the flag is given. A bad value surfaces as VALIDATION, as a bad `--port` does.
+ * A configured site port also outranks the ambient `PORT`.
  */
-function readServeBootEnv({ input }: { input: RunServeCommandInput }, _optional = {}): TovuBootConfig<"website"> {
-  const env = input.port === undefined ? process.env : { ...process.env, PORT: undefined };
-  try { return readTovuBootEnv({ env, scope: "website" }); }
+function readServeBootEnv({ input, target }: { input: RunServeCommandInput; target: string }, _optional = {}) {
+  // Read the config early only if it decides whether to validate PORT. Retain that port selection
+  // through boot so a concurrent edit cannot split validation from the listener's choice.
+  const checkedConfig = input.port === undefined && process.env.PORT !== undefined ? readSiteConfig({ dir: target }) : undefined;
+  const useEnvPort = input.port === undefined && checkedConfig?.port == null;
+  const env = useEnvPort ? process.env : { ...process.env, PORT: undefined };
+  try { return { bootEnv: readTovuBootEnv({ env, scope: "website" }), checkedConfig }; }
   catch (error) { throw error instanceof EnvConfigError ? new ValidationError({ message: error.message }) : error; }
 }
 
@@ -172,14 +153,6 @@ export function pinServedSiteDirIntoEnv({ target }: { target: string }, { env = 
   env[SITE_BINDING_NOT_SWITCHABLE_ENV] = "1";
 }
 
-export interface RunServeCommandOptional {
-  /** Preserve the real boot while allowing per-command resolver and worker lifecycle witnesses. */
-  registerPluginSdkResolver?: typeof registerPluginSdkResolver;
-  createServingApp?: typeof createServingApp;
-  prepareSiteHttpServing?: typeof prepareSiteHttpServing;
-  markStartupFailed?: () => void;
-}
-
 /**
  * Run `tovu serve <dir> [--port]`: validate/guard/migrate/stamp/resolve the install dir
  * (`bootSiteDir`), wire the existing composition root's `overrides` branch, and bind a listener.
@@ -206,7 +179,8 @@ export async function runServeCommand(input: RunServeCommandInput, optional: Run
   await initializeStartupSecrets({}, {});
   ensureAgentDaemonToken({}, {});
   ensureToolExecToken({}, {});
-  const bootEnv = readServeBootEnv({ input });
+  const target = resolveDirectoryTarget({ dirArg: input.dir });
+  const { bootEnv, checkedConfig } = readServeBootEnv({ input, target });
 
   // The shared gate contains unsafe defaults for production CLI boots and is inert locally.
   // See runtime/boot/boot-readiness-gate.ts for the policy.
@@ -214,42 +188,29 @@ export async function runServeCommand(input: RunServeCommandInput, optional: Run
 
   warnIfLegacyEnvVarsIgnored({ bootEnv });
 
-  const target = resolveDirectoryTarget({ dirArg: input.dir });
   // Must precede EVERY `siteDir()`-derived read below (and the daemon spawn much further down) —
   // see {@link pinServedSiteDirIntoEnv} for the divergence this closes.
   pinServedSiteDirIntoEnv({ target: target });
-  // Persist captured log lines to `<site>/ops/logs/server.log` (L2), including those buffered since
-  // `installServerLogCapture()` above, so errors survive a restart; reads merge the daemon's log too.
-  const logFiles = serverLogFilePaths({ siteDir: target });
-  attachServerLogFile({ filePath: logFiles.server }, { alsoRead: [logFiles.daemon] });
   pinPlainHttpIntoEnv();
   const runningLease = await claimServingSite({ dir: target, app: bootEnv.TOVU_RUNNING_APP === "Desktop" ? "Desktop" : "Web", scheme: "http", claim: claimSiteRunning, sleep, mono: () => performance.now() });
   if (runningLease.attached) return;
+  // The serving owner alone rotates the log. Persist its buffered boot lines after acquiring the
+  // lease so failures survive a restart. Readers also see the daemon's separate log.
+  const logFiles = serverLogFilePaths({ siteDir: target });
+  attachServerLogFile({ filePath: logFiles.server }, { alsoRead: [logFiles.daemon] });
   let bootResult: BootSiteDirResult;
   try { bootResult = await bootSiteDir({ dir: target }, { workspaceId: input.workspaceId }); }
   catch (error) { runningLease.release(); throw error; }
   // Roll back the site's workers and storage on a failed startup.
   const owned: ServeOwnership = { bootResult, composedStore: undefined, workers: [], bootWork: [], runningLease };
   try {
-    await serveBootedSite({ input: input, target: target, owned: owned, optional: optional, bootEnv, incidents });
+    const port = resolveServePort({ input, configPort: (checkedConfig ?? bootResult.config).port, envPort: bootEnv.PORT });
+    await serveBootedSite({ input, target, owned, optional, port, bootEnv, incidents });
   } catch (err) {
     optional.markStartupFailed?.();
     await closeWithinBound({ close: () => releaseServeOwnership({ owned }), label: "the refused site's resources", logger: consoleLogger });
     throw err;
   }
-}
-
-/** What a `tovu serve` run holds open once `bootSiteDir` has succeeded. */
-export interface ServeOwnership {
-  runningLease: ReturnType<typeof claimSiteRunning>;
-  readonly bootResult: BootSiteDirResult;
-  /** The composition's store (`onStoreOpened`); closing it stops the guest-chat sweep first. */
-  composedStore: SiteStore | undefined;
-  /** Background loops started by `createServingApp`. */
-  readonly workers: Array<{ stop(): Promise<void> }>;
-  /** Boot passes the composition started and never awaited, which read the store: the legacy
-   *  publish-credential tail and `createApp`'s BYOK pass. See `await-boot-work.ts`. */
-  readonly bootWork: Array<Promise<unknown>>;
 }
 
 /** Stops workers, waits for boot readers within their bound, then closes the owned store. */
@@ -345,15 +306,14 @@ async function runServeBootLifecycle({ deps, dbPath }: { deps: Awaited<ReturnTyp
     // outcome for the identical failure without inventing a new SPEC-003 error code for it.
     throw new Error("Refusing to boot — a critical module failed. See failures above.");
   }
+  await warnOnStoredDefaultOwnerPassword({ deps });
 }
 
 /**
  * {@link runServeCommand} after `bootSiteDir`: compose, run the boot lifecycle, bind the listener and
  * install the BR-07 shutdown. Records what it starts in `owned`, so a rejection can be cleaned up.
  */
-async function serveBootedSite({ input, target, owned, optional, bootEnv, incidents }: { input: RunServeCommandInput; target: string; owned: ServeOwnership; optional: RunServeCommandOptional; bootEnv: TovuBootConfig<"website">; incidents: ReturnType<typeof bindProcessIncidents> }, _options = {}): Promise<void> {
-  const { bootResult } = owned;
-  const port = resolveServePort(input, bootResult.config, bootEnv.PORT);
+async function serveBootedSite({ input, target, owned, optional, port, bootEnv, incidents }: { input: RunServeCommandInput; target: string; owned: ServeOwnership; optional: RunServeCommandOptional; port: number; bootEnv: TovuBootConfig<"website">; incidents: ReturnType<typeof bindProcessIncidents> }, _options = {}): Promise<void> {
   // LAN-bind plan (2026-09-23): loopback-only unless TOVU_HOST opts in. Resolved before the boot
   // lifecycle below, same reasoning as `port` above — a bad value fails fast as VALIDATION rather
   // than after `bootSiteDir`'s migrations/side effects have already run.

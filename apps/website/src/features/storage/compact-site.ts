@@ -1,9 +1,10 @@
 import path from "node:path";
 import type files from "node:fs/promises";
+import { errorCodeOf } from "@jini-ai/core/primitives/errors";
 import type { convertToIncrementalVacuum } from "@jini-ai/db/sqlite";
 import type { SqliteCompactionFs, SqliteConversionOutcome } from "@jini-ai/core/contracts/storage";
-import type { CopyCoordinator } from "#src/platform/db/sqlite/copy-coordinator";
-import type { SiteStorage } from "#src/platform/site-dir/types";
+import type { CopyCoordinator } from "@jini-ai/db/sqlite";
+import type { SiteStorage } from "#src/platform/site-dir/index";
 import type { compactionMarkerStore } from "./compaction-marker.js";
 
 export async function compactStoppedSite(
@@ -26,6 +27,14 @@ export async function compactStoppedSite(
     const paths = resolvePaths({ dir }, { reserveIdentity: false });
     if (paths.storage.kind !== "sqlite") throw new Error("Compaction is only available for SQLite websites.");
     const markers = markerStore({ opsDir: path.join(dir, "ops"), lease });
+    const conversionFs = {
+      ...fs,
+      // A stopped SQLite database can have no WAL file. Its size contributes zero to the budget.
+      size: (file: string) => fs.size(file).catch((error: unknown) => {
+        if (errorCodeOf({ error }) === "ENOENT" && file.endsWith("-wal")) return 0;
+        throw error;
+      }),
+    };
     const results: { name: "content" | "chat"; outcome: SqliteConversionOutcome }[] = [];
     for (const name of ["content", "chat"] as const) {
       if (!databases.includes(name)) continue;
@@ -36,7 +45,7 @@ export async function compactStoppedSite(
         continue;
       }
       const outcome = await copyMutex.runExclusive({ opsDir: path.dirname(filePath), work: () => convert({
-        filePath, open, marker: markers.forDatabase({ name }, {}), holdsRunningLease: lease.isHeld, fs, now,
+        filePath, open, marker: markers.forDatabase({ name }, {}), holdsRunningLease: lease.isHeld, fs: conversionFs, now,
       }, {}) });
       results.push({ name, outcome });
     }

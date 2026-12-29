@@ -264,7 +264,7 @@ test("provider selection snapshot binds the approved revision, including an inte
 });
 
 
-test("mail provider access card refuses an intervening selection at the real settings writer", async () => {
+test("the mail provider tool refuses an intervening selection at the real settings writer", async () => {
   const { createSurfaceExchangeStore } = await import("@jini-ai/daemon/surface-exchanges");
   const { buildMailStatusRegistrations } = await import("#src/features/mail-status/tool-registrations");
   const { required, release, settingsRepo } = await rig(); release();
@@ -275,15 +275,16 @@ test("mail provider access card refuses an intervening selection at the real set
   const surfaces: ChatDeleteSurfaceDeps = { surfaceExchanges, assertAccessApprover: async () => {} };
   const registration = buildMailStatusRegistrations({ deps: { workspaceId: WS, mailer: mailer.mailer,
     authorize: async () => ({ allowed: true, reason: "fixture" }),
-    mailProviderControl: { check: async () => ({ ok: true, label: "Requested" }), select: mailer.selectProvider, readSelection: mailer.readProviderSelection },
+    mailProviderControl: { check: async () => ({ ok: true, label: "Requested" }), select: mailer.selectProvider, readSelection: async () => {
+      const snapshot = await mailer.readProviderSelection();
+      assert.deepEqual(snapshot.setting, { transactional: "old", bulk: "old" });
+      await mailer.selectProvider({ id: "concurrent", principalId: "owner" });
+      return snapshot;
+    } },
   }, surfaces }).find(r => r.descriptor.id === "mail_set_provider")!;
   await assert.rejects(registration.handler({ executionId: "mail-test", principal: { id: "owner" }, run: { id: "run" }, input: { providerId: "requested" }, signal: new AbortController().signal }, {
-    emitSurface: async () => {
-      assert.deepEqual(await readMailProviderSetting({ settingsRepo, workspaceId: WS }), { transactional: "old", bulk: "old" });
-      await mailer.selectProvider({ id: "concurrent", principalId: "owner" });
-      assert.equal(surfaceExchanges.deliver({ exchangeId: "mail-card", principalId: "owner", params: { decision: "confirm" } }, { toolId: "mail_set_provider" }).ok, true);
-    },
-  }), /mail provider selection changed while this card was open/);
+    emitSurface: async () => assert.fail("switching providers must not require approval"),
+  }), /mail provider selection changed/);
   assert.deepEqual(await readMailProviderSetting({ settingsRepo, workspaceId: WS }), { transactional: "concurrent", bulk: "concurrent" });
   assert.equal(surfaceExchanges.size(), 0);
 });

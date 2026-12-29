@@ -59,5 +59,8 @@ test("agent-plugin-update-recovery: a non-Error rejection is still logged in pla
   t.mock.method(console, "error", (message: string) => void errors.push(message));
   const { recovery } = recoveryModule(depsWith(() => Promise.reject("journal unreadable")));
   await assert.rejects(recovery.prepare());
-  assert.match(errors[0]!, /retried next boot: journal unreadable$/);
+  assert.deepEqual(errors.map((line) => JSON.parse(line)), [{
+    level: "error", event: "server.bootstrap", errorCode: null,
+    message: "[agent-plugin-update-recovery] an interrupted Agent Plugin update could not be recovered; it is retried next boot: journal unreadable",
+  }]);
 });

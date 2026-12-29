@@ -5,7 +5,7 @@ import type { ToolCatalogEntry as DescribedEntry, ToolCatalogQuery } from "@jini
 import { buildToolCatalogQuery as buildCatalogSnapshot, createRefreshingToolCatalogQuery, listToolCatalogEntries as listCatalogEntries, type SearchEnricher } from "@jini-ai/registry/tool-catalog-builder";
 import { createSqliteCatalogStoreFactory } from "@jini-ai/registry/tool-catalog-builder/sqlite";
 
-import { indexedDescriptionFor, KEYWORD_MARKER, stripSearchKeywords } from "./tool-search-keywords.js";
+import { indexedDescriptionFor, KEYWORD_MARKER, stripSearchKeywords, toolSearchQueries } from "./tool-search-keywords.js";
 import { PAGE_HTML_CONTRACT } from "../contracts/core/page-html.js";
 import { currentToolIdFor } from "./content-read-tool.js";
 
@@ -54,18 +54,22 @@ const enricher: SearchEnricher = {
 function indexableDescription({ id, description }: { id: string; description: string }, _optional = {}): string {
   const authored = withoutBatchGuidance({ description });
   const actionParagraphOnly = id === "sites_create_site" || id === "pages_read_html" || id === "deployment_execute_static_publish" || id === "page.navigate" || authored.includes(PAGE_HTML_CONTRACT);
-  return actionParagraphOnly ? authored.split("\n\n", 1)[0]! : authored;
+  return actionParagraphOnly ? (authored.split("\n\n", 1)[0] ?? "") : authored;
 }
-/** Move a tool's search words out of its description and into the ranker's `keywords` field. The ranker
- * indexes only a sectioned description's opening, so words folded behind the marker (every content_read
- * card) were never indexed, and in an unsectioned one they carried only prose weight. */
-function withSearchVocabulary(descriptor: ToolDescriptor, optional: { readonly includeDoc2query?: boolean } = {}): ToolDescriptor {
+/** Preserve folded vocabulary and pass the tool's declared queries to Jini's phrase index.
+ * Some frontend registrations omit metadata, so use the same native fallback as the keyword index. */
+function withSearchVocabulary(descriptor: ToolDescriptor, options: { readonly includeDoc2query: boolean }): ToolDescriptor {
   const { id, description = "", metadata, keywords } = descriptor;
   const markerAt = description.indexOf(KEYWORD_MARKER);
   const folded = markerAt < 0 ? undefined : description.slice(markerAt + KEYWORD_MARKER.length);
-  const declared = indexedDescriptionFor({ toolId: id, description: "" }, { ...optional, ...(metadata ? { metadata } : {}) });
+  const declared = indexedDescriptionFor({ toolId: id, description: "" }, { ...options, ...(metadata ? { metadata } : {}) });
   const vocabulary = [keywords, folded, declared].filter(Boolean).join(" ");
-  return vocabulary ? { ...descriptor, description: stripSearchKeywords({ indexed: description }), keywords: vocabulary } : descriptor;
+  const search = metadata?.search;
+  const queries = toolSearchQueries({ toolId: id, metadata });
+  return { ...descriptor,
+    ...(vocabulary ? { description: stripSearchKeywords({ indexed: description }), keywords: vocabulary } : {}),
+    ...(queries?.length ? { metadata: { ...metadata, search: { ...search, queries } } } : {}),
+  };
 }
 const classifier = { classify: ({ id }: { id: string }) => sourceForToolId({ id: id }) };
 
@@ -105,6 +109,7 @@ function describeContentReadFamily(
  * SQLite connection when that revision changes, preserving the snapshot owner and avoiding
  * leaked replacement connections. Static test registries without a revision remain snapshots.
  *
+ * A caller holding an immutable roster can defer its first seed until search or describe.
  * @complexity O(r) to seed (r = registered tools); search/describe are SQLite's own
  * FTS5/index cost, not this function's.
  * @overallScore 100
@@ -114,7 +119,7 @@ export function buildToolCatalogQuery(
   /** Test seam. `false` seeds the raw descriptions with no operator vocabulary folded in — the ONLY
    *  caller is `tool-search-quality.eval.ts`, which needs a true before/after on the same case set to
    *  make its improvement attributable rather than asserted. Production always wants the default. */
-  options: { readonly includeSearchKeywords?: boolean; readonly includeDoc2query?: boolean; readonly clock?: Clock } = {},
+  options: { readonly includeSearchKeywords?: boolean; readonly includeDoc2query?: boolean; readonly clock?: Clock; readonly deferIndex?: boolean } = {},
 ): ToolCatalogQuery & { dispose(): void } {
   const db = openNativeSqlite(":memory:");
   // Indexed text, not the raw description — see `tool-search-keywords.ts` for why. Short
@@ -140,7 +145,9 @@ export function buildToolCatalogQuery(
 
   // Reseeding on a registry revision change is Jini's (`createRefreshingToolCatalogQuery`); this
   // seed reuses the SAME `db`, so a reseed never leaks a replacement connection.
-  const catalog = createRefreshingToolCatalogQuery({ seed, registry });
+  const buildIndex = () => createRefreshingToolCatalogQuery({ seed, registry });
+  let catalog = options.deferIndex ? undefined : buildIndex();
+  const indexed = () => catalog ??= buildIndex();
 
   // Both accessors strip the folded search vocabulary back off. The keywords exist to be RANKED on,
   // never to be read: a tool's description is a contract the model reasons about, and padding it
@@ -149,9 +156,9 @@ export function buildToolCatalogQuery(
   return {
     /** Release the owned FTS connection when its principal's last live run ends. O(1). */
     dispose() { if (db.open) db.close(); },
-    search: catalog.search,
+    search: (required, optional) => indexed().search(required, optional),
     describe({ id }, { visibleToolIds } = {}) {
-      const snapshot = catalog.current();
+      const snapshot = indexed().current();
       const entry = snapshot.query.describe({ id });
       if (entry) {
         const { keywords: _searchOnly, ...visible } = entry;

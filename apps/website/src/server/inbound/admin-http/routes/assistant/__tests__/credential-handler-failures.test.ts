@@ -40,7 +40,7 @@ function depsForHandler(): AssistantSettingsRouteDeps {
   return {
     workspaceId: "ws-7", clock: { nowMs: () => Date.parse(NOW), nowIso: () => NOW }, idGen: { newId: () => "setting-9" },
     authorize: async () => ({ allowed: true, reason: "test_grant" }),
-    assistantSettingsReady: Promise.resolve(), adminAssistantEnabled: false,
+    assistantSettingsReady: Promise.resolve(), executionSettingsReady: Promise.resolve(), adminAssistantEnabled: false,
     adminExecutionCredentialRepo: new InMemoryAdminExecutionCredentialRepo(),
     siteAssistantCredentialRepo: new InMemorySiteAssistantCredentialRepo(),
     siteAssistantSecretKeyring: keyring,
@@ -80,7 +80,7 @@ const fail = async () => { throw new Error("db failed at /private/credentials.db
 // satisfy the 500 assertion. Mutation: echo the thrown error or let its rejection escape.
 test("execution GET redacts an owner-scoped repository read failure", async (t) => {
   const deps = depsForHandler();
-  const fault = t.mock.method(assistantVaultRepo({ repo: deps.adminExecutionCredentialRepo }), "findOne", fail);
+  const fault = t.mock.method(assistantVaultRepo({ repo: deps.adminExecutionCredentialRepo }), "list", fail);
   assertInternalError(await invoke(registerAdminAssistantGetExecutionCredentialRoute, deps, "get", "execution-credential"));
   assert.deepEqual(fault.mock.calls.map(({ arguments: args }) => args), [[assistantVaultContext({ kind: "personal-execution", workspaceId: "ws-7", principalId: "admin-9" })]]);
 });
@@ -203,7 +203,7 @@ for (const [field, value, message] of [
   });
 }
 
-test("execution PUT accepts numeric maxTokens and explicitly clears providerId with null", async () => {
+test("execution PUT accepts numeric maxTokens and addresses the custom provider with null without relabeling the saved row", async () => {
   const deps = depsForHandler();
   await deps.adminExecutionCredentialRepo.upsert({
     workspaceId: "ws-7", principalId: "admin-9", protocol: "openai", providerId: "old-provider",
@@ -212,14 +212,21 @@ test("execution PUT accepts numeric maxTokens and explicitly clears providerId w
   });
   assert.deepEqual(await invoke(registerAdminAssistantPutExecutionCredentialRoute, deps, "put", "execution-credential", { providerId: null, maxTokens: 4096 }), {
     statusCode: 200, jsonBody: { data: {
-      isSet: false, masked: null, tokenHint: null, protocol: "openai", providerId: null, baseUrl: "https://example.org/v1", model: "keep-model", maxTokens: 4096, updatedAt: NOW,
+      isSet: false, masked: null, tokenHint: null, protocol: "anthropic", providerId: null, baseUrl: null, model: null, maxTokens: 4096, updatedAt: NOW,
     } },
   });
   assert.deepEqual(await deps.adminExecutionCredentialRepo.findByWorkspaceAndPrincipal({ workspaceId: "ws-7", principalId: "admin-9" }), {
-    workspaceId: "ws-7", principalId: "admin-9", protocol: "openai", providerId: null,
-    baseUrl: "https://example.org/v1", model: "keep-model", maxTokens: 4096,
-    sealed: null, masked: null, aadVersion: 0, createdAt: "2026-08-01T00:00:00Z", updatedAt: NOW,
+    workspaceId: "ws-7", principalId: "admin-9", protocol: "anthropic", providerId: null,
+    baseUrl: null, model: null, maxTokens: 4096,
+    sealed: null, masked: null, aadVersion: 0, createdAt: NOW, updatedAt: NOW,
   });
+  const previous = await assistantVaultRepo({ repo: deps.adminExecutionCredentialRepo }).list({
+    ...assistantVaultContext({ kind: "personal-execution", workspaceId: "ws-7", principalId: "admin-9" }), provider: "old-provider",
+  });
+  assert.equal(previous.length, 1);
+  assert.deepEqual(previous[0]?.meta, { protocol: "openai", baseUrl: "https://example.org/v1", model: "keep-model", maxTokens: 2048 });
+  assert.equal(previous[0]?.createdAt, "2026-08-01T00:00:00Z");
+  assert.equal(previous[0]?.updatedAt, "2026-08-01T00:00:00Z");
 });
 
 test("execution PUT with a null body preserves the caller's saved settings", async () => {

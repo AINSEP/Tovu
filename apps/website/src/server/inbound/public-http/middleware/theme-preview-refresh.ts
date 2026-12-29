@@ -7,7 +7,7 @@ import { requireAdminSession } from "../../admin-http/dev-auth.js";
 import { getAuthedPrincipal } from "../../admin-http/admin-request-auth.js";
 import { failureReporterOf, sendAdminFailure } from "#src/server/inbound/shared/admin-failure";
 import type { RouteDeps } from "#src/server/routes/types";
-import { asyncRoute } from "../../../../platform/express/async-route.js";
+import { asyncRoute } from "@jini-ai/http-kit";
 import { rejectForeignWorkspace } from "#src/server/inbound/shared/route-guards";
 import {
   createPreviewRevisionCache,

@@ -1,12 +1,16 @@
 import { createDaemonSiteTools } from "./agent-daemon-site-tools.js";
 import { buildAssistantFilesystemNotices } from "./assistant-filesystem-notices.js";
 import { assistantCliPermissions, isHostedAssistantRuntime } from "@tovu/contracts/assistant-native-fallbacks";
-import { resolveHostSignals } from "#src/server/runtime/composition/host-signals";
+import { resolveHostSignals } from "#src/features/agent-plugins/host-signals";
 import { type AssistantCliPermissions } from "@tovu/contracts/assistant-subagents-policy";
 import { AsyncLocalStorage } from "node:async_hooks";
+import { randomUUID } from "node:crypto";
+import { dirname, join } from "node:path";
 import { ensureToolExecToken } from "#src/assistant/daemon-access";
+import { createSiteCliApprovals } from "./agent-daemon-cli-approvals.js";
+import type { SurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
 import { createToolRegistry } from "@jini-ai/core";
-import { type WarmClaudeOptions, bridgePreflightEntry, createAgentExecutor, probeMcpBridge, type RunLifecycle, type DelegatedResultCorrelation } from "@jini-ai/daemon";
+import { type LiveChatsOptions, bridgePreflightEntry, createAgentExecutor, probeMcpBridge, type RunLifecycle, type DelegatedResultCorrelation } from "@jini-ai/daemon";
 import { formatBridgePreflightLogLine } from "./run-log-lines.js";
 // @jini-ai/agent-runtime owns this seam; @jini-ai/daemon accepts it as an option.
 import type { PromptAugmenter } from "@jini-ai/core/contracts/agents";
@@ -19,10 +23,10 @@ import { buildAssistantRuntimeGuidance, createAssistantChromeProbe, type Assista
 import { resolveAgentPermissionMode } from "#src/contracts/core/agent-permission-mode";
 import { createAssistantAgentInventory } from "#src/assistant/agents";
 import { createCustomInstructionsCache } from "@jini-ai/agent-runtime/custom-instructions";
-import { resolveMcpJsonInjection } from "#src/assistant/mcp-injection";
+import { resolveMcpJsonInjection, SITE_MCP_SERVER_NAME } from "#src/assistant/mcp-injection";
+import { DEFAULT_AGENT_ID } from "./default-agent-id.js";
 
 export function createScopeRuntime({ env, toolExecTokenHolder }: { env: NodeJS.ProcessEnv; toolExecTokenHolder: NodeJS.ProcessEnv }, _optional = {}) {
-const DEFAULT_AGENT_ID = "claude";
 // Adopt the supervisor's private RPC credential before CLI probes or plugin hosts can spawn.
 const siteToolToken = ensureToolExecToken({ env, holder: toolExecTokenHolder }, {});
 const assistantRuntime = createNativeAgentRuntime({ env: env });
@@ -99,6 +103,18 @@ const assistantPromptAugmenter: PromptAugmenter = {
   return assistantPromptAugmenter;
 }
 
+/** Put theme file tools first within the bounded startup publication (64 tools / 256 KiB of
+ * schemas). Late contributor registration must not hide them while native file tools are visible.
+ * Only reorder admitted IDs. The catalog and executor still own visibility and authorization.
+ * @complexity O(n) time/space for n visible tools and four fixed priority IDs. No I/O. */
+export function orderStartupToolIds({ toolIds }: { toolIds: readonly string[] }, _optional = {}): string[] {
+  const themeFileTools = ["theme_list_files", "theme_read_file", "theme_edit_file", "theme_write_file"];
+  return [
+    ...themeFileTools.filter(id => toolIds.includes(id)),
+    ...toolIds.filter(id => !themeFileTools.includes(id)),
+  ];
+}
+
 export function createScopeBridge({ daemonUrl, env, registry, visibleRegistry, mintRunCredential }: {
   daemonUrl: string; env: NodeJS.ProcessEnv; registry: ReturnType<typeof createToolRegistry>; visibleRegistry: ReturnType<typeof createDaemonSiteTools>['registry'];
   mintRunCredential: (runId: string) => string;
@@ -113,18 +129,8 @@ const bridgeInjection = {
   diagnosticToolIds: () => registry.list({}).map(tool => tool.id),
   // Resolve at launch inside the live site scope: concurrent runs must not share a delete grant,
   // and diagnostic IDs must never publish schemas for tools this run cannot discover.
-  /** Put theme file tools first within Jini's bounded startup publication (64 tools / 256 KiB of
-   * schemas): late contributor registration must not hide them while native file tools are visible.
-   * Only reorder admitted IDs; the catalog and executor still own visibility and authorization.
-   * @complexity O(n) time/space for n visible tools and four fixed priority IDs. No I/O. */
-  startupToolIds: (_required: { readonly runId: string }, _optional = {}) => {
-    const toolIds = visibleRegistry.list({}).map(tool => tool.id);
-    const themeFileTools = ["theme_list_files", "theme_read_file", "theme_edit_file", "theme_write_file"];
-    return [
-      ...themeFileTools.filter(id => toolIds.includes(id)),
-      ...toolIds.filter(id => !themeFileTools.includes(id)),
-    ];
-  },
+  startupToolIds: (_required: { readonly runId: string }, _optional = {}) =>
+    orderStartupToolIds({ toolIds: visibleRegistry.list({}).map(tool => tool.id) }),
 };
   return bridgeInjection;
 }
@@ -133,22 +139,45 @@ export function warmClaudeEnabled({ env }: { env: NodeJS.ProcessEnv }): boolean 
   return env.TOVU_WARM_CLAUDE !== "0" && !isHostedAssistantRuntime({ env }, { hostSignals: resolveHostSignals({ env }) });
 }
 
-export function createScopeAgentExecutor({ warmClaude, lifecycle, assistantRuntime, cleanupFailures, bridgeInjection, assistantPromptAugmenter, delegatedResultCorrelation }: {
-  lifecycle: RunLifecycle; assistantRuntime: ReturnType<typeof createNativeAgentRuntime>;
-  warmClaude?: WarmClaudeOptions; cleanupFailures: Set<string>; bridgeInjection: ReturnType<typeof createScopeBridge>; assistantPromptAugmenter: PromptAugmenter; delegatedResultCorrelation: DelegatedResultCorrelation;
+/**
+ * Where this site's Codex chat state lives: `ops/codex-state` beside its databases (`content.db`, `chat.db`).
+ * Codex writes each conversation's rollout (the transcript) into this store so a later turn can resume it, so the
+ * store holds chat history and follows the same rule as `chat.db`: it sits in the site's private `ops/` folder,
+ * which is not served, not a publish or duplicate input, and not part of a content backup. Jini creates the folder
+ * owner-only on the first staged run, and the folder name is fixed so the state survives restarts.
+ * @param contentDbPath - The site's content database, as the daemon's bootstrap snapshot reports it.
+ * @returns An absolute path when `contentDbPath` is absolute; nothing is created here.
+ * @complexity O(1). No I/O.
+ */
+export function codexSessionStoreDirectory({ contentDbPath }: { contentDbPath: string }, _optional = {}): string {
+  return join(dirname(contentDbPath), "ops", "codex-state");
+}
+
+export function createScopeAgentExecutor({ liveChats, lifecycle, assistantRuntime, codexSessionStoreDir, cleanupFailures, bridgeInjection, assistantPromptAugmenter, delegatedResultCorrelation, surfaceExchanges, principalOfRun, console = globalThis.console }: {
+  lifecycle: RunLifecycle; assistantRuntime: ReturnType<typeof createNativeAgentRuntime>; codexSessionStoreDir: string;
+  liveChats: LiveChatsOptions; cleanupFailures: Set<string>; bridgeInjection: ReturnType<typeof createScopeBridge>; assistantPromptAugmenter: PromptAugmenter; delegatedResultCorrelation: DelegatedResultCorrelation;
+  surfaceExchanges: SurfaceExchangeStore; principalOfRun: Parameters<typeof createSiteCliApprovals>[0]['principalOfRun'];
+  console?: Pick<Console, 'error'>;
 }, _optional = {}) {
+// Without a delete card the executor refuses every full-access run (`DELETE_APPROVAL_UNAVAILABLE`).
+const approvals = createSiteCliApprovals({ surfaceExchanges, lifecycle, principalOfRun, randomUUID });
 const daemonRuntime = createDaemonRuntimePorts({ hostEnv: assistantRuntime.hostEnv });
 // The executor takes its agent runtime as one port bound to the same runtime `assistant/agents.ts` lists the Local CLI picker from:
 // `@jini-ai/daemon` pins its own exact `@jini-ai/agent-runtime`, which an install can nest as an older copy, and a runtime of its own
 // would look agents up there, so a CLI the picker shows (e.g. one added in a newer agent-runtime) would fail to start with an unknown
 // agent id. The binding also owns the runtime state and the Codex / Pi definition policies, so none is passed to the executor.
-const agentRuntime = createAgentRuntimeBindings({ runtime: assistantRuntime }) satisfies AgentRuntimePort;
+// The Codex session store is passed here, not to `createNativeAgentRuntime`, because the site's database folder is only known
+// once the bootstrap snapshot arrives, after that runtime exists. Without a store Jini stages every Codex run in a throwaway
+// home and refuses any follow-up turn that carries a resume id, so a second chat message would fail instead of resuming.
+const agentRuntime = createAgentRuntimeBindings({ runtime: assistantRuntime }, { codexSessionStoreDir }) satisfies AgentRuntimePort;
 const agentExecutor = createAgentExecutor({ lifecycle, runtime: daemonRuntime, hostEnv: assistantRuntime.hostEnv, agentRuntime }, {
   onCleanupFailure: ({ runId }) => { cleanupFailures.add(runId); console.error('[agent-daemon] CLI cleanup failed'); },
-  ...(warmClaude ? { warmClaude } : {}),
+  liveChats,
   mcpJsonInjection: bridgeInjection,
+  mcpServerName: SITE_MCP_SERVER_NAME,
   promptAugmenter: assistantPromptAugmenter,
   delegatedResultCorrelation,
+  ...approvals,
   // `claudeConfigDirIsolationEnabled` deliberately left at its `@jini-ai/daemon` default (`false`) —
   // see `CreateAgentExecutorOptions.claudeConfigDirIsolationEnabled`'s own doc (Jini) for the full
   // reasoning. Short version: `@jini-ai/daemon`'s Finding-1 fix (2026-09-07) staged an isolated,
@@ -174,7 +203,7 @@ const agentExecutor = createAgentExecutor({ lifecycle, runtime: daemonRuntime, h
 
 export function startBridgeProbe({ bridgeInjection, spawn, hostEnv }: {
   bridgeInjection: ReturnType<typeof createScopeBridge>; spawn: AgentExecutorRuntimePorts['spawn']; hostEnv: NodeJS.ProcessEnv;
-}, _optional = {}) {
+}, { console = globalThis.console }: { console?: Pick<Console, 'log' | 'error'> } = {}) {
 void probeMcpBridge({ entry: bridgePreflightEntry({ injection: bridgeInjection }), spawn, hostEnv }, {}).then((result) => {
   const line = formatBridgePreflightLogLine({ result });
   if (result.ok) console.log(line);

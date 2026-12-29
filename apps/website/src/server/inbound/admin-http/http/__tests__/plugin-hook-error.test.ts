@@ -8,6 +8,7 @@ import { PluginHookFailedError } from "@jini-ai/plugins/host";
 import { pluginHookFailedBody, rejectPluginHookFailure } from "../plugin-hook-error.js";
 import { widgetErrorToResponse } from "../widgets.js";
 import { bootAuthenticated } from "#src/server/__tests__/helpers/http-test-server";
+import { bindRecordingProcessReporter } from "#src/server/__tests__/helpers/process-reporter-probe";
 
 /**
  * @file P0c (hooks v2 plan, 2026-09-23) — `PluginHookFailedError`'s own doc comment has always
@@ -79,4 +80,11 @@ test("widgetErrorToResponse: a hook refusal behind a widget embed/tool route is 
     status: 500,
     body: { error: "a site plugin (seo) refused this save; the content was not saved", code: "PLUGIN_HOOK_FAILED", pluginId: "seo" },
   });
+});
+
+test("a plugin hook refusal records the original error", (t) => {
+  const { recorded } = bindRecordingProcessReporter({ t });
+  const failure = new PluginHookFailedError("word-count", "provider request failed");
+  pluginHookFailedBody(failure);
+  assert.deepEqual(recorded, [failure]);
 });

@@ -8,10 +8,11 @@ import { withAgentPluginMcpPorts } from "./mcp-host-bindings.js";
 import { createApplyConnectDefaults, isPluginOffByOperator as defaultIsPluginOffByOperator, switchPluginOnUnlessOperatorOff } from "./apply-connect-defaults.js";
 import type { AgentPluginLayout } from "@jini-ai/core/contracts/headless/plugin-host";
 import type { AgentPluginMcpContext, AgentPluginMcpPort } from "@jini-ai/agent-plugins/site/service-ports";
+import { EXTERNAL_MCP_SCREEN } from "#src/contracts/core/external-mcp-screen";
 
 /** Where each "off" is switched back on in the admin (`apps/admin/src/panels.tsx` nav labels). */
 export const AGENT_PLUGINS_SCREEN = "Add-Ons → Agent Plugins";
-export const EXTERNAL_MCP_SCREEN = "Add-Ons → Integrations → External MCP";
+export const EXTERNAL_MCP_ADDONS_PATH = `Add-Ons → ${EXTERNAL_MCP_SCREEN}`;
 
 
 export interface SwitchOnSavedTokenDeps {
@@ -48,7 +49,7 @@ export function describeSavedTokenSwitch({ outcome, ...names }: { outcome: Saved
   const messages = {
     on: `${names.displayName} is connected and switched on. Its tools are ready to use.`,
     'plugin-off-by-operator': `Token saved. ${names.displayName} stays off because an operator turned it off. To use it, switch '${names.displayName}' on in ${AGENT_PLUGINS_SCREEN}.`,
-    'connection-off-by-operator': `Token saved. The '${names.connectionId}' connection stays off because an operator changed its settings. To use it, switch it on in ${EXTERNAL_MCP_SCREEN}.`,
+    'connection-off-by-operator': `Token saved. The '${names.connectionId}' connection stays off because an operator changed its settings. To use it, switch it on in ${EXTERNAL_MCP_ADDONS_PATH}.`,
   };
   return messages[outcome.state];
 }

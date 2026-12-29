@@ -271,7 +271,7 @@ test("a 401 names the real cause — the authorization expired — and points at
     session.listTools(),
     (error: unknown) => {
       assert.ok(error instanceof McpAuthFailedError);
-      assert.match(error.message, /refused 'tools\/list' with 401 — its authorization has expired or been revoked, reconnect it in Settings → External MCP/);
+      assert.match(error.message, /refused 'tools\/list' with 401 — its authorization has expired or been revoked, reconnect it in Integrations → External MCP/);
       return true;
     },
   );
@@ -586,7 +586,7 @@ test("run cancellation reaches the outbound fetch through the canonical session 
   }) as typeof fetch });
   const session = await connectMcpHttpSession({ exchange, spec: SPEC, requestTimeoutMs: 5_000 });
   const pending = session.callTool({ name: "generate_image", arguments: {} }, { signal: controller.signal });
-  const rejected = assert.rejects(pending, { message: "mcp-federation: the request was aborted" });
+  const rejected = assert.rejects(pending, { message: "Stopped waiting for the server: the request was aborted" });
   try {
     await Promise.race([remoteStarted, rejected]);
     controller.abort();

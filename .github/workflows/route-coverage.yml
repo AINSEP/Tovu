@@ -1,154 +1,258 @@
 name: Route coverage
 
+# Test a branch calls this workflow whenever its root selection includes server tests.
 on:
-  push:
-    branches: [main]
-    paths:
-      - "apps/website/src/server/**"
-      - "development/scripts/**"
-      - "package.json"
-      - "package-lock.json"
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
-    branches: [main, general-work]
-    paths:
-      - "apps/website/src/server/**"
-      - "development/scripts/**"
-      - "package.json"
-      - "package-lock.json"
+  workflow_call:
+    inputs:
+      diff-base:
+        description: Optional comparison ref for a manual branch run
+        type: string
+        default: ''
 
 permissions: { contents: read }
 
-concurrency:
-  group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+env:
+  # A stalled git transfer can hold a checkout until the job limit. Git now abandons one that stays
+  # under 1 kB/s for a minute, and actions/checkout retries the fetch.
+  GIT_HTTP_LOW_SPEED_LIMIT: "1000"
+  GIT_HTTP_LOW_SPEED_TIME: "60"
+  ROUTE_COVERAGE_SHARDS: 16
 
 jobs:
-  route-coverage:
+  # Unit and integration partition the server suite. The gates reuse both tiers' reports.
+  # The suite is scoped to src/server to stay off the full suite's critical path.
+  suite:
+    name: route suite (${{ matrix.part }} ${{ matrix.shard }})
     if: github.event.pull_request.draft != true
-    # Deliberately a SEPARATE job, not a step tacked onto build-and-test above, so it runs in
-    # parallel and this repo's wall-clock CI time is max(build-and-test, route-coverage) rather
-    # than their sum. `npm run test:cov` (full src/** + packages/*, 4991 tests) was measured at
-    # 18.5 minutes on 2026-08-16 -- unacceptable to add to the critical path of every push. This
-    # job instead runs `test:cov:server`, scoped to src/server/**/*.test.ts only (the audit's own
-    # measurement command, ~7 minutes): every test that can exercise src/server/routes/** lives
-    # under src/server/**, so the two gates below lose no real signal from the narrower scope, and
-    # none of those tests need the Postgres service container build-and-test uses (verified: no
-    # src/server test references psql/pg-fixture/PGHOST) so this job skips that setup entirely.
-    #
-    # 2026-08-18: the "Route tests + coverage (tiered ...)" step below runs the same src/server
-    # suite two MORE times (split unit-only / integration-only, for the two-tier diff gate) on top
-    # of the combined run above (kept for the floor gate) -- accepted extra wall-clock cost for this
-    # job specifically, per this task's own scoping ("the floor gate is not the target of this
-    # redesign, use judgment, simplest is leaving it on the old combined lcov.info"); the
-    # integration-only run is small (12 files), the unit-only run is close to the combined run's own
-    # length since most tests are unit. If this job's wall-clock time becomes the bottleneck later,
-    # the fix is a real lcov merge (summing hit counts per line/branch across the two partial runs)
-    # so the floor gate can read `test:cov:server:tiered`'s output instead of a third full run --
-    # not attempted here since it needs the `lcov` CLI (or equivalent merge logic), not just Node.
     runs-on: ubuntu-latest
+    # Without this a hung run holds a runner until GitHub's 6 h limit.
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [unit, integration]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+    # Same Postgres fixture as test-branch.yml: pg-fixture.ts is fail-closed without a server.
+    services:
+      postgres:
+        image: postgres:18
+        env: { POSTGRES_USER: postgres, POSTGRES_PASSWORD: postgres, POSTGRES_DB: postgres }
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     steps:
       - uses: actions/checkout@v4
+        timeout-minutes: 5
+        id: checkout
+        # The gate job fetches history for merge-base. Test shards use the checked-out tree.
+
+      - uses: actions/setup-node@v4
+        id: node
+        with:
+          node-version: 24
+          check-latest: true
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            apps/admin/package-lock.json
+            apps/site-chat/package-lock.json
+      - uses: ./.github/actions/npm-exit-guard
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
+
+      - name: Install root dependencies
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
+        id: install
+        # @jini-ai/* deps resolve straight from the npm registry (see this file's header,
+        # `daa74a65`) -- no sibling Jini checkout, no pnpm, no build step needed first.
+        # Website-only: apps/desktop is a root workspace sharing package-lock.json, and its packages
+        # (electron, node-pty, ...) must not enter this install; see the script's header.
+        run: npm run ci
+
+      # The server loads the built SDK. Without it nearly every test file fails on import, and some of
+      # those never exit. The admin and site-chat installs match test-branch.yml's root tests.
+      - name: Restore the SDK build
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
+        id: sdk
+        uses: actions/download-artifact@v4
+        with:
+          name: test-branch-sdk
+          path: packages/sdk/dist
+      - id: admin
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
+        run: npm ci --prefix apps/admin
+      - id: site-chat
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
+        run: npm ci --prefix apps/site-chat
+      - uses: actions/cache@v4
+        if: ${{ !cancelled() }}
+        with:
+          path: ~/.cache/ms-playwright
+          key: chromium-shell-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
+      # Always install OS libraries. Playwright reuses the cached browser if present.
+      # The passkey and contact form tests open a browser, as in test-branch.yml's root tests.
+      - name: Headless Chromium
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        id: browser
+        timeout-minutes: 10
+        run: npx --no-install playwright install --only-shell chromium
+      - name: Commerce test database
+        if: ${{ !cancelled() }}
+        id: database
+        run: psql postgresql://postgres:postgres@localhost:5432/postgres -c 'CREATE DATABASE commerce_test'
+
+      - name: Route tests + coverage (${{ matrix.part }})
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.sdk.outcome == 'success' && steps.browser.outcome == 'success' && steps.admin.outcome == 'success' && steps.site-chat.outcome == 'success' }}
+        # A red test result still leaves coverage and TAP for the separate route gates.
+        env:
+          TEST_CONCURRENCY: 2
+          SCRIPT: test:cov:server:${{ matrix.part }}
+          SHARD: ${{ matrix.shard }}
+          ROUTE_V8_COVERAGE: ${{ github.workspace }}/development/coverage/raw
+          PGHOST: localhost
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: postgres
+          COMMERCE_PG_URL: postgresql://postgres:postgres@localhost:5432/commerce_test
+        shell: bash
+        run: |
+          # Same wrapper as test-branch.yml: the timeout fails a hung test file by name, and the V8
+          # flag avoids a PGlite crash on Node 24 (nodejs/node#67556).
+          node() {
+            command node --no-wasm-code-gc --test-timeout=900000 "$@"
+          }
+          export -f node
+          # Some tests use an isolated HOME; retain access to the installed browser.
+          export PLAYWRIGHT_BROWSERS_PATH="$HOME/.cache/ms-playwright"
+          TEST_SHARD="$SHARD/$ROUTE_COVERAGE_SHARDS" npm --script-shell=bash run "$SCRIPT"
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: route-coverage-${{ matrix.part }}-${{ matrix.shard }}
+          overwrite: true
+          path: |
+            development/coverage/raw
+            development/coverage/test-results.${{ matrix.part }}.tap
+          if-no-files-found: error
+
+  route-coverage:
+    needs: suite
+    # !cancelled(): a timed-out or failed shard must still be reported by the gates.
+    if: ${{ !cancelled() && github.event.pull_request.draft != true }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        timeout-minutes: 5
+        id: checkout
         with:
           # Full history, not the default shallow clone: check-route-coverage-diff.ts needs a real
           # `git merge-base` against the PR's base branch to know which route files changed. A
           # shallow clone would make that resolution fail outright (the gate exits non-zero rather
           # than silently passing -- see check-route-coverage-diff.ts's own error message).
           fetch-depth: 0
+          # merge-base needs the commit history, not every old file.
+          filter: blob:none
 
       - uses: actions/setup-node@v4
+        id: node
         with:
           node-version: 24
           check-latest: true
           cache: npm
           cache-dependency-path: package-lock.json
+      - uses: ./.github/actions/npm-exit-guard
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
 
       - name: Install root dependencies
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
+        id: install
         # @jini-ai/* deps resolve straight from the npm registry (see this file's header,
         # `daa74a65`) -- no sibling Jini checkout, no pnpm, no build step needed first.
         # Website-only: apps/desktop is a root workspace sharing package-lock.json, and its packages
         # (electron, node-pty, ...) must not enter this install; see the script's header.
-        run: node development/scripts/install-without-desktop.mjs ci
+        run: npm run ci
 
-      - name: Route tests + coverage (src/server-scoped)
-        # Writes development/coverage/lcov.info AND development/coverage/test-results.tap in the
-        # same run (three simultaneous --test-reporter pairs -- see test:cov:server's own command).
-        #
-        # continue-on-error, DELIBERATELY and NOT quietly, same reasoning as build-and-test's Test
-        # step: this is the first time this workflow has ever run against general-work (see this
-        # file's header), so `npm run test:cov:server` is red on arrival -- 28 pre-existing failures
-        # under src/server/**, independently verified by the session's Coordinator against an
-        # isolated worktree at session start (byte-identical failing test names, zero new). UNLIKE
-        # build-and-test's Test step, this one IS backed by a real ratchet below (this scope already
-        # belongs to this task) -- the three steps after this one are the actual gates; this step
-        # existing only to produce their input files.
-        id: route-tests
-        continue-on-error: true
-        env:
-          TEST_CONCURRENCY: 2
-        run: npm run test:cov:server
+      - uses: actions/download-artifact@v4
+        id: download
+        if: ${{ !cancelled() }}
+        with:
+          pattern: route-coverage-*
+          path: development/coverage/shards
 
-      - name: Route tests + coverage (tiered -- unit vs integration)
-        # 2026-08-18 two-tier redesign: `test:cov:server` above writes ONE combined lcov.info, which
-        # cannot tell a route file's unit branch coverage apart from its integration branch coverage
-        # -- exactly the gap that let a pure import-redirect push trip the old single-80%-number diff
-        # gate on pre-existing debt it couldn't see the shape of (see check-route-coverage-diff.ts's
-        # header, "Two-tier redesign"). This step runs the src/server test suite TWICE more, split by
-        # `route-coverage-lib.ts`'s `isIntegrationTestFile` convention, writing
-        # development/coverage/lcov.unit.info and lcov.integration.info -- inputs the diff gate below
-        # now reads instead of the combined file. Does NOT touch development/coverage/lcov.info or
-        # test-results.tap (the floor gate and test-failure-baseline step below still read those,
-        # produced by the step above) -- test:cov:server:unit/integration deliberately `rm -f` only
-        # their own output file, not the whole development/coverage/ directory.
-        #
-        # continue-on-error, same reasoning as the step above: the real gates are the explicit checks
-        # after this one, and this step exists only to produce their input files.
-        id: route-tests-tiered
-        continue-on-error: true
-        env:
-          TEST_CONCURRENCY: 2
-        run: npm run test:cov:server:tiered
+      - name: Merge route coverage for both tiers
+        id: merge
+        if: ${{ !cancelled() && steps.download.outcome == 'success' }}
+        shell: bash
+        run: |
+          merge_tier() {
+            local part=$1
+            local -a shards=()
+            for ((i=1; i<=ROUTE_COVERAGE_SHARDS; i++)); do
+              shards+=("development/coverage/shards/route-coverage-$part-$i/raw")
+            done
+            node --expose-internals development/scripts/merge-route-coverage.cjs \
+              "development/coverage/lcov.$part.info" "${shards[@]}"
+          }
+          result=0
+          merge_tier unit || result=1
+          merge_tier integration || result=1
+          exit "$result"
 
       - name: Check route coverage floor
-        # src/server/routes/** aggregate must not backslide below the 2026-08-16 baseline (minus
-        # margin) — see development/scripts/check-route-coverage-floor.ts's header for the exact
-        # thresholds and where they came from. Unchanged by the 2026-08-18 two-tier redesign below —
-        # still reads the combined development/coverage/lcov.info from the step above.
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        # Aggregate route coverage must clear the floor. See check-route-coverage-floor.ts for the
+        # thresholds and where they came from. It merges the two tiers' reports.
         id: gate-coverage-floor
         continue-on-error: true
         run: npm run check:route-coverage-floor
 
       - name: Check route coverage diff
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         # Every new/modified route file must individually clear BOTH: unit branch coverage >= 99%
         # AND integration branch coverage >= 95% (2026-08-18 two-tier redesign, replacing the
         # original single 80%-branch bar — see development/scripts/check-route-coverage-diff.ts's
         # header, "Two-tier redesign", for why one combined number wasn't enough). Reads
-        # development/coverage/lcov.unit.info and lcov.integration.info, written by the tiered step
-        # above. GITHUB_BASE_REF is set automatically on pull_request events. GITHUB_EVENT_BEFORE
+        # development/coverage/lcov.unit.info and lcov.integration.info, written by the unit and
+        # integration shards. GITHUB_BASE_REF is set automatically on pull_request events. GITHUB_EVENT_BEFORE
         # (2026-08-17 fix) covers push events on any branch, diffing against the SHA this push
         # started from rather than a long-diverged `origin/main` — without it, the first real run on
         # `general-work` (a branch weeks ahead of `main`) flagged dozens of longstanding files as
         # "changed", not this push's own diff. See the script's own header for the full incident.
         env:
           GITHUB_EVENT_BEFORE: ${{ github.event.before }}
+          ROUTE_COVERAGE_DIFF_BASE: ${{ inputs.diff-base }}
         id: gate-coverage-diff
         continue-on-error: true
         run: npm run check:route-coverage-diff
 
       - name: Check route test-failure baseline
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.download.outcome == 'success' }}
         # THE real gate for the "test step is red" problem in this job's scope: fails on any NEW
         # failing test under src/server/** not already in development/scripts/route-test-failure-baseline.json
-        # (the 28 known-pre-existing ones), tolerates those. See check-test-baseline.ts's own header
-        # for the full reasoning, the ratchet precedent it mirrors (check:admin-complexity-drift,
-        # Jini's guard:drift), and its one known limitation (test names, not fully-qualified
-        # per-file identities).
+        # (the 28 known-pre-existing ones), tolerates those. Reads TAP from both tiers.
+        # See check-test-baseline.ts's header for the full reasoning, the ratchet precedent it
+        # mirrors (check:admin-complexity-drift, Jini's guard:drift), and its one known limitation
+        # (test names, not fully-qualified per-file identities).
         id: gate-test-baseline
         continue-on-error: true
-        run: npm run check:route-test-baseline
+        shell: bash
+        run: |
+          taps=()
+          for part in unit integration; do
+            for ((i=1; i<=ROUTE_COVERAGE_SHARDS; i++)); do
+              taps+=("development/coverage/shards/route-coverage-$part-$i/test-results.$part.tap")
+            done
+          done
+          npm exec --no -- tsx development/scripts/check-test-baseline.ts \
+            development/scripts/route-test-failure-baseline.json "${taps[@]}"
 
       # See the identically-purposed step at the end of `build-and-test` for why this exists.
       - name: Gate summary (route-coverage)
-        if: always()
+        if: ${{ !cancelled() }}
         run: |
           fail=0
           skipped=0

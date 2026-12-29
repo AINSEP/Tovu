@@ -47,7 +47,7 @@ export { resolveActiveTheme, writableThemeIds, ThemeStylingRequiredError, DEFAUL
 // The Explore screen's file read/write surface (`apps/website/src/server/inbound/admin-http/routes/themes/explore.ts`) —
 // genuinely public, backing an admin route, no single-caller boot-sequence caveat like site-dir's.
 export { isGeneratedThemePath, resolveThemeFileWriteScope, type ThemeFileWriteScope } from "./theme-file-policy.js";
-export { listThemeFiles } from "./theme-file-listing.js";
+export { listThemeFiles, listThemeFilesWithStatus } from "./theme-file-listing.js";
 export { MAX_THEME_FILE_BYTES, readThemeFile, ThemePathError } from "./theme-files.js";
 export { themeFileMovePorts, themeOriginalFilePorts } from "./theme-file-write-ports.js";
 export { ORIGINAL_LAYOUT_MISMATCH_REFUSAL } from "./theme-file-errors.js";
@@ -80,7 +80,12 @@ export { buildRegistrations as buildThemePagePublishedRegistrations, contributeT
 // 2026-10-08 — a theme another process created, edited or trashed reaches this process's roster.
 export { themeRosterPorts } from "./theme-roster-ports.js";
 
+// Page authoring reads the active theme's tokens through this reader, which composition hands to the page tools.
+export { readPageTheme, type PageThemeDeps } from "./page-theme.js";
+
 // Both deletion surfaces share the assistant's restorable file lifecycle.
 export { trashThemeFile, ThemeFileReadOnlyError } from "./asset-operations.js";
 
 export { refreshWatchedThemes, reportThemeWatchError } from "./theme-watch-bindings.js";
+
+export { originalSourceFor } from "./theme-original-source.js";

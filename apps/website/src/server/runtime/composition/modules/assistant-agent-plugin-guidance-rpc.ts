@@ -19,13 +19,16 @@ type OwnedRun = { head: DurableRunHead & { principalId: string }; scope: AgentPl
 export type GuidanceRpcPorts = {
   findLive: (required: { runId: string }) => Promise<DurableRunHead | undefined>;
   controller: Pick<Runs, "forget"> & Partial<Pick<Runs, "offer" | "commit" | "guidanceIds">>;
-  pinnedPrefix: (required: { pluginRefIds: readonly string[] }) => Promise<string | null>;
+  pinnedPrefix: (required: { pluginRefIds: readonly string[] }) => Promise<PinnedPrefix>;
   refusalPrefix: () => string;
   contextFor: (required: { run: OwnedRun["head"]; context: OwnedRun["context"]; signal: AbortSignal }) => AutomaticPluginRun;
 };
 
-/** An explicit pick that cannot load is `prefix: null`, which the daemon turns into a fail-closed run start. */
-export type PreparedGuidanceOffer = { prefix: string | null; refusalPrefix: string; pluginIds: readonly string[]; offer: AgentPluginGuidanceOffer | null };
+/** The picked plugins' guidance, or why one of them cannot load. */
+export type PinnedPrefix = string | { refusal: string };
+
+/** An explicit pick that cannot load is `prefix: null` with `pinRefusal`, which the daemon turns into a fail-closed run start. */
+export type PreparedGuidanceOffer = { prefix: string | null; refusalPrefix: string; pluginIds: readonly string[]; offer: AgentPluginGuidanceOffer | null; pinRefusal?: string };
 
 const notLive = <T>(): Result<T> => err({ error: { code: "NOT_FOUND", message: "a live site run is required" } });
 const unavailable = <T>(): Result<T> => err({ error: { code: "SERVICE_UNAVAILABLE", message: "plugin preflight is unavailable" } });
@@ -62,7 +65,7 @@ export async function prepareGuidanceOffer(ports: GuidanceRpcPorts & { runId: st
   if (!ports.controller.offer) return unavailable();
   const pinnedPrefix = await ports.pinnedPrefix({ pluginRefIds: owned.context.pluginRefIds });
   if (!(await stillOwned({ findLive: ports.findLive, owned }))) return notLive();
-  if (pinnedPrefix === null) return ok({ value: { prefix: null, refusalPrefix: ports.refusalPrefix(), pluginIds: [], offer: null } });
+  if (typeof pinnedPrefix !== "string") return ok({ value: { prefix: null, refusalPrefix: ports.refusalPrefix(), pluginIds: [], offer: null, pinRefusal: pinnedPrefix.refusal } });
   const offer = await draftOffer({ ports, owned }, { signal });
   if (!(await stillOwned({ findLive: ports.findLive, owned }))) return notLive();
   return ok({ value: { prefix: pinnedPrefix, refusalPrefix: ports.refusalPrefix(), pluginIds: ports.controller.guidanceIds?.({ runId: owned.scope.runId }) ?? [], offer } });

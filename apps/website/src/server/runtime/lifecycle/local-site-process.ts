@@ -13,7 +13,9 @@ import { mkdtempSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import os from "node:os";
 import { redactTovuLocalText } from "@tovu/contracts/diagnostics-redaction";
-import { probeLoopbackHttp, requestLoopbackHttp } from "@jini-ai/platform/net";
+import { type probeLoopbackHttp, requestLoopbackHttp } from "@jini-ai/platform/net";
+import { localSiteOrigin } from "../boot/site-listener-origin.js";
+import { probeLocalSite } from "./local-site-probe.js";
 import { allocatePort } from "@jini-ai/sidecar";
 import { createNodeDaemonProcessAdapter, type NodeDaemonProcessOptions } from "@jini-ai/sidecar/supervisor/node";
 import { listProcessSnapshots, readFlagValue, stopProcesses, waitForProcessExit } from "@jini-ai/platform/process";
@@ -140,7 +142,7 @@ export function localSiteChildEnv(
 /** Bind native effects without starting any child. @complexity O(1) assembly; tree-stop O(processes). */
 export function createLocalSiteProcessPort(
   { switcherBase }: { switcherBase: string },
-  { env = process.env, processOptions, probeHttp = probeLoopbackHttp }: {
+  { env = process.env, processOptions, probeHttp = probeLocalSite }: {
     env?: NodeJS.ProcessEnv; processOptions?: NodeDaemonProcessOptions; probeHttp?: typeof probeLoopbackHttp;
   } = {},
 ): LocalSiteProcessPort {
@@ -226,7 +228,7 @@ function prepareLocalSiteChild(context: LocalSiteLaunchContext, { name, port, da
   const childEnv = localSiteChildEnv({ parent: env, name, siteDir, port, daemonPort, repoRoot, buildRoot: childBuildRoot });
   const retireToken = randomBytes(32).toString("hex");
   childEnv.TOVU_DEV_RETIRE_TOKEN = retireToken;
-  childEnv.TOVU_API_URL = `${scheme}://localhost:${port}`;
+  childEnv.TOVU_API_URL = localSiteOrigin({ scheme, port });
   // Match packaged journeys: a supplied production admin bundle can be shared without rebuilding.
   if (env.TOVU_ADMIN_DIST) childEnv.TOVU_ADMIN_DIST = env.TOVU_ADMIN_DIST;
   const compiled = import.meta.filename.endsWith(".js");
@@ -268,7 +270,7 @@ function observeLocalSiteChild(context: LocalSiteLaunchContext, prepared: Return
   child.on({ event: "error", listener: () => { exited = true; for (const listener of listeners) listener(); } });
   const discovery = createLocalDaemonDiscovery(context, { name, daemonPort, siteDir, child, watch });
   const { discoverDaemon } = discovery;
-  const retirementRequest = ({ method }: { method: string }, _optional = {}) => requestLoopbackHttp({ url: `${scheme}://localhost:${port}/internal/dev-site-retire`,
+  const retirementRequest = ({ method }: { method: string }, _optional = {}) => requestLoopbackHttp({ url: `${localSiteOrigin({ scheme, port })}/internal/dev-site-retire`,
     method, headers: { "x-tovu-retire": retireToken } }, { certificate: tls.credentials?.cert });
   return {
     pid: child.pid!,
@@ -325,8 +327,8 @@ function createLocalSiteReadiness(context: LocalSiteLaunchContext, { child, chil
     }
     if (state.exited()) return false;
     const probeOptions = { certificate: tls.credentials?.cert, servername: "localhost" };
-    const apiReady = await probeHttp({ url: `${scheme}://127.0.0.1:${port}/readyz` }, probeOptions);
-    const adminReady = apiReady && await probeHttp({ url: `${scheme}://127.0.0.1:${port}/admin/` }, probeOptions);
+    const apiReady = await probeHttp({ url: `${localSiteOrigin({ scheme, port })}/readyz` }, probeOptions);
+    const adminReady = apiReady && await probeHttp({ url: `${localSiteOrigin({ scheme, port })}/admin/` }, probeOptions);
     if (!adminReady) diagnostics.record({ message: `pid=${child.pid} readiness failed: readyz=${apiReady}, admin=${apiReady ? adminReady : "not probed"}` });
     return adminReady;
   };

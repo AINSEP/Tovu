@@ -30,6 +30,7 @@ import { classifySiteDir, classifySiteDirSafely } from "./site-dir-store.ts";
 import { createSitesWorkspace } from "./shared-sites.ts";
 import { createSiteFolders } from "./site-folders.ts";
 import { writeSiteName } from "./site-config.ts";
+import { runSitesMcpTool } from "./sites-mcp-tools.ts";
 import { addSitePointer } from "./add-site-pointer.ts";
 import { createKeyedSerializer } from "@jini-ai/sidecar/supervisor";
 import { sourceFunction } from "./renderer/source.test-support.ts";
@@ -2379,14 +2380,20 @@ test("Locate and Add Site share the folder into the shared catalog when shared s
   assert.ok(workspace.registry({}).list({}).some((row) => row.path === added), "the added folder is in the shared catalog");
 });
 
-test("an erase that fails for a reason other than permissions says the folder could not be removed", async () => {
-  const siteDir = writeSite(path.join(tempDir(), "busy-site"), "busy-site");
-  const deps = baseDeps({ removeSiteTree: async () => { throw Object.assign(new Error("resource busy"), { code: "EBUSY" }); } });
-  trackSite({ beforeAddedRows: () => {}, projectsPath: deps.projectsPath, siteDir }, { origin: SITE_ORIGIN.created, siteId: "busy-site" });
-  await assert.rejects(handleDelete({ id: siteDir, deps: deps as ProjectIpcDeps }), {
-    message: "Could not delete this website. The folder could not be removed. Its card has been kept so you can try again.",
-  });
-  assert.equal(readTrackedSites({ projectsPath: deps.projectsPath }).length, 1);
+test("an erase that fails for a reason other than permissions names the cause", async () => {
+  for (const [code, reason] of [
+    ["EBUSY", "A file in it is in use. Close anything using the folder."],
+    ["ENOTEMPTY", "The folder could not be removed (ENOTEMPTY)."],
+    [undefined, "The folder could not be removed."],
+  ] as const) {
+    const siteDir = writeSite(path.join(tempDir(), "busy-site"), "busy-site");
+    const deps = baseDeps({ removeSiteTree: async () => { throw Object.assign(new Error("erase failed"), { code }); } });
+    trackSite({ beforeAddedRows: () => {}, projectsPath: deps.projectsPath, siteDir }, { origin: SITE_ORIGIN.created, siteId: "busy-site" });
+    await assert.rejects(handleDelete({ id: siteDir, deps: deps as ProjectIpcDeps }), {
+      message: `Could not delete this website. ${reason} Its card has been kept so you can try again.`,
+    });
+    assert.equal(readTrackedSites({ projectsPath: deps.projectsPath }).length, 1);
+  }
 });
 
 test("D-10: Rename also refuses the remembered name of a tracked site whose folder is missing", () => {
@@ -3035,7 +3042,7 @@ test("an already-destroyed project window is not destroyed again when untracking
   assert.equal(fs.readFileSync(path.join(siteDir, "config.json"), "utf8"), '{"name":"catalog"}');
 });
 
-test("an explicit rename replaces the collision alias both now and on the next inventory read", (t) => {
+test("an explicit rename replaces the collision alias both now and on the next inventory read", async (t) => {
   const deps = renameDeps({ readSiteName: ({ siteDir }: { siteDir: string }) => JSON.parse(fs.readFileSync(path.join(siteDir, "config.json"), "utf8")).name });
   const base = path.dirname(deps.projectsPath);
   t.after(() => fs.rmSync(base, { recursive: true, force: true }));
@@ -3048,6 +3055,13 @@ test("an explicit rename replaces the collision alias both now and on the next i
   assert.equal(handleList(deps).find(({ id }) => id === dir)?.displayName, "New catalog");
   assert.equal(readTrackedSites({ projectsPath: deps.projectsPath }).find((row) => row.siteDir === dir)?.displayNameAlias, undefined);
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, "config.json"), "utf8")), { name: "New catalog" });
+  const listed = await runSitesMcpTool({ name: "list_sites", args: {}, context: {
+    projectsPath: deps.projectsPath, beforeAddedRows: deps.beforeAddedRows, revealPath: async () => {},
+  } });
+  const site = listed.structuredContent.sites.find((row: { siteDir: string }) => row.siteDir === dir);
+  assert.equal(site.name, "catalog", "the folder name remains available to existing callers");
+  assert.equal(site.displayName, "New catalog");
+  assert.match(listed.content[0]!.text, /^New catalog — /);
 });
 
 test('without an injected sleepMinutes, idle sleep follows the saved desktop preference', async t => {

@@ -45,3 +45,12 @@ This spec covers the outbox-driven event flow implemented in `src/contracts/core
 - A successful publish increments delivered work and marks the row delivered.
 - A failed publish records failure state through the outbox port.
 - Feature slices can rely on the outbox contract without importing worker or bus implementations directly.
+
+## Durable delivery trace
+
+- At enqueue time, the host records the active W3C trace parent in reserved envelope metadata.
+  A caller-supplied value under that key is replaced or removed.
+- The worker reads the stored parent when it traces delivery, including after a restart.
+  A missing or invalid value leaves delivery without the producer's parent.
+- The worker removes the reserved metadata before invoking subscribers. Payload and other
+  envelope fields retain their normal delivery semantics.

@@ -9,10 +9,10 @@ test("query decoder rejects runtime non-string arguments before reading their le
   }
 });
 
-test("query decoder accepts exactly 4000 raw characters and rejects empty or longer values", () => {
+test("query decoder accepts exactly 8000 raw characters and rejects empty or longer values", () => {
   assert.equal(decodePublishCriteriaFromQuery({ raw: "" }), null);
-  assert.deepEqual(decodePublishCriteriaFromQuery({ raw: " ".repeat(3998) + "{}" }), {});
-  assert.equal(decodePublishCriteriaFromQuery({ raw: " ".repeat(3999) + "{}" }), null);
+  assert.deepEqual(decodePublishCriteriaFromQuery({ raw: " ".repeat(7998) + "{}" }), {});
+  assert.equal(decodePublishCriteriaFromQuery({ raw: " ".repeat(7999) + "{}" }), null);
 });
 
 test("query decoder returns null for URI failures, JSON failures, and every non-object JSON shape", () => {
@@ -26,28 +26,29 @@ test("query decoder omits absent, malformed, and wholly invalid lists and non-tr
     {},
     { types: null, items: "About", overwrite: false },
     { types: {}, items: 42, overwrite: "true" },
-    { types: [], items: [null, false, "", "x".repeat(201)], overwrite: 1 },
+    { types: [], items: [null, false, "", "x".repeat(501)], overwrite: 1 },
   ]) {
     assert.deepEqual(decodePublishCriteriaFromQuery({ raw: encodeURIComponent(JSON.stringify(payload)) }), {});
   }
 });
 
-test("query decoder preserves list spelling, whitespace, duplicates, and the 200-character boundary", () => {
+test("query decoder preserves list spelling, whitespace, duplicates, and the 500-character boundary", () => {
   const payload = {
     types: [" Pages ", "menu", "menu"],
-    items: [" ", "About", "x".repeat(200)],
+    items: [" ", "About", "x".repeat(500)],
     overwrite: true,
   };
   assert.deepEqual(decodePublishCriteriaFromQuery({ raw: encodeURIComponent(JSON.stringify(payload)) }), payload);
 });
 
-test("query decoder filters invalid entries before keeping the first 50 valid entries in each list", () => {
-  const valid = Array.from({ length: 51 }, (_, i) => `v${i}`);
+test("query decoder filters invalid entries before keeping the first 500 valid entries in each list", () => {
+  const valid = Array.from({ length: 501 }, (_, i) => `v${i}`);
   const mixed = [null, "", 42, ...valid];
-  const raw = encodeURIComponent(JSON.stringify({ types: mixed, items: mixed, overwrite: true, extra: true }));
+  // Unencoded so two 500-entry lists stay under the 8000-character raw query cap.
+  const raw = JSON.stringify({ types: mixed, items: mixed, overwrite: true, extra: true });
   assert.deepEqual(decodePublishCriteriaFromQuery({ raw }), {
-    types: valid.slice(0, 50),
-    items: valid.slice(0, 50),
+    types: valid.slice(0, 500),
+    items: valid.slice(0, 500),
     overwrite: true,
   });
 });

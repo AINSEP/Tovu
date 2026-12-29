@@ -208,6 +208,21 @@ test("serve: with no --port, a present-but-invalid config.json port is VALIDATIO
   await assertOwnerReleased(dir);
 });
 
+test("serve: a configured port wins over an invalid ambient PORT", async t => {
+  withEnv(t, { PORT: "invalid-port" });
+  const dir = await pgliteSite();
+  const blocker = net.createServer();
+  await new Promise<void>(resolve => blocker.listen(0, "127.0.0.1", resolve));
+  t.after(() => new Promise<void>((resolve, reject) => blocker.close(error => error ? reject(error) : resolve())));
+  const { port } = blocker.address() as net.AddressInfo;
+  const configPath = path.join(dir, "config.json");
+  fs.writeFileSync(configPath, JSON.stringify({ ...JSON.parse(fs.readFileSync(configPath, "utf8")), port }));
+
+  await assert.rejects(runServeCommand({ dir, host: "127.0.0.1" }, commandEffects), PortInUseError,
+    "the real listener should attempt the configured port");
+  await assertOwnerReleased(dir);
+});
+
 test("serve: with no --port and no config.json port, a present-but-invalid PORT env is VALIDATION", async (t) => {
   withEnv(t, { PORT: " 80a " });
   const dir = await pgliteSite();

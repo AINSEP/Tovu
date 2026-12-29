@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import test, { after } from "node:test";
 
+import { cliLaunchArgs } from "../helpers/cli-launch-args.js";
 import { childProcessCoverageEnv } from "#src/contracts/core/__tests__/helpers/child-process-coverage-env";
 
 /**
@@ -29,21 +30,37 @@ import { childProcessCoverageEnv } from "#src/contracts/core/__tests__/helpers/c
  * assumption.
  */
 
-const CLI_MAIN = path.resolve(import.meta.dirname, "../../main.ts");
-
 /** See `export-command.integration.test.ts`'s identical constant for why this exists and why one
  * shared directory for the whole file is safe. */
 const WORKER_COVERAGE_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "tovu-cli-help-unknown-worker-coverage-"));
 after(() => fs.rmSync(WORKER_COVERAGE_DIR, { recursive: true, force: true }));
 
 function runCli(args: string[], input?: string): { status: number | null; stdout: string; stderr: string } {
-  const result = spawnSync(process.execPath, ["--import", "tsx", CLI_MAIN, ...args], {
+  const result = spawnSync(process.execPath, [...cliLaunchArgs(), ...args], {
     encoding: "utf8",
     input,
-    env: childProcessCoverageEnv(WORKER_COVERAGE_DIR),
+    env: childProcessCoverageEnv(WORKER_COVERAGE_DIR, { onlyWhenParentCollects: true }),
   });
   return { status: result.status, stdout: result.stdout, stderr: result.stderr };
 }
+
+test("top-level help leaves unrelated command handlers unloaded", () => {
+  const preload = `import { registerHooks } from "node:module";
+    registerHooks({ load(url, context, nextLoad) {
+      if (/\\/cli\\/commands\\/(?:adopt|reset-owner|agent-plugin-tokens|site-rename|import-site|plugin\\/install|theme\\/[^/]+)\\.[jt]s$/.test(url)) {
+        throw new Error("Help loaded an unrelated command handler: " + url);
+      }
+      return nextLoad(url, context);
+    } });`;
+  const args = cliLaunchArgs({ imports: [`data:text/javascript,${encodeURIComponent(preload)}`] });
+  const result = spawnSync(process.execPath, [...args, "--help"], {
+    encoding: "utf8",
+    env: childProcessCoverageEnv(WORKER_COVERAGE_DIR, { onlyWhenParentCollects: true }),
+  });
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /usage/i);
+});
 
 test("tovu --help exits 0 and prints usage", () => {
   const result = runCli(["--help"]);

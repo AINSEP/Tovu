@@ -1,8 +1,10 @@
+import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { redactUserText } from "@jini-ai/chat/core";
 import type { ChatStoreFactory } from "@jini-ai/chat/store/runtime";
-import type { RoutineRun, RoutineRunCompletion, RoutineRunHandler, RoutineRunHandlerStart } from "@jini-ai/daemon";
+import { collapseSummary, type RoutineRun, type RoutineRunCompletion, type RoutineRunHandler, type RoutineRunHandlerStart, type RoutineRunStarter } from "@jini-ai/daemon";
 import type { AgentSummary } from "@jini-ai/daemon/http";
 import { routineUserTurnId, type RoutineActor, type RoutineRunMarker } from "@tovu/contracts/routines";
+import { redactedFailureText } from "../../platform/failure-text.js";
 
 /**
  * @file Jini's `RoutineRunHandler` for Tovu (P3-T2.T): a routine fire is an ordinary OWNER CHAT turn.
@@ -17,24 +19,13 @@ import { routineUserTurnId, type RoutineActor, type RoutineRunMarker } from "@to
  * effect waits for `prepare`, which only runs after the claim is won.
  */
 
-/** The seam this handler needs from `assistant-run-acceptance.ts` (structural, so tests inject fakes). */
-export interface RoutineRunStarter {
-  acceptOwnerChatRun(
-    required: { principalId: string; workspaceId: string; conversationId: string; messageId: string; context: Record<string, unknown> },
-    optional?: { agentId?: string; routine?: RoutineRunMarker },
-  ): Promise<{ runId: string } | null>;
-  watchSettlement(
-    required: { principalId: string; workspaceId: string; messageId: string },
-    optional?: { signal?: AbortSignal },
-  ): Promise<{ status: "completed" | "failed" | "canceled"; text: string }>;
-}
-
 export interface RoutineRunHandlerRequired {
   /** Re-resolves the persisted creator as a CURRENT owner of the mounted workspace, or null. */
   owners: { resolveCurrentOwner(required: { creatorId: string }, optional?: Record<string, never>): Promise<RoutineActor | null> };
   agents: { list(required: Record<string, never>, optional?: Record<string, never>): Promise<readonly AgentSummary[]> };
   chatHistory: ChatStoreFactory;
-  runStarter: RoutineRunStarter;
+  /** The seam this handler needs from `assistant-run-acceptance.ts` (structural, so tests inject fakes). */
+  runStarter: RoutineRunStarter<RoutineRunMarker>;
   updateRun: (required: { id: string; patch: Partial<RoutineRun> }) => void;
   now: () => number;
   newId: () => string;
@@ -49,14 +40,7 @@ export interface RoutineRunHandlerRequired {
 }
 
 export const CODEX_ROUTINE_REFUSAL = "Codex can't run routines yet. Choose another agent.";
-const SUMMARY_MAX = 280;
 const NO_AGENT = "No local assistant agent is ready to run routines. Sign in to one in the assistant settings.";
-
-/** Collapses whitespace and caps the result at {@link SUMMARY_MAX} characters (ellipsis included). */
-export function collapseSummary({ text }: { text: string }, _optional = {}): string {
-  const flat = text.replace(/\s+/g, " ").trim();
-  return flat.length <= SUMMARY_MAX ? flat : `${flat.slice(0, SUMMARY_MAX - 1).trimEnd()}…`;
-}
 
 type Choice = Readonly<{ agentId: string; model: string | null }>;
 
@@ -168,11 +152,17 @@ async function watchToCompletion({ required, actor, assistantMessageId, signal, 
     if (result.status === "completed") settle({ status: "succeeded", summary });
     else if (result.status === "canceled") settle({ status: "canceled", summary });
     else settle({ status: "failed", summary, error: "The assistant could not finish this routine run." });
-  } catch {
+  } catch (error) {
+    // An abort is this handler's own discard, not a fault.
+    if (!signal.aborted) console.warn("[routines] a routine run's result could not be read:", redactedFailureText({ error }));
     settle({ status: "failed", error: "Tovu could not read the result of this routine run." });
   }
 }
 
 async function deleteQuietly({ required, actor, conversationId }: { required: RoutineRunHandlerRequired; actor: RoutineActor; conversationId: string }): Promise<void> {
-  try { await required.chatHistory({ kind: "user", workspaceId: actor.workspaceId, userId: actor.principalId }).delete({ id: conversationId }, {}); } catch { /* best effort: a stray empty chat is harmless */ }
+  try { await required.chatHistory({ kind: "user", workspaceId: actor.workspaceId, userId: actor.principalId }).delete({ id: conversationId }, {}); }
+  catch (error) {
+    // Best effort: a stray empty chat is harmless
+    console.warn("Could not clean up the empty routine conversation", describeErrorForLog({ err: error }));
+  }
 }

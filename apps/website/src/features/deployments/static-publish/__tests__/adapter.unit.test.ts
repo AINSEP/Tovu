@@ -6,6 +6,8 @@ import path from "node:path";
 import test from "node:test";
 
 import express from "express";
+import { set as setSetting } from "@jini-ai/core/settings";
+import { SITE_CONSENT_NAMESPACE } from "@jini-ai/cookie-consent/site/config";
 
 import type { DeployFile, DeployPublishInput, DeployPublishResult, DeployTarget } from "@jini-ai/devops/deploy";
 
@@ -13,6 +15,7 @@ import { createApp, createRouteDeps } from "#src/server/runtime/composition/app"
 import type { RouteDeps } from "#src/server/routes/types";
 
 import { publishStaticSite } from '#src/features/deployments/static-publish/__tests__/adapter.support';
+import { recordingComposedReporter } from "#src/server/__tests__/helpers/composed-reporter-probe";
 import { publishOutputDir as computePublishOutputDir } from "@jini-ai/devops/deploy/site/static-publish/adapter";
 import { readStaticPublishConfig, toDeployFile } from "@jini-ai/devops/deploy/site/static-publish/adapter";
 import type { HostDeployPublishInput } from "@jini-ai/devops/deploy/site/deploy-targets/types";
@@ -888,14 +891,23 @@ test("publishStaticSite: a form receiver that cannot be prepared stops the publi
 
   const warnings: unknown[][] = [];
   t.mock.method(console, "warn", (...args: unknown[]) => { warnings.push(args); });
-  const stillPublished = await publishStaticSite({ loadDeployTargets: hermeticDeployTargets, credentialSource, buildTarget: () => fakeDeployTarget({ value: null }),
+  const sinks = recordingComposedReporter();
+  const stillPublished = await publishStaticSite({ loadDeployTargets: hermeticDeployTargets, credentialSource, buildTarget: () => fakeDeployTarget({ value: null }), reporter: sinks.reporter,
     formDestination: port(async () => ({ save: async () => { throw Object.assign(new Error("boom tovu_ak_0123456789ab.SECRETSECRETSECRETSECRET"), { code: "EIO" }); } })) }, input);
   assert.equal(stillPublished.ok, true);
-  const warning = warnings.find(args => args[0] === "[static-publish] the form receiver key could not be saved; the next publish will replace it");
-  assert.ok(warning);
-  assert.match(String(warning[1]), /Error/);
-  assert.match(String(warning[1]), /EIO/);
+  // Jini logs one fixed sentence naming the incident; the save error itself goes only to the host's
+  // redacting reporter, so neither its text nor the key reaches the warning.
+  const warning = warnings.find(args => String(args[0]).startsWith("[static-publish] The form receiver key could not be saved. The next publish will replace it."));
+  assert.ok(warning, `the failed save is warned about, got: ${JSON.stringify(warnings)}`);
+  const reference = /\(error (ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4})\)$/.exec(String(warning[0]))?.[1];
+  assert.ok(reference, "the warning names the recorded incident");
+  assert.equal(sinks.records.length, 1, "one host record for the failed save");
+  const record = JSON.stringify(sinks.records[0]);
+  assert.match(record, new RegExp(reference));
+  assert.match(record, /Error/);
+  assert.match(record, /EIO/);
   assert.doesNotMatch(JSON.stringify(warning), /boom|SECRETSECRETSECRETSECRET/);
+  assert.doesNotMatch(record, /SECRETSECRETSECRETSECRET/);
 });
 
 test("publishStaticSite: a connection changed after domain review is refused before export, and registry refusals are logged", async (t) => {
@@ -930,6 +942,33 @@ test("publishStaticSite: a provider's failed status is refused, never a publishe
   assert.equal(result.code, "PROVIDER_ERROR");
   // The provider's status text ("Build failed...") goes to the incident record; the answer names the target and deployment.
   assert.equal(result.message, "Publishing to s3-compatible failed. Check the provider dashboard before publishing again. Deployment ID: dpl_failed.");
+});
+
+test('publishStaticSite succeeds through the real export and reports the owner-enabled banner that has no privacy link', async () => {
+  const captured: { value: DeployFile[] | null } = { value: null };
+  const deps = testRouteDeps();
+  await deps.siteConsentReady;
+  const principalId = await deps.ownerPrincipalId;
+  for (const [key, value] of [["enabled", true], ["privacyPolicyUrl", ""]] as const) {
+    await setSetting({ deps: { repo: deps.settingsRepo, clock: deps.clock, ids: deps.idGen, principals: deps.principalRepo, authorize: deps.authorize },
+      input: { namespace: SITE_CONSENT_NAMESPACE, key, value, scope: "workspace", workspaceId: deps.workspaceId, callerPrincipalId: principalId } });
+  }
+  // Named through RouteDeps: the composed bag also carries Jini's narrower export-run signature.
+  const exportSiteBound: RouteDeps["exportSiteBound"] = deps.exportSiteBound;
+  let report: Awaited<ReturnType<typeof exportSiteBound>> | undefined;
+  const result = await publishStaticSite({ loadDeployTargets: hermeticDeployTargets,
+    credentialSource: { async resolve() { return { ok: true, basis: { kind: "env" as const }, token: 'fixture-token' }; }, async isConfigured() { return { configured: true, basis: { kind: "env" as const } }; } },
+    buildTarget: () => fakeDeployTarget(captured),
+  }, {
+    workspaceId: deps.workspaceId, publishOutputRootDir: deps.publishOutputRootDir, idGen: deps.idGen,
+    exportSiteBound: async (options) => (report = await exportSiteBound(options)),
+    config: { target: 'vercel' }, projectName: 'fixture',
+  });
+  // Other export warnings may share the string, so match the consent sentence rather than the whole field.
+  const message = /Link a published privacy page or a credential-free HTTPS privacy policy\./;
+  assert.equal(result.ok, true, JSON.stringify(result));
+  assert.match(report?.consentWarning ?? "", message);
+  assert.match(result.consentWarning ?? "", message);
 });
 
 test('publishStaticSite carries the export cookie preferences warning through a successful result', async () => {

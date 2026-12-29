@@ -68,7 +68,7 @@ export function SiteAssistantWidget({ useSiteAssistantWidgetHook = useSiteAssist
             initialMessages={persistedMessages}
             variant="embed"
             title={t('Ask this site')}
-            header={<SiteAssistantHeader title={t('Ask this site')} hasMessages={hasMessages} onReset={resetConversation} onClose={closePanel} />}
+            header={<SiteAssistantHeader key={open ? "open" : "closed"} title={t('Ask this site')} hasMessages={hasMessages} onReset={resetConversation} onClose={closePanel} />}
             placeholder={t("Ask about this site's posts and pages…")}
             emptyState={<p className="jini-chat-pane__greeting">{t('Ask about posts, pages or docs on this site.')}</p>}
             suggestions={suggestions}
@@ -80,8 +80,8 @@ export function SiteAssistantWidget({ useSiteAssistantWidgetHook = useSiteAssist
                 {toolConfirmation.pending.title} {toolConfirmation.pending.summary}
                 {toolConfirmation.sendFailed ? ` ${t("Couldn't send your decision. Try again.")}` : null}
               </span>
-              <button type="button" className="tovu-site-assistant__proposal-go" onClick={() => toolConfirmation.decide({ allow: true })}>Allow</button>
-              <button ref={toolConfirmation.cancelRef} type="button" className="tovu-site-assistant__proposal-go" onClick={() => toolConfirmation.decide({ allow: false })}>Cancel</button>
+              <button type="button" className="tovu-site-assistant__proposal-go" onClick={() => toolConfirmation.decide({ allow: true })}>{t('Allow')}</button>
+              <button ref={toolConfirmation.cancelRef} type="button" className="tovu-site-assistant__proposal-go" onClick={() => toolConfirmation.decide({ allow: false })}>{t('Cancel')}</button>
             </div>
           ) : null}
 

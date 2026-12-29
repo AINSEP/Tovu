@@ -2,7 +2,6 @@ import { homedir } from "node:os";
 import { siteKeySources } from "#src/features/webhooks/site-key-read-bindings";
 import { runProductionReadinessGate, type BootRefusalFailure } from "./production-readiness-gate.js";
 import { CAPABILITY_INVENTORY } from "../configuration/capability-inventory.js";
-import { DEFAULT_OWNER_PASSWORD } from "#src/platform/site-dir/index";
 import { inspectSiteKeyMaterial } from "#src/features/webhooks/keyring.env";
 import { resolveRuntimeMode } from "#src/contracts/core/runtime-mode";
 import { warnOnBootReadinessGaps } from "./boot-readiness-warnings.js";
@@ -11,7 +10,6 @@ import { startupSecretEnvironment } from "../../../platform/secrets/startup-secr
 
 const READINESS_REMEDIES: Readonly<Record<string, string>> = {
   "dev-secret-placeholder": "Analytics uses a development seed. Set ANALYTICS_ROOT_KEY_SEED to a private, stable value in the deployment environment.",
-  "default-owner-password": "TOVU_ADMIN_PASSWORD is unset or the default. If you already changed the owner password in Admin, set this variable to match or ignore this warning. Otherwise change the owner password in Admin.",
   "missing-site-key": "No usable site key was found. Set TOVU_SITE_KEY or generate a site key in Admin and keep its file on durable storage; sealed credentials need the same key after a redeploy.",
 };
 
@@ -54,11 +52,6 @@ export async function runProductionReadinessGateOrExit(): Promise<void> {
       // that env var is absent.
       hasDevSecretPlaceholder: !env.ANALYTICS_ROOT_KEY_SEED,
       // Egress-default detection remains a gap; no environment-backed check is wired here.
-      // True when `TOVU_ADMIN_PASSWORD` is unset or still equal to `DEFAULT_OWNER_PASSWORD` — the
-      // exact literal `identity/wiring.ts`'s `buildIdentityRouteDeps()` falls back to when seeding
-      // the owner account. Imported from that module so this can never drift out of sync with what
-      // the seeder actually did.
-      hasDefaultOwnerPassword: (env.TOVU_ADMIN_PASSWORD ?? DEFAULT_OWNER_PASSWORD) === DEFAULT_OWNER_PASSWORD,
       // True when NEITHER the env var NOR a valid key file resolves to usable site-key material —
       // `inspectSiteKeyMaterial()` is the SAME env-first/file-second check `EnvOrFileKeyring`'s own
       // `resolveSiteKey()` uses, called here with its defaults so this reads the identical

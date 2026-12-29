@@ -29,7 +29,7 @@ All versions: [GitHub Releases](https://github.com/AINSEP/Tovu/releases/latest).
 ## What it does
 
 - Pages, posts, media, menus and forms, with themes you can switch any time.
-- Ask the assistant to write a page, restyle the site or make images, in plain words.
+- Use Ask AI to describe a change in plain words. The assistant calls site tools to carry it out, with approval when required. Drag and drop images into the editor to add them while you write.
 - Everything lives in one folder on your computer: copy it, back it up, move it.
 - Publish to a live site or export a static site.
 
@@ -57,6 +57,8 @@ It prints the address your site is running on.
 Built on [Jini](https://github.com/AINSEP/Jini). `npm run dev` runs in watch mode; `npm run desktop` runs the desktop app from source.
 
 Open the dev admin at the localhost URL printed by `npm run dev`. To preview the public site from another device, run `TOVU_HOST=0.0.0.0 npm run dev` and open your computer's LAN address on the printed port. Restart with the default bind to use the admin.
+
+`npm run dev:scratch` starts a test stack on a disposable scratch site, on its own ports (3100 API, 5373 admin, 4419 agent daemon), without reading the repo `.env`. To seed it with the Ashgrove Coffee fixtures, start it as `TOVU_DEV_OWNER_SIGNIN=1 npm run dev:scratch` and run the printed `node development/scripts/seed-stress-ashgrove.mjs --base <printed URL>` command. The script acts only on a server that the scratch site's live record confirms; an in-memory fallback has no such record.
 
 ## License
 

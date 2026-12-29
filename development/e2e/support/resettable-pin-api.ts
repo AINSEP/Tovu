@@ -12,7 +12,8 @@ import { runBootLifecycle, type BootModule } from "../../../apps/website/src/ser
 import { setReadinessSnapshot } from "../../../apps/website/src/server/runtime/lifecycle/readiness-state.js";
 import { ensureAgentDaemonPortResolved } from "../../../apps/website/src/server/runtime/lifecycle/agent-daemon-port.js";
 import { registerPluginSdkResolver } from "../../../apps/website/src/features/plugin-runtime/sdk-resolver.js";
-import { ensureAgentDaemonToken } from "../../../apps/website/src/assistant/index.js";
+import { ensureAgentDaemonToken, ensureToolExecToken } from "../../../apps/website/src/assistant/index.js";
+import { bindSiteListener } from "../../../apps/website/src/server/runtime/boot/site-listener-origin.js";
 import { startAssistantDaemon, shutdownAssistantDaemon } from "../../../apps/website/src/server/runtime/lifecycle/daemon-supervisor.js";
 import { readPreviousAssistantDaemon } from "../../../apps/website/src/server/runtime/lifecycle/assistant-daemon-registry.js";
 import { pinSiteState } from "./pin-site-state.js";
@@ -121,6 +122,8 @@ async function prepareResettablePinApi({}: Record<string, never>) {
   assert.ok(process.send, "Resettable pins require their fixture's private IPC channel");
   assert.notEqual(process.platform, "win32", "Warm pin resets require POSIX daemon suspension");
   ensureAgentDaemonToken({}, {});
+  // As index.ts and serve.ts do: the daemon refuses to start without the tool RPC token.
+  ensureToolExecToken({}, {});
   registerPluginSdkResolver();
   await ensureAgentDaemonPortResolved();
 }
@@ -133,10 +136,10 @@ function servePinRequest({ resetting, serving, responses, req, res }: { resettin
   serving.app(req, res);
 }
 
-async function startPinDaemon({ open, siteDir }: { open: () => Promise<Awaited<ReturnType<typeof createSiteRouteDeps>>>; siteDir: string; }) {
+async function startPinDaemon({ open, siteDir, siteApiOrigin }: { open: () => Promise<Awaited<ReturnType<typeof createSiteRouteDeps>>>; siteDir: string; siteApiOrigin: string; }) {
   const deps = await open();
   const daemonWanted = await agentDaemonWanted(deps);
-  if (daemonWanted) startAssistantDaemon({ workspaceId: deps.workspaceId, siteDir }, { registerProcessSignalHandlers: false });
+  if (daemonWanted) startAssistantDaemon({ workspaceId: deps.workspaceId, siteDir, siteApiOrigin }, { registerProcessSignalHandlers: false });
   return daemonWanted;
 }
 
@@ -169,6 +172,8 @@ export async function startResettablePinApi(
   });
   server.on("connection", (socket) => { sockets.add(socket); socket.once("close", () => sockets.delete(socket)); });
   await listenPinServer({ server, port });
+  // Pinned before composition, as the real entrypoints do; the daemon calls back to this origin.
+  const siteApiOrigin = bindSiteListener({ server, host: "127.0.0.1", scheme: "http" }).origin;
   const open = async () => {
     const deps = await createSiteRouteDeps({}, { dbPath, overrides: { onStoreOpened: ({ store: opened }, _optional = {}) => { store = opened; } } });
     modules = buildBootModules(deps, { useMemory: false, defaultContentDbPath: () => dbPath });
@@ -187,7 +192,7 @@ export async function startResettablePinApi(
     await store?.close();
     store = undefined;
   };
-  const daemonWanted = await startPinDaemon({ open, siteDir });
+  const daemonWanted = await startPinDaemon({ open, siteDir, siteApiOrigin });
   let operation = Promise.resolve();
   process.on("message", (message: { id?: string; action?: "snapshot" | "reset" | "shutdown" }) => {
     if (!message.id || !["snapshot", "reset", "shutdown"].includes(message.action ?? "")) return;

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { React, act, createRoot, installDom } from './react-dom-harness';
 import { useSiteToolConfirmation } from '../SiteToolConfirmation.hooks';
+import { describeErrorForLog } from '@jini-ai/core/model-facing-tool-errors';
 
 const directive = { kind: 'tool_confirmation' as const, challengeId: 'a'.repeat(22), title: 'Allow search?', summary: 'Search posts.' };
 
@@ -34,7 +35,7 @@ test('hook discards expiry, repeated clicks and teardown without posting an appr
   assert.equal(decisions.length, 1);
 });
 
-for (const allow of [true, false]) test(`failed React decision allow=${allow} keeps the prompt for an explicit retry`, async t => {
+for (const [allow, rejects] of [[true, false], [false, false], [true, true], [false, true]] as const) test(`failed React decision allow=${allow} rejects=${rejects} keeps the prompt for an explicit retry`, async t => {
   const { dom, restore } = installDom();
   const root = createRoot(dom.window.document.getElementById('root')!);
   let control!: ReturnType<typeof useSiteToolConfirmation>;
@@ -42,7 +43,10 @@ for (const allow of [true, false]) test(`failed React decision allow=${allow} ke
   const decisions: unknown[] = [];
   const confirm = (input: unknown) => {
     decisions.push(input);
-    return decisions.length === 1 ? new Promise<boolean>(resolve => { settle = resolve; }) : Promise.resolve(true);
+    if (decisions.length > 1) return Promise.resolve(true);
+    return new Promise<boolean>((resolve, reject) => {
+      settle = ok => rejects ? reject(new Error("transport failed")) : resolve(ok);
+    });
   };
   function Host() {
     control = useSiteToolConfirmation({ confirm });
@@ -83,4 +87,23 @@ for (const replacement of [false, true]) test(`late React failure cannot revive 
   await act(async () => settle(false));
   assert.equal(control.pending, replacement ? next : null, 'late failure preserves the replacement or expired prompt');
   assert.equal(control.sendFailed, false, 'late failure cannot add a notice');
+});
+
+test('a rejected decision transport is logged and leaves the prompt retryable', async t => {
+  const warnings = t.mock.method(console, 'warn', () => {});
+  const { dom, restore } = installDom();
+  const root = createRoot(dom.window.document.getElementById('root')!);
+  let control!: ReturnType<typeof useSiteToolConfirmation>;
+  const confirm = async (): Promise<boolean> => { throw new Error('transport failed'); };
+  function Host() {
+    control = useSiteToolConfirmation({ confirm });
+    return control.pending ? React.createElement('button', { ref: control.cancelRef }, 'Cancel') : null;
+  }
+  t.after(async () => { await act(async () => root.unmount()); restore(); });
+  await act(async () => root.render(React.createElement(Host)));
+  act(() => control.receive({ directive }));
+  await act(async () => { await control.decide({ allow: true }); });
+  assert.equal(warnings.mock.callCount(), 1, 'the transport failure is reported once');
+  assert.equal(warnings.mock.calls[0]!.arguments[1], describeErrorForLog({ err: new Error('transport failed') }), 'the report describes the cause safely');
+  assert.equal(control.sendFailed, true, 'the retry notice is shown');
 });

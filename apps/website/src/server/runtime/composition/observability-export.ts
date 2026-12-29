@@ -1,7 +1,7 @@
 /** Tovu interprets its launch facts; Jini owns the reusable outbound observability decision. */
 import { existsSync } from 'node:fs';
 import path from 'node:path';
-import { observabilityExportAllowed } from '@jini-ai/diagnostics/observability';
+import { observabilityExportAllowed } from '@jini-ai/observability';
 // Desktop main loads this source directly; #src resolves to .ts here and .js in compiled builds.
 import { resolveRuntimeMode } from '#src/contracts/core/runtime-mode';
 import { resolveCheckoutRoot } from '#src/platform/site-dir/product-root';

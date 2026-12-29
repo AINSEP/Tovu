@@ -136,7 +136,7 @@ test("comments salt: a production server with no salt and no site key warns on t
     siteAssistantSecretKeyring: { derive: async () => { throw new Error("no site key"); } },
     clock: { nowMs: () => 0, nowIso: () => "2026-01-01T00:00:00.000Z" }, idGen: { newId: () => "id-1" },
   } as unknown as MountInput["routeDeps"];
-  registerCommentsSubmit({ app: {} as MountInput["app"], routeDeps });
+  registerCommentsSubmit({ app: {} as MountInput["app"], routeDeps, errors: {} as Parameters<typeof registerCommentsSubmit>[0]["errors"] });
   assert.equal(commentsRouteCalls.length, 1);
   assert.equal(commentsRouteCalls[0]!.deps.workspaceId, "ws-comments");
   const salt = await commentsRouteCalls[0]!.deps.ipHashSalt;
@@ -156,4 +156,14 @@ test("analytics ingest: every host resolves to the single site workspace", async
   const { resolveWorkspaceForHost } = analyticsRouteCalls[0]!.deps;
   assert.equal(await resolveWorkspaceForHost({ host: "a.example" }), "ws-analytics");
   assert.equal(await resolveWorkspaceForHost({ host: "b.example" }), "ws-analytics");
+});
+
+test("the comments route is handed the site's failure reporter", () => {
+  commentsRouteCalls.length = 0;
+  const reporter = { record: () => ({ errorId: "ERR-7E57-0000-0000-0001" }) };
+  const routeDeps = { workspaceId: "ws", clock: { nowMs: () => 0 }, siteAssistantSecretKeyring: {} } as unknown as MountInput["routeDeps"];
+
+  registerCommentsSubmit({ app: {} as MountInput["app"], routeDeps, errors: { reporter } as unknown as Parameters<typeof registerCommentsSubmit>[0]["errors"] });
+
+  assert.equal((commentsRouteCalls[0]!.deps as { reporter?: unknown }).reporter, reporter);
 });

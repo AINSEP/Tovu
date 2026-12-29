@@ -3,6 +3,7 @@ import { getNav } from "../../nav";
 import { render, screen } from "@/__tests__/fetch-query-render";
 import { describe, expect, it } from "vitest";
 import type { UseAdminLocaleHook } from "@jini-ai/admin/react/kit";
+import { ADMIN_LOCALES } from "@tovu/contracts/admin-locales";
 
 import { Placeholder } from "../Placeholder";
 
@@ -96,5 +97,31 @@ describe("Placeholder coming-soon copy", () => {
     render(<Placeholder sectionId="newsletter" useAdminLocaleHook={useUnsupportedLocaleHook} />);
 
     expect(screen.getByText("Newsletter is coming soon.")).toBeInTheDocument();
+  });
+});
+
+describe("Placeholder copy for every language the admin offers", () => {
+  // The language picker lists these; a code missing from a copy table silently shows English
+  // (bug#1098: Hindi, Urdu and Bengali admins read English). Reading the list from the picker's
+  // own source means a newly added language fails here until its wording exists.
+  const NON_ENGLISH = ADMIN_LOCALES.filter((entry) => entry.code !== "en");
+
+  it.each(NON_ENGLISH.map((entry) => [entry.code]))("%s: the coming-soon line is not the English template", (code) => {
+    const hook: UseAdminLocaleHook = () => code as string;
+    render(<Placeholder sectionId="newsletter" useAdminLocaleHook={hook} />);
+
+    const description = document.querySelector(".page-description")?.textContent ?? "";
+    const title = screen.getByRole("heading").textContent ?? "";
+    expect(description).not.toMatch(/coming soon/i);
+    expect(description).toContain(title);
+  });
+
+  it.each(NON_ENGLISH.map((entry) => [entry.code]))("%s: the unknown-section prefix is not the English word", (code) => {
+    const hook: UseAdminLocaleHook = () => code as string;
+    render(<Placeholder sectionId="does-not-exist-12345" useAdminLocaleHook={hook} />);
+
+    const text = document.querySelector(".notice.error")?.textContent ?? "";
+    expect(text).not.toMatch(/unknown section/i);
+    expect(text).toContain("does-not-exist-12345");
   });
 });

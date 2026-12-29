@@ -6,7 +6,7 @@
  * reserved slugs and admin-editor wording (`./index.ts`), the slug rule, the duplicate-name search,
  * and the search vocabulary and approval policy (`toolMetadata`).
  */
-import { withPanelVersion } from "../admin-parity/panel-version.js";
+import { withPanelVersion } from "../../contracts/core/panel-version.js";
 import {
   withToolMetadata,
   type ToolContributor,
@@ -21,6 +21,7 @@ import type { DuplicateResourceHandlerContributor } from "@jini-ai/core/contract
 import { toolMetadata } from "@jini-ai/core/tool-metadata/forms";
 import type { FormDeliveryStatusPort } from "@jini-ai/core/contracts/headless/form-delivery-status";
 import { createFormDefinition, formSlugPolicy, setFormDefinitionStatus, updateFormDefinition } from "#src/features/forms/index";
+import { createWithFreeSlugHint } from "./slug-conflict-hint.js";
 import type { FormSubmissionsPullPort } from "@jini-ai/cms/forms/site/import-remote-submissions";
 
 /**
@@ -67,14 +68,26 @@ function toPackageDeps({ routeDeps, deriveDuplicateName }: { routeDeps: FormsToo
     get formSubmissionRepo() { return routeDeps.formSubmissionRepo; },
     get formSubmissionsPull() { return routeDeps.formSubmissionsPull; },
     get formDeliveryStatus() { return routeDeps.formDeliveryStatus; },
-    formWrites: { create: createFormDefinition, update: updateFormDefinition, setStatus: setFormDefinitionStatus },
+    formWrites: { create: createWithFreeSlugHint({ create: createFormDefinition }), update: updateFormDefinition, setStatus: setFormDefinitionStatus },
     slugPolicy: formSlugPolicy,
     deriveDuplicateName,
   };
 }
 
+/** The saved form's editor address and the editor's own button label, beside the definition the
+ * package returns. Without them a reply has to guess both, and guesses a link with no `/admin`. */
+function withEditorPointers<T>(result: T): T {
+  const definition = (result as { definition?: { id?: unknown; status?: unknown } } | null)?.definition;
+  if (!definition || typeof definition.id !== "string") return result;
+  return {
+    ...(result as T & object),
+    adminUrl: "/admin/forms/" + encodeURIComponent(definition.id),
+    statusButtonLabel: definition.status === "active" ? "Disable" : "Enable",
+  };
+}
+
 export function buildFormsRegistrations(routeDeps: FormsToolDeps, { deriveDuplicateName }: { deriveDuplicateName: DeriveDuplicateName }): ToolRegistration[] {
-  return withPanelVersion({ toolId: "forms_set_definition_status", build: check => {
+  const registrations = withPanelVersion({ toolId: "forms_set_definition_status", build: check => {
     let deps = toPackageDeps({ routeDeps, deriveDuplicateName });
     if (check) {
       const repo = routeDeps.formDefinitionRepo;
@@ -94,6 +107,10 @@ export function buildFormsRegistrations(routeDeps: FormsToolDeps, { deriveDuplic
     }
     return withToolMetadata({ registrations: buildFormsToolRegistrations({ deps }, { hostReads: contentReadVocabulary }), metadata: toolMetadata });
   } });
+  return registrations.map(registration => ({
+    ...registration,
+    handler: async (ctx, options) => withEditorPointers(await registration.handler(ctx, options)),
+  }));
 }
 
 /**
@@ -112,7 +129,7 @@ export function contributeFormsDuplicateHandlers({ deriveDuplicateName }: { deri
       resource: "form",
       build: (routeDeps, _optional = {}) => ({
         permission: "admin.forms.manage",
-        duplicate: (input, _optional = {}) => duplicateFormDefinition({ deps: toPackageDeps({ routeDeps, deriveDuplicateName }), input }),
+        duplicate: async (input, _optional = {}) => withEditorPointers(await duplicateFormDefinition({ deps: toPackageDeps({ routeDeps, deriveDuplicateName }), input })),
       }),
     },
   ];

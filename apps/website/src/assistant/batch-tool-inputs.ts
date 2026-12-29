@@ -4,7 +4,7 @@ import { PERMANENT_DELETE_TOOLS } from '../contracts/headless/index.js';
 
 export function supportsCombinedDeletePlan({ toolId }: { toolId: string }, _optional = {}): boolean {
   return toolId !== "trash_empty" && toolId !== "deployment_ops_unset_secret" &&
-    toolId !== "sites_delete_trashed_site" && toolId !== "media_delete_provider_credential" &&
+    toolId !== "sites_delete_trashed_site" && toolId !== "media_delete_provider_credential" && toolId !== "skills_uninstall" &&
     PERMANENT_DELETE_TOOLS.some(tool => tool.id === toolId);
 }
 
@@ -52,11 +52,16 @@ export const BATCH_OPT_OUT: readonly BatchOptOut[] = [
   { toolId: "deployment_trigger_export", reason: "exports the whole site in one call" },
   { toolId: "deployment_set_dockerfile", reason: SINGLETON },
   { toolId: "publish_content_publish", reason: "already takes items and pushes them live in one call" },
+  { toolId: "publish_backstop_plan", reason: "already takes a selection to stage in one call" },
+  { toolId: "publish_backstop_send", reason: `publishes one reviewed hand-send plan; ${ASKS}` },
+  { toolId: "publish_backstop_undo", reason: `undoes one audited hand-send; ${ASKS}` },
   { toolId: "publish_content_execute_pull", reason: `overwrites local content from live; ${ASKS}` },
   { toolId: "source_control_execute_commit", reason: `pushes a commit to a git host; ${ASKS}` },
   { toolId: "newsletter_send_campaign", reason: `emails a whole list; ${ASKS}` },
   { toolId: "newsletter_schedule_campaign", reason: `schedules a list-wide email; ${ASKS}` },
   { toolId: "newsletter_resume_campaign", reason: `resumes a list-wide email; ${ASKS}` },
+  { toolId: "newsletter_import_subscriptions", reason: `already takes a list of up to 500 subscribers in one call; ${ASKS}` },
+  { toolId: "media_generate_asset", reason: `spends money with the media provider; ${ASKS}` },
   { toolId: "mail_send_test", reason: `sends mail through the provider; ${ASKS}` },
   { toolId: "mail_remove_suppression", reason: `lets mail reach one address again, each with its own recorded reason; ${ASKS}` },
   { toolId: "mail_clear_captured", reason: `deletes every reviewed captured test email of this site; ${ASKS}` },
@@ -64,31 +69,42 @@ export const BATCH_OPT_OUT: readonly BatchOptOut[] = [
   { toolId: "consent_publish_settings", reason: `publishes consent settings live; ${ASKS}` },
   { toolId: "custom_credential_make_request", reason: `an outbound credentialed request whose DELETE ${ASKS}` },
   // Escalations, overwrites and permanent deletes that ask.
-  { toolId: "mail_set_provider", reason: `changes the mail provider; ${ASKS}` },
-  { toolId: "comments_set_provider", reason: `changes the comments provider; ${ASKS}` },
+  { toolId: "mail_set_provider", reason: SINGLETON },
+  { toolId: "comments_set_provider", reason: SINGLETON },
   { toolId: "consent_update_settings", reason: `site-wide consent draft; ${ASKS}` },
-  { toolId: "plugins_set_enabled", reason: `enabling a plugin is an escalation that ${ASKS}` },
+  { toolId: "plugins_set_enabled", reason: "toggles a single plugin" },
   { toolId: "agent_plugins_update", reason: `replacing a plugin's code is an escalation that ${ASKS}` },
-  { toolId: "visitor_tool_configure", reason: `changes what public visitors' assistant may call; ${ASKS}` },
-  { toolId: "settings_set_value", reason: `execution settings escalate and ${ASKS}` },
-  { toolId: "settings_clear_value", reason: `execution settings escalate and ${ASKS}` },
+  { toolId: "visitor_tool_configure", reason: "writes one visitor policy revision" },
+  { toolId: "settings_set_value", reason: "writes one setting revision" },
+  { toolId: "settings_clear_value", reason: "clears one setting revision" },
+  { toolId: "settings_reset", reason: `resets a whole settings group at once; ${ASKS}` },
+  { toolId: "observability_clear_trace", reason: `empties the whole local trace; ${ASKS}` },
   { toolId: "database_execute_migrate_forward", reason: `migrates the whole database; ${ASKS}` },
   { toolId: "database_transfer_run", reason: `overwrites the destination database; ${ASKS}` },
   { toolId: "backup_execute_restore", reason: `restores the whole site over current data; ${ASKS}` },
   { toolId: "change_sets_revert", reason: `overwrites current data; ${ASKS}` },
   { toolId: "taxonomy_execute_merge_term", reason: `permanently merges terms; ${ASKS}` },
   { toolId: "plugin_source_delete", reason: `permanently deletes plugin source; ${ASKS}` },
+  { toolId: "publish_content_delete_peer", reason: `removes one named peer; ${ASKS}` },
+  { toolId: "content_autosave_clear", reason: `discards one recoverable editor draft; ${ASKS}` },
+  { toolId: "assistant_clear_execution_credential", reason: `removes the selected saved execution credential; ${ASKS}` },
+  { toolId: "assistant_clear_visitor_credential", reason: `removes the visitor assistant credential; ${ASKS}` },
+  { toolId: "assistant_chat_delete", reason: `removes one conversation; ${ASKS}` },
+  { toolId: "assistant_chats_cleanup", reason: "one approval already binds the entire reviewed cleanup selection" },
+  { toolId: "assistant_chats_delete_selected", reason: "one approval already covers the submitted conversation ids" },
   // Batched through ONE combined confirmation plan in `tool-registrations.ts` instead.
   ...PERMANENT_DELETE_TOOLS.filter(tool => supportsCombinedDeletePlan({ toolId: tool.id }))
     .map(tool => ({ toolId: tool.id, reason: "batched through one combined confirmation plan, not per-item asks" })),
   { toolId: "trash_empty", reason: "already empties the whole Trash in one call" },
   { toolId: "deployment_ops_unset_secret", reason: `removes a live secret; ${ASKS}` },
   // Server restart, site switch and whole-site actions.
-  { toolId: "sites_update_config", reason: `changes discovery and storage settings; ${ASKS}` },
-  { toolId: "sites_set_home", reason: `changes where new sites can be created; ${ASKS}` },
+  { toolId: "sites_update_config", reason: SINGLETON },
+  { toolId: "sites_set_home", reason: SINGLETON },
   { toolId: "sites_delete_trashed_site", reason: `pins one Trash entry and its storage at a time; ${ASKS}` },
   { toolId: "media_delete_provider_credential", reason: `pins one saved credential revision at a time; ${ASKS}` },
-  { toolId: "theme_restore_held_back", reason: `approves one theme digest at a time; ${ASKS}` },
+  { toolId: "skills_uninstall", reason: `removes one skill's files at a time; ${ASKS}` },
+  { toolId: "theme_restore_original_release", reason: `restores an entire generated release; ${ASKS}` },
+  { toolId: "theme_restore_held_back", reason: "validates one checked theme digest" },
   { toolId: "sites_switch_site", reason: "switches the active site; later calls run on the new site" },
   { toolId: "sites_create_site", reason: "creates and registers a whole site" },
   { toolId: "sites_duplicate_site", reason: "one call already copies a whole site" },

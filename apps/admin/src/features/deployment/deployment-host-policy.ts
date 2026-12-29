@@ -35,9 +35,9 @@ export const FULL_SITE_CAPABILITIES: readonly DeploymentCapability[] = STATIC_SI
 }));
 
 export const envVarNotes: Readonly<Record<string, string>> = {
-  TOVU_ADMIN_PASSWORD: "Falls back to a public default.",
+  TOVU_ADMIN_PASSWORD: "If this is not set, a public default password is used.",
   TOVU_ADMIN_USER: 'Falls back to "admin".',
-  TOVU_SITE_KEY: "Required to boot in production. Missing locally shows as a 503 on the AI Assistant screen instead.",
+  TOVU_SITE_KEY: "The site needs this to start in production. On your own computer, the AI Assistant screen can't start without it.",
   JINI_AGENT_DAEMON_PORT: "Falls back to port 4319.",
 };
 export const unsafeOwnerPasswordVar = "TOVU_ADMIN_PASSWORD";

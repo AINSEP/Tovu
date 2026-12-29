@@ -1,6 +1,7 @@
 import { useGuestRenderFailure } from "./guest-recovery.hooks.js";
 import type { GuestRenderFailure } from "../contracts/guest-recovery.js";
-import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
+import { formatErrorForLog } from "@jini-ai/core";
+import { TOVU_ERROR_REDACTION_OPTIONS } from "@tovu/contracts/secret-redaction";
 /**
  * @file One project tab's toolbar: which surface the tab asked for, where its guest actually is,
  * whether it can go back or forward, and how Reload, the view toggle and Cmd+[ / Cmd+] reach the
@@ -258,6 +259,8 @@ export function createWorkspaceActions(input: {
   siteId: string;
   port: number;
   externalUrl?: string;
+  /** Told what to show when Open in browser fails, and `null` when a new attempt starts. */
+  reportOpenError?: (message: string | null) => void;
 }): WorkspaceActions {
   const { guest, state, dispatch } = input;
   const surface = liveSurface(state);
@@ -291,16 +294,20 @@ export function createWorkspaceActions(input: {
       const url = siteSurfaceUrl({ port: input.port, view: option, externalUrl: input.externalUrl });
       if (!url) return;
       loadOrRemount({ load: (target) => void target.loadURL(url).catch((error: unknown) => {
-        if (!(error instanceof Error && error.message.includes("ERR_ABORTED"))) console.error("[workspace] Could not load the site", describeErrorForLog({ err: error }));
+        if (!(error instanceof Error && error.message.includes("ERR_ABORTED"))) console.error("[workspace] Could not load the site", formatErrorForLog({ error }, TOVU_ERROR_REDACTION_OPTIONS));
       }) });
     },
     // An id and a surface, never a url: main rebuilds the url from the registry row. If the project
     // has stopped existing, the next poll takes the tab away; other failures need a diagnostic.
-    openInBrowser: () => void input.bridge?.openSiteExternal({ siteId: input.siteId, view: surface }).catch((error: unknown) => {
-      if (!(error instanceof Error && error.message.includes(PROJECT_NOT_OPEN_MESSAGE))) {
-        console.error("[workspace] Could not open the site in a browser", describeErrorForLog({ err: error }));
-      }
-    }),
+    openInBrowser: () => {
+      input.reportOpenError?.(null);
+      void input.bridge?.openSiteExternal({ siteId: input.siteId, view: surface }).catch((error: unknown) => {
+        if (error instanceof Error && error.message.includes(PROJECT_NOT_OPEN_MESSAGE)) return;
+        console.error("[workspace] Could not open the site in a browser", formatErrorForLog({ error }, TOVU_ERROR_REDACTION_OPTIONS));
+        // The same words the site card and attach failures show; the log form keeps only the error class.
+        input.reportOpenError?.(`Could not open the site in your browser: ${error instanceof Error ? error.message : String(error)}`);
+      });
+    },
   };
 }
 
@@ -324,6 +331,8 @@ interface SiteWorkspace extends WorkspaceActions {
   /** Running status with a real port; a port-zero record never mounts a guest. */
   running: boolean;
   attachError: string | null;
+  /** Why the last Open in browser failed, in words for the toolbar; `null` when it did not. */
+  openError: string | null;
   /** The guest's `src`: the requested surface's root. */
   src: string;
   /** The url to show: where the guest is, or where it was sent until it says. */
@@ -359,6 +368,7 @@ export function useSiteWorkspace({ project, hidden }: { project: SiteRecord; hid
   const [state, dispatch] = useReducer(siteWorkspaceReducer, initialSiteWorkspaceState);
   const [attachedUrl, setAttachedUrl] = useState<string | null>(null);
   const [attachError, setAttachError] = useState<string | null>(null);
+  const [openError, setOpenError] = useState<string | null>(null);
   useEffect(() => {
     let active = true;
     setAttachedUrl(null); setAttachError(null);
@@ -387,7 +397,7 @@ export function useSiteWorkspace({ project, hidden }: { project: SiteRecord; hid
   // Only a guest that mounted ON the pinned route gets its scroll back; a recovery remount does not.
   const restoring = state.restoreUrl !== null && src === state.restoreUrl;
   useEffect(() => restoreParkedScroll({ guest, parked: restoring ? parked : undefined, innerScroller: INNER_SCROLLER }, {
-    report: ({ error }) => console.error("[live-views] Could not restore scroll position", describeErrorForLog({ err: error })),
+    report: ({ error }) => console.error("[live-views] Could not restore scroll position", formatErrorForLog({ error }, TOVU_ERROR_REDACTION_OPTIONS)),
   }), [guest, parked, restoring]);
   useEffect(() => subscribeWorkspaceThemePreview({
     bridge: getBridge(), siteDir: project.installDir, port: project.port,
@@ -404,6 +414,7 @@ export function useSiteWorkspace({ project, hidden }: { project: SiteRecord; hid
     siteId: project.id,
     port: project.port,
     externalUrl: project.externalUrl,
+    reportOpenError: setOpenError,
   });
   useRequestedSiteSurface({ request: surfaceRequest, selectView: actions.selectView });
   return {
@@ -411,6 +422,7 @@ export function useSiteWorkspace({ project, hidden }: { project: SiteRecord; hid
     guestRenderFailure,
     running: src !== '',
     attachError,
+    openError,
     src,
     // A stopped tab can still remember the last guest URL until its ref effect runs. Hide it now.
     displayUrl: src ? state.liveUrl ?? src : '',

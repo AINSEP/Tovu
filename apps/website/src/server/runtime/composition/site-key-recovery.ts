@@ -9,6 +9,8 @@ import { discardVaultCredentialsNotOpening, resealVaultCredentialsOpeningUnder }
 import { STORAGE_SECRET_FILENAME } from "#src/platform/site-dir/layout";
 import { FixedSiteKeyKeyring } from "#src/features/webhooks/keyring.env";
 import { AesGcmSecretSealer } from "@jini-ai/platform/secrets";
+import { createSealedMfaSecrets } from "@jini-ai/user-management/server";
+import { checkSealedSecrets, resealSealedSecrets } from "#src/platform/db/sealed-secret-recovery";
 import { installSiteKey, mintSiteKeyHex } from "#src/server/runtime/composition/site-key-write-bindings";
 import { readSealedConnectionString, writeSealedConnectionString } from "./storage-secret.js";
 import { SqlSecretsVaultRepo, type SecretsVaultDatabase } from "@jini-ai/db/secrets-vault";
@@ -24,6 +26,7 @@ import type { KyselyKernel } from "@jini-ai/db/kernel";
 import { inventoryVaultCredentials } from "#src/platform/db/vault-credential-inventory";
 import { legacyVaultAad } from "@jini-ai/platform/secrets/legacy-codecs";
 import { createTovuVaultKinds } from "#src/platform/secrets/vault-kinds";
+import { checkPendingAgentPluginTokens, PENDING_AGENT_PLUGIN_TOKENS_FILENAME, resealPendingAgentPluginTokens } from "./pending-agent-plugin-tokens.js";
 import { legacyContext, loadSiteVaultKinds, recoverLegacyVaultRecord, TOVU_VAULT_OWNER_KEY } from "./vault-boot.js";
 
 /**
@@ -48,6 +51,10 @@ export interface SiteKeyKeyCheck {
   readonly storageSecret: StorageSecretCheck;
   readonly metadataOnly: number;
   readonly legacy: number;
+  /** Present when the site has sign-in secrets; `lockedPeople` have a factor this key cannot open. */
+  readonly signIn?: { readonly opens: number; readonly lockedPeople: number };
+  /** Present when access tokens wait for the site's first start. */
+  readonly waitingTokens?: { readonly opens: number };
 }
 
 export interface SiteKeyRecoveryInput {
@@ -57,17 +64,21 @@ export interface SiteKeyRecoveryInput {
   readonly hex: string;
 }
 
-/** Counts sealed values (and the storage secret) that open under `input.hex`.
- *  @complexity {@link inventoryVaultCredentials}'s cost plus one small file read. */
+/** Counts what opens under `input.hex`. Sign-in secrets and waiting tokens are counted apart from
+ *  `sealed`/`opens`, which are the values Start fresh removes.
+ *  @complexity {@link inventoryVaultCredentials}'s cost, one open per other sealed value, and two
+ *  small file reads. */
 async function checkKey(input: SiteKeyRecoveryInput): Promise<SiteKeyKeyCheck> {
-  const sealer = new AesGcmSecretSealer({ keyring: new FixedSiteKeyKeyring({ hex: input.hex }) });
   const keyring = new FixedSiteKeyKeyring({ hex: input.hex });
+  const sealer = new AesGcmSecretSealer({ keyring });
   const counts = await withSiteKernel({ input, use: async kernel => {
     const inventory = await inventoryVaultCredentials({ kernel, sealer, keyring, hasSiteKeySource: () => true, aadFor: recoveryAad });
+    const signIn = await checkSealedSecrets({ kernel, port: createSealedMfaSecrets({ keyring, sealer }) });
     return { sealed: inventory.totals.sealed, opens: inventory.totals.opens, metadataOnly: inventory.metadataOnly.length,
-      legacy: inventory.legacySealed };
+      legacy: inventory.legacySealed, ...(signIn === undefined ? {} : { signIn }) };
   }, empty: { sealed: 0, opens: 0, metadataOnly: 0, legacy: 0 } });
-  return { ...counts, storageSecret: await checkStorageSecret({ siteDir: input.siteDir, sealer }) };
+  const waitingTokens = await checkPendingAgentPluginTokens({ siteDir: input.siteDir, sealer });
+  return { ...counts, storageSecret: await checkStorageSecret({ siteDir: input.siteDir, sealer }), ...(waitingTokens === undefined ? {} : { waitingTokens }) };
 }
 
 /** Removes every sealed value that does not open under `input.hex`. The caller takes a restore point
@@ -82,26 +93,71 @@ export interface SiteKeyResealInput extends SiteKeyRecoveryInput {
   readonly previousHex: string;
 }
 
-/** Moves every sealed value (and `.storage-secret.json`) that opens under `previousHex` but not
- *  under `hex` onto `hex`, so switching to `hex` strands nothing. The caller takes a restore point
- *  first. @complexity {@link resealVaultCredentialsOpeningUnder}'s cost plus one small file rewrite. */
-async function resealFrom(input: SiteKeyResealInput): Promise<{ resealed: number; unreadable: number }> {
+export interface SiteKeyResealResult {
+  readonly resealed: number;
+  readonly unreadable: number;
+  /** Files that could not be rewritten, each with its error code. Running again finishes them. */
+  readonly unfinished?: readonly string[];
+}
+
+type ResealCounts = Pick<SiteKeyResealResult, "resealed" | "unreadable">;
+
+/** Moves every sealed value that opens under `previousHex` but not under `hex` onto `hex`, so
+ *  switching to `hex` strands nothing: first the database in one transaction, then each sealed file.
+ *  A file that fails leaves the database result in place and is named in `unfinished`. The caller
+ *  takes a restore point first.
+ *  @complexity {@link resealVaultCredentialsOpeningUnder}'s cost plus one seal per other sealed value. */
+async function resealFrom(input: SiteKeyResealInput): Promise<SiteKeyResealResult> {
   const keyring = new FixedSiteKeyKeyring({ hex: input.hex });
   const sealer = new AesGcmSecretSealer({ keyring });
-  const previous = new AesGcmSecretSealer({ keyring: new FixedSiteKeyKeyring({ hex: input.previousHex }) });
+  const previousKeyring = new FixedSiteKeyKeyring({ hex: input.previousHex });
+  const previous = new AesGcmSecretSealer({ keyring: previousKeyring });
   const key = await keyring.activeKey();
-  const counts = await withSiteKernel({ input, use: (kernel) => resealVaultCredentialsOpeningUnder({ kernel, sealer, key, previous, aadFor: recoveryAad,
+  const signIn = { target: createSealedMfaSecrets({ keyring, sealer }), previous: createSealedMfaSecrets({ keyring: previousKeyring, sealer: previous }) };
+  const database = await withSiteKernel({ input, use: (kernel) => resealVaultCredentialsOpeningUnder({ kernel, sealer, key, previous, aadFor: recoveryAad,
       resealRecord: ({ record, previous }) => resealRecord({ kernel, siteDir: input.siteDir, keyring, sealer, record, previous }),
+      alongside: () => resealSealedSecrets({ kernel, ...signIn }),
     }), empty: { resealed: 0, unreadable: 0 } });
-  if ((await checkStorageSecret({ siteDir: input.siteDir, sealer })) !== "locked") return counts;
+  const { siteDir } = input;
+  const storage = await resealFile({ name: STORAGE_SECRET_FILENAME, run: () => resealStorageSecret({ siteDir, keyring, sealer, previous }) });
+  const tokens = await resealFile({ name: PENDING_AGENT_PLUGIN_TOKENS_FILENAME, run: () => resealPendingAgentPluginTokens({ siteDir, sealer, key, previous }) });
+  return totalReseal({ parts: [database, storage, tokens] });
+}
+
+/** Runs one file's reseal, turning a failure into its name and error code. The error text is not
+ *  passed on, so nothing sealed can reach the response. */
+async function resealFile({ name, run }: { name: string; run: () => Promise<ResealCounts> }, _optional = {}): Promise<SiteKeyResealResult> {
+  try {
+    return await run();
+  } catch (err) {
+    const reason = (err as NodeJS.ErrnoException).code ?? "unexpected error";
+    return { resealed: 0, unreadable: 0, unfinished: [`${name} (${reason})`] };
+  }
+}
+
+async function resealStorageSecret({ siteDir, keyring, sealer, previous }: {
+  siteDir: string; keyring: FixedSiteKeyKeyring; sealer: AesGcmSecretSealer; previous: AesGcmSecretSealer;
+}, _optional = {}): Promise<ResealCounts> {
+  if ((await checkStorageSecret({ siteDir, sealer })) !== "locked") return { resealed: 0, unreadable: 0 };
   let connectionString: string;
   try {
-    connectionString = await readSealedConnectionString({ siteDir: input.siteDir }, { sealer: previous });
+    connectionString = await readSealedConnectionString({ siteDir }, { sealer: previous });
   } catch {
-    return { ...counts, unreadable: counts.unreadable + 1 };
+    return { resealed: 0, unreadable: 1 };
   }
-  await writeSealedConnectionString({ siteDir: input.siteDir, connectionString }, { sealer, keyring });
-  return { ...counts, resealed: counts.resealed + 1 };
+  await writeSealedConnectionString({ siteDir, connectionString }, { sealer, keyring });
+  return { resealed: 1, unreadable: 0 };
+}
+
+function totalReseal({ parts }: { parts: readonly SiteKeyResealResult[] }, _optional = {}): SiteKeyResealResult {
+  let resealed = 0;
+  let unreadable = 0;
+  for (const part of parts) {
+    resealed += part.resealed;
+    unreadable += part.unreadable;
+  }
+  const unfinished = parts.flatMap(part => part.unfinished ?? []);
+  return unfinished.length === 0 ? { resealed, unreadable } : { resealed, unreadable, unfinished };
 }
 
 async function checkStorageSecret({ siteDir, sealer }: { siteDir: string; sealer: AesGcmSecretSealer }, _optional = {}): Promise<StorageSecretCheck> {

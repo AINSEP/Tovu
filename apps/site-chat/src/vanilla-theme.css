@@ -36,8 +36,17 @@
   border-color: var(--border-control);
   font-size: 12.5px;
 }
-/* The proposal strip's wrapping label takes the slack; Allow/Cancel keep their width (Cancel clipped at 390px). */
-.jini-chat-vanilla .jini-chat-vanilla__proposal > .jini-chat-vanilla__button { flex-shrink: 0; }
+/* A full-width summary keeps the actions in view on narrow panels. */
+.jini-chat-vanilla .jini-chat-vanilla__tool-confirmation {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.jini-chat-vanilla .jini-chat-vanilla__tool-confirmation > span {
+  flex-basis: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.jini-chat-vanilla .jini-chat-vanilla__tool-confirmation > .jini-chat-vanilla__button { flex-shrink: 0; }
 .jini-chat-vanilla .jini-chat-vanilla__header { padding: 12px 16px; border-bottom: 0; }
 .jini-chat-vanilla .jini-chat-vanilla__title { font: 600 15px var(--font-display); }
 .jini-chat-vanilla .jini-chat-vanilla__greeting { margin: 0; color: var(--fg-2); }

@@ -486,6 +486,18 @@ describe("useThemeExplore — select guards a dirty buffer before switching file
     expect(result.current.source).toBe("<h1>Changed</h1>");
   });
 
+  it("words the leave prompt with the screen's translator", async () => {
+    window.history.replaceState(null, "", "/admin/themes/explore?theme=basic");
+    const port = createFakeThemeExplorePort({ files: FILES, contents: CONTENTS });
+    const t = (key: string) => translateThemes({ locale: "es", key });
+    const { result } = renderHook(() => useThemeExplore({ themeId: "basic", dependencies: { port, t } }));
+    await waitFor(() => expect(result.current.source).toBe("<h1>Home</h1>"));
+    act(() => result.current.setSource("<h1>Changed</h1>"));
+    const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(false);
+    act(() => result.current.select("render/pages/about.html"));
+    expect(confirmSpy).toHaveBeenCalledWith("Tienes cambios sin guardar. ¿Salir sin guardar?");
+  });
+
   it("switches files once the operator confirms leaving the dirty buffer", async () => {
     window.history.replaceState(null, "", "/admin/themes/explore?theme=basic");
     const port = createFakeThemeExplorePort({ files: FILES, contents: CONTENTS });
@@ -1363,6 +1375,33 @@ describe("useThemeExplore — save", () => {
 
     expect(putSpy).not.toHaveBeenCalled();
     expect(result.current.saving).toBe(false);
+  });
+
+  it("saves against the text it loaded, then against its own last save, and keeps the edit when refused", async () => {
+    const port = createFakeThemeExplorePort({ contents: { "pages/index.html": "one" } });
+    let onServer = "one";
+    port.getThemeFile = async () => ({ content: onServer, hash: `hash of ${onServer}`, supportsExpectedHash: true });
+    port.putThemeFile = vi.fn(async ({ path, content }: { path: string; content: string }, { expectedHash }: { expectedHash?: string } = {}) => {
+      if (expectedHash !== `hash of ${onServer}`) throw new Error("This file changed or was removed. Reload it before saving.");
+      onServer = content;
+      return { path, bytes: content.length, hash: `hash of ${content}` };
+    });
+    const { result } = renderHook(() => useThemeExplore({ themeId: "basic", dependencies: { port, t: (k) => k } }));
+    await waitFor(() => expect(result.current.source).toBe("one"));
+    for (const text of ["two", "three"]) {
+      act(() => result.current.setSource(text));
+      await act(() => result.current.save());
+      expect(onServer).toBe(text);
+      expect(result.current.dirty).toBe(false);
+    }
+
+    onServer = "written by the assistant";
+    act(() => result.current.setSource("four"));
+    await act(() => result.current.save());
+    expect(onServer).toBe("written by the assistant");
+    expect(result.current.error).toMatch(/changed or was removed/);
+    expect(result.current.source).toBe("four");
+    expect(result.current.dirty).toBe(true);
   });
 
   it("surfaces an Error rejection from putThemeFile as error and stops saving", async () => {
@@ -3034,7 +3073,7 @@ describe("useThemeExplore — switching files in the HTML view never shows the e
     });
 
     expect(putSpy).toHaveBeenCalledTimes(1);
-    expect(putSpy).toHaveBeenCalledWith({ themeId: "basic", path: "pages/index.html", content: "<h1>Home</h1><p>typed</p>" });
+    expect(putSpy).toHaveBeenCalledWith({ themeId: "basic", path: "pages/index.html", content: "<h1>Home</h1><p>typed</p>" }, {});
   });
 
   it("still lands a file whose read failed unloaded, with Save refused", async () => {
@@ -3393,7 +3432,7 @@ describe("useThemeExplore — switching files in the HTML view never shows the e
       await act(async () => {
         await result.current.save();
       });
-      expect(putSpy).toHaveBeenCalledWith({ themeId: "basic", path: "css/b.css", content: "body{color:red}" });
+      expect(putSpy).toHaveBeenCalledWith({ themeId: "basic", path: "css/b.css", content: "body{color:red}" }, {});
     });
 
     it("R3: a rename that settles after the operator opened another file does not pull the selection back", async () => {
@@ -4233,6 +4272,37 @@ describe("useThemeExplore — save as original (owner 2026-10-08)", () => {
     expect(result.current.error).toBeNull();
   });
 
+  it("keeps the new theme's listing when a save-original response arrives after switching themes", async () => {
+    const rose = createFakeThemeExplorePort({ detail: noOriginal });
+    const iris = createFakeThemeExplorePort({ detail: { ...noOriginal, id: "iris", name: "Iris" } });
+    let releaseSave!: () => void;
+    const waitForRelease = new Promise<void>((resolve) => { releaseSave = resolve; });
+    const port: ThemeExplorePort = {
+      ...rose,
+      getThemeDetail: (input) => (input.themeId === "rose" ? rose : iris).getThemeDetail(input),
+      saveThemeOriginal: async (input) => {
+        await waitForRelease;
+        return rose.saveThemeOriginal(input);
+      },
+    };
+    const { result, rerender } = renderHook(({ themeId }) =>
+      useThemeExplore({ themeId, dependencies: { port, t: (key) => key } }), { initialProps: { themeId: "rose" } });
+    await waitFor(() => expect(result.current.detail?.id).toBe("rose"));
+
+    let save!: Promise<void>;
+    act(() => { save = result.current.saveOriginal(); });
+    rerender({ themeId: "iris" });
+    await waitFor(() => expect(result.current.detail?.id).toBe("iris"));
+
+    await act(async () => {
+      releaseSave();
+      await save;
+    });
+
+    expect(result.current.detail).toMatchObject({ id: "iris", hasOriginal: false });
+    expect(result.current.notice).toBeNull();
+  });
+
   it("shows the server's refusal and keeps the banner state", async () => {
     const port = createFakeThemeExplorePort({ detail: noOriginal });
     port.saveThemeOriginal = async () => {
@@ -4447,5 +4517,61 @@ describe("dispatchPublishToggle", () => {
     dispatchPublishToggle({ state: { kind: "locked", on: true, reason: "index is always live" }, setPagePublished });
     dispatchPublishToggle({ state: { kind: "locked", on: false, reason: "a template shell has no route" }, setPagePublished });
     expect(setPagePublished).not.toHaveBeenCalled();
+  });
+});
+
+describe("useThemeExplore — rename while a clicked file is still loading", () => {
+  const FILES = [
+    { path: "pages/index.html", group: "page" as const, readable: true, editable: true, resettable: true },
+    { path: "css/a.css", group: "style" as const, readable: true, editable: true, resettable: true },
+    { path: "css/b.css", group: "style" as const, readable: true, editable: true, resettable: true },
+  ];
+
+  /** A port whose read of `css/b.css` stays in flight until the test releases it. */
+  async function clickBWhileItsReadIsInFlight() {
+    // Every read of b.css, so a release cannot miss one the cache started again.
+    const releases: Array<() => void> = [];
+    const port = createFakeThemeExplorePort({
+      files: FILES,
+      contents: { "pages/index.html": "<html></html>", "css/b.css": ".b {}" },
+    });
+    const readNow = port.getThemeFile.bind(port);
+    port.getThemeFile = vi.fn((input: { themeId: string; path: string }) =>
+      input.path === "css/b.css"
+        ? new Promise<{ content: string }>((resolve) => {
+            releases.push(() => resolve({ content: ".b {}" }));
+          })
+        : readNow(input)
+    );
+    const rendered = renderHook(() => useThemeExplore({ themeId: "t", dependencies: { port, t: (k) => k } }));
+    await waitFor(() => expect(rendered.result.current.source).toBe("<html></html>"));
+    act(() => rendered.result.current.select("css/b.css"));
+    await waitFor(() => expect(releases.length).toBeGreaterThan(0));
+    return { ...rendered, releases };
+  }
+
+  it("still opens the clicked file when another file's rename lands first", async () => {
+    const { result, releases } = await clickBWhileItsReadIsInFlight();
+
+    act(() => result.current.startRename("css/a.css"));
+    act(() => result.current.setRenameDraft("a2.css"));
+    act(() => result.current.commitRename());
+    await waitFor(() => expect(result.current.notice).toBe("Renamed to css/a2.css"));
+
+    await act(async () => releases.forEach((release) => release()));
+
+    await waitFor(() => expect(result.current.selected).toBe("css/b.css"));
+    expect(result.current.source).toBe(".b {}");
+  });
+
+  it("opens the clicked file under its new name when it is the one renamed", async () => {
+    const { result } = await clickBWhileItsReadIsInFlight();
+
+    act(() => result.current.startRename("css/b.css"));
+    act(() => result.current.setRenameDraft("b2.css"));
+    act(() => result.current.commitRename());
+
+    await waitFor(() => expect(result.current.selected).toBe("css/b2.css"));
+    expect(result.current.source).toBe(".b {}");
   });
 });

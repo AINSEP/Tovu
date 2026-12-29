@@ -25,7 +25,7 @@ import { SiteShareRefusal } from "@jini-ai/devops/backup/site/share-refusal";
 import { buildSiteBackupRegistrations, contributeSiteBackupTools, siteBackupAgentToolCatalog } from "../tool-registrations.js";
 import { siteBackupDerivedRisk } from "@jini-ai/devops/backup/site/tool-registrations";
 import type { PushResult } from "@jini-ai/devops/backup/site/backup-service";
-import type { TovuSiteBackupDeps as SiteBackupToolDeps } from "#src/features/site-backup/host-policy";
+import type { TovuSiteBackupDeps as SiteBackupToolDeps } from "#src/features/site-backup/backup-service";
 import type { SourceControlProviderDescriptor } from "../../source-control/provider-registry.js";
 import type { SourceControlProviderOperations } from "@jini-ai/devops/source-control/site/provider-module";
 import { githubFromSource } from "../../source-control/__tests__/fixtures/github-from-source.js";
@@ -35,6 +35,7 @@ import { FakeGitHub } from "./fixtures/fake-github.js";
 import { createFakeClock } from "#src/__tests__/support/fake-clock";
 import { createSystemClock, createRandomUuidGenerator } from "@jini-ai/platform/system";
 import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
+import { TOVU_BUNDLED_PLUGIN_IDS } from "#src/server/runtime/composition/site-deps/bundled-plugin-ids";
 
 
 /**
@@ -150,6 +151,7 @@ function makeSite(t: TestContext): { parent: string; root: string; sources: Site
       mediaUploadsDir: path.join(root, "uploads"),
       themesDir: path.join(root, "themes"),
       agentPlugins: resolveAgentPluginLayout({ siteDir: process.cwd() }, { env: { TOVU_AGENT_PLUGINS_DIR: path.join(root, "agent-plugins") } }),
+      bundledPluginIds: TOVU_BUNDLED_PLUGIN_IDS,
       skillsDir: path.join(root, "skills"),
       tovuVersion: "0.1.0",
     },
@@ -360,7 +362,7 @@ test("share tools use the site-bound backend and authorize before every effect",
   const tools = new Map(registrations.map(r => [r.descriptor.id, r]));
   assert.deepEqual(await call(tools.get("site_share_create")!, {}), row);
   assert.deepEqual(await call(tools.get("site_export_static")!, {}), staticRow);
-  assert.match(tools.get("site_export_static")!.descriptor.description ?? "", /extract the ZIP, then open index.html in a browser/i);
+  assert.match(tools.get("site_export_static")!.descriptor.description ?? "", /open index\.html from disk with no server required/i);
   assert.deepEqual(await call(tools.get("site_share_list")!, {}), { shares: [row] });
   assert.equal((await call(tools.get("site_share_revoke")!, { shareId: row.shareId }) as Result).status, "revoked");
   const before = [...calls];
@@ -427,7 +429,7 @@ test("a plan whose media lives in object storage carries that scope's note and l
   const tool = overriddenTool(h, "site_backup_plan", { siteBackupSources: { ...h.site.sources, mediaUploadsDir: null } });
   const result = (await call(tool, PLAN_INPUT)) as Result;
   assert.deepEqual({ notes: result.notes, uploads: (result.files as { path: string }[]).filter((f) => f.path.startsWith("uploads/")) }, {
-    notes: ["Media is stored in object storage (TOVU_MEDIA_BLOB_STORE=s3 or the site's media storage setting), not in a folder on this server, so media files are not in this backup. The database still lists every media item."],
+    notes: ["This backup includes the media records. The files stay in object storage. To bring the files into a new site, use the portable site export under Import & Export."],
     uploads: [],
   });
 });
@@ -896,9 +898,15 @@ test("a credential that becomes unreadable between plan and confirm is CREDENTIA
 });
 
 test("the site_backup_* tool copy names no host: the host's name, API origin and file limit come from its plugin via source_control_get_capabilities", () => {
-  const copy = JSON.stringify(siteBackupAgentToolCatalog);
-  assert.doesNotMatch(copy, /github|100 MiB/i);
-  assert.match(copy, /source_control_get_capabilities lists each host with its label, apiOrigin and maxFileBytes/);
+  // The "Keywords:" line is search vocabulary: example requests in the person's own words, which can
+  // name a host. Every instruction the model acts on stays host-neutral.
+  const instructions = JSON.stringify(siteBackupAgentToolCatalog.map((tool) => ({ ...tool,
+    description: (tool.description ?? "").split("\n").filter((line) => !line.startsWith("Keywords:")).join("\n") })));
+  assert.doesNotMatch(instructions, /github|100 MiB/i);
+  const plan = siteBackupAgentToolCatalog.find((tool) => tool.name === "site_backup_plan")!;
+  assert.match(plan.description ?? "", /a private Git repository on a plugin-provided git host/);
+  assert.match(plan.description ?? "", /call source_control_get_capabilities for each host's apiOrigin/);
+  assert.match(JSON.stringify(plan.inputSchema), /source_control_get_capabilities lists each host's apiOrigin/);
 });
 
  test("n06: repository write runs without a confirmation channel", async (t) => {

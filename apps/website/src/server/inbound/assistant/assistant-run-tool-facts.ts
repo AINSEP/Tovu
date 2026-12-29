@@ -8,6 +8,7 @@ type Snapshot = Awaited<ReturnType<typeof readAssistantRunToolPolicy>>;
 /** Project the same host-gated launch snapshot into guidance and the authenticated read tool. */
 export function assistantRunToolFacts(required: {
   agentId: string; snapshot: Snapshot; plan: RunPlan; tools: readonly ToolDescriptor[]; model?: string; effort?: string;
+  alwaysOn?: ChatSettingsSnapshot['alwaysOn'];
 }, _optional = {}): ChatSettingsSnapshot {
   const { agentId, snapshot, plan, tools } = required;
   const servers = new Map<string, { id: string; host: string; transport: string }>();
@@ -19,6 +20,7 @@ export function assistantRunToolFacts(required: {
     ...(required.model ? { model: required.model } : {}), ...(required.effort ? { effort: required.effort } : {}),
     isolation: isolationClass({ snapshot }), sourceByKey: permissionSources({ snapshot, agentId }),
     toolIds: tools.map(tool => tool.id), servers: [...servers.values()],
+    ...(required.alwaysOn ? { alwaysOn: required.alwaysOn } : {}),
   });
 }
 

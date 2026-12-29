@@ -1,6 +1,6 @@
 import { refuseUnexpectedKeys, requireInputRecord, requireString, ToolInputError, type AgentToolDefinition, type ToolExecutionContext, buildDomainRegistrations, indexCatalogById, type AgentToolSideEffect, type DerivedRiskByToolId, type ToolHandler, type ToolRegistration, type ToolContributor } from "@jini-ai/core";
-import { humanConfirmedToolHandler } from "../../contracts/core/human-confirm.js";
 import { HELD_BACK_READ_PERMISSION, HELD_BACK_RESTORE_PERMISSION, type HeldBackOperations } from "./held-back-gated-hooks.js";
+import { HeldBackThemeError } from "./held-back-choice.js";
 import { adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/cms/core";
 import type { AuthorizeFn } from "@jini-ai/core/contracts/events";
 /**
@@ -93,6 +93,7 @@ export const themesDerivedRisk: DerivedRiskByToolId = new Map<string, AgentToolS
 
 export function buildThemesRegistrations(
   routeDeps: ThemeToolDeps,
+  surfaces?: AssistantSurfaceDeps,
 ): ToolRegistration[] {
   const handlers: Record<string, ToolHandler> = {
     preview_reload: preview_reload.bind(undefined, routeDeps),
@@ -102,12 +103,12 @@ export function buildThemesRegistrations(
     theme_list_files: theme_list_files.bind(undefined, routeDeps),
     theme_read_file: theme_read_file.bind(undefined, routeDeps),
     theme_write_file: theme_write_file.bind(undefined, routeDeps),
-    theme_edit_file: theme_edit_file.bind(undefined, routeDeps),
-    theme_reset_file: theme_reset_file.bind(undefined, routeDeps),
-    theme_rename_file: theme_rename_file.bind(undefined, routeDeps),
-    theme_copy_file: theme_copy_file.bind(undefined, routeDeps),
+    theme_edit_file: (ctx, options) => theme_edit_file(routeDeps, ctx, options, surfaces),
+    theme_reset_file: (ctx, options) => theme_reset_file(routeDeps, ctx, options, surfaces),
+    theme_rename_file: (ctx, options) => theme_rename_file(routeDeps, ctx, options, surfaces),
+    theme_copy_file: (ctx, options) => theme_copy_file(routeDeps, ctx, options, surfaces),
     theme_trash_file: theme_trash_file.bind(undefined, routeDeps),
-    theme_restore_trashed_file: theme_restore_trashed_file.bind(undefined, routeDeps),
+    theme_restore_trashed_file: (ctx, options) => theme_restore_trashed_file(routeDeps, ctx, options, surfaces),
   };
 
   // Every handler here reads the roster, and another process (the web server's admin Duplicate or
@@ -119,7 +120,7 @@ export function buildThemesRegistrations(
     return handler(ctx, options);
   }]));
 
-  return protectThemeFileTools({ deps: routeDeps, catalog: CATALOG_BY_ID, registrations: buildDomainRegistrations({ metadata: toolMetadata,
+  return protectThemeFileTools({ deps: routeDeps, surfaces, catalog: CATALOG_BY_ID, registrations: buildDomainRegistrations({ metadata: toolMetadata,
     domain: "themes",
     catalogModule: "features/theme/agent-tools.ts",
     catalog: CATALOG_BY_ID,
@@ -144,18 +145,19 @@ export interface HeldBackToolDeps {
   operations: HeldBackOperations;
 }
 
+// Formerly: No approval plan here: theme_restore_held_back takes the digest and opens its own.
+// The checked digest still binds restoration to the exact theme revision.
 const HELD_BACK_RESTORE_ID = "theme_restore_held_back";
 const THEME_ID = { type: "string", minLength: 1, maxLength: 160 } as const;
 export const heldBackCatalog: readonly AgentToolDefinition[] = [
   { name: "theme_list_held_back", description: "List quarantined themes and the held-back theme the imported site had selected.",
     sideEffects: "none", authorization: { permission: HELD_BACK_READ_PERMISSION },
     inputSchema: { type: "object", additionalProperties: false, properties: {} } },
-  { name: "theme_check_held_back", description: "Check one quarantined theme and return its digest and restore plan if the check passes.",
+  { name: "theme_check_held_back", description: "Check one quarantined theme and return its problems, or the digest theme_restore_held_back needs if it passes.",
     sideEffects: "none", authorization: { permission: HELD_BACK_READ_PERMISSION },
     inputExample: { themeId: "studio-old" }, inputSchema: { type: "object", additionalProperties: false, required: ["themeId"], properties: { themeId: THEME_ID } } },
-  { name: HELD_BACK_RESTORE_ID, description: "Restore one quarantined theme after the human approves the exact digest returned by theme_check_held_back.",
+  { name: HELD_BACK_RESTORE_ID, description: "Restore one quarantined theme using the exact passing digest returned by theme_check_held_back. This does not activate it.",
     sideEffects: "mutates-durable-state", authorization: { permission: HELD_BACK_RESTORE_PERMISSION },
-    actorClassRule: "confirmer-must-equal-own-delegatedBy",
     inputExample: { themeId: "studio-old", digest: "38cab28a0b92b963bed8838290e07716fe2f016021c706c7541db6ba2480e80d" }, inputSchema: { type: "object", additionalProperties: false, required: ["themeId", "digest"],
       properties: { themeId: THEME_ID, digest: { type: "string", pattern: "^[a-f0-9]{64}$" } } } },
 ];
@@ -168,40 +170,43 @@ function authorizeHeldBack({ deps, ctx, permission }: { deps: HeldBackToolDeps; 
     principalId: ctx.principal.id, permission }, { entityType: "theme" });
 }
 
-function heldBackRestoreHandler({ deps, surfaces }: { deps: HeldBackToolDeps; surfaces: AssistantSurfaceDeps }, _optional = {}): ToolHandler {
-  return humanConfirmedToolHandler(surfaces, {
-    flag: "restored",
-    prepare: async ({ ctx }) => {
-      const input = requireInputRecord({ input: ctx.input });
-      refuseUnexpectedKeys({ input, allowed: ["themeId", "digest"] });
-      const themeId = requireString({ input, key: "themeId" });
-      const digest = requireString({ input, key: "digest" });
-      await authorizeHeldBack({ deps, ctx, permission: HELD_BACK_RESTORE_PERMISSION });
-      await authorizeHeldBack({ deps, ctx, permission: HELD_BACK_READ_PERMISSION });
-      const checked = deps.operations.check({ themeId });
-      if (!checked.passes || checked.digest !== digest) {
-        throw new ToolInputError({ message: "The theme no longer matches the passing check. Check the held-back theme again." });
-      }
-      const plan = await deps.operations.plan({ actor: { principalId: ctx.principal.id, principalKind: "agent" }, themeId, digest });
-      return { themeId, digest, plan };
-    },
-    dialog: ({ themeId, digest }) => ({ toolId: HELD_BACK_RESTORE_ID, errorCode: "THEME_RESTORE_HELD_BACK",
-      title: "Restore this held-back theme?", details: [{ label: "Theme", value: themeId }, { label: "Digest", value: digest }],
-      description: "Move this checked version to the installed themes folder.", confirmLabel: "Restore theme" }),
-    run: async ({ ctx, prepared, confirmer }) => {
-      const { themeId, digest, plan: { planId, planHash } } = prepared;
-      const options = { signal: ctx.signal };
-      const token = await deps.operations.confirm({ actor: { principalId: confirmer.id, principalKind: confirmer.kind }, planId, planHash }, options);
-      const restored = await deps.operations.execute({ actor: { principalId: ctx.principal.id, principalKind: "agent" },
-        themeId, digest, confirmationToken: token.confirmationToken }, options);
-      deps.operations.refreshPreviews({});
-      return { restored: true, ...restored };
-    },
-  });
+/**
+ * The check both held-back tools start from. A name that is not a held-back theme, or one that is no
+ * longer there, is the caller's wrong id: a refusal it fixes by listing again, not a server fault, so
+ * it leaves here as a `ToolInputError` (the original rides along as the cause). The refusals after a
+ * human approves keep their own class and `code`; the checks below only ever look the theme up.
+ */
+function checkHeldBack({ deps, themeId }: { deps: HeldBackToolDeps; themeId: string }, _optional = {}): ReturnType<HeldBackOperations["check"]> {
+  try {
+    return deps.operations.check({ themeId });
+  } catch (error) {
+    if (!(error instanceof HeldBackThemeError)) throw error;
+    throw new ToolInputError({ message: error.message }, { cause: error });
+  }
+}
+
+function heldBackRestoreHandler({ deps }: { deps: HeldBackToolDeps }, _optional = {}): ToolHandler {
+  return async ctx => {
+    const input = requireInputRecord({ input: ctx.input });
+    refuseUnexpectedKeys({ input, allowed: ["themeId", "digest"] });
+    const themeId = requireString({ input, key: "themeId" });
+    const digest = requireString({ input, key: "digest" });
+    await authorizeHeldBack({ deps, ctx, permission: HELD_BACK_RESTORE_PERMISSION });
+    await authorizeHeldBack({ deps, ctx, permission: HELD_BACK_READ_PERMISSION });
+    const checked = checkHeldBack({ deps, themeId });
+    if (!checked.passes || checked.digest !== digest) {
+      throw new ToolInputError({ message: "The theme no longer matches the passing check. Check the held-back theme again." });
+    }
+    ctx.signal.throwIfAborted();
+    // The restore service checks the digest again and claims an unused destination before moving files.
+    const restored = deps.operations.restoreChecked({ themeId, digest });
+    deps.operations.refreshPreviews({});
+    return { restored: true, ...restored };
+  };
 }
 
 export function buildHeldBackRegistrations(
-  { deps, surfaces }: { deps: HeldBackToolDeps; surfaces: AssistantSurfaceDeps },
+  { deps }: { deps: HeldBackToolDeps },
   _optional = {},
 ): ToolRegistration[] {
   return buildDomainRegistrations({ domain: "theme-held-back", catalogModule: "features/theme/tool-registrations.ts",
@@ -216,13 +221,12 @@ export function buildHeldBackRegistrations(
         const input = requireInputRecord({ input: ctx.input });
         refuseUnexpectedKeys({ input, allowed: ["themeId"] });
         await authorizeHeldBack({ deps, ctx, permission: HELD_BACK_READ_PERMISSION });
-        const checked = deps.operations.check({ themeId: requireString({ input, key: "themeId" }) });
-        if (!checked.passes || !checked.digest) return { ...checked, approval: null };
-        const { planId, planHash } = await deps.operations.plan({ actor: { principalId: ctx.principal.id, principalKind: "agent" },
-          themeId: checked.themeId, digest: checked.digest });
-        return { ...checked, approval: { planId, planHash } };
+        return checkHeldBack({ deps, themeId: requireString({ input, key: "themeId" }) });
       },
-      [HELD_BACK_RESTORE_ID]: heldBackRestoreHandler({ deps, surfaces }),
+      [HELD_BACK_RESTORE_ID]: heldBackRestoreHandler({ deps }),
     },
   });
 }
+
+export { contributeThemeSaveOriginalTools } from "./save-original-tool.js";
+export { contributeThemeOriginalReleaseTools } from "./restore-original-release-tool.js";

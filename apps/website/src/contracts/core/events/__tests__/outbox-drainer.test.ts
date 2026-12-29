@@ -1,5 +1,5 @@
-import { createNoopTracker } from "@jini-ai/diagnostics/observability";
-import { createTracker } from "@jini-ai/diagnostics/observability/node";
+import { createNoopTracker } from "@jini-ai/observability";
+import { createTracker } from "@jini-ai/observability/node";
 import assert from "node:assert/strict";
 import test from "node:test";
 
@@ -7,6 +7,7 @@ import type { DomainEvent, OutboxPort } from "@jini-ai/core/contracts/events";
 
 import { InMemoryEventBus, InMemoryOutbox } from "@jini-ai/infra/events/memory-bus";
 import { startOutboxDrainer } from "../outbox-drainer.js";
+import { processOutbox } from "../outbox-worker.js";
 import {
   createNoopObservabilityPort,
   type ObservabilityPort,
@@ -292,6 +293,24 @@ function recordingPort(): { port: ObservabilityPort; log: string[] } {
     reportError: ({ context }) => { log.push(`error:${context.operation}`); },
   } };
 }
+
+test("an inline drain traces the delivery and strips the persisted transport metadata", async () => {
+  const outbox = new InMemoryOutbox();
+  const bus = new InMemoryEventBus();
+  const event = makeEvent("inline");
+  const received: DomainEvent<unknown>[] = [];
+  const { port, log } = recordingPort();
+  const deps = { outbox, bus, clock, tracker: createTracker({ observability: port }) };
+  await bus.subscribe({ eventName: event.name, handler: async (envelope) => { received.push(envelope); } });
+  await outbox.enqueue({ ...event, metadata: {
+    "tovu.outbox.traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+    correlationId: "inline-correlation",
+  } });
+
+  assert.equal(await processOutbox(deps), 1);
+  assert.deepEqual(log, ['start:outbox.deliver:{"event.name":"entry.updated"}', 'end:outbox.deliver:delivered:false']);
+  assert.deepEqual(received, [{ ...event, metadata: { correlationId: "inline-correlation" } }]);
+});
 
 test("observability: each background delivery is one outbox.deliver operation named by the event only; a failure is reported and retried as before", async (t) => {
   const outbox = new InMemoryOutbox();

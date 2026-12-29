@@ -4,7 +4,7 @@ import test from "node:test";
 import { createHttpClient } from "#src/platform/http/client";
 import type { HttpRequest, HttpResponse, HttpTransportAdapter } from "#src/platform/http/ports";
 import { WEB_SCREENSHOT_EGRESS_POLICY } from "#src/platform/http/egress-policies";
-import { createRequestRouter, decideRequest, MAX_REDIRECT_HOPS, type FetchedResource, type OwnSiteFetch, type RouteLike } from "@jini-ai/diagnostics/web-evidence/playwright";
+import { createRequestRouter, decideRequest, MAX_REDIRECT_HOPS, type FetchedResource, type OwnSiteFetch, type RouteLike } from "@jini-ai/observability/web-evidence/playwright";
 
 /**
  * @file The screenshot browser's request router, against the REAL guarded client (`platform/http`)

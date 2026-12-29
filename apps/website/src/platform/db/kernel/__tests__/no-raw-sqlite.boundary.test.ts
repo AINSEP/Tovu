@@ -47,6 +47,13 @@ test("better-sqlite3's inTransaction property counts; the kernel port's inTransa
   assert.deepEqual(countRawSqlite(stripComments("probe.ts", source)), { "in-transaction": 2, $client: 1 });
 });
 
+test("a run() chained as a promise is not a statement's run(); real statement runs still count", () => {
+  assert.deepEqual(countRawSqlite("inFlight = work.run().then(done, failed); job.run().catch(report); job.run().finally(close);"), {});
+  assert.deepEqual(countRawSqlite("db.prepare(sqlText).run();"), { prepare: 1, "sync-terminal": 1 });
+  assert.deepEqual(countRawSqlite("const statement = db.prepare(sqlText);\nstatement.run();"), { prepare: 1, "sync-terminal": 1 });
+  assert.deepEqual(countRawSqlite("db.delete(rows).run(); const found = db.select().from(rows).all(); work.run().then(done);"), { "sync-terminal": 2 });
+});
+
 test("literal computed prepare calls cannot bypass the SQLite ratchet", () => {
   const source = [
     "db['prepare']('SELECT 1');",

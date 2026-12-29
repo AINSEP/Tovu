@@ -10,6 +10,8 @@ import {
   closeSqliteConnection as jiniCloseSqliteConnection,
   type SqliteKernel,
 } from "@jini-ai/db/kernel/sqlite";
+import { DEFAULT_PRAGMAS } from "@jini-ai/db/sqlite";
+import type { SqliteSyncClient } from "@jini-ai/core/contracts/storage";
 import type { SnapshotClient } from "@jini-ai/db/transfer";
 import type { KyselyKernel } from "@jini-ai/db/kernel";
 
@@ -56,4 +58,41 @@ export function openSqliteSnapshot({ data }: { data: Buffer }, _options = {}): S
     prepare: (sql: string) => database.prepare<unknown[], unknown[]>(sql),
     close: () => database.close(),
   };
+}
+
+/** Lets a boot path add a column only once, before any kernel exists to list columns. */
+export function sqliteHasColumn({ db, table, column }: { db: NativeSqliteDatabase; table: string; column: string }, _options = {}): boolean {
+  return db.prepare("SELECT 1 FROM pragma_table_info(?) WHERE name = ?").get(table, column) !== undefined;
+}
+
+/** `true` only for SQLite's exact `ok`; stops at the first problem because any one is disqualifying. */
+export function sqliteQuickCheckPasses({ db }: { db: SqliteSyncClient }, _options = {}): boolean {
+  return db.pragma("quick_check(1)", { simple: true }) === "ok";
+}
+
+/** Every `artifact_ref` in a recovery journal: the copies a pruner must not remove. */
+export function sqliteRestorePointArtifacts(
+  { journal }: { journal: { prepare(source: string): { pluck(): { all(): unknown[] } } } },
+  _options = {},
+): string[] {
+  return journal.prepare("SELECT artifact_ref FROM restore_points WHERE artifact_ref <> ''").pluck().all().map(String);
+}
+
+/**
+ * WAL setup on a newly created file can return SQLITE_BUSY without calling SQLite's busy handler, so two
+ * first boots retry that lock only. The pragmas go to the retained handle: Jini's `openSqliteConnection`
+ * closes the handle on a pragma failure, which would turn the retry into "database connection is not open".
+ * @complexity O(1): at most 21 attempts and twenty 50 ms sleeps, plus driver lock waits.
+ */
+export function applyDefaultPragmasRetryingBusy({ db }: { db: NativeSqliteDatabase }, _options = {}): void {
+  const pause = new Int32Array(new SharedArrayBuffer(4));
+  for (let attempt = 0; ; attempt++) {
+    try {
+      for (const pragma of DEFAULT_PRAGMAS) db.pragma(pragma);
+      return;
+    } catch (error) {
+      if ((error as { code?: string } | null)?.code !== "SQLITE_BUSY" || attempt >= 20) throw error;
+      Atomics.wait(pause, 0, 0, 50);
+    }
+  }
 }

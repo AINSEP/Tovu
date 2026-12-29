@@ -12,6 +12,7 @@ import { startTestServer } from "#src/server/__tests__/helpers/http-test-server"
 import { assertVisitorFailureHtml } from "#src/server/__tests__/helpers/assert-visitor-failure";
 import { assertIncidentDiagnostics, createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 import { dispatchHttpRequest } from "#src/server/__tests__/helpers/in-process-http";
+import { extractHandler } from "#src/server/__tests__/helpers/extract-handler";
 
 /**
  * @file Integration-tier coverage for the public `/products`/`/products/:id` routes — through the
@@ -114,25 +115,11 @@ test("products: an unknown product id 404s through the real composed app", async
 /** `/products/:id`'s `String(req.params.id ?? "")` is unreachable through any real HTTP request on
  *  the REAL composed app either -- `:id` is a required route segment. Same technique as
  *  `products.route.test.ts`'s (unit-tier) identical test -- see its comment. */
-interface ExpressHandlerLayer {
-  route?: { path: string; stack: { handle: (req: unknown, res: unknown) => unknown }[] };
-}
-interface ExpressAppWithRouter {
-  _router: { stack: ExpressHandlerLayer[] };
-}
-
-function extractHandler(app: ReturnType<typeof createApp>, path: string): (req: unknown, res: unknown) => unknown {
-  const stack = (app as unknown as ExpressAppWithRouter)._router.stack;
-  const layer = stack.find((l) => l.route?.path === path);
-  if (!layer?.route) throw new Error(`route '${path}' was not found in the router stack`);
-  return layer.route.stack[0].handle;
-}
-
 test("products: /products/:id's `req.params.id ?? \"\"` fallback, forced via a direct handler call on the REAL composed app with id omitted -- still 404s, not a crash", async () => {
   const app = createApp(
     testDeps({ commerceCatalog: fakeStore({ products: [] }) })
   );
-  const handler = extractHandler(app, "/products/:id");
+  const handler = extractHandler(app, "get", "/products/:id");
   let statusCode: number | undefined;
   let body = "";
   const res = {

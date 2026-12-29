@@ -50,3 +50,16 @@ test("a folder name never makes a site plugin version: the mapping and the priva
     assert.equal(excludedSharePath({ path: `plugins/demo/package/${folder}/data/help.md` }), false, folder);
   }
 });
+
+test("a theme with an unusable manifest is quarantined, and the reason is logged once", t => {
+  const warn = t.mock.method(console, "warn", () => {});
+  const files = new Map([["themes/roast/theme.json", Buffer.from("{")], ["themes/odd/theme.json", Buffer.from('{"tier":"root"}')]]);
+  for (const file of ["theme.json", "index.html"]) {
+    assert.equal(archiveToRuntimePath({ path: `themes/roast/${file}`, files }), `themes/untrusted/roast/${file}`);
+  }
+  assert.equal(archiveToRuntimePath({ path: "themes/odd/index.html", files }), "themes/untrusted/odd/index.html");
+  const lines = warn.mock.calls.map(call => String(call.arguments[0]));
+  assert.equal(lines.length, 2);
+  assert.match(lines[0]!, /'roast'.*quarantine.*JSON/s);
+  assert.match(lines[1]!, /'odd'.*quarantine.*tier/s);
+});

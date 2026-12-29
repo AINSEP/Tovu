@@ -1,6 +1,6 @@
 import {
   backstopGapsRoute, backstopRunRoute, backstopSendRoute, backstopStatusRoute, backstopUndoRoute,
-  type BackstopActorDeps, type BackstopPlanOutcome, type BackstopRefusalFn, type BackstopTarget, type BackstopUndo,
+  type BackstopActorDeps, type BackstopPlanOutcome, type BackstopRefusalFn, type BackstopSendRouteDeps, type BackstopTarget, type BackstopUndo,
 } from "@jini-ai/cms/admin-http/routes/publish-content/backstop";
 import { CONTENT_HASH_VERSION } from "@jini-ai/cms/publish/content/content-hash";
 import { PUBLISH_CONTENT_ARTIFACT_FORMAT_VERSION } from "@jini-ai/cms/publish/transfer";
@@ -13,6 +13,7 @@ import { BACKSTOP_FORBIDDEN, mayUseBackstop } from "@jini-ai/cms/publish/content
 import { readBackstopMetadata, runAuditedBackstop, validateBackstopRequest } from "#src/features/publish-content/backstop-service";
 import { createCompositePeerBlobSource } from "@jini-ai/cms/publish/content/composite-blob-source";
 import { resolvePublishDestinationCredential } from "#src/features/publish-content/destination-credential";
+import { PEER_EGRESS_HINT } from "#src/features/publish-content/peer-transport-binding";
 import type { PeerCallDeps } from "@jini-ai/cms/publish/content/peer-transport";
 import { confirmPeerImport, executePeerImport, pushBundleToPeer } from "#src/features/publish-content/peer-transport-binding";
 import { entityKey } from "@jini-ai/cms/publish/content/plan-rows";
@@ -35,9 +36,15 @@ import { knownPeerActionRefusal } from "@jini-ai/cms/admin-http/routes/publish-c
  * stay here and reach the specs as functions; the session-only gate is the mount's `sessionCredentialOnly`.
  */
 
+type BackstopActorPorts = Pick<PublishContentRouteDeps, "workspaceId" | "authorize" | "ownerPrincipalId" | "principalRoleRepo" | "roleRepo">;
+
+export type BackstopRoutePorts = Parameters<typeof toPublishContentDeps>[0] & BackstopActorPorts
+  & Pick<PublishContentRouteDeps, "publishContentPeerRepo" | "publishContentPeerHttpClient" | "publishHistoryStore"
+    | "siteAssistantSecretSealer" | "siteAssistantSecretKeyring">;
+
 /** Whether `actorId` may send by hand: the `publish.backstop` permission AND the owner or a
  *  built-in admin/owner role. @complexity O(r) role reads. */
-async function mayActorUseBackstop({ deps, actorId }: { deps: PublishContentRouteDeps; actorId: string }, _options: Record<string, never> = {}): Promise<boolean> {
+async function mayActorUseBackstop({ deps, actorId }: { deps: BackstopActorPorts; actorId: string }, _options: Record<string, never> = {}): Promise<boolean> {
   const allowed = await deps.authorize({ principalId: actorId, permission: "publish.backstop", workspaceId: deps.workspaceId });
   return allowed.allowed && mayUseBackstop({ actorId, ownerId: await deps.ownerPrincipalId, roles: { list: async () => {
     const links = await deps.principalRoleRepo.listByPrincipalId({ workspaceId: deps.workspaceId, principalId: actorId });
@@ -52,13 +59,13 @@ async function readyAudit({ audit }: { audit: BackstopAuditPort | undefined }, _
 }
 
 /** The per-call transport bag for this run's peer, with its backstop-scoped credential. */
-async function openBackstopPeer({ deps, peerId }: { deps: PublishContentRouteDeps; peerId: string }, _options: Record<string, never> = {}): Promise<PeerCallDeps> {
+async function openBackstopPeer({ deps, peerId }: { deps: BackstopRoutePorts; peerId: string }, _options: Record<string, never> = {}): Promise<PeerCallDeps> {
   return { httpClient: deps.publishContentPeerHttpClient,
     publishHistory: { store: deps.publishHistoryStore, workspaceId: deps.workspaceId, clock: deps.clock }, credential: await resolvePublishDestinationCredential({ deps, input: { workspaceId: deps.workspaceId, id: peerId, backstop: true } }) };
 }
 
 /** `send`: confirms and executes the plan a previous `plan` call recorded. */
-async function redeemPlan({ deps, target, audit, log }: { deps: PublishContentRouteDeps; target: BackstopTarget; audit: BackstopAuditPort; log: BackstopAuditRecord }, _options: Record<string, never> = {}) {
+async function redeemPlan({ deps, target, audit, log }: { deps: BackstopRoutePorts; target: BackstopTarget; audit: BackstopAuditPort; log: BackstopAuditRecord }, _options: Record<string, never> = {}) {
   return runAuditedBackstop({ audit, record: log, work: async () => {
     const peer = await openBackstopPeer({ deps, peerId: target.peerId });
     const plan = log.details.plan as Record<string, unknown>;
@@ -92,7 +99,7 @@ function overwriteKeysAreSelected(overwriteEntityKeys: unknown, entities: readon
 }
 
 /** One `plan` request: the readied audit (kept as the run's audit port) and the checked target. */
-interface PlanRequest { deps: PublishContentRouteDeps; actorId: string; target: BackstopTarget; audit: BackstopAuditPort; overwriteEntityKeys: unknown }
+interface PlanRequest { deps: BackstopRoutePorts; actorId: string; target: BackstopTarget; audit: BackstopAuditPort; overwriteEntityKeys: unknown }
 
 /** `plan`: packs the selection, pushes it to the peer as a staged bundle, and records the
  *  peer's plan as this actor's `planned` source log for `send` to redeem. */
@@ -174,9 +181,9 @@ async function undoAllInverses(
 }
 
 /** The undo storage, or `null` while the audit storage is not installed. */
-async function openUndo({ deps }: { deps: PublishContentRouteDeps }, _options: Record<string, never> = {}): Promise<BackstopUndo | null> {
+async function openUndo({ deps }: { deps: BackstopRoutePorts }, _options: Record<string, never> = {}): Promise<BackstopUndo | null> {
   const projection = toPublishContentDeps(deps);
-  // `files` is always present here: `PublishContentRouteDeps` requires `siteBinding`, which is
+  // `files` is always present here: `BackstopRoutePorts` requires `siteBinding`, which is
   // what `buildPublishBackstopPorts` builds the file port from.
   const backstop = await readyUndoBackstop({ backstop: projection.backstop });
   if (!backstop) return null;
@@ -186,12 +193,12 @@ async function openUndo({ deps }: { deps: PublishContentRouteDeps }, _options: R
 /** A manual-send failure the owner can act on: the refusal's 409, else a peer action's own answer. The
  * peer answer is Jini's fixed sentence, so the transport cause is recorded through `reporter` and the
  * sentence carries that incident's reference; without it the cause would be recorded nowhere. */
-function backstopRefusalFor({ reporter }: { reporter: ErrorReporter }, _options: Record<string, never> = {}): BackstopRefusalFn {
-  return ({ error }) => error instanceof BackstopRefusal ? { status: 409, body: { error: error.message } } : knownPeerActionRefusal({ err: error }, { reporter });
+function backstopRefusalFor({ reporter }: { reporter: Pick<ErrorReporter, "record"> }, _options: Record<string, never> = {}): BackstopRefusalFn {
+  return ({ error }) => error instanceof BackstopRefusal ? { status: 409, body: { error: error.message } } : knownPeerActionRefusal({ err: error }, { reporter, egressHint: PEER_EGRESS_HINT });
 }
 
 /** The ports, the actor gate and the audit storage every backstop spec reads; `authorize` read per request. */
-function backstopDeps({ deps }: { deps: PublishContentRouteDeps }, _options: Record<string, never> = {}): BackstopActorDeps & AdminJsonRoutePortDeps & { readyAudit(): Promise<BackstopAuditPort | null> } {
+export function backstopReadPorts({ deps }: { deps: BackstopRoutePorts }, _options: Record<string, never> = {}): BackstopActorDeps & AdminJsonRoutePortDeps & { readyAudit(): Promise<BackstopAuditPort | null> } {
   return {
     workspaceId: deps.workspaceId,
     authorize: (params) => deps.authorize(params),
@@ -210,24 +217,34 @@ const READ_FAILURE = { operation: "routes/publish-content/backstop", code: "INTE
 // A send/undo failure answers like a peer action's (`peer-transport.ts`'s `respondWithError`).
 const SEND_FAILURE = { operation: "routes/publish-content/route-helpers" } as const;
 
-/** Session-only: neither an API key nor an assistant can perform the manual confirmation. */
-export const registerPublishBackstopRoutes: PublishContentRouteRegistrar = ({ app, deps, errors }, _options = {}) => {
-  const base = backstopDeps({ deps });
-  const backstopRefusal = backstopRefusalFor({ reporter: errors.reporter });
-  mountAdminJsonRoute({ app, errors, spec: backstopStatusRoute, deps: base }, backstopMount({ failure: { ...READ_FAILURE, message: "Manual publishing availability could not be read." } }));
-  mountAdminJsonRoute({ app, errors, spec: backstopRunRoute, deps: base }, backstopMount({ failure: { ...READ_FAILURE, message: "This send could not be read." } }));
-  const sendDeps = {
-    ...base, backstopRefusal,
-    findPeer: ({ peerId }: { peerId: string }) => deps.publishContentPeerRepo.findById({ workspaceId: deps.workspaceId, id: peerId }),
+/** Stage and redeem the same audited plan from admin HTTP and the assistant. */
+export function backstopSendPorts({ deps, reporter }: { deps: BackstopRoutePorts; reporter: Pick<ErrorReporter, "record"> }, _optional = {}): BackstopSendRouteDeps & AdminJsonRoutePortDeps {
+  return {
+    ...backstopReadPorts({ deps }), backstopRefusal: backstopRefusalFor({ reporter }),
+    findPeer: ({ peerId }) => deps.publishContentPeerRepo.findById({ workspaceId: deps.workspaceId, id: peerId }),
     checkRequest: ({ body, destinationHost }: { body: Record<string, unknown>; destinationHost: string }) => validateBackstopRequest({ body, destinationHost }),
     redeemPlan: (input: { target: BackstopTarget; audit: BackstopAuditPort; log: BackstopAuditRecord }) => redeemPlan({ deps, ...input }),
     planSelection: (input: Omit<PlanRequest, "deps">) => planSelection({ deps, ...input }),
   };
+}
+
+/** The shared transactional undo port. */
+export function backstopUndoPorts({ deps, reporter }: { deps: BackstopRoutePorts; reporter: Pick<ErrorReporter, "record"> }, _optional = {}) {
+  return { ...backstopReadPorts({ deps }), backstopRefusal: backstopRefusalFor({ reporter }), openUndo: () => openUndo({ deps }) };
+}
+
+/** Session-only: neither an API key nor an assistant can perform the manual confirmation. */
+// Chat reaches the same ports through the same actor gate, and a person still confirms there.
+export const registerPublishBackstopRoutes: PublishContentRouteRegistrar = ({ app, deps, errors }, _options = {}) => {
+  const base = backstopReadPorts({ deps });
+  mountAdminJsonRoute({ app, errors, spec: backstopStatusRoute, deps: base }, backstopMount({ failure: { ...READ_FAILURE, message: "Manual publishing availability could not be read." } }));
+  mountAdminJsonRoute({ app, errors, spec: backstopRunRoute, deps: base }, backstopMount({ failure: { ...READ_FAILURE, message: "This send could not be read." } }));
+  const sendDeps = backstopSendPorts({ deps, reporter: errors.reporter });
   mountAdminJsonRoute({ app, errors, spec: backstopSendRoute, deps: sendDeps }, backstopMount({ failure: { ...SEND_FAILURE, message: "This send could not complete." } }));
   mountAdminJsonRoute({ app, errors, spec: backstopGapsRoute, deps: base }, {
     ...backstopMount({ failure: { ...READ_FAILURE, message: "Publishing history could not be read." }, sessionOnly: false }),
     forbidden: () => ({ status: 403, body: { error: "Publishing history is not available to this account." } }),
   });
-  mountAdminJsonRoute({ app, errors, spec: backstopUndoRoute, deps: { ...base, backstopRefusal, openUndo: () => openUndo({ deps }) } },
+  mountAdminJsonRoute({ app, errors, spec: backstopUndoRoute, deps: backstopUndoPorts({ deps, reporter: errors.reporter }) },
     backstopMount({ failure: { ...SEND_FAILURE, message: "This send could not be undone." } }));
 };

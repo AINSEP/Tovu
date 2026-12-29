@@ -3,14 +3,33 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { Writable } from "node:stream";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { watchParentDeath } from "@jini-ai/sidecar";
 import { journeyAdminBundle } from "./journey-admin-bundle.mjs";
+import { readPrebuiltJourneyFrontends } from "./prebuilt-journey-frontends.mjs";
 
 // Run inside Playwright's webServer process. Clear owner site/DB/daemon overrides BEFORE loading
 // any application code; retain HOME/PATH and Claude's authentication for the real Local CLI.
 const [manifestPath, target] = process.argv.slice(2);
 if (!manifestPath || !["api", "pin-api", "api-site-import", "api-with-site-chat", "admin", "packaged", "soak"].includes(target)) throw new Error("Expected boot.json and api|pin-api|api-site-import|admin|packaged|soak");
+// The runner owns the write end of this pipe, including when Playwright launches us through a
+// shell. EOF reaches us even if the runner dies before it can run its webServer teardown.
+// Warm pins already use their private IPC disconnect handler for this purpose.
+if (target !== "pin-api") {
+  watchParentDeath({
+    stdin: process.stdin,
+    onParentDeath: () => {
+      // Enter the same shutdown path as Playwright's normal SIGTERM, including on Windows.
+      if (!process.emit("SIGTERM", "SIGTERM")) process.exit(0);
+    },
+  });
+  // The watch must not keep a normally stopped server alive while its runner is still open.
+  process.stdin.unref?.();
+}
+
 // `outboundTestOrigins`: harness-written, read only by the `api-site-import` target below.
 const { site, env, apiCwd, outboundTestOrigins } = JSON.parse(readFileSync(manifestPath, "utf8"));
+// The workflow opts into fresh bundles before the isolated server spends its readiness budget.
+const usePrebuiltFrontends = process.env.TOVU_E2E_PREBUILT_FRONTENDS === "1";
 // Capture the runner's shared build owner before clearing inherited site overrides below.
 const adminBuildOwner = process.env.TOVU_E2E_ISOLATED_JOURNEYS
   ? JSON.parse(process.env.TOVU_E2E_ISOLATED_JOURNEYS).runtimeDir : site.runtimeDir;
@@ -25,14 +44,20 @@ Object.assign(process.env, env);
 delete process.env.CLAUDECODE;
 delete process.env.CLAUDE_CODE_ENTRYPOINT;
 const repoRoot = path.resolve(import.meta.dirname, "../../..");
-const adminDist = ["packaged", "soak"].includes(target) ? undefined : await journeyAdminBundle({ runtimeDir: adminBuildOwner, repoRoot });
+const sourceRuntime = !["packaged", "soak"].includes(target);
+const prebuilt = sourceRuntime && usePrebuiltFrontends ? readPrebuiltJourneyFrontends({ repoRoot }) : undefined;
+const adminDist = sourceRuntime
+  ? prebuilt?.adminDist ?? await journeyAdminBundle({ runtimeDir: adminBuildOwner, repoRoot })
+  : undefined;
 if (adminDist) process.env.TOVU_ADMIN_DIST = adminDist;
-if (!["packaged", "soak"].includes(target)) process.env.TOVU_SITE_CHAT_DIST = path.join(adminBuildOwner, "site-chat-dist");
+if (sourceRuntime) process.env.TOVU_SITE_CHAT_DIST = prebuilt?.siteChatDist ?? path.join(adminBuildOwner, "site-chat-dist");
 if (target === "soak") {
   // Compiled serve and its daemon must use the same site layout, not fixture DB overrides.
   delete process.env.TOVU_CHAT_DB;
   delete process.env.TOVU_CONTENT_DB;
   delete process.env.TOVU_DB;
+  // The compiled server must read its own built bundle, not the one composed from source.
+  delete process.env.TOVU_BUNDLED_AGENT_PLUGINS_DIR;
   await startSoakSite({ site, repoRoot });
 } else if (target === "packaged") {
   // The released app's own server: `init` then `serve`, from a cwd outside the repo like Finder's.
@@ -42,10 +67,14 @@ if (target === "soak") {
   const init = spawnSync(executablePath, [cliEntry, "init", site.siteDir, "--with-sample-content"], { cwd, env: process.env, stdio: "inherit" });
   if (init.status !== 0) throw new Error(`packaged tovu init failed (status ${init.status}, signal ${init.signal})`);
   const serve = spawn(executablePath, [cliEntry, "serve", site.siteDir, "--port", String(site.ports.api)], { cwd, env: process.env, stdio: "inherit" });
-  for (const signal of ["SIGTERM", "SIGINT"]) process.on(signal, () => serve.kill(signal));
+  for (const signal of ["SIGTERM", "SIGINT"]) process.on(signal, () => {
+    serve.kill(signal);
+    // A dead runner cannot enforce Playwright's graceful shutdown deadline.
+    setTimeout(() => serve.kill("SIGKILL"), 5_000).unref();
+  });
   serve.on("exit", (code, signal) => process.exit(code ?? (signal ? 1 : 0)));
 } else if (target === "api" || target === "pin-api" || target === "api-site-import" || target === "api-with-site-chat") {
-  if (target === "api-with-site-chat") {
+  if (target === "api-with-site-chat" && !prebuilt) {
     // The migrated public-widget pins test build output. Build once before any test can start,
     // matching the old site-assistant config; no Jini package/dist build is performed.
     // Use the same three configs/order as site-chat's build:local script. React alone leaves

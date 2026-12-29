@@ -20,6 +20,8 @@ type Runner = "node" | "admin" | "desktop-node" | "desktop-tsx";
 export interface TestCommand {
   executable: string; args: string[]; cwd: string; lcov: string; log: string;
   configFile?: string; configText?: string; resultFile?: string;
+  /** Set only when no gate script wraps the command, so the runner must enforce the time limit itself. */
+  timeoutSeconds?: number;
 }
 export interface CoveragePorts {
   readText: (required: { file: string }) => string;
@@ -101,14 +103,15 @@ function runnerFor(file: string): Runner {
 
 export function buildTestCommand({ repo, runner, tests, changed, directory }: {
   repo: string; runner: Runner; tests: readonly string[]; changed: readonly string[]; directory: string; id: string;
-}, { timeoutSeconds = 600 * tests.length }: { timeoutSeconds?: number } = {}): TestCommand {
+}, { timeoutSeconds = 600 * tests.length, gated = true }: { timeoutSeconds?: number; gated?: boolean } = {}): TestCommand {
   validateTestCommand({ tests, changed, timeoutSeconds });
   const cwd = runner === "admin" ? path.join(repo, "apps/admin") : runner.startsWith("desktop-") ? path.join(repo, "apps/desktop") : repo;
   const relative = (file: string) => path.relative(cwd, path.join(repo, file)).split(path.sep).join("/");
   const lcov = path.join(directory, "lcov.info"), log = path.join(directory, "test.log");
   const args = ["-u", "TOVU_ADMIN_PASSWORD", "-u", "NODE_V8_COVERAGE", "-u", "TSX_TSCONFIG_PATH"];
   if (runner === "node") args.push(`TSX_TSCONFIG_PATH=${path.join(repo, "apps/site-chat/tsconfig.json")}`);
-  args.push("bash", path.join(repo, GATE), "--timeout", String(timeoutSeconds));
+  if (gated) args.push("bash", path.join(repo, GATE), "--timeout", String(timeoutSeconds));
+  const limit = gated ? {} : { timeoutSeconds };
   if (runner === "admin") {
     const configFile = path.join(directory, "vitest.config.mjs"), resultFile = path.join(directory, "vitest-results.json");
     const options = {
@@ -122,10 +125,10 @@ export function buildTestCommand({ repo, runner, tests, changed, directory }: {
     // existing React/setup/alias configuration without changing another job's shared config.
     const configText = `import base from ${JSON.stringify(path.join(cwd, "vitest.config.ts"))};\nexport default { ...base, root: ${JSON.stringify(cwd)}, test: { ...base.test, ...${JSON.stringify(options, null, 2)} } };\n`;
     args.push(process.execPath, path.join(cwd, "node_modules/vitest/vitest.mjs"), "run", "--config", configFile, "--maxWorkers=1", ...tests.map(relative));
-    return { executable: "env", args, cwd, lcov, log, configFile, configText, resultFile };
+    return { executable: "env", args, cwd, lcov, log, configFile, configText, resultFile, ...limit };
   }
   appendNodeArguments({ runner, args, changed, relative, lcov, tests });
-  return { executable: "env", args, cwd, lcov, log };
+  return { executable: "env", args, cwd, lcov, log, ...limit };
 }
 
 function validateTestCommand({ tests, changed, timeoutSeconds }: { tests: readonly string[]; changed: readonly string[]; timeoutSeconds: number }, _optional: Optional = {}): void {
@@ -203,7 +206,7 @@ export function runCoverageChanged({ repo, input, out, ports }: { repo: string; 
   const finalizeReport = createFinalizeReport({ runs, toolErrors, state, coverage, sources, loadedBy, selectedFor, triage, runners, invalid, unloadedFunctions, ranFiles, deleted, missing, failures, markInvalidRows: (...args: Parameters<typeof markInvalidRows>) => markInvalidRows(...args), input, directory, cap, totalCap, excluded, warnings, ports, out });
   const markInvalidRows = createMarkInvalidRows();
 
-  const prepareChangedSources = createPrepareChangedSources({ repo, input, ports, state, excluded, deleted, missing, protectChangedSources: (...args: Parameters<typeof protectChangedSources>) => protectChangedSources(...args) });
+  const prepareChangedSources = createPrepareChangedSources({ repo, input, ports, state, excluded, deleted, missing, warnings, protectChangedSources: (...args: Parameters<typeof protectChangedSources>) => protectChangedSources(...args) });
   const protectChangedSources = createProtectChangedSources(ports, repo, protectedSources);
   const scanInventory = createScanInventory({ state, ports, repo, scanInventoryFile: (...args: Parameters<typeof scanInventoryFile>) => scanInventoryFile(...args) });
   const scanInventoryFile = createScanInventoryFile({ ports, repo, protectedSources, warnings, observedHashes, hash, modules, state, sources });
@@ -375,7 +378,8 @@ function createRunOne({ ports, repo, directory, state, runs, readRunResult, meas
   return function runOne({ runner, tests, id, role }: { runner: Runner; tests: string[]; id: string; role: "aggregate" | "provenance" }, { timeoutSeconds }: { timeoutSeconds?: number } = {}) {
     for (const file of tests) if (!ports.isFile({ file: path.join(repo, file) })) throw new Error(`Test disappeared before launch: ${file}`);
     const runDirectory = path.join(directory, id); ports.makeDirectory({ directory: runDirectory });
-    const command = buildTestCommand({ repo, runner, tests, changed: state.files, directory: runDirectory, id }, { timeoutSeconds });
+    const gated = ports.isFile({ file: path.join(repo, GATE) });
+    const command = buildTestCommand({ repo, runner, tests, changed: state.files, directory: runDirectory, id }, { timeoutSeconds, gated });
     if (command.configFile) ports.writeText({ file: command.configFile, text: command.configText! });
     const printed = readableCommand(command); ports.print({ text: `[${id}] ${printed}\n` });
     const result = ports.run({ command });
@@ -525,7 +529,20 @@ function createProtectChangedSources(ports: CoveragePorts, repo: string, protect
   };
 }
 
-function createPrepareChangedSources({ repo, input, ports, state, excluded, deleted, missing, protectChangedSources }: { repo: string; input: string; ports: CoveragePorts; state: { gitInventory: Set<string>; files: string[]; rowFiles: string[]; selectedTests: string[]; omittedTests: string[]; picks: TestPick[]; rules: string; kind: string; }; excluded: { file: string; reason: string; }[]; deleted: Set<string>; missing: Set<string>; protectChangedSources: ReturnType<typeof createProtectChangedSources> }) {
+// The gate script and rules block are gitignored files of one developer machine, so a fresh clone and
+// cloud CI have neither. Measuring must still work there, and the report says what was left out.
+function readLocalRules({ repo, ports, warnings }: { repo: string; ports: CoveragePorts; warnings: string[] }, _optional: Optional = {}): string {
+  if (!ports.isFile({ file: path.join(repo, GATE) })) warnings.push(`Informational: no test memory/load gate at ${GATE}; tests ran without it, with the same time limit.`);
+  if (!ports.isFile({ file: path.join(repo, COMMON) })) {
+    warnings.push(`Informational: no local rules file at ${COMMON}; the fix prompt carries no rules block.`);
+    return "";
+  }
+  const rules = ports.readText({ file: path.join(repo, COMMON) });
+  if (!rules.includes("## Hard rules")) throw new Error(`Missing owner rules block in ${COMMON}`);
+  return rules;
+}
+
+function createPrepareChangedSources({ repo, input, ports, state, excluded, deleted, missing, warnings, protectChangedSources }: { warnings: string[]; repo: string; input: string; ports: CoveragePorts; state: { gitInventory: Set<string>; files: string[]; rowFiles: string[]; selectedTests: string[]; omittedTests: string[]; picks: TestPick[]; rules: string; kind: string; }; excluded: { file: string; reason: string; }[]; deleted: Set<string>; missing: Set<string>; protectChangedSources: ReturnType<typeof createProtectChangedSources> }) {
   return function prepareChangedSources() {
     const changed = collectChanged({ repo, input, ports }); state.kind = changed.kind;
     const sourceSet = changedSourceSet({ paths: changed.paths });
@@ -537,9 +554,7 @@ function createPrepareChangedSources({ repo, input, ports, state, excluded, dele
       missing.add(file); return false;
     });
     protectChangedSources({ changed });
-    state.rules = ports.readText({ file: path.join(repo, COMMON) });
-    if (!state.rules.includes("## Hard rules")) throw new Error(`Missing owner rules block in ${COMMON}`);
-    if (!ports.isFile({ file: path.join(repo, GATE) })) throw new Error(`Missing test memory/load gate: ${GATE}`);
+    state.rules = readLocalRules({ repo, ports, warnings });
     return changed;
   };
 }
@@ -586,7 +601,8 @@ function filesystemPorts(): CoveragePorts {
       const descriptor = openSync(command.log, "w");
       try {
         const env = { ...process.env }; delete env.TOVU_ADMIN_PASSWORD; delete env.NODE_V8_COVERAGE; delete env.TSX_TSCONFIG_PATH;
-        const result = spawnSync(command.executable, command.args, { cwd: command.cwd, env, stdio: ["ignore", descriptor, descriptor] });
+        const timeout = command.timeoutSeconds === undefined ? undefined : command.timeoutSeconds * 1000;
+        const result = spawnSync(command.executable, command.args, { cwd: command.cwd, env, timeout, stdio: ["ignore", descriptor, descriptor] });
         return { status: result.status, signal: result.signal, error: result.error?.message };
       } finally { closeSync(descriptor); }
     },

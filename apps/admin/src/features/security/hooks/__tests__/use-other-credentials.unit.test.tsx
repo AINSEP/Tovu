@@ -247,8 +247,8 @@ describe("useOtherCredentials — reading all four stores", () => {
     const port = createFakeOtherCredentialsPort({
       listExternalMcpServers: async () => ({ servers: [
         fakeExternalMcpServer({ serverId: "internal", builtIn: true }),
-        fakeExternalMcpServer({ serverId: "access", accessTokenHint: { length: 16, last4: "abcd" }, envTokenHints: { KEY: { length: 4, last4: null } } }),
-        fakeExternalMcpServer({ serverId: "environment", envTokenHints: { KEY: { length: 4, last4: null } } }),
+        fakeExternalMcpServer({ serverId: "access", accessTokenHint: { length: 16, last4: "abcd" }, envNames: ["KEY"], envTokenHints: { KEY: { length: 4, last4: null } } }),
+        fakeExternalMcpServer({ serverId: "environment", envNames: ["KEY"], envTokenHints: { KEY: { length: 4, last4: null } } }),
         fakeExternalMcpServer({ serverId: "names", label: "", envNames: ["KEY"] }),
       ] }),
     });
@@ -259,6 +259,20 @@ describe("useOtherCredentials — reading all four stores", () => {
     expect(rows.find(row => row.itemId === "access")!.valueFact).toBe("…abcd, 16 chars");
     expect(rows.find(row => row.itemId === "environment")!.valueFact).toBe("KEY: 4 chars");
     expect(rows.find(row => row.itemId === "names")).toMatchObject({ name: "names", valueFact: "1 environment variable set" });
+  });
+
+  // Jini 0.7.50: a server nothing is stored for (never signed in, no key) is not a saved credential, so
+  // this page no longer lists it; the server itself stays managed on Settings, External MCP.
+  it("does not list an external MCP server that stores no token or key", async () => {
+    const port = createFakeOtherCredentialsPort({
+      listExternalMcpServers: async () => ({ servers: [
+        fakeExternalMcpServer({ serverId: "never-signed-in" }),
+        fakeExternalMcpServer({ serverId: "signed-in", oauth: { ...fakeExternalMcpServer().oauth, hasStoredToken: true } }),
+      ] }),
+    });
+    const { result } = renderHook(() => useOtherCredentials({ hooks, deps, port, t: T, locale: LOCALE, filter: { query: "", category: "all" } }), { wrapper });
+    await waitFor(() => expect(result.current.groups).toBeDefined());
+    expect(findGroup(result.current.groups, "external-mcp")!.rows.map(row => row.itemId)).toEqual(["signed-in"]);
   });
 
   it("rejects an invalid replacement token and clears the error when the draft is corrected", async () => {
@@ -424,7 +438,7 @@ describe("useOtherCredentials — replace: no-op guards", () => {
 
   it("does nothing for a store that does not support Replace, even with a token typed", async () => {
     const deleteExternalMcpServer = vi.fn();
-    const listExternalMcpServers = vi.fn(() => Promise.resolve({ servers: [fakeExternalMcpServer({ serverId: "s1", label: "S1" })] }));
+    const listExternalMcpServers = vi.fn(() => Promise.resolve({ servers: [fakeExternalMcpServer({ serverId: "s1", label: "S1", envNames: ["KEY"] })] }));
     const port = createFakeOtherCredentialsPort({
       listExternalMcpServers,
       deleteExternalMcpServer,
@@ -463,7 +477,7 @@ describe("useOtherCredentials — remaining read and write guards", () => {
 
   it("writes nothing for an external-mcp row even if it were offered Replace", async () => {
     const port = createFakeOtherCredentialsPort({
-      listExternalMcpServers: () => Promise.resolve({ servers: [fakeExternalMcpServer({ serverId: "s1", label: "S1" })] }),
+      listExternalMcpServers: () => Promise.resolve({ servers: [fakeExternalMcpServer({ serverId: "s1", label: "S1", envNames: ["KEY"] })] }),
     });
     const writeSpies = (["setSiteAssistantCredential", "setAdminByokCredential", "patchMediaProvider", "removeMediaProvider", "getMediaProviders", "deleteExternalMcpServer"] as const).map((method) => vi.spyOn(port, method));
     const { result } = renderHook(() => useOtherCredentials({ hooks, deps, port, t: T, locale: LOCALE, filter: { query: "", category: "all" } }), { wrapper });
@@ -675,8 +689,8 @@ describe("useOtherCredentials — remove: per-store dispatch (writeRemove), all 
 
   it("external-mcp: deleteExternalMcpServer(itemId)", async () => {
     let servers = [
-      fakeExternalMcpServer({ serverId: "s1", label: "S1", command: "x" }),
-      fakeExternalMcpServer({ serverId: "s2", label: "S2", command: "y" }),
+      fakeExternalMcpServer({ serverId: "s1", label: "S1", command: "x", envNames: ["KEY"] }),
+      fakeExternalMcpServer({ serverId: "s2", label: "S2", command: "y", envNames: ["KEY"] }),
     ];
     const deleteExternalMcpServer = vi.fn(async ({ serverId }: { serverId: string }): Promise<ExternalMcpDeleteEnvelope> => {
       if (!servers.some((server) => server.serverId === serverId)) throw new Error(`Unknown server: ${serverId}`);

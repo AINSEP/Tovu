@@ -9,7 +9,7 @@ import { definePlugin, HOOK_CONTENT_ENTRY_BEFORE_SAVE } from "@tovu/sdk";
 
 import type { Tier2Request } from "@jini-ai/plugins/host/worker";
 import { CONTENT_ANALYZER_RUNTIME_SOURCE } from "#src/features/plugin-runtime/built-ins/content-analyzer/index";
-import { TOVU_SITE_PLUGIN_SDK_SPECIFIERS } from "../../../../features/plugin-runtime/site-plugin-vocabulary.js";
+import { TOVU_SITE_PLUGIN_SDK_SPECIFIERS } from "../../../../contracts/core/site-plugin-vocabulary.js";
 import { importPluginModule, main, startIfWorker, TIER2_IMPORT_POLICY } from "../worker.js";
 
 /**

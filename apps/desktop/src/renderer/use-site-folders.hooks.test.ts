@@ -18,11 +18,14 @@ import { elements, sourceFunction } from './source.test-support.js';
 
 test('closing the settings dropdown leaves the sites dialog and its placement draft mounted outside the menu', () => {
   const source = fs.readFileSync(new URL('./app/SettingsControl.tsx', import.meta.url), 'utf8');
+  const menuSource = fs.readFileSync(new URL('./KeyboardMenuSurface.tsx', import.meta.url), 'utf8');
+  const keyboardMenuSurface = sourceFunction({ source: menuSource, name: 'KeyboardMenuSurface' });
   let menuOpen = true;
   const settings = { open: false, databases: 'appData', show() { this.open = true; } };
   const updateCheckMenuItem = sourceFunction({ source, name: 'UpdateCheckMenuItem' }, { bindings: { MenuIcon: () => null, reportShellTelemetry() {} } });
   const component = sourceFunction({ source, name: 'SettingsControl' }, { bindings: {
     UpdateCheckMenuItem: updateCheckMenuItem,
+    KeyboardMenuSurface: keyboardMenuSurface,
     useDismissibleDropdown: () => ({ open: menuOpen, setOpen: (value: boolean) => { menuOpen = value; }, containerRef: {} }),
     useSiteStorageSettings: () => settings, navAvailability: () => ({}),
     settingsControlHandlers: () => ({ toggleOpen() {}, chooseTheme() {}, openAppearancePage() {} }),

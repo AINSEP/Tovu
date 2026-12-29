@@ -46,6 +46,7 @@ import type { SiteSharePlanContent } from "../plan-content.js";
 import { jiniSitePlugins, sitePluginManifest } from "./fixtures/site-plugin.fixture.js";
 import { onTeardown } from "#src/__tests__/fixtures/teardown";
 import { THEME_PLACEMENT_CHECKS } from "#src/server/runtime/composition/theme-placement-checks";
+import { TOVU_BUNDLED_PLUGIN_IDS } from "#src/server/runtime/composition/site-deps/bundled-plugin-ids";
 
 export const OWNER_PASSWORD = "recipient-only-password";
 export const MEDIA = Buffer.from("import-media-fixture");
@@ -187,7 +188,7 @@ export async function importFixture(t: TestContext, placement: "inSite" | "appDa
     const readKeys: string[] = [];
     const productionPlan = await prepareShareContent({
       snapshotRoot: root,
-      sources: { siteDir, mediaUploadsDir: null, themesDir: path.join(siteDir, "themes"), skillsDir: path.join(siteDir, "skills"), agentPlugins: resolveAgentPluginLayout({ siteDir: siteDir }, { env: {} }), sitePlugins: jiniSitePlugins({ installDir }), tovuVersion: "test" },
+      sources: { siteDir, mediaUploadsDir: null, themesDir: path.join(siteDir, "themes"), bundledPluginIds: TOVU_BUNDLED_PLUGIN_IDS, skillsDir: path.join(siteDir, "skills"), agentPlugins: resolveAgentPluginLayout({ siteDir: siteDir }, { env: {} }), sitePlugins: jiniSitePlugins({ installDir }), tovuVersion: "test" },
       sanitize: sanitizeShareDatabase, rewriteMedia: rewriteArchiveMedia, imageTransformer: { transform: async () => assert.fail("fixture media is not raster") },
       blobStore: { get: async ({ storageKey }) => { assert.equal(storageKey, STORAGE_KEY); readKeys.push(storageKey); return MEDIA; }, sizeOf: async ({ storageKey }) => { assert.equal(storageKey, STORAGE_KEY); return MEDIA.length; } },
       dbOps: { getCapabilities: async () => ({ restorePoint: { costClass: "cheap", kind: "file-snapshot" } }), captureRestorePoint: async () => {

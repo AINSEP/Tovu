@@ -99,6 +99,20 @@ const typedProjects = {
   'apps/desktop/tsconfig.main.json': [
     'apps/desktop/src/desktop-agent-express.ts',
     'apps/desktop/src/main/index.ts',
+    // The composition modules split out of the entry keep its typed promise audit.
+    'apps/desktop/src/main/boot/app-wide-ipc-wiring.ts',
+    'apps/desktop/src/main/boot/owner-store-wiring.ts',
+    'apps/desktop/src/main/boot/profile-storage.ts',
+    'apps/desktop/src/main/boot/project-deps-wiring.ts',
+    'apps/desktop/src/main/boot/routine-wiring.ts',
+    'apps/desktop/src/main/boot/site-preview-wiring.ts',
+    'apps/desktop/src/main/boot/site-serving-wiring.ts',
+    'apps/desktop/src/main/boot/site-transport-wiring.ts',
+    'apps/desktop/src/main/boot/storage-sheet-wiring.ts',
+    'apps/desktop/src/main/updates/product-telemetry-wiring.ts',
+    'apps/desktop/src/main/updates/updater-wiring.ts',
+    'apps/desktop/src/main/windows/app-windows-wiring.ts',
+    'apps/desktop/src/main/windows/own-server-menu-wiring.ts',
     'apps/desktop/src/main/windows/window-recovery.ts',
   ],
 };

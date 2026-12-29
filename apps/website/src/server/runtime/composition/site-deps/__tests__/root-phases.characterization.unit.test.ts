@@ -117,6 +117,7 @@ test("R: each phase holds its root statements in root order", () => {
     ],
     "assembleRouteDepsPhase": [
       "const { adminSurfaceHandlersReady, siteAppBootWork, seoDeps, sitemapService, resolveRouteDeps, siteC",
+      "trashAdapters.set(SKILL_TRASH_TYPE, createSkillTrashAdapter({ skillLayout, siteBinding: resolvedSite",
       "const routeDeps: NewsletterRouteDeps & AdminCommandSurfaceDeps = {",
       "registerPageHtmlReverter({ editPermission: PAGES_EDIT_HTML_PERMISSION, registry: routeDeps.revertRe",
       "resolveRouteDeps(routeDeps);",

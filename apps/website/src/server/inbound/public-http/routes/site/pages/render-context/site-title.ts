@@ -6,6 +6,7 @@ import { resolveSiteTimeZoneSafely } from "@jini-ai/cms/widgets/date-label";
 import { resolveSiteTitle } from "@jini-ai/cms/settings/site/site-title";
 import { siteTitleHostBindings } from "#src/features/settings/site-title-legacy";
 import type { RouteDeps } from "#src/server/routes/types";
+import { publicPostRepo } from "#src/features/post/post-read";
 
 type SiteTitleRenderDeps = Pick<RouteDeps, "workspaceId" | "settingsRepo" | "siteTitlePreservationStore" | "workspaceRepo" | "siteDisplayName">;
 
@@ -31,8 +32,11 @@ export async function resolveSiteTitleForRender(
   if (options.preserveAuthoredFallback) {
     // Read the marker before the value: a pin can land between reads, never disappear between them.
     // A failed marker read delegates to the render resolver's legacy-safe error policy.
-    const pendingPromise = deps.siteTitlePreservationStore.isPending({ workspaceId: deps.workspaceId });
-    const pending = await orFallback({ work: () => pendingPromise, fallback: true, step: "Read title preservation marker" });
+    const pending = await orFallback({
+      work: () => deps.siteTitlePreservationStore.isPending({ workspaceId: deps.workspaceId }),
+      fallback: true,
+      step: "Read title preservation marker",
+    });
     if (!pending) return deps.seoDeps!.siteTitle({ workspaceId: deps.workspaceId });
   }
   return resolveSiteTitleForWorkspace({ deps, workspaceId: deps.workspaceId });
@@ -64,9 +68,9 @@ export function siteTimeZoneDep(deps: Pick<RouteDeps, "workspaceId"> & Partial<P
  * plugin admission is injected only through the node-only CMS HTML entry. */
 export function htmlEmbedHostDeps({ deps }: { deps: ContentMarkerResolutionDeps }, _optional = {}): import("@jini-ai/cms/widgets/html").ResolveHtmlPageEmbedsDeps {
   return {
-    host: buildWidgetHostPorts({ postRepo: deps.postRepo, postWrites: READ_ONLY_WIDGET_POST_WRITES }, {}),
+    host: buildWidgetHostPorts({ postRepo: publicPostRepo(deps), postWrites: READ_ONLY_WIDGET_POST_WRITES }, {}),
     entryRepo: deps.entryRepo,
-    postRepo: createPublicPostReader({ repo: deps.postRepo }),
+    postRepo: createPublicPostReader({ repo: publicPostRepo(deps) }),
     mediaRepo: deps.mediaRepo,
     transformRepo: deps.transformDefinitionRepo,
     mediaContentTypeStore: deps.mediaContentTypeStore,

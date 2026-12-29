@@ -67,3 +67,9 @@ test('an unset page language uses English and region-specific translations match
     assert.equal(translator.t('Close chat'), close);
   }
 });
+
+test('Portuguese and Chinese tags without their own row use the closest translation', () => {
+  const localeFor = (lang: string) => createSiteChatI18n({ document: { documentElement: { lang } } as Document }).locale;
+  assert.deepEqual(['pt', 'pt-PT', 'zh', 'zh-Hans-HK', 'zh-HK', 'zh-Hant', 'es-MX'].map(localeFor),
+    ['pt-BR', 'pt-BR', 'zh-CN', 'zh-CN', 'zh-TW', 'zh-TW', 'es']);
+});

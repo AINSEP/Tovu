@@ -17,6 +17,8 @@ import "@testing-library/jest-dom/vitest";
  */
 afterEach(() => {
   cleanup();
+  // The dock remembers per tab that it was open; one test's tab is not the next one's.
+  if (typeof window !== "undefined") window.sessionStorage.removeItem("tovu.admin.chatDockOpen");
 });
 
 /**

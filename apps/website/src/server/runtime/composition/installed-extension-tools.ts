@@ -23,11 +23,12 @@ import type { ToolRegistration } from "@jini-ai/core";
 import type { InstalledExtensionRegistrar } from "#src/assistant/installed-extension-tools";
 import { registerInstalledAgentPluginTools } from "#src/features/agent-plugins/tool-registrations";
 import { createRetiredPluginToolAliases } from "@jini-ai/agent-plugins/site/retired-plugin-tool-aliases";
-import { RETIRED_PLUGIN_REPLACEMENTS, toAgentPluginToolId } from "#src/features/agent-plugins/bundled-catalog";
+import { RETIRED_PLUGIN_REPLACEMENTS } from "#src/features/agent-plugins/bundled-catalog";
+import { toAgentPluginToolId } from "@jini-ai/agent-plugins/lifecycle/host-tools";
 import { registerEnabledPluginCapabilityTools } from "#src/features/plugin-runtime/capability-tool-registrations";
 import { registerInstalledSkillTools } from "@jini-ai/agentic/skills/site/tool-registrations";
 import { registerAgentPluginExecutableTools } from "#src/features/agent-plugins/executable-tools/register";
-import { isAgentPluginEnabled } from "#src/features/agent-plugins/activation-effects";
+import { isAgentPluginEnabled } from "#src/features/agent-plugins/lifecycle";
 import { agentPluginToolApproval } from "#src/features/agent-plugins/update-approval";
 import { withExtensionApprovalPolicy } from "#src/assistant/assistant-tool-approval-policy";
 import { PostNotFoundError } from "@jini-ai/cms/posts/post";
@@ -39,10 +40,12 @@ import { applyToolApprovalPolicy } from "#src/assistant/tool-approval-policy";
  *  reporter record scoped to that registration family. A workspace with nothing installed in any of the three families is the
  *  common case, and costs three fast, empty reads.
  *  @complexity O(p + s + c) in the installed-plugin, installed-skill, and enabled-capability counts
- *  for this one workspace — each family's own loader is the cost driver, not this function. */
+ *  for this one workspace — each family's own loader is the cost driver, not this function.
+ *  @param optional.followPluginChanges Keeps the plugin tools current by subscribing to the site's plugin contributions.
+ *  That subscription holds `registry` for the life of the site, so an app built for one check or export passes `false`. */
 type ExtensionRegistration = Parameters<InstalledExtensionRegistrar>[0] & { reporter?: Pick<ErrorReporter, "record"> };
 
-export async function registerInstalledExtensionTools({ registry, deps, log, reporter }: ExtensionRegistration, _optional = {}): Promise<void> {
+export async function registerInstalledExtensionTools({ registry, deps, log, reporter }: ExtensionRegistration, { followPluginChanges = true }: { followPluginChanges?: boolean } = {}): Promise<void> {
   registry.refreshInstalledAgentPlugins = async () => {
     try {
       // A retired plugin's tool name (`agent_plugin_deploy`) stays a gated alias of its successor's.
@@ -67,7 +70,13 @@ export async function registerInstalledExtensionTools({ registry, deps, log, rep
   }
 
   await registerExecutableAgentPluginTools({ deps, log, reporter });
-  await registerCapabilityTools({ deps, registry, reporter });
+  await registerCapabilityTools({ deps: followPluginChanges ? deps : withFixedPluginContributions({ deps }), registry, reporter });
+}
+
+/** The same plugin tools, read once: nothing of the caller stays subscribed to the site-wide contributions. */
+function withFixedPluginContributions({ deps }: Pick<ExtensionRegistration, "deps">, _optional = {}): ExtensionRegistration["deps"] {
+  if (!deps.pluginContributions) return deps;
+  return { ...deps, pluginContributions: { ...deps.pluginContributions, subscribe: () => () => {} } };
 }
 
 async function registerCapabilityTools({ deps, registry, reporter }: Pick<ExtensionRegistration, "deps" | "registry"> & {
@@ -88,12 +97,17 @@ async function registerCapabilityTools({ deps, registry, reporter }: Pick<Extens
       pluginActivationRepo: deps.pluginActivationRepo,
       pluginContributions: deps.pluginContributions,
       executablePluginToolRegistry: deps.executablePluginToolRegistry,
+      ...(deps.surfaces ? { withApprovalCard: cardWrapper({ surfaces: deps.surfaces }) } : {}),
       // AW-7 Tier 2: a tier-2 plugin's tool computes a fresh result through this process's registry.
       ...(deps.previewPluginBeforeSave ? { previewPluginBeforeSave: deps.previewPluginBeforeSave } : {}),
     } });
   } catch (error) {
     reporter?.record({ operation: "assistant.extensions.plugin-capabilities", step: "Register plugin capabilities", error });
   }
+}
+
+function cardWrapper({ surfaces }: { surfaces: NonNullable<ExtensionRegistration["deps"]["surfaces"]> }, _optional = {}) {
+  return ({ registration }: { registration: ToolRegistration }) => applyToolApprovalPolicy({ registration, surfaces });
 }
 
 /** Registers executable Agent Plugin tools when the composition bound their host ports and a

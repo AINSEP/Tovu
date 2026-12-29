@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
 
-import type { SurfaceEmitter, ToolExecutionContext, ToolRegistration } from "@jini-ai/core";
+import { ToolInputError, type SurfaceEmitter, type ToolExecutionContext, type ToolRegistration } from "@jini-ai/core";
 import { ForbiddenError } from "@jini-ai/cms/core";
 
 import { createSurfaceExchangeStore, type SurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
@@ -122,6 +122,28 @@ test("a nonexistent media id is refused before any dialog is raised", async () =
 
   await assert.rejects(() => call(trashTool, { input: { mediaId: "nope" } }), /was not found/);
   assert.equal(surfaceExchanges.size(), 0);
+});
+
+test("a missing, vanished or changed asset is refused as a tool input error, not an internal fault", async () => {
+  const mediaRepo = new InMemoryMediaRepo({});
+  const surfaces = () => createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
+  const asset = await seedMediaAsset(makeDeps({ mediaRepo }), surfaces());
+  const refusal = (message: string) => (error: unknown) => error instanceof ToolInputError && error.message === message;
+
+  await assert.rejects(call(tool(buildRegistrations(makeDeps({ mediaRepo }), surfaces()), TRASH_TOOL_ID), { input: { mediaId: "nope" } }), refusal("media asset 'nope' was not found"));
+
+  const vanishing = makeDeps({ mediaRepo });
+  let reads = 0;
+  const findById = mediaRepo.findById.bind(mediaRepo);
+  mediaRepo.findById = async input => { reads += 1; return reads === 2 ? null : findById(input); };
+  await assert.rejects(call(tool(buildRegistrations(vanishing, surfaces()), TRASH_TOOL_ID), { input: { mediaId: asset.id } }), refusal(`media asset '${asset.id}' was not found`));
+  mediaRepo.findById = findById;
+
+  for (const [reason, message] of [["not-found", `media asset '${asset.id}' was not found`], ["version-changed", `media asset '${asset.id}' changed during removal — nothing was trashed`]] as const) {
+    const refused = makeDeps({ mediaRepo });
+    refused.removeMedia = async () => ({ ok: false, reason });
+    await assert.rejects(call(tool(buildRegistrations(refused, surfaces()), TRASH_TOOL_ID), { input: { mediaId: asset.id } }), refusal(message));
+  }
 });
 
 test("n06: reversible removal runs without a confirmation channel", async () => {

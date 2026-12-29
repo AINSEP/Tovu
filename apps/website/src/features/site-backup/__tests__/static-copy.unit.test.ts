@@ -1,5 +1,5 @@
 import { prepareStaticReport } from "@jini-ai/devops/backup/site/static-copy";
-import { downloadHtmlSourceEdits } from "../download-html-source-edits.js";
+import { downloadHtmlSourceEdits } from "#src/platform/html/download-html-source-edits";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -8,7 +8,7 @@ import path from "node:path";
 import test, { type TestContext } from "node:test";
 import * as yauzl from "yauzl";
 import { JSDOM } from "jsdom";
-import { zipFolderFiles } from "@jini-ai/agent-plugins/folder-zip";
+import { zipSiteExportFiles as zipFolderFiles } from "../share-zip.js";
 import type { ExportReport } from "@tovu/contracts/export-report";
 import { isStaticSitePath } from "@jini-ai/devops/backup/site/static-copy";
 import { captureStaticSite, staticDownloadLayout } from "../static-download-host.js";
@@ -118,7 +118,7 @@ test("no renderable server omits static_site and records why without blocking ba
   assert.equal(manifest.staticSite, undefined);
   // Why: Jini 0.7.43 writes the fixed sentence plus an error id into the manifest and keeps the render failure only in the incident record.
   assert.match(manifest.staticSiteOmitted, /^Could not render the complete static copy\. \(error ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}\)$/);
-  assertReporterDiagnostics({ records, operation: "application.error", diagnostics: [/Server unavailable/] });
+  assertReporterDiagnostics({ records, operation: "Render static copy", diagnostics: [/Server unavailable/] });
 });
 
 test("unavailable render ports and a lone 404 probe omit the static copy with a reason", async () => {
@@ -711,11 +711,12 @@ test("theme, site and page names on the root index.html are escaped", () => {
 test("combined limits count shared media once and refuse one extra page before encoding", async () => {
   const { copy } = await downloadFixture();
   const media = Array.from({ length: 4 }, (_, index) => ({ path: `m/item-${index}/original.webp`, content: Buffer.from("shared") }));
-  const pages = Array.from({ length: 997 }, (_, index) => ({ path: index === 0 ? "index.html" : `p-${index}/index.html`, content: Buffer.from(media.map(file => `<img src="/${file.path}">`).join("")) }));
+  // 2 × 4,997 pages + 4 shared media + the landing page and README = the 10,000-file cap.
+  const pages = Array.from({ length: 4997 }, (_, index) => ({ path: index === 0 ? "index.html" : `p-${index}/index.html`, content: Buffer.from(media.map(file => `<img src="/${file.path}">`).join("")) }));
   const files = [...pages, ...media];
   const first = { ...copy, themeId: "zoran-first", files }, second = { ...copy, themeId: "zoran-second", files };
   let encoded = 0;
-  const zip: typeof zipFolderFiles = async input => { encoded++; assert.equal(input.files.length, 2000); return zipFolderFiles(input); };
+  const zip: typeof zipFolderFiles = async input => { encoded++; assert.equal(input.files.length, 10_000); return zipFolderFiles(input); };
   await buildStaticSiteZip({ copy: first, copies: [first, second], zip });
   assert.equal(encoded, 1);
   const extra = { ...second, files: [...files, { path: "extra/index.html", content: Buffer.from("extra") }] };

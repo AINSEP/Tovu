@@ -36,13 +36,20 @@ function isLocalPreviewPath(frame: { path: unknown }, _optional = {}): frame is 
   return typeof path === "string" && path.startsWith("/") && !path.startsWith("//") && !/[\\\u0000-\u0020]/.test(path);
 }
 
-function decodePreviewFrame({ data }: { data: string }, _optional = {}): ThemePreviewRefresh | undefined {
-  let parsed: unknown;
-  try { parsed = JSON.parse(data); }
+function parseFrame({ data }: { data: string }): unknown {
+  try { return JSON.parse(data); }
   catch { return undefined; }
+}
+
+function isRevision(revision: unknown): revision is string {
+  return typeof revision === "string" && /^[\w-]{1,100}$/.test(revision);
+}
+
+function decodePreviewFrame({ data }: { data: string }, _optional = {}): ThemePreviewRefresh | undefined {
+  const parsed = parseFrame({ data });
   if (parsed === null || typeof parsed !== "object" || !("revision" in parsed)) return undefined;
   const { revision } = parsed;
-  if (typeof revision !== "string" || !/^[\w-]{1,100}$/.test(revision)) return undefined;
+  if (!isRevision(revision)) return undefined;
   if (!("path" in parsed) || parsed.path === undefined) return { revision };
   return isLocalPreviewPath(parsed) ? { revision, path: parsed.path } : undefined;
 }

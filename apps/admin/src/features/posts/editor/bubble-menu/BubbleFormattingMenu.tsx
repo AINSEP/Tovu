@@ -30,10 +30,10 @@ export function BubbleFormattingMenu({ editor, urlDialog, t, hooks = { useEditor
 
   return (
     <BubbleMenu editor={editor} className="bubble-formatting-menu">
-      <button className={toolbarBtnClass({ active: s.bold })} title={t("Bold")} aria-pressed={s.bold} onClick={() => chain().toggleBold().run()}><b>B</b></button>
-      <button className={toolbarBtnClass({ active: s.italic })} title={t("Italic")} aria-pressed={s.italic} onClick={() => chain().toggleItalic().run()}><i>I</i></button>
-      <button className={toolbarBtnClass({ active: s.underline })} title={t("Underline")} aria-pressed={s.underline} onClick={() => chain().toggleUnderline().run()}><u>U</u></button>
-      <button className={toolbarBtnClass({ active: s.highlight })} title={t("Highlight")} aria-pressed={s.highlight} onClick={() => chain().toggleHighlight().run()}><mark>H</mark></button>
+      <button className={toolbarBtnClass({ active: s.bold })} title={t("Bold")} aria-label={t("Bold")} aria-pressed={s.bold} onClick={() => chain().toggleBold().run()}><b>B</b></button>
+      <button className={toolbarBtnClass({ active: s.italic })} title={t("Italic")} aria-label={t("Italic")} aria-pressed={s.italic} onClick={() => chain().toggleItalic().run()}><i>I</i></button>
+      <button className={toolbarBtnClass({ active: s.underline })} title={t("Underline")} aria-label={t("Underline")} aria-pressed={s.underline} onClick={() => chain().toggleUnderline().run()}><u>U</u></button>
+      <button className={toolbarBtnClass({ active: s.highlight })} title={t("Highlight")} aria-label={t("Highlight")} aria-pressed={s.highlight} onClick={() => chain().toggleHighlight().run()}><mark>H</mark></button>
       <button
         className={toolbarBtnClass({ active: s.link })}
         title={t("Link")}

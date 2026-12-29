@@ -74,6 +74,10 @@ const LATIN_SCRIPT_LOCALES = ["es", "id", "de", "pt-BR", "pl", "hu", "fr", "tr",
 const SAME_AS_ENGLISH: Readonly<Record<string, readonly string[]>> = {
   // Software nouns these languages borrow unchanged.
   Alt: ["es", "id", "de", "pt-BR", "pl", "hu", "fr", "it"],
+  // The deployment screen's role words (Jini 0.7.48): "Agent" is the ordinary word in German, Polish and
+  // French; Indonesian and German interfaces write "Admin" for the role.
+  Admin: ["id", "de"],
+  Agent: ["de", "pl", "fr"],
   // "Animation" has the same spelling in German and French; Kuinetic is the product name.
   "Animation · Kuinetic": ["de", "fr"],
   Assets: ["de"],

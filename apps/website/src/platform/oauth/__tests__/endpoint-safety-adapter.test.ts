@@ -89,7 +89,7 @@ test("host copy preserves success and untouched errors, and retains retry metada
     assert.ok(caught instanceof OAuthError);
     assert.equal(caught.code, "OAUTH_SLOW_DOWN");
     assert.equal(caught.message, "slow down");
-    assert.equal(caught.operatorAction, "Open Settings → External MCP.");
+    assert.equal(caught.operatorAction, "Open Integrations → External MCP.");
     assert.equal(caught.cause, cause);
     assert.equal(caught.providerErrorCode, "slow_down");
     assert.equal(caught.retryAfterSeconds, 17);

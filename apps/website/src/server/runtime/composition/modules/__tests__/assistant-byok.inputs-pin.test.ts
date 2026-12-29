@@ -19,6 +19,7 @@ import { bootAuthenticated } from "#src/server/__tests__/helpers/http-test-serve
 import { startStubProviderServer } from "#src/server/__tests__/helpers/stub-provider-server";
 import { BYOK_TURN_PATH, createAssistantByokModule } from "../assistant-byok.js";
 import { testToolReporter } from "#src/assistant/__tests__/helpers/tool-reporter";
+import { assistantVaultRepo } from "#src/assistant/assistant-vault";
 
 /** TW2 L136: old validation order, attachment failures and fail-soft plugin preflight. */
 test("BYOK pins history, credential and attachment validation before opening SSE", async t => {
@@ -33,17 +34,17 @@ test("BYOK pins history, credential and attachment validation before opening SSE
   const cases = [
     { body: {}, error: "'messages' must end with a non-empty user message" },
     { body: { messages: [{ role: "assistant", content: "Hello" }] }, error: "'messages' must end with a non-empty user message" },
-    { body: { messages, attachmentIds: false }, error: /no usable BYOK credential/ },
+    { body: { messages, attachmentIds: false }, error: "No API key is ready for this AI provider. Save a key and choose a model in the AI settings, then send your message again." },
     ...[null, false, Array(11).fill("file"), [""], [7]].map(attachmentIds => ({ body: { messages, byok, attachmentIds }, error: "Invalid message attachments" })),
     { body: { messages, byok, attachmentIds: ["missing.png"] }, error: "Attachment is unavailable. Reattach it before sending." },
   ];
   for (const entry of cases) {
     const response = await fetch(`${baseUrl}${BYOK_TURN_PATH}`, { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify(entry.body) });
     assert.equal(response.status, 400);
-    const body = await response.json() as { error: string; code: string };
-    assert.equal(body.code, "VALIDATION_ERROR");
-    if (entry.error instanceof RegExp) assert.match(body.error, entry.error);
-    else assert.equal(body.error, entry.error);
+    assert.match(response.headers.get("content-type") ?? "", /^application\/json\b/);
+    const { error } = await response.json() as { error: { code: string; message: string } };
+    assert.equal(error.code, "VALIDATION_ERROR");
+    assert.equal(error.message, entry.error);
   }
 });
 
@@ -73,7 +74,22 @@ test("BYOK pins absent and empty attachments, malformed plugin picks, and missin
 });
 
 
-test("BYOK repeats pinned guidance while retaining good picks around failures (reported, not fixed)", async t => {
+test("BYOK loads the replacement for a retired pick once and does not offer it again", async t => {
+  const { send, prompts } = await bootPinTurn(t, { name: "fly" });
+  const cases = [
+    { extra: { pluginRefIds: ["deploy"], conversationId: "retired-pin", userPrompt: "Design holography" }, loads: 1 },
+    { extra: { pluginRefIds: ["deploy", "fly"] }, loads: 1 },
+    { extra: { pluginRefIds: ["deploy", "deploy"] }, loads: 2 },
+  ];
+  for (const [turn, { extra, loads }] of cases.entries()) {
+    const stream = await (await send(extra)).text();
+    assert.doesNotMatch(stream, /could not be loaded|event: error/);
+    assert.equal(prompts[turn]!.split("Preserve the unique pin guidance.").length - 1, loads, extra.pluginRefIds.join());
+  }
+});
+
+/** Boots the BYOK route over one installed, consented guidance plugin, with a stub provider that keeps every prompt. */
+async function bootPinTurn(t: import("node:test").TestContext, { name = "pin-guidance" } = {}) {
   const cwd = await mkdtemp(path.join(tmpdir(), "byok-pin-"));
   t.after(() => forceRemove(cwd));
   const layout = resolveAgentPluginLayout({ siteDir: resolveSiteRoot({ env: {}, cwd: cwd }) }, { env: {} });
@@ -83,8 +99,8 @@ test("BYOK repeats pinned guidance while retaining good picks around failures (r
   const installed = await installAgentPlugin({ archive, expectedSha256: createHash("sha256").update(archive).digest("hex"), layout, workspaceId: deps.workspaceId,
     archiveReader: { async *entries() {
       for (const [entryPath, content] of [
-        ["plugin.json", JSON.stringify({ $schema: "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json", name: "pin-guidance", version: "1.0.0", keywords: ["holography"], extensions: { tovu: { id: "test/pin-guidance", displayName: "Pin Holography", provides: ["theme-authoring"] } } })],
-        ["skills/pin-guidance/SKILL.md", "---\nname: pin-guidance\ndescription: Holography guidance\n---\nPreserve the unique pin guidance."],
+        ["plugin.json", JSON.stringify({ $schema: "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json", name, version: "1.0.0", keywords: ["holography"], extensions: { tovu: { id: `test/${name}`, displayName: "Pin Holography", provides: ["theme-authoring"] } } })],
+        [`skills/${name}/SKILL.md`, `---\nname: ${name}\ndescription: Holography guidance\n---\nPreserve the unique pin guidance.`],
       ] as const) {
         const bytes = new TextEncoder().encode(content);
         yield { entryPath, kind: "file" as const, declaredSize: bytes.length, async *openReadStream() { yield bytes; } };
@@ -116,9 +132,14 @@ test("BYOK repeats pinned guidance while retaining good picks around failures (r
   const send = (extra: Record<string, unknown>) => fetch(`${baseUrl}${BYOK_TURN_PATH}`, { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({
     messages: [{ role: "user", content: "Design holography" }], byok: { protocol: "anthropic", apiKey: "fixture-key", model: "fixture", baseUrl: providerUrl }, ...extra,
   }) });
+  return { deps, layout, installed, send, prompts, reports, rejectAutomaticRuns: () => { rejectAutomatic = true; } };
+}
+
+test("BYOK repeats pinned guidance while retaining good picks around failures (reported, not fixed)", async t => {
+  const { deps, layout, installed, send, prompts, reports, rejectAutomaticRuns } = await bootPinTurn(t);
   const response = await send({ pluginRefIds: [installed.pluginId, "missing-plugin", installed.pluginId] });
   assert.equal(response.status, 200);
-  assert.match(await response.text(), /Some selected Agent Plugins could not be loaded/);
+  assert.match(await response.text(), /Some selected Agent Plugins could not be loaded and were skipped[.] Agent Plugin 'missing-plugin' is not installed/);
   assert.equal(prompts[0]?.split("Preserve the unique pin guidance.").length, 3);
 
   const automatic = await send({ conversationId: "automatic-pin", userPrompt: "Design holography" });
@@ -128,7 +149,7 @@ test("BYOK repeats pinned guidance while retaining good picks around failures (r
   assert.match(prompts[1]!, /<<AGENT_PLUGIN pluginId="pin-guidance">>/);
   assert.match(prompts[1]!, /Preserve the unique pin guidance\./);
 
-  rejectAutomatic = true;
+  rejectAutomaticRuns();
   const pinnedFallback = await send({ conversationId: "failed-auto", pluginRefIds: [installed.pluginId] });
   assert.equal(pinnedFallback.status, 200);
   const fallbackWire = await pinnedFallback.text();
@@ -146,6 +167,12 @@ test("BYOK repeats pinned guidance while retaining good picks around failures (r
   assert.match(stream, /Some selected Agent Plugins could not be loaded/);
   assert.doesNotMatch(stream, /event: error/);
   assert.doesNotMatch(prompts[3]!, /Preserve the unique pin guidance/);
+
+  const appKey = `tovu_ak_0123456789ab.${'S'.repeat(32)}`;
+  deps.agentPluginLayout = { ...layout, forWorkspace: () => { throw new Error(`no storage for ${appKey} at /Users/someone/site`); } };
+  const masked = await (await send({ pluginRefIds: [installed.pluginId, "missing-plugin"] })).text();
+  for (const pluginId of [installed.pluginId, "missing-plugin"]) assert.ok(masked.includes(`${pluginId}: no storage for `), pluginId);
+  for (const secret of ['S'.repeat(32), '/Users/someone']) assert.equal(masked.includes(secret), false, secret);
 });
 
 /** A promise the test settles by hand: every race below is ordered by these, never by a timer. */
@@ -223,19 +250,24 @@ test("closing during credential resolution never starts a BYOK stream", async t 
   const storedRepo = deps.adminExecutionCredentialRepo;
   const lookupEntered = deferred<{ workspaceId: string; principalId: string }>();
   const lookupGate = deferred();
-  // The credential read goes through the repo's vault singleton lookup; hold exactly that call.
-  const storedVault = (storedRepo as unknown as { vault: { findOne: (input: { workspaceId: string; principalId: string }, options?: unknown) => Promise<unknown> } }).vault;
-  const heldVault = Object.create(storedVault, { findOne: { value: async (input: { workspaceId: string; principalId: string }, options?: unknown) => {
-    lookupEntered.resolve(input);
+  // Hold the vault read so the client disconnects during provider credential selection.
+  const storedVault = assistantVaultRepo({ repo: storedRepo });
+  const heldVault = Object.create(storedVault, { list: { value: async (...args: Parameters<typeof storedVault.list>) => {
+    const [{ workspaceId, principalId }] = args;
+    assert.ok(principalId, "the credential lookup must be scoped to the signed-in principal");
+    lookupEntered.resolve({ workspaceId, principalId });
     await lookupGate.promise;
-    return storedVault.findOne(input, options);
+    return storedVault.list(...args);
   } } });
   deps.adminExecutionCredentialRepo = Object.create(storedRepo, { vault: { value: heldVault } });
   const probe = await bootClosableTurn(deps, createAdminCommandSurface({ ...deps, reporter: testToolReporter() }, { installExtensions: false }), t);
   const client = new AbortController();
   const response = fetch(`${probe.baseUrl}${BYOK_TURN_PATH}`, { method: "POST", signal: client.signal, headers: { cookie: probe.cookie, "content-type": "application/json" },
     body: JSON.stringify({ messages: [{ role: "user", content: "Hello" }] }) });
-  const scope = await lookupEntered.promise;
+  const scope = await Promise.race([
+    lookupEntered.promise,
+    response.then(({ status }) => assert.fail(`the route returned HTTP ${status} before entering credential lookup`)),
+  ]);
   // The saved key becomes usable only now, so the turn would have a provider to call once released.
   await setExecutionCredential({ repo: storedRepo, sealer: deps.siteAssistantSecretSealer, keyring: deps.siteAssistantSecretKeyring, clock: deps.clock },
     { workspaceId: scope.workspaceId, principalId: scope.principalId, apiKey: "fixture-key", protocol: "anthropic", model: "fixture", baseUrl: probe.providerUrl });
@@ -292,7 +324,7 @@ test("BYOK rejects malformed picked folders before any provider request or SSE r
   });
   assert.equal(response.status, 400);
   assert.match(response.headers.get("content-type") ?? "", /^application\/json\b/);
-  assert.deepEqual(await response.json(), { error: "Invalid picked folders", code: "VALIDATION_ERROR" });
+  assert.deepEqual(await response.json(), { error: { code: "VALIDATION_ERROR", message: "Invalid picked folders" } });
   assert.equal(providerCalls, 0);
 });
 

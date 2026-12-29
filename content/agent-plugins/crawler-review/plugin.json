@@ -1,0 +1,16 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "crawler-review",
+  "version": "1.0.0",
+  "description": "Review aggregate public-page access data for bulk crawling and propose crawler-specific policies based on verified identities.",
+  "license": "Apache-2.0",
+  "keywords": ["crawlers", "crawl policy", "citation bots", "crawl traffic", "robots.txt"],
+  "extensions": {
+    "jini": {
+      "id": "tovu/crawler-review",
+      "provides": ["crawler-review"],
+      "displayName": "Crawler review",
+      "summary": "Identify broad crawl activity in traffic summaries and review how to handle verified citation crawlers."
+    }
+  }
+}

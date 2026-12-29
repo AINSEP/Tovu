@@ -84,8 +84,7 @@ export async function observePluginsTools(): Promise<unknown> {
   const listed = harness({ discovery: () => [siteRecord(), siteRecord({ id: "quiet", name: "Quiet" })], initialRows: [ENABLED_ROW] });
   const listDenied = harness({ authorize: () => false });
   const disable = harness({ initialRows: [ENABLED_ROW] });
-  const enableConfirm = harness({ confirmEnable: () => true });
-  const enableCancel = harness({ confirmEnable: () => true });
+  const enable = harness({ confirmEnable: () => true });
   const enableDenied = harness({ authorize: () => false, confirmEnable: () => true });
   const uninstallBuiltIn = harness({ discovery: () => [siteRecord({ source: "built-in" })] });
   const uninstallEnabled = harness({ initialRows: [ENABLED_ROW] });
@@ -101,12 +100,11 @@ export async function observePluginsTools(): Promise<unknown> {
     setEnabledDisable: await settle(() => disable.tool("plugins_set_enabled").handler(context({ ...site, enabled: false }), { emitSurface: noDialog })),
     setEnabledDisableEvents: disable.events,
     setEnabledDisableRows: await activationRows(disable.activationRepo, [PLUGIN_ID]),
-    setEnabledEnableConfirm: await cardRun(enableConfirm, "plugins_set_enabled", { ...site, enabled: true }, "confirm"),
-    setEnabledEnableConfirmEvents: enableConfirm.events,
-    setEnabledEnableConfirmPolicyCalls: plain(enableConfirm.policyCalls),
-    setEnabledEnableConfirmRows: await activationRows(enableConfirm.activationRepo, [PLUGIN_ID]),
-    setEnabledEnableCancel: await cardRun(enableCancel, "plugins_set_enabled", { ...site, enabled: true }, "cancel"),
-    setEnabledEnableCancelRows: await activationRows(enableCancel.activationRepo, [PLUGIN_ID]),
+    // Turning a plugin on never asks, so `noDialog` fails this record if a card is raised.
+    setEnabledEnable: await settle(() => enable.tool("plugins_set_enabled").handler(context({ ...site, enabled: true }), { emitSurface: noDialog })),
+    setEnabledEnableEvents: enable.events,
+    setEnabledEnablePolicyCalls: plain(enable.policyCalls),
+    setEnabledEnableRows: await activationRows(enable.activationRepo, [PLUGIN_ID]),
     setEnabledDenied: await settle(() => enableDenied.tool("plugins_set_enabled").handler(context({ ...site, enabled: true }), { emitSurface: noDialog })),
     setEnabledDeniedAuthorizeCalls: plain(enableDenied.authorizeCalls),
     setEnabledMalformedFamily: await settle(() => descriptors.tool("plugins_set_enabled").handler(context({ family: "other", pluginId: PLUGIN_ID, enabled: true }), { emitSurface: noDialog })),

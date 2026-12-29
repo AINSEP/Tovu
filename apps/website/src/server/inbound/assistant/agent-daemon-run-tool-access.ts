@@ -1,9 +1,9 @@
 import type { RunPorts } from './agent-daemon-run-start.js';
-import { readAssistantRunToolPolicy, assistantRunPlan, assistantToolSetupMessage } from './assistant-run-tool-policy.js';
+import { readAssistantRunToolPolicy, assistantRunPlan, assistantToolSetupMessage, resolveRunPermissions } from './assistant-run-tool-policy.js';
 import { requestAssistantToolAlternative } from './assistant-tool-consent.js';
+import { ASSISTANT_TOOL_ACCESS_ID } from '#src/contracts/core/tool-metadata/assistant-tool-access';
 import { grantReadOnlyRunAccess } from './run-has-write-access.js';
 import { resolveNativeToolPolicy } from "@jini-ai/agent-runtime/native-tool-policy";
-import { resolveAssistantCliPermissions } from "@tovu/contracts/assistant-native-fallbacks";
 import { type ToolExecutionContext, type SurfaceEmitter } from "@jini-ai/core";
 import { isTerminalRunState, type RunAgentPayload } from '@jini-ai/protocol';
 
@@ -37,7 +37,7 @@ export async function prepareRunToolAccess({ ports, selectedAgentId }: { ports: 
 async function prepareAgentToolChoice(ports: RunPorts, { selected }: { selected: string }): Promise<string | true | null> {
   const { assistantInventory, resolveAgentLaunch, runLifecycle, run } = ports;
   const snapshot = await resolveRunNativePolicy({ ports, agentId: selected });
-  const inventory = await assistantInventory.listAssistantAgents();
+  const inventory = await assistantInventory.listAssistantAgents({ selectedAgentId: selected });
   const plan = planForSelectedAgent({ snapshot, selected, inventory, resolveAgentLaunch });
   if (plan.verdict === 'RUN') return true;
   // Strict routine branch, before ANY interactive alternative or consent card: nobody is watching.
@@ -48,7 +48,20 @@ async function prepareAgentToolChoice(ports: RunPorts, { selected }: { selected:
   const result = await askForRunToolAccess(ports, { snapshot, keys: plan.keys, inventory });
   if (result.status === 'alternative') return result.agentId;
   if (result.status === 'allowed') return selected;
-  await runLifecycle.finish({ runId: run.id, status: 'cancelled', code: null, signal: null, resumable: false }); return null;
+  return endRunWithoutAccess(ports, { blocked: result.status === 'blocked' });
+}
+
+/** A declined card ends the run, so the chat must say what to do next, not only "Canceled.". */
+async function endRunWithoutAccess(ports: RunPorts, { blocked }: { blocked: boolean }): Promise<null> {
+  const { runLifecycle, run } = ports;
+  if (await runToolAccessIsLive(ports)) {
+    const delta = blocked
+      ? 'Only the site owner can allow this access, so your message was not run. Ask the owner to send it, or pick another assistant.'
+      : 'Access was not allowed, so your message was not run. Send it again to see the card again, or pick another assistant.';
+    await runLifecycle.emit({ runId: run.id, input: { event: 'agent', data: { type: 'text_delta', delta } } });
+  }
+  await runLifecycle.finish({ runId: run.id, status: 'cancelled', code: null, signal: null, resumable: false });
+  return null;
 }
 
 function planForSelectedAgent({ snapshot, selected, inventory, resolveAgentLaunch }: {
@@ -138,7 +151,7 @@ async function withRunToolAccessCard<T>(ports: RunPorts, { ask }: {
 }): Promise<T> {
   const { randomUUID, runLifecycle, run, principal, pluginAbort } = ports;
   const toolUseId = randomUUID();
-  await runLifecycle.emit({ runId: run.id, input: { event: 'agent', data: { type: 'tool_use', id: toolUseId, name: 'settings_set_value', input: {} } } });
+  await runLifecycle.emit({ runId: run.id, input: { event: 'agent', data: { type: 'tool_use', id: toolUseId, name: ASSISTANT_TOOL_ACCESS_ID, input: {} } } });
   try {
     return await ask({ ctx: { executionId: toolUseId, principal, run: { id: run.id }, input: {}, signal: pluginAbort.signal },
       emitSurface: async emission => { await runLifecycle.emit({ runId: run.id, input: { event: 'agent', data: { ...emission.payload, type: emission.channel, toolUseId } as RunAgentPayload } }); },
@@ -173,9 +186,9 @@ function runToolSetupMessage({ name, plan, snapshot }: { name: string; plan: Ret
 function qualifyRunAlternative(ports: RunPorts, { agent, snapshot }: {
   agent: Awaited<ReturnType<RunPorts['assistantInventory']['listAssistantAgents']>>[number]; snapshot: Awaited<ReturnType<typeof readAssistantRunToolPolicy>>;
 }) {
-  const { getAgentDef, env, resolveHostSignals } = ports;
+  const { getAgentDef, env } = ports;
     const def = getAgentDef({ id: agent.id });
-    const effective = resolveAssistantCliPermissions({ isOwner: snapshot.isOwner, env, settings: snapshot.settings, agentId: agent.id }, { hostSignals: resolveHostSignals({ env }) });
+    const effective = resolveRunPermissions({ isOwner: snapshot.isOwner, env, settings: snapshot.settings, def, agentId: agent.id });
     const policy = resolveNativeToolPolicy({ def: def ?? {}, policy: { nativeToolAccess: effective.enabled, nativeCapabilities: effective.capabilities } });
     const candidate = { ...snapshot, def, effective, policy, nativeCapabilities: effective.capabilities };
   return candidate;

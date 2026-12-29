@@ -172,3 +172,47 @@ test("targeted non-media journeys boot and clean one site, including on worker r
   }
   assert.equal(process.env.TOVU_E2E_ISOLATED_JOURNEYS_MEDIA, undefined);
 });
+
+test("Local CLI setup selects the runtime and activates the daemon through the authenticated site", async (t) => {
+  const runtimeDir = await mkdtemp(path.join(os.tmpdir(), "journey-cli-setup-test-"));
+  const site = {
+    ownerPid: process.pid, runtime: "local-cli", runtimeDir,
+    adminURL: "http://127.0.0.1:19001", ports: { api: 19001, admin: 19001, daemon: 19003 },
+    storageState: path.join(runtimeDir, "storage-state.json"),
+  } as IsolatedJourneySite;
+  const previous = [process.env.E2E_API_PORT, process.env.E2E_AGENT_DAEMON_PORT];
+  t.after(async () => {
+    for (const [index, key] of ["E2E_API_PORT", "E2E_AGENT_DAEMON_PORT"].entries()) {
+      const value = previous[index];
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+    await rm(runtimeDir, { recursive: true, force: true });
+  });
+  const settingsUrl = "/api/admin/v1/workspaces/workspace-local/settings/value";
+  const calls: Array<[string, string | undefined]> = [];
+  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    const route = new URL(url);
+    assert.equal(route.origin, site.adminURL);
+    calls.push([route.pathname, init.method]);
+    // Only the login request can go out before setup receives the session cookie.
+    if (route.pathname.endsWith("/auth/login")) {
+      return new Response("{}", { headers: { "set-cookie": "session=fixture; Path=/" } });
+    }
+    assert.equal(new Headers(init.headers).get("cookie"), "session=fixture");
+    return new Response(null, { status: 204 });
+  });
+  const config = {
+    metadata: { isolatedJourneySite: site },
+    projects: [{ metadata: {}, use: { baseURL: site.adminURL, storageState: site.storageState } }],
+  } as unknown as FullConfig;
+
+  await journeysGlobalSetup(config);
+
+  assert.deepEqual(calls, [
+    ["/api/admin/v1/auth/login", "POST"],
+    [settingsUrl, "PUT"],
+    [settingsUrl, "PUT"],
+    ["/api/frontend-sessions/activate", "POST"],
+  ]);
+});

@@ -119,7 +119,9 @@ describe("site capability registry", () => {
 
     it("supports the parameterless list_categories capability", async () => {
       const registry = registryOver([row({ slug: "a", status: "published", kind: "page" })]);
-      const outcome = await registry.invoke({ name: "list_categories", input: undefined, caller: "anonymous-visitor" });
+      // The visitor turn sends `{}` for a call without arguments (47f249b5ac); the shared executor
+      // refuses any input that is not one object, so this is the shape a parameterless call takes.
+      const outcome = await registry.invoke({ name: "list_categories", input: {}, caller: "anonymous-visitor" });
       assert.equal(outcome.kind, "ok");
       assert.deepEqual((outcome as { result: readonly string[] }).result, []);
     });
@@ -136,7 +138,7 @@ describe("site capability registry", () => {
           },
         }),
       );
-      const outcome = await registry.invoke({ name: "list_categories", input: undefined, caller: "anonymous-visitor" });
+      const outcome = await registry.invoke({ name: "list_categories", input: {}, caller: "anonymous-visitor" });
       assert.equal(outcome.kind, "error");
       assert.equal((outcome as { error: unknown }).error, "boom");
     });

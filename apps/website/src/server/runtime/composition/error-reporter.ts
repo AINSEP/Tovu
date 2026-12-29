@@ -8,6 +8,7 @@
  * secret shapes (`tovu_ak_…`). So `trackerReportPort` is the last point before data leaves the
  * process: it consumes the exact secrets, redacts, and forwards a clean, bounded view only.
  */
+import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { admittedDiagnosticAttributes, admittedOperation } from "#src/server/inbound/shared/diagnostic-metadata";
 import { currentRequestOccurrence } from "#src/platform/observability/request-occurrence";
 import { randomBytes } from "node:crypto";
@@ -17,6 +18,7 @@ import { createErrorCatalog } from "@jini-ai/core/errors/catalog";
 import { mintToolErrorId } from "@jini-ai/core/errors/error-id";
 import { createErrorReporter, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import type { Clock, Logger } from "@jini-ai/core/primitives";
+import { exportSafeName } from "@jini-ai/core/redaction";
 import { redactedTovuError } from "@tovu/contracts/diagnostics-redaction";
 import { redactSecretShapes, TOVU_ERROR_REDACTION_OPTIONS } from "@tovu/contracts/secret-redaction";
 
@@ -73,7 +75,13 @@ function boundedAttributes({ context, secrets }: { context: Omit<ErrorReport["co
 function cleanErrorView({ error, secrets }: { error: Error; secrets: readonly string[] }): Error {
   const view = new Error(error.message);
   // Non-enumerable like `Error.prototype.name`, so the view carries no own enumerable field at all.
-  Object.defineProperty(view, "name", { value: exportable({ text: error.name, secrets }) ? error.name : "Error", writable: true, configurable: true, enumerable: false });
+  // The package can hand back a name with a redaction marker. Provider class names must be labels.
+  const label = exportSafeName(error.name, { exactSecrets: secrets });
+  const name = label && exportable({ text: label, secrets }) ? label : "Error";
+  Object.defineProperty(view, "name", { value: name, writable: true, configurable: true, enumerable: false });
+  // The redactor has already admitted this code. Copy only its value so SQLite can index it.
+  const code: unknown = Object.getOwnPropertyDescriptor(error, "code")?.value;
+  if (typeof code === "string") Object.defineProperty(view, "code", { value: code });
   if (error.stack === undefined) delete view.stack;
   else view.stack = error.stack;
   return view;
@@ -92,8 +100,9 @@ function forwardReport({ tracker, report }: { tracker: Pick<Tracker, "error">; r
     };
     tracker.error({ error }, { context: forwarded });
     return true;
-  } catch {
+  } catch (error) {
     // The reporter already wrote the host record; a provider failure must not replace the incident.
+    console.debug("Could not forward the incident to the tracker", describeErrorForLog({ err: error }));
     return false;
   }
 }

@@ -1,10 +1,13 @@
 import { useConfirmRequest, type ConfirmDialogProps } from "@jini-ai/admin/react";
+import { useContentRefreshSubscription } from "@jini-ai/admin/shell/hooks/use-content-refresh-subscription.hooks";
+import { useSettlementGeneration } from "@jini-ai/ui/panel-kit";
 import { interpolate, type Translate } from "@jini-ai/core/text";
-import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { useCallback, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 
 import type { ChosenThemeHeldBack, HeldBackCheckResult, HeldBackTheme } from "../api/held-back-themes-api";
 import { ApiError } from "../../../lib/admin-http/request";
 import { heldBackFailure, isSectionUnavailable, type HeldBackFailure } from "../held-back-themes-failure";
+import { THEMES_RESOURCE } from "../rules";
 import { defaultHeldBackThemesPort } from "./held-back-themes-dependencies.hooks";
 import type { HeldBackThemesPort } from "./held-back-themes-port.hooks";
 
@@ -75,18 +78,29 @@ function useHeldBackList(
   _optional = {},
 ) {
   const [list, setList] = useState<ListState>(LOADING);
+  const settlement = useSettlementGeneration();
+  const activePort = useRef<HeldBackThemesPort | null>(null);
   const load = useCallback(async () => {
+    // An earlier check or restore may request a reload after its port was replaced.
+    if (activePort.current !== port) return;
+    const generation = settlement.next();
     try {
       const { themes, chosenThemeHeldBack } = await port.list();
+      if (!settlement.isCurrent({ generation })) return;
       setList({ status: "ready", listFailure: null, themes, chosenThemeHeldBack });
       onLoaded(themes);
     } catch (error) {
+      if (!settlement.isCurrent({ generation })) return;
       setList(isSectionUnavailable({ error })
         ? { ...LOADING, status: "hidden" }
         : { ...LOADING, status: "error", listFailure: heldBackFailure({ error, fallbackKey: "failed to load held-back themes", t: tRef.current }) });
     }
-  }, [port, tRef, onLoaded]);
-  useEffect(() => { void load(); }, [load]);
+  }, [port, tRef, onLoaded, settlement]);
+  useLayoutEffect(() => {
+    activePort.current = port;
+    void load();
+    return () => { activePort.current = null; settlement.next(); };
+  }, [load, port, settlement]);
   return { list, load };
 }
 
@@ -141,6 +155,12 @@ function useHeldBackRowActions(
  * @param optional.useConfirmation - Seam for Jini's `useConfirmRequest`; defaults to it.
  * @complexity O(themes) state; at most one approval dialog open (a second request denies the first).
  */
+/** A passing, name-free check with a digest and plan to approve, or `null`. */
+function restorableCheck({ check }: { check: HeldBackCheckResult | null | undefined }) {
+  if (!check?.passes || !check.digest || !check.approval || check.nameTaken) return null;
+  return { ...check, digest: check.digest, approval: check.approval };
+}
+
 export function useHeldBackThemes(
   required: { port: HeldBackThemesPort; t: Translate; onRestored: () => void },
   optional: { useConfirmation?: typeof useConfirmRequest } = {},
@@ -156,11 +176,12 @@ export function useHeldBackThemes(
   const onLoaded = useCallback((themes: HeldBackTheme[]) => setRows((previous) => pruneRows({ rows: previous, themes })), []);
   const { list, load } = useHeldBackList({ port, tRef, onLoaded });
   const actions = useHeldBackRowActions({ port, tRef, setRows, reload: load });
+  useContentRefreshSubscription({ resource: THEMES_RESOURCE, onRefresh: () => { void load(); } });
 
   async function requestRestore({ themeId }: { themeId: string }) {
-    const checked = rows[themeId]?.check;
+    const checked = restorableCheck({ check: rows[themeId]?.check });
     // No passing, name-free check means no digest to approve: nothing to ask the owner about.
-    if (!checked?.passes || !checked.digest || !checked.approval || checked.nameTaken) return;
+    if (!checked) return;
     const name = list.themes.find((theme) => theme.id === themeId)?.name ?? themeId;
     const t = tRef.current;
     const accepted = await approval.confirm({

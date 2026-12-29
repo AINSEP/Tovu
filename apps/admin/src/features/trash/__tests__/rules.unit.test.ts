@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { AdminTrashItemDto } from "@jini-ai/core/contracts/site/cms-trash";
-import { actorLabel, entityTypeLabel, itemSubtitle, describePurgeReport, toggleSelection } from "@jini-ai/admin/screens/trash/rules";
+import { actorLabel, itemSubtitle, describePurgeReport, toggleSelection } from "@jini-ai/admin/screens/trash/rules";
 import { ApiError, REQUEST_TIMEOUT_CODE } from "@/lib/admin-http/request";
-import { describeTrashLoadError } from "../rules";
+import { describeTrashLoadError, entityTypeLabel } from "../rules";
 import { t } from "../trash-i18n";
 import { buildTrashRegistry } from "../../../../../website/src/features/trash/registry";
 import { TRASH_PERMISSION_BY_ENTITY_TYPE } from "../../../../../website/src/features/trash/permissions";

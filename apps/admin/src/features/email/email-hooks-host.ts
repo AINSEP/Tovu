@@ -1,4 +1,5 @@
 import { useAdminDetailPanel } from "@/lib/admin-detail-panel.hooks";
+import { useContentRefreshSubscription } from "@jini-ai/admin/shell/hooks/use-content-refresh-subscription.hooks";
 import { navigate } from "@jini-ai/admin/shell/lib/router";
 import { uniqueId } from "@jini-ai/admin/shell/lib/unique-id";
 import { useEmail, type EmailController } from "@jini-ai/admin/screens/email/hooks/use-email.hooks";
@@ -56,7 +57,9 @@ export function useWiredEmailSender(optional: { onChanged?: () => void } = {}): 
 
 /** The real API port. */
 export function useWiredEmailTemplates(optional: { newName?: string } = {}): EmailTemplatesController {
-  return useEmailTemplates({ api: emailApi, ApiError, open: openEmailTemplate }, optional);
+  const controller = useEmailTemplates({ api: emailApi, ApiError, open: openEmailTemplate }, optional);
+  useContentRefreshSubscription({ resource: "email-templates", onRefresh: () => { void controller.reload?.(); } });
+  return controller;
 }
 
 /** The real API port. */

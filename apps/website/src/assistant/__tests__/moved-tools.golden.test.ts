@@ -44,6 +44,46 @@ import { realToolCatalog } from './real-tool-catalog.fixture.js';
 
 const GOLDEN_URL = new URL('./fixtures/moved-tools.golden.json', import.meta.url);
 const STATIC_IDS = ['search_agent_plugin_local', 'agent_plugin_write_note', 'provider_status', 'credential_save', 'agent_plugin_connect'];
+// Exact wire cost for each reviewed addition, including its separator in the full catalog.
+// Confirmed deletions publish their own schemas so each request keeps its existing approval.
+const ADDED_COMMAND_BYTES = {
+  plugins_get_preview_status: 1397,
+  theme_restore_original_release: 391,
+  publish_backstop_status: 1149,
+  publish_backstop_get_run: 1405,
+  publish_backstop_plan: 791,
+  publish_backstop_send: 700,
+  publish_backstop_undo: 336,
+  deployment_list_publish_destinations: 1246,
+  assistant_set_execution_provider_settings: 1379,
+  assistant_set_visitor_provider_settings: 1314,
+  publish_content_rename_peer: 1556,
+  publish_content_delete_peer: 395,
+  content_autosave_read: 1404,
+  content_autosave_write: 2150,
+  content_autosave_clear: 340,
+  assistant_detect_execution_agents: 1210,
+  assistant_test_execution_agent: 1533,
+  assistant_clear_execution_credential: 360,
+  assistant_clear_visitor_credential: 246,
+  assistant_chat_create: 1233,
+  assistant_chat_update: 1458,
+  assistant_chat_delete: 306,
+  assistant_chats_cleanup_preview: 1433,
+  assistant_chats_cleanup: 346,
+  assistant_chats_delete_selected: 390,
+};
+// A clean install at the upgrade's starting revision emits 135 more bytes than the original
+// receipt with the same 375 commands. The reviewed consent copy adds 19 bytes to each page
+// writer, and the held-back theme restore description adds another 16 bytes.
+// In 0.7.64 the confirmed-send descriptions add 278 bytes for member sign-in links,
+// 148 for newsletter confirmation resends and 248 for newsletter test sends.
+const EXISTING_CATALOG_BYTE_DELTA = 135 + 19 + 19 + 16 + 278 + 148 + 248;
+// The theme duplication schema now names the lookup command for a missing source identifier.
+const THEME_SOURCE_LOOKUP_BYTE_DELTA = 34;
+// The admin screen link tool now searches panels: its description and schema add the query input.
+const ADMIN_SCREEN_SEARCH_BYTE_DELTA = 155;
+
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
 type Descriptor = { id: string; description?: string; inputSchema?: unknown; sideEffects?: unknown; readOnly?: unknown; timeoutMs?: unknown; metadata?: unknown };
 type Resource = { resource: { uri: string; mimeType: string; text: string } };
@@ -78,7 +118,11 @@ async function tools() {
   try { for (const d of plugin.registry.list({}) as Descriptor[]) out[d.id] = tool(d); } finally { await plugin.cleanup(); }
   const exec = await bootFixture();
   for (const d of exec.registry.list({}) as Descriptor[]) out[d.id] = tool(d);
-  const catalogBytes = Buffer.byteLength(JSON.stringify(listed.map(d => ({ id: d.id, description: d.description, inputSchema: d.inputSchema }))));
+  const entries = listed.map(({ id, description, inputSchema }) => ({ id, description, inputSchema }));
+  const catalogBytes = Buffer.byteLength(JSON.stringify(entries));
+  const added = entries.filter(entry => Object.hasOwn(ADDED_COMMAND_BYTES, entry.id));
+  const addedBytes = Object.fromEntries(added.map(entry => [entry.id, Buffer.byteLength(JSON.stringify(entry)) + 1]));
+  assert.deepEqual(addedBytes, ADDED_COMMAND_BYTES, 'exact wire contribution of every reviewed addition');
   const denied = await createToolExecutor({ registry }).execute({ toolId: 'provider_status', principal: { id: 'nobody' }, run: { id: 'run' }, input: {} }, {});
   return { tools: out, catalog: { names: listed.length, bytes: catalogBytes }, staticDenied: outcome(denied as never) };
 }
@@ -112,23 +156,32 @@ async function approvals() {
   const run = (toolId: string, principal = 'owner') => fixture.executor.execute({ toolId, principal: { id: principal }, run: { id: 'run' }, input }, {
     emitSurface: async () => { throw new Error(`${toolId} must not prompt`); } });
   const read = await run('p_acme_office__read_rows');
-  const write = await startConfirmingCall(fixture, 'p_acme_office__append_rows', input);
+  // Appending is an ordinary edit. Publishing keeps the approval path this golden is meant to pin.
+  const append = await run('p_acme_office__append_rows');
+  assert.equal(append.status, 'completed');
+  const write = await startConfirmingCall(fixture, 'p_acme_office__publish_rows', input);
+  assert.ok(write.html, 'publication opens the approval card before it calls the provider');
   write.answer('cancel');
   const writeCancelled = await write.pending;
-  const confirmed = await startConfirmingCall(fixture, 'p_acme_office__append_rows', input);
+  assert.equal(fixture.calls.length, 2, 'declining publication leaves only the read and append calls');
+  const confirmed = await startConfirmingCall(fixture, 'p_acme_office__publish_rows', input);
+  assert.ok(confirmed.html, 'publication still asks after the first card is declined');
   confirmed.answer('confirm');
   const writeConfirmed = await confirmed.pending;
-  const deniedFixture = await bootFixture({ authorize: async () => ({ allowed: false, reason: 'golden-denied' }) });
-  const denied = async (toolId: string) => outcome(await deniedFixture.executor.execute({ toolId, principal: { id: 'stranger' }, run: { id: 'run' }, input }, {
-    emitSurface: async () => { throw new Error(`${toolId} must not prompt a denied principal`); } }) as never);
+  assert.equal(fixture.calls.length, 3, 'confirming publication calls the provider once');
+  // Plugin tools look up no permission per tool: sign-in (enforced by the routes) is the only requirement, so a
+  // principal the evaluator would refuse still reads, and publication stops at its confirmation card.
+  const ungrantedFixture = await bootFixture({ authorize: async () => ({ allowed: false, reason: 'golden-denied' }) });
+  const ungranted = async (toolId: string) => outcome(await ungrantedFixture.executor.execute({ toolId, principal: { id: 'stranger' }, run: { id: 'run' }, input }, {
+    emitSurface: async () => { throw new Error(`${toolId} raised its confirmation card`); } }) as never);
   return {
     familyByEffect: APPROVAL_FAMILY_BY_EFFECT,
     families: Object.fromEntries(Object.values(APPROVAL_FAMILY_BY_EFFECT).concat(['installed-guidance', 'plugin-memory-read', 'plugin-memory-write'] as never)
       .map(family => [family, EXTENSION_TOOL_APPROVAL_POLICY[family as keyof typeof EXTENSION_TOOL_APPROVAL_POLICY]])),
-    read: { prompted: false, result: outcome(read as never) },
-    write: { prompted: true, rows: write.rows, card: card({ resource: { uri: 'ui://approval', mimeType: 'text/html', text: write.html } }),
+    read: { prompted: false, result: outcome(read as never) }, append: { prompted: false, result: outcome(append as never) },
+    write: { prompted: Boolean(write.html), rows: write.rows, card: card({ resource: { uri: 'ui://approval', mimeType: 'text/html', text: write.html } }),
       cancelled: outcome(writeCancelled as never), confirmed: outcome(writeConfirmed as never), pluginCalls: fixture.calls.length },
-    deniedPrincipal: { read: await denied('p_acme_office__read_rows'), write: await denied('p_acme_office__append_rows'), pluginCalls: deniedFixture.calls.length },
+    ungrantedPrincipal: { read: await ungranted('p_acme_office__read_rows'), write: await ungranted('p_acme_office__publish_rows'), pluginCalls: ungrantedFixture.calls.length },
   };
 }
 
@@ -164,8 +217,15 @@ test('moved tools, cards, approvals and counters match the golden recorded befor
   const json = `${JSON.stringify({ ...(await tools()), cards: await cards(), approvals: await approvals(), counters: await counters() }, null, 2)}\n`;
   // Compared as serialized JSON: symbol-keyed batch markers on schemas are not emitted to a model.
   const actual = JSON.parse(json) as Record<string, unknown>;
-  if (process.env.MOVED_TOOLS_GOLDEN_WRITE === '1') writeFileSync(GOLDEN_URL, json);
+  const writing = process.env.MOVED_TOOLS_GOLDEN_WRITE === '1';
+  if (writing) writeFileSync(GOLDEN_URL, json);
   const golden = JSON.parse(readFileSync(GOLDEN_URL, 'utf8'));
-  for (const section of Object.keys(golden)) assert.deepEqual(actual[section], golden[section], section);
-  assert.deepEqual(Object.keys(actual).sort(), Object.keys(golden).sort());
+  const addedBytes = Object.values(ADDED_COMMAND_BYTES);
+  const catalog = writing ? golden.catalog : {
+    names: golden.catalog.names + addedBytes.length,
+    bytes: golden.catalog.bytes + EXISTING_CATALOG_BYTE_DELTA + THEME_SOURCE_LOOKUP_BYTE_DELTA + ADMIN_SCREEN_SEARCH_BYTE_DELTA + addedBytes.reduce((sum, bytes) => sum + bytes, 0),
+  };
+  const expected = { ...golden, catalog };
+  for (const section of Object.keys(expected)) assert.deepEqual(actual[section], expected[section], section);
+  assert.deepEqual(Object.keys(actual).sort(), Object.keys(expected).sort());
 });

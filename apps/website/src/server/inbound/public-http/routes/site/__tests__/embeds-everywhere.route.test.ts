@@ -5,6 +5,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import test from "node:test";
 
+import { buildWidgetAreaFieldsJson } from "@jini-ai/cms/widgets";
 import type { EntryRecord } from "@jini-ai/cms/entries";
 import type { PostRecord } from "@jini-ai/cms/posts/post";
 import { InMemoryPostRepo } from "#src/features/post/index";
@@ -204,7 +205,20 @@ test("GET /pricing (marketing page): a {\"type\":\"widget\",\"slug\":...} text w
   assert.equal(res.status, 200);
   const html = await res.text();
   assert.match(html, /Real widget body text/, "a widget marker directly on a theme marketing page must resolve -- marketing pages never ran resolveHtmlPageEmbeds before this fix");
-  assert.doesNotMatch(html, /fallback widget text/, "the real widget body must replace the theme's authored fallback, not sit alongside it");
+  assert.match(html, /fallback widget text[\s\S]*?Real widget body text/, "authored content inside the marker is kept, and the real widget body follows it");
+});
+
+test("GET /pricing (marketing page): a widget marker naming a missing widget is removed with its authored content", async (t) => {
+  const { server, baseUrl } = await startServer({
+    themes: [themeWithEmbedsEverywhere()],
+    postRepo: new InMemoryPostRepo({}, { initialRows: [] }),
+    entryRepo: trashAwareEntryRepo(),
+  });
+  t.after(() => closeServer(server));
+
+  const res = await fetch(`${baseUrl}/pricing`);
+  assert.equal(res.status, 200);
+  assert.doesNotMatch(await res.text(), /fallback widget text|"type":"widget"/);
 });
 
 test("a widget marker inside a theme partial (nav) resolves on BOTH the marketing page and the template-rendered post", async (t) => {
@@ -367,7 +381,7 @@ function threePublishedGadgetsPlusOneDraft(): readonly EntryRecord[] {
   ];
 }
 
-test("GET /:slug (template branch): a bare collection marker in a Post's OWN body_html renders 3 published cards, newest first, titles unlinked", async (t) => {
+test("GET /:slug (template branch): a bare collection marker in a Post's OWN body_html renders 3 published cards, newest first, each title linked to its entry page", async (t) => {
   const contentTypeRepo = await seededContentTypeRepo([gadgetContentType()]);
   const entryRepo = await seededEntryRepo(threePublishedGadgetsPlusOneDraft());
   const post = templatedPost({
@@ -389,7 +403,10 @@ test("GET /:slug (template branch): a bare collection marker in a Post's OWN bod
   assert.match(html, /Widget Alpha/);
   assert.doesNotMatch(html, /Widget Draft/, "a draft entry must never appear in a resolved collection list");
   assert.doesNotMatch(html, /No gadgets yet/, "a successful resolution replaces the marker's authored fallback");
-  assert.doesNotMatch(html, /<a[^>]*>Widget/, "D1: entry pages are off, so a title must render as plain text, never a link");
+  // Entry pages are on (bb0b49cadf): each published entry's title links to its own page, a draft has no card.
+  for (const slug of ["alpha", "beta", "gamma"]) {
+    assert.match(html, new RegExp(`<a href="/${GADGET_TYPE_KEY}/gadget-${slug}">Widget ${slug[0]!.toUpperCase()}${slug.slice(1)}</a>`));
+  }
   const gammaIndex = html.indexOf("Widget Gamma");
   const betaIndex = html.indexOf("Widget Beta");
   const alphaIndex = html.indexOf("Widget Alpha");
@@ -641,7 +658,7 @@ test("GET / (no Page claims `/`): the static theme's own index.html widget and p
     /Home widget body text/,
     "a widget marker authored directly in the theme's index.html must resolve -- the static-tier home route never ran resolveHtmlPageEmbeds before this fix"
   );
-  assert.doesNotMatch(html, /fallback widget text/, "the real widget body must replace the theme's authored fallback");
+  assert.match(html, /fallback widget text[\s\S]*?Home widget body text/, "authored content inside the marker is kept, and the real widget body follows it");
   assert.match(html, /Home Post A/, "a post-previews marker in index.html must resolve to real post cards");
   assert.match(html, /Home Post B/);
   assert.match(
@@ -671,8 +688,8 @@ test("themed 404: still returns 404, its menu marker still renders (regression),
     /404 widget body text/,
     "a widget marker on the themed 404 must resolve too -- the old direct renderStaticPage call never ran resolveHtmlPageEmbeds"
   );
-  assert.doesNotMatch(html, /fallback widget text/, "the real widget body must replace the theme's authored fallback on the 404 page too");
-  // The widget marker's own wrapper div (and its `data-embed-config`) is fully replaced on a hit --
+  assert.match(html, /fallback widget text[\s\S]*?404 widget body text/, "the 404 page keeps the authored content too, ahead of the real widget body");
+  // The widget marker's `data-embed-config` is stripped on a hit (its wrapper and content stay) --
   // same "hit path strips the marker" contract as every other widget test in this file. The menu
   // marker's `data-embed-config` legitimately survives (pre-existing, unrelated to E4: `renderStaticPage`'s
   // own menu substitution replaces only the marker's CONTENT, not its wrapper attributes -- see
@@ -716,3 +733,41 @@ test("GET /pricing: a collection marker opting into faq-page structured data emi
   assert.ok(jsonLd, "the FAQPage JSON-LD must be emitted");
   assert.deepEqual(JSON.parse(jsonLd[1]!).mainEntity.map((question: { name: string }) => question.name), ["Widget Gamma", "Widget Beta", "Widget Alpha"]);
 });
+
+for (const themeId of ["tovu-starter", "tovu-theme", "fashion-modern", "storefront"]) {
+  test(`the shipped ${themeId} theme renders its bound footer region`, async (t) => {
+    const deps = createRouteDeps();
+    const theme = deps.themes.find(candidate => candidate.manifest.id === themeId);
+    assert.ok(theme, "The embed fixture has its theme installed");
+    const entryRepo = trashAwareEntryRepo({});
+    const workspaceId = deps.workspaceId;
+    await seedTextWidget(entryRepo, WIDGET_SLUG, "Widget from the footer region");
+    await entryRepo.save({
+      id: "footer-area", workspaceId, type: "widget_area", slug: "footer-area", title: "Footer area",
+      status: "draft", bodyJson: null, publishedAt: null, createdAt: NOW, updatedAt: NOW, version: 1,
+      fieldsJson: buildWidgetAreaFieldsJson({ payload: {
+        regionKey: "footer", doc: { schemaVersion: 1, placements: [
+          { placementId: "footer-placement", widgetEntryId: `widget-${WIDGET_SLUG}`, enabled: true },
+        ] },
+      } }),
+    });
+    await deps.widgetBindingRepo.upsert({ workspaceId, regionKey: "footer", areaEntryId: "footer-area", updatedAt: NOW });
+    const lookups = t.mock.method(deps.widgetBindingRepo, "findByRegion");
+    // A seeded CMS homepage would select the entry template instead of the theme's home template.
+    const { server, baseUrl } = await startServer({
+      themes: [theme], entryRepo, widgetBindingRepo: deps.widgetBindingRepo,
+      postRepo: new InMemoryPostRepo({}, { initialRows: [] }),
+    });
+    t.after(() => closeServer(server));
+
+    const response = await fetch(`${baseUrl}/`);
+    assert.equal(response.status, 200);
+    const html = await response.text();
+    assert.ok(html.includes("Widget from the footer region"), "the footer widget must render");
+    assert.equal(html.split("Widget from the footer region").length, 2, "render the placement once");
+    if (theme.manifest.tier === "templated") {
+      assert.match(html, /<h1 class="hero__title">/, "the shipped template must render");
+    }
+    assert.equal(lookups.mock.callCount(), 1, "read the footer binding once per request");
+  });
+}

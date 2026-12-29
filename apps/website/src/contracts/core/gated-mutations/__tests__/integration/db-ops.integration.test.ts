@@ -13,7 +13,7 @@ import { schemaErasedKernel } from "#src/platform/db/content-kernel";
 import { kernelStampWatermark } from "@jini-ai/db/watermark/kernel";
 import { WRITE_WATERMARK_TABLES } from "#src/platform/db/write-watermark-tables";
 import { openPreparedContentDb } from "../../../../../platform/db/sqlite/__tests__/helpers/open-prepared-content-db.js";
-import { createCopyCoordinator } from "../../../../../platform/db/sqlite/copy-coordinator.js";
+import { createCopyCoordinator } from "@jini-ai/db/sqlite";
 
 /** `n` watermark stamps, each its own statement (how the taxonomy write-service stamps). */
 async function stampWatermark(db: ContentDb, n: number): Promise<void> {

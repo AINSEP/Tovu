@@ -2,7 +2,7 @@ import { adminFailureChannel } from "../../../lib/admin-failure-channel";
 import { WORKSPACE_ID } from "@jini-ai/admin/shell/lib/admin-http/config";
 import { request, requestDevSiteSwitch } from "../../../lib/admin-http/request";
 import type { AdminGeneratedSiteKey, AdminImportedSiteKey, AdminRevealedSiteKey, AdminSiteKeyStartFreshPreview, AdminSiteKeyStatus, AdminStartedFreshSiteKey } from "@jini-ai/core/contracts/site/site-key";
-import type { AdminCreatedSite, AdminCreatedSiteAgentPluginTokens, AdminLocalSiteAction, AdminSiteActivation, AdminSitesSnapshot, AdminTokenSignInPlugin, SitesUserConfig, SitesUserConfigPatch } from "@jini-ai/core/contracts/site/admin-sites";
+import type { AdminCreatedSite, AdminCreatedSiteAgentPluginTokens, AdminLocalSiteAction, AdminSiteActivation, AdminSitesSnapshot, SitesUserConfig, SitesUserConfigPatch } from "@jini-ai/core/contracts/site/admin-sites";
 
 /** The admin API calls of the sites feature. */
 export const sitesApi = {
@@ -23,10 +23,6 @@ export const sitesApi = {
       method: "POST",
       body: JSON.stringify(input),
     } }),
-  /** Installed Agent Plugins that take a pasted access token — the create form's optional
-   *  "connect now" fields. A given token is checked, then applied on the new site's first start. */
-  listTokenSignInPlugins: () =>
-    request<{ plugins: AdminTokenSignInPlugin[] }>({ path: `/workspaces/${WORKSPACE_ID}/system/sites/token-sign-in-plugins` }),
   /** Persist `name` as the site the NEXT boot serves. Writes `TOVU_SITE=<name>` to the repo-root
    *  `.env` and returns restart instructions — it does not kill, signal, or re-exec anything, and
    *  this process keeps serving whatever it booted with. See {@link AdminSiteActivation}. */
@@ -36,6 +32,8 @@ export const sitesApi = {
       { init: { method: "POST" } }
     ),
   manageLocalSite: (input: { name: string; action: AdminLocalSiteAction; confirmed?: boolean; checked?: boolean }) => {
+    // Changing the site that owns this listener requires a supported switch target.
+    if (input.action === "stop-serving") return Promise.reject(new Error("Stopping the serving site is unavailable."));
     const name = encodeURIComponent(input.name);
     if (input.action === "switch") return requestDevSiteSwitch<AdminSiteActivation>(
       { path: `/workspaces/${WORKSPACE_ID}/system/sites/${name}/activate` }, { init: { method: "POST", body: JSON.stringify({ restartNow: true }) }, onOk: () => adminFailureChannel.reset() });
@@ -79,7 +77,7 @@ export const sitesApi = {
    *  a plain `.body.detail`: `TOKEN_INVALID` (400), `TOKEN_DOES_NOT_OPEN`, `ENV_KEY_SET`,
    *  `RESTORE_POINT_UNAVAILABLE`, `SITE_META_UNREADABLE` (409). */
   importSiteKey: (input: { siteKey: string }, _optional = {}) =>
-    request<AdminImportedSiteKey>({ path: `/workspaces/${WORKSPACE_ID}/system/site-key/import` }, { init: { method: "POST", body: JSON.stringify(input) } }),
+    request<AdminImportedSiteKey & { unreadable?: number }>({ path: `/workspaces/${WORKSPACE_ID}/system/site-key/import` }, { init: { method: "POST", body: JSON.stringify(input) } }),
   /** What "Start fresh" would remove and which webhooks get a new signing secret. Changes nothing. */
   previewSiteKeyStartFresh: () =>
     request<AdminSiteKeyStartFreshPreview>({ path: `/workspaces/${WORKSPACE_ID}/system/site-key/start-fresh` }),

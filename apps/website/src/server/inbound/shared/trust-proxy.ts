@@ -1,6 +1,6 @@
 import type { Express } from "express";
 import type { HostSignalOptions } from "@tovu/contracts/host-signals";
-import { resolveHostSignals } from "#src/server/runtime/composition/host-signals";
+import { resolveHostSignals } from "#src/features/agent-plugins/host-signals";
 import { resolveTrustProxySetting as resolveOverrideOrPlatformHops, type TrustProxySetting } from "@jini-ai/http-kit";
 
 /**

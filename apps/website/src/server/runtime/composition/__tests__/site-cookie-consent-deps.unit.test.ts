@@ -2,6 +2,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { LoadPluginContributions } from "#src/features/agent-plugins/lifecycle";
+import { scriptsDeliveredWhenConsentOff } from "@jini-ai/cookie-consent/site/document-assets";
+import { PAGEVIEW_SCRIPT_PATH } from "#src/features/analytics/pageview-client";
 import { createSiteCookieConsentDeps } from "../site-cookie-consent.js";
 
 /** A contribution loader that records every call and returns no plugins. */
@@ -62,4 +64,11 @@ test("the older region-header setting adds one trimmed header reader without con
   const blank = createSiteCookieConsentDeps({ workspaceId: "ws-c", loadContributions }, { env: { TOVU_CONSENT_REGION_HEADER: "   " }, nowMs: () => 0 });
   assert.deepEqual(await blank.regionResolvers!(), []);
   assert.deepEqual(calls, []);
+});
+
+test("the site's pageview sender is declared for analytics consent, so it is held while the banner is off", async () => {
+  const deps = createSiteCookieConsentDeps({ workspaceId: "ws-c", loadContributions: countingLoader().loadContributions }, { env: {}, nowMs: () => 0 });
+  const { scripts } = await deps.scriptDeclarations!();
+  assert.deepEqual(scripts, [{ src: PAGEVIEW_SCRIPT_PATH, consent: ["analytics"] }]);
+  assert.deepEqual(scriptsDeliveredWhenConsentOff({ scripts, config: {} }), []);
 });

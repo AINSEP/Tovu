@@ -45,6 +45,7 @@ test("a SQLite composition whose chat-orphan count fails logs that failure once 
 
   assert.deepEqual(counted, [{ contentDbPath: dbPath, chatDbPath: path.join(dir, "chat.db") }]);
   assert.deepEqual(errors.filter((line) => line.includes("warnOnOrphanedChatRows")),
-    ["warnOnOrphanedChatRows failed at boot: chat.db is locked"]);
+
+    [JSON.stringify({ level: "error", event: "site.composition", errorCode: null, message: "warnOnOrphanedChatRows failed at boot: chat.db is locked" })]);
   assert.equal(deps.workspaceId, "workspace-local", "the failed warning never stops the boot");
 });

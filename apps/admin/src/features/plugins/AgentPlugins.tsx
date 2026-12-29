@@ -1,3 +1,5 @@
+import type { ComponentProps } from "react";
+import { useAgentScreenEntry } from "@jini-ai/admin/shell/hooks/use-agent-screen-context.hooks";
 import { AgentPluginMemoryPanel } from "@jini-ai/admin/screens/plugins/AgentPluginMemoryPanel";
 import { useAgentPluginConfirmation } from "@jini-ai/admin/screens/plugins/AgentPlugins.hooks";
 import { useAgentPluginTab } from "@jini-ai/admin/screens/plugins/hooks/use-agent-plugin-tab.hooks";
@@ -17,19 +19,30 @@ import { useWiredAgentPlugins } from "./hooks/use-agent-plugins.hooks";
 import { defaultAgentPluginSurfacesPort } from "./hooks/agent-plugin-surfaces-dependencies.hooks";
 import { defaultAgentPluginInstallPort } from "./hooks/agent-plugin-install-dependencies.hooks";
 import { isApiError, pluginRules } from "./rules";
+import { agentPluginsScreenPort } from "./agent-plugin-uninstall-port";
+
+/** The shared inspector supplies the selected installed row and unmounts when it closes. */
+function PluginDetailsWithScreenEntry({ useAgentScreenEntryHook, ...props }: ComponentProps<typeof AgentPluginDetailsModal> & {
+  useAgentScreenEntryHook: typeof useAgentScreenEntry;
+}) {
+  const { plugin } = props;
+  useAgentScreenEntryHook({ entry: { id: plugin.id, kind: "agent-plugin", title: plugin.displayName } });
+  return <AgentPluginDetailsModal {...props} />;
+}
 
 export const AgentPlugins = bindAgentPlugins(createAgentPluginsBinding({
-  DetailsModal: AgentPluginDetailsModal, useHostAdminSurfaceFrame,
+  DetailsModal: (props) => <PluginDetailsWithScreenEntry {...props} useAgentScreenEntryHook={useAgentScreenEntry} />,
+  useHostAdminSurfaceFrame,
   kit: { AgentPluginMemoryPanel },
   hooks: { useAgentPluginConfirmationHook: useAgentPluginConfirmation, useAgentPluginTabHook: useAgentPluginTab,
     useAdminThemeBoundaryHook: useAdminThemeBoundary, useAgentPluginsHook: useWiredAgentPlugins,
     useDetails: useWiredAgentPluginDetailsModal, useAgentPluginMemoryHook: useWiredAgentPluginMemory },
   deps: {
-    productName: "Tovu", isApiError, folderZip, pluginRules, translateAdminNavLabel,
+    productName: "Tovu", isApiError, folderZip, pluginRules, translateAdminNavLabel, agentPluginsPort: agentPluginsScreenPort,
     agentPluginInstallPort: defaultAgentPluginInstallPort, defaultAgentPluginSurfacesPort,
     dictionaries: SETTINGS_DIALOG_DICTIONARIES,
-    uninstallNote: "Plugins that ship with Tovu can't be uninstalled: they come back on the next restart. To remove one you added, ask the assistant.",
+    uninstallNote: "Plugins that ship with Tovu can't be uninstalled: they come back on the next restart. To remove one you added, use its Uninstall button.",
+    // No `downloadedNote`: the screen has no Downloaded tab any more (Installed lists every package), so a hint pointing there would send owners to a tab that does not exist.
     marketplaceNote: "Marketplace is planned for a future release. Tovu does not fetch, install, or list marketplace packages yet.",
-    downloadedNote: "Until then, the downloaded packages on the Downloaded tab are the ones Tovu ships.",
   },
 }));

@@ -1,5 +1,6 @@
 import type { SiteLifecycleStatus, SitePowerInput, SitePowerReceipt, SiteRecord } from "./contracts/project.ts";
 import { DesktopIpcRefusal, RecordedDesktopIpcError, SitePowerRefusal } from "./desktop-ipc-failure.ts";
+import { orFallback, orFallbackSync } from "@jini-ai/core/errors/idioms";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import type { ChildExit } from "@jini-ai/sidecar/supervisor";
 import type { ProjectIpcDeps } from "./project-ipc.types.ts";
@@ -12,6 +13,7 @@ import type { ProjectIpcDeps } from "./project-ipc.types.ts";
  */
 import { basename } from "node:path";
 import type { TovuServerHandle } from "./tovu-server.ts";
+import { maskDiagnosticPaths } from "@tovu/contracts/diagnostics-redaction";
 import { redactSecrets } from "@jini-ai/core";
 import { createRespawnPolicy } from "@jini-ai/sidecar/respawn-policy";
 import { SITE_SLEEP_EXIT_CODE } from "@tovu/contracts/daemon-exit-codes";
@@ -50,6 +52,8 @@ interface SiteRuntime {
   starting?: Promise<unknown>;
   status?: "starting" | "sleeping" | "failed";
   detail?: string;
+  /** Why the server last died, kept so failed restarts cannot replace the cause with their own. */
+  crash?: string;
   lastPresentAt: number;
   keepAwake?: boolean;
   rss?: { pid: number; since: number };
@@ -148,12 +152,34 @@ function currentSiteRss({ snapshot, siteDir, pid, at }: {
     .find(row => row.pid === pid && row.role === "site-server");
 }
 
+/** Exit reasons in an owner's words; the raw signal or code stays beside them for a bug report. */
+const CRASH_CAUSES: Partial<Record<string, string>> = {
+  SIGKILL: "the computer force-stopped it, which often means memory ran out",
+  SIGABRT: "it crashed, which often means it ran out of memory",
+  SIGSEGV: "it crashed inside the program itself",
+  SIGBUS: "it crashed inside the program itself",
+  SIGTERM: "something else told it to stop",
+  SIGINT: "something else told it to stop",
+  SIGHUP: "something else told it to stop",
+};
+
+/** The reference alone says nothing to an owner. The child's output stays out of the UI, so point
+ * at the log that keeps it. O(1).
+ */
+function describeCrash({ exit, errorId }: { exit: ChildExit; errorId: string }, _options = {}): string {
+  // Node reports its own out-of-memory abort as exit code 134 where there are no signals.
+  const signal = exit.code === 134 ? "SIGABRT" : exit.signal ?? "";
+  const cause = CRASH_CAUSES[signal] ?? (exit.code === 0 ? "it shut down without being asked" : "it hit an error and quit");
+  const raw = exit.signal ? `signal ${exit.signal}` : `exit code ${exit.code ?? "none"}`;
+  return `The site server stopped unexpectedly: ${cause} (${raw}). What it printed before stopping is saved in Tovu's log file (logs/main.log in the app's data folder). Reference ${errorId}.`;
+}
+
 /** Final error is selectable plain text. Redact again at this IPC boundary and retain only a tail. */
 function siteFailureDetails({ exit, server, error }: {
   exit?: ChildExit; server?: OpenSiteEntry["server"]; error?: unknown;
 }, _options = {}): string {
   const reason = exit ? `Exit code: ${exit.code ?? "none"}; signal: ${exit.signal ?? "none"}.` : String(error instanceof Error ? error.message : error);
-  return redactSecrets({ input: `${reason}\n${server?.outputTail?.({}, {}) ?? ""}` }, { redactPii: false }).slice(-16_384);
+  return maskDiagnosticPaths({ text: redactSecrets({ input: `${reason}\n${server?.outputTail?.({}, {}) ?? ""}` }, { redactPii: false }) }).slice(-16_384);
 }
 
 /** The context one `registerSiteIpcHandlers` call shares across the functions below. O(1). */
@@ -190,7 +216,7 @@ function cancel<TDeps extends LifecycleDeps>(
   if (!state) return;
   state.cancelRetry?.(); state.cancelRetry = undefined; state.cancelled = true;
   state.keepAwake = false;
-  state.restartAfterExit = undefined; state.status = undefined; state.detail = undefined;
+  state.restartAfterExit = undefined; state.status = undefined; state.detail = undefined; state.crash = undefined;
   if (forget) ctx.states.delete(siteDir);
 }
 
@@ -253,7 +279,8 @@ function reportSiteStartFailure<TDeps extends LifecycleDeps>(
   const incident = error instanceof DesktopIpcRefusal ? undefined : ctx.deps.projectReporter?.record({
     error, operation: "desktop.project.lifecycle", step: "Start the website",
   });
-  const detail = incident ? `Could not start the website. Reference ${incident.errorId}.` : siteFailureDetails({ error });
+  const reason = incident ? `Could not start the website. Reference ${incident.errorId}.` : siteFailureDetails({ error });
+  const detail = state.crash ? `${reason}\nBefore that: ${state.crash}` : reason;
   recordFailure({ ctx, siteDir, state, detail });
   return incident;
 }
@@ -267,7 +294,7 @@ async function finishStart<TDeps extends LifecycleDeps>({ ctx, siteDir, state, f
   if (ctx.disposed) { await ctx.ports.handleStop({ id: siteDir, deps: lockedDeps ?? ctx.deps }); return; }
   if (!allowed() || state.failures !== failures) return;
   if (ctx.deps.openSites.has(siteDir)) await ctx.deps.onServerRestarted?.({ siteDir });
-  state.status = undefined; state.detail = undefined;
+  state.status = undefined; state.detail = undefined; state.crash = undefined;
 }
 
 /** Jini owns the rolling policy; this owner schedules its decision and supplies site wording. */
@@ -306,7 +333,8 @@ function onServerExit<TDeps extends LifecycleDeps>({ ctx, siteDir, exit, server 
   if (state.cancelled) return;
   if (exit.code !== SITE_SLEEP_EXIT_CODE) {
     state.restartAfterExit = undefined;
-    const detail = errorId ? `The site server stopped unexpectedly. Reference ${errorId}.` : siteFailureDetails({ exit, server });
+    const detail = errorId ? describeCrash({ exit, errorId }) : siteFailureDetails({ exit, server });
+    state.crash = detail;
     recordFailure({ ctx, siteDir, state, detail });
     return;
   }
@@ -345,10 +373,11 @@ async function requestIdleStop({ state, server, restart, stopIfIdle, quietMs }: 
   let accepted = false;
   if (restart) state.restartAfterExit = server;
   try {
-    const exited = await stopIfIdle(restart ? { rssQuietMs: quietMs } : {}, { onAccepted: () => { accepted = true; } });
+    // Timeout, rejection and disposed channels are busy; the next tick may retry.
+    const exited = await orFallback({ work: () => stopIfIdle(restart ? { rssQuietMs: quietMs } : {}, { onAccepted: () => { accepted = true; } }),
+      fallback: false, step: "Stop idle site" });
     if (exited) accepted = true;
-  } catch { /* Timeout, rejection and disposed channels are busy; the next tick may retry. */ }
-  finally { if (!accepted && state.restartAfterExit === server) state.restartAfterExit = undefined; }
+  } finally { if (!accepted && state.restartAfterExit === server) state.restartAfterExit = undefined; }
 }
 
 /** Presence events update the absence clock at tab closure, not one sampler tick earlier. */
@@ -578,6 +607,7 @@ export function createSitePower<RecordType extends PowerRecord>(ports: PowerPort
 function readFailedPowerState({ input, ports }: {
   input: SitePowerInput; ports: Pick<PowerPorts<PowerRecord>, "read">;
 }, _optional = {}): SiteLifecycleStatus | undefined {
-  try { return ports.read({ id: input.id }).status; }
-  catch { return undefined; }
+  return orFallbackSync<SiteLifecycleStatus | undefined>({
+    work: () => ports.read({ id: input.id }).status, fallback: undefined, step: "Read failed site power state",
+  });
 }

@@ -21,6 +21,7 @@ import { sealPendingAgentPluginTokensForNewSite as sealPendingAgentPluginTokensR
 import { localSiteSupervisorForHost, warmSiteServerForHost } from "#src/server/runtime/lifecycle/local-site-host";
 import { sitePreviewServiceForHost } from "#src/server/runtime/lifecycle/site-preview-host";
 import { activateSiteWithWarmServer, createSiteForOwner, resolveSiteSwitchBase, type SitePreviewService } from "#src/features/sites/index";
+import { TOOL_TRASH_LIMIT } from "#src/features/sites/tool-registrations";
 import { listNewSiteAgentPluginTokenSignInPlugins } from "#src/features/agent-plugins/new-site-agent-plugin-tokens";
 import type { checkAgentPluginAccessToken as checkAgentPluginAccessTokenReal } from "#src/features/agent-plugins/token-sign-in";
 import {
@@ -217,14 +218,16 @@ function refuseSiteTool({ error }: { error: unknown }, _optional = {}): never {
   if (error instanceof LocalSiteError && error.code === "SITE_TRASH_TARGET_CHANGED") {
     throw new ToolInputError({ message: "The Trash entry or its database location changed. Request a new approval; nothing was deleted." });
   }
-  if (error instanceof RouteRefusalError) {
-    const body = error.response.body;
-    if (typeof body === "object" && body !== null && "error" in body && typeof body.error === "string") {
-      const code = "code" in body && typeof body.code === "string" ? body.code : undefined;
-      throw new ToolInputError({ message: code && code !== body.error ? `${code}: ${body.error}` : body.error });
-    }
-  }
+  const message = error instanceof RouteRefusalError ? routeRefusalMessage({ body: error.response.body }) : undefined;
+  if (message !== undefined) throw new ToolInputError({ message });
   throw error;
+}
+
+/** A route refusal's `error` sentence, prefixed with its `code` when that adds anything. */
+function routeRefusalMessage({ body }: { body: unknown }): string | undefined {
+  if (typeof body !== "object" || body === null || !("error" in body) || typeof body.error !== "string") return undefined;
+  const code = "code" in body && typeof body.code === "string" ? body.code : undefined;
+  return code && code !== body.error ? `${code}: ${body.error}` : body.error;
 }
 
 function unwrapSiteReply<T>({ result }: { result: { ok: true; value: T } | { ok: false } }, _optional = {}): T {
@@ -245,7 +248,7 @@ function validateSettingsForTool({ action, input }: { action: SitesSettingsActio
     return { ...patch };
   } catch (error) {
     if (error instanceof DirectoryUserConfigRefusal) {
-      throw new ToolInputError({ message: "Provide a sites home, a list of discovery roots or a database placement of inSite or appData." });
+      throw new ToolInputError({ message: "Provide a sites home, a list of discovery roots or a database placement of inSite or appData." }, { cause: error });
     }
     return refuseSiteTool({ error });
   }
@@ -325,5 +328,5 @@ export function bindSitesAdminTools(
 export function listToolSiteTrash({ deps }: { deps: SitesToolHost }, _optional = {}): ReturnType<typeof listSiteTrash> | undefined {
   const gate = resolveSiteSwitchBase({ binding: deps.siteBinding, switchingEnabled: (deps.isSiteSwitcherEnabled ?? isSiteSwitcherEnabledReal)() });
   if (!gate.ok) return undefined;
-  return listSiteTrash({ base: gate.switcherBase }, { limit: 50 });
+  return listSiteTrash({ base: gate.switcherBase }, { limit: TOOL_TRASH_LIMIT + 1 });
 }

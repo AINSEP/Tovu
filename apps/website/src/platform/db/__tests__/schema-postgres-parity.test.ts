@@ -252,11 +252,13 @@ test("posts_body_format_shape CHECK preserves the exact-one-body-column-populate
 
 test("every index's column list and order in the generated schema exactly matches source, and no source index carries an untested WHERE predicate or expression column", () => {
   const vaultGroup = ["workspace_id", "kind", "owner_key", "(principal_id IS NULL)", "coalesce(principal_id,'')", "(provider IS NULL)", "coalesce(provider,'')"];
+  const vaultPrincipal = ["workspace_id", "kind", "principal_id"];
   const vaultExpressions: Record<string, { columns: readonly string[]; where: string }> = {
     secrets_vault_default: { columns: vaultGroup, where: "is_default = true" },
     secrets_vault_group_label: { columns: [...vaultGroup, "label"], where: "kind IN ('vendor','source-control')" },
     secrets_vault_singleton: { columns: ["workspace_id", "kind"], where: "kind IN ('site-assistant','database-destination')" },
-    secrets_vault_personal: { columns: ["workspace_id", "kind", "principal_id"], where: "kind = 'personal-execution'" },
+    secrets_vault_personal_provider: { columns: [...vaultPrincipal, "(provider IS NULL)", "coalesce(provider,'')"], where: "kind = 'personal-execution'" },
+    secrets_vault_personal_active: { columns: vaultPrincipal, where: "kind = 'personal-execution' AND is_default = true" },
     secrets_vault_media: { columns: ["workspace_id", "kind", "provider"], where: "kind = 'media-provider'" },
     secrets_vault_label: { columns: ["workspace_id", "kind", "label"], where: "kind IN ('custom','publish-peer')" },
   };
@@ -506,7 +508,7 @@ test("vault metadata remains a JSON object and both MCP pointers target the work
   const target = getPgTableConfig(pgSchema.secretsVault);
   assert.deepEqual(source.indexes.map(index => index.config.name).sort(), [
     "secrets_vault_default", "secrets_vault_group_label", "secrets_vault_label", "secrets_vault_media",
-    "secrets_vault_personal", "secrets_vault_principal", "secrets_vault_scope", "secrets_vault_singleton",
+    "secrets_vault_personal_active", "secrets_vault_personal_provider", "secrets_vault_principal", "secrets_vault_scope", "secrets_vault_singleton",
   ]);
   assert.deepEqual(target.indexes.map(index => index.config.name).sort(), source.indexes.map(index => index.config.name).sort());
   const pointers = getPgTableConfig(pgSchema.externalMcpServers).foreignKeys.filter(key => key.reference().foreignTable === pgSchema.secretsVault);

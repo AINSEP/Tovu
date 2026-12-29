@@ -45,10 +45,13 @@
  * because categories exist independently of whether any post/page has been published or tagged.
  */
 
+import { MAX_POST_SEARCH_LIMIT } from "@jini-ai/cms/posts/search";
 import type { PostRecord, PostRepoPort } from "@jini-ai/cms/posts/post";
 import { listTaxonomiesWithTerms, type TaxonomyListPort, type TermListPort } from "@jini-ai/cms/taxonomy";
+import { toSearchTerms } from "@jini-ai/cms/posts/search";
 import { htmlToText } from "@jini-ai/platform/web";
-import { readAnonymousPublishedPosts, type AnonymousPublishedPostDeps, type ListPublishedPosts } from "./public-content.js";
+import { readAnonymousPublishedAmong, readAnonymousPublishedPosts, type AnonymousPublishedPostDeps, type ListPublishedPosts } from "./public-content.js";
+import type { RankPublishedPosts } from "./published-search.js";
 
 /**
  * Structural signature matching `features/post/post.ts`'s real `listPublishedPosts` function.
@@ -77,9 +80,21 @@ interface PublicEntrySummary {
   readonly type: string;
 }
 
+interface PublicSearchEntry extends PublicEntrySummary {
+  /** A short piece of the page text around the match; only page-text search returns one. */
+  readonly excerpt?: string;
+}
+
+interface PublicSearchResult {
+  readonly entries: readonly PublicSearchEntry[];
+  readonly truncated: boolean;
+  readonly more?: string;
+}
+
 interface PublicEntryDetail extends PublicEntrySummary {
   /** Plain text, never the raw Tiptap JSON — the model gets prose, not a document tree. */
   readonly text: string;
+  readonly truncated?: true;
 }
 
 export interface SiteAssistantToolDeps {
@@ -105,6 +120,9 @@ export interface SiteAssistantToolDeps {
    *  ceiling has nothing to bound there) or `list_categories` (taxonomy enumeration is independent
    *  of the published-post search pool). */
   readonly maxResults?: number;
+  /** Ordered, anonymous search hits. Null indicates that no index is available. */
+  readonly rankByText?: RankPublishedPosts;
+  readonly searchPublishedText?: (input: { query: string }) => Promise<readonly string[] | null>;
 
 }
 
@@ -112,10 +130,15 @@ const DEFAULT_MAX_RESULTS = 20;
 /** Per-entry character cap on extracted body text. A single very long post would otherwise dominate
  *  the context window and crowd out the visitor's actual question. */
 const MAX_TEXT_CHARS = 4000;
+const EXCERPT_CHARS = 200;
+/** How much of the excerpt comes before the match, so it reads as part of a sentence. */
+const EXCERPT_LEAD_CHARS = 60;
 
 function toSummary(post: PostRecord): PublicEntrySummary {
   return { slug: post.slug, title: post.title, updatedAt: post.updatedAt, type: post.kind };
 }
+
+interface TextBudget { left: number; omitted: boolean }
 
 /**
  * Depth-first text extraction from a Tiptap document. Deliberately tolerant: `PostRecord.bodyJson`
@@ -124,26 +147,27 @@ function toSummary(post: PostRecord): PublicEntrySummary {
  * Anything unrecognized contributes nothing rather than throwing — a malformed body must degrade to
  * a thinner answer, never to a failed request.
  */
-/** True once there is no more `extractText` budget, or `node` is not a walkable object at all
+/** True once an omission is known, or `node` is not a walkable object at all
  *  (`null`, a primitive). Split out purely to keep that function's complexity under the shop
  *  ceiling. */
-function isExtractTextBudgetExhausted({ node, budget }: { node: unknown; budget: { left: number } }, _options = {}): boolean {
-  return budget.left <= 0 || node === null || typeof node !== "object";
+function shouldSkipTextNode({ node, budget }: { node: unknown; budget: TextBudget }, _options = {}): boolean {
+  return budget.omitted || node === null || typeof node !== "object";
 }
 
 /** Pushes one node's own `text` field onto `out`, capped by the remaining budget — a no-op for a
  *  node with no usable `text`. Split out of {@link extractText} purely to keep that function's
- *  complexity under the shop ceiling; behavior (including the in-place `budget.left` decrement) is
- *  unchanged. */
-function pushExtractedText({ record, out, budget }: { record: Record<string, unknown>; out: string[]; budget: { left: number } }, _options = {}): void {
+ *  complexity under the shop ceiling. Record an omission only when a node actually has text
+ *  beyond the budget, so exact-length documents are not reported as truncated. */
+function pushExtractedText({ record, out, budget }: { record: Record<string, unknown>; out: string[]; budget: TextBudget }, _options = {}): void {
   if (typeof record.text !== "string" || record.text.length === 0) return;
   const slice = record.text.slice(0, budget.left);
+  budget.omitted = slice.length < record.text.length;
   budget.left -= slice.length;
-  out.push(slice);
+  if (slice.length > 0) out.push(slice);
 }
 
-function extractText({ node }: { node: unknown }, { out = [], budget = { left: MAX_TEXT_CHARS } }: { out?: string[]; budget?: { left: number } } = {}): string[] {
-  if (isExtractTextBudgetExhausted({ node: node, budget: budget })) return out;
+function extractText({ node }: { node: unknown }, { out = [], budget = { left: MAX_TEXT_CHARS, omitted: false } }: { out?: string[]; budget?: TextBudget } = {}): string[] {
+  if (shouldSkipTextNode({ node: node, budget: budget })) return out;
 
   if (Array.isArray(node)) {
     for (const child of node) extractText({ node: child }, { out: out, budget: budget });
@@ -156,16 +180,71 @@ function extractText({ node }: { node: unknown }, { out = [], budget = { left: M
   return out;
 }
 
-/** Visible prose of one entry, capped at {@link MAX_TEXT_CHARS}. An `"html"`-format Page keeps only
+/** Visible prose of one entry, capped at `maxChars`. An `"html"`-format Page keeps only
  *  an empty `bodyJson` placeholder, so its prose must come from `bodyHtml` — reading `bodyJson` there
  *  handed the model empty text for every Page, and it re-read Page after Page until the tool-turn cap
  *  ended the visitor's turn with no answer. Jini's extractor rather than `features/post`'s twin
  *  because a value import from `features/post` would close the module cycle described above.
  *  @complexity O(n) in the body's node count or HTML length. */
-function entryText(post: PostRecord): string {
-  if (post.bodyFormat === "html") return htmlToText({ html: post.bodyHtml ?? "" }).replace(/\s+/g, " ").trim().slice(0, MAX_TEXT_CHARS);
+function entryText({ post }: { post: PostRecord }, { maxChars = MAX_TEXT_CHARS }: { maxChars?: number } = {}): { text: string; truncated: boolean } {
+  const budget: TextBudget = { left: maxChars, omitted: false };
+  const prose = post.bodyFormat === "html"
+    ? htmlToText({ html: post.bodyHtml ?? "" }).replace(/\s+/g, " ").trim()
+    : extractText({ node: post.bodyJson }, { budget }).join(" ").trim();
   // The per-node budget does not count the join separators, so cap the joined prose as the html branch does.
-  return extractText({ node: post.bodyJson }).join(" ").trim().slice(0, MAX_TEXT_CHARS);
+  return { text: prose.slice(0, maxChars), truncated: budget.omitted || prose.length > maxChars };
+}
+
+/** The text around the first match of the whole query, else of one of its words, else the opening.
+ *  Built from the current published row, never from an index, which may hold older text.
+ *  @complexity O(n·t) in the text length and the query's word count. */
+function excerptOf({ post, query }: { post: PostRecord; query: string }): string {
+  const { text } = entryText({ post }, { maxChars: Number.MAX_SAFE_INTEGER });
+  const haystack = text.toLowerCase();
+  const found = [query.toLowerCase(), ...toSearchTerms({ query })]
+    .map((needle) => haystack.indexOf(needle))
+    .find((at) => at >= 0);
+  const start = Math.max(0, (found ?? 0) - EXCERPT_LEAD_CHARS);
+  const end = start + EXCERPT_CHARS;
+  return `${start > 0 ? "…" : ""}${text.slice(start, end).trim()}${end < text.length ? "…" : ""}`;
+}
+
+/** Ranked page-text matches, or `null` when nothing public matched and titles/slugs should be tried
+ *  (they also match part of a word, which a full-text index does not).
+ *  @complexity One ranking query and at most one indexed row read per candidate. */
+async function searchPageText(
+  { deps, rank, query, limit }: { deps: SiteAssistantToolDeps; rank: RankPublishedPosts; query: string; limit: number },
+): Promise<PublicSearchResult | null> {
+  const ids = await rank({ query });
+  const rows = await Promise.all(ids.map((id) => deps.postRepo.findById({ workspaceId: deps.workspaceId, id })));
+  const matched = await readAnonymousPublishedAmong({ deps, candidates: rows.filter((row): row is PostRecord => row !== null) });
+  if (matched.length === 0) return null;
+  const truncated = matched.length > limit;
+  const entries = matched.slice(0, limit).map((post) => ({ ...toSummary(post), excerpt: excerptOf({ post, query }) }));
+  return {
+    entries,
+    truncated,
+    ...(truncated ? { more: `Showing the ${entries.length} best matches. Narrow the search to see a different set.` } : {}),
+  };
+}
+
+/** A full index page can omit public body matches because visibility is checked after ranking. */
+function localPublishedMatches({ entries, query, indexed }: {
+  entries: readonly PostRecord[]; query: string; indexed: readonly string[] | null;
+}): readonly PostRecord[] {
+  if (!query) return entries;
+  const scanBodies = indexed === null || indexed.length >= MAX_POST_SEARCH_LIMIT;
+  const term = query.toLowerCase();
+  return entries.filter(entry => entry.title.toLowerCase().includes(term) || entry.slug.toLowerCase().includes(term)
+    || (scanBodies && entryText({ post: entry }).text.toLowerCase().includes(term)));
+}
+
+function visibleIndexedEntries<T extends { id: string }>({ entries, indexed }: { entries: readonly T[]; indexed: readonly string[] | null }): T[] {
+  const byId = new Map(entries.map(entry => [entry.id, entry]));
+  return (indexed ?? []).flatMap(id => {
+    const entry = byId.get(id);
+    return entry ? [entry] : [];
+  });
 }
 
 export function createSiteAssistantTools(deps: SiteAssistantToolDeps, _options = {}) {
@@ -173,27 +252,32 @@ export function createSiteAssistantTools(deps: SiteAssistantToolDeps, _options =
 
   return {
     /**
+     * Before indexed body search, this tool used only the local scan.
      * Substring match over title and slug. Not a ranked search engine — it is the honest primitive
      * available without adding an index, and calling it `search` in the model-facing schema while
      * it does substring matching is fine as long as this comment exists. If it needs to be better,
      * that is a real feature, not a tweak here.
+     * Published index hits now supplement the local scan after the same anonymous visibility check.
      */
-    async search_published_entries(input: { query?: unknown }, _optional = {}): Promise<{ entries: readonly PublicEntrySummary[]; truncated: boolean; more?: string }> {
-      const query = typeof input?.query === "string" ? input.query.trim().toLowerCase() : "";
-      const entries = await readAnonymousPublishedPosts({ deps });
-      const matched = query.length === 0
-        ? entries
-        : entries.filter(
-            (e) => e.title.toLowerCase().includes(query) || e.slug.toLowerCase().includes(query),
-          );
+    async search_published_entries(input: { query?: unknown }, _optional = {}): Promise<PublicSearchResult> {
+      const query = typeof input?.query === "string" ? input.query.trim().slice(0, 256) : "";
+      if (query && deps.rankByText) {
+        const ranked = await searchPageText({ deps, rank: deps.rankByText, query, limit });
+        if (ranked) return ranked;
+      }
+      const [entries, indexed] = await Promise.all([
+        readAnonymousPublishedPosts({ deps }),
+        query && deps.searchPublishedText ? deps.searchPublishedText({ query }) : null,
+      ]);
+      const indexedEntries = visibleIndexedEntries({ entries, indexed });
+      const localMatches = localPublishedMatches({ entries, query, indexed });
+      // Recheck all indexed hits against the same live anonymous publication read as direct lookups.
+      const matched = [...new Set([...indexedEntries, ...localMatches])];
+      const results = matched.slice(0, limit).map(toSummary);
       // An anonymous count must use the same visibility decision as returned rows.
       const truncated = matched.length > limit;
-      const results = matched.slice(0, limit).map(toSummary);
-      return {
-        entries: results,
-        truncated,
-        ...(truncated ? { more: `Showing ${results.length} of ${matched.length} matching published entries. Narrow the search to see a different set.` } : {}),
-      };
+      const more = `Showing ${results.length} of ${matched.length} matching published entries. Narrow the search to see a different set.`;
+      return { entries: results, truncated, ...(truncated ? { more } : {}) };
     },
 
     /**
@@ -213,7 +297,8 @@ export function createSiteAssistantTools(deps: SiteAssistantToolDeps, _options =
       // slug.
       if (!found) return { error: `no published entry with slug "${slug}"` };
 
-      return { ...toSummary(found), text: entryText(found) };
+      const { text, truncated } = entryText({ post: found });
+      return { ...toSummary(found), text, ...(truncated ? { truncated: true } : {}) };
     },
 
     /**
@@ -242,15 +327,15 @@ export const SITE_ASSISTANT_TOOL_SCHEMAS = [
   {
     name: "search_published_entries",
     description:
-      "Search this site's published posts and pages by title or slug. Returns summaries only, at most 20 by default; when truncated, more reports the matching published count and asks you to narrow the search. Omit query to list published entries.",
+      "Search this site's published posts and pages by title, slug or page text. Returns summaries only, at most 20 by default; when truncated, more reports the matching published count and asks you to narrow the search. Omit query to list published entries.",
     parameters: {
       type: "object",
-      properties: { query: { type: "string", description: "Text to match against title or slug." } },
+      properties: { query: { type: "string", description: "Text to match against titles, slugs or published content." } },
     },
   },
   {
     name: "get_published_entry",
-    description: "Read the full text of one published entry, addressed by its slug.",
+    description: "Read up to 4,000 characters of one published entry by slug. A truncated result has truncated: true.",
     parameters: {
       type: "object",
       properties: { slug: { type: "string", description: "The entry's URL slug." } },

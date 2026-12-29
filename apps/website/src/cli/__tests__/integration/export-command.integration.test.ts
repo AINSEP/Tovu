@@ -2,11 +2,11 @@ import "../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import test, { after } from "node:test";
 
+import { cliLaunchArgs } from "../helpers/cli-launch-args.js";
 import { childProcessCoverageEnv } from "#src/contracts/core/__tests__/helpers/child-process-coverage-env";
 import { bootSiteDir } from "#src/server/runtime/composition/site-dir";
 import { closeSiteDirBoot } from "#src/platform/site-dir/boot-site-dir";
@@ -14,8 +14,6 @@ import { createSiteRouteDeps } from "#src/server/runtime/composition/deps";
 import type { SiteStore } from "#src/server/runtime/composition/open-site-store";
 import { resolveSiteDatabasePaths } from "#src/platform/site-dir/site-databases";
 import { drainBootReadiness } from "#src/server/__tests__/helpers/unrun-site-boot";
-
-const require = createRequire(import.meta.url);
 
 /**
  * @file `tovu export <dir>` — TDD certification, integration (process-spawn) tier, mirroring
@@ -26,9 +24,6 @@ const require = createRequire(import.meta.url);
  * `--out`/`--workspace`/`--clean`/`--base-path` flags, the `errors.spec.md`-style exit-code
  * contract), which `export/__tests__/site-exporter.test.ts`'s direct-function tests cannot.
  */
-
-const CLI_MAIN = path.resolve(import.meta.dirname, "../../main.ts");
-const TSX_LOADER = require.resolve("tsx");
 
 /**
  * `timeoutMs` is a safety net, not an expectation (same convention as `serve-command.integration
@@ -52,10 +47,10 @@ const WORKER_COVERAGE_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "tovu-cli-expo
 after(() => fs.rmSync(WORKER_COVERAGE_DIR, { recursive: true, force: true }));
 
 function runCli(args: string[], timeoutMs = 120000): { status: number | null; stdout: string; stderr: string } {
-  const result = spawnSync(process.execPath, ["--import", TSX_LOADER, CLI_MAIN, ...args], {
+  const result = spawnSync(process.execPath, [...cliLaunchArgs(), ...args], {
     encoding: "utf8",
     timeout: timeoutMs,
-    env: childProcessCoverageEnv(WORKER_COVERAGE_DIR),
+    env: childProcessCoverageEnv(WORKER_COVERAGE_DIR, { onlyWhenParentCollects: true }),
   });
   return { status: result.status, stdout: result.stdout, stderr: result.stderr };
 }
@@ -135,9 +130,10 @@ test("tovu export <dir> --out <out>: exits 0, prints an honest route/asset summa
   assert.equal(routesWritten, routesTotal);
   assert.equal(assetsWritten, assetsTotal);
   const files = (fs.readdirSync(outDir, { recursive: true }) as string[]).filter(file => fs.statSync(path.join(outDir, file)).isFile());
-  const assetFiles = files.filter(file => /^(theme-assets|agent-icons|m|api\/agent-plugin-exports\/v1|_consent)\//.test(file));
+  const assetFiles = files.filter(file => /^(theme-assets|agent-icons|m|api\/agent-plugin-exports\/v1|_consent|_analytics)\//.test(file));
   assert.ok(assetFiles.includes("_consent/load.js"), "the shipped consent loader is an exported asset");
   assert.match(home, /<script\b[^>]*\bsrc=["']\/_consent\/load\.js["']/, "the rendered home page references the shipped loader");
+  assert.doesNotMatch(fs.readFileSync(path.join(outDir, "_analytics/pageview.js"), "utf8"), /sendBeacon/, "a static copy has no server to send page views to");
   assert.equal(assetFiles.length, assetsWritten, "reported assets match independently inspected files");
   assert.equal(files.length - assetFiles.length, routesWritten, "reported routes match independently inspected files");
   const assetUrls = [...home.matchAll(/(?:href|src)="(\/theme-assets\/[^"?#]+)"/g)].map(match => match[1]);
@@ -200,10 +196,10 @@ test("tovu export: TOVU_EXPORT_DIR env var sets the default output directory whe
 
   assert.equal(runCli(["init", installDir, "--with-sample-content"]).status, 0);
 
-  const result = spawnSync(process.execPath, ["--import", TSX_LOADER, CLI_MAIN, "export", installDir], {
+  const result = spawnSync(process.execPath, [...cliLaunchArgs(), "export", installDir], {
     encoding: "utf8",
     timeout: 120000, // see runCli's own doc above: safety net, not an expectation
-    env: { ...childProcessCoverageEnv(WORKER_COVERAGE_DIR), TOVU_EXPORT_DIR: envOutDir },
+    env: { ...childProcessCoverageEnv(WORKER_COVERAGE_DIR, { onlyWhenParentCollects: true }), TOVU_EXPORT_DIR: envOutDir },
   });
   assert.equal(result.status, 0, `stderr: ${result.stderr}`);
   assert.ok(fs.existsSync(path.join(envOutDir, "index.html")), "export must land under TOVU_EXPORT_DIR");
@@ -220,11 +216,11 @@ test("tovu export <dir>: with neither --out nor TOVU_EXPORT_DIR, the export land
 
   assert.equal(runCli(["init", installDir, "--with-sample-content"]).status, 0);
 
-  const env: NodeJS.ProcessEnv = { ...childProcessCoverageEnv(WORKER_COVERAGE_DIR) };
+  const env: NodeJS.ProcessEnv = { ...childProcessCoverageEnv(WORKER_COVERAGE_DIR, { onlyWhenParentCollects: true }) };
   for (const key of ["TOVU_EXPORT_DIR", "TOVU_SITE_DIR", "TOVU_SITE"]) delete env[key];
   // A relative tsconfig path would resolve against `elsewhere`.
   if (env.TSX_TSCONFIG_PATH !== undefined) env.TSX_TSCONFIG_PATH = path.resolve(env.TSX_TSCONFIG_PATH);
-  const result = spawnSync(process.execPath, ["--import", TSX_LOADER, CLI_MAIN, "export", installDir], {
+  const result = spawnSync(process.execPath, [...cliLaunchArgs(), "export", installDir], {
     encoding: "utf8",
     timeout: 120000, // see runCli's own doc above: safety net, not an expectation
     cwd: elsewhere,

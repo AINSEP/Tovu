@@ -2,8 +2,12 @@ import "../../../../../../../platform/site-dir/__tests__/helpers/isolated-catalo
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import type { PostRecord } from "@jini-ai/cms/posts/post";
+import { ROOT_SLUG, type PostRecord, type PublicPostRecord } from "@jini-ai/cms/posts/post";
 import { InMemoryPostRepo } from "#src/features/post/index";
+import { InMemoryPresentationSettingsRepo } from "#src/features/presentation/index";
+import { NO_THEME_ID } from "#src/contracts/core/theme-ids";
+import { createTracker } from "@jini-ai/observability/node";
+import { createInMemoryOtel } from "#src/platform/observability/__tests__/fixtures/in-memory-otel";
 import { InMemoryTransformDefinitionRepo } from "@jini-ai/cms/media";
 import type { DiscoveredTheme } from "#src/features/theme/index";
 import { InMemoryMenuRepo, NAV_DOC_TYPE, type NavMenuEntry } from "@jini-ai/cms/navigation";
@@ -14,6 +18,7 @@ import { assertIncidentDiagnostics, createRouteIncidentReporter } from "#src/ser
 import { assertDefaultConsentPage } from "#src/server/__tests__/helpers/default-consent-page";
 import { resolveMediaAssetMetadataForRender } from "#src/server/inbound/public-http/routes/site/pages/render-context/media-metadata";
 import { resolveHtmlEmbedsForRender } from "#src/server/inbound/public-http/routes/site/pages/render-context/widgets";
+import { buildExtraHead } from "../../pages/extra-head.js";
 import type { RouteDeps } from "#src/server/routes/types";
 
 /**
@@ -94,7 +99,7 @@ function staticThemeWithThemed404(): DiscoveredTheme {
   } as unknown as DiscoveredTheme;
 }
 
-function publishedPost(overrides: Partial<PostRecord> = {}): PostRecord {
+function publishedPost(overrides: Partial<PublicPostRecord> = {}): PublicPostRecord {
   return {
     id: "post-linked-from-menu-int",
     workspaceId: WORKSPACE_ID,
@@ -108,7 +113,7 @@ function publishedPost(overrides: Partial<PostRecord> = {}): PostRecord {
     updatedAt: "2026-08-17T00:00:00.000Z",
     version: 1,
     ...overrides,
-  } as PostRecord;
+  } as PublicPostRecord;
 }
 
 function menuEntry(): NavMenuEntry {
@@ -134,6 +139,115 @@ function menuEntry(): NavMenuEntry {
   } as unknown as NavMenuEntry;
 }
 
+test("render metadata looks up an authored media slug and reads its MIME type by source hash", async () => {
+  const deps = testDeps();
+  const sha256 = "sha-recorded-clip";
+  const media = {
+    id: "asset-clip",
+    workspaceId: deps.workspaceId,
+    title: "Example clip",
+    slug: "example-clip",
+    alt: "",
+    caption: "",
+    credit: "",
+    source: { sha256 },
+    status: "active" as const,
+    createdAt: "2026-08-17T00:00:00.000Z",
+    updatedAt: "2026-08-17T00:00:00.000Z",
+    version: 1,
+    width: 640,
+    height: 360,
+    cssClass: null,
+    htmlAttributes: null,
+  };
+  await deps.mediaRepo.save(media);
+  await deps.mediaContentTypeStore.set({ workspaceId: deps.workspaceId, sha256, contentType: "video/mp4" });
+  const post = publishedPost({
+    bodyJson: { type: "doc", content: [{ type: "media", attrs: { assetId: media.slug } }] },
+  });
+
+  const metadata = await resolveMediaAssetMetadataForRender({ deps, post });
+
+  assert.deepEqual([...metadata], [[media.slug, {
+    width: 640, height: 360, cssClass: null, htmlAttributes: null, slug: media.slug, sha256, contentType: "video/mp4",
+  }]]);
+});
+
+test("the page head uses the verified origin when there is no request base URL", async t => {
+  const deps = testDeps();
+  t.mock.method(deps.originRegistry, "canonicalOrigin", async () => ({
+    scheme: "https",
+    host: "docs.example",
+    basePath: "/handbook",
+    source: "workspace-setting",
+    verifiedAt: "2026-08-17T00:00:00.000Z",
+  } as const));
+  deps.seoDeps = { ...deps.seoDeps, renderBaseUrl: undefined };
+  const html = await buildExtraHead({ deps, route: "page", siteTitle: "Example Docs", post: undefined },
+    { canonicalFallbackPath: "/overview" });
+
+  assert.match(html, /<link rel="canonical" href="https:\/\/docs\.example\/handbook\/overview"\/>/);
+});
+
+test("a published doc page claiming the root renders its own content", async t => {
+  const post = publishedPost({
+    slug: ROOT_SLUG,
+    kind: "page",
+    title: "Welcome to the field guide",
+    bodyJson: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Start with the overview." }] }] },
+  });
+  const deps = testDeps({
+    themes: [themeWithMenuMarker("about")],
+    postRepo: new InMemoryPostRepo({}, { initialRows: [post] }),
+  });
+  const baseUrl = await startTestServer(createApp(deps), t);
+
+  const response = await fetch(`${baseUrl}/`);
+
+  assert.equal(response.status, 200);
+  assert.match(await response.text(), /<p>Start with the overview\.<\/p>/);
+});
+
+test("a JSON request for an absent home listing falls through to the site 404", async t => {
+  const deps = testDeps({ themes: [themeWithMenuMarker("about")] });
+  const baseUrl = await startTestServer(createApp(deps), t);
+  const home = await fetch(`${baseUrl}/`);
+  assert.equal(home.status, 200);
+  assert.match(await home.text(), /This is your home page\./);
+
+  const response = await fetch(`${baseUrl}/_more/1/0.json`);
+
+  assert.equal(response.status, 404);
+  assert.match(response.headers.get("content-type") ?? "", /^text\/html\b/);
+});
+
+test("post-preview JSON returns assigned term names for the published post", async t => {
+  const theme = themeWithMenuMarker("blog");
+  const card = '<template data-jini-card><article><h3 data-field="title"></h3></article></template>';
+  theme.pages.blog = `<html><body><div data-jini-see-more data-embed-config='{"type":"post-previews","limit":2}'>${card}</div></body></html>`;
+  const post = publishedPost({ id: "field-notes", title: "Field notes", slug: "field-notes" });
+  const deps = testDeps({
+    themes: [theme],
+    postRepo: new InMemoryPostRepo({}, { initialRows: [post] }),
+    entryTermReadRepo: {
+      listForContent: async ({ contentType, contentId }) => contentType === "post" && contentId === post.id
+        ? [{ termId: "fieldwork", termName: "Fieldwork", taxonomyName: "Topic" }]
+        : [],
+    },
+  });
+  const baseUrl = await startTestServer(createApp(deps), t);
+
+  const response = await fetch(`${baseUrl}/blog/_more/1/0.json`);
+
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get("content-type") ?? "", /^application\/json\b/);
+  const json = await response.json() as { items: { title: string; href: string; terms: string[] }[]; nextCursor: number | null };
+  assert.deepEqual(json.items.map(({ title, href, terms }) => ({ title, href, terms })), [
+    { title: "Field notes", href: "/field-notes", terms: ["Fieldwork"] },
+  ]);
+  assert.equal(json.nextCursor, null);
+});
+
 test("integration: GET / 500s with 'No themes installed' when resolveActiveTheme finds none", async (t) => {
   const app = createApp(testDeps({ themes: [] }));
   const baseUrl = await startTestServer(app, t);
@@ -141,6 +255,32 @@ test("integration: GET / 500s with 'No themes installed' when resolveActiveTheme
   const res = await fetch(baseUrl);
   assert.equal(res.status, 500);
   assert.match(await res.text(), /No themes installed/);
+});
+
+test("integration: the unstyled home attributes its default render and honors a listing offset", async (t) => {
+  const { exporter, port } = createInMemoryOtel();
+  const posts = Array.from({ length: 14 }, (_, index) => publishedPost({
+    id: `home-entry-${index}`, slug: `home-entry-${index}`, title: `Home Entry ${index}`,
+    publishAt: new Date(Date.UTC(2026, 0, 30 - index)).toISOString(),
+  }));
+  const deps = testDeps({
+    tracker: createTracker({ observability: port }),
+    postRepo: new InMemoryPostRepo({}, { initialRows: posts }),
+    presentationRepo: new InMemoryPresentationSettingsRepo({}, { initialRows: [{
+      workspaceId: WORKSPACE_ID, activeThemeId: NO_THEME_ID, updatedAt: "2026-08-17T00:00:00.000Z",
+    }] }),
+  });
+  const baseUrl = await startTestServer(createApp(deps), t);
+
+  const firstPage = await fetch(baseUrl);
+  assert.equal(firstPage.status, 200);
+  assert.match(await firstPage.text(), />Home Entry 0</);
+  const batch = await fetch(`${baseUrl}/_more/1/12`);
+  assert.equal(batch.status, 200);
+  const html = await batch.text();
+  assert.match(html, />Home Entry 12</);
+  assert.doesNotMatch(html, />Home Entry 11</);
+  assert.equal(exporter.getFinishedSpans().filter(({ name }) => name === "public.home.default").length, 2);
 });
 
 test("integration: GET /:slug 500s with 'No themes installed' when resolveActiveTheme finds none", async (t) => {

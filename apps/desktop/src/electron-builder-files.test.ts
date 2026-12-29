@@ -215,6 +215,8 @@ test("production extraResources copies Electron notices, npm CLIs, dependencies 
     // became a workspace), so the config no longer assumes apps/desktop/node_modules.
     ["staging/licenses/LICENSE.electron.txt", "licenses/LICENSE.electron.txt"],
     ["staging/licenses/LICENSES.chromium.html", "licenses/LICENSES.chromium.html"],
+    ["staging/licenses/LICENSE.tovu.txt", "licenses/LICENSE.tovu.txt"],
+    ["staging/licenses/NOTICE.tovu.txt", "licenses/NOTICE.tovu.txt"],
     ["staging/npm/bin/npx-cli.js", "npm/bin/npx-cli.js"],
     ["staging/npm/bin/npm-cli.js", "npm/bin/npm-cli.js"],
     ["staging/npm/package.json", "npm/package.json"],
@@ -245,7 +247,7 @@ test("production extraResources copies Electron notices, npm CLIs, dependencies 
 
 test("production files includes every shell runtime entry point", () => {
   for (const filename of ["src/main/index.ts", "bin/tovu-desktop.ts", "src/desktop-mcp-http.ts", "src/tovu-server.ts",
-    "dist/preload/preload.mjs", "dist/speech/preload-speech.cjs", "dist/contracts/project.js", "dist/renderer/index.html"]) {
+    "dist/preload/preload.cjs", "dist/speech/preload-speech.cjs", "dist/renderer/index.html"]) {
     assert.equal(shipsPath(configuredFilePatterns(), filename), true, `${filename} must ship`);
   }
 });

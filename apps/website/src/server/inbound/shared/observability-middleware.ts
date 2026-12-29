@@ -7,7 +7,7 @@ import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
 import { logCompletedRequest } from "@jini-ai/http-kit/observability";
 import type { Tracker, TrackerSpan } from "@jini-ai/core/contracts/site/diagnostics-observability";
 import type { RequestTrackingOutcome } from "@jini-ai/core/contracts/observability";
-import { runWithErrorReportScope } from "@jini-ai/diagnostics/observability/node";
+import { runWithErrorReportScope } from "@jini-ai/observability/node";
 import { REQUEST_ID_HEADER, resolveRequestId } from "@jini-ai/http-kit/request-id";
 import { runWithRequestOccurrence } from "#src/platform/observability/request-occurrence";
 import { createRequestReportScope, markTerminalResponse } from "./request-admissions.js";
@@ -56,6 +56,22 @@ function reportServerError({ deps, req, res, route }: { deps: TrackingDeps; req:
   markTerminalResponse({ res }, reportServerFailure({ error: marker, operation: "http.request" }, { reporter, attributes }));
 }
 
+/** Slow-request line threshold when the host sets none. */
+const DEFAULT_SLOW_REQUEST_MS = 3_000;
+
+// Expected misses would bury real failures: public-page 404s (crawlers) and a signed-out admin's 401s.
+function isNoteworthyFailure({ req, res }: { req: Request; res: Response }): boolean {
+  if (res.statusCode < 400) return false;
+  if (res.statusCode === 404) return surfaceFor({ req, res }) !== "visitor";
+  if (res.statusCode === 401) return !/^\/api\/(?:admin|auth)(?:\/|$)/i.test(req.originalUrl);
+  return true;
+}
+
+// A stream stays open by design, so its duration says nothing about slowness.
+function isStreamResponse({ res }: { res: Response }): boolean {
+  return /event-stream|ag-ui/i.test(String(res.getHeader("content-type") ?? ""));
+}
+
 function observeResponse({ req, res, span, complete, deps }: {
   req: Request; res: Response; span: TrackerSpan<RequestTrackingOutcome>; complete: () => void;
   deps: TrackingDeps & { now: () => number; startedAt: number; logRequests: boolean; slowRequestMs?: number };
@@ -68,7 +84,11 @@ function observeResponse({ req, res, span, complete, deps }: {
       logCompletedRequest({
         requestId: res.locals.requestId, method: methodFor({ req }), routePattern,
         statusCode: res.statusCode, durationMs: deps.now() - deps.startedAt,
-      }, deps);
+      }, {
+        logger: deps.logger,
+        logRequests: deps.logRequests || isNoteworthyFailure({ req, res }),
+        slowRequestMs: isStreamResponse({ res }) ? undefined : deps.slowRequestMs,
+      });
     } finally {
       complete();
     }
@@ -84,7 +104,7 @@ function observeResponse({ req, res, span, complete, deps }: {
 export function applyRequestTracking({ app, deps }: { app: Express; deps: TrackingDeps }, _optional = {}): void {
   const env = deps.env ?? process.env;
   const logRequests = env.TOVU_LOG_REQUESTS === "1";
-  const slowRequestMs = env.TOVU_LOG_SLOW_REQUESTS?.trim() ? Number(env.TOVU_LOG_SLOW_REQUESTS) : undefined;
+  const slowRequestMs = env.TOVU_LOG_SLOW_REQUESTS?.trim() ? Number(env.TOVU_LOG_SLOW_REQUESTS) : DEFAULT_SLOW_REQUEST_MS;
   const now = deps.now ?? (() => performance.now());
   app.use((req, res, next) => {
     // Management transfers carry bearer coordinates that stay outside request telemetry.
@@ -152,16 +172,18 @@ export function createClosingResponder(
       sendAdminFailure({ res, error, reporter: bound }, { operation: "admin-route.uncaught" });
       return;
     }
-    const status = unavailable ? 503 : 500;
-    const operation = unavailable ? "daemon.scope.open" : "public.http";
-    const { errorId } = recordHttpFailure({ req, res, error, operation }, { reporter: bound, status });
+    const failure = unavailable ? UNAVAILABLE_FAILURE : INTERNAL_FAILURE;
+    const { errorId } = recordHttpFailure({ req, res, error, operation: failure.operation }, { reporter: bound, status: failure.status });
     if (family === "visitor") { writeVisitorFailure({ res, errorId }); return; }
-    const message = unavailable ? "The assistant site is unavailable." : "The site could not complete this request.";
     markTerminalResponse({ res }, { errorId });
-    res.status(status).set("Cache-Control", "no-store").json({
-      code: unavailable ? "ASSISTANT_SCOPE_UNAVAILABLE" : "INTERNAL_ERROR", error: message, action: RECOVERY, errorId,
+    res.status(failure.status).set("Cache-Control", "no-store").json({
+      code: failure.code, error: failure.message, action: RECOVERY, errorId,
     });
   };
 }
+
+/** The public reply for a fault in an unavailable daemon scope, and for any other uncaught public fault. */
+const UNAVAILABLE_FAILURE = { status: 503, operation: "daemon.scope.open", code: "ASSISTANT_SCOPE_UNAVAILABLE", message: "The assistant site is unavailable." } as const;
+const INTERNAL_FAILURE = { status: 500, operation: "public.http", code: "INTERNAL_ERROR", message: "The site could not complete this request." } as const;
 
 export const captureRouteError: ErrorRequestHandler = createClosingResponder({});

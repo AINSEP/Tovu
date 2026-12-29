@@ -35,15 +35,12 @@
 # ============================================================================
 name: Deploy to Fly.io
 
-# Deploy-only workflow — deliberately separate from `ci.yml` (which is currently disabled; this
-# workflow does not touch it, enable it, or run any tests). It only builds and deploys whatever
-# is already on the triggering branch/commit via Fly's remote builder.
+# On a push to main, Fly's remote builder deploys the triggering commit after Test a branch,
+# Jini Published Typecheck and CI have passed for that commit. Manual dispatch skips the wait
+# and warns that tests were not checked.
 #
-# One exception, added after deploy run 34506663942 (see the `jini-published-typecheck` job
-# below): `deploy` now `needs` that one narrow, ENABLED gate — install + typecheck against the
-# @jini-ai/* versions actually on npm — so a build known to fail on registry drift never reaches
-# `flyctl deploy`. That job is a separate, independently-triggered workflow file
-# (`.github/workflows/jini-published-typecheck.yml`), not `ci.yml`.
+# The reusable published-engine gate below was added after a deployment reached the remote builder
+# and failed on registry drift. It checks the @jini-ai/* versions available from npm.
 #
 # ============================================================================
 # One-time manual setup — this workflow cannot do any of this for you
@@ -93,7 +90,7 @@ name: Deploy to Fly.io
 # defaultBranchRef`), not the branch this workflow was authored on
 # (`restructure/apps-website-phased`). A push to any other branch does nothing here: no run, no
 # error, no warning. `workflow_dispatch` (the "Run workflow" button on this workflow's Actions tab
-# page) is the manual escape hatch.
+# page) lets the operator deploy a commit they verified outside GitHub Actions.
 #
 # How far that other branch is from `main` is deliberately NOT recorded here. It was written down
 # as a number once and was wrong; `git rev-list --left-right --count origin/main...HEAD` answers it
@@ -188,18 +185,33 @@ jobs:
   # workflow -- it also runs standalone on push/PR, see its own file). Added after deploy run
   # 34506663942 shipped a green `main` past this workflow straight into a Docker build that died
   # 6.5 minutes in on @jini-ai/* registry drift (see that workflow's header for the full story).
-  # `ci.yml` is `disabled_manually` on GitHub and not a substitute here -- it doesn't gate this
-  # workflow at all (separate trigger, separate job graph), and re-enabling the whole thing would
-  # also block deploys on its many known-red/report-only gates, not just this one narrow check.
   jini-published-typecheck:
     uses: ./.github/workflows/jini-published-typecheck.yml
 
+  # On a push, wait for every required workflow on the exact commit. Manual dispatch warns
+  # and skips the wait.
+  wait-for-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 135
+    permissions: { contents: read, actions: read }
+    steps:
+      - uses: actions/checkout@v4
+        id: checkout
+        timeout-minutes: 5
+      - name: Wait for this commit's tests
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
+        run: node development/scripts/wait-for-tests.mjs
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
   deploy:
-    needs: jini-published-typecheck
+    defaults: { run: { shell: bash } }
+    needs: [jini-published-typecheck, wait-for-tests]
+    timeout-minutes: 15
     runs-on: ubuntu-latest
     steps:
       - name: Verify manual dispatch SHA
-        if: github.event_name == 'workflow_dispatch'
+        if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' }}
         env:
           EXPECTED_SHA: ${{ inputs.expected_sha }}
           RESOLVED_SHA: ${{ github.sha }}
@@ -222,8 +234,9 @@ jobs:
 
       - uses: superfly/flyctl-actions/setup-flyctl@v1
 
-      - name: Snapshot HTML before deploy
-        continue-on-error: true
+        if: ${{ !cancelled() }}
+
+      - name: Snapshot HTML before deploy # ci-guard-exception check-skipped: deploy chain; nothing here may run unless every earlier step, the SHA check included, succeeded.
         run: node development/scripts/deploy-html-snapshot.mjs snapshot https://tovu.dev before.json
 
       - uses: actions/setup-node@v4
@@ -232,14 +245,14 @@ jobs:
 
       # Only this one package is downloaded (the Fly plugin ships in it as fly/); npm pack checks the
       # registry integrity.
-      - name: Fetch the pinned Fly plugin
+      - name: Fetch the pinned Fly plugin # ci-guard-exception check-skipped: deploy chain; nothing here may run unless every earlier step, the SHA check included, succeeded.
         env:
           AGENT_PLUGINS_VERSION: "0.6.19"
         run: |
           npm pack "@jini-ai/agent-plugins@${AGENT_PLUGINS_VERSION}" --pack-destination "$RUNNER_TEMP"
           mkdir -p "$RUNNER_TEMP/plugin-fly" && tar -xzf "$RUNNER_TEMP"/jini-ai-agent-plugins-*.tgz -C "$RUNNER_TEMP/plugin-fly"
 
-      - name: Generate Fly config from the plugin
+      - name: Generate Fly config from the plugin # ci-guard-exception check-skipped: deploy chain; nothing here may run unless every earlier step, the SHA check included, succeeded.
         run: |
           node --input-type=module <<'NODE'
           import { writeFileSync } from "node:fs";
@@ -284,16 +297,20 @@ jobs:
       # TOVU_INSTALL_BROWSER in generated [build.args]: the explicit Chromium switch. 0 matches the
       #   Dockerfile default (owner decision 2026-10-08: off by default — image size, ~150–250 MB RAM
       #   per capture). Change it to 1 to opt in to browser-backed tools (page evidence, screenshots).
-      - run: flyctl deploy --remote-only --config fly.toml --build-arg TOVU_BUILD_SHA=${{ github.sha }}
+      - id: deploy
+        run: flyctl deploy --remote-only --config fly.toml --build-arg TOVU_BUILD_SHA=${{ github.sha }}
+        if: ${{ success() }} # ci-guard-exception check-skipped: deploy chain; nothing here may run unless every earlier step, the SHA check included, succeeded.
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
 
       - name: Wait for site health
-        run: curl --fail --silent --show-error --output /dev/null --max-time 5 --retry 30 --retry-delay 5 --retry-all-errors https://tovu.dev/healthz
+        if: ${{ !cancelled() && steps.deploy.outcome == 'success' }}
+        run: curl --fail --silent --show-error --output /dev/null --max-time 5 --retry 30 --retry-delay 5 --retry-all-errors https://tovu.dev/healthz # ci-guard-exception check-skipped: post-deploy check; it only means something after this run's deploy.
 
       # The deploy has already happened; a content regression fails this job as the alert.
       - name: Snapshot and compare HTML after deploy
-        run: |
+        if: ${{ !cancelled() && steps.deploy.outcome == 'success' }}
+        run: | # ci-guard-exception check-skipped: post-deploy check; it only means something after this run's deploy.
           node development/scripts/deploy-html-snapshot.mjs snapshot https://tovu.dev after.json
           if [[ -f before.json ]]; then
             node development/scripts/deploy-html-snapshot.mjs compare before.json after.json

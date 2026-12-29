@@ -7,10 +7,12 @@ import express from "express";
 import type { CommentSubmission } from "@jini-ai/cms/comments";
 import type { CommentIngressPolicy, CommentIngressResult } from "@jini-ai/cms/comments";
 import type { ProductEvent } from "@jini-ai/core/contracts/observability";
-import { createTracker } from "@jini-ai/diagnostics/observability/node";
+import { createTracker } from "@jini-ai/observability/node";
 import { registerCommentsSubmitRoute, isSameOriginCommentPost } from "../comments-submit.js";
 import { commentFormReturnTo } from "@jini-ai/cms/public-http/routes/site/comments-submit";
 import { createCapturingResponse, startTestServer } from "#src/server/__tests__/helpers/http-test-server";
+import { extractHandler } from "#src/server/__tests__/helpers/extract-handler";
+import { recordingIncidents } from "#src/server/__tests__/helpers/process-reporter-probe";
 
 
 /**
@@ -124,11 +126,8 @@ interface ExpressAppWithRouter {
   _router: { stack: ExpressHandlerLayer[] };
 }
 
-function extractHandler(app: express.Express, path: string): (req: unknown, res: unknown) => unknown {
-  const stack = (app as unknown as ExpressAppWithRouter)._router.stack;
-  const layer = stack.find((l) => l.route?.path === path);
-  if (!layer?.route) throw new Error(`route '${path}' was not found in the router stack`);
-  const handle = layer.route.stack.at(-1)!.handle as (req: unknown, res: unknown, next?: (error?: unknown) => void) => unknown;
+function commentsHandler(app: express.Express): (req: unknown, res: unknown) => unknown {
+  const handle = extractHandler(app, "post", "/api/site/comments");
   return ((req: unknown, res: unknown, next?: (error?: unknown) => void) => handle({
     protocol: 'http', headers: {}, get: (key: string) => key === 'origin' ? 'http://site.test' : 'site.test', is: () => false,
     ...(req as object),
@@ -140,7 +139,7 @@ function directFetch(app: express.Express) {
   return async (_url: string, options: { body?: string; headers?: Record<string, string>; method?: string; signal?: AbortSignal }) => {
     let status = 200; let payload: unknown;
     const response = { status(code: number) { status = code; return response; }, json(value: unknown) { payload = value; return response; } };
-    await extractHandler(app, '/api/site/comments')({ body: JSON.parse(options.body ?? '{}'), ip: '203.0.113.1', socket: {} }, response);
+    await commentsHandler(app)({ body: JSON.parse(options.body ?? '{}'), ip: '203.0.113.1', socket: {} }, response);
     return new Response(JSON.stringify(payload), { status, headers: { 'content-type': 'application/json' } });
   };
 }
@@ -187,7 +186,7 @@ test("comments-submit: `req.ip ?? req.socket.remoteAddress ?? \"unknown\"` doubl
     autoClassified: "approved",
   } as unknown as CommentIngressResult;
   const { app, calls } = buildApp(async () => okResult);
-  const handler = extractHandler(app, "/api/site/comments");
+  const handler = commentsHandler(app);
 
   let statusCode: number | undefined;
   let jsonBody: unknown;
@@ -254,7 +253,7 @@ test("comments-submit: authorIpHash uses the injected salt, never COMMENTS_IP_SA
   const okResult = { ok: true, comment: { id: "c1", status: "approved" }, autoClassified: "approved" } as unknown as CommentIngressResult;
   const hashFor = async (salt: string) => {
     const { app, calls } = buildApp(async () => okResult, Promise.resolve(salt));
-    const handler = extractHandler(app, "/api/site/comments");
+    const handler = commentsHandler(app);
     const res = { status() { return res; }, json() { return res; } };
     await handler({ body: { entryId: "entry-1", authorName: "Visitor", body: "hi" }, ip: "203.0.113.7", socket: {} }, res);
     return calls[0].ingressContext.authorIpHash;
@@ -271,7 +270,7 @@ test("comments-submit: authorIpHash uses the injected salt, never COMMENTS_IP_SA
 test("comments-submit: a salt that never resolves to a usable value answers a 500 naming the one logged error ID, not next(error)", async (t) => {
   const logged = t.mock.method(console, "error", () => undefined);
   const { app } = buildApp(async () => { throw new Error("unreachable"); }, Promise.reject(new Error("salt resolution failed")));
-  const handler = extractHandler(app, "/api/site/comments") as (req: unknown, res: unknown, next: (error?: unknown) => void) => Promise<unknown>;
+  const handler = commentsHandler(app) as (req: unknown, res: unknown, next: (error?: unknown) => void) => Promise<unknown>;
   let forwarded = false;
   const answers: ReturnType<typeof createCapturingResponse>["capture"][] = [];
   for (let i = 0; i < 2; i++) {
@@ -311,7 +310,7 @@ test('no-JS form uses urlencoded parsing and safe 303 destinations for accepted 
     const route = (app as unknown as ExpressAppWithRouter)._router.stack.find(layer => layer.route?.path === '/api/site/comments')!.route!;
     assert.equal(route.stack.length, 2, 'native urlencoded parser precedes the submission handler');
     let redirected: unknown;
-    await extractHandler(app, '/api/site/comments')({ body: { entryId: 'e', returnTo: '/post?lang=en', website: 'honeypot' },
+    await commentsHandler(app)({ body: { entryId: 'e', returnTo: '/post?lang=en', website: 'honeypot' },
       ip: '203.0.113.1', socket: {}, is: () => 'application/x-www-form-urlencoded' }, {
       redirect: (status: number, url: string) => { redirected = { status, url }; },
     });
@@ -327,7 +326,7 @@ test('origin is required and forged or cross-site origins never reach hashing, b
   for (const origin of [undefined, 'null', 'https://evil.test', 'http://site.test.evil.test']) {
     let status: unknown;
     const res = { status(code: number) { status = code; return res; }, json() { return res; } };
-    await extractHandler(app, '/api/site/comments')({ get: (key: string) => key === 'origin' ? origin : 'site.test' }, res);
+    await commentsHandler(app)({ get: (key: string) => key === 'origin' ? origin : 'site.test' }, res);
     assert.equal(status, 403);
   }
   assert.deepEqual(calls, []);
@@ -415,4 +414,20 @@ test('proxied form admission uses the configured serving origin without widening
   } finally {
     if (saved === undefined) delete process.env.TOVU_PUBLIC_URL; else process.env.TOVU_PUBLIC_URL = saved;
   }
+});
+
+test("comments-submit: a setup failure records the original error on the injected reporter", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const { reporter, recorded } = recordingIncidents();
+  const failure = new Error("salt derivation failed");
+  const ipHashSalt = Promise.reject<string>(failure);
+
+  registerCommentsSubmitRoute({ app: express(), deps: {
+    workspaceId: "ws", ipHashSalt, reporter,
+    ingressPolicy: { submit: async () => { throw new Error("unreachable"); } },
+    rateLimiter: { check: async () => ({ allowed: true }) },
+  } as unknown as Parameters<typeof registerCommentsSubmitRoute>[0]["deps"] });
+  await new Promise((resolve) => setImmediate(resolve));
+
+  assert.deepEqual(recorded, [failure]);
 });

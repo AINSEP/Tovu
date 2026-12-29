@@ -56,9 +56,11 @@ test("failed shared-key reads keep class and code while withholding secret messa
   const failure = () => { throw Object.assign(new Error("boom tovu_ak_0123456789ab.SECRETSECRETSECRETSECRET"), { code: "EIO" }); };
   const attachments = { ...fakeAttachments(), isAttached: async () => failure(), keyForLabel: async () => failure() };
   const view = attachedOnlyVault({ vault: new InMemoryVaultRepo({}), siteId: "site-a", attachments, policy: attachedVaultPolicy });
-  assert.equal(await view.find({ workspaceId: "project", id: "key-a" }), null);
+  // A failed read is an error, not "no such key": answering null would look like a detached key.
+  const unreadable = { name: "Error", message: "Could not read the attached key." };
+  await assert.rejects(view.find({ workspaceId: "project", id: "key-a" }), unreadable);
   assert.ok(view.findByLabel);
-  assert.equal(await view.findByLabel({ workspaceId: "project", label: "name" }), null);
+  await assert.rejects(view.findByLabel({ workspaceId: "project", label: "name" }), unreadable);
   assert.equal(logs.length, 2);
   assert.match(logs[0]?.join(" ") ?? "", /P25_SHARED_READ_FAILED/);
   assert.match(logs[1]?.join(" ") ?? "", /P25_SHARED_LABEL_READ_FAILED/);

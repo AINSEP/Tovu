@@ -53,12 +53,19 @@ test("REQ-05: the hook-point constant is the exact, pinned literal string", () =
   assert.equal(sdk.HOOK_CONTENT_ENTRY_BEFORE_SAVE, "content.entry.beforeSave");
 });
 
+test("the shared hook catalog and every descriptor are frozen", () => {
+  assert.ok(Object.isFrozen(sdk.HOOK_POINTS), "the exported hook catalog must be immutable");
+  for (const hook of sdk.HOOK_POINTS) assert.ok(Object.isFrozen(hook), hook.name);
+});
+
 test("hooks v2 §3.1: HOOK_POINTS has exactly one entry, content.entry.beforeSave, kind filter, capability hooks.attach, since 0.1.0", () => {
   assert.deepEqual(sdk.HOOK_POINTS, [
     {
       name: "content.entry.beforeSave",
       kind: "filter",
       capability: "hooks.attach",
+      owner: "content",
+      signature: "(entry: Readonly<ContentEntryDraft>, ctx: HookContext) => ExtPatch | Promise<ExtPatch>",
       since: "0.1.0",
       description: "Runs before a content entry is saved; may write into the plugin's own ext.{pluginId} namespace.",
     },
@@ -106,7 +113,7 @@ test("REQ-08/C-001: definePlugin performs no filesystem writes or fetches and th
 test("SDK consumer types resolve for sync/async filters and route/tool/widget/provider contributions", () => {
   // The compiler API checks this consumer; tsx alone does not check types.
   const fixture = path.resolve(import.meta.dirname, "before-save-consumer.ts");
-  const source = `import type { BeforeSaveFilter, PluginSdk } from "../../index.js";
+  const source = `import type { BeforeSaveFilter, CapabilityToken, PluginSdk } from "../../index.js";
     import type { PluginProviderContribution, PluginRouteContribution, PluginToolContribution, PluginWidgetContribution } from "@jini-ai/core/contracts/plugin-sdk";
     const syncFilter: BeforeSaveFilter = () => ({ count: 1 });
     const asyncFilter: BeforeSaveFilter = async () => ({ count: 1 });
@@ -114,7 +121,16 @@ test("SDK consumer types resolve for sync/async filters and route/tool/widget/pr
     const emptyRoute: PluginRouteContribution = { method: 'POST', path: '/done', access: 'admin', handler: async () => {} };
     const tool: PluginToolContribution = { name: 'search', description: 'Search items', inputSchema: { type: 'object' }, handler: ({ input }) => input };
     const widget: PluginWidgetContribution = { name: 'banner', render: ({ auth }) => '<b>' + auth.workspaceId + '</b>' };
+    const providerToken: CapabilityToken = "providers.register";
+    // A public capability token must exclude unsupported literals.
+    type MustBeFalse<T extends false> = T;
+    type UnknownTokenIsExcluded = MustBeFalse<"providers.unknown" extends CapabilityToken ? true : false>;
     const provider: PluginProviderContribution = { contract: 'observability', id: 'example', contractVersion: 1, factory: (required, _optional = {}) => ({ port: required, dispose: () => {} }) };
+    async function lookup(sdk: PluginSdk) {
+      if (!sdk.plugins) return;
+      const plugin: import("@jini-ai/core/plugin-directory").PluginProvider | null = await sdk.plugins.getPlugin({ id: "example" });
+      const providers: readonly import("@jini-ai/core/plugin-directory").PluginProvider[] = await sdk.plugins.findProviders({ capability: "example" });
+    }
     function setup(sdk: PluginSdk) { sdk.routes.add(route); sdk.routes.add(emptyRoute); sdk.tools.add(tool); sdk.widgets.add(widget); sdk.providers.register(provider); }
     // @ts-expect-error a provider registration requires its factory
     function badSetup(sdk: PluginSdk) { sdk.providers.register({ contract: 'observability', id: 'example', contractVersion: 1 }); }`;
@@ -141,7 +157,7 @@ test('SDK external type contracts are declared package dependencies for standalo
   const root = path.resolve(import.meta.dirname, '../../..');
   const manifest = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
   // Keep standalone SDK consumers on the same published contracts as the host.
-  assert.equal(manifest.dependencies['@jini-ai/core'], '0.7.43');
+  assert.equal(manifest.dependencies['@jini-ai/core'], '0.7.64', 'SDK consumers use the published core contracts');
   const hostManifest = JSON.parse(fs.readFileSync(path.join(root, '../../package.json'), 'utf8'));
   assert.equal(hostManifest.dependencies['@jini-ai/core'], manifest.dependencies['@jini-ai/core']);
   const tree = ts.createSourceFile('index.ts', fs.readFileSync(path.join(root, 'src/index.ts'), 'utf8'), ts.ScriptTarget.Latest, true);
@@ -191,10 +207,19 @@ test("REQ-08/ADR-005 rule 1: @tovu/sdk exports nothing from @tovu/core — no im
   }
 });
 
+// A nested "type": "commonjs" made tsx compile this file and the SDK source through its CJS hook,
+// which merges wrapper helpers into their coverage records and fails the coverage-integrity check.
+test("no nested package.json turns part of the SDK source into CommonJS", () => {
+  const source = path.resolve(import.meta.dirname, "../..");
+  const manifests = fs.readdirSync(source, { recursive: true }).map(String)
+    .filter((file) => path.basename(file) === "package.json");
+  assert.deepEqual(manifests, [], "the SDK source must inherit \"type\": \"module\" from packages/sdk");
+});
+
 test("REQ-08/AC-10: package.json's exports map blocks deep imports into anything but the package root", async () => {
   const fs = await import("node:fs/promises");
   const path = await import("node:path");
-  const pkgPath = path.join(__dirname, "../../../package.json");
+  const pkgPath = path.join(import.meta.dirname, "../../../package.json");
   const pkg = JSON.parse(await fs.readFile(pkgPath, "utf8")) as { exports?: Record<string, Record<string, string>> };
 
   assert.ok(pkg.exports, "@tovu/sdk's package.json must declare an exports map (ADR-005 rule 1)");

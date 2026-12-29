@@ -15,5 +15,8 @@ test("hook failures log fixed copy and preserve the public envelope without leak
   const logged = String(warnings[0][0]);
   assert.equal(logged.includes(key), false);
   assert.ok(!logged.includes("provider refused"), "the raw plugin failure is private");
-  assert.equal(logged, "[plugin-runtime] a site plugin (example) refused this save; the content was not saved");
+  assert.deepEqual(JSON.parse(logged), {
+    level: "warn", event: "plugin.hook", errorCode: null,
+    message: "[plugin-runtime] a site plugin (example) refused this save; the content was not saved",
+  }, "the server log record carries only the fixed copy");
 });

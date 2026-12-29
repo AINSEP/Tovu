@@ -7,7 +7,7 @@ import sharp from 'sharp';
 import { sql } from 'kysely';
 import { ToolInputError, type ToolExecutionContext, type ToolRegistration } from '@jini-ai/core';
 import { openSqliteFileKernel } from '#src/platform/db/kernel/drivers/sqlite';
-import { CONTENT_MIGRATIONS } from '#src/platform/db/migrations/index';
+import { MAIL_SEND_LEDGER_ERROR_MESSAGE_ID } from '#src/platform/db/migrations/0052_mail_send_ledger_error_message';
 import { LEDGER_TABLE } from '#src/platform/db/migrations/runner';
 import { SqlitePresentationSettingsRepo } from '#src/features/presentation/index';
 import { planFormDeliveries } from '@jini-ai/cms/forms';
@@ -190,8 +190,13 @@ test('local-host/name/trash/live-db-alias/storage/schema refusals are fixed and 
   await rejects(f.peer, 'B', 'Only local SQLite sites can be read.');
   fs.writeFileSync(meta, JSON.stringify({ siteId: 'B', storage: { kind: 'sqlite' } }));
   // ADR-066: adopted sites track pending steps in the TS ledger; the frozen Drizzle chain stays intact.
-  await f.b.kernel.execute(sql`DELETE FROM ${sql.table(LEDGER_TABLE)} WHERE id = ${CONTENT_MIGRATIONS.at(-1)!.id}`);
-  await rejects(f.peer, 'B', 'Open B in Tovu once to upgrade it.');
+  // A site that missed the mail ledger migration lacks both its ledger row and its column. Undo
+  // both parts of that step so the upgrade can replay it without touching later migrations.
+  await f.b.kernel.execute(sql`ALTER TABLE mail_send_ledger DROP COLUMN error_message`);
+  await f.b.kernel.execute(sql`DELETE FROM ${sql.table(LEDGER_TABLE)} WHERE id = ${MAIL_SEND_LEDGER_ERROR_MESSAGE_ID}`);
+  assert.notEqual(await f.peer.resolve(required), 'current', 'an out-of-date site is upgraded, then read');
+  assert.equal((await f.b.kernel.query(sql`SELECT id FROM ${sql.table(LEDGER_TABLE)} WHERE id = ${MAIL_SEND_LEDGER_ERROR_MESSAGE_ID}`)).length, 1);
+  await assert.doesNotReject(f.b.kernel.query(sql`SELECT error_message FROM mail_send_ledger LIMIT 1`), 'the upgrade re-applied the schema change');
 });
 
 test('peer content/chat/journal connections reject writes; missing dependencies poison every operation except await', async t => {

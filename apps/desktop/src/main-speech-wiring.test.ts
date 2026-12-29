@@ -13,6 +13,7 @@ import { buildDefaultTranscriptionPort } from "@jini-ai/voice/macos";
 
 import { speechHostFor } from "./main/speech-wiring.ts";
 import { SPEECH_HOST } from "./speech/speech-host-config.ts";
+import { readMainSources } from "./test-support/main-source.test-support.ts";
 
 const require = createRequire(import.meta.url);
 const { version: installedVoiceVersion } = require(path.resolve(path.dirname(require.resolve("@jini-ai/voice")), "../package.json")) as { version: string };
@@ -63,7 +64,7 @@ test("Jini stages the archived Swift helper next to the packaged binary under us
 });
 
 test("the main entry uses Electron's packaged host for the default transcription port", async () => {
-  const source = await readFile(mainEntry, "utf8");
+  const source = readMainSources();
   assert.match(source, /const host = speechHostFor\(\{ isPackaged: app\.isPackaged, userDataDir: app\.getPath\("userData"\) \}\)/);
   assert.match(source, /buildDefaultTranscriptionPort\(\{ platform: process\.platform, host \}\)/);
 });

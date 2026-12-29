@@ -380,14 +380,14 @@ describe("injected port — usePageEditor with no fetch stub", () => {
     expect(targets).toEqual([page.id, page.id]);
   });
 
-  it("a server failure shows a short plain line, not the raw server string the failure notice already carries", async () => {
+  it("a server failure shows a short plain line, then the server's own text and code (Jini 0.7.48)", async () => {
     const port = createFakePageEditorPort({ page: DOC_PAGE });
     const deps = { port: { ...port, updatePost: async () => { throw Object.assign(new Error("boom"), { status: 500 }); } }, themeCanvasPort: createFakeThemeCanvasPort(), navigate: vi.fn(), t: ({ key }: { locale: string; key: string }) => key, locale: "en" };
     const { result } = renderHook(() => usePageEditor({ routeSlug: DOC_PAGE.slug, deps }));
     await waitFor(() => expect(result.current.page).not.toBeNull());
     act(() => result.current.setSlug("other"));
     await act(async () => { await result.current.save(); });
-    expect(result.current.error).toBe("Not saved. Your edits are still here.");
+    expect(result.current.error).toBe("Not saved. Your edits are still here. boom (500)");
   });
 
   it("keeps the old browser route when a slug rename is rejected", async () => {
@@ -427,6 +427,35 @@ describe("injected port — usePageEditor with no fetch stub", () => {
     expect(result.current.templateChoice).toBe("blog-post.html");
     expect(result.current.dirty).toBe(false);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  describe("a draft page's address follows its title", () => {
+    const DRAFT = { ...HTML_PAGE, status: "draft" as const, everPublished: false, title: "Untitled", slug: "untitled" };
+
+    it("follows the title while the address has not been edited", async () => {
+      const deps = fakeDeps({ page: { ...DRAFT } });
+      const { result } = renderHook(() => usePageEditor({ routeSlug: "untitled", deps }));
+      await waitFor(() => expect(result.current.page).not.toBeNull());
+      act(() => result.current.setTitle("Our Story"));
+      expect(result.current.slug).toBe("our-story");
+    });
+
+    it("keeps an address the owner typed", async () => {
+      const deps = fakeDeps({ page: { ...DRAFT } });
+      const { result } = renderHook(() => usePageEditor({ routeSlug: "untitled", deps }));
+      await waitFor(() => expect(result.current.page).not.toBeNull());
+      act(() => result.current.setSlug("custom"));
+      act(() => result.current.setTitle("Our Story"));
+      expect(result.current.slug).toBe("custom");
+    });
+
+    it("never moves the address of a page that was published", async () => {
+      const deps = fakeDeps({ page: HTML_PAGE });
+      const { result } = renderHook(() => usePageEditor({ routeSlug: "landing", deps }));
+      await waitFor(() => expect(result.current.page).not.toBeNull());
+      act(() => result.current.setTitle("Our Story"));
+      expect(result.current.slug).toBe("landing");
+    });
   });
 
   it("save() writes through the injected port, not lib/api", async () => {

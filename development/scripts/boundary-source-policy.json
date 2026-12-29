@@ -41,8 +41,8 @@
     "native": ["node:http#default"],
     "reason": "Composition owns the Unix-socket daemon transport under the existing assistant operation."
   },
-  "apps/website/src/platform/db/kernel/drivers/sqlite.ts": {
-    "native": ["better-sqlite3#default"],
+  "apps/website/src/platform/db/kernel/drivers/sqlite-driver.ts": {
+    "native": ["better-sqlite3"],
     "reason": "The SQLite driver injects native access behind the composed database port."
   },
   "apps/desktop/src/admin-dev-proxy.ts": {
@@ -52,6 +52,10 @@
   "apps/desktop/src/main/boot/site-session-fetch.ts": {
     "native": ["electron#fetch"],
     "reason": "The partition-bound Fetch adapter records outbound operation duration and result."
+  },
+  "apps/desktop/src/desktop-mcp-http.ts": {
+    "native": ["node:http#createServer"],
+    "reason": "Electron-main loopback adapter admits each request before Jini's MCP listener; no outbound transport or datastore."
   },
   "apps/desktop/src/site-directory-identity.ts": {
     "native": ["node:sqlite"],

@@ -1,4 +1,5 @@
 import type { AdminTrashedSite } from "@jini-ai/core/contracts/site/admin-sites";
+import { createServerLogger } from "#src/platform/observability/server-logger";
 import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
@@ -10,6 +11,8 @@ import {
   classifySiteDatabaseDir, resolveSiteDatabasePaths, withSiteIdentityLock, type SiteDatabaseDirFs, type SiteIdentityLock,
 } from "./site-databases.js";
 import { assertLocalSiteName, LocalSiteError } from "./local-site-supervisor.js";
+
+const trashLogger = createServerLogger({ event: "site.trash" });
 
 /**
  * @file Recoverable site-folder Trash. No schema changes; rename preserves the entire site and its keys.
@@ -107,7 +110,10 @@ export function listSiteTrash({ base }: { base: string }, { limit, ...optional }
     if (name === undefined) continue;
     try {
       rows.push({ id, name, displayName: readSiteDir({ dir: trashDir({ root, id }) }).config.name });
-    } catch { /* A malformed or externally edited Trash entry is never offered for deletion. */ }
+    } catch (error) {
+      // A malformed or externally edited Trash entry is never offered for deletion; say why it is not listed.
+      trashLogger.warn({ message: "Could not list a trash entry" }, { error, meta: { id } });
+    }
   }
   return rows;
 }

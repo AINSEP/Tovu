@@ -15,13 +15,15 @@ it('keeps export-password reveal, value and copy human-only while retaining huma
     listShares: async () => ({ shares: [share] }), revealSharePassword });
   render(<FetchQueryProvider><SiteExportTab t={text => text}
     useExport={() => useSiteExport({ port, t: text => text }, { clipboard: { writeText } })} /></FetchQueryProvider>);
-  const reveal = await screen.findByRole('button', { name: 'Reveal password' });
+  // The row's buttons are named for their own export: the verb, then the type and date.
+  const reveal = await screen.findByRole('button', { name: 'Reveal password Static site 2026-11-05 12:00' });
   expect(reveal).not.toHaveAttribute('data-agent-element');
   expect(reveal).toHaveAttribute('data-agent-private', '');
   expect(revealSharePassword).not.toHaveBeenCalled();
   fireEvent.click(reveal);
   const field = await screen.findByLabelText('Export password');
   expect(field).toHaveValue(password);
+  expect(field).toHaveAccessibleDescription("Send this password separately");
   expect(field.closest('[data-agent-private]')).not.toBeNull();
   const copy = screen.getByRole('button', { name: 'Copy' });
   expect(copy).not.toHaveAttribute('data-agent-element');

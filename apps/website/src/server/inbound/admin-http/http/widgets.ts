@@ -28,8 +28,9 @@ import { widgetDomainErrorToResponse, type WidgetErrorResponse } from "@jini-ai/
  * review fix, 2026-07-21, Finding D) that needs to merge extra fields into the body before sending,
  * since a `Response` can only be finalized once.
  */
-export function widgetErrorToResponse({ err }: { err: unknown }, options: BoundFailurePorts): WidgetErrorResponse {
-  return knownWidgetErrorToResponse({ err }) ?? adminFailureResponse({ error: err, reporter: options.reporter }, { operation: "http/widgets" });
+export function widgetErrorToResponse({ err }: { err: unknown }, options: BoundFailurePorts & { res?: Response }): WidgetErrorResponse {
+  // `res` takes the incident receipt: without it the route mount sees an unreported 500 and records it again.
+  return knownWidgetErrorToResponse({ err }) ?? adminFailureResponse({ error: err, reporter: options.reporter, res: options.res }, { operation: "http/widgets" });
 }
 
 /**
@@ -54,6 +55,6 @@ export function knownWidgetErrorToResponse({ err }: { err: unknown }, _optional:
  * function never throws.
  */
 export function mapWidgetErrorToResponse({ err, res }: { err: unknown; res: Response }, _optional = {}): void {
-  const { status, body } = widgetErrorToResponse({ err }, { reporter: failureReporterOf({ res }) });
+  const { status, body } = widgetErrorToResponse({ err }, { reporter: failureReporterOf({ res }), res });
   res.status(status).json(body);
 }

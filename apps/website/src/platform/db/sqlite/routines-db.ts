@@ -1,3 +1,4 @@
+import { openSqliteConnection } from "@jini-ai/db/sqlite";
 import type { NativeSqliteDatabase } from "../kernel/drivers/sqlite.js";
 
 /**
@@ -17,15 +18,9 @@ import type { NativeSqliteDatabase } from "../kernel/drivers/sqlite.js";
 export type OpenRoutinesSqlite = (filePath: string) => NativeSqliteDatabase;
 
 export function openRoutinesDb({ filePath, openSqlite }: { filePath: string; openSqlite: OpenRoutinesSqlite }, _optional: Record<string, never> = {}): NativeSqliteDatabase {
-  const handle = openSqlite(filePath);
-  try {
-    handle.pragma("journal_mode = WAL");
-    handle.pragma("busy_timeout = 5000");
-    handle.pragma("foreign_keys = ON");
-    return handle;
-  } catch (error) {
-    // A half-configured handle must not leak: the caller only learns about it through the throw.
-    handle.close();
-    throw error;
-  }
+  // Jini closes a half-configured handle before rethrowing, so it cannot leak.
+  return openSqliteConnection(
+    { filePath, open: ({ filePath: file }) => openSqlite(file) },
+    { pragmas: ["journal_mode = WAL", "busy_timeout = 5000", "foreign_keys = ON"] },
+  );
 }

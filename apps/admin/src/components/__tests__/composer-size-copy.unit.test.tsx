@@ -18,6 +18,34 @@ function sizedFile({ name, type, size }: { name: string; type: string; size: num
 afterEach(() => vi.unstubAllGlobals());
 
 describe("composer upload size copy", () => {
+  it("uses a fetch override installed after mount without rebuilding the uploader or resetting its batch quota", async () => {
+    const attachment = { path: "attachment:notes", name: "notes.txt", kind: "file", size: 1 };
+    const respond = async () => new Response(JSON.stringify({ attachment }), {
+      status: 201, headers: { "content-type": "application/json" },
+    });
+    const mountFetch = vi.fn(respond);
+    vi.stubGlobal("fetch", mountFetch);
+    const { result, rerender } = renderHook(() => useAttachmentUploader({ t }));
+    const upload = result.current;
+    const file = new File(["a"], "notes.txt", { type: "text/plain" });
+    const options = { batchId: "late-fetch", signal: new AbortController().signal };
+    const requestFetch = vi.fn(respond);
+    vi.stubGlobal("fetch", requestFetch);
+
+    await expect(upload([file], options)).resolves.toEqual([attachment]);
+    expect(mountFetch).not.toHaveBeenCalled();
+    expect(requestFetch).toHaveBeenCalledWith(
+      "/api/attachments?batch=late-fetch&name=notes.txt",
+      expect.objectContaining({ method: "POST", body: file, signal: expect.any(AbortSignal) }),
+    );
+
+    rerender();
+    expect(result.current).toBe(upload);
+    await expect(result.current(Array.from({ length: 10 }, () => file), options))
+      .rejects.toThrow("You can attach at most 10 files to one message.");
+    expect(requestFetch).toHaveBeenCalledTimes(1);
+  });
+
   it("composer oversize file shows the translated 50 MB copy and the video ceiling keeps its own copy", async () => {
     const fetchSpy = vi.fn();
     vi.stubGlobal("fetch", fetchSpy);

@@ -1,8 +1,12 @@
-import { type ToolRegistry, type ToolRegistration } from "@jini-ai/core";
-import { createPluginCapabilityTools, type PluginCapabilityToolDeps as JiniPluginCapabilityToolDeps, type PluginCapabilityToolText } from "@jini-ai/plugins/host";
+import type { ToolRegistry, ToolRegistration } from "@jini-ai/core";
+import {
+  createPluginCapabilityTools, type PluginCapabilityToolDeps as JiniPluginCapabilityToolDeps,
+  type PluginCapabilityToolText,
+} from "@jini-ai/plugins/host";
 import { HOOK_CONTENT_ENTRY_BEFORE_SAVE } from "@tovu/sdk";
 import { pluginRuntimeToolMetadata as toolMetadata } from '../../contracts/core/tool-metadata/index.js';
-import type { ApplyExtensionApprovalPolicy } from "#src/contracts/headless/assistant-tool-approval-policy";
+import { TOVU_SITE_PLUGIN_IDENTITY_READ } from '../../contracts/core/site-plugin-vocabulary.js';
+import type { ApplyExtensionApprovalPolicy } from "#src/contracts/headless/index";
 import type { PluginDiscoveryRecord } from "@jini-ai/core/contracts/site/host-node";
 import type { PluginBeforeSavePreview } from "#src/features/plugin-runtime/host-binding";
 // Disclosed cross-domain read, same shape `agent-tools.ts`'s header already accepts for this
@@ -53,16 +57,23 @@ const CAPABILITY_TOOL_MESSAGES: PluginCapabilityToolText = {
 
 export type PluginCapabilityToolDeps = JiniPluginCapabilityToolDeps<PostRecord, Parameters<PluginBeforeSavePreview>[1]>;
 
-export const pluginCapabilityTools = createPluginCapabilityTools<PostRecord, Parameters<PluginBeforeSavePreview>[1], 'plugin-capability-result'>({
-  identityNamespace: "tovu",
+// In-process arbitrary code can leave this site. Its prose cannot self-classify it as read-only.
+// The assistant decides when to invoke it; one that declares it destroys data or spends money asks.
+type CapabilityApprovalFamily = 'plugin-capability-result' | 'plugin-executable' | 'plugin-executable-delete' | 'plugin-executable-payment';
+
+const PLUGIN_OWN_TOOL_ACCESS = {
+  permission: 'admin.plugins.enable', entityType: 'plugin', metadata: { approval: { class: 'publish', confirmation: 'direct' } },
+  approvalFamilies: { read: 'plugin-executable', write: 'plugin-executable', destructive: 'plugin-executable-delete', 'spends-money': 'plugin-executable-payment' },
+} as const;
+
+export const pluginCapabilityTools = createPluginCapabilityTools<PostRecord, Parameters<PluginBeforeSavePreview>[1], CapabilityApprovalFamily>({
+  ...TOVU_SITE_PLUGIN_IDENTITY_READ,
   beforeSaveHook: HOOK_CONTENT_ENTRY_BEFORE_SAVE,
   text: CAPABILITY_TOOL_MESSAGES,
   catalog: { domain: "plugin-capability", catalogModule: "features/plugin-runtime/capability-tool-registrations.ts", metadata: toolMetadata },
   // `content.read`, the same permission `content_post_get` itself requires, on the read post.
   access: { permission: "content.read", entityType: "post" },
-  // In-process arbitrary code can leave this site. Its prose cannot self-classify it as read-only.
-  // The assistant decides when to invoke it; only permanent-delete tools require confirmation.
-  executableAccess: { permission: 'admin.plugins.enable', entityType: 'plugin', metadata: { approval: { class: 'publish', confirmation: 'direct' } } },
+  executableAccess: PLUGIN_OWN_TOOL_ACCESS,
   approvalFamily: 'plugin-capability-result',
   // The draft is the post exactly as stored — the same fields `post.ts` hands the filter on an update.
   toPreviewDraft: ({ post }) => ({
@@ -76,13 +87,35 @@ export const pluginCapabilityTools = createPluginCapabilityTools<PostRecord, Par
   }),
 });
 
-/** Composition-root entry point; registry collisions throw to the caller's fail-open try/catch. */
-export async function registerEnabledPluginCapabilityTools(
-  { registry, deps }: { registry: { register: (registration: ToolRegistration) => void; has?: ToolRegistry["has"]; list?: ToolRegistry["list"] }; deps: PluginCapabilityToolDeps & {
+/** Puts the site's approval card in front of one registration. */
+export type ApprovalCardWrapper = (required: { registration: ToolRegistration }) => ToolRegistration;
+
+type RegisterRequired = {
+  registry: { register: (registration: ToolRegistration) => void; has?: ToolRegistry["has"]; list?: ToolRegistry["list"] };
+  deps: PluginCapabilityToolDeps & {
     readonly discoverPlugins: () => Promise<readonly PluginDiscoveryRecord[]>;
     readonly withExtensionApprovalPolicy: ApplyExtensionApprovalPolicy;
-  } },
+    readonly withApprovalCard?: ApprovalCardWrapper;
+  };
+};
+
+/** Computed results use host classification. Jini classifies and refreshes executable tools. */
+function approveCapabilityRegistration({ registration, family, deps }: {
+  registration: ToolRegistration; family: CapabilityApprovalFamily; deps: RegisterRequired["deps"];
+}): ToolRegistration {
+  if (family === 'plugin-capability-result') return deps.withExtensionApprovalPolicy({ registration, family });
+  if (family === 'plugin-executable' || !deps.withApprovalCard) return registration;
+  // The host's approval handler waits for the answer before running the plugin.
+  const { timeoutMs: _runLimit, ...descriptor } = registration.descriptor;
+  return deps.withApprovalCard({ registration: { ...registration, descriptor } });
+}
+
+/** Composition-root entry point; registry collisions throw to the caller's fail-open try/catch. */
+export async function registerEnabledPluginCapabilityTools(
+  { registry, deps }: RegisterRequired,
   _optional: Record<string, never> = {},
 ): Promise<void> {
-  await pluginCapabilityTools.registerEnabled({ registry, deps, applyApprovalPolicy: deps.withExtensionApprovalPolicy });
+  await pluginCapabilityTools.registerEnabled({
+    registry, deps, applyApprovalPolicy: ({ registration, family }) => approveCapabilityRegistration({ registration, family, deps }),
+  });
 }

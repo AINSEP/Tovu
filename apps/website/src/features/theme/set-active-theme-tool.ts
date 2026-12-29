@@ -94,7 +94,7 @@ export function themeSelectionApproval(
 const SET_ACTIVE_THEME_CATALOG: AgentToolDefinition = {
   name: "theme_set_active",
   description:
-    "Switches which theme the live site uses. Pass 'none' to turn the theme off. The person confirms the switch on a card first. Returns the " +
+    "Switches which theme the live site uses. Pass 'none' to turn the theme off. The person confirms the switch on a card when Ask before switching the site theme is enabled. Returns the " +
     "previous theme id, so the switch can be undone by calling this again with it. " +
     "Send only 'themeId' with the discovered theme id; do not also send id or activeThemeId. " +
     "Legacy id and activeThemeId spellings are aliases, not additional settings; differing values are refused.",

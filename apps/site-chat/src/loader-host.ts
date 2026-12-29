@@ -22,7 +22,9 @@ export function startSiteChatLoader({ install, loadAssets }: {
   if (!root || !button) return;
   const { widget, resume, deepLink } = prepareSiteChatLoadIntent({ document, root, button, location }, options);
   const loader = install({ button, resume, deepLink,
-    loadingLabel: 'Loading chat…', retryLabel: 'Chat could not load. Activate to retry.',
+    // The server writes these in the page's language; the English fallback covers markup cached before it did.
+    loadingLabel: button.dataset.loadingLabel ?? 'Loading chat…',
+    retryLabel: button.dataset.retryLabel ?? 'Chat could not load. Activate to retry.',
     load: () => loadAssets({ document, scriptUrl: `/site-chat/${widget}.js`, styleUrl: `/site-chat/${widget}.css`, mount: root }),
     open: ({ focus = false } = {}) => {
       root.dataset.chatOpen = 'true';
@@ -40,12 +42,20 @@ export function startSiteChatLoader({ install, loadAssets }: {
     }
   });
   events.addEventListener('click', event => {
+    if (!isUnmodifiedPrimaryClick(event)) return;
     const target = event.target as Element | null;
-    if (typeof target?.closest === 'function' && target.closest('a[href="#open-chat"]')) {
-      event.preventDefault();
-      void loader.activate({});
-    }
+    const anchor = target?.closest?.('a[href="#open-chat"]');
+    if (!anchor || anchor.hasAttribute('download')) return;
+    const browsingTarget = anchor.getAttribute('target') ?? document.querySelector('base[target]')?.getAttribute('target');
+    if (browsingTarget && browsingTarget.toLowerCase() !== '_self') return;
+    event.preventDefault();
+    void loader.activate({});
   });
+}
+
+function isUnmodifiedPrimaryClick(event: MouseEvent): boolean {
+  return !event.defaultPrevented && event.button === 0
+    && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey;
 }
 
 function prepareSiteChatLoadIntent({ document, root, button, location }: {

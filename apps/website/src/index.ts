@@ -11,6 +11,7 @@ import { createServer as createHttpServer } from "node:http";
 import { createServer as createHttpsServer } from "node:https";
 import { resolve as resolvePath } from "node:path";
 import { createRouteDeps } from "./server/runtime/composition/app.js";
+import { seedMemoryMediaTransform } from "./server/runtime/composition/memory-deps/media-transform.js";
 import { createServingApp } from "./server/runtime/composition/serving-app.js";
 import { bootLocalOwnerSignIn } from "./server/runtime/boot/local-owner-signin.js";
 import { ROUTINES_RELEASE_ENABLED } from "@tovu/contracts/routines";
@@ -25,6 +26,7 @@ import { findSiteKeyDependentData } from "./platform/site-dir/site-key-dependent
 import { completeKeyOnlySiteMeta } from "./platform/site-dir/key-only-site-meta.js";
 import { runBootLifecycle } from "./server/runtime/lifecycle/boot-lifecycle.js";
 import { buildBootModules, logCriticalBootFailures } from "./server/runtime/boot/bootstrap.js";
+import { warnOnStoredDefaultOwnerPassword } from "./server/runtime/boot/default-owner-password-warning.js";
 import { agentDaemonWanted } from "./server/runtime/boot/agent-daemon-wanted.js";
 import { prepareSiteHttpServing } from "./server/runtime/boot/site-http-readiness.js";
 import { awaitSiteBootReadiness } from "./server/runtime/boot/site-boot-readiness.js";
@@ -41,16 +43,16 @@ import { ensureAgentDaemonToken, ensureToolExecToken } from "./assistant/index.j
 import { initializeStartupSecrets } from './platform/secrets/startup-secrets.js';
 import { registerAdminDevProxyUpgrade } from "./server/inbound/admin-http/admin-dev-proxy.js";
 import { resolveBindHost, reserveBootListener } from "@jini-ai/devops/local-dev";
-import { bindSiteListener, pinSiteListenerOrigin } from "./server/runtime/boot/site-listener-origin.js";
+import { bindSiteListener, pinSiteListenerOrigin, LOCAL_SITE_ADVERTISED_HOST } from "./server/runtime/boot/site-listener-origin.js";
 import { startSiteDaemonListener } from "./server/runtime/boot/site-daemon-listener.js";
 import { resolveCheckoutRoot } from "./platform/site-dir/product-root.js";
 // The parent-watchdog doc (why, checks, escape hatch, platform posture) moved with the code.
 import { startOwnParentWatchdog } from "@jini-ai/sidecar";
 import { formatParentWatchdogEvent } from "./server/runtime/boot/parent-watchdog-report.js";
-import { createConsoleLogger } from "@jini-ai/core/primitives";
+import { createServerLogger } from "#src/platform/observability/server-logger";
 import { readTovuBootEnv, type TovuBootConfig } from "./server/runtime/configuration/env-schema.js";
 
-const consoleLogger = createConsoleLogger({ prefix: "" });
+const consoleLogger = createServerLogger({ event: "server.lifecycle" });
 
 /**
  * @file Process entrypoint.
@@ -82,10 +84,10 @@ const useMemory = bootEnv.TOVU_DB === "memory";
 // narrow it, the same resolver `tovu serve` uses (`cli/commands/serve.ts`) for its own, opposite,
 // default.
 const bindHost = resolveBindHost({ raw: bootEnv.TOVU_HOST, fallback: undefined, source: "--host/TOVU_HOST", invalidHost: ({ message }) => new ValidationError({ message }) });
-// The dev launcher and its local site children open localhost in the browser. Their readiness
-// probes use the bound IPv4 address.
+// The dev launcher and its local site children open localhost in the browser. Parent calls connect
+// to the bound IPv4 address but must name the advertised host.
 const advertisedHost = bindHost === "127.0.0.1"
-  && (process.env.TOVU_DEV_SUPERVISOR_PID || process.env.TOVU_LOCAL_SITE_OWNER_PID) ? "localhost" : bindHost;
+  && (process.env.TOVU_DEV_SUPERVISOR_PID || process.env.TOVU_LOCAL_SITE_OWNER_PID) ? LOCAL_SITE_ADVERTISED_HOST : bindHost;
 
 // Same repo-root `.certs/` cert pair `apps/admin/vite.config.ts`'s gate reads — found by walking up
 // from this module's own location (`resolveCheckoutRoot`), not `process.cwd()`, per the daemon-cwd
@@ -156,12 +158,6 @@ async function prepareSiteBoot(
   // server-logs route and the `system_read_server_logs` chat tool can show recent errors. Installed
   // right after the rejection guard so boot-time failures are captured too.
   installServerLogCapture({ release: processBuildRelease({}), environment: telemetryEnvironment({ env: process.env }) });
-  // Persist it to `<site>/ops/logs/server.log` (L2) so errors survive a restart, and read the agent
-  // daemon's `daemon.log` alongside it. A memory-DB run has no site of its own to write into.
-  if (!useMemory) {
-    const logFiles = serverLogFilePaths({ siteDir: siteDir() });
-    attachServerLogFile({ filePath: logFiles.server }, { alsoRead: [logFiles.daemon] });
-  }
 
   // SPEC-005 (ADR-005-ARCH, CIC U-002, ESCALATE_SECURITY): must run synchronously, before any
   // other boot step, and unconditionally before `createApp(deps)` wires any route or before any
@@ -185,6 +181,11 @@ async function prepareSiteBoot(
   const runningLease = useMemory ? undefined : await claimServingSite({ dir: siteDir(), app: "Web", scheme: devTls.active ? "https" : "http", claim: claimSiteRunning, sleep, mono: () => performance.now() });
   if (runningLease?.attached) return runningLease;
   if (!useMemory) {
+    // Only the serving owner can rotate this log. Persist buffered boot lines on attachment so
+    // failures survive a restart. Readers also see the daemon's separate log. Memory boots keep
+    // their logs in memory because they do not own a site directory.
+    const logFiles = serverLogFilePaths({ siteDir: siteDir() });
+    attachServerLogFile({ filePath: logFiles.server }, { alsoRead: [logFiles.daemon] });
     reportSitesSyncWarning({});
     await guardContentDbSchemaOrExit({ dbPath: defaultContentDbPath() });
     // site-key plan §A3a: gated identically to the schema guard right above — a `:memory:` boot has
@@ -272,6 +273,7 @@ async function openSiteDeps(_optional = {}) {
   const deps = useMemory
     ? createRouteDeps(memoryOptions)
     : await createSiteRouteDeps({}, { dbPath: defaultContentDbPath(), overrides: { onStoreOpened: ({ store }, _optional = {}) => (opened.store = store) } });
+  if (useMemory) await seedMemoryMediaTransform({ deps });
   return { deps, opened };
 }
 
@@ -284,6 +286,33 @@ async function runBootModulesOrExit(deps: Awaited<ReturnType<typeof openSiteDeps
     console.error("Refusing to boot — a critical module failed. See failures above.");
     process.exit(1);
   }
+  await warnOnStoredDefaultOwnerPassword({ deps });
+}
+
+async function prepareSiteApp({ deps }: Pick<Awaited<ReturnType<typeof openSiteDeps>>, "deps">): Promise<void> {
+  // ADR-046 Phase 3 (SPEC-031): the boot-module composition itself now lives in
+  // `server/runtime/boot/bootstrap.ts` (unit-testable, unlike this file — see the note above on why
+  // boot-only enforcement stays here while the composable logic does not).
+  await runBootModulesOrExit(deps);
+  await prepareSiteHttpServing({ deps }, {});
+
+  // Self-allocation fix (2026-08-28): must resolve — and, when neither `JINI_AGENT_DAEMON_URL` nor
+  // `JINI_AGENT_DAEMON_PORT` is set, allocate — the daemon's origin BEFORE `createApp()` wires the
+  // assistant proxy's routes, so no inbound request can ever reach `getAgentDaemonUrl()` before it
+  // has something to return. See `agent-daemon-port.ts`'s own header for the full contract.
+  await ensureAgentDaemonPortResolved();
+}
+
+async function startBootListener({ runningLease }: { runningLease: Awaited<ReturnType<typeof prepareSiteBoot>> }) {
+  // Reserve the actual HTTP(S) listener before composition derives origins or spawns daemons.
+  // During boot it answers 503; attaching the app later keeps this SAME socket bound throughout.
+  const startingHandler = createSwappableRequestHandler();
+  const server = createBootHttpServer({ handler: startingHandler.handler });
+  await reserveSiteBootListener({ server, runningLease }, {});
+
+  server.on("error", (error: Error) => { throw error; });
+
+  return { startingHandler, server };
 }
 
 async function main(): Promise<void> {
@@ -293,13 +322,7 @@ async function main(): Promise<void> {
   const runningLease = await prepareSiteBoot({ useMemory }, {});
   if (runningLease?.attached) return;
 
-  // Reserve the actual HTTP(S) listener before composition derives origins or spawns daemons.
-  // During boot it answers 503; attaching the app later keeps this SAME socket bound throughout.
-  const startingHandler = createSwappableRequestHandler();
-  const server = createBootHttpServer({ handler: startingHandler.handler });
-  await reserveSiteBootListener({ server, runningLease }, {});
-
-  server.on("error", (error: Error) => { throw error; });
+  const { startingHandler, server } = await startBootListener({ runningLease });
 
   const { deps, opened } = await openSiteDeps();
   incidents.admit({ tracker: deps.tracker, flush: deps.flushTelemetry });
@@ -320,17 +343,7 @@ async function main(): Promise<void> {
       { bootWork: () => bootWork, registerStop: ({ stop }, _optional = {}) => { requestStop = stop; }, stopServing: () => stopServing() }
     );
 
-  // ADR-046 Phase 3 (SPEC-031): the boot-module composition itself now lives in
-  // `server/runtime/boot/bootstrap.ts` (unit-testable, unlike this file — see the note above on why
-  // boot-only enforcement stays here while the composable logic does not).
-  await runBootModulesOrExit(deps);
-  await prepareSiteHttpServing({ deps }, {});
-
-  // Self-allocation fix (2026-08-28): must resolve — and, when neither `JINI_AGENT_DAEMON_URL` nor
-  // `JINI_AGENT_DAEMON_PORT` is set, allocate — the daemon's origin BEFORE `createApp()` wires the
-  // assistant proxy's routes, so no inbound request can ever reach `getAgentDaemonUrl()` before it
-  // has something to return. See `agent-daemon-port.ts`'s own header for the full contract.
-  await ensureAgentDaemonPortResolved();
+  await prepareSiteApp({ deps });
 
   // `createServingApp`, not bare `createApp`: it also starts the background outbox drainer, after
   // `createApp` has attached every subscriber. The drainer's timer is unref'd, so it never holds this

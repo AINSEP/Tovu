@@ -70,7 +70,7 @@ const themeSkill = () => readFile(path.join(THEME_SKILL_DIR, "SKILL.md"), "utf8"
 
 test("tovu-theme and site-import load ui-ux-design before designing themes or writing page layouts", async () => {
   const skill = await themeSkill();
-  const instruction = '**Load design first.** Before designing a theme or writing page layouts, call `agent_plugin_ui_ux_design({"skill":"ui-ux-design"})`';
+  const instruction = '**Load design first.** Before designing a theme or writing page layouts, call `load_agent_plugin({"pluginId":"ui-ux-design","skill":"ui-ux-design"})`';
   const position = skill.indexOf(instruction);
   assert.ok(position >= 0 && position < skill.indexOf("\n## "), "tovu-theme: load design before the procedure");
   // site-import's skill says "the plugin that provides `ui-design`"; Tovu's overlay names it.
@@ -78,7 +78,8 @@ test("tovu-theme and site-import load ui-ux-design before designing themes or wr
   const designCall = guidance.indexOf('`load_agent_plugin` and `pluginId`');
   assert.ok(designCall >= 0 && designCall < guidance.indexOf("\n## "), "site-import's Tovu guidance: load design before the procedure");
   const guide = await readFile(path.join(PLUGINS_ROOT, "how-tovu-works", "skills", "how-tovu-works", "SKILL.md"), "utf8");
-  assert.ok(guide.includes('Load Tovu plugin guidance with `load_agent_plugin` and `pluginId`, plus `skill` or `file` as needed.'), "the guide uses the portable Tovu loader");
+  // Why: the playbook rewrite (0.2.0) states the loader as a routing-table row.
+  assert.ok(guide.includes('| `load_agent_plugin` with pluginId, plus skill or file |'), "the guide uses the portable Tovu loader");
   const topics = JSON.parse(await readFile(path.join(PLUGINS_ROOT, "how-tovu-works", "tovu-site-guide.json"), "utf8"));
   assert.ok(topics.topics.find((topic: { id: string }) => topic.id === "how-tovu-works-themes")?.explanation
     .includes('Load Tovu plugin guidance with load_agent_plugin and pluginId, plus skill or file as needed.'), "the packaged themes topic names the shared loader");
@@ -296,7 +297,7 @@ test("Tovuize reuses local Media and shared Page mapping with matching family sh
   const partB = skill.slice(skill.indexOf("# Part B"), skill.indexOf("# Part C"));
   const editable = partB.slice(partB.indexOf("## B2"), partB.indexOf("## B3"));
   const staticBranch = partB.slice(partB.indexOf("## B3"), partB.indexOf("## B4"));
-  for (const contract of ["media_import_local_file", "content_post_create", "pages_write_html", "data-agent-element", "data-agent-role", "content_post_update", "expectedVersion", '"type":"content"', "`agent_plugin_site_import`", '`file: "host/content-mapping.md"`']) {
+  for (const contract of ["media_import_local_file", "content_post_create", "pages_write_html", "data-agent-element", "data-agent-role", "content_post_update", "expectedVersion", '"type":"content"', '`load_agent_plugin({"pluginId":"site-import","file":"host/content-mapping.md"})`']) {
     assert.ok(editable.includes(contract), "editable branch must reuse " + contract);
   }
   assert.match(editable, /Only after the approved theme switch, assign/, "custom templates wait for the approved switch");
@@ -319,7 +320,8 @@ test("Tovuize reuses local Media and shared Page mapping with matching family sh
   assert.equal(plugin.extensions.jini.id, "tovu/tovu-theme");
   // f871c3ec2 shipped default motion as plugin 1.1.1; 1.1.2 starts new designs from structure only.
   // 1.1.4 surveys first, writes pages with a version and keeps the homepage staged.
-  assert.equal(plugin.version, "1.1.4");
+  // 1.1.5 adds the template recovery guide.
+  assert.equal(plugin.version, "1.1.5");
 });
 
 const partBOf = (skill: string) => skill.slice(skill.indexOf("# Part B"), skill.indexOf("# Part C"));
@@ -380,9 +382,9 @@ test("draft homepage is previewed by entry id before / is checked", async () => 
   }
 });
 
-test("tovu-theme packages the versioned import recipe as 1.1.4", async () => {
+test("the theme plugin keeps the versioned import recipe", async () => {
   const plugin = JSON.parse(await readFile(path.join(PLUGINS_ROOT, "tovu-theme", "plugin.json"), "utf8"));
-  assert.equal(plugin.version, "1.1.4");
+  assert.equal(plugin.version, "1.1.5");
   const skill = await themeSkill();
   assert.match(headingSlice(partBOf(skill), "## B2", "## B3"), /pages_write_html \{ id, html, expectedVersion \}/);
 });
@@ -402,7 +404,8 @@ test("W1 imports stage with provenance and only the named approved cutover", asy
 
 test("W8 packaged guide and host overlays advertise the shared plugin loader", async () => {
   const guide = await readFile(path.join(PLUGINS_ROOT, "how-tovu-works", "skills", "how-tovu-works", "SKILL.md"), "utf8");
-  assert.match(guide, /Call `site_guide` directly if exposed, otherwise use the delegated executor in your tool list/, "the guide follows the available executor");
+  // Why: the playbook rewrite (0.2.0) names the site_guide calls and leaves out how the host runs them.
+  assert.match(guide, /call `site_guide\(\{"operation":"overview"\}\)`/, "the guide names the site guide call");
   assert.doesNotMatch(guide, /execute_readonly_delegated_tool/, "the guide never assumes a fixed proxy");
   for (const text of [guide, await importGuidance(), await importHostMapping(), await readFile(path.resolve(PLUGINS_ROOT, "../agent-plugin-overlays/ui-ux-design/GUIDANCE.md"), "utf8")]) {
     // The owner-approved ui-ux-design chat rules name the loader only in its call form, `load_agent_plugin({ … })`.

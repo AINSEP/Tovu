@@ -64,7 +64,7 @@ test("reduced guide cards include every allowed CMS action and preserve the oper
   });
   for (const label of ["Search published entries", "List public categories", "Open a public page", "Read the published screen",
     "Scroll to public content", "Point to public content", "Operate reviewed page controls", "Fill a reviewed field after confirmation",
-    "Change a reviewed selection after confirmation", "Ask the site operator"]) {
+    "Change a reviewed selection after confirmation", "Tick a reviewed box after confirmation", "Ask the site operator"]) {
     assert.ok(JSON.stringify(result).includes(label));
   }
   assert.doesNotMatch(JSON.stringify(result), /Read a published entry/);

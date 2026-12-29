@@ -11,12 +11,18 @@ export function useAdminDetailPanel(
   { order, ...actions }: PanelActions & { order?: readonly unknown[] } = {},
 ): void {
   const [path = ""] = useRouteLocation().split("?", 1);
-  const active = panel?.id && Number.isSafeInteger(panel.version) && panel.version >= 0 && paths.includes(path) ? panel : null;
+  const active = activePanel({ panel, paths, path });
   const id = active?.id;
   const version = active?.version;
   const draftRevision = useMemo(() => order && id && version !== undefined
     ? mintEditorRevision({}) : undefined, [order, id, version]);
   useAdminContentEditor({ editor: active ? { path, panel: active, draftRevision, ...actions } : null });
+}
+
+/** The panel, only while it names a saved record version and the committed route is one of its paths. */
+function activePanel({ panel, paths, path }: { panel: DetailPanel | null; paths: string[]; path: string }): DetailPanel | null {
+  if (!panel?.id || !Number.isSafeInteger(panel.version) || panel.version < 0) return null;
+  return paths.includes(path) ? panel : null;
 }
 
 export function recordPaths({ base, row }: { base: string; row: { id: string; slug: string } | null }, _optional = {}): string[] {

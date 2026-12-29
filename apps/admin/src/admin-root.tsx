@@ -24,10 +24,9 @@ import { orFallbackSync } from "@jini-ai/core/errors/idioms";
  * Boot and login still use App's existing gates. O(1) composition; session I/O stays in its hook.
  */
 function SessionApp(
-  { useAdminSessionHook }: { useAdminSessionHook: typeof useAdminSession },
+  { session }: { session: ReturnType<typeof useAdminSession> },
   _optional = {},
 ): ReactNode {
-  const session = useAdminSessionHook();
   // The same function `adminKit.hooks.useAdminLocale` holds: one host locale hook, two references.
   const app = <App useSession={() => session} useAdminLocaleHook={useHostAdminLocale} />;
   if (session.checking || !session.user) return app;
@@ -44,9 +43,12 @@ function AdminProviders(
   { useAdminSessionHook, queryProvider: QueryScope }: { useAdminSessionHook: typeof useAdminSession; queryProvider: QueryProvider },
   _optional = {},
 ): ReactNode {
+  const session = useAdminSessionHook();
+  // Query keys within the shell are shared across screens. Their cache belongs to one sign-in.
+  const sessionKey = session.user ? `signed-in:${session.user.id}` : "signed-out";
   return (
     <KitProvider kit={tovuKit} agent={tovuAgentAttrs}>
-      <QueryScope>
+      <QueryScope key={sessionKey}>
         <UiKitProvider kit={uiKit}>
           <ChatSurfacesProvider surfaces={chatSurfaces}>
             <AdminKitProvider kit={adminKit}>
@@ -54,7 +56,7 @@ function AdminProviders(
                 {/* Outside App so the notices also show on login and boot screens. */}
                 <TovuServerRestartingBanner />
                 <TovuAdminFailureNotice />
-                <SessionApp useAdminSessionHook={useAdminSessionHook} />
+                <SessionApp session={session} />
               </UserManagementKitProvider>
             </AdminKitProvider>
           </ChatSurfacesProvider>
@@ -96,7 +98,6 @@ export function mountAdminRoot(
   root.render(
     <StrictMode>
       <AdminRecoveryBoundary
-        title="Tovu Admin could not open." retryLabel="Try opening admin again"
         operation="admin.root.render" reportFailure={({ error }) => ({ errorId: report(error) })}
       >
         <AdminProviders useAdminSessionHook={useAdminSessionHook} queryProvider={queryProvider} />

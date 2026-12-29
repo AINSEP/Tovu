@@ -11,3 +11,11 @@ export function assertDatabaseStopped({ path }: { path: string }, _options = {})
 export function inspectStoppedDatabase({ path }: { path: string }, optional: { verifyIntegrity?: typeof verifySqliteIntegrity } = {}): string {
   return inspectStoppedSqlite({ path, open: openNativeSqlite }, optional);
 }
+
+/** Raw ledger rows of a stopped database, oldest first; open and read errors throw. */
+export function readStoppedLedgerRows({ path, table }: { path: string; table: string }, _options = {}): { id: unknown; checksum: unknown }[] {
+  const db = openNativeSqlite(path, { readonly: true, fileMustExist: true });
+  try {
+    return db.prepare(`SELECT id, checksum FROM "${table}" ORDER BY applied_at, id`).all() as { id: unknown; checksum: unknown }[];
+  } finally { db.close(); }
+}

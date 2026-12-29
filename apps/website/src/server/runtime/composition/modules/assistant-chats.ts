@@ -1,6 +1,8 @@
+import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
+import { respondToApiError } from "#src/server/error-mapping/respond";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
+import { createServerLogger } from "#src/platform/observability/server-logger";
 import { markTerminalResponse } from "#src/server/inbound/shared/request-admissions";
-import { isNonArrayRecord } from "@jini-ai/core";
 import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
 import { readPickedFolders } from "#src/assistant/run-page-context";
 /**
@@ -29,8 +31,8 @@ import { Readable, pipeline } from "node:stream";
 import { randomBytes } from "node:crypto";
 import { readPreviousAssistantDaemon } from "../../lifecycle/assistant-daemon-registry.js";
 
-import { deriveContentConversationTitle } from "@tovu/contracts/content-chat-title";
-import { MAX_CONVERSATION_TITLE_LENGTH, deriveConversationTitle, redactUserMessage, redactUserText } from "@jini-ai/chat/core";
+import { redactUserMessage } from "@jini-ai/chat/core";
+import { chatPatchFields, createOwnedConversation, deriveAssistantConversationTitle, ownedConversationPatchStore, readChatPatch } from "../chat-conversation-ports.js";
 import type { ChatHistoryStore, ChatMessage } from "@jini-ai/chat/core";
 
 import { requireAdminSession } from "#src/server/inbound/admin-http/dev-auth";
@@ -41,7 +43,7 @@ import type { RouteRegistration, ServerModuleHandle } from "./types.js";
 import { type AssistantRunFinalizer } from "./run-finalizer/entry.js";
 import { assistantRunFinalizerFor } from "./run-finalizer/shared.js";
 import { createHttpRunDaemonClient } from "./run-daemon-http-client.js";
-import { closeAssistantChat } from "./assistant-daemon-client.js";
+import { bulkConversationDeletionFor, deleteOwnedConversation } from "../chat-conversation-deletion.js";
 import { cancelOwnedRun } from "./assistant-run-acceptance.js";
 import { createRoutineRecoveryAdmission } from "./routine-recovery-admission.js";
 import { createNoopObservabilityPort } from "@jini-ai/core/contracts/observability";
@@ -57,11 +59,7 @@ import { adminSameOriginWrites } from "#src/server/inbound/shared/admin-route-mo
 import { type AdminJsonRoutePortDeps } from "@jini-ai/http-kit/admin/request-ports";
 import type { ChatBulkDeletion, OpenConversations } from "#src/assistant/persistence/store-factory";
 
-/** Preserve a standalone resource name (including skill slugs) verbatim. Prose still follows
- * the shared heuristic; injected guidance never enters the stored user message. */
-function deriveAssistantConversationTitle({ text }: { text: string }, _optional = {}): string {
-  return deriveContentConversationTitle({ prompt: text, deriveFallback: deriveConversationTitle });
-}
+const chatLogger = createServerLogger({ event: "assistant.chats" });
 
 /**
  * Naming happens on append, not only at create time, because the admin dock creates the
@@ -92,8 +90,9 @@ async function maybeNameFromFirstUserMessage(
     // prompt must not survive into the title, which is stored and listed in plain text.
     const derived = deriveAssistantConversationTitle({ text: message.content });
     if (derived) await store.rename({ id, title: derived }, { source: "fallback" });
-  } catch {
+  } catch (error) {
     // Leave it untitled; the next user message gets another chance.
+    chatLogger.warn({ message: "Could not name a chat" }, { error });
   }
 }
 
@@ -164,7 +163,8 @@ function readChatRecoveryFailure({ finalizer }: { finalizer: AssistantRunFinaliz
 
 function sendChatRecoveryUnavailable({ res, failure }: { res: Response; failure: BootRecoveryFailure }, _optional = {}): void {
   markTerminalResponse({ res }, { errorId: failure.errorId });
-  res.status(503).set("Cache-Control", "no-store").json({ code: failure.code, error: failure.message, errorId: failure.errorId });
+  res.set("Cache-Control", "no-store");
+  respondToApiError({ res, code: failure.code, message: failure.message }, { status: 503, details: { errorId: failure.errorId } });
 }
 
 function startBootReconcile({ finalizer, options, reporter }: {
@@ -174,7 +174,9 @@ function startBootReconcile({ finalizer, options, reporter }: {
   const reconciled = Promise.resolve().then(async () => {
     const boot = options.routineBoot;
     // Observe the routine lease owner's interruption before the ledger's ownership checks.
-    if (boot?.isLeaseOwner()) await boot.whenInterrupted().catch(() => undefined);
+    if (boot?.isLeaseOwner()) await boot.whenInterrupted().catch((error: unknown) => {
+      console.warn("Could not finish interrupting scheduled turns before chat recovery", describeErrorForLog({ err: error }));
+    });
     const repaired = await finalizer.reconcileInterrupted({}, {});
     recoveryFailures.delete(finalizer);
     if (repaired > 0) console.log(`[assistant-chats] dispatched ${repaired} unfinished chat turn(s) to recovery`);
@@ -199,58 +201,11 @@ function listChatsRoute({ deps }: ChatsRouteContext): ChatRoute {
 
 function createChatRoute({ deps }: ChatsRouteContext): ChatRoute {
   return (req, res, next) => {
-    const body = chatPatchFields({ body: req.body });
-    const id = typeof body.id === "string" && body.id ? body.id : crypto.randomUUID();
-    // A title derived from the first prompt, when the client sends one. Local and synchronous
-    // — a conversation needs a name the moment it appears in the list, and a model call to
-    // produce one would put a spinner in front of every "New chat".
-    const seed = typeof body.firstMessage === "string" ? deriveAssistantConversationTitle({ text: redactUserText({ text: body.firstMessage }).text }) : "";
-    storeFor({ deps, res })
-      .create({
-        id,
-        ...(seed ? { title: seed, titleSource: "fallback" as const } : {}),
-      })
-      .then((conversation) => {
-        // Owner-action product event (consent-gated port): a chat was started; never its text.
-        void deps.tracker.capture({ name: "assistant_chat_started", userId: getAuthedPrincipal(res).id }, { properties: { chatSurface: "admin", conversationId: conversation.id, source: "admin", eventId: `assistant-chat:${conversation.id}` } });
-        res.status(201).json({ conversation });
-      })
+    const principalId = getAuthedPrincipal(res).id;
+    createOwnedConversation({ deps, principalId, body: req.body })
+      .then((conversation) => res.status(201).json({ conversation }))
       .catch(next);
   };
-}
-
-/** The validated, trimmed, redacted title, or the 400 message when it is empty or too long.
- *  B140: a typed title is user text like a message — a pasted credential must never be stored in
- *  the chat list, so it goes through the same redactor as the first-message seed above. */
-function parseRenameTitle({ body }: { body: Record<string, unknown> }): { title: string } | { error: string } {
-  const title = typeof body.title === "string" ? redactUserText({ text: body.title }).text.trim() : "";
-  if (!title) return { error: "'title' must be a non-empty string" };
-  if (title.length > MAX_CONVERSATION_TITLE_LENGTH) return { error: `'title' must be at most ${MAX_CONVERSATION_TITLE_LENGTH} characters` };
-  return { title };
-}
-
-/**
- * The PATCH body as the Jini chat patch: a rename keeps the hand-written route's validation and
- * 400 `{ error, code: "VALIDATION_ERROR" }`; a pin-only body (`{ pinned }`) needs no title.
- * @throws RouteRefusalError 400 for an empty/oversized title or a non-boolean `pinned`.
- * @complexity O(title length).
- */
-function readChatPatch({ body }: { body: unknown }, _optional = {}): { title?: string; pinned?: boolean; source?: "manual" | "generated" } {
-  const fields = chatPatchFields({ body });
-  const { pinned } = fields;
-  if (pinned !== undefined && typeof pinned !== "boolean") rejectRoute({ status: 400, error: "'pinned' must be true or false", code: "VALIDATION_ERROR" });
-  if (typeof pinned === "boolean" && fields.title === undefined) return { pinned };
-  const parsed = parseRenameTitle({ body: fields });
-  if ("error" in parsed) rejectRoute({ status: 400, error: parsed.error, code: "VALIDATION_ERROR" });
-  // `source` defaults to `manual` in the store. A caller may pass `generated` for an
-  // agent-produced title, which the store then refuses to apply over a manual rename.
-  const source = fields.source === "generated" ? ("generated" as const) : ("manual" as const);
-  return { title: parsed.title, source, ...(typeof pinned === "boolean" ? { pinned } : {}) };
-}
-
-function chatPatchFields({ body }: { body: unknown }): Record<string, unknown> {
-  const candidate = { value: body };
-  return isNonArrayRecord(candidate) ? candidate.value : {};
 }
 
 /** Who a cleanup/patch request acts for. */
@@ -348,34 +303,20 @@ export function mountChatCleanup(required: MountChatCleanupRequired, _optional =
  *  and the site's bulk deletion when this composition has a chat kernel to run it on. */
 function ownerStoresFrom({ deps }: { deps: RouteDeps }, _optional = {}): MountChatCleanupRequired["ownerStoreFor"] {
   return ({ principal, scope, openConversations }) => {
-    const history = deps.chatHistory({ kind: "user", workspaceId: scope.scopeId, userId: principal }) as Partial<ChatStore>;
-    if (typeof history.updateConversation !== "function") throw new Error("chat history store cannot update conversations");
-    const bulkDeletion = deps.chatBulkDeletionFor?.({ scope, openConversations }) ?? UNAVAILABLE_BULK_DELETION;
-    return { store: history as Pick<ChatStore, "updateConversation">, bulkDeletion };
+    const history = ownedConversationPatchStore({ deps, workspaceId: scope.scopeId, principalId: principal });
+    const bulkDeletion = bulkConversationDeletionFor({ deps, principalId: principal, scope, openConversations }) ?? UNAVAILABLE_BULK_DELETION;
+    return { store: history, bulkDeletion };
   };
 }
 
 const refuseUnavailable = (): never => rejectRoute({ status: 503, error: "Chat cleanup is not available on this site.", code: "NOT_CONFIGURED" });
 const UNAVAILABLE_BULK_DELETION: ChatBulkDeletion = { preview: async () => refuseUnavailable(), apply: async () => refuseUnavailable() };
 
-/** Cancel before deleting the binding. Once cascaded away, recovery cannot recreate it. */
-async function cancelUnfinishedRuns({ context, store, id }: { context: ChatsRouteContext; store: ReturnType<typeof storeFor>; id: string }): Promise<void> {
-  const messages = await store.messages({ conversationId: id }, { includeEvents: false });
-  for (const message of messages) {
-    if (!message.runId || !["queued", "running"].includes(message.runStatus ?? "")) continue;
-    await context.deps.chatRunLedger.durable?.cancel({ runId: message.runId, reason: "conversation-deleted" }, {});
-    await context.finalizer.recover({ messageId: message.id, trigger: "browser" }, {});
-  }
-}
-
 function deleteChatRoute(context: ChatsRouteContext): ChatRoute {
   return (req, res, next) => {
     const id = req.params.id;
-    if (id === undefined) { res.status(404).json({ error: "not found" }); return; }
-    const store = storeFor({ deps: context.deps, res });
-    cancelUnfinishedRuns({ context, store, id })
-      .then(() => closeAssistantChat({ conversationId: id, principalId: getAuthedPrincipal(res).id }))
-      .then(() => store.delete({ id }))
+    if (id === undefined) { respondToApiError({ res, code: "NOT_FOUND", message: "not found" }, { status: 404 }); return; }
+    deleteOwnedConversation({ deps: context.deps, principalId: getAuthedPrincipal(res).id, id }, { finalizer: context.finalizer })
       .then(() => res.status(204).end())
       .catch(next);
   };
@@ -390,27 +331,54 @@ async function sendChatMessages({ store, id, req, res, next }: { store: ReturnTy
     if (req.query?.ifVersion === etag) { res.json({ unchanged: true }); return; }
   }
   if (store.messagesJson) {
-    // Native stream piping honors socket backpressure without building one enormous JSON body.
-    const chunks = await store.messagesJson({ conversationId: id }, {});
-    pipeline(Readable.from(chunks, { objectMode: false }), res.type("json"), error => {
-      if (error && (error as NodeJS.ErrnoException).code !== 'ERR_STREAM_PREMATURE_CLOSE') next(error);
-    });
+    pipeJsonChunks({ chunks: await store.messagesJson({ conversationId: id }, {}), res, next });
     return;
   }
   res.json({ messages: await store.messages({ conversationId: id }) });
 }
 
+/** Native stream piping honors socket backpressure without building one enormous JSON body. */
+function pipeJsonChunks({ chunks, res, next }: { chunks: AsyncIterable<string>; res: Response; next: NextFunction }): void {
+  pipeline(Readable.from(chunks, { objectMode: false }), res.type("json"), error => {
+    if (error && (error as NodeJS.ErrnoException).code !== 'ERR_STREAM_PREMATURE_CLOSE') next(error);
+  });
+}
+
+/** Adds `recovery` to a streamed JSON object: its closing brace is only known to be in the last chunk. */
+async function* withRecoveryField({ chunks, recovery }: { chunks: AsyncIterable<string>; recovery: BootRecoveryFailure }): AsyncGenerator<string> {
+  let held = "";
+  for await (const chunk of chunks) {
+    if (held) yield held;
+    held = chunk;
+  }
+  yield `${held.slice(0, -1)},"recovery":${JSON.stringify(recovery)}}`;
+}
+
+/** Reads the saved projection without mutating or re-dispatching any interrupted attempt. */
+async function sendChatMessagesDuringRecovery({ store, id, recovery, res, next }: { store: ReturnType<typeof storeFor>; id: string; recovery: BootRecoveryFailure; res: Response; next: NextFunction }): Promise<void> {
+  if (!store.messagesJson) {
+    const messages = await store.messages({ conversationId: id });
+    res.set("Cache-Control", "private, no-store").json({ messages, recovery });
+    return;
+  }
+  const chunks = await store.messagesJson({ conversationId: id }, {});
+  res.set("Cache-Control", "private, no-store");
+  pipeJsonChunks({ chunks: withRecoveryField({ chunks, recovery }), res, next });
+}
+
 function listChatMessagesRoute({ deps, finalizer }: ChatsRouteContext, _optional = {}): ChatRoute {
   return (req, res, next) => {
     const id = req.params.id;
-    if (id === undefined) { res.status(404).json({ error: "not found" }); return; }
+    if (id === undefined) { respondToApiError({ res, code: "NOT_FOUND", message: "not found" }, { status: 404 }); return; }
     const recovery = readChatRecoveryFailure({ finalizer });
     if (recovery) {
-      // Read the saved projection without mutating or re-dispatching any interrupted attempt.
-      void Promise.resolve().then(() => storeFor({ deps, res }).messages({ conversationId: id })).then(
-        messages => { res.set("Cache-Control", "private, no-store").json({ messages, recovery }); },
-        () => { sendChatRecoveryUnavailable({ res, failure: recovery }); },
-      ).catch(next);
+      void Promise.resolve()
+        .then(() => sendChatMessagesDuringRecovery({ store: storeFor({ deps, res }), id, recovery, res, next }))
+        .catch((error: unknown) => {
+          console.warn("Could not read saved messages during chat recovery", describeErrorForLog({ err: error }));
+          sendChatRecoveryUnavailable({ res, failure: recovery });
+        })
+        .catch(next);
       return;
     }
     // Resolve the cheap validator before borrowing any raw history strings. Keep the version
@@ -424,7 +392,10 @@ function parseSavedMessage({ body, messageId }: { body: Record<string, unknown>;
   if (body.role !== "user" && body.role !== "assistant") return { error: "'role' must be 'user' or 'assistant'" };
   if (typeof body.content !== "string") return { error: "'content' must be a string" };
   try { readPickedFolders({ value: body.folders }, {}); }
-  catch { return { error: "Invalid picked folders" }; }
+  catch (error) {
+    console.debug("Could not validate the picked folders on the saved message", describeErrorForLog({ err: error }));
+    return { error: "Invalid picked folders" };
+  }
   const sent = body as unknown as ChatMessage;
   const message: ChatMessage = redactUserMessage({ message: {
     ...sent,
@@ -454,10 +425,10 @@ async function afterMessageSaved({ context, res, id, saved, message, store }: { 
 function saveChatMessageRoute(context: ChatsRouteContext): ChatRoute {
   return (req, res, next) => {
     const { id, messageId } = req.params;
-    if (id === undefined || messageId === undefined) { res.status(404).json({ error: "not found" }); return; }
+    if (id === undefined || messageId === undefined) { respondToApiError({ res, code: "NOT_FOUND", message: "not found" }, { status: 404 }); return; }
     const parsed = parseSavedMessage({ body: chatPatchFields({ body: req.body }), messageId });
     if ("error" in parsed) {
-      res.status(400).json({ error: parsed.error, code: "VALIDATION_ERROR" });
+      respondToApiError({ res, code: "VALIDATION_ERROR", message: parsed.error }, { status: 400 });
       return;
     }
     const { message } = parsed;
@@ -466,7 +437,7 @@ function saveChatMessageRoute(context: ChatsRouteContext): ChatRoute {
       .appendMessage({ conversationId: id, message })
       .then(async (saved) => {
         if (!saved) {
-          res.status(404).json({ error: "not found" });
+          respondToApiError({ res, code: "NOT_FOUND", message: "not found" }, { status: 404 });
           return;
         }
         await afterMessageSaved({ context, res, id, saved, message, store });

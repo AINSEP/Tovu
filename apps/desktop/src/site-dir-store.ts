@@ -32,6 +32,7 @@ import { finished } from "node:stream";
 import type { Readable, Writable } from "node:stream";
 
 import { buildCliSpawnPlan, buildCliEnv, parseCliErrorLine } from "./tovu-server.ts";
+import { withExitStatus } from "./child-exit-status.ts";
 import { readRecentDirectories, rememberRecentDirectory } from "@jini-ai/platform/fs";
 import { desktopJsonFile } from "./durable-json-file.ts";
 import type { QuarantineNotice } from "./durable-json-file.ts";
@@ -75,7 +76,7 @@ interface InitChildLike {
   stdin?: Writable | null;
   stdout: Readable;
   stderr: Readable;
-  once(event: "exit", listener: (code: number | null) => void): void;
+  once(event: "exit", listener: (code: number | null, signal: NodeJS.Signals | null) => void): void;
   once(event: "error", listener: (error: Error) => void): void;
 }
 
@@ -265,12 +266,12 @@ function initSiteDir(input: InitSiteDirInput): Promise<string> {
     child.stdout.on("data", (chunk) => (output += chunk));
     child.stderr.on("data", (chunk) => (output += chunk));
     child.once("error", reject);
-    child.once("exit", (code) => {
+    child.once("exit", (code, signal) => {
       // Without a pipe, init's own complaint ("expects a JSON object on stdin") hides the real cause.
       if (code !== 0 && child.stdin) {
         const cliError = parseCliErrorLine({ text: output });
         const detail = cliError === null ? output.trim() : `${cliError.code}: ${cliError.message}`;
-        reject(new Error(`tovu init failed for ${input.dir}: ${detail}`));
+        reject(new Error(`tovu init failed for ${input.dir}: ${withExitStatus({ detail, code, signal })}`));
         return;
       }
       void tokenDelivery.then((deliveryError) => {

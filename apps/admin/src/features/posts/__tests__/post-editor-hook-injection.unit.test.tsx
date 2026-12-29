@@ -42,7 +42,11 @@ describe("PostEditor — usePostEditorScreenHook", () => {
 
     render(<PostEditor routeKeys={createPostEditorRouteKeyStore()} postId="p-1" usePostEditorScreenHook={usePostEditorScreenHook} />);
 
-    expect(screen.getByText("The post could not be loaded.")).toHaveClass("notice", "error");
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveClass("notice", "error");
+    expect(alert).toHaveTextContent("Couldn't load this post.");
+    expect(alert).toHaveTextContent("The post could not be loaded.");
+    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
   });
 });
 

@@ -19,7 +19,7 @@ import { LEDGER_TABLE } from "./runner.js";
  * Drizzle's own migrator is never used on this chain again: it decides "applied" by comparing each
  * entry's journal `when` with the LAST recorded `created_at`, and 0068–0077 carry fake 2027 stamps, so
  * that rule is unsound here. This file decides by content hash (the same sha256 of the whole `.sql`
- * file drizzle records), and applies statements exactly as drizzle did: split on
+ * file drizzle records, under either line ending), and applies statements exactly as drizzle did: split on
  * `--> statement-breakpoint`, in journal order, with a `__drizzle_migrations` row per entry — so an
  * older runtime opening an adopted file still sees a fully migrated database.
  */
@@ -58,7 +58,13 @@ interface LegacyEntry {
   when: number;
   /** sha256 hex of the `.sql` file, as drizzle records it. */
   hash: string;
+  /** `hash` under either line ending: a Windows checkout ships CRLF, so a database that crosses platforms records the other one. */
+  knownHashes: readonly string[];
   statements: string[];
+}
+
+function sha256Hex(text: string): string {
+  return crypto.createHash("sha256").update(text).digest("hex");
 }
 
 /** The frozen entries, in order. Throws when `drizzle/` no longer matches the freeze. */
@@ -76,11 +82,13 @@ export function readFrozenChain(
   }
   return journal.entries.map((entry, index) => {
     const text = fs.readFileSync(path.join(dir, `${entry.tag}.sql`), "utf8");
+    const lf = text.replaceAll("\r\n", "\n");
     return {
       index,
       tag: entry.tag,
       when: entry.when,
-      hash: crypto.createHash("sha256").update(text).digest("hex"),
+      hash: sha256Hex(text),
+      knownHashes: [sha256Hex(lf), sha256Hex(lf.replaceAll("\n", "\r\n"))],
       statements: text.split("--> statement-breakpoint").filter((statement) => statement.trim() !== ""),
     };
   });
@@ -117,7 +125,7 @@ async function reconcileLegacyHistory({ kernel, chain }: { kernel: KyselyKernel<
     return { fresh: true, pending: [...chain] };
   }
   const rows = await kernel.query<{ hash: string }>(sql`SELECT hash FROM ${sql.table(DRIZZLE_TABLE)}`);
-  const byHash = new Map(chain.map((entry) => [entry.hash, entry]));
+  const byHash = new Map(chain.flatMap((entry) => entry.knownHashes.map((hash) => [hash, entry] as const)));
   const unknown = [...new Set(rows.map((row) => row.hash))].filter((hash) => !byHash.has(hash));
   const [firstUnknown] = unknown;
   if (firstUnknown !== undefined) {

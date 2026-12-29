@@ -42,8 +42,8 @@ const EXISTING_FAILURE_COPY = {
   no_state: "This page wasn’t reached from a connection Tovu started, so there’s nothing to finish here. Close this window and start again from Tovu.",
   state_expired: "This connection attempt is no longer valid — it may have expired, already been used, or been started from another window. Close this window and try again from Tovu in the same browser, with cookies enabled. Details: OAUTH_INVALID_STATE.",
   provider_denied: "The request was declined on the provider’s side. Approve the request on their consent screen, then try again from Tovu.",
-  exchange_failed: "Something went wrong finishing the connection. Close this window and try again from Tovu.",
-  server_unknown: "This connection could not be found. Close this window and check Settings → External MCP.",
+  exchange_failed: "Tovu could not finish signing in to this service, so it is not connected. Close this window and try again from Tovu.",
+  server_unknown: "This connection could not be found. Close this window and check Integrations → External MCP.",
 } as const;
 
 for (const [reason, copy] of Object.entries(EXISTING_FAILURE_COPY)) {

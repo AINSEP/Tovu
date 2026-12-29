@@ -83,6 +83,7 @@ export type AssistantExecutionRouteDeps = Pick<
   | "siteAssistantSecretSealer"
   | "adminExecutionCredentialRepo"
 > & {
+  readonly separateProviderKeys?: (required: { principalId: string }) => Promise<boolean>;
   /** Host detection boundary; defaults to Jini's PATH/process probe. */
   readonly detectAgents?: typeof detectAgents;
   /** Forward Jini's existing DNS seam so the real SSRF guard can be exercised without DNS I/O. */
@@ -113,7 +114,7 @@ function executionPortDeps({ deps }: { deps: AssistantExecutionRouteDeps }, _opt
  * The cache is created once at registration when a detector is injected, as the hand-written route did.
  * @complexity O(1) transport work; inventory discovery is delegated.
  */
-function detectionSnapshotFor({ deps }: { deps: AssistantExecutionRouteDeps }, _optional: Record<string, never> = {}): DetectAgentsFn {
+export function detectionSnapshotFor({ deps }: { deps: Pick<AssistantExecutionRouteDeps, "assistantAgentInventory" | "detectAgents"> }, _optional: Record<string, never> = {}): DetectAgentsFn {
   const inventory = deps.detectAgents ? createAssistantDetectionCache({ detector: deps.detectAgents, ...(deps.assistantAgentInventory ? { runtime: deps.assistantAgentInventory.runtime } : {}) }) : undefined;
   return async (input) => {
     const agents = await (inventory ? inventory.read(input) : (deps.assistantAgentInventory?.listDetectedAssistantAgents ?? listDetectedAssistantAgents)(input));
@@ -220,6 +221,12 @@ export const registerAdminAssistantListModelsRoute: AssistantExecutionRouteRegis
   );
 };
 
+/** Both transports test one local agent with a fresh discovery run. */
+export function agentProbeFor({ deps }: { deps: Pick<AssistantExecutionRouteDeps, "detectAgents" | "assistantAgentInventory"> }, _optional = {}): TestAgentFn {
+  return ({ agentId }) =>
+    (deps.detectAgents ?? deps.assistantAgentInventory?.runtime.detectAgents ?? detectAgents)({ agentIds: [agentId] }, { force: true });
+}
+
 /**
  * POST re-probes ONE detected code-agent CLI — the Local CLI counterpart of test-connection, backing
  * `ExecutionPort.testAgent`. Implemented as a fresh `detectAgents()` run scoped to the requested id
@@ -229,8 +236,7 @@ export const registerAdminAssistantListModelsRoute: AssistantExecutionRouteRegis
  * `force: true` bypasses the process detection cache; the detector is read per request.
  */
 export const registerAdminAssistantTestAgentRoute: AssistantExecutionRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
-  const testAgent: TestAgentFn = ({ agentId }) =>
-    (deps.detectAgents ?? deps.assistantAgentInventory?.runtime.detectAgents ?? detectAgents)({ agentIds: [agentId] }, { force: true });
+  const testAgent = agentProbeFor({ deps });
   mountAdminJsonRoute(
     { errors, app, spec: assistantTestAgentRoute, deps: { ...executionPortDeps({ deps }), testAgent } },
     adminRouteMountOptions({ operation: "routes/assistant/test-agent", authorization: "direct" }),

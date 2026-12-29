@@ -82,7 +82,7 @@ test("a batch runs every item in order with defaults < shared fields < the item'
     { maxChars: 99, themeId: "own", path: "b.css" },
   ]);
   assert.deepEqual(result, {
-    batch: true, outcome: "completed", total: 2, succeeded: 2, failed: 0,
+    batch: true, outcome: "completed", total: 2, succeeded: 2, failed: 0, declined: 0,
     results: [{ index: 0, ok: true, result: { read: "a.css" } }, { index: 1, ok: true, result: { read: "b.css" } }],
   } satisfies BatchResult);
 });
@@ -92,7 +92,7 @@ test("a failing item does not stop the rest, and its error drops the appended sc
   const wrapped = withBatchInput({ registration: fakeRegistration("tool_x", recorder.handler), tool: { toolId: "tool_x" } });
   const result = await invokeRegistration(wrapped, executionContext({ themeId: "t", items: [{ path: "boom" }, { path: "c.css" }] }));
   assert.deepEqual(result, {
-    batch: true, outcome: "partial_failure", total: 2, succeeded: 1, failed: 1,
+    batch: true, outcome: "partial_failure", total: 2, succeeded: 1, failed: 1, declined: 0,
     results: [{ index: 0, ok: false, error: "path 'boom' was not found. Retrying is futile." }, { index: 1, ok: true, result: { read: "c.css" } }],
   });
 });
@@ -193,7 +193,13 @@ test("guard: every production pure read batches; other tools retain explicit wri
     const asks = policy.rule !== undefined || (policy.confirmation !== "direct" && approvalClassAsks({ class: policy.class }));
     return registration.descriptor.sideEffects !== "none" && asks && !optOut.has(registration.descriptor.id);
   });
-  assert.deepEqual(asking.map(registration => registration.descriptor.id), [], "a tool that asks per call would ask once per item: opt it out");
+  // These existing send tools retain their batch input. Their real handlers now ask before
+  // each delivery, and the Newsletter and Members tests exercise approval and refusal per item.
+  assert.deepEqual(asking.map(registration => registration.descriptor.id).sort(), [
+    "members_request_magic_link",
+    "newsletter_resend_confirmation",
+    "newsletter_send_test",
+  ], "only the tested email batches may ask once per item");
   const batchTools = resolveBatchableTools({ registrations: raw });
   for (const toolId of THEME_CONTENT_REPLACEMENT_TOOL_IDS) {
     const policy = toolApprovalPolicyFor({ registration: raw.find(tool => tool.descriptor.id === toolId)! });
@@ -204,6 +210,23 @@ test("guard: every production pure read batches; other tools retain explicit wri
   assert.deepEqual(BATCH_OPT_OUT.filter(entry => !ids.has(entry.toolId)).map(entry => entry.toolId), [], "stale opt-out entries");
   assert.equal(optOut.size, BATCH_OPT_OUT.length, "each opt-out appears once");
   for (const entry of BATCH_OPT_OUT) assert.ok(entry.reason.length > 0, `${entry.toolId} needs a reason`);
+});
+
+test("confirmed admin deletions publish their own inputs without per-item approval batches", () => {
+  const deps = toAssistantRegistryDeps({ routeDeps: createRouteDeps() });
+  const options = { contributions: productionContributions(), permanentDeletePolicy: ALL_CHAT_DELETE_TOOLS };
+  const tools = buildAssistantToolRegistrations(deps, { surfaces: undefined, options });
+  const ids = [
+    "publish_content_delete_peer", "content_autosave_clear", "assistant_clear_execution_credential",
+    "assistant_clear_visitor_credential", "assistant_chat_delete", "assistant_chats_cleanup", "assistant_chats_delete_selected",
+  ];
+  for (const id of ids) {
+    const registration = tools.find(tool => tool.descriptor.id === id);
+    assert.ok(registration, id);
+    const schema = registration.descriptor.inputSchema as { properties?: Record<string, { type?: string }> };
+    assert.equal(schema.properties?.items, undefined, `${id} must ask once for its own input`);
+    if (id === "assistant_chats_delete_selected") assert.equal(schema.properties?.ids?.type, "array");
+  }
 });
 
 test("the real composition: every default batchable tool publishes items with its cap", () => {

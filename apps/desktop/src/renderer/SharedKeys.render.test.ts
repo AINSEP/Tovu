@@ -281,3 +281,27 @@ test('without the owner-store preload the dialog says shared keys are unavailabl
   const { host } = mount(t, undefined); await settle();
   assert.equal(host.querySelector('[role="alert"]')!.textContent, 'Shared keys are unavailable. Update or restart the desktop app.');
 });
+
+test('every saved key row names its own buttons, so no two rows share an accessible name', async t => {
+  const second: OwnerStoreEntry = { ...entry, id: 'saved-b', label: 'Mail key', provider: 'resend' };
+  const oauth: OwnerStoreEntry = { ...entry, id: 'oauth', label: 'Cloud login', kind: 'api-connection', sharedOAuth: true, status: 'connected', usedBy: ['A'] };
+  const bridge = {
+    list: async () => ({ version: 1, ok: true, action: 'list', data: { entries: [entry, second, oauth] } }),
+  } as unknown as OwnerStoreBridge;
+  const { host, dom } = mount(t, bridge); await settle();
+  const names = () => [...host.querySelectorAll<HTMLElement>('article button')].map(button => button.getAttribute('aria-label'));
+  assert.deepEqual(names(), [
+    'Replace key: Deployment key', 'Delete unused key: Deployment key',
+    'Replace key: Mail key', 'Delete unused key: Mail key',
+    'Disconnect this shared connection from every site on this Mac: Cloud login',
+  ]);
+  // The visible words stay as they were; only the accessible name gains the row.
+  assert.deepEqual([...host.querySelectorAll('article button')].map(button => button.textContent), [
+    'Replace key', 'Delete unused key', 'Replace key', 'Delete unused key', 'Disconnect this shared connection from every site on this Mac',
+  ]);
+  const toggle = host.querySelectorAll<HTMLButtonElement>('article')[1]!.querySelector('button')!;
+  act(() => toggle.dispatchEvent(new dom.MouseEvent('click', { bubbles: true })));
+  assert.deepEqual(names().slice(2, 5), ['Cancel replacement: Mail key', 'Replace key: Mail key', 'Delete unused key: Mail key'],
+    'the open replacement form submits under its own key name, apart from the toggle that now cancels');
+  assert.equal(new Set(names()).size, names().length, 'no two buttons share a name');
+});

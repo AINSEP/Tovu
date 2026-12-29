@@ -72,6 +72,17 @@ vi.mock("../admin-http/request", async (importOriginal) => ({
 import { DEFAULT_EXECUTION_CONFIG, clearLegacyLocalCredential, createExecutionPort, loadAdminExecutionCredential, loadExecutionConfig, readLegacyLocalCredential, resetLocalAgentDetectionCache, saveAdminExecutionCredential, saveExecutionConfig } from "../execution-settings";
 import { buildByokConfigFromLedger, buildLocalCliConfigFromLedger, hasTypedAdminKey, hasUsableAdminKey, readByokProtocol, readByokProviderId, readExecutionMode, reconcileExecutionConfigRefresh, selectedLocalCliReasoning } from "@jini-ai/admin/shell/lib/execution-settings-ledger";
 import type { ExecutionConfig } from "@jini-ai/core/contracts/execution";
+// Cold dynamic imports of the website settings tools and dock hooks alone take about 5s
+// on a warm machine. Load the fixtures at collection time so the test measures the round trip.
+import { InMemorySettingsRepo } from "@jini-ai/core/settings";
+import { createSurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
+import { createSystemClock } from "@jini-ai/platform/system";
+import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
+import { act, renderHook } from "@/__tests__/fetch-query-render";
+import { buildSettingsRegistrations } from "../../../../website/src/features/settings/tool-registrations";
+import { useExecutionConfig } from "../../components/AssistantDock/hooks/execution-config.hooks";
+import { useLocalCliSelection } from "../../components/AssistantDock/hooks/local-cli-selection.hooks";
+import { useTovuAssistantTransport as useAssistantTransport } from "../../components/AssistantDock/hooks/assistant-transport.binding";
 
 const LEGACY_STORAGE_KEY = "tovu:execution-credentials:v1";
 
@@ -344,6 +355,13 @@ describe("selectedLocalCliReasoning", () => {
 });
 
 describe("saveExecutionConfig — the ADR-028 §6 boundary, and the write-only credential boundary", () => {
+  // A save that changes an agent's pick first reads which keys the server registered. The route
+  // returns one row per registered key, and this server does not register the per-agent map keys.
+  beforeEach(() => {
+    const rows = ["mode", "byok.protocol", "byok.providerId", "byok.baseUrl", "byok.model", "byok.maxTokens", "localCli.agentId", "localCli.model", "localCli.reasoning"];
+    getSettingsEffective.mockResolvedValue({ data: rows.map((key) => ({ key, value: "", sourceLayer: "default", defVersion: 1 })) });
+  });
+
   it("saves the composer's agent/model/effort to the caller's own layer", async () => {
     const next: ExecutionConfig = { ...DEFAULT_EXECUTION_CONFIG, localCli: {
       agentId: "catalog-agent", modelByAgentId: { "catalog-agent": "catalog-model" }, reasoningByAgentId: { "catalog-agent": "catalog-effort" },
@@ -356,16 +374,7 @@ describe("saveExecutionConfig — the ADR-028 §6 boundary, and the write-only c
     ]);
   });
 
-  it("confirms a real settings write, reloads the composer, and uses it only on the next send", async () => {
-    const { InMemorySettingsRepo } = await import("@jini-ai/core/settings");
-    const { buildSettingsRegistrations } = await import("../../../../website/src/features/settings/tool-registrations");
-    const { createSurfaceExchangeStore } = await import("@jini-ai/daemon/surface-exchanges");
-    const { createSystemClock } = await import("@jini-ai/platform/system");
-    const { createTimeoutScheduler } = await import("@jini-ai/daemon/scheduler");
-    const { act, renderHook } = await import("@/__tests__/fetch-query-render");
-    const { useExecutionConfig } = await import("../../components/AssistantDock/hooks/execution-config.hooks");
-    const { useLocalCliSelection } = await import("../../components/AssistantDock/hooks/local-cli-selection.hooks");
-    const { useTovuAssistantTransport: useAssistantTransport } = await import("../../components/AssistantDock/hooks/assistant-transport.binding");
+  it("saves composer choices directly, reloads them, and uses them only on the next send", async () => {
     const repo = new InMemorySettingsRepo({ definitions: [
       ["localCli.agentId", "old-agent"], ["localCli.model", "old-model"], ["localCli.reasoning", "high"],
     ].map(([key, defaultValue]) => ({ settingId: key!, version: 1, workspaceId: null,
@@ -375,6 +384,7 @@ describe("saveExecutionConfig — the ADR-028 §6 boundary, and the write-only c
       createdAt: "2026-10-01T00:00:00.000Z", updatedAt: "2026-10-01T00:00:00.000Z",
     })) });
     // Access cards now verify the signed-in approver before disclosure and after confirmation.
+    // Exercise direct writes with that channel configured so a stray card fails the test.
     const assertAccessApprover = vi.fn(async ({ principalId, toolId }: { principalId: string; toolId: string }) => {
       expect({ principalId, toolId }).toEqual({ principalId: "caller", toolId: "settings_set_value" });
     });
@@ -389,7 +399,7 @@ describe("saveExecutionConfig — the ADR-028 §6 boundary, and the write-only c
     const registrations = buildSettingsRegistrations(deps, surfaces);
     const ctx = { executionId: "exec", principal: { id: "caller" }, run: { id: "active-run" }, signal: new AbortController().signal };
     const effective = registrations.find(row => row.descriptor.id === "settings_get_effective")!;
-    // Replace only the HTTP hop: hydration reads the real ledger written by the real tool/card.
+    // Replace only the HTTP hop: hydration reads the real ledger written by the tool.
     getSettingsEffective.mockImplementation(() => effective.handler({ ...ctx, input: { namespace: "core.execution" } }));
     const startRun = vi.fn<import("@jini-ai/chat/core").ChatTransport["startRun"]>().mockResolvedValue({ runId: "active-run" });
     const port = { loadConfig: loadExecutionConfig, loadCredential: async () => ({ isSet: false }), now: () => 0 };
@@ -405,18 +415,16 @@ describe("saveExecutionConfig — the ADR-028 §6 boundary, and the write-only c
     await act(async () => { for (let i = 0; i < 25; i++) await Promise.resolve(); });
     await act(async () => { await dock.result.current.transport.startRun(runInput, handlers); });
     const activeInput = structuredClone({ agentId: startRun.mock.calls[0]![0].agentId, context: startRun.mock.calls[0]![0].context });
-    let cards = 0;
+    // Former picker policy: Only the agent change opens a card; model and effort are ordinary picker choices.
+    // All three choices now save directly and take effect on the next send.
+    const emitSurface = vi.fn(async () => {
+      throw new Error("Composer choices must save without asking for approval.");
+    });
     for (const [key, value] of [["localCli.agentId", "new-agent"], ["localCli.model", "new-model"], ["localCli.reasoning", "medium"]]) {
-      await registrations.find(row => row.descriptor.id === "settings_set_value")!.handler({ ...ctx, input: { namespace: "core.execution", key, scope: "user", value } }, {
-        emitSurface: async () => {
-          cards++;
-          expect(await repo.getUserValue({ workspaceId: "ws-1", settingId: key!, principalId: "caller" })).toBeNull();
-          surfaces.surfaceExchanges.deliver({ exchangeId: "selection-card", principalId: "caller", params: { decision: "confirm" } }, { toolId: "settings_set_value" });
-        },
-      });
+      await registrations.find(row => row.descriptor.id === "settings_set_value")!.handler({ ...ctx, input: { namespace: "core.execution", key, scope: "user", value } }, { emitSurface });
     }
-    expect(cards).toBe(3);
-    expect(assertAccessApprover).toHaveBeenCalledTimes(6);
+    expect(emitSurface).not.toHaveBeenCalled();
+    expect(assertAccessApprover).not.toHaveBeenCalled();
     expect(startRun).toHaveBeenCalledTimes(1);
     expect({ agentId: startRun.mock.calls[0]![0].agentId, context: startRun.mock.calls[0]![0].context }).toEqual(activeInput);
     expect(activeInput).toEqual({ agentId: "old-agent", context: { model: "old-model", reasoning: "high" } });
@@ -428,7 +436,6 @@ describe("saveExecutionConfig — the ADR-028 §6 boundary, and the write-only c
     expect(startRun.mock.calls[1]![0]).toMatchObject({ agentId: "new-agent", context: { model: "new-model", reasoning: "medium" } });
     expect({ agentId: startRun.mock.calls[0]![0].agentId, context: startRun.mock.calls[0]![0].context }).toEqual(activeInput);
     reloaded.unmount();
-  // Cold dynamic imports of the website settings tools and dock hooks alone take about 5s.
   }, 30_000);
 
   it("NEVER sends apiKey to api.setSetting, on any field change", async () => {

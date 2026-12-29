@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { isSameOriginUrl, normalizeSitePath, resolveSameOriginUrl, verifiedOriginToBaseUrl } from "@jini-ai/diagnostics/web-evidence";
+import { isSameOriginUrl, normalizeSitePath, resolveSameOriginUrl, verifiedOriginToBaseUrl } from "@jini-ai/observability/web-evidence";
 
 /**
  * @file The same-origin boundary — the guarantee that a headless browser Tovu launches on an

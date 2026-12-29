@@ -1,13 +1,13 @@
 import { PUBLISH_CONTENT_CAPABILITY } from "@tovu/publish-content-ui";
 import { describe, expect, it, vi } from "vitest";
 
-import { buildAdminCapabilityExecutors } from "../../App.hooks";
+import { buildAdminCapabilityExecutors } from "../../lib/admin-capability-executors";
 import { resetScreenshotCapturedBus, subscribeToScreenshotCaptured } from "@jini-ai/admin/shell/lib/agent-screenshot-bus";
 import { ADMIN_CAPTURE_SCREENSHOT_CAPABILITY_ID } from "@jini-ai/admin/shell/lib/agent-screenshot";
 import { type PublishRequestResult } from "@jini-ai/cms/publish/content/ui";
 
 /**
- * @file `App.hooks.ts`'s `buildAdminCapabilityExecutors` — the `executors` map
+ * @file `lib/admin-capability-executors.ts`'s `buildAdminCapabilityExecutors` — the `executors` map
  * `useAgentPageBridge` registers under `createFrontendSessionBridge`'s `"admin."` prefix (see that
  * hook's own doc comment, and `agent-screenshot.ts`'s module doc for the capability this answers).
  *

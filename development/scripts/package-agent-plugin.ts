@@ -62,6 +62,8 @@ async function listFilesRecursive(dir: string, prefix = ""): Promise<string[]> {
   const files: string[] = [];
   for (const entry of entries) {
     const relative = prefix ? `${prefix}/${entry.name}` : entry.name;
+    // A plugin's own tests live beside its code; they are not part of what gets installed.
+    if (entry.isDirectory() && entry.name === "__tests__") continue;
     if (entry.isDirectory()) {
       files.push(...(await listFilesRecursive(path.join(dir, entry.name), relative)));
     } else if (entry.isFile()) {

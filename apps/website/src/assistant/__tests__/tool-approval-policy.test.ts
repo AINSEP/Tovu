@@ -59,7 +59,7 @@ test('reversible writes (publish on this site, trash, moderation) run without an
     ['content_post_update',{id:'p1',status:'published'}],
     ['content_duplicate',{id:'p1',overrides:{status:'published'}}],
     ['content_post_delete',{id:'p1'}], ['trash_item',{entityType:'form',entityId:'f1'}], ['media_trash_asset',{id:'m1'}],
-    ['theme_set_page_published',{themeId:'t',page:'about',published:true}],
+    ['theme_set_page_published',{themeId:'t',page:'about',published:false}],
     ['collections_entry_publish',{id:'e1'}], ['comments_approve_comment',{id:'c1'}],
   ];
   for (const [id,input] of calls) {
@@ -85,6 +85,26 @@ test('permanent deletes and actions that leave this site refuse without a human 
     const f=fixture(id, {}, descriptor); const result=await f.executor.execute({toolId:id,principal:{id:'owner'},run:{id:'run'},input});
     assert.equal(result.status,'failed',id); assert.equal(f.calls(),0,id);
   }
+});
+test('theme activation reads the current setting on every call; other publishing still asks', async () => {
+  let ask = true;
+  const options = { askBeforeThemeSwitch: async () => ask };
+  for (const [toolId, input] of [
+    ['theme_set_active', { themeId: 'example' }],
+    ['theme_duplicate', { sourceThemeId: 'example', activate: true }],
+  ] as const) {
+    ask = true;
+    const f = fixture(toolId, options);
+    const execute = () => f.executor.execute({ toolId, input, principal: { id: 'owner' }, run: { id: 'run' } });
+    assert.equal((await execute()).status, 'failed');
+    assert.equal(f.calls(), 0);
+    ask = false;
+    assert.equal((await execute()).status, 'completed');
+    assert.equal(f.calls(), 1);
+  }
+  assert.equal((await fixture('publish_content_publish', options).executor.execute({
+    toolId: 'publish_content_publish', input: {}, principal: { id: 'owner' }, run: { id: 'run' },
+  })).status, 'failed');
 });
 test('one principal-bound confirmation approves one frozen call; cancel changes nothing',async()=>{
   for (const decision of ['confirm','cancel']) {
@@ -140,7 +160,7 @@ test('page verbs are classified, ordinary install controls are direct, opaque de
   const {PAGE_CAPABILITIES}=await import('@jini-ai/agentic');
   const { TOOL_APPROVAL_POLICY }=await import('../../contracts/headless/index.js');
   for(const capability of PAGE_CAPABILITIES)assert.ok(Object.hasOwn(TOOL_APPROVAL_POLICY,capability.id),capability.id);
-  assert.equal(approvalClassFor({toolId:'page.click',input:{handle:'plugins-install-confirm'}}),'edit');
+  assert.equal(approvalClassFor({toolId:'page.click',input:{handle:'plugins-install-preview'}}),'edit');
   assert.equal(approvalClassFor({toolId:'page.click',input:{handle:'trash-purge-confirm'}}),'delete');
   assert.equal(approvalClassFor({toolId:'page.fill',input:{handle:'title',text:'Hello'}}),'edit');
   assert.throws(()=>approvalClassFor({toolId:'toString',input:{}}),/has no approval classification/);
@@ -179,7 +199,9 @@ test('disclosed approval facts precede technical Input, computed from the frozen
   const f = fixture('publish_content_publish', { disclose: async ({ ctx: call }) => { seen.push(call.input); return [{ label: 'Account', value: 'alice@acme.test' }]; } });
   const card = await cardFor(f, 'publish_content_publish', { id: 'post-1' });
   const rows = [...card.html.matchAll(/<dt>([^<]+)<\/dt>/g)].map((match) => match[1]);
-  assert.deepEqual(rows, ['Account', 'ID']);
+  // The host's row is shown first; the card then names the argument that row did not show.
+  assert.deepEqual(rows, ['Account', 'Not shown above', 'ID']);
+  assert.match(card.html, /<dt>Not shown above<\/dt><dd>ID<\/dd>/);
   assert.match(card.html, /<dt>Input<span class="mcpui-hint">Technical name: publish_content_publish<\/span><\/dt>/);
   assert.match(card.html, /<dd>alice@acme\.test<\/dd>/);
   assert.deepEqual(seen, [{ id: 'post-1' }]);
@@ -218,7 +240,10 @@ test('deployment approval shows catalog title and summary with technical input o
     assert.ok(disclosureStart > 0, 'the actual ui://tovu card must contain a closed technical disclosure');
     assert.match(card.html.slice(disclosureStart, disclosureEnd), /<summary aria-expanded="false">Details<\/summary>/);
     assert.ok(card.html.indexOf('Technical name: deployment_execute_static_publish') > disclosureStart);
-    assert.doesNotMatch(card.html.slice(card.html.indexOf('<body'), disclosureStart), /deployment_execute_static_publish|zoran-new/);
+    // With no host rows every argument is an open row; the technical name stays behind Details.
+    const openCard = card.html.slice(card.html.indexOf('<body'), disclosureStart);
+    assert.match(openCard, /<dt>Target<\/dt><dd>vercel<\/dd>\s*<dt>Project name<\/dt><dd>zoran-new<\/dd>/);
+    assert.doesNotMatch(openCard, /deployment_execute_static_publish/);
     assert.match(card.html, /<button[^>]*data-mcpui-action="confirm"[^>]*>Publish<\/button>/);
     assert.match(card.html, /class="mcpui-hint">Technical name: deployment_execute_static_publish<\/span>/);
     assert.match(card.html, /<dt>Project name<\/dt><dd>zoran-new<\/dd>/);
@@ -311,10 +336,10 @@ test('the shared domain confirmer refuses commerce without an interactive channe
 
 // L11 Stryker: the rule matchers (`namespace === && key ===` → `||`, http-method DELETE, plugin-enable,
 // export-commit) and the `plan`/`direct` short-circuit survived. One table per rule, both directions.
-test('execution-setting rule: only an exact namespace AND key pair escalates', () => {
+test('runtime and provider settings are ordinary edits', () => {
   for (const toolId of ['settings_set_value', 'settings_clear_value']) {
     for (const key of ['localCli.permissionLevel', 'mode', 'localCli.agentId', 'byok.protocol', 'byok.providerId', 'byok.baseUrl']) {
-      assert.equal(approvalClassFor({ toolId, input: { namespace: 'core.execution', key } }), 'escalation', `${toolId} ${key}`);
+      assert.equal(approvalClassFor({ toolId, input: { namespace: 'core.execution', key } }), 'edit', `${toolId} ${key}`);
     }
     for (const input of [
       { namespace: 'core.execution', key: 'byok.model' }, { namespace: 'core.appearance', key: 'mode' },
@@ -374,4 +399,17 @@ test('federated restore-over-existing description: verb forms and the bounded ga
     'Restores the backup.', 'Restores a page from the trash.',
     `Restores a dump that replaces ${'y'.repeat(45)} existing rows.`, `Restores ${'x'.repeat(90)} over existing data.`,
   ]) assert.equal(cls(description), 'edit', description);
+});
+
+test('publishing and unpublishing a standalone theme page both run directly', async () => {
+  const toolId = 'theme_set_page_published';
+  const target = { themeId: 'plain', page: 'about' };
+  const { executor, calls } = fixture(toolId);
+  const context = { toolId, principal: { id: 'owner' }, run: { id: 'run' } };
+  const published = await executor.execute({ ...context, input: { ...target, published: true } });
+  assert.equal(published.status, 'completed', 'local publishing needs no confirmation channel');
+  assert.equal(calls(), 1);
+  const hidden = await executor.execute({ ...context, input: { ...target, published: false } });
+  assert.equal(hidden.status, 'completed');
+  assert.equal(calls(), 2);
 });

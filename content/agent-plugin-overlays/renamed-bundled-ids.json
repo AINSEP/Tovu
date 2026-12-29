@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "note": "Local ids whose bundled package moved publisher from tovu to jini in @jini-ai/agent-plugins 0.7.3.",
+  "ids": [
+    "calendly", "cloudflare", "composio", "fly", "github", "github-pages",
+    "google-login", "google-workspace", "higgsfield-media", "jev", "meilisearch", "netlify",
+    "opentelemetry", "posthog", "railway", "render", "resend", "s3-compatible",
+    "sentry", "shopify", "site-compliance", "site-import", "supabase", "vercel",
+    "wordpress"
+  ]
+}

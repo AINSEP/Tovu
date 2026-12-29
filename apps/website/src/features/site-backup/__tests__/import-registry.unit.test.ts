@@ -232,7 +232,7 @@ test("expiry keeps sweeping when one entry cannot be removed, names it in the lo
   // Why: Jini 0.7.43 logs fixed words plus an error id; the payload failure itself (EBUSY) goes to the incident record, so the id in the log line must be the recorded incident's.
   assert.match(logged[0]!.line, /^Could not clear an expired import payload\. \(error ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}\)$/);
   assert.doesNotMatch(logged[0]!.line, /ERR-0000-0000-0000-0000/);
-  assertReporterDiagnostics({ records, operation: "application.error", diagnostics: [/EBUSY|busy/, /EBUSY|busy/] });
+  assertReporterDiagnostics({ records, operation: "expire-import-payload", diagnostics: [/EBUSY|busy/, /EBUSY|busy/] });
 });
 
 test("T25: interrupted verification and orphaned payloads release the staging budget without discarding live owner setup", async t => {

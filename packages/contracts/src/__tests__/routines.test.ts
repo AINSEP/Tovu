@@ -39,6 +39,15 @@ test("routine startup beacons preserve positive counts and safe integer boundari
     { v: 1, enabled: 1, updatedAt: 0 });
 });
 
+test("routine startup beacons enforce the size limit in UTF-8 bytes", () => {
+  const beacon = { v: 1, enabled: 1, updatedAt: 1_730_000_000_000 };
+  const json = JSON.stringify({ ...beacon, note: "café" });
+  const atLimit = json + " ".repeat(4096 - Buffer.byteLength(json, "utf8"));
+
+  assert.deepEqual(parseRoutineBeacon({ text: atLimit }), beacon);
+  assert.equal(parseRoutineBeacon({ text: `${atLimit} ` }), null);
+});
+
 test("routine startup beacons reject each invalid field without coercion", () => {
   const beacon = { v: 1, enabled: 3, updatedAt: 1_730_000_000_123 };
   const cases = [

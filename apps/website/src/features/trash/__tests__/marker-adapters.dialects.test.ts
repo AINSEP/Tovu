@@ -106,7 +106,7 @@ describeEachDialect("trash marker adapters", { tables: TABLES, make: (kernel: Co
     const post = postTrashAdapterOn(kernel);
 
     assert.deepEqual(await post.hide({ workspaceId: WS, entityId: "p-1", at: AT, expectedVersion: 1 }), { ok: true, version: 2 });
-    assert.deepEqual(await post.hide({ workspaceId: WS, entityId: "p-1", at: AT, expectedVersion: null }), { ok: true, version: 2 });
+    assert.deepEqual(await post.hide({ workspaceId: WS, entityId: "p-1", at: AT, expectedVersion: null }), { ok: true, version: 2, noop: true });
     assert.deepEqual(await post.hide({ workspaceId: WS, entityId: "p-1", at: AT, expectedVersion: 7 }), { ok: false, reason: "version-changed" });
     assert.deepEqual(await post.hide({ workspaceId: WS, entityId: "missing", at: AT, expectedVersion: null }), { ok: false, reason: "not-found" });
     const hidden = await kernel.run((db) => db.selectFrom("posts").select(["deleted_at", "updated_at"]).executeTakeFirstOrThrow());

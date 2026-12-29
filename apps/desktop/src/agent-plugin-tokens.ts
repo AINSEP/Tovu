@@ -1,4 +1,5 @@
 import { DesktopIpcRefusal } from "./desktop-ipc-failure.ts";
+import { withExitStatus } from "./child-exit-status.ts";
 /**
  * @file "+ Create website"'s optional "Connect services" step (2026-09-29): the same access-token
  * fields the admin's create form offers, delivered through Tovu's own CLI like everything else this
@@ -29,7 +30,7 @@ import { buildCliSpawnPlan, buildCliEnv, parseCliErrorLine } from "./tovu-server
 interface ListChildLike {
   stdout: Readable;
   stderr: Readable;
-  once(event: "exit", listener: (code: number | null) => void): void;
+  once(event: "exit", listener: (code: number | null, signal: NodeJS.Signals | null) => void): void;
   once(event: "error", listener: (error: Error) => void): void;
 }
 
@@ -123,7 +124,7 @@ async function listTokenSignInPlugins(input: {
   try {
     const plan = buildCliSpawnPlan({ repoRoot: input.repoRoot, cliMode: input.cliMode, cliArgs: ["agent-plugins", "token-sign-in", "--json"] });
     const child = spawnFn(plan.command, plan.args, { env: buildCliEnv({ baseEnv: input.baseEnv, siteDir: scratch }), stdio: ["ignore", "pipe", "pipe"] });
-    const { code, stdout, stderr } = await new Promise<{ code: number | null; stdout: string; stderr: string }>((resolve, reject) => {
+    const { code, signal, stdout, stderr } = await new Promise<{ code: number | null; signal: NodeJS.Signals | null; stdout: string; stderr: string }>((resolve, reject) => {
       let out = "";
       let err = "";
       child.stdout.setEncoding("utf8");
@@ -131,12 +132,12 @@ async function listTokenSignInPlugins(input: {
       child.stdout.on("data", (chunk) => (out += chunk));
       child.stderr.on("data", (chunk) => (err += chunk));
       child.once("error", reject);
-      child.once("exit", (exitCode) => resolve({ code: exitCode, stdout: out, stderr: err }));
+      child.once("exit", (exitCode, exitSignal) => resolve({ code: exitCode, signal: exitSignal, stdout: out, stderr: err }));
     });
     if (code !== 0) {
       const cliError = parseCliErrorLine({ text: stderr });
       const detail = cliError === null ? stderr.trim() : `${cliError.code}: ${cliError.message}`;
-      throw new Error(`tovu agent-plugins token-sign-in failed: ${detail}`);
+      throw new Error(`tovu agent-plugins token-sign-in failed: ${withExitStatus({ detail, code, signal })}`);
     }
     return parsePluginList({ stdout });
   } finally {

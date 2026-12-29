@@ -8,6 +8,8 @@ import type { ChildProcess, Serializable } from "node:child_process";
 import test from "node:test";
 
 import { currentToolExecToken, ensureToolExecToken, TOOL_EXEC_TOKEN_ENV_VAR } from "#src/assistant/daemon-access";
+import { bindProcessIncidentReporter } from "#src/platform/observability/process-incident-reporter";
+import { createRecordingReporter } from "@jini-ai/core/errors/testing";
 import { AGENT_DAEMON_EXIT_CODE } from "@tovu/contracts/daemon-exit-codes";
 import { delegatedAssistantDaemonConnection } from "../assistant-daemon-connection.js";
 import { clearAssistantDaemonFailure, getAssistantDaemonFailureReasonCode, getReadinessSnapshot, setReadinessSnapshot } from "../readiness-state.js";
@@ -151,7 +153,12 @@ test("a desktop daemon is not ready once the IPC parent disconnects", async () =
   assert.equal(isAssistantDaemonReady(), false);
 });
 
-test("an unavailable notice for a different daemon pid keeps this site ready; malformed and site-bound-only notices are refused", async () => {
+test("an unavailable notice for a different daemon pid keeps this site ready; malformed and site-bound-only notices are refused", async t => {
+  // The parent gets a reference to each refusal recorded by the process reporter.
+  const ids = ["ERR-0000-0000-0000-0001", "ERR-0000-0000-0000-0002"];
+  const { reporter, reports } = createRecordingReporter({ ids, iso: "2026-11-28T00:00:00Z" });
+  const previous = bindProcessIncidentReporter({ reporter });
+  t.after(() => { bindProcessIncidentReporter({ reporter: previous }); });
   ensureToolExecToken({ env: {} }, {});
   const parent = new FakeParent();
   startAssistantDaemon(SITE, { parentIpc: parent, registerProcessSignalHandlers: false });
@@ -163,9 +170,10 @@ test("an unavailable notice for a different daemon pid keeps this site ready; ma
   assert.equal(isAssistantDaemonReady(), true);
   assert.deepEqual(parent.replies, [
     { jiniIpc: 1, kind: "reply", id: "other-pid", ok: true, payload: {} },
-    { jiniIpc: 1, kind: "reply", id: "bogus", ok: false },
-    { jiniIpc: 1, kind: "reply", id: "wrong-way", ok: false },
+    { jiniIpc: 1, kind: "reply", id: "bogus", ok: false, errorId: ids[0] },
+    { jiniIpc: 1, kind: "reply", id: "wrong-way", ok: false, errorId: ids[1] },
   ]);
+  assert.equal(reports.length, 2);
 });
 
 test("parking in desktop mode reports the pid to the parent and drops readiness; a refused report is logged", async t => {
@@ -243,6 +251,26 @@ test("desktop mode registers signal handlers that withdraw the scope and then ex
     assert.deepEqual(parent.operations(), ["withdraw"]);
     assert.deepEqual(exits, [0]);
   } finally { removeListeners(added); }
+});
+
+test("a bind failure names the port chosen at demand time, not the one known at boot", async t => {
+  const child = fakeChild();
+  const previousPort = process.env.JINI_AGENT_DAEMON_PORT;
+  delete process.env.JINI_AGENT_DAEMON_PORT;
+  t.after(() => {
+    if (previousPort === undefined) delete process.env.JINI_AGENT_DAEMON_PORT;
+    else process.env.JINI_AGENT_DAEMON_PORT = previousPort;
+  });
+  startAssistantDaemon(SITE, {
+    parentIpc: false, registerProcessSignalHandlers: false,
+    refreshPort: async () => { process.env.JINI_AGENT_DAEMON_PORT = "4555"; },
+    readDiscovery: async () => ({ pid: FAKE_PID, url: "http://127.0.0.1:4555" }),
+    spawnDaemonProcess: () => child.handle,
+  });
+  await ensureAssistantDaemonReady({}, {});
+  child.emitExit(AGENT_DAEMON_EXIT_CODE.PORT_IN_USE, null);
+  assert.match(getAssistantDaemonFailureReasonCode() ?? "", /could not bind 127\.0\.0\.1:4555 /);
+  shutdownAssistantDaemon();
 });
 
 test("site-local mode registers exit and signal handlers that shut the daemon down", async t => {

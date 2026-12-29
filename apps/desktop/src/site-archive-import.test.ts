@@ -18,9 +18,9 @@ function fakeChild() {
     stdin: new PassThrough(), stdout: new PassThrough(), stderr: new PassThrough(), killed: [] as string[],
     once: (event: string, listener: (...args: never[]) => void) => { emitter.once(event, listener as never); return child; },
     kill: (signal?: string) => { child.killed.push(String(signal)); },
-    exitOnly: (code: number | null) => emitter.emit("exit", code),
-    close: (code: number | null) => emitter.emit("close", code),
-    exit: (code: number | null) => { child.exitOnly(code); child.close(code); },
+    exitOnly: (code: number | null, signal: string | null = null) => emitter.emit("exit", code, signal),
+    close: (code: number | null, signal: string | null = null) => emitter.emit("close", code, signal),
+    exit: (code: number | null, signal: string | null = null) => { child.exitOnly(code, signal); child.close(code, signal); },
     fail: (error: Error) => emitter.emit("error", error),
   };
   const stdinText: string[] = [];
@@ -90,6 +90,13 @@ test("a child that dies with no error line reports its exit code and stderr tail
   child.stderr.write("segfault-ish noise");
   child.exit(139);
   await assert.rejects(promise, { message: /exit code 139: segfault-ish noise/ });
+});
+
+test("a child killed by a signal says which signal, not a missing exit code", async () => {
+  const { child, promise } = run({ file: "/a.zip" });
+  child.stderr.write("heap out of memory");
+  child.exit(null, "SIGKILL");
+  await assert.rejects(promise, { message: /Details: stopped by signal SIGKILL: heap out of memory/ });
 });
 
 test("a result that is not the expected shape is refused with a way forward", async () => {
@@ -300,6 +307,37 @@ test("startup tidy finds a staged import on disk and sends a cleanup-only reques
   } finally { fake.child.exit(0); await done; }
 });
 
+for (const suffix of ["stage", "upload.zip", "upload.json", null] as const) {
+  test(`startup tidy checks the payload namespace (${suffix ?? "history and marker only"}) without changing history`, async t => {
+    const appData = fs.mkdtempSync(path.join(tmpdir(), "desktop-import-payloads-"));
+    t.after(() => fs.rmSync(appData, { recursive: true, force: true }));
+    const registry = path.join(appData, "site-imports", "local");
+    const payloads = path.join(registry, "payloads");
+    fs.mkdirSync(payloads, { recursive: true });
+    const id = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
+    const history = path.join(registry, `${id}.json`);
+    const savedHistory = JSON.stringify({ importId: id, status: "ready" });
+    fs.writeFileSync(history, savedHistory);
+    fs.writeFileSync(path.join(registry, "import-index.state.json"), "{}");
+    fs.writeFileSync(path.join(registry, "site-imports.db"), "index fixture");
+    fs.writeFileSync(path.join(payloads, ".namespace-v1"), "");
+    if (suffix === "stage") fs.mkdirSync(path.join(payloads, `${id}.${suffix}`));
+    else if (suffix !== null) fs.writeFileSync(path.join(payloads, `${id}.${suffix}`), "payload fixture");
+    const fake = fakeChild();
+    const commands: string[] = [];
+    const done = tidyInterruptedImports({ appData, repoRoot: REPO_ROOT, cliMode: "source" }, {
+      readDir: dir => dir === tmpdir() ? [] : fs.readdirSync(dir),
+      baseEnv: { PATH: "/usr/bin" },
+      spawnFn: (_command, args) => { commands.push(args.at(-1)!); return fake.child; },
+    });
+    try {
+      assert.deepEqual(commands, suffix === null ? [] : ["import-local"]);
+      assert.deepEqual(fake.stdinText, suffix === null ? [] : ['{"tidy":true}\n']);
+      assert.equal(fs.readFileSync(history, "utf8"), savedHistory);
+    } finally { fake.child.exit(0); await done; }
+  });
+}
+
 test("quit still drains its wait when an import child reports an error rather than an exit", async () => {
   const { child, promise } = run({ file: "/a.zip" });
   const failed = assert.rejects(promise, { message: "child lost its process handle" });
@@ -331,6 +369,17 @@ test("only the last 64 KiB of child output is kept, so an error line scrolled fa
     assert.equal(error.message.endsWith("progress\nfinal words"), true);
     return true;
   });
+});
+
+test("startup tidy logs why leftovers could not be removed", async (t) => {
+  const warn = t.mock.method(console, "warn", () => {});
+  await tidyInterruptedImports({ appData: "/profile", repoRoot: REPO_ROOT, cliMode: "source" }, {
+    readDir: () => ["0.upload.zip"], baseEnv: { PATH: "/usr/bin" },
+    spawnFn: () => { throw Object.assign(new Error("spawn failed"), { code: "ENOENT" }); },
+  });
+  assert.deepEqual(warn.mock.calls.map((call) => call.arguments), [
+    ["[site-import] leftovers from an interrupted import were not removed: Error(ENOENT)"],
+  ]);
 });
 
 test("startup tidy never fails the launch when the importer cannot even be started", async () => {

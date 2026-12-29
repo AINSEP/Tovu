@@ -1,4 +1,7 @@
+import { ProviderKeysSetting } from "../settings/ProviderKeysSetting";
 import { resolveByokConfig } from "@jini-ai/admin/screens/settings/rules";
+import { LoadFailed } from "../../components/LoadFailed/LoadFailed";
+import { HostExecutionTab } from "../../components/HostExecutionTab";
 import { createAdminByokKeyPanelTranslator } from "@jini-ai/admin/shell/components/AdminByokKeyPanel.hooks";
 import { resolveAdminByokFooterStatusLine } from "@/hooks/use-admin-execution-credential.hooks";
 import { createAiAssistantTranslator, useHostAssistantRestartAllowed } from "./AiAssistant.hooks";
@@ -11,8 +14,8 @@ import { isDesktopAdmin, scopeKeys } from '../settings/ai-agent-presentation';
 import { localCliScopeCopy } from '@jini-ai/chat/react/admin-execution/ai-agent-presentation';
 import { hostLocalCliScopeLabel } from '../../integrations/jini-admin/settings-execution-copy';
 import {
+  AgentIcon,
   ByokProviderForm,
-  ExecutionTab,
   SETTINGS_DIALOG_DICTIONARIES,
 } from "@jini-ai/ui";
 import { I18nProvider, SettingsDialogShell, type SettingsDialogTab } from "@jini-ai/admin/react/kit";
@@ -112,13 +115,26 @@ function TabIcon({ children }: { children: React.ReactNode }) {
 }
 
 // `t` is required: the only caller (`AiAssistant`) always threads its own, so a default never applied.
+/**
+ * The previous layout gave the roadmap its own tab rather than a trailing accordion on the visitor tab.
+ *
+ * Worth stating why, because the original placement had a real argument behind it: the roadmap
+ * sat directly under the enable switch so that somebody about to turn the assistant on would
+ * read "no cost ceiling, no live spend view" in the same glance as the switch itself. That
+ * argument was sound when this screen was one column. It stops working once the visitor tab
+ * also carries a credential form — the gaps end up below a fold, after the thing an operator
+ * actually came to do, which is worse than a tab they can see the label of from the top.
+ *
+ * The label stays blunt ("Not built yet") specifically so the tab strip keeps doing the
+ * disclosure job the accordion used to do. A softer label like "Roadmap" would hide it.
+ * The current disclosure names the missing controls explicitly for the same reason.
+ */
 function RoadmapChecklist({ t }: { t: (key: string) => string }) {
   return (
     <section className="assistant-roadmap">
-      <h2>{t("Not built yet")}</h2>
       <p className="muted-cell">
         {t(
-          "These operator controls are planned but not implemented. Nothing below is active — turning the assistant on today means running it without a cost ceiling, without per-visitor rate limiting, and without a live activity view.",
+          "These operator controls are planned but not implemented. Nothing below is active — turning the assistant on today means running it without a cost ceiling and without a live activity view.",
         )}
       </p>
       {ROADMAP.map((item) => (
@@ -182,12 +198,14 @@ export function AdminExecutionMode(props: AdminExecutionModeProps) {
       {execution.loadError ? <div className="save-error">{execution.loadError}</div> : null}
       <AdminByokMigrationPrompt useAdminLocaleHook={useAdminLocale} createTranslator={createAdminByokKeyPanelTranslator} controller={adminCredential} agentHandle="ai-assistant-admin-byok-migration" />
       {executionPolicy.note && <p className="muted-cell" role="status">{executionPolicy.note}</p>}
-      <ExecutionTab
+      <HostExecutionTab
         presets={DEFAULT_PROVIDER_PRESETS}
         config={executionPolicy.config}
         onConfigChange={executionPolicy.onConfigChange}
         localCliUnavailableReason={executionPolicy.unavailableReason}
         port={port.current}
+        // Without this the CLI cards draw the first letter of each tool's name instead of its mark.
+        renderAgentIcon={(agent) => <AgentIcon id={agent.id} />}
         // Detection runs wherever the Tovu SERVER runs. On desktop that is this computer;
         // on a deployed CMS it is a different one. Share Settings' bridge-based scope copy
         // so neither mount makes a false claim about whose CLIs these are.
@@ -202,9 +220,10 @@ export function AdminExecutionMode(props: AdminExecutionModeProps) {
         apiKeyStoredExternally={adminCredential.apiKeyStoredExternally}
         apiKeyPlaceholder={adminCredential.apiKeyPlaceholder}
         canDiscoverModels={adminCredential.canDiscoverModels}
+        credentialRead={adminCredential.credentialRead}
         describeProbeError={createProbeErrorDescriber({ t })}
         apiKeyFooter={<AdminByokKeyFooter useAdminLocaleHook={useAdminLocale} createTranslator={createAdminByokKeyPanelTranslator} resolveByokFooterStatusLine={resolveAdminByokFooterStatusLine} controller={adminCredential} agentHandle="ai-assistant-admin-byok-save-key" t={t} />}
-        formFooter={<AdminByokSettingsFooter useAdminLocaleHook={useAdminLocale} createTranslator={createAdminByokKeyPanelTranslator} controller={adminCredential} agentHandle="ai-assistant-admin-byok-save-settings" t={t} />}
+        formFooter={<><AdminByokSettingsFooter useAdminLocaleHook={useAdminLocale} createTranslator={createAdminByokKeyPanelTranslator} controller={adminCredential} agentHandle="ai-assistant-admin-byok-save-settings" t={t} /><ProviderKeysSetting t={t} /></>}
       />
       {/*
         Save feedback for the ledger's OWN debounced auto-save — `SettingsUi.tsx` gets the equivalent
@@ -398,7 +417,7 @@ export function VisitorCredentialKeyFooter({
 
 /**
  * The "Save model settings" control and status line, in `ByokProviderForm`'s `modelFooter` slot.
- * It saves Model plus the Base URL and Max tokens inside Advanced; it never writes the key.
+ * It saves Model plus the Base URL inside Advanced; it never writes the key.
  *
  * Gated on `dirty` exactly as the old single Save was: this is the button that could otherwise
  * offer, on load, to write back the values the server just sent — or, if hydration had failed, this
@@ -448,6 +467,32 @@ interface VisitorCredentialFormProps {
   t?: (key: string) => string;
 }
 
+/** The visitor assistant's provider picker. The native provider select uses the controller's saved/default choice and snapshot rules. */
+function VisitorProviderSelect({ preset, providerGroups, selectPresetById, t }: Pick<VisitorCredentialFormController, "preset" | "providerGroups" | "selectPresetById"> & {
+  t: (key: string) => string;
+}) {
+  const providerSelectId = useId();
+  return (
+    <div className="visitor-inline-field">
+      <label className="jini-field-label" htmlFor={providerSelectId}>{t("Provider")}</label>
+      <select id={providerSelectId} className="jini-input visitor-compact-select" value={preset?.id ?? ""}
+        onChange={(event) => selectPresetById({ presetId: event.target.value })}
+        {...agentHandle({ handle: "ai-assistant-visitor-provider" }, { role: "field", label: "Visitor assistant provider" })}>
+        {preset ? null : <option value="" disabled>{t("Custom endpoint")}</option>}
+        {providerGroups.map((group) => (
+          <optgroup key={group.label} label={t(group.label)}>
+            {group.options.map(({ preset: option, configured }) => (
+              <option key={option.id} value={option.id}>
+                {configured ? t("{name} (configured)").replace("{name}", () => option.title) : option.title}
+              </option>
+            ))}
+          </optgroup>
+        ))}
+      </select>
+    </div>
+  );
+}
+
 export function VisitorCredentialForm({
   useVisitorCredentialFormHook,
   useStoredCredentialHintHook,
@@ -475,8 +520,6 @@ export function VisitorCredentialForm({
     runTestConnection,
   } = useVisitorCredentialFormHook();
 
-  // The native provider select uses the controller's saved/default choice and snapshot rules.
-  const providerSelectId = useId();
   const apiKeyPlaceholder = useStoredCredentialHintHook({ stored, storedKeyIsForOtherEndpoint, storedCredentialHint, useAdminLocale: useAdminLocaleHook });
 
   if (loadState.status === "loading") return <p role="status">{t("Loading saved settings…")}</p>;
@@ -487,23 +530,7 @@ export function VisitorCredentialForm({
       {/* Same `jini-settings-byok` section wrapper `ExecutionTab` puts around its provider picker and
           form, so the form inherits the spacing the shared stylesheet already defines for it. */}
       <section className="jini-settings-section jini-settings-byok">
-        <div className="visitor-inline-field">
-          <label htmlFor={providerSelectId}>{t("Provider")}</label>
-          <select id={providerSelectId} className="jini-input visitor-compact-select" value={preset?.id ?? ""}
-            onChange={(event) => selectPresetById({ presetId: event.target.value })}
-            {...agentHandle({ handle: "ai-assistant-visitor-provider" }, { role: "field", label: "Visitor assistant provider" })}>
-            {preset ? null : <option value="" disabled>{t("Custom endpoint")}</option>}
-            {providerGroups.map((group) => (
-              <optgroup key={group.label} label={t(group.label)}>
-                {group.options.map(({ preset: option, configured }) => (
-                  <option key={option.id} value={option.id}>
-                    {configured ? t("{name} (configured)").replace("{name}", () => option.title) : option.title}
-                  </option>
-                ))}
-              </optgroup>
-            ))}
-          </select>
-        </div>
+        <VisitorProviderSelect preset={preset} providerGroups={providerGroups} selectPresetById={selectPresetById} t={t} />
 
       {/* `canTestConnection` left at its default (true): the probe is real here. It posts the typed
           key to the same admin route the Settings screen uses, so it answers "is this key good?"
@@ -512,7 +539,7 @@ export function VisitorCredentialForm({
           UPSTREAM in `@jini-ai/ui` for this screen rather than a fork of the component — the standing
           decision on this workstream. Show sits on the key's own line, Test key + Save key in a row
           under it (owner, 2026-10-09); their results go directly under that; "Save model settings" sits directly under Model;
-          Base URL and Max tokens (rarely changed) fold behind "Advanced" after Model. */}
+          Base URL (rarely changed) folds behind "Advanced" after Model. */}
       <ByokProviderForm
         presets={DEFAULT_PROVIDER_PRESETS}
         config={config}
@@ -533,7 +560,7 @@ export function VisitorCredentialForm({
         apiKeyStoredExternally={hasUsableKey}
         deferMissingFeedback
         apiKeyPlaceholder={apiKeyPlaceholder}
-        collapseAdvanced
+        collapseAdvanced showMaxTokensField={false /* visitor replies use a fixed server limit */}
         apiKeyActions={
           <VisitorCredentialKeyActions
             config={config}
@@ -622,7 +649,7 @@ interface AiAssistantProps extends Pick<AdminExecutionModeProps, "useAdminLocale
   useAiAssistantTabHook: typeof useAiAssistantTab;
   useWiredAdminLocaleHook: typeof useWiredAdminLocale;
   useAiAssistantLocaleSyncHook: typeof useWiredSettingsLocaleSync;
-  /** Required controller hook; panels.tsx supplies the live binding and tests inject a fake. */
+  /** Required controller hook; ai-assistant-panel.tsx supplies the live binding and tests inject a fake. */
   useAiAssistantHook: typeof useWiredAiAssistant;
   /**
    * The `?tab=` query value from `panels.tsx`'s `ai-assistant` route (`URLSearchParams.get` returns
@@ -642,10 +669,22 @@ export function AiAssistant(props: AiAssistantProps) {
   const locale = props.useWiredAdminLocaleHook();
   const t = createAiAssistantTranslator({ locale });
 
-  if (loadError) return <div className="notice error">{loadError}</div>;
+  if (loadError) {
+    return (
+      <div className="page ai-assistant-page">
+        <div className="page-header">
+          <div className="page-header-text">
+            <h1 className="page-title">{translateAdminNavLabel({ locale: document.documentElement.lang || "en", key: "AI Assistant" })}</h1>
+          </div>
+        </div>
+        <LoadFailed message="Couldn't load these settings." detail={loadError} requestPath="/assistant/settings" />
+      </div>
+    );
+  }
   if (!settings) return <div className="notice">{t("Loading AI assistant settings…")}</div>;
 
   // Visitor and admin credentials stay on separate tabs; planned controls have their own disclosure.
+  // The visitor disclosure describes the current limits in the provider panel.
   const tabs: SettingsDialogTab[] = [
     {
       id: "visitor",
@@ -665,9 +704,17 @@ export function AiAssistant(props: AiAssistantProps) {
       // per-tool Auto | Ask first | Off list. See `VisitorAssistantTabs`.
       panel: (
         <VisitorAssistantTabs t={t} {...visitorAssistantTabsBindings} toolsPanel={<VisitorToolsPanel t={t} {...visitorToolsPanelBindings} />} providerPanel={
-          <VisitorAssistantPanel t={t} CredentialForm={BoundVisitorCredentialForm} InfoTip={InfoTip}
-            useVisitorCredentialFormHook={useWiredVisitorCredentialForm} useVisitorAssistantPanelHook={useVisitorAssistantPanel}
-            controller={{ settings, saving, saveError, setPublicEnabled, setWidget }} />
+          <>
+            {/* Keep the limits visible before the credential form. Below it, the missing
+                cost controls were easy to miss while enabling the visitor assistant. */}
+            <details>
+              <summary>{t("Operator controls that are planned but not implemented.")}</summary>
+              <RoadmapChecklist t={t} />
+            </details>
+            <VisitorAssistantPanel t={t} CredentialForm={BoundVisitorCredentialForm} InfoTip={InfoTip}
+              useVisitorCredentialFormHook={useWiredVisitorCredentialForm} useVisitorAssistantPanelHook={useVisitorAssistantPanel}
+              controller={{ settings, saving, saveError, setPublicEnabled, setWidget }} />
+          </>
         } />
       ),
     },
@@ -683,32 +730,6 @@ export function AiAssistant(props: AiAssistantProps) {
         </TabIcon>
       ),
       panel: <AdminAssistantTabPanel {...props} t={t} />,
-    },
-    {
-      id: "roadmap",
-      label: t("Not built yet"),
-      title: t("Not built yet"),
-      subtitle: t("Operator controls that are planned but not implemented."),
-      icon: (
-        <TabIcon>
-          <path d="M9 2.5v6.5l4 2.2" />
-          <circle cx="9" cy="9" r="6.5" strokeDasharray="2.4 2.2" />
-        </TabIcon>
-      ),
-      /**
-       * Its own tab rather than a trailing accordion on the visitor tab.
-       *
-       * Worth stating why, because the original placement had a real argument behind it: the roadmap
-       * sat directly under the enable switch so that somebody about to turn the assistant on would
-       * read "no cost ceiling, no live spend view" in the same glance as the switch itself. That
-       * argument was sound when this screen was one column. It stops working once the visitor tab
-       * also carries a credential form — the gaps end up below a fold, after the thing an operator
-       * actually came to do, which is worse than a tab they can see the label of from the top.
-       *
-       * The label stays blunt ("Not built yet") specifically so the tab strip keeps doing the
-       * disclosure job the accordion used to do. A softer label like "Roadmap" would hide it.
-       */
-      panel: <RoadmapChecklist t={t} />,
     },
   ];
 
@@ -745,11 +766,9 @@ export function AiAssistant(props: AiAssistantProps) {
       <I18nProvider initialLocale={locale} dictionaries={SETTINGS_DIALOG_DICTIONARIES} fallbackLocale="en" syncDocumentAttributes={false}>
         <AiAssistantLocaleSync locale={locale} useAiAssistantLocaleSyncHook={props.useAiAssistantLocaleSyncHook} />
         {/*
-          Classic's light pin is REQUIRED, not cosmetic. With the attribute absent entirely the shell's stylesheet falls
-          through to its dark variant, which is why this panel rendered dark inside an otherwise-light
-          admin. Pinned to light rather than wired to a setting because this screen has no appearance
-          control of its own and Classic's dark paint here was never verified. Glass follows the
-          document's resolved scheme through the shared controller at this same boundary.
+          The theme boundary is REQUIRED, not cosmetic. With the attribute absent entirely the shell's stylesheet falls
+          through to its dark variant, which is why this panel once rendered dark inside an otherwise-light
+          admin. It follows the document's resolved scheme through the shared controller.
 
           `--page-flow` opts out of `.settings-ui-section`'s full-height layout; see that modifier's
           comment in styles.css for the nested-scroller trap it exists to avoid.

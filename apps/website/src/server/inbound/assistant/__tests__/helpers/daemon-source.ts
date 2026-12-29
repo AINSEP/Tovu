@@ -3,7 +3,7 @@ import { createRunStartHandler, type RunStartRequired, type RunStartOptional } f
 import { createLiveRunTracker, resolveResumeSessionField, wouldForcedColdStartLoseConversationContext, resolveHostMintedSessionId, resolveNewSessionField, createConversationStartLock } from '@jini-ai/daemon/session-coordination';
 import { assistantCliPermissions, resolveFullCliAccess, resolveAssistantCliPermissions, fullCliEnvLock, isHostedAssistantRuntime } from "@tovu/contracts/assistant-native-fallbacks";
 import { resolveNativeToolPolicy } from "@jini-ai/agent-runtime/native-tool-policy";
-import { resolveHostSignals } from "#src/server/runtime/composition/host-signals";
+import { resolveHostSignals } from "#src/features/agent-plugins/host-signals";
 import { createToolGapCollector } from "@jini-ai/daemon/tool-audit";
 import { redactSecretShapes } from "@tovu/contracts/secret-redaction";
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
@@ -16,7 +16,7 @@ import ts from "typescript";
 import { admittedToolSources, type AgentExecutorRunInput, type RunLifecycle } from "@jini-ai/daemon";
 import { createChatSettingsSnapshot } from "@jini-ai/daemon/chat-settings";
 import { isTerminalRunState } from "@jini-ai/protocol";
-import { type readAssistantRunToolPolicy as ReadAssistantRunToolPolicy, assistantRunPlan, assistantToolSetupMessage } from "../../assistant-run-tool-policy.js";
+import { type readAssistantRunToolPolicy as ReadAssistantRunToolPolicy, assistantRunPlan, assistantToolSetupMessage, resolveRunPermissions } from "../../assistant-run-tool-policy.js";
 import { assistantRunToolFacts } from "../../assistant-run-tool-facts.js";
 
 import { createEarlySessionCapture } from "../../early-run-session.js";
@@ -34,7 +34,7 @@ import { ASSISTANT_DISALLOWED_TOOLS, resolveAssistantDisallowedTools } from "@to
 import { resolveAssistantRuntimeLaunch } from "../../assistant-runtime-guidance.js";
 import { claimBrowserForRun, releaseBrowserForRun, releasingBrowserToo } from "../../assistant-browser-lease.js";
 import { createAgentSelectionResolver, getAgentDef } from "@jini-ai/agent-runtime";
-import { createTracker } from "@jini-ai/diagnostics/observability/node";
+import { createTracker } from "@jini-ai/observability/node";
 
 const rawSource = ts.createSourceFile(
   "agent-daemon-scope.ts",
@@ -166,8 +166,8 @@ function createFixtureNativeBindings({ overrides }: { overrides: Record<string, 
       const hostSignals = bindings.resolveHostSignals({ env: required.env });
       const settings = bindings.resolveFullCliAccess({ isOwner, env: required.env }, { hostSignals })
         ? await bindings.readAssistantCliPermissions({ ...required.deps, principalId: required.principalId, settingsReady: required.deps.settingsUiTabsReady }, {}) : assistantCliPermissions({ enabled: false });
-      const effective = bindings.resolveAssistantCliPermissions({ isOwner, env: required.env, settings, agentId: required.agentId }, { hostSignals });
       const def = required.getDef({ id: required.agentId });
+      const effective = resolveRunPermissions({ isOwner, env: required.env, settings, def, agentId: required.agentId });
       const policy = bindings.resolveNativeToolPolicy({ def: def ?? {}, policy: { nativeToolAccess: effective.enabled, nativeCapabilities: effective.capabilities } });
       const lock = !isOwner ? "not_owner" : isHostedAssistantRuntime({ env: required.env }, { hostSignals }) ? "hosted" : fullCliEnvLock({ env: required.env });
       return { isOwner, def, settings, effective, policy, nativeCapabilities: effective.capabilities, lock, settingsSource: "site" as const };
@@ -270,7 +270,7 @@ export async function captureDaemonRun(context: Record<string, unknown>, options
   let resolve!: (input: AgentExecutorRunInput) => void;
   let reject!: (error: unknown) => void;
   const captured = new Promise<AgentExecutorRunInput>((yes, no) => { resolve = yes; reject = no; });
-  const timer = setTimeout(() => reject(new Error("onStarted did not call the executor")), 1000);
+  let timer: ReturnType<typeof setTimeout> | undefined;
   const runId = options.runId ?? "daemon-test-run";
   try {
     if (!options.bindings?.routeDeps) assert.equal(context.conversationId, undefined, "session I/O requires explicit fixture ports");
@@ -292,6 +292,8 @@ export async function captureDaemonRun(context: Record<string, unknown>, options
       ownerRetentionMs: ports.RUN_OWNER_RETENTION_MS, stoppingRunWaitMs: ports.STOPPING_RUN_WAIT_MS, concurrentRunRefusalMessage: ports.CONCURRENT_RUN_REFUSAL_MESSAGE,
       ensureJsonAgentInstall: ports.verifyJsonAgentInstall ?? ports.ensureJsonAgentInstall,
     }).filter(([, value]) => value !== undefined)) as RunStartOptional);
+    // The watchdog measures the startup callback, after the fixture has built its ports.
+    timer = setTimeout(() => reject(new Error("onStarted did not call the executor")), 1000);
     onStarted({
       request: { contextRef: JSON.stringify({ principalId: "daemon-test-principal", prompt: "Exercise the run lifecycle", ...context }), ...options.request },
       run: { id: runId, state: "running" },

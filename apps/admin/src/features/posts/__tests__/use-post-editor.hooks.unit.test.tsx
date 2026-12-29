@@ -1,3 +1,4 @@
+import { t as translatePosts } from "../posts-i18n";
 import { PostAutosaveRecoveryBanner } from "@jini-ai/admin/posts/editor/notices/PostAutosaveRecoveryBanner";
 import { standingDraftRecoveryMessage } from "@jini-ai/ui/panel-kit";
 import { AdminContentEditorContext, completeAdminContentResponse, createAdminContentExecutors, type AdminContentEditor } from "@/lib/admin-live-content";
@@ -677,6 +678,25 @@ describe("usePostEditor — pending-content-preview debounce (2026-08-14, moved 
     expect(form.submit, "a clean draft's Preview tab must still POST its bodyJson through the real template — not silently do nothing").toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    ["author", (editor: PostEditorController) => editor.setAuthor("Someone Else")],
+    ["showAuthor", (editor: PostEditorController) => editor.setShowAuthor(true)],
+    ["featured image", (editor: PostEditorController) => editor.setFeaturedMediaId("m-new")],
+  ] as const)("re-submits a published post's preview when only its %s changed", async (_field, change) => {
+    const port = createFakePostEditorPort({ post: { ...POST, status: "published" } });
+    const { result } = renderHook(() => usePostEditor({ postId: "p1", deps: { routeKeys: createPostEditorRouteKeyStore(), port, navigate: fakeNavigate(), t: fakeT } }));
+    await waitFor(() => expect(result.current.editor).not.toBeNull());
+    const form = attachFakeForm(result.current.previewFormRef);
+
+    vi.useFakeTimers();
+    act(() => result.current.setView("preview"));
+    vi.advanceTimersByTime(500);
+    expect(form.submit, "an unchanged published post shows the live page").not.toHaveBeenCalled();
+    act(() => change(result.current));
+    vi.advanceTimersByTime(500);
+    expect(form.submit).toHaveBeenCalledTimes(1);
+  });
+
   // 2026-10-05 owner bug: toggling full screen remounted the form + iframe pair without changing any
   // editor state, so the new, empty iframe was never submitted into and the draft preview went blank.
   it("re-submits into a NEWLY attached form when nothing else changed — a remounted iframe starts empty", async () => {
@@ -747,15 +767,17 @@ describe("usePostEditor — dirty guard / confirmLeave", () => {
     expect(confirmSpy).not.toHaveBeenCalled();
   });
 
-  it("confirmLeave prompts via window.confirm once dirty, and returns the operator's answer", async () => {
+  it("confirmLeave shows a localized prompt and returns the operator's answer", async () => {
     const port = createFakePostEditorPort({ post: POST });
-    const { result } = renderHook(() => usePostEditor({ postId: "p1", deps: { routeKeys: createPostEditorRouteKeyStore(), port, navigate: fakeNavigate(), t: fakeT } }));
+    const t = (key: string) => translatePosts({ locale: "es", key });
+    const { result } = renderHook(() => usePostEditor({ postId: "p1", deps: { routeKeys: createPostEditorRouteKeyStore(), port, navigate: fakeNavigate(), t } }));
     await waitFor(() => expect(result.current.post).not.toBeNull());
     act(() => result.current.setSlug({ value: "changed" }));
     await waitFor(() => expect(result.current.dirty).toBe(true));
 
-    vi.spyOn(window, "confirm").mockReturnValueOnce(false);
+    const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false);
     expect(result.current.confirmLeave()).toBe(false);
+    expect(confirm).toHaveBeenCalledExactlyOnceWith("Tienes cambios sin guardar. ¿Salir sin guardar?");
   });
 });
 
@@ -835,7 +857,7 @@ describe("usePostEditor — save", () => {
     expect(result.current.message).toMatch(/^Published/);
   });
 
-  it("a server failure shows a short plain line, not the raw server string the failure notice already carries", async () => {
+  it("a server failure shows a short plain line, then the server's own text and code (Jini 0.7.48)", async () => {
     const port = createFakePostEditorPort({ post: POST });
     port.updatePost = async () => { throw Object.assign(new Error("boom"), { status: 500 }); };
     const { result } = renderHook(() => usePostEditor({ postId: "p1", deps: { routeKeys: createPostEditorRouteKeyStore(), port, navigate: fakeNavigate(), t: fakeT } }));
@@ -843,7 +865,7 @@ describe("usePostEditor — save", () => {
     act(() => result.current.setSlug({ value: "new-slug" }));
     await waitFor(() => expect(result.current.dirty).toBe(true));
     await act(async () => { await result.current.save({}); });
-    expect(result.current.error).toBe("Not saved. Your edits are still here.");
+    expect(result.current.error).toBe("Not saved. Your edits are still here. boom (500)");
     expect(result.current.dirty).toBe(true);
   });
 
@@ -1477,6 +1499,23 @@ describe("usePostEditor — standing-draft autosave + recovery", () => {
     }
   });
 
+  it("does not autosave when only the featured image changed: a parked draft carries no image", async () => {
+    vi.useFakeTimers();
+    try {
+      const port = createFakePostEditorPort({ post: POST });
+      const { result } = renderHook(() => usePostEditor({ postId: "p1", deps: { routeKeys: createPostEditorRouteKeyStore(), port, navigate: fakeNavigate(), t: fakeT } }));
+      await act(async () => vi.advanceTimersByTimeAsync(0));
+
+      act(() => result.current.setFeaturedMediaId("m-new"));
+      expect(result.current.contentDirty).toBe(true);
+      await act(async () => vi.advanceTimersByTimeAsync(3001));
+
+      expect(port.putAutosaveCalls).toHaveLength(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("a successful save clears the standing draft, even when nothing was ever recovered", async () => {
     const port = createFakePostEditorPort({ post: POST });
     const { result } = renderHook(() => usePostEditor({ postId: "p1", deps: { routeKeys: createPostEditorRouteKeyStore(), port, navigate: fakeNavigate(), t: fakeT } }));
@@ -1879,7 +1918,8 @@ describe("usePostEditor — optimistic concurrency", () => {
     });
 
     expect(result.current.saveConflict).toBeNull();
-    expect(result.current.error).toBe("slug 'taken' already exists");
+    // Jini 0.7.50 replaces the server's raw slug refusal with a plain translated line (fakeT is the identity).
+    expect(result.current.error).toBe("Choose a different URL slug for this post.");
   });
 
   // Was "falls back to an unguarded save only when no post has loaded yet": that save wrote the

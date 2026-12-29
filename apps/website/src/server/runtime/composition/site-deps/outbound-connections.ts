@@ -1,3 +1,4 @@
+import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import type { composeEventsOrigin } from "./events-origin.js";
 import type { composeAgentPluginBootstrap } from "./agent-plugin-bootstrap.js";
 import type { SiteStore } from "../open-site-store.js";
@@ -72,7 +73,14 @@ function readBundledPublicConfigNames(): readonly string[] {
   return bundledPublicConfigNames({
     pluginIds: [...SELECTED_AGENT_PLUGIN_PACKAGES.keys()],
     readManifest: ({ pluginId }) => {
-      try { return JSON.parse(readFileSync(resolveFrom.resolve(`${SELECTED_AGENT_PLUGIN_PACKAGES.get(pluginId)}/jini-admin-surfaces.json`), "utf8")); } catch { return null; }
+      try { return JSON.parse(readFileSync(resolveFrom.resolve(`${SELECTED_AGENT_PLUGIN_PACKAGES.get(pluginId)}/jini-admin-surfaces.json`), "utf8")); }
+      catch (error) {
+        // A plugin can omit this optional surface manifest.
+        if ((error as NodeJS.ErrnoException).code !== "MODULE_NOT_FOUND") {
+          console.debug("Could not read a bundled plugin's admin surfaces", describeErrorForLog({ err: error }));
+        }
+        return null;
+      }
     },
   });
 }

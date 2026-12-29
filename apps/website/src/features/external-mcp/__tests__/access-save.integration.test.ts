@@ -7,7 +7,7 @@ import { ToolInputError, type SurfaceEmission, type ToolExecutionContext } from 
 import { buildExternalMcpRegistrations } from '../tool-registrations.js';
 import { InMemoryExternalMcpServerRepo } from '../external-mcp-store.memory.js';
 import { buildExternalMcpSaveForm, mergeExternalMcpSavePrefill } from '@jini-ai/mcp/external/save-form';
-import { externalMcpAccessSnapshot } from '@jini-ai/mcp/federation/hosted';
+import { externalMcpAccessSnapshot, readExternalMcpToolGrants } from '@jini-ai/mcp/federation/hosted';
 import type { ExternalMcpServerRecord } from '@jini-ai/core/contracts/hosted-mcp';
 import type { ExternalMcpServerView } from '../contracts.js';
 import type { ExternalMcpToolDeps } from '@jini-ai/core/contracts/site/external-mcp-tool-ports';
@@ -140,7 +140,9 @@ test('grant removals and disabling remain available without a cached catalog', a
   const pending = f.invoke(); await turn();
   assert.equal(f.emissions.length, 1); f.answer({ decision: 'confirm' });
   assert.equal((await pending as { saved: boolean }).saved, true);
-  assert.deepEqual((await f.repo.findByServerId(key))!.allowedToolNames, '[]');
+  const saved = (await f.repo.findByServerId(key))!;
+  assert.equal(saved.enabled, false);
+  assert.deepEqual(readExternalMcpToolGrants(saved, { strict: true }), { allowedToolNames: [], writeAllowedToolNames: [] });
 });
 
 test('credential setup discloses fixed grant lists without editable access fields', () => {
@@ -150,13 +152,17 @@ test('credential setup discloses fixed grant lists without editable access field
   const disclosure = JSON.stringify(form.details); assert.match(disclosure, /read, write/); assert.match(disclosure, /May write/);
 });
 
+// Exact, because this sentence is how the person learns where to go: a local command can be checked
+// first, and a connection that is off is turned on in Settings.
+const NO_CHECKED_LIST = "The 'source' connection has no checked list of tools for this change. If it is a local command, test it first (external_mcp_probe_connection), then ask again with the tool names it lists. Otherwise open Integrations → External MCP, turn the connection on, then choose its allowed tools in Tools after it connects. Nothing was changed.";
+
 for (const reason of ['catalog', 'approver'] as const) test(`configuration details still require current ${reason} before a card`, async t => {
   const f = await fixture({ configuration: true, knownNames: reason === 'catalog' ? null : ['read', 'write'] });
   t.after(() => f.controller.abort());
   if (reason === 'approver') f.revokeApprover();
   const pending = f.invoke(); void pending.catch(() => {}); await turn();
   if (f.emissions.length > 0) f.controller.abort();
-  await assert.rejects(pending, /verified|approver|signed-in/i);
+  await assert.rejects(pending, reason === 'catalog' ? { message: NO_CHECKED_LIST } : /verified|approver|signed-in/i);
   assert.equal(f.emissions.length, 0);
   assert.deepEqual(await f.repo.findByServerId(key), f.original);
 });
@@ -224,9 +230,8 @@ test('a disabled source without a catalog points to its usable connection settin
   const pending = f.invoke();
   await assert.rejects(pending, error => {
     assert.ok(error instanceof Error);
-    assert.match(error.message, /Settings → External MCP/);
-    assert.match(error.message, /enable|turn on/i);
-    assert.doesNotMatch(error.message, /external_mcp_get_admissions|external_mcp_probe_connection/);
+    assert.equal(error.message, NO_CHECKED_LIST);
+    assert.doesNotMatch(error.message, /external_mcp_get_admissions/);
     return true;
   });
   assert.equal(f.emissions.length, 0);

@@ -35,12 +35,18 @@ export function resolveMessages({ raw }: { raw: unknown }, _optional = {}): Prov
   for (let index = raw.length - 1; index >= 0 && messages.length < MAX_HISTORY_MESSAGES; index -= 1) {
     const message = readByokHistoryMessage({ entry: raw[index] }, {});
     if (!message) continue;
-    const { role, content, secretRedacted } = message;
-    const modelContent = role === "user" ? guardUserText({ text: content }, {
-      modelNote: currentUserTurn ? CREDENTIAL_PASTE_MODEL_NOTE : "", secretRedacted: secretRedacted === true,
-    }) : content;
-    if (role === "user") currentUserTurn = false;
-    messages.push({ role, content: modelContent });
+    messages.push({ role: message.role, content: modelContent({ message, currentUserTurn }) });
+    if (message.role === "user") currentUserTurn = false;
   }
   return messages.reverse();
+}
+
+/** A user message is always redacted; only the current turn carries the credential-paste note. */
+function modelContent(
+  { message: { role, content, secretRedacted }, currentUserTurn }: { message: NonNullable<ReturnType<typeof readByokHistoryMessage>>; currentUserTurn: boolean },
+): string {
+  if (role !== "user") return content;
+  return guardUserText({ text: content }, {
+    modelNote: currentUserTurn ? CREDENTIAL_PASTE_MODEL_NOTE : "", secretRedacted: secretRedacted === true,
+  });
 }

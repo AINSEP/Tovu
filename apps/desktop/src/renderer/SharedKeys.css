@@ -15,6 +15,8 @@
 .shared-keys h2, .shared-keys h3 { margin: 0; }
 .shared-keys p { font-size: 0.875rem; overflow-wrap: anywhere; }
 .shared-keys__note { color: var(--muted); }
+/* The import result can name the keys it left behind, one per line. */
+.shared-keys [role="status"] { white-space: pre-line; }
 .shared-keys [role="alert"] { color: var(--danger); }
 .shared-keys__row, .shared-keys__form { margin-top: 1rem; padding: 1rem; border: 1px solid var(--border); border-radius: 0.5rem; }
 .shared-keys fieldset { display: grid; gap: 0.875rem; border: 0; padding: 1rem 0 0; margin: 0; min-width: 0; }

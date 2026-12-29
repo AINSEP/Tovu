@@ -1,4 +1,3 @@
-import { originalSourceFor } from "#src/features/theme/theme-original-source";
 import type { ThemeExploreFileEntry } from "@jini-ai/cms/admin-http/routes/themes/explore-detail";
 // Moved to `theme-files.ts` (2026-09-12) so `tool-registrations.ts`'s `theme_copy_file` agent tool
 // can reuse the identical collision-avoidance the HTTP copy route below already relies on — see
@@ -14,7 +13,7 @@ import {
   isGeneratedThemePath,
   isPublishableThemePageCandidate,
   isStandaloneThemePage,
-  listThemeFiles,
+  listThemeFilesWithStatus,
   MAX_THEME_FILE_BYTES,
   resolveThemeFileWriteScope,
   themeOriginalFilePorts,
@@ -31,6 +30,7 @@ import {
   isTrashedThemePath,
   type ThemeFileGroup,
   themeFileMovePorts,
+  originalSourceFor,
 } from "#src/features/theme/index";
 
 import { ROOT_SLUG, type PostRecord } from "@jini-ai/cms/posts/post";
@@ -407,8 +407,8 @@ export async function describeThemeDetailFiles({ deps, theme }: { deps: ContentR
   // `isTrashedThemePath` (2026-08-30, soft-delete): a file an agent moved into `.trash/` via
   // `theme_trash_file` must not surface as a file-list entry here either — trash is trash for a
   // human operator too, not only for the agent that put it there.
-  const files = listThemeFiles({ themeDir: theme.dir, themesRoot: deps.themesDir })
-    .filter((path) => !isGeneratedThemePath({ relativePath: path }) && !isTrashedThemePath({ relativePath: path }))
+  const files = listThemeFilesWithStatus({ themeDir: theme.dir, themesRoot: deps.themesDir },
+    { keep: (path) => !isGeneratedThemePath({ relativePath: path }) && !isTrashedThemePath({ relativePath: path }) }).files
     .map((path) =>
       describeThemeFile({ relativePath: path, options: {
         originalSource,

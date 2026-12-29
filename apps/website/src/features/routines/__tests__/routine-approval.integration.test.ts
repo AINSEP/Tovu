@@ -6,7 +6,7 @@ import { createInMemoryRoutineStore } from "@jini-ai/daemon";
 import { createSurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
 import { requireHumanConfirm } from "#src/contracts/core/human-confirm";
 import { type HumanConfirmSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
-import { classifyApprovalEvent } from "../classify-routine-approval.js";
+import { classifyApprovalEvent } from "@jini-ai/daemon";
 import { createRoutineApprovalObserver } from "../routine-approval-observer.js";
 
 /**
@@ -204,14 +204,18 @@ test("a closed routine invocation is not restored or retried after a late answer
   assert.deepEqual([h.retries(), h.effects()], [0, 0]);
 });
 
-test("a nonroutine invocation keeps normal restoration (retry runs)", async () => {
+test("a nonroutine invocation is not retried after a late answer either", async () => {
   const h = harness({ tracked: false });
   const pending = h.call();
   await flush();
+  const tab: SurfaceEmitter = async () => {};
   h.abort.abort();
   await pending;
-  await h.exchanges.restore!({ exchangeId: "card-1", principalId: OWNER, emit: async () => {} }, {});
-  assert.equal(h.retries(), 1);
+  // A late click must never reissue a cancelled write, whether or not a routine asked: the closed
+  // call's retry is not run, so nothing changes.
+  await h.exchanges.restore!({ exchangeId: "card-1", principalId: OWNER, emit: tab }, { params: { decision: "confirm" } });
+  await flush();
+  assert.deepEqual([h.retries(), h.effects(), h.data.rows], [0, 0, 3]);
   assert.equal((await h.row()).approvalState, "none");
 });
 

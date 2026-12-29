@@ -20,10 +20,11 @@ import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { processIncidentReporter } from "#src/platform/observability/process-incident-reporter";
 import { siteTempRoot, SITE_TEMP_PREFIXES } from "#src/platform/temp/site-temp-roots";
 import { listSitePluginPackage, PluginPackagePathError } from "@jini-ai/plugins/host/node";
-import { TOVU_SITE_PLUGIN_MANIFEST_READ } from "#src/features/plugin-runtime/site-plugin-vocabulary";
+import { TOVU_SITE_PLUGIN_MANIFEST_READ } from "#src/contracts/core/site-plugin-vocabulary";
 import type { DbOpsPort } from "@jini-ai/core/contracts/site/gated-mutations-ports";
 import { excludedSharePath, validateSharePath } from "./share-file-policy.js";
 import { checkShareLimits } from "./share-policy.js";
+import { isBundledPluginTestPath } from "./bundled-test-files.js";
 
 /**
  * @file Tovu's binding of the site-backup source reads (`@jini-ai/devops/backup/site/sources`): the
@@ -37,7 +38,7 @@ const MIB = 1024 * 1024;
 /** This tool's own caps, checked before anything is uploaded, so one call cannot hold an unbounded
  *  number of blob uploads open against the site's own request budget. The host's per-file limit is
  *  not here: the host's plugin declares it (`SiteBackupHostLimit`). */
-export const SITE_BACKUP_LIMITS = { maxTotalBytes: 1024 * MIB, maxFiles: 3000 } as const;
+export const SITE_BACKUP_LIMITS = { maxTotalBytes: 5 * 1024 * MIB, maxFiles: 10_000 } as const;
 
 /** Where the manifest lives inside the backup folder. */
 export const SITE_BACKUP_MANIFEST_PATH = "tovu-backup.json";
@@ -45,10 +46,17 @@ export const SITE_BACKUP_MANIFEST_PATH = "tovu-backup.json";
 /** Where each scope's bytes live, plus the build version the manifest records. */
 export interface SiteBackupSources extends JiniSiteBackupSources {
   readonly tovuVersion: string;
+  /** Ids of the bundled agent plugins (`bundled-test-files.ts`'s `bundledPluginIdSet`): their installed revisions'
+   *  test folders never travel in a share. Composition supplies the catalogue's ids. */
+  readonly bundledPluginIds: ReadonlySet<string>;
 }
 
-const SOURCE_DEPS: SiteBackupSourceDeps = {
-  sharePolicy: { excludedSharePath, validateSharePath, checkShareLimits },
+/** The generic exclusions plus this host's own: its bundled plugins' test folders never travel. */
+const excludedFromShare = ({ bundledPluginIds }: { bundledPluginIds: ReadonlySet<string> }): typeof excludedSharePath => (required, optional) =>
+  isBundledPluginTestPath({ ...required, bundledPluginIds }) || excludedSharePath(required, optional);
+
+const sourceDeps = ({ excluded }: { excluded: typeof excludedSharePath }): SiteBackupSourceDeps => ({
+  sharePolicy: { excludedSharePath: excluded, validateSharePath, checkShareLimits },
   // Bound to the host manifest policy so a backup lists the legacy-named manifest the install accepted.
   listSitePluginPackage: (required) => listSitePluginPackage(required, TOVU_SITE_PLUGIN_MANIFEST_READ),
   isPluginPackagePathError: (error) => error instanceof PluginPackagePathError,
@@ -57,17 +65,20 @@ const SOURCE_DEPS: SiteBackupSourceDeps = {
   reporter: processIncidentReporter,
   /** The one media note a backup can carry, and why: the bytes are not on this machine. */
   mediaInObjectStorageNote:
-    "Media is stored in object storage (TOVU_MEDIA_BLOB_STORE=s3 or the site's media storage setting), not in a folder on this server, so media files are not in this backup. The database still lists every media item.",
-};
+    "This backup includes the media records. The files stay in object storage. To bring the files into a new site, use the portable site export under Import & Export.",
+});
+
+/** Reading a planned file back never walks a folder, so it never consults the share exclusions. */
+const READ_DEPS = sourceDeps({ excluded: excludedSharePath });
 
 /** Every file on disk the switched-on scopes pick up (see the engine's `collectSiteBackupFiles`). */
-export function collectSiteBackupFiles(input: { sources: JiniSiteBackupSources; include: SiteBackupInclude }, optional: Parameters<typeof collectBackupFiles>[1] = {}): Promise<CollectedSiteBackupFiles> {
-  return collectBackupFiles({ ...input, deps: SOURCE_DEPS }, optional);
+export function collectSiteBackupFiles(input: { sources: JiniSiteBackupSources & Pick<SiteBackupSources, "bundledPluginIds">; include: SiteBackupInclude }, optional: Parameters<typeof collectBackupFiles>[1] = {}): Promise<CollectedSiteBackupFiles> {
+  return collectBackupFiles({ ...input, deps: sourceDeps({ excluded: excludedFromShare(input.sources) }) }, optional);
 }
 
 /** Reads a planned file at push time, refusing it if it is no longer the file the human reviewed. */
 export function readPlannedFile(file: PlannedDiskFile, optional: Omit<Parameters<typeof readPlanned>[1], "deps"> = {}): Promise<ReadPlannedFileResult> {
-  return readPlanned(file, { ...optional, deps: SOURCE_DEPS });
+  return readPlanned(file, { ...optional, deps: READ_DEPS });
 }
 
 /** A consistent in-memory copy of the site database; a site export's temp folder is `tovu-snapshot-*`. */

@@ -1,3 +1,4 @@
+import { errorMessageOf } from "@jini-ai/core/primitives/errors";
 import type { Tracker } from "@jini-ai/core/contracts/site/diagnostics-observability";
 import {
   type CreateSitePort,
@@ -178,7 +179,7 @@ async function storeTokensForNewSite(
     await ports.sealPendingAgentPluginTokens({ siteDir: site.dir, siteKeyId: site.siteId, tokens });
     return { status: "saved", pluginIds };
   } catch (err) {
-    console.error(`[system/sites] the new site's access tokens could not be stored: ${err instanceof Error ? err.message : String(err)}`);
+    console.error(`[system/sites] the new site's access tokens could not be stored: ${errorMessageOf({ error: err })}`);
     return { status: "failed", pluginIds };
   }
 }

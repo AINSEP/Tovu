@@ -12,6 +12,7 @@ import { approvalToolHandler } from "../../contracts/core/human-confirm.js";
 import { refuseUnexpectedKeys } from "@jini-ai/core";
 import type { IdGenerator } from "@jini-ai/core/primitives";
 import { toolMetadata } from "../../contracts/core/tool-metadata/site-update.js";
+import { redactedFailureText } from "../../platform/failure-text.js";
 import { handOffApproved, type ApprovedHandoffPorts } from "./approved-handoff.js";
 
 import { readSiteUpdateStatus, siteUpdateStatusRead, type ReadSiteUpdateStatusRequired } from "./read-status.js";
@@ -59,6 +60,9 @@ export interface SiteUpdateToolDeps {
    */
   runtime: SiteUpdateCheckRuntime | null;
   reportStatusFailure?: ReadSiteUpdateStatusRequired["reportFailure"];
+  /** The running build's label (version and source commit). A version alone cannot tell two deploys of
+   *  the same version apart, so "did that change anything?" needs the commit. */
+  build?: string;
 }
 
 const NO_INPUT = { type: "object", additionalProperties: false, properties: {} } as const;
@@ -66,7 +70,7 @@ const NO_INPUT = { type: "object", additionalProperties: false, properties: {} }
 export const siteUpdateCatalog: AgentToolDefinition[] = [
   {
     name: SITE_UPDATE_CHECK_TOOL_ID,
-    description: "Check whether a newer version of this site's software is available. Read-only: it never downloads or installs anything.",
+    description: "Check whether a newer version of this site's software is available. Read-only: it never downloads or installs anything. The `canInstall` field tells you whether this host supports the approved update flow. Also returns `build`, the running version and source commit, to tell whether a deploy changed what is live.",
     sideEffects: "none", authorization: { permission: "system.read" }, inputSchema: NO_INPUT,
   },
   {
@@ -88,6 +92,15 @@ function refuseInput({ input }: { input: unknown }, _optional = {}): void {
 async function checkTool({ deps, ctx }: { deps: SiteUpdateToolDeps; ctx: ToolExecutionContext }, _optional = {}): Promise<unknown> {
   refuseInput({ input: ctx.input });
   await deps.authorize({ ctx, permission: "system.read" });
+  const checked = await checkResult({ deps, ctx });
+  // A release can be available even when the host has no durable update supervisor.
+  const canInstall = deps.runtime !== null && canApply(deps.runtime);
+  return { ...checked, canInstall, ...(deps.build === undefined ? {} : { build: deps.build }) };
+}
+
+const UPDATE_CHECK_FAILED = "Could not check for updates. Nothing was changed. Try again in a few minutes; if it keeps failing, check this host's internet connection.";
+
+async function checkResult({ deps, ctx }: { deps: SiteUpdateToolDeps; ctx: ToolExecutionContext }, _optional = {}): Promise<object> {
   const read = siteUpdateStatusRead({ runtime: deps.runtime, reportFailure: deps.reportStatusFailure ?? (() => {}) });
   let runningVersion: string | undefined;
   const runtime = read.runtime;
@@ -104,7 +117,7 @@ async function checkTool({ deps, ctx }: { deps: SiteUpdateToolDeps; ctx: ToolExe
     return { ...status, checked: true, available: false, runningVersion, message: `You are on the latest version (${runningVersion}).` };
   }
   const message = availability.kind === "unavailable" ? "Site updates are unavailable on this host."
-    : "Could not check for updates. Nothing was changed.";
+    : UPDATE_CHECK_FAILED;
   return { ...status, checked: false, available: false, ...(runningVersion === undefined ? {} : { runningVersion }), message };
 }
 
@@ -117,8 +130,9 @@ async function prepareApply({ deps, runtime, ctx }: { deps: SiteUpdateToolDeps; 
   refuseUnexpectedKeys({ input: input, allowed: ["toVersion"] });
   await deps.authorize({ ctx, permission: "system.write" });
   const runningVersion = await runtime.runningVersion();
-  const update = await runtime.site.checkForUpdate({ runningVersion }, { signal: ctx.signal }).catch(() => {
-    throw new ToolInputError({ message: "Could not check for updates. Nothing was changed." });
+  const update = await runtime.site.checkForUpdate({ runningVersion }, { signal: ctx.signal }).catch((error: unknown) => {
+    deps.reportStatusFailure?.({ error });
+    throw new ToolInputError({ message: UPDATE_CHECK_FAILED });
   });
   if (!update) return { runningVersion, plan: null };
   if (input.toVersion !== undefined && input.toVersion !== update.latest) {
@@ -130,6 +144,18 @@ async function prepareApply({ deps, runtime, ctx }: { deps: SiteUpdateToolDeps; 
 /** A runtime that may apply: site ports plus the durable supervisor hand-off. */
 type ApplyRuntime = SiteUpdateRuntime & { handoff: ApprovedHandoffPorts };
 
+const OWNER_NOT_CHECKED = "The site's owner could not be checked, so the update was not approved. Nothing was changed. Try again.";
+
+/** A failed read is kept apart from "someone else owns this site": both refuse, with different words. */
+async function readOwner({ deps }: { deps: SiteUpdateToolDeps }, _optional = {}) {
+  try {
+    return { read: true as const, id: await deps.readOwnerId({}) };
+  } catch (error) {
+    console.warn("[site-update] the site's owner could not be checked:", redactedFailureText({ error }));
+    return { read: false as const };
+  }
+}
+
 /** -> the durable hand-off with an approval minted from the plan the owner saw, so it can name no other version. */
 async function runApproved({ deps, runtime, ctx, prepared, approvedBy }: { deps: SiteUpdateToolDeps; runtime: ApplyRuntime; ctx: ToolExecutionContext; prepared: PreparedUpdate; approvedBy: string }, _optional = {}) {
   const { plan, runningVersion } = prepared;
@@ -137,8 +163,9 @@ async function runApproved({ deps, runtime, ctx, prepared, approvedBy }: { deps:
   await deps.authorize({ ctx, permission: "system.write" });
   // An authorized agent acting for a system writer is not, by itself, proof of installation-owner approval: the
   // click must be the owner's, checked here before any backup, staging or hand-off can start.
-  if (approvedBy !== await deps.readOwnerId({}).catch(() => null)) {
-    return { applied: false, outcome: "refused", runningVersion, message: "Only this site's installation owner can approve an update. Nothing was changed." };
+  const owner = await readOwner({ deps });
+  if (!owner.read || approvedBy !== owner.id) {
+    return { applied: false, outcome: "refused", runningVersion, message: owner.read ? "Only this site's installation owner can approve an update. Nothing was changed." : OWNER_NOT_CHECKED };
   }
   const guarded = async () => {
     // The card approved moving FROM the version it showed: if the site moved since, that approval is void.

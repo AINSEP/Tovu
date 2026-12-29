@@ -303,7 +303,7 @@ test("media rendition route: the pixel-operation adapter being unavailable is a 
     assert.equal(res.status, 503);
     assert.equal(res.headers.get("cache-control"), "no-store");
     // Jini 0.7.43 answers with a fixed sentence; the adapter's own text never reaches the visitor.
-    assert.deepEqual(await res.json(), { error: "Image resizing is unavailable on this server. Try the original image." });
+    assert.deepEqual(await res.json(), { error: "Image resizing is unavailable. Reload the page or ask the site owner to check image processing." });
   });
 });
 

@@ -8,7 +8,7 @@
  * and from the assistant chat.
  *
  * Generic, not Tovu-specific: nothing here knows about sites, workspaces or the admin. It belongs in
- * `@jini-ai/diagnostics` next to `observability` and should move there once Jini publishing allows.
+ * `@jini-ai/observability/support-bundle` next to `observability` and should move there once Jini publishing allows.
  *
  * Redaction is applied ON WRITE, never on read: a secret must not sit in memory waiting for a reader
  * to forget the redaction step. The redactor is a required port so a caller cannot build a buffer
@@ -16,6 +16,7 @@
  */
 
 import type { ServerLogEntry, ServerLogLevel, ServerLogMetadata, ServerLogSource } from "@jini-ai/core/contracts/site/platform-server-logs";
+import { readStructuredRecord, type ServerLogFields } from "./structured-record.js";
 
 interface ServerLogAppendInput {
   readonly level: ServerLogLevel;
@@ -56,6 +57,19 @@ function capMessage({ message, maxLength }: { message: string; maxLength: number
   return `${message.slice(0, maxLength)}… [truncated ${message.length - maxLength} chars]`;
 }
 
+function capturedMessage(
+  { input, redact, maxLength }: { input: ServerLogAppendInput; redact: CreateLogBufferRequired["redact"]; maxLength: number },
+  _optional = {},
+): ServerLogFields & { message: string } {
+  const structured = readStructuredRecord(input);
+  // Redact the decoded message as well, since JSON escaping can hide a literal from the console tee.
+  return {
+    event: structured?.event ?? "console",
+    errorCode: structured?.errorCode ?? null,
+    message: capMessage({ message: redact({ text: structured?.message ?? input.message }), maxLength }),
+  };
+}
+
 /**
  * Builds a bounded, redact-on-write log buffer.
  * @param required The redactor every message passes through.
@@ -91,13 +105,13 @@ export function createLogBuffer(required: CreateLogBufferRequired, optional: Cre
   return {
     append(input) {
       seq += 1;
-      const entry: ServerLogEntry = {
+      const entry: ServerLogEntry & ServerLogFields = {
         ...optional.metadata?.(),
         seq,
         at: now().toISOString(),
         level: input.level,
         source: input.source,
-        message: capMessage({ message: required.redact({ text: input.message }), maxLength: maxMessageLength }),
+        ...capturedMessage({ input, redact: required.redact, maxLength: maxMessageLength }),
       };
       items.push(entry);
       bytes += entry.message.length;

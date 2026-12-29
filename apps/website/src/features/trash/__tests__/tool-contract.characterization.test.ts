@@ -38,7 +38,7 @@ const DERIVED_RISK: ReadonlyArray<readonly [string, string]> = [
 ];
 
 /** The bespoke kinds, in the order `TRASH_PERMISSION_BY_ENTITY_TYPE` declares them. */
-const BESPOKE_KINDS = ["post", "comment", "media", "redirect", "plugin", "theme", "user"];
+const BESPOKE_KINDS = ["post", "comment", "media", "redirect", "plugin", "theme", "skill", "user"];
 
 const GOLDEN = JSON.parse(readFileSync(new URL("./tool-contract.characterization.golden.json", import.meta.url), "utf8")) as Record<string, unknown>;
 

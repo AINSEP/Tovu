@@ -50,7 +50,8 @@ describe("defaultThemeExplorePort — real api wiring", () => {
       path: "pages/index.html",
       bytes: 42,
     });
-    expect(spy).toHaveBeenCalledWith({ themeId: "basic", path: "pages/index.html", content: "<html/>" });
+    // The port forwards its optional args as given; with none the api gets an empty options object (no expectedHash).
+    expect(spy).toHaveBeenCalledWith({ themeId: "basic", path: "pages/index.html", content: "<html/>" }, {});
   });
 
   it("resetThemeFile delegates to api.resetThemeFile with the theme id and path", async () => {

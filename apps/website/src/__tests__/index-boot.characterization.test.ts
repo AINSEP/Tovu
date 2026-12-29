@@ -25,6 +25,7 @@ function bootHarness(required: {
   const compositionReached = new Error("composition reached");
   const exit = new Error("process exited");
   const server = { on: () => { calls.push("error-listener"); } };
+  const incidentReporter = { record: () => {} };
   let startingResponse: { status: number; headers: unknown; body: string } | undefined;
   const createServer = (handler: (request: unknown, response: unknown) => void) => {
     handler({}, {
@@ -43,7 +44,9 @@ function bootHarness(required: {
     process: { env, exit: (code: number) => { exits.push(code); throw exit; } },
     console: { error: (message: string) => { messages.push(message); } },
     consoleLogger: {},
-    bindProcessIncidents: () => ({}),
+    bindProcessIncidents: () => ({ reporter: incidentReporter }),
+    // Jini's host bindings are made at module load and forward to whatever is bound here.
+    bindProcessIncidentReporter: (input: { reporter: unknown }) => { assert.equal(input.reporter, incidentReporter); },
     processBuildConstants: () => ({}),
     installProcessErrorReporting: () => { calls.push("rejections"); },
     pinDefaultSiteRoot: () => { calls.push("pin-root"); },
@@ -123,7 +126,7 @@ for (const memory of [true, false]) {
       await assert.rejects(boot.main(), (error) => error === boot.compositionReached);
       const preparation = memory
         ? ["rejections", "capture", "sdk", "startup-secrets", "token", "tool-token", "production-gate", "key-notice"]
-        : ["rejections", "pin-root", "capture", "attach-logs", "sdk", "startup-secrets", "token", "tool-token", "production-gate", "claim", "sync-warning", "schema", "ensure-key", "key-notice"];
+        : ["rejections", "pin-root", "capture", "sdk", "startup-secrets", "token", "tool-token", "production-gate", "claim", "attach-logs", "sync-warning", "schema", "ensure-key", "key-notice"];
       assert.deepEqual(boot.calls, [...preparation, tls ? "https" : "http", "reserve", "origin", ...(memory ? [] : ["ready"]), "error-listener"]);
       assert.equal(boot.env.PORT, "4322");
       const response = boot.response();
@@ -160,6 +163,6 @@ test("an existing site attachment bypasses schema reads, composition and a secon
   const boot = bootHarness({ memory: false, attached: true });
   await boot.main();
   assert.equal(boot.calls.at(-1), "claim");
-  for (const step of ["schema", "ensure-key", "http", "https", "reserve", "ready"]) assert.equal(boot.calls.includes(step), false);
+  for (const step of ["attach-logs", "schema", "ensure-key", "http", "https", "reserve", "ready"]) assert.equal(boot.calls.includes(step), false);
   assert.deepEqual(boot.exits, []);
 });

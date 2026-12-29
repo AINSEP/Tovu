@@ -77,9 +77,9 @@ test("update-tree persists changed live metadata and ordered items; missing-vers
     updatedAt: "2026-09-25T00:00:00.000Z", doc: { type: "menu", version: 1, items: items.map((item) => ({ ...item, children: undefined })) } });
   const expected = structuredClone(persisted);
   const missingVersion = await update({ title: "Missing version", items: [] });
-  assert.equal(missingVersion.status, 409);
+  assert.equal(missingVersion.status, 400);
   assert.deepEqual(await missingVersion.json(), {
-    error: "menu 'm-live' was modified concurrently (expected version 0, found 2)", code: "VERSION_CONFLICT",
+    error: "'expectedVersion' is required: send the menu's current version, a whole number, as read from GET", code: "VALIDATION_ERROR",
   });
   assert.deepEqual(await menuRepo.findById(target), expected);
   const stale = await update({ expectedVersion: 1, title: "Stale", slug: "stale", items: [] });

@@ -94,9 +94,12 @@ test("an accepted memory-mode answer reaches CLI launch through the site's attem
   const saved = await f.server.chatRunLedger.durable!.find({ runId: "daemon-test-run" }, {});
   assert.equal(await f.core.getSessionForAttempt({ runId: "daemon-test-run" }), "cli-session");
   assert.equal(saved?.sessionId, "cli-session"); assert.equal(saved?.child?.startedAt, "child-start");
-  // Re-evaluate the actual launch assembly after early capture. This fixture captures executor
-  // input; it never launches a second CLI. The daemon-local memory map intentionally has no locator.
-  assert.equal(await f.core.agentSessions.getSessionId({ conversationId: "chat", agentId: "codex" }), null);
+  // Re-evaluate the actual launch assembly after early capture without launching a second CLI.
+  // Both the legacy session lookup and the accepted-attempt lookup read the site's saved locator.
+  const later = await createAgentDaemonCoreDeps({ env: { TOVU_SITE_LISTENER_ORIGIN: f.baseUrl }, token: f.token });
+  t.after(() => later.close().catch(() => {}));
+  assert.equal(await f.core.agentSessions.getSessionId({ conversationId: "chat", agentId: "codex" }), "cli-session");
+  assert.equal(await later.agentSessions.getSessionId({ conversationId: "chat", agentId: "codex" }), "cli-session");
   const resumed = await captureDaemonRun(f.context, { request: { agentId: "codex" }, bindings: {
     routeDeps: f.core, liveRunTracker: createLiveRunTracker({}, {}), waitForStoppingRuns, STOPPING_RUN_WAIT_MS, CONCURRENT_RUN_REFUSAL_MESSAGE,
   } });
@@ -127,11 +130,14 @@ test("core RPC authenticates before parsing and refuses caller-selected workspac
   for (const body of [{ operation: "accept", input: {} }, { operation: "find", input: { runId: "daemon-test-run", workspaceId: "foreign" } }]) {
     const response = await fetch(url, { method: "POST", headers: { authorization: `Bearer ${f.token}`, "content-type": "application/json" }, body: JSON.stringify(body) });
     assert.equal(response.status, 400);
+    const { error } = await response.json() as { error: { code: string; message: string } };
+    assert.equal(error.code, "BAD_REQUEST");
+    assert.equal(error.message, "invalid retained-state request");
   }
 });
 
 test("daemon diagnostics and every AI trace event use the site's configured provider ports without disposing them", async t => {
-  const { createNoopTracker } = await import("@jini-ai/diagnostics/observability");
+  const { createNoopTracker } = await import("@jini-ai/observability");
   const errors: { message: string; process: unknown }[] = [];
   const captures: unknown[] = [];
   const events: import("@jini-ai/core/contracts/ai-trace").AiTraceEvent[] = [];
@@ -224,7 +230,7 @@ test("a daemon settings read naming another workspace is refused at the site bef
 });
 
 test("daemon diagnostic metadata is admitted on the sender and the authenticated receiver", async t => {
-  const { createNoopTracker } = await import("@jini-ai/diagnostics/observability");
+  const { createNoopTracker } = await import("@jini-ai/observability");
   const { createDaemonCoreClient } = await import("#src/server/inbound/assistant/agent-daemon-core-client");
   const received: unknown[] = [], sent: string[] = [];
   const f = await fixture(t, { tracker: { ...createNoopTracker({}), error: (_input, options) => { received.push(options?.context); } } });

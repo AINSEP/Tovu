@@ -11,7 +11,7 @@
   display: flex; align-items: center; justify-content: space-between; gap: var(--space-3);
   border-bottom: 1px solid var(--border);
 }
-.sites-tabs-row > .tab-bar { border-bottom: none; margin-bottom: 0; flex: 1 1 auto; min-width: 0; }
+.sites-tabs-row > .jini-ui-tab-bar { border-bottom: none; margin-bottom: 0; flex: 1 1 auto; min-width: 0; }
 /* Same specificity as the global `.btn-secondary` shape rule, later in the cascade. */
 .sites-tabs-row > .sites-settings-button {
   display: inline-flex; align-items: center; gap: var(--space-2); flex-shrink: 0;
@@ -76,7 +76,7 @@
    ~680px on one line, and below that "Trash" wrapped onto a second row of its own. */
 @container admin-content (max-width: 44rem) {
   .sites-tabs-row { flex-wrap: wrap; border-bottom: none; }
-  .sites-tabs-row > .tab-bar { flex-basis: 100%; border-bottom: 1px solid var(--border); }
+  .sites-tabs-row > .jini-ui-tab-bar { flex-basis: 100%; border-bottom: 1px solid var(--border); }
   .sites-tabs-row > .sites-settings-button { order: -1; margin: 0 0 0 auto; }
 }
 @media (max-width: 40rem) {

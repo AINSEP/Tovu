@@ -82,6 +82,21 @@ test("every command is gated, exact-file scoped, password UNSET, and desktop run
   assert.throws(() => make("node", ["apps/website/src/**"]), /exact|test file/);
 });
 
+test("a fresh clone without the gitignored gate and rules files still measures and says so", () => {
+  const h = harness();
+  h.storage.delete(path.join(repo, gate));
+  h.storage.delete(path.join(repo, common));
+  h.storage.set("/repo/job.md", `CHANGED FILES:\n${source}\nTESTS TO RUN:\n${covering}\n`);
+  const result = runCoverageChanged({ repo, input: "job.md", out: "/out", ports: h.ports });
+  assert.equal(result.exitCode, 0);
+  assert.ok(!h.commands[0]!.args.includes(path.join(repo, gate)));
+  assert.ok(!h.commands[0]!.args.includes("bash"));
+  assert.equal(h.commands[0]!.timeoutSeconds, 600);
+  const report = h.storage.get("/out/report.md")!;
+  assert.match(report, /no test memory\/load gate/);
+  assert.match(report, /no local rules file/);
+});
+
 test("orchestrator uses only fresh artifacts and emits markdown, JSON and rules-appended prompt", () => {
   const h = harness();
   // Report isolates this test from the synthetic untracked path above.

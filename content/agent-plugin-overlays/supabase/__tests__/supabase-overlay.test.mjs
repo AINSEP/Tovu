@@ -21,7 +21,7 @@ test("Tovu's link and approval behavior live here", async () => {
 // test); the overlay must not bring them back.
 test('the overlay keeps the old setup out', async () => {
   const guidance = await readGuidance();
-  for (const stale of [/Settings\s*→\s*External MCP/i, /restart/i, /external_mcp_oauth_connect/]) {
+  for (const stale of [/(Settings|Integrations)\s*→\s*External MCP/i, /restart/i, /external_mcp_oauth_connect/]) {
     assert.doesNotMatch(guidance, stale);
   }
 });

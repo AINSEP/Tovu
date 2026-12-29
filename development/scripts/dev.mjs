@@ -41,14 +41,15 @@ import { parseEnv } from "node:util";
 import { waitForHttpOk } from "@jini-ai/platform";
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { collectProcessTreePids, omitEnvironmentKeys } from "@jini-ai/core/contracts/runtime";
-import { redactLocalText } from "@jini-ai/diagnostics/local-text";
+import { redactLocalText } from "@jini-ai/observability/local-text";
 import { redactSecretShapes } from "@tovu/contracts/secret-redaction";
 import { probeLoopbackHttp } from "@jini-ai/platform/net";
 import { createNodeAtomicFilesystem, createNodeDirectoryWorkspace, upsertEnvLine, writeFileAtomic } from "@jini-ai/platform/fs";
 import { createCommandInvocation } from "@jini-ai/platform/command";
 import { launchChild, listProcessSnapshots, stopAll, stopLaunchedChild, stopProcesses } from "@jini-ai/platform/process";
 
-import { devSitesHome, prepareDevSitesHome } from "./dev-sites-home.mjs";
+import { devSitesHome, prepareDevSitesHome, scratchSiteRoot } from "./dev-sites-home.mjs";
+import { reportScratchStackStartup } from "./dev-scratch-stack.mjs";
 import { apiWatchArgs } from "./dev-api-watch.mjs";
 import { composeDevBundledAgentPlugins } from "./compose-bundled-agent-plugins.mjs";
 import { pruneTsxCache } from "./prune-tsx-cache.mjs";
@@ -69,11 +70,36 @@ const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..
 // same reason: without it, a desktop-launched site server never sees a secret like
 // `TOVU_SITE_KEY`, and a stored OAuth MCP server silently fails to decrypt instead of
 // surfacing as unset config.
+/** The `TOVU_` settings a test stack may take from the shell: how to run it, never whose site it is.
+ * Everything else is dropped, so a new site setting cannot leak in by being left off a list. */
+const SCRATCH_KEPT_ENV = new Set(["TOVU_ADMIN_DEV_PORT", "TOVU_DISABLE_DEV_TLS", "TOVU_DEV_READY_TIMEOUT_MS",
+  "TOVU_DEV_OWNER_SIGNIN", "TOVU_ENABLE_SITE_SWITCHER", "TOVU_HOST", "TOVU_PLUGIN_LOCAL_INSTALL"]);
+
+/** Turn an environment into a test stack's: no inherited site, key, data folder or public URL, so dev
+ * picks its scratch site, and ports that do not collide with a normal `npm run dev`. Explicit ports win.
+ * @complexity O(n) environment names.
+ */
+export function applyScratchStackEnv({ env }) {
+  for (const name of Object.keys(env)) {
+    // Windows treats environment names as case-insensitive.
+    const upper = name.toUpperCase();
+    if (upper === "ANALYTICS_ROOT_KEY_SEED" || (upper.startsWith("TOVU_") && !SCRATCH_KEPT_ENV.has(upper))) delete env[name];
+  }
+  env.PORT ??= "3100";
+  env.TOVU_ADMIN_DEV_PORT ??= "5373";
+  env.JINI_AGENT_DAEMON_PORT ??= "4419";
+}
+
+// `--scratch` (`npm run dev:scratch`) is the test stack: it never reads or writes `.env`, which
+// describes the owner's own site.
+const SCRATCH = process.argv.includes("--scratch");
+if (SCRATCH) applyScratchStackEnv({ env: process.env });
+
 // Captured BEFORE `.env` loads: a `TOVU_SITE` exported in the shell wins over `.env` (see
 // `load-repo-root-env.mjs`), so a restart after a site switch must keep it — see `siteEnvForRestart`.
 const SHELL_TOVU_SITE = process.env.TOVU_SITE;
 
-if (loadRepoRootEnvFile(REPO_ROOT)) {
+if (!SCRATCH && loadRepoRootEnvFile(REPO_ROOT)) {
   console.log("tovu dev: loaded .env");
 }
 
@@ -918,16 +944,14 @@ async function main() {
   await pruneTsxCache({});
   // Moved agent plugins ship in @jini-ai/agent-plugins: compose them with Tovu's own into the one
   // bundled root the API seeds from. Children inherit it (buildDevChildEnv spreads process.env).
-  process.env.TOVU_BUNDLED_AGENT_PLUGINS_DIR = composeDevBundledAgentPlugins({ repoRoot: REPO_ROOT, env: process.env });
-
-  const tlsActive = resolveDevTlsActive({
-    certPath: CERT_PATH,
-    keyPath: KEY_PATH,
-    disableFlag: isDevTlsExplicitlyDisabled(process.env.TOVU_DISABLE_DEV_TLS),
+  // The scratch stack composes beside its own site: it runs next to `npm run dev`, which must not
+  // have its plugin folder replaced under it.
+  process.env.TOVU_BUNDLED_AGENT_PLUGINS_DIR = composeDevBundledAgentPlugins({
+    repoRoot: REPO_ROOT, env: process.env,
+    scratchRoot: SCRATCH ? scratchSiteRoot({ repoRoot: REPO_ROOT }) : undefined,
   });
-  const scheme = deriveDevScheme(tlsActive);
-  const certificate = tlsActive ? readFileSync(CERT_PATH) : undefined;
-  const extraCaCerts = resolveMkcertRootCaPath(tlsActive);
+
+  const { scheme, certificate, extraCaCerts } = prepareDevTransport();
 
   console.log(
     `tovu dev: starting API on port ${API_PORT} (compiling TypeScript)…\n` +
@@ -935,21 +959,7 @@ async function main() {
   );
 
   const { apiEnv, runtime } = await prepareApiLaunch({ selectedSite, scheme, lite, extraCaCerts });
-  // Per-supervisor request file (OD-S1): two `npm run dev`s on different ports never cross.
-  const restartRequestFile = path.join(os.tmpdir(), `tovu-dev-restart-${process.pid}.json`);
-  try {
-    unlinkSync(restartRequestFile);
-  } catch {
-    /* no stale request */
-  }
-  apiEnv[DEV_RESTART_REQUEST_FILE_ENV] = restartRequestFile;
-  apiEnv.TOVU_DEV_SITE_PINNED = SHELL_TOVU_SITE === undefined ? "0" : "1";
-  const apiRestarter = buildApiRestarter({ runtime, selectedSite, scheme, certificate, apiEnv });
-  const child = apiRestarter.start(apiEnv);
-  watchRestartRequests(restartRequestFile, (request) => {
-    void handleDevRestartRequest({ request, requestFile: restartRequestFile, restarter: apiRestarter })
-      .catch(() => console.warn("tovu dev: could not acknowledge the restart request; inspect the supervisor output."));
-  });
+  const child = startSupervisedApi({ runtime, selectedSite, scheme, certificate, apiEnv });
 
   /**
    * Vite starts only once the API is accepting connections.
@@ -970,7 +980,10 @@ async function main() {
    * seconds before the daemon binds :4319. That one is handled where it belongs, in
    * `server/runtime/composition/modules/assistant.ts`'s proxy — see its retry note.
    */
-  await finishDevStartup({ apiPort: API_PORT, vitePort: VITE_PORT, scheme, extraCaCerts, certificate, child, lite, localAdmin });
+  const ready = await finishDevStartup({ apiPort: API_PORT, vitePort: VITE_PORT, scheme, extraCaCerts, certificate, child, lite, localAdmin });
+  if (ready && SCRATCH) {
+    reportScratchStackStartup({ selectedSite, scheme, apiPort: API_PORT, ownerSignin: apiEnv.TOVU_DEV_OWNER_SIGNIN === "1" });
+  }
 
   for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"]) {
     process.on(sig, () => {
@@ -978,6 +991,38 @@ async function main() {
       shutdown(0);
     });
   }
+}
+
+function prepareDevTransport() {
+  const tlsActive = resolveDevTlsActive({
+    certPath: CERT_PATH,
+    keyPath: KEY_PATH,
+    disableFlag: isDevTlsExplicitlyDisabled(process.env.TOVU_DISABLE_DEV_TLS),
+  });
+  return {
+    scheme: deriveDevScheme(tlsActive),
+    certificate: tlsActive ? readFileSync(CERT_PATH) : undefined,
+    extraCaCerts: resolveMkcertRootCaPath(tlsActive),
+  };
+}
+
+function startSupervisedApi({ runtime, selectedSite, scheme, certificate, apiEnv }, _optional = {}) {
+  // Per-supervisor request file (OD-S1): two `npm run dev`s on different ports never cross.
+  const restartRequestFile = path.join(os.tmpdir(), `tovu-dev-restart-${process.pid}.json`);
+  try {
+    unlinkSync(restartRequestFile);
+  } catch {
+    /* no stale request */
+  }
+  apiEnv[DEV_RESTART_REQUEST_FILE_ENV] = restartRequestFile;
+  apiEnv.TOVU_DEV_SITE_PINNED = SHELL_TOVU_SITE === undefined ? "0" : "1";
+  const apiRestarter = buildApiRestarter({ runtime, selectedSite, scheme, certificate, apiEnv });
+  const child = apiRestarter.start(apiEnv);
+  watchRestartRequests(restartRequestFile, (request) => {
+    void handleDevRestartRequest({ request, requestFile: restartRequestFile, restarter: apiRestarter })
+      .catch(() => console.warn("tovu dev: could not acknowledge the restart request; inspect the supervisor output."));
+  });
+  return child;
 }
 
 function buildApiRestarter({ runtime, selectedSite, scheme, certificate, apiEnv }) {
@@ -993,9 +1038,9 @@ function buildApiRestarter({ runtime, selectedSite, scheme, certificate, apiEnv 
     checkTarget: ({ env, currentEnv, child }) => checkDevRestartTarget({
       repoRoot: REPO_ROOT, env: { ...process.env, ...env }, currentEnv: { ...process.env, ...currentEnv }, child,
     }),
-    restoreSite: ({ env }) => restoreDevSiteSelection({ repoRoot: REPO_ROOT, name: env.TOVU_SITE }),
+    restoreSite: ({ env }) => { if (!SCRATCH) restoreDevSiteSelection({ repoRoot: REPO_ROOT, name: env.TOVU_SITE }); },
     envForRestart: () => {
-      const site = siteEnvForRestart({ shellSite: SHELL_TOVU_SITE, envFileText: readRepoEnvFile() });
+      const site = siteEnvForRestart({ shellSite: SHELL_TOVU_SITE, envFileText: SCRATCH ? null : readRepoEnvFile() });
       if (site.warning) console.warn(site.warning);
       const next = { ...apiEnv, ...site.env };
       // A launcher pin follows a requested site switch; an explicit directory remains pinned.

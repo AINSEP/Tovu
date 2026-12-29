@@ -3,6 +3,7 @@
  * tab, one select/close pair per open site, and scroll arrows only while the strip overflows.
  */
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test, { after } from 'node:test';
 import { createElement } from 'react';
 import { act, dom, mount, site, type TestContext } from './component-harness.js';
@@ -110,4 +111,30 @@ test('TabStrip: an open import is its own closable tab right after All, selected
   const behind = renderStrip(t, { projects: [], activeTab: null, importSelected: false });
   assert.deepEqual(behind.tabs().map((tab) => tab.getAttribute('aria-selected')), ['true', 'false'], 'behind All, All is the selected one');
   assert.equal(renderStrip(t, { projects: [], activeTab: null }).byLabel({ label: 'Close Import' }), null, 'no import, no tab');
+});
+
+test('coarse pointers have 44px targets for tabs and the sites toolbar', (t) => {
+  const view = renderStrip(t, { projects: [site({ id: 'a' })], activeTab: null, importSelected: true });
+  const style = dom.window.document.createElement('style');
+  style.textContent = readFileSync(new URL('../app.css', import.meta.url), 'utf8');
+  dom.window.document.head.append(style);
+  t.after(() => style.remove());
+
+  // The DOM harness has no layout. Read the media rule against the actual control markup.
+  const rules: CSSRuleList = style.sheet!.cssRules;
+  const coarse = Array.from(rules).find(
+    (rule): rule is CSSMediaRule => rule.type === dom.window.CSSRule.MEDIA_RULE &&
+      (rule as CSSMediaRule).media.mediaText === '(pointer: coarse)',
+  );
+  assert.ok(coarse, 'the size floor must apply to coarse pointers at any viewport width');
+  const targets = coarse.cssRules[0] as CSSStyleRule;
+  assert.equal(targets.style.getPropertyValue('min-width'), '44px');
+  assert.equal(targets.style.getPropertyValue('min-height'), '44px');
+  const tabControls = view.all({ selector: '[role="tab"], .tab__close' });
+  assert.equal(tabControls.length, 5);
+  assert.ok(tabControls.every(button => button.matches(targets.selectorText)));
+  const toolbar = dom.window.document.createElement('div');
+  toolbar.className = 'main__tools';
+  toolbar.innerHTML = '<button class="button">Import</button>';
+  assert.ok(toolbar.firstElementChild?.matches(targets.selectorText));
 });

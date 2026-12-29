@@ -1,3 +1,5 @@
+import { isLoopbackHostname } from "@jini-ai/core/net";
+import { decodeApiError } from "@jini-ai/protocol";
 import { createFsFilesApi } from "@jini-ai/cms/react/fs-files/fs-files-api";
 import { folderPathsFromDataTransfer } from "@jini-ai/ui";
 import { getFolderDropPort, type FolderDropPort } from "@jini-ai/admin/screens/fs-files/folder-drop-port";
@@ -9,10 +11,17 @@ import { ApiError, authenticatedAdminRequest } from "../../../lib/admin-http/req
 /** The admin API calls of the fs-files feature. */
 export const fsFilesApi = createFsFilesApi({ request: authenticatedAdminRequest, workspaceId: WORKSPACE_ID }, {});
 
+/** The server offers its folder dialog only to a loopback address (the dialog opens on its own screen)
+ * and answers 404 elsewhere, so a hosted admin does not ask. A rejection hides the button. */
+async function probeFolderPicker() {
+  if (!isLoopbackHostname({ hostname: window.location.hostname })) throw new Error("No folder dialog from this address.");
+  return fsFilesApi.getFolderPicker();
+}
+
 /** Binds the composer folder button's hook (`useNativeFolderPicker`) to the calls above; a 409 means
  * another tab's dialog is already open, which is not a failure. */
 export const nativeFolderPickerDeps = {
-  probe: fsFilesApi.getFolderPicker,
+  probe: probeFolderPicker,
   pick: fsFilesApi.pickFolder,
   isDialogAlreadyOpen: (error: unknown): boolean => error instanceof ApiError && error.status === 409,
 };
@@ -37,13 +46,13 @@ function getTovuFolderDropPort(): FolderDropPort | null {
 /**
  * Reads a failed custom-root write for the folder-drop hook's error classification. The server
  * (`routes/fs-files/custom-root.ts`) answers every `CustomFsRootError` with `code: "INVALID_PATH"`
- * and its message in `body.error`; anything that is not an `ApiError` (network failure) is `null`.
+ * and its message (read from the shared envelope or the older flat body); anything that is not an `ApiError` (network failure) is `null`.
  *
  * @complexity Time/space: O(1).
  */
 function readCustomRootFailure(err: unknown): CustomRootFailure {
   if (!(err instanceof ApiError)) return null;
-  return { code: err.code, message: typeof err.body?.error === "string" ? err.body.error : "" };
+  return { code: err.code, message: decodeApiError({ body: err.body }, { fallbackMessage: "" }).message };
 }
 
 /** Binds the folder-drop hook (`useFolderDrop`) to the desktop bridge, the custom-root calls above,

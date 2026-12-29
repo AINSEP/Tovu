@@ -21,8 +21,8 @@ import { collectionEntryEditorHostDeps, useWiredCollectionEntryEditor } from "..
  * @file `useCollectionEntryEditor` — the collection entry editor's load + save + lifecycle-toggle
  * state, so `CollectionEntryEditor.tsx` is only markup. Follows the fetch-mocking harness
  * `use-migrate-forward-section.unit.test.ts`/`Comments.unit.test.tsx` established for this
- * package. `editor` is a real Tiptap instance (`useEditor({ extensions: [StarterKit,
- * WidgetEmbed] })`) — the same setup `CollectionEntryEditor.unit.test.tsx` already mounts
+ * package. `editor` is a real Tiptap instance (`useEditor` with the shared content-body
+ * extensions) — the same setup `CollectionEntryEditor.unit.test.tsx` already mounts
  * successfully in jsdom, so `editor.getJSON()` is exercised for real rather than stubbed.
  *
  * `wrapper` (2026-08-12, `@jini-ai/ui/fetch-query` migration): the combined load and the save/lifecycle
@@ -35,7 +35,7 @@ function useCollectionEntryEditor(
   props: CollectionEntryEditorProps,
   deps: Pick<CollectionEntryEditorDependencies, "port" | "navigate" | "locale" | "t">,
 ) {
-  return useJiniCollectionEntryEditor({ props, ...collectionEntryEditorHostDeps, ...deps });
+  return useJiniCollectionEntryEditor({ props, ...collectionEntryEditorHostDeps({ locale: deps.locale }), ...deps });
 }
 
 function wrapper({ children }: { children: React.ReactNode }) {
@@ -80,8 +80,8 @@ const ENTRY_WITH_BODY: AdminEntry = {
   bodyJson: {
     type: "doc",
     content: [
-      { type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: "Ingredients" }] },
-      { type: "paragraph", content: [
+      { type: "heading", attrs: { level: 2, textAlign: null }, content: [{ type: "text", text: "Ingredients" }] },
+      { type: "paragraph", attrs: { textAlign: null }, content: [
         { type: "text", text: "Keep ", marks: [{ type: "bold" }] },
         { type: "text", text: "this recipe's body." },
       ] },
@@ -137,6 +137,18 @@ async function mountLoaded(opts: Parameters<typeof queueLoad>[0]) {
   ));
   return view;
 }
+
+describe("body placeholder", () => {
+  it("shows the post editor's hint in an empty body, and drops it once there is text", async () => {
+    const { result } = await mountLoaded({ entryId: null });
+    const body = result.current.editor!.view.dom;
+    expect(body.querySelector("p.is-empty")?.getAttribute("data-placeholder")).toBe("Start writing…");
+
+    act(() => { result.current.editor!.commands.setContent("<p>Hello</p>"); });
+    expect(body.querySelector("[data-placeholder]")).toBeNull();
+    expect(JSON.stringify(result.current.editor!.getJSON())).not.toContain("Start writing");
+  });
+});
 
 describe("initial load — new entry (entryId null)", () => {
   it("resolves contentType from the matching key and does NOT call listEntries", async () => {
@@ -349,7 +361,7 @@ describe("save — edited rich text", () => {
     const view = await mountLoaded({ entryId, entries: [ENTRY_WITH_BODY] });
     const editedBody = {
       type: "doc",
-      content: [{ type: "paragraph", content: [
+      content: [{ type: "paragraph", attrs: { textAlign: null }, content: [
         { type: "text", text: "Fresh recipe instructions", marks: [{ type: "bold" }] },
       ] }],
     };
@@ -362,6 +374,29 @@ describe("save — edited rich text", () => {
     expect((call[1] as RequestInit).method).toBe(entryId ? "PUT" : "POST");
     expect(JSON.parse(String((call[1] as RequestInit).body)).bodyJson).toEqual(editedBody);
     expect(view.result.current.entry?.bodyJson).toEqual(editedBody);
+  });
+});
+
+describe("body editor vocabulary", () => {
+  it("keeps tables, task lists, media and text styles that the post editor can write", async () => {
+    const view = await mountLoaded({ entryId: null });
+    const text = { type: "text", text: "x" };
+    const paragraph = { type: "paragraph", content: [text] };
+    const body = {
+      type: "doc",
+      content: [
+        { type: "paragraph", content: [{ ...text, marks: [{ type: "highlight" }, { type: "textStyle", attrs: { color: "red" } }] }] },
+        { type: "table", content: [{ type: "tableRow", content: [{ type: "tableCell", content: [paragraph] }] }] },
+        { type: "taskList", content: [{ type: "taskItem", attrs: { checked: true }, content: [paragraph] }] },
+        { type: "media", attrs: { assetId: "asset-1", transformName: "public" } },
+        paragraph,
+      ],
+    };
+    act(() => { view.result.current.editor!.commands.setContent(body, { errorOnInvalidContent: true }); });
+    const saved = JSON.stringify(view.result.current.editor!.getJSON());
+    for (const type of ["highlight", "textStyle", "table", "taskList", "taskItem", "media"]) {
+      expect(saved).toContain(`"type":"${type}"`);
+    }
   });
 });
 
@@ -457,6 +492,24 @@ describe("injected port (useWiredX conversion coverage)", () => {
       expect(result.current.contentType).toEqual(RECIPE_TYPE);
       expect(result.current.entry).toEqual(ENTRY);
       expect(result.current.title).toBe("My Recipe");
+      expect(localFetchMock).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("hints in an empty body in the locale the hook was given, without looking the locale up again", async () => {
+    const localFetchMock = vi.fn();
+    vi.stubGlobal("fetch", localFetchMock);
+    try {
+      const port = createFakeCollectionEntryEditorPort({ types: [RECIPE_TYPE], entries: [] });
+      const { result } = renderHook(() =>
+        useCollectionEntryEditor({ contentTypeKey: "recipe", entryId: null }, { port, navigate: vi.fn(), locale: "es", t: ({ key: k }, _optional = {}) => k })
+      , { wrapper });
+      await waitFor(() => expect(result.current.loaded).toBe(true));
+      await waitFor(() => expect(result.current.editor).not.toBeNull());
+
+      expect(result.current.editor!.view.dom.querySelector("p.is-empty")?.getAttribute("data-placeholder")).toBe("Empieza a escribir…");
       expect(localFetchMock).not.toHaveBeenCalled();
     } finally {
       vi.unstubAllGlobals();
@@ -603,7 +656,7 @@ describe("injected port (useWiredX conversion coverage)", () => {
     act(() => result.current.setTitle("Edited title"));
     const editedBody = {
       type: "doc",
-      content: [{ type: "paragraph", content: [{ type: "text", text: "Edited recipe ready to publish" }] }],
+      content: [{ type: "paragraph", attrs: { textAlign: null }, content: [{ type: "text", text: "Edited recipe ready to publish" }] }],
     };
     expect(result.current.editor).not.toBeNull();
     act(() => { result.current.editor!.commands.setContent(editedBody); });

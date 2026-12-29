@@ -1,17 +1,21 @@
 import "../../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
-import { createTracker } from "@jini-ai/diagnostics/observability/node";
+import { createTracker } from "@jini-ai/observability/node";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test, { type TestContext } from "node:test";
 
-import { instrumentStorageKernel } from "@jini-ai/diagnostics/observability";
+import { instrumentStorageKernel } from "@jini-ai/observability";
 import {
   createNoopObservabilityPort,
   isNoopObservabilityPort,
   type ObservabilityPort,
 } from "@jini-ai/core/contracts/observability";
+import { createApp } from "#src/server/runtime/composition/app";
+import { startTestServer } from "#src/server/__tests__/helpers/http-test-server";
+import { NO_THEME_ID } from "#src/contracts/core/theme-ids";
+import { readLocalFailureRecord } from "#src/cli/commands/failure-record";
 import { createSiteRouteDeps } from "#src/server/runtime/composition/deps";
 import type { CreateSiteRouteDepsOverrides } from "#src/server/runtime/composition/site-deps/overrides";
 import { getServerLogBuffer, setServerLogTraceReader } from "#src/platform/server-logs/index";
@@ -30,8 +34,9 @@ import { CORE_RESOLVERS } from "@jini-ai/cms/widgets/resolvers";
  * queries only when nothing decorated the kernel first.
  */
 
-async function siteDeps(t: TestContext, overrides: Partial<CreateSiteRouteDepsOverrides> = {}) {
+async function siteDeps(t: TestContext, overrides: Partial<CreateSiteRouteDepsOverrides> = {}, prepareDir?: (dir: string) => void) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tovu-deps-otel-"));
+  prepareDir?.(dir);
   const siteBinding = { dir, name: "observability-fixture", dirOverridden: true, switcherCompatible: false };
   let close = async () => {};
   let ready: Promise<unknown> | undefined;
@@ -231,4 +236,62 @@ test("an admitted admin route tracks completion and records its failing operatio
   ]);
   assert.equal(reports.length, 1);
   assert.equal(reports[0]?.context.attributes?.incidentId, errorId);
+});
+
+function useProductionMode({ t }: { t: TestContext }) {
+  const mode = process.env.TOVU_RUNTIME_MODE;
+  const password = process.env.TOVU_ADMIN_PASSWORD;
+  process.env.TOVU_RUNTIME_MODE = "production";
+  process.env.TOVU_ADMIN_PASSWORD = "production-route-fixture-owner";
+  t.after(() => {
+    if (mode === undefined) delete process.env.TOVU_RUNTIME_MODE;
+    else process.env.TOVU_RUNTIME_MODE = mode;
+    if (password === undefined) delete process.env.TOVU_ADMIN_PASSWORD;
+    else process.env.TOVU_ADMIN_PASSWORD = password;
+  });
+}
+
+test("a production route failure is saved with the code and the same reference returned over HTTP", async t => {
+  useProductionMode({ t });
+  const deps = await siteDeps(t);
+  await deps.pluginRuntimeReady;
+  await deps.presentationRepo.save({ workspaceId: deps.workspaceId, activeThemeId: NO_THEME_ID, updatedAt: deps.clock.nowIso() });
+  const getEffective = deps.getEffective;
+  deps.getEffective = async (input, options) => {
+    // Throw inside the renderer, after the presentation middleware has selected the theme.
+    if (input.namespace === "site.assistant" && input.key === "widget") {
+      const email = ["fixture.reader", "example.invalid"].join("@");
+      throw Object.assign(new Error(`Could not render for ${email}`), { code: "EIO" });
+    }
+    return getEffective(input, options);
+  };
+  const base = await startTestServer(createApp(deps), t);
+  const response = await fetch(base);
+  assert.equal(response.status, 500);
+  const errorId = (await response.text()).match(/ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}/)?.[0];
+  assert.ok(errorId, "the HTTP failure displays an incident reference");
+  await deps.flushTelemetry?.();
+  const found = await readLocalFailureRecord({ dir: deps.siteBinding.dir, errorId });
+  assert.equal(found.outcome, "found");
+  assert.equal(found.row?.errorId, errorId);
+  assert.equal(found.row?.operation, "public.home.render");
+  assert.equal(found.row?.code, "EIO");
+  assert.match(found.row?.message ?? "", /Could not render/);
+  assert.doesNotMatch(found.row?.message ?? "", /fixture\.reader/);
+});
+
+test("production serves health checks when the failure record directory is read-only", async t => {
+  useProductionMode({ t });
+  const deps = await siteDeps(t, {}, dir => {
+    const folder = path.join(dir, "failure-records");
+    fs.mkdirSync(folder, { mode: 0o500 });
+    t.after(() => fs.chmodSync(folder, 0o700));
+  });
+  await deps.pluginRuntimeReady;
+  const base = await startTestServer(createApp(deps), t);
+  const health = await fetch(base + "/healthz");
+  assert.equal(health.status, 200);
+  await health.text();
+  await deps.flushTelemetry?.();
+  assert.deepEqual(fs.readdirSync(path.join(deps.siteBinding.dir, "failure-records")), []);
 });

@@ -35,6 +35,7 @@ import type { NewsletterRouteDeps } from "../../../inbound/admin-http/routes/new
 import type { AdminCommandSurfaceDeps } from "#src/assistant/index";
 import type { RouteDeps } from "../../../routes/types.js";
 import type { SiteBackupSources } from "#src/features/site-backup/sources";
+import { TOVU_BUNDLED_PLUGIN_IDS } from "./bundled-plugin-ids.js";
 import { join } from "node:path";
 import { readFileSync } from "node:fs";
 import { resolveProductRoot } from "#src/platform/site-dir/product-root";
@@ -192,6 +193,7 @@ function resolveSiteBackupSources(input: { siteDir: string; uploadsDir: string; 
     skillsDir: input.skillLayout.root,
     tovuVersion: readTovuVersion(),
     sitePlugins: input.sitePlugins,
+    bundledPluginIds: TOVU_BUNDLED_PLUGIN_IDS,
   };
 }
 

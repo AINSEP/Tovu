@@ -12,25 +12,27 @@ import test, { after } from "node:test";
 
 import Database from "better-sqlite3";
 
+import { cliLaunchArgs } from "../helpers/cli-launch-args.js";
 import { childProcessCoverageEnv } from "#src/contracts/core/__tests__/helpers/child-process-coverage-env";
 import { removeFixtureTree } from "../helpers/remove-fixture-tree.js";
 
-import { loadFactor, waitForHttpReady } from "../helpers/spawned-serve-readiness.js";
+import { loadFactor } from "../helpers/spawned-serve-readiness.js";
 
 const require = createRequire(import.meta.url);
 
 /**
  * @file 2026-09-05 dispatch (boot-path parity) — proves `tovu serve` actually WIRES `runBootLifecycle`
- * (`buildBootModules`) into its own boot path, mirroring `serve-command-plugin-sdk-resolver.integration.test.ts`'s
+ * (`buildBootModules`) into its own boot path, mirroring the plugin SDK resolver case's (`serve-command.integration.test.ts`)
  * own "prove the wiring, not just that the function exists" approach for the identical class of gap.
  *
- * Two claims, two tests:
+ * Two claims:
  * 1. A healthy `tovu serve` boot actually RUNS `database-migration-reconciliation`/`settings`/`seo`
  *    (previously never invoked for this boot path at all — `serve.ts` had zero references to
  *    `boot-lifecycle`/`bootstrap`/`production-readiness-gate` before this dispatch) — verified via the
  *    admin `system/module-status` route, which reads the exact `BootResult` `setReadinessSnapshot()`
- *    now receives from this boot path.
- * 2. A critical module's real rejection actually REFUSES to serve — no `app.listen()`, no bound port,
+ *    now receives from this boot path. That case needs only a healthy boot, so it runs on the shared
+ *    first boot in `serve-command.integration.test.ts`.
+ * 2. (Here.) A critical module's real rejection actually REFUSES to serve — no `app.listen()`, no bound port,
  *    a non-zero exit — rather than logging and continuing (the pre-fix behavior: the only readiness
  *    await lived inside the `"listening"` callback, AFTER the port was already bound). Forced via a
  *    real, un-mocked fault: the fixture's own `setting_definitions` table is dropped out-of-band
@@ -39,7 +41,6 @@ const require = createRequire(import.meta.url);
  *    `settings`/`seo`'s CRITICAL classification exists to catch.
  */
 
-const CLI_MAIN = path.resolve(import.meta.dirname, "../../main.ts");
 const TSX_LOADER = require.resolve("tsx");
 
 const WORKER_COVERAGE_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "tovu-cli-serve-boot-lifecycle-worker-coverage-"));
@@ -65,13 +66,6 @@ async function getFreePort(): Promise<number> {
   });
 }
 
-/** Bounds a single, non-retried fetch made after `waitForHttpReady` already proved the server is
- *  up, scaled by {@link loadFactor} like every other post-boot timing assumption in this file. */
-function fetchTimeoutSignal(baseMs = 10000): AbortSignal {
-  // `AbortSignal.timeout` throws ERR_OUT_OF_RANGE on the fractional value `loadFactor()` gives under load.
-  return AbortSignal.timeout(Math.ceil(baseMs * loadFactor()));
-}
-
 /**
  * `timeoutMs` bounds the underlying `spawnSync`, which otherwise defaults to no timeout at all — a
  * hard, synchronous `waitpid` on the whole test process that nothing else can preempt. Scaled by
@@ -83,9 +77,9 @@ function fetchTimeoutSignal(baseMs = 10000): AbortSignal {
  * generous unscaled — DO NOT flatten this back to a bare number, it reintroduces that false failure.
  */
 function runCliSync(args: string[], env: NodeJS.ProcessEnv = {}, timeoutMs = 30_000 * loadFactor()): { status: number | null; stderr: string } {
-  const result = spawnSync(process.execPath, ["--import", TSX_LOADER, CLI_MAIN, ...args], {
+  const result = spawnSync(process.execPath, [...cliLaunchArgs(), ...args], {
     encoding: "utf8",
-    env: { ...childProcessCoverageEnv(WORKER_COVERAGE_DIR), ...env },
+    env: { ...childProcessCoverageEnv(WORKER_COVERAGE_DIR, { onlyWhenParentCollects: true }), ...env },
     // `loadFactor()` is fractional under load, and `spawnSync` throws ERR_OUT_OF_RANGE on a non-integer.
     timeout: Math.ceil(timeoutMs),
   });
@@ -93,8 +87,8 @@ function runCliSync(args: string[], env: NodeJS.ProcessEnv = {}, timeoutMs = 30_
 }
 
 function spawnServe(args: string[], env: NodeJS.ProcessEnv = {}, imports: string[] = []): ChildProcessWithoutNullStreams {
-  return spawn(process.execPath, ["--import", TSX_LOADER, ...imports.flatMap(file => ["--import", file]), CLI_MAIN, "serve", ...args], {
-    env: { ...childProcessCoverageEnv(WORKER_COVERAGE_DIR), ...env },
+  return spawn(process.execPath, [...cliLaunchArgs({ imports }), "serve", ...args], {
+    env: { ...childProcessCoverageEnv(WORKER_COVERAGE_DIR, { onlyWhenParentCollects: true }), ...env },
   }) as ChildProcessWithoutNullStreams;
 }
 
@@ -117,67 +111,6 @@ function initFixture(name = "Boot Lifecycle Fixture"): { parent: string; dir: st
   assert.equal(initResult.status, 0, `fixture setup: tovu init must succeed (stderr: ${initResult.stderr})`);
   return { parent, dir };
 }
-
-function sessionCookieFrom(setCookieHeader: string | null): string {
-  if (!setCookieHeader) throw new Error("login response carried no Set-Cookie header");
-  const first = setCookieHeader.split(";")[0];
-  if (!first) throw new Error(`could not parse a cookie pair out of Set-Cookie header: ${setCookieHeader}`);
-  return first;
-}
-
-test("tovu serve actually runs runBootLifecycle: database-migration-reconciliation, settings, and seo all show 'ready' on the admin module-status route after boot", async () => {
-  const { parent, dir } = initFixture();
-  const port = await getFreePort();
-  const username = "boot-lifecycle-owner";
-  const password = "boot-lifecycle-test-password";
-  const child = spawnServe([dir, "--port", String(port)], { TOVU_ADMIN_USER: username, TOVU_ADMIN_PASSWORD: password });
-  let stdoutBuf = "";
-  child.stdout.on("data", (chunk: Buffer) => {
-    stdoutBuf += chunk.toString();
-  });
-
-  try {
-    await waitForHttpReady({ port, child });
-
-    const workspaceIdMatch = /workspaceId=(\S+)/.exec(stdoutBuf);
-    assert.ok(workspaceIdMatch, `expected the boot line to report workspaceId=... (stdout so far: ${stdoutBuf})`);
-    const workspaceId = workspaceIdMatch![1];
-
-    // Log in with the exact credentials the child was seeded with above, never this process's env.
-    const loginRes = await fetch(`http://127.0.0.1:${port}/api/admin/v1/auth/login`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ username, password }),
-      signal: fetchTimeoutSignal(),
-    });
-    assert.equal(loginRes.status, 200, `admin login must succeed against the seeded owner account (status ${loginRes.status})`);
-    const cookie = sessionCookieFrom(loginRes.headers.get("set-cookie"));
-
-    const statusRes = await fetch(`http://127.0.0.1:${port}/api/admin/v1/workspaces/${workspaceId}/system/module-status`, {
-      headers: { cookie },
-      signal: fetchTimeoutSignal(),
-    });
-    assert.equal(statusRes.status, 200, `module-status must report 200 (all-ready) for a healthy fixture boot (status ${statusRes.status})`);
-    const snapshot = (await statusRes.json()) as { ok: boolean; modules: Array<{ name: string; lifecycle: { status: string } }> };
-    assert.equal(snapshot.ok, true);
-
-    for (const expectedName of ["database-migration-reconciliation", "settings", "seo"]) {
-      const module = snapshot.modules.find((m) => m.name === expectedName);
-      assert.ok(
-        module,
-        `expected the boot-lifecycle snapshot to include a "${expectedName}" module — before this dispatch's fix, ` +
-          `'tovu serve' never called runBootLifecycle()/buildBootModules() at all, so this snapshot would default to ` +
-          `{ ok: true, modules: [] } and this module would be entirely absent (observed modules: ${JSON.stringify(snapshot.modules.map((m) => m.name))})`
-      );
-      assert.equal(module!.lifecycle.status, "ready", `expected "${expectedName}" to be ready after a healthy boot`);
-    }
-  } finally {
-    if (child.exitCode === null && !child.killed) {
-      await stopGracefully(child);
-    }
-    removeFixtureTree(parent);
-  }
-});
 
 test("tovu serve refuses to serve when a critical boot module genuinely rejects: no app.listen(), no bound port, non-zero exit — not a logged-and-ignored rejection", async () => {
   const { parent, dir } = initFixture();
@@ -219,7 +152,8 @@ net.Server.prototype.listen = function (...args) {
 
   try {
     const exitCode = await new Promise<number | null>((resolve, reject) => {
-      const scaled = 20000 * loadFactor();
+      // Reaching the failing module takes about 20 s on a busy CI runner; only a hang should time out.
+      const scaled = 60000 * loadFactor();
       const timer = setTimeout(() => reject(new Error(`server did not exit on its own within ${Math.round(scaled / 1000)}s of a corrupted settings table`)), scaled);
       child.on("exit", (code) => {
         clearTimeout(timer);
@@ -265,7 +199,7 @@ for (const boot of ['https-dev', 'desktop-serve'] as const) {
     // The observer uses the child's actual inherited environment and real composition; only
     // unrelated guide topic loading is supplied by a small engine fixture.
     fs.writeFileSync(observerPath, `
-      import { writeFileSync } from 'node:fs';
+      import { renameSync, writeFileSync } from 'node:fs';
       import { createRouteDeps } from ${JSON.stringify(depsUrl)};
       import { buildSiteGuideRegistrations } from ${JSON.stringify(guideUrl)};
       import { executeDelegatedRegisteredTool, delegatedText } from ${JSON.stringify(delegatedFixtureUrl)};
@@ -277,7 +211,10 @@ for (const boot of ['https-dev', 'desktop-serve'] as const) {
       const reply = await executeDelegatedRegisteredTool({ registration, input: { operation: 'overview' } }, { principalId });
       if (reply.isError) throw new Error(delegatedText(reply));
       const { output } = JSON.parse(delegatedText(reply));
-      writeFileSync(${JSON.stringify(reportPath)}, JSON.stringify({ inherited: process.env.TOVU_SITE_LISTENER_ORIGIN, siteOrigin: output.siteOrigin, navigationHint: output.navigationHint }));
+      // The parent polls for this file, so publish it only once the complete JSON is readable.
+      const report = ${JSON.stringify(reportPath)};
+      writeFileSync(report + '.tmp', JSON.stringify({ inherited: process.env.TOVU_SITE_LISTENER_ORIGIN, siteOrigin: output.siteOrigin, navigationHint: output.navigationHint }));
+      renameSync(report + '.tmp', report);
       process.exit(0);
     `);
     let tlsPatch = '';
@@ -325,7 +262,7 @@ for (const boot of ['https-dev', 'desktop-serve'] as const) {
     const child = boot === 'desktop-serve'
       ? spawnServe([dir, '--host', '127.0.0.1', '--port', String(port)], env, [preloadPath])
       : spawn(process.execPath, ['--import', TSX_LOADER, '--import', preloadPath, path.resolve(import.meta.dirname, '../../../index.ts')], {
-        env: { ...childProcessCoverageEnv(WORKER_COVERAGE_DIR), ...env },
+        env: { ...childProcessCoverageEnv(WORKER_COVERAGE_DIR, { onlyWhenParentCollects: true }), ...env },
       }) as ChildProcessWithoutNullStreams;
     let stderr = '';
     let stdout = '';

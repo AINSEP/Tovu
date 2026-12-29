@@ -1,7 +1,10 @@
 // @unrun: authored 2026-10-04 by an agent, NEVER EXECUTED; selectors and flows unverified.
+import Database from "better-sqlite3";
+import { existsSync } from "node:fs";
+import type { IsolatedJourneySite } from "../support/isolated-journey-site.js";
 import type { Page } from "@playwright/test";
 
-import { startFakeModelServer, toolResultsIn, type CapturedModelRequest, type FakeModelServer } from "../harness/fake-model-server.js";
+import { startFakeModelServer, toolResultsIn, type CapturedModelRequest, type FakeModelServer } from "@jini-ai/agent-runtime/eval/fake-model";
 import { uniq, WS_API } from "./_fixtures.js";
 import { expect, test } from "../support/assistant-journey-fixtures.js";
 import { assistantJourneyApi, CODEX_JOURNEY, journeyJson, journeyPosts, LIVE_ANSWER_TIMEOUT_MS, putExecutionSetting } from "../support/assistant-journey-state.js";
@@ -17,7 +20,7 @@ import { createAdminChatDriver } from "../support/admin-chat-driver.js";
  * W9 (SCOPE.md §2, layer 2): a REAL tool call through the admin dock. Unlike `assistant.journey.ts`,
  * nothing on the browser side is stubbed: the dock runs in "API · BYOK" mode against the Anthropic
  * protocol, the site server's BYOK route (`assistant-byok.ts`) calls the fake model server
- * (`harness/fake-model-server.ts`), and the fake model's scripted `tool_use` goes through the real
+ * (`@jini-ai/agent-runtime/eval/fake-model`), and the fake model's scripted `tool_use` goes through the real
  * meta-tool surface (`execute_delegated_tool` -> `content_post_create`), the real command gateway
  * and the real DB. The journey then reads the row back through the admin API and the Posts screen.
  *
@@ -38,14 +41,14 @@ async function putLedger(page: Page, key: string, valueJson: unknown): Promise<v
   await putExecutionSetting({ api: assistantJourneyApi({ page }), key, valueJson });
 }
 
-async function configureByok(page: Page, fake: FakeModelServer): Promise<void> {
+async function configureByok(page: Page, fake: FakeModelServer, model = FAKE_MODEL): Promise<void> {
   await putLedger(page, "byok.protocol", "anthropic");
   await putLedger(page, "byok.providerId", "anthropic");
   await putLedger(page, "byok.baseUrl", fake.baseUrl);
-  await putLedger(page, "byok.model", FAKE_MODEL);
+  await putLedger(page, "byok.model", model);
   await putLedger(page, "mode", "byok");
   const saved = await journeyJson<{ data: { isSet: boolean } }>({ api: assistantJourneyApi({ page }), url: CREDENTIAL_URL, method: "PUT",
-    data: { apiKey: FAKE_KEY, protocol: "anthropic", providerId: "anthropic", baseUrl: fake.baseUrl, model: FAKE_MODEL } });
+    data: { apiKey: FAKE_KEY, protocol: "anthropic", providerId: "anthropic", baseUrl: fake.baseUrl, model } });
   expect(saved.data.isSet).toBe(true);
 }
 
@@ -83,7 +86,7 @@ function createPostScript(fake: FakeModelServer, title: string, toolUseId: strin
       ],
     },
     (request: CapturedModelRequest) => {
-      const result = toolResultsIn("anthropic", request).find((r) => r.toolUseId === toolUseId);
+      const result = toolResultsIn({ protocol: "anthropic", request }).find((r) => r.toolUseId === toolUseId);
       return { text: result && !result.isError ? `Done: the draft "${title}" exists.` : `The tool failed: ${result?.content ?? "no result"}` };
     },
   );
@@ -103,7 +106,7 @@ function createPrompt(title: string): string {
 function registerDraftCreationPin() {
 
   test("a scripted tool_use creates a real draft post, visible in the API and on the Posts screen", { tag: ["@unrun"] }, async ({ page }) => {
-    const fake = CODEX_JOURNEY ? undefined : await startFakeModelServer("anthropic");
+    const fake = CODEX_JOURNEY ? undefined : await startFakeModelServer({ protocol: "anthropic" });
     const title = uniq("Agent draft");
     const toolUseId = "toolu_journey_create_1";
     if (fake) createPostScript(fake, title, toolUseId);
@@ -128,7 +131,7 @@ function registerDraftCreationPin() {
         const calls = fake.generationRequests();
         expect(calls).toHaveLength(2);
         expect(calls[0]!.headers["x-api-key"]).toBe(FAKE_KEY);
-        const [result] = toolResultsIn("anthropic", calls[1]!).filter((r) => r.toolUseId === toolUseId);
+        const [result] = toolResultsIn({ protocol: "anthropic", request: calls[1]! }).filter((r) => r.toolUseId === toolUseId);
         expect(result, "the server sent no tool_result for the scripted tool_use").toBeDefined();
         expect(result!.isError, result!.content).toBe(false);
         expect(result!.content).toContain(title);
@@ -139,7 +142,7 @@ function registerDraftCreationPin() {
       expect(rows, "exactly one post row").toHaveLength(1);
       expect(rows[0]!.status).toBe("draft");
       if (fake) {
-        const result = toolResultsIn("anthropic", fake.generationRequests()[1]!).find((r) => r.toolUseId === toolUseId);
+        const result = toolResultsIn({ protocol: "anthropic", request: fake.generationRequests()[1]! }).find((r) => r.toolUseId === toolUseId);
         expect(result!.content).toContain(rows[0]!.id);
       }
 
@@ -156,7 +159,7 @@ function registerInvalidToolInputPin() {
 
   test("a tool call with invalid input is refused to the model, writes no row, and the turn still finishes", { tag: ["@unrun"] }, async ({ page }) => {
     test.skip(CODEX_JOURNEY, "Requires a scripted invalid tool_use and exact model error; live Codex may ask for a title or repair the input.");
-    const fake = await startFakeModelServer("anthropic");
+    const fake = await startFakeModelServer({ protocol: "anthropic" });
     const toolUseId = "toolu_journey_invalid_1";
     fake.enqueue(
       // No `title`: `content_post_create` requires it (`requireString`), so the handler refuses.
@@ -176,7 +179,7 @@ function registerInvalidToolInputPin() {
       await expect(chat.ui.assistantMessages.last().locator(".jini-message-content")).toHaveText("That did not work; the title is missing.", { useInnerText: true, timeout: 30_000 });
       const calls = fake.generationRequests();
       expect(calls).toHaveLength(2);
-      const [result] = toolResultsIn("anthropic", calls[1]!).filter((r) => r.toolUseId === toolUseId);
+      const [result] = toolResultsIn({ protocol: "anthropic", request: calls[1]! }).filter((r) => r.toolUseId === toolUseId);
       expect(result?.isError, "the refusal must reach the model as an error result").toBe(true);
       expect(result!.content).toMatch(/title/i);
       expect(await postCount(page), "a refused create must not write a row").toBe(before);
@@ -190,7 +193,7 @@ function registerDoubleSendPin() {
 
 
   test("double-clicking Send runs one turn and creates one post", { tag: ["@unrun"] }, async ({ page }) => {
-    const fake = CODEX_JOURNEY ? undefined : await startFakeModelServer("anthropic");
+    const fake = CODEX_JOURNEY ? undefined : await startFakeModelServer({ protocol: "anthropic" });
     const title = uniq("Agent double");
     const toolUseId = "toolu_journey_double_1";
     if (fake) createPostScript(fake, title, toolUseId);
@@ -223,3 +226,60 @@ registerInvalidToolInputPin();
 registerDoubleSendPin();
 });
 }
+
+type TrashEntry = { id: string; entityId: string };
+
+async function trashEntry({ page, postId }: { page: Page; postId: string }): Promise<TrashEntry | undefined> {
+  const { items } = await journeyJson<{ items: TrashEntry[] }>({ api: assistantJourneyApi({ page }), url: `${WS_API}/trash?limit=200` });
+  return items.find(({ entityId }) => entityId === postId);
+}
+
+function completedRun({ tracePath, model }: { tracePath: string; model: string }): { outcome: string } | undefined {
+  if (!existsSync(tracePath)) return undefined;
+  const trace = new Database(tracePath, { readonly: true, fileMustExist: true });
+  try {
+    return trace.prepare<[string], { outcome: string }>(
+      "SELECT outcome FROM runs WHERE model = ? AND ended_at IS NOT NULL ORDER BY ended_at DESC LIMIT 1"
+    ).get(model);
+  } finally { trace.close(); }
+}
+
+test("closing a tab ends its pending confirmation without deleting the item", { tag: "@scripted-provider" }, async ({ page, context }, testInfo) => {
+  const site = testInfo.project.metadata.isolatedJourneySite ?? testInfo.config.metadata.isolatedJourneySite;
+  const tracePath = (site as IsolatedJourneySite | undefined)?.assistantTracePath;
+  if (!tracePath) throw new Error("The scripted provider fixture requires a local run trace.");
+  const api = assistantJourneyApi({ page });
+  const { post } = await journeyJson<{ post: { id: string } }>({
+    api, url: `${WS_API}/posts`, method: "POST", data: { title: uniq("Unconfirmed item") }, status: 201,
+  });
+  await journeyJson({ api, url: `${WS_API}/posts/${post.id}`, method: "DELETE" });
+  const item = await trashEntry({ page, postId: post.id });
+  expect(item).toBeDefined();
+
+  // Keep the fixture's authenticated page available to inspect storage after the chat tab closes.
+  const tab = await context.newPage();
+  const fake = await startFakeModelServer({ protocol: "anthropic" });
+  const model = `fixture-confirm-${post.id}`;
+  try {
+    await configureByok(page, fake, model);
+    fake.enqueue({ toolCalls: [{ id: "pending-purge", name: "execute_delegated_tool",
+      input: { toolId: "trash_purge_item", input: { trashItemId: item!.id } } }] });
+    const chat = createAdminChatDriver({ page: tab });
+    await chat.open({ navigate: true });
+    await chat.newConversation();
+    await chat.send({ text: "Show the confirmation for permanently deleting the draft." });
+    // The host exposes the pending confirmation before its sandbox finishes rendering the buttons.
+    await expect(chat.ui.root.locator('[data-mcpui-host][aria-label="Permanently delete one trashed item?"]')).toBeVisible();
+    await expect(chat.ui.root.getByText("Waiting for your answer above", { exact: true })).toBeVisible();
+    expect(await trashEntry({ page, postId: post.id })).toEqual(item);
+
+    await tab.close();
+    await expect.poll(() => completedRun({ tracePath, model }), { timeout: 10_000 })
+      .toEqual({ outcome: "cancelled" });
+    expect(fake.generationRequests()).toHaveLength(1);
+    expect(await trashEntry({ page, postId: post.id })).toEqual(item);
+  } finally {
+    await tab.close();
+    await restoreLocalCli(page).finally(() => fake.close());
+  }
+});

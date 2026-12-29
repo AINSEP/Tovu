@@ -13,6 +13,7 @@ import { resolveSiteKeyId, siteKeySources } from "#src/features/webhooks/site-ke
 import type { SealedSecret } from "@jini-ai/platform/secrets";
 import { STORAGE_SECRET_FILENAME } from "#src/platform/site-dir/layout";
 import type { SiteStorage } from "#src/platform/site-dir/types";
+import { preferredConnectionString } from "#src/platform/db/postgres/connection-settings";
 
 /**
  * @file Where a Postgres site's connection string comes from (owner decision O3, ADR-067): never
@@ -101,7 +102,9 @@ export async function sealConnectionStringForNewSite(
   {
     ensure = async (input) => (await import("#src/server/runtime/composition/site-key-write-bindings")).ensureSiteKey(input),
     sealerFor = (siteKeyIdForSite: string) => siteSecretSealer({ siteDir: required.siteDir }, { env: process.env, siteKeyId: siteKeyIdForSite }),
-  }: { ensure?: typeof ensureSiteKey; sealerFor?: (siteKeyId: string) => SiteSecretSealer } = {},
+    // A new site has no settings yet, so the "new database connections" switch is at its default (on).
+    prefer = preferredConnectionString,
+  }: { ensure?: typeof ensureSiteKey; sealerFor?: (siteKeyId: string) => SiteSecretSealer; prefer?: typeof preferredConnectionString } = {},
 ): Promise<SiteSecretSealer> {
   const { siteDir, siteKeyId, connectionString } = required;
   // A site being created holds no key-dependent data yet.
@@ -110,7 +113,7 @@ export async function sealConnectionStringForNewSite(
     throw new StorageSecretError({ message: `could not prepare this site's key to seal its Postgres connection string (${ensured.action}); fix the site key, then retry` });
   }
   const sealing = sealerFor(siteKeyId);
-  await writeSealedConnectionString({ siteDir, connectionString }, sealing);
+  await writeSealedConnectionString({ siteDir, connectionString: await prefer({ connectionString }) }, sealing);
   return sealing;
 }
 

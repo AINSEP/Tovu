@@ -24,16 +24,16 @@ import { Readable } from "node:stream";
 import type { Request, Response } from "express";
 
 import { RUN_PRINCIPAL_HEADER } from "#src/assistant/index";
-import { refusalDetail } from "#src/assistant/daemon-core-protocol";
 import { ensureAssistantDaemonReady, isAssistantDaemonReady } from "../../lifecycle/daemon-supervisor.js";
-import { fetchWithDaemonParkRecovery } from "../../lifecycle/daemon-demand-fetch.js";
+import { fetchWithDaemonParkRecovery, isDaemonParkRefusal } from "../../lifecycle/daemon-demand-fetch.js";
 import { getAuthedPrincipal } from "#src/server/inbound/admin-http/admin-request-auth";
 import { getReadinessSnapshot } from "../../lifecycle/readiness-state.js";
 import { getAgentDaemonUrl } from "../../lifecycle/agent-daemon-port.js";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { failureReporterOf, reportServerFailure } from "#src/server/inbound/shared/failure-recording";
 import { markTerminalResponse } from "#src/server/inbound/shared/request-admissions";
-import { trackFetch } from "@jini-ai/diagnostics/observability";
+import { responseRefusalReason } from "#src/server/inbound/shared/refusal-reason";
+import { trackFetch } from "@jini-ai/observability";
 import {
   createNoopObservabilityPort,
   type ObservabilityPort,
@@ -53,14 +53,35 @@ export function daemonFetch(optional: DaemonCallOptions = {}): typeof fetch {
   return trackFetch({ fetch: (input, init) => fetch(input, init), observability: optional.observability ?? UNTRACED });
 }
 
-// Deleting a chat must not wake a parked daemon. A browser disconnect never calls this.
-export async function closeAssistantChat({ conversationId, principalId }: { conversationId: string; principalId: string }): Promise<void> {
-  if (!isAssistantDaemonReady()) return;
+// Closing a chat must not wake a parked daemon. A browser disconnect never calls this.
+async function postChatClose({ principalId, body }: { principalId: string; body: ChatCloseBody }, { isReady = isAssistantDaemonReady }: Pick<DaemonCallOptions, "isReady"> = {}): Promise<string | null> {
+  if (!isReady()) return null;
   const response = await daemonFetch()(`${getAgentDaemonUrl()}/api/chat-session/close`, {
     method: "POST", headers: { ...assistantDaemonIdentityHeaders({ principalId }), "content-type": "application/json" },
-    body: JSON.stringify({ conversationId }), signal: AbortSignal.timeout(10_000),
+    body: JSON.stringify(body), signal: AbortSignal.timeout(10_000),
   });
-  if (!response.ok) throw new Error(`The assistant could not close this chat ${refusalDetail({ status: response.status, text: await response.text() })}. Try again.`);
+  if (response.ok) return null;
+  return `chat close refused (${response.status})${await responseRefusalReason({ response })}`;
+}
+
+export async function closeAssistantChat({ conversationId, principalId }: { conversationId: string; principalId: string }, optional: Pick<DaemonCallOptions, "isReady"> = {}): Promise<void> {
+  const refusal = await postChatClose({ principalId, body: { conversationId } }, optional);
+  if (refusal === null) return;
+  console.warn("[assistant] a chat was not closed:", refusal);
+  throw new Error("Closing this chat's assistant failed. Try closing it again.", { cause: new Error(refusal) });
+}
+
+type ChatCloseBody = { conversationId: string } | { conversationIds: readonly string[] } | { allMine: true } | { everyone: true };
+
+/** Best effort, for work already done (a bulk delete, a sign-out, Always on switched off): a failure
+ * is logged, and the idle time still closes the process. */
+export async function closeAssistantLiveChats({ principalId, body }: { principalId: string; body: ChatCloseBody }, optional: Pick<DaemonCallOptions, "isReady"> = {}): Promise<void> {
+  try {
+    const refusal = await postChatClose({ principalId, body }, optional);
+    if (refusal !== null) console.warn("[assistant] live chats were not closed; the idle time will close them", refusal);
+  } catch (error) {
+    console.warn("[assistant] live chats were not closed; the idle time will close them", describeErrorForLog({ err: error }));
+  }
 }
 
 /** Identity for a current-daemon call, from a server-verified owner and this process's live token.
@@ -135,7 +156,9 @@ function isUnsafeReset(attempt: { code: unknown; method: string }): boolean {
  *  between them instead of one per request. Reset on the first success. */
 let daemonUnreachableSince: number | null = null;
 
-const DAEMON_UNAVAILABLE = "The assistant could not connect to its service. Retry your message; if it keeps failing, restart the site.";
+const DAEMON_UNAVAILABLE = "The assistant did not start, so nothing was sent. Send your message again; if it keeps failing, restart the site.";
+/** For a send that reached no usable answer; it cannot promise nothing ran. */
+export const DAEMON_NOT_RESPONDING = "The assistant is not responding. Send your message again; if it keeps failing, restart the site.";
 const DAEMON_RECOVERY = "Retry your message. If it keeps failing, restart the site.";
 const KNOWN_IPC_REFUSALS = new Set([
   "The assistant service still holds an older copy of this site. Restart the site or the app.",
@@ -155,6 +178,15 @@ const READINESS_MESSAGES = {
   "daemon-start-failed": "The assistant could not start.",
 };
 
+const READINESS_ACTIONS: Record<keyof typeof READINESS_MESSAGES, string> = {
+  "daemon-port-conflict": "Close any other copy of Tovu. If the problem continues, report the error ID.",
+  // The service already retried a crash loop, and a failed launch can require a configuration repair.
+  "daemon-crash-loop": "Copy the error ID and report the problem.",
+  "daemon-start-failed": "Copy the error ID and report the problem.",
+  "daemon-readiness-timeout": "Restart the site. If it fails again, copy the error ID and report the problem.",
+  "previous-daemon-crash": "Restart the site. If it fails again, copy the error ID and report the problem.",
+};
+
 function publicReadinessCode({ reason }: { reason: string }, _optional = {}): keyof typeof READINESS_MESSAGES {
   if (/port conflict|trying to bind|address already in use/i.test(reason)) return "daemon-port-conflict";
   if (/^gave up after \d+ attempts in /.test(reason)) return "daemon-crash-loop";
@@ -166,31 +198,40 @@ function publicReadinessCode({ reason }: { reason: string }, _optional = {}): ke
 type ReadinessReporter = Pick<ErrorReporter, "record">;
 const latchedIncidents = new WeakMap<object, WeakMap<ReadinessReporter, string>>();
 
-/** Passive polls share the incident attached to the current lifecycle entry until the next boot. */
-export function respondIfDaemonKnownFailed(res: Response, { reporter = failureReporterOf({ res }), refusal, error }: {
-  reporter?: ReadinessReporter; refusal?: string | undefined; error?: unknown;
-} = {}): boolean {
-  const failure = getReadinessSnapshot().modules.find(module => module.name === "assistant-daemon" && module.lifecycle.status === "failed");
-  if (!failure || failure.lifecycle.status !== "failed") return false;
+/** The incident already recorded for this lifecycle entry and reporter, or a newly recorded one. */
+function latchedIncidentId({ failure, reporter, record }: { failure: object; reporter: ReadinessReporter; record: () => { errorId: string } }): string {
   let incidents = latchedIncidents.get(failure);
   if (!incidents) {
     incidents = new WeakMap();
     latchedIncidents.set(failure, incidents);
   }
-  const reason = failure.lifecycle.reasonCode;
   let errorId = incidents.get(reporter);
   if (!errorId) {
-    ({ errorId } = recordReadinessFailure({ res, reporter, error: error ?? new Error(reason) }));
+    ({ errorId } = record());
     incidents.set(reporter, errorId);
   }
+  return errorId;
+}
+
+/** Passive polls share the incident attached to the current lifecycle entry until the next boot. */
+export function respondIfDaemonKnownFailed(res: Response, { reporter = failureReporterOf({ res }), error }: {
+  reporter?: ReadinessReporter; error?: unknown;
+} = {}): boolean {
+  const failure = getReadinessSnapshot().modules.find(module => module.name === "assistant-daemon" && module.lifecycle.status === "failed");
+  if (!failure || failure.lifecycle.status !== "failed") return false;
+  const reason = failure.lifecycle.reasonCode;
+  const errorId = latchedIncidentId({ failure, reporter, record: () => recordReadinessFailure({ res, reporter, error: error ?? new Error(reason) }) });
   markTerminalResponse({ res }, { errorId });
   const reasonCode = publicReadinessCode({ reason });
-  const action = reasonCode === "daemon-port-conflict"
-    ? "Close any other copy of Tovu. If the problem continues, report the error ID."
-    : "Copy the error ID and report the problem.";
+  const action = READINESS_ACTIONS[reasonCode];
+  const message = READINESS_MESSAGES[reasonCode];
   res.status(503).json({
-    error: refusal ?? READINESS_MESSAGES[reasonCode], action: refusal ? DAEMON_RECOVERY : action,
+    error: message, action,
     code: "AGENT_DAEMON_KNOWN_FAILED", reasonCode, errorId,
+    // The admin page notice shows only an approved `failure` block. Without it the notice used its
+    // route fallback ("could not be loaded. Try loading them again") and quoted the route and code;
+    // a latched start failure cannot be fixed by reloading.
+    details: { failure: { message, action, step: "Start the assistant", cause: "The error ID identifies the server report." } },
   });
   return true;
 }
@@ -250,7 +291,7 @@ function shouldRetryConnection(attempt: { code: unknown; method: string; deadlin
 function respondDaemonUnreachable({ res, error }: { res: Response; error: unknown }, _optional = {}): null {
   console.error(`[assistant] agent daemon unreachable at ${getAgentDaemonUrl()}`, error);
   daemonUnreachableSince = null;
-  res.status(502).json({ error: "assistant is unavailable", code: "BAD_GATEWAY" });
+  res.status(502).json({ error: DAEMON_NOT_RESPONDING, code: "BAD_GATEWAY" });
   return null;
 }
 
@@ -299,15 +340,25 @@ async function fetchDaemonWithRetries(
       // Each attempt is its own span: a boot-window refusal shows up as the failed attempts it was.
       const upstream = await fetchWithDaemonParkRecovery({ send: () => send(resolveDaemonRequest(req, options).target, buildDaemonFetchInit(req, res, method, options.body)) }, options);
       markDaemonReachable();
+      // A passive page stream meeting a parked assistant is normal; a woken send that is still refused is not.
+      if (options.passive && isDaemonParkRefusal({ response: upstream })) markTerminalResponse({ res });
       return upstream;
     } catch (error) {
-      const attempt = { code: connectionErrorCode({ error }), method, deadline };
-      if (respondToDaemonConnectionFailure({ res, error }, attempt)) return null;
-      noteDaemonUnreachableWaiting();
-      await new Promise((r) => setTimeout(r, DAEMON_CONNECT_RETRY_INTERVAL_MS));
-      if (!options.passive && !(await awaitDaemonForResponse({ res }, options))) return null;
+      if (!(await retryAfterConnectionFailure({ res, error, options }, { method, deadline }))) return null;
     }
   }
+}
+
+/** Wait out one refused connection; `false` once a response has been sent and the caller must stop. */
+async function retryAfterConnectionFailure(
+  { res, error, options }: { res: Response; error: unknown; options: NonNullable<Parameters<typeof fetchAgentDaemon>[1]> },
+  { method, deadline }: { method: string; deadline: number },
+): Promise<boolean> {
+  const attempt = { code: connectionErrorCode({ error }), method, deadline };
+  if (respondToDaemonConnectionFailure({ res, error }, attempt)) return false;
+  noteDaemonUnreachableWaiting();
+  await new Promise((r) => setTimeout(r, DAEMON_CONNECT_RETRY_INTERVAL_MS));
+  return options.passive || await awaitDaemonForResponse({ res }, options);
 }
 
 function respondToDaemonConnectionFailure(
@@ -334,11 +385,21 @@ function respondToDaemonConnectionFailure(
  * @complexity O(1) — one fire-and-forget HTTP request, not awaited by the caller.
  */
 export function cancelDaemonRunBestEffort({ req, res, daemonRunId }: { req: Request; res: Response; daemonRunId: string }, optional: DaemonCallOptions = {}): void {
+  const headers = outboundHeaders(req, res);
   daemonFetch(optional)(`${getAgentDaemonUrl()}/api/runs/${encodeURIComponent(daemonRunId)}/cancel`, {
     method: "POST",
-    headers: outboundHeaders(req, res),
-  }).then((response) => {
-    if (!response.ok && response.status !== 404) console.error(`[assistant] Could not cancel the daemon run: HTTP ${response.status}`);
+    headers,
+    signal: AbortSignal.timeout(10_000),
+  }).then(async (response) => {
+    // A finished or missing run needs no further action. Release any unused response body.
+    if (response.ok || response.status === 404) {
+      await response.body?.cancel();
+      return;
+    }
+    const reason = await responseRefusalReason({ response }, {
+      exactSecrets: [assistantDaemonToken({}, {}), headers["x-frontend-bind-token"], daemonRunId, encodeURIComponent(daemonRunId)],
+    });
+    console.error(`[assistant] Could not cancel the daemon run: HTTP ${response.status}${reason}`);
   }).catch((error: unknown) => console.error("[assistant] Could not cancel the daemon run", describeErrorForLog({ err: error })));
 }
 
@@ -462,9 +523,10 @@ export async function awaitDaemonForResponse(
 }
 
 function respondDaemonNotReady({ res, reporter, error }: { res: Response; reporter: ReadinessReporter; error: unknown }, _optional = {}): false {
+  // A lost connection during the request can be a symptom of an already diagnosed startup failure.
+  if (respondIfDaemonKnownFailed(res, { reporter, error })) return false;
   const explicit = ipcRefusalReason({ value: error });
   const refusal = explicit && KNOWN_IPC_REFUSALS.has(explicit) ? explicit : undefined;
-  if (respondIfDaemonKnownFailed(res, { reporter, refusal, error })) return false;
   const incident = refusal ? undefined : recordReadinessFailure({ res, reporter, error });
   if (incident) markTerminalResponse({ res }, incident);
   res.status(503).json({ error: refusal ?? DAEMON_UNAVAILABLE, action: DAEMON_RECOVERY, code: "AGENT_DAEMON_UNAVAILABLE", ...incident });
@@ -481,6 +543,8 @@ export function parkColdFrontendStream(
   _optional: Record<string, never> = {},
 ): boolean {
   if (isReady()) return false;
+  // Parked is a normal state, so this 503 must not become an incident.
+  markTerminalResponse({ res });
   res.status(503).json({ error: "the agent daemon is parked", code: "AGENT_DAEMON_PARKED" });
   return true;
 }

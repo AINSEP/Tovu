@@ -63,3 +63,16 @@ test('a missing desktop mount node reaches the shell-only native recovery owner 
   assert.deepEqual(recovery.native, [errorId]);
   assert.equal(recovery.reports.length, 1);
 });
+
+test('a failed shell incident report logs its reason locally', async t => {
+  const logs = t.mock.method(console, 'debug', () => {});
+  mountDesktopShell({
+    document: { getElementById: () => null },
+    createRoot: () => assert.fail('no mount node'),
+    app: null,
+    report: async () => { throw new Error('Incident bridge disconnected'); },
+  });
+  await new Promise(resolve => setImmediate(resolve));
+
+  assert.match(JSON.stringify(logs.mock.calls.map(call => call.arguments)), /Incident bridge disconnected/);
+});

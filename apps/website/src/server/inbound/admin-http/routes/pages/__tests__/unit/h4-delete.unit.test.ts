@@ -20,7 +20,7 @@ test('page delete losing its version compare-and-set is 409 and leaves the page 
   await extractRouteHandler(app, 'delete', '/api/admin/v1/workspaces/:workspaceId/pages/:pageId')({
     params: { workspaceId: deps.workspaceId, pageId: post.id }, get: () => undefined,
   }, res);
-  assert.deepEqual(capture, { statusCode: 409, jsonBody: { error: "post 'page' changed while it was being deleted", code: 'ENTRY_CONFLICT' } });
+  assert.deepEqual(capture, { statusCode: 409, jsonBody: { error: "page 'page' changed while it was being deleted", code: 'ENTRY_CONFLICT' } });
   assertAdminResponse({ actual: await deps.postRepo.findById({ workspaceId: deps.workspaceId, id: post.id }), expected: post });
 });
 

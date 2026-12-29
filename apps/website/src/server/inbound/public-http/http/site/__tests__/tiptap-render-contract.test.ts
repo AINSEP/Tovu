@@ -1032,12 +1032,16 @@ test("drift guard: the actual editor schema's node and mark vocabulary has contr
   };
   visit(source);
   assert.ok(extensions, "the real useEditor configuration must provide extensions");
-  const names = new Set<string>();
-  const collect = (node: ts.Node): void => {
-    if (ts.isIdentifier(node)) names.add(node.text);
-    ts.forEachChild(node, collect);
+  const identifiers = (root: ts.Node): Set<string> => {
+    const found = new Set<string>();
+    const collect = (node: ts.Node): void => {
+      if (ts.isIdentifier(node)) found.add(node.text);
+      ts.forEachChild(node, collect);
+    };
+    collect(root);
+    return found;
   };
-  collect(extensions);
+  const names = identifiers(extensions);
   const context: Record<string, unknown> = {
     ...Object.fromEntries(Object.entries(core).filter(([name]) => /^[\w$]+$/.test(name) && name !== "default")),
     TiptapImage: (await loadPackage("@tiptap/extension-image")).default,
@@ -1058,29 +1062,37 @@ test("drift guard: the actual editor schema's node and mark vocabulary has contr
     }
     throw new Error(`editor declaration '${name}' was not found`);
   };
-  for (const statement of source.statements) {
-    if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
-    const clause = statement.importClause;
-    if (!clause || clause.isTypeOnly) continue;
-    const bindings = [
-      ...(clause.name ? [{ local: clause.name.text, exported: "default" }] : []),
-      ...(clause.namedBindings && ts.isNamedImports(clause.namedBindings)
-        ? clause.namedBindings.elements.filter((entry) => !entry.isTypeOnly).map((entry) => ({ local: entry.name.text, exported: (entry.propertyName ?? entry.name).text })) : []),
-    ].filter((binding) => names.has(binding.local));
-    if (bindings.length === 0) continue;
-    const specifier = statement.moduleSpecifier.text;
-    if (specifier.startsWith("@/lib/")) {
-      const base = path.join(adminRoot, "src", specifier.slice(2));
-      const customSource = readSource(existsSync(`${base}.ts`) ? `${base}.ts` : `${base}.tsx`);
-      // Evaluate the actual extension declaration without its React node views or UI imports.
-      for (const binding of bindings) context[binding.local] = evaluate(initializer(customSource, binding.exported), customSource);
-    } else {
-      const module = specifier.startsWith(".")
-        ? await import(pathToFileURL(createRequire(source.fileName).resolve(specifier)).href)
-        : await loadPackage(specifier);
-      for (const binding of bindings) context[binding.local] = module[binding.exported];
+  const bindImports = async (file: ts.SourceFile, used: Set<string>): Promise<void> => {
+    for (const statement of file.statements) {
+      if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
+      const clause = statement.importClause;
+      if (!clause || clause.isTypeOnly) continue;
+      const bindings = [
+        ...(clause.name ? [{ local: clause.name.text, exported: "default" }] : []),
+        ...(clause.namedBindings && ts.isNamedImports(clause.namedBindings)
+          ? clause.namedBindings.elements.filter((entry) => !entry.isTypeOnly).map((entry) => ({ local: entry.name.text, exported: (entry.propertyName ?? entry.name).text })) : []),
+      ].filter((binding) => used.has(binding.local));
+      if (bindings.length === 0) continue;
+      const specifier = statement.moduleSpecifier.text;
+      if (specifier.startsWith("@/lib/")) {
+        const base = path.join(adminRoot, "src", specifier.slice(2));
+        const customSource = readSource(existsSync(`${base}.ts`) ? `${base}.ts` : `${base}.tsx`);
+        // Evaluate the actual extension declaration without its React node views or UI imports.
+        for (const binding of bindings) {
+          const declaration = initializer(customSource, binding.exported);
+          // A shared extension list names its own imports; bind those before evaluating it.
+          if (ts.isArrayLiteralExpression(declaration)) await bindImports(customSource, identifiers(declaration));
+          context[binding.local] = evaluate(declaration, customSource);
+        }
+      } else {
+        const module = specifier.startsWith(".")
+          ? await import(pathToFileURL(createRequire(file.fileName).resolve(specifier)).href)
+          : await loadPackage(specifier);
+        for (const binding of bindings) context[binding.local] = module[binding.exported];
+      }
     }
-  }
+  };
+  await bindImports(source, names);
   const schema = core.getSchema(evaluate(extensions, source));
   const covered = new Set(CONTRACT_TABLE.flatMap((row) => row.types));
   const missing = [...Object.keys(schema.nodes), ...Object.keys(schema.marks)].filter((type) => !covered.has(type));

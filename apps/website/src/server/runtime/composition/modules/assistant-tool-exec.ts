@@ -23,16 +23,16 @@ import { MAX_DOCUMENT_BYTES } from "@jini-ai/cms/media";
 import { createRemoteAttachmentLookup, toolExecutionRoutes, DEFAULT_TOOL_EXEC_MAX_BODY_BYTES, agentPluginPreflightRoute, AGENT_PLUGIN_PREFLIGHT_ROUTE_PATH, type AgentPluginPreflightRouteDeps, type AttachmentLookup, type AuthorizeToolRun } from "@jini-ai/daemon/http";
 import { mountJsonRoute } from "@jini-ai/http-kit";
 import { err, ok, type Result } from "@jini-ai/core/contracts/server";
-import { commitGuidanceOffer, prepareGuidanceOffer, type PreparedGuidanceOffer } from "./assistant-agent-plugin-guidance-rpc.js";
+import { commitGuidanceOffer, prepareGuidanceOffer, type PinnedPrefix, type PreparedGuidanceOffer } from "./assistant-agent-plugin-guidance-rpc.js";
 import { jsonResponse } from "@jini-ai/core/contracts/server";
 import { requireToolExecutionCallerExpress, type InternalRouteTarget } from "./tool-execution-caller-express.js";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { daemonRouteHost, mountJiniRoutes, NO_OPERATION_TRACKING } from "../../../../platform/express/jini-routes.js";
 import type { AdminChartProviderSnapshot } from "@jini-ai/core/contracts/headless/chart-providers";
 import type { AdminCommandSurface } from "#src/assistant/index";
+import { withMediaDescriptionGuidance } from "#src/assistant/media-description-guidance";
 import type { DurableRunHead, DurableRunStore } from "@jini-ai/chat/server/durable-runs";
 import { durableAttemptOwnsAnswer } from "@jini-ai/daemon/run-start-decisions";
-import { refusalDetail } from "#src/assistant/daemon-core-protocol";
 import { TOOL_EXEC_TOKEN_ENV_VAR, currentToolExecToken } from "#src/assistant/daemon-access";
 import { parseDaemonCallContext, readDaemonCallContext, runWithDaemonCallContext } from "@jini-ai/daemon/daemon-call-context";
 import type { ConversationToolApprovalStore } from "@jini-ai/core/contracts/site/assistant-mcp-services";
@@ -52,6 +52,10 @@ import { parseRunStartContextRef } from "#src/assistant/run-start-context";
 import type { AutomaticPluginRun, createAutomaticPluginRuns } from "@jini-ai/agent-plugins/site/automatic-agent-plugins";
 import { getAgentDef } from "@jini-ai/agent-runtime";
 import { fetchTextWithTimeout } from "@jini-ai/platform/fetch-with-timeout";
+import { DEFAULT_AGENT_ID } from "#src/server/inbound/assistant/default-agent-id";
+import { refusalReason } from "#src/server/inbound/shared/refusal-reason";
+import { respondToApiError } from "#src/server/error-mapping/respond";
+import { translateRetiredPluginRefs } from "#src/features/agent-plugins/bundled-catalog";
 /** Host binding: the installed yauzl SDK + agent-plugins streaming reader back the document archive guard. */
 const documentArchiveDeps = { yauzl: yauzl as unknown as YauzlPort, createArchiveReader: createYauzlAgentPluginArchiveReader };
 
@@ -69,13 +73,13 @@ export async function publishDaemonPluginEvent(required: { runId: string; princi
   const body = JSON.stringify(required);
   if (Buffer.byteLength(body) > 1024 * 1024) throw new Error("plugin event is too large");
   const { response, text } = await fetchTextWithTimeout({ url: new URL(`${optional.connection?.url ?? getAgentDaemonUrl()}/internal/agent-plugin-events`), timeoutMs: 5_000,
-    init: { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body, redirect: "error" } }, { maxResponseBytes: 64 * 1024 });
-  if (!response.ok) throw new Error(`daemon plugin event delivery was refused ${refusalDetail({ status: response.status, text })}`);
+    init: { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body, redirect: "error" } }, { maxResponseBytes: 4 * 1024 });
+  if (!response.ok) throw new Error(`daemon plugin event delivery was refused (${response.status})${refusalReason({ text })}`);
 }
 
 type PluginPreflightPorts = {
   controller: Pick<ReturnType<typeof createAutomaticPluginRuns>, "start" | "forget"> & Partial<Pick<ReturnType<typeof createAutomaticPluginRuns>, "guidanceIds" | "offer" | "commit">>;
-  pinnedPrefix: (required: { pluginRefIds: readonly string[] }) => Promise<string | null>;
+  pinnedPrefix: (required: { pluginRefIds: readonly string[] }) => Promise<PinnedPrefix>;
   emit: typeof publishDaemonPluginEvent;
   refusalPrefix: () => string;
 };
@@ -149,7 +153,7 @@ function agentPluginPreflightDeps(deps: ComponentCatalogDeps & { reporter: Error
   };
 }
 
-type LegacyPrepared = { prefix: string | null; refusalPrefix: string; pluginIds: readonly string[] };
+type LegacyPrepared = { prefix: string | null; refusalPrefix: string; pluginIds: readonly string[]; pinRefusal?: string };
 
 /** Validate ownership across pinned and automatic preparation. The response has no executable
  * registrations and cannot retain an open event stream. O(1) lookups plus plugin-owner work. */
@@ -163,9 +167,16 @@ async function prepareSitePluginRun({ runStore, workspaceId, plugins, runId, rep
   const context = parseRunStartContextRef({ contextRef: JSON.stringify({ ...parsed, principalId: run.principalId }) });
   const pinnedPrefix = await plugins.pinnedPrefix({ pluginRefIds: context.pluginRefIds });
   if (!(await lookup())) return preflightNotLive();
+  if (typeof pinnedPrefix !== "string") return ok({ value: { prefix: null, refusalPrefix: plugins.refusalPrefix(), pluginIds: [], pinRefusal: pinnedPrefix.refusal } });
   const prefix = await prepareAutomaticSitePlugins({ run: { ...run, principalId: run.principalId }, context, pinnedPrefix, plugins, signal, lookup, reporter });
   if (!(await lookup())) return preflightNotLive();
-  return ok({ value: { prefix, refusalPrefix: plugins.refusalPrefix(), pluginIds: plugins.controller.guidanceIds?.({ runId }) ?? [] } });
+  return ok({ value: legacyPreparedGuidance({ prefix, plugins, runId }) });
+}
+
+function legacyPreparedGuidance({ prefix, plugins, runId }: { prefix: string; plugins: PluginPreflightPorts; runId: string }, _options = {}): LegacyPrepared {
+  // Older controllers can supply a prefix without exposing the IDs behind it.
+  const pluginIds = plugins.controller.guidanceIds?.({ runId }) ?? [];
+  return { prefix, refusalPrefix: plugins.refusalPrefix(), pluginIds };
 }
 
 /** The run's consent/usage emitters; every emission rechecks the live attempt before reaching the daemon log.
@@ -181,7 +192,7 @@ function sitePluginContext({ run, context, signal, plugins, lookup }: {
   };
   const pluginContext: AutomaticPluginRun = {
     principal: { id: run.principalId }, conversationId: run.conversationId, state: context.agentPluginState,
-    query: context.userPrompt ?? context.prompt, pinned: context.pluginRefIds, signal,
+    query: context.userPrompt ?? context.prompt, pinned: translateRetiredPluginRefs({ pluginRefIds: context.pluginRefIds }), signal,
     emitSurface: emission => emit({ ...emission.payload, type: emission.channel, ...(emission.channel === "mcp-ui" ? { toolUseId: `agent-plugins:${run.runId}` } : {}) }),
     publish: value => emit({ type: "agent_plugins", ...value }),
   };
@@ -194,10 +205,9 @@ function sitePluginContext({ run, context, signal, plugins, lookup }: {
  */
 async function prepareAutomaticSitePlugins({ run, context, pinnedPrefix, plugins, signal, lookup, reporter }: {
   run: DurableRunHead & { principalId: string }; context: ReturnType<typeof parseRunStartContextRef>;
-  pinnedPrefix: string | null; plugins: PluginPreflightPorts; signal?: AbortSignal | undefined;
+  pinnedPrefix: string; plugins: PluginPreflightPorts; signal?: AbortSignal | undefined;
   lookup: () => Promise<DurableRunHead | undefined>; reporter: ErrorReporter;
-}, _options = {}): Promise<string | null> {
-  if (pinnedPrefix === null) return null;
+}, _options = {}): Promise<string> {
   const runId = run.runId;
   const abort = new AbortController();
   // A dropped preparation request releases this attempt. Durable pending answers can still
@@ -209,7 +219,7 @@ async function prepareAutomaticSitePlugins({ run, context, pinnedPrefix, plugins
   const { emit, pluginContext: baseContext } = sitePluginContext({ run, context, signal: abort.signal, plugins, lookup });
   const pluginContext: AutomaticPluginRun = {
     ...baseContext,
-    maxPromptArgBytes: getAgentDef({ id: run.request.agentId ?? 'claude' })?.maxPromptArgBytes,
+    maxPromptArgBytes: getAgentDef({ id: run.request.agentId ?? DEFAULT_AGENT_ID })?.maxPromptArgBytes,
   };
   try {
     const automaticPrefix = await plugins.controller.start({ runId, messageId: run.messageId, context: pluginContext });
@@ -227,11 +237,11 @@ async function prepareAutomaticSitePlugins({ run, context, pinnedPrefix, plugins
 function componentCatalogHandler({ runStore, workspaceId, components, plugins }: ComponentCatalogDeps, _optional = {}): RequestHandler {
   return (req, res, next) => {
     const runId = req.query.runId;
-    const refuse = () => { res.status(404).json({ error: { code: "NOT_FOUND", message: "a live site run is required" } }); };
+    const refuse = () => { respondToApiError({ res, code: "NOT_FOUND", message: "a live site run is required" }); };
     if (typeof runId !== "string" || !runId || req.query.principalId !== undefined || !runStore) { refuse(); return; }
     void (async () => {
       if (!(await findLiveSiteToolRun({ runId, runStore, workspaceId, plugins }))) { refuse(); return; }
-      if (!components?.chartProviderSnapshot) { res.status(503).json({ error: "component catalog is unavailable", code: "COMPONENT_CATALOG_UNAVAILABLE" }); return; }
+      if (!components?.chartProviderSnapshot) { respondToApiError({ res, code: "COMPONENT_CATALOG_UNAVAILABLE", message: "component catalog is unavailable" }, { status: 503 }); return; }
       await Promise.all([components.pluginRuntimeReady, components.siteTitleReady]);
       if (!(await findLiveSiteToolRun({ runId, runStore, workspaceId, plugins }))) { refuse(); return; }
       const snapshot = await components.chartProviderSnapshot({});
@@ -331,11 +341,13 @@ export function buildDaemonAttachmentTools(
   ];
   const mediaUpload = registrations.find((registration) => registration.descriptor.id === "media_upload_asset");
   if (mediaUpload) {
-    tools.push(buildPromoteChatAttachmentTool({
+    const promote = buildPromoteChatAttachmentTool({
       getStore, mediaUploadHandler: mediaUpload.handler, readFile: readAttachmentFile,
       isAttachmentRejected: ({ error }) => error instanceof AttachmentRejectedError,
-      encodeBase64: ({ bytes }) => Buffer.from(bytes).toString("base64"),
-    }));
+      // Encoding is synchronous and read-only. View the exact slice to avoid a second attachment-sized allocation.
+      encodeBase64: ({ bytes }) => Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString("base64"),
+    });
+    tools.push(withMediaDescriptionGuidance({ registration: promote }));
   }
   return tools;
 }

@@ -249,6 +249,16 @@ test("buildServeEnv states the packaged-desktop fact only when main supplied it,
   } finally { fs.rmSync(repoRoot, { recursive: true, force: true }); }
 });
 
+test("buildServeEnv passes the installed recording preference selected for this launch", () => {
+  const repoRoot = makeTempRepo();
+  try {
+    const baseEnv = { TOVU_DESKTOP_FAILURE_RECORDS: "0" };
+    assert.equal(buildServeEnv({ repoRoot, baseEnv, localFailureRecords: true }).TOVU_DESKTOP_FAILURE_RECORDS, "1");
+    assert.equal(buildServeEnv({ repoRoot, baseEnv, localFailureRecords: false }).TOVU_DESKTOP_FAILURE_RECORDS, "0");
+    assert.equal(buildServeEnv({ repoRoot, baseEnv }).TOVU_DESKTOP_FAILURE_RECORDS, undefined);
+  } finally { fs.rmSync(repoRoot, { recursive: true, force: true }); }
+});
+
 test("buildServeEnv mints a daemon token, because `tovu serve` never does and the gate is fail-closed", () => {
   const env = buildServeEnv({ repoRoot: makeTempRepo(), baseEnv: {} });
   assert.match(env.TOVU_AGENT_DAEMON_TOKEN!, /^[0-9a-f]{64}$/);
@@ -1441,12 +1451,14 @@ test("idle acceptance without a confirmed exit times out as busy without a kill"
   });
   child.stdout.write(REAL_BOOT_LINE);
   const handle = await starting;
+  const exitListeners = child.listenerCount("exit");
   let accepted = false;
   const sleeping = handle.stopIfIdle!({ rssQuietMs: 300_000 }, { onAccepted: () => { accepted = true; } });
   await Promise.resolve();
   assert.equal(accepted, true, "the lifecycle knows intake is fenced before grace expires");
   t.mock.timers.tick(200);
   assert.equal(await sleeping, false);
+  assert.equal(child.listenerCount("exit"), exitListeners);
   assert.deepEqual(child.killed, []);
   child.exitCode = 0; child.emit('exit', 0, null);
 });

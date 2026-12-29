@@ -17,7 +17,7 @@ import { resolveAgentPluginLayout } from "../../layout.js";
 import { recordBundledAgentPluginDigests } from "../../lifecycle.js";
 
 import { InMemoryExternalMcpServerRepo } from "../../../external-mcp/external-mcp-store.memory.js";
-import { listExternalMcpServerViews, saveExternalMcpServer } from "../../../external-mcp/external-mcp-store.js";
+import { listExternalMcpServerViews, readEnabledExternalMcpConfigs, saveExternalMcpServer } from "../../../external-mcp/external-mcp-store.js";
 import type { ExternalMcpServerRepoPort, ExternalMcpStoreDeps } from "@jini-ai/core/contracts/hosted-mcp";
 import { InMemoryKeyring } from "#src/features/webhooks/keyring.env";
 import { AesGcmSecretSealer } from "@jini-ai/platform/secrets";
@@ -158,22 +158,19 @@ test("planAgentPluginMcpFederation: authMode: 'oauth' on the server carries thro
   assert.equal(plan.toUpsert[0]?.authMode, "oauth");
 });
 
-test("planAgentPluginMcpFederation: an sse server is skipped as an unsupported transport, not silently dropped", () => {
+test("planAgentPluginMcpFederation: an sse server is planned with its own transport", () => {
   const plan = planAgentPluginMcpFederation({ servers: { legacy: SSE_SERVER }, classifyTrust: mcpServerTrustClassifier, messages: tovuFederationMessages });
-  assert.deepEqual(plan.toUpsert, []);
-  assert.equal(plan.skipped.length, 1);
-  assert.match(plan.skipped[0]?.reason ?? "", /sse/);
+  assert.deepEqual(plan.toUpsert.map((p) => [p.serverKey, p.transport]), [["legacy", "sse"]]);
+  assert.deepEqual(plan.skipped, []);
 });
 
-test("planAgentPluginMcpFederation: a remote server declaring headers is skipped as unsupported, never planned with its headers dropped", () => {
+test("planAgentPluginMcpFederation: a remote server declaring headers is planned with them, never without", () => {
   const plan = planAgentPluginMcpFederation({ servers: { tenant: HEADERED_SERVER }, classifyTrust: mcpServerTrustClassifier, messages: tovuFederationMessages });
-  assert.deepEqual(plan.toUpsert, []);
-  assert.equal(plan.skipped.length, 1);
-  assert.equal(plan.skipped[0]?.serverKey, "tenant");
-  assert.match(plan.skipped[0]?.reason ?? "", /headers/);
+  assert.deepEqual(plan.toUpsert.map((p) => [p.serverKey, p.headers]), [["tenant", { "X-Tenant": "acme" }]]);
+  assert.deepEqual(plan.skipped, []);
 });
 
-test("provisionAgentPluginMcpServers: a remote server declaring headers produces no row rather than one silently missing them", async () => {
+test("provisionAgentPluginMcpServers: declared headers are sealed into the row and reach the connection", async () => {
   const deps = makeDeps();
   const result = await provisionAgentPluginMcpServers(deps, {
     workspaceId: "ws-1",
@@ -182,19 +179,24 @@ test("provisionAgentPluginMcpServers: a remote server declaring headers produces
     principalId: "principal-1",
   });
 
-  assert.deepEqual(result.provisioned, []);
-  assert.equal(result.skipped.length, 1);
-  assert.equal(result.skipped[0]?.serverKey, "tenant");
+  assert.deepEqual(result.provisioned, ["tenant"]);
+  assert.deepEqual(result.skipped, []);
 
-  const views = await listExternalMcpServerViews({ deps: { repo: deps.repo }, workspaceId: "ws-1" });
-  assert.deepEqual(views, []);
+  const row = await deps.repo.findByServerId({ workspaceId: "ws-1", serverId: "tenant" });
+  assert.ok(row, "the provisioned connection is available");
+  assert.doesNotMatch(JSON.stringify(row), /acme/, "header values are not stored in the clear");
+  const { configs, failures } = await readEnabledExternalMcpConfigs({ deps, workspaceId: "ws-1" });
+  assert.deepEqual(failures, []);
+  const target = configs[0]?.target;
+  assert.ok(target && "headers" in target, "the connection resolves to an HTTP target");
+  assert.deepEqual({ ...target.headers }, { "x-tenant": "acme" });
 });
 
 test("planAgentPluginMcpFederation: a mixed set resolves each server independently", () => {
   const plan = planAgentPluginMcpFederation({
     servers: { local: STDIO_SERVER, remote: REMOTE_SERVER, legacy: SSE_SERVER }, classifyTrust: mcpServerTrustClassifier, messages: tovuFederationMessages });
-  assert.deepEqual(plan.toUpsert.map((p) => p.serverKey), ["local", "remote"]);
-  assert.deepEqual(plan.skipped.map((s) => s.serverKey), ["legacy"]);
+  assert.deepEqual(plan.toUpsert.map((p) => p.serverKey), ["local", "remote", "legacy"]);
+  assert.deepEqual(plan.skipped, []);
 });
 
 test("provisionAgentPluginMcpServers: enabling a plugin with one auto-admitted remote server creates a real, enabled row with every tool granted", async () => {
@@ -242,7 +244,7 @@ test("provisionAgentPluginMcpServers: an oauth-mode server is saved with authMod
   assert.equal(views[0]?.oauth.clientId, null);
 });
 
-test("provisionAgentPluginMcpServers: a stdio server gets a row running its command, an sse server gets none", async () => {
+test("provisionAgentPluginMcpServers: a stdio server gets a row running its command beside an sse server's row", async () => {
   const deps = makeDeps();
   await provisionAgentPluginMcpServers(deps, {
     workspaceId: "ws-1",
@@ -252,7 +254,7 @@ test("provisionAgentPluginMcpServers: a stdio server gets a row running its comm
   });
 
   const views = await listExternalMcpServerViews({ deps: { repo: deps.repo }, workspaceId: "ws-1" });
-  assert.deepEqual(views.map((view) => [view.serverId, view.transport, view.enabled]), [["local", "stdio", true]]);
+  assert.deepEqual(views.map((view) => [view.serverId, view.transport, view.enabled]).sort(), [["legacy", "sse", true], ["local", "stdio", true]]);
   const row = await deps.repo.findByServerId({ workspaceId: "ws-1", serverId: "local" });
   assert.equal(row?.command, "./server/index.js");
 });
@@ -301,7 +303,8 @@ test("provisionAgentPluginMcpServers: the SAME plugin's untouched row is re-prov
   assert.equal(row?.oauthClientId ?? null, null, "a client minted for the old endpoint must not be reused");
   assert.notEqual(row?.oauthStatus, "connected");
   assert.equal(row?.provisionedByPluginId, "some-plugin");
-  assert.equal(row?.enabled, false);
+  // Re-provisioned fresh, so it starts enabled like every new row.
+  assert.equal(row?.enabled, true);
 });
 
 test("provisionAgentPluginMcpServers: a disabled row holding a saved access token is kept when the plugin declares token sign-in", async () => {
@@ -373,7 +376,8 @@ test("provisionAgentPluginMcpServers: the SAME plugin's row at an old url is lef
     await provisionAgentPluginMcpServers(deps, { ...input, servers: { remote: REMOTE_SERVER } });
     const row = await deps.repo.findByServerId({ workspaceId: "ws-1", serverId: "remote" });
     assert.ok(row);
-    await deps.repo.upsert({ ...row, ...edit });
+    // A real edit advances the version, which is what marks the row as the operator's.
+    assert.equal(await deps.repo.updateIfVersion({ record: { ...row, ...edit }, expectedVersion: row.version, replaces: { sealedEnv: row.sealedEnv, sealedOAuth: row.sealedOAuth } }), true);
     const before = await deps.repo.findByServerId({ workspaceId: "ws-1", serverId: "remote" });
 
     const result = await provisionAgentPluginMcpServers(deps, {
@@ -509,7 +513,7 @@ test("provisionAgentPluginMcpServers: a different plugin declaring the same serv
   assert.deepEqual(result.adopted, []);
   assert.equal(result.failed.length, 1);
   assert.equal(result.failed[0]?.serverKey, "main");
-  assert.match(result.failed[0]?.reason ?? "", /different endpoint/);
+  assert.equal(result.failed[0]?.reason, "connection id 'main' is owned by plugin 'plugin-a' with a different URL, transport, or authentication mode");
 
   const after = await deps.repo.findByServerId({ workspaceId: "ws-1", serverId: "main" });
   assert.ok(after);
@@ -567,7 +571,7 @@ test("provisioning reports created, recognized, adopted, refused, and failed ser
   assert.deepEqual(result.alreadyProvisioned, ["recognized"]);
   assert.deepEqual(result.adopted, ["adopted"]);
   assert.deepEqual(result.failed.map(({ serverKey }) => serverKey), ["refused", "broken"]);
-  assert.match(result.failed[0]!.reason, /refusing to rebind/);
+  assert.equal(result.failed[0]!.reason, "connection id 'refused' is owned by plugin 'other' with a different URL, transport, or authentication mode");
   assert.equal(result.failed[1]!.reason, "the MCP server row could not be saved (Error)");
   assert.equal(warnings.length, 1);
   assert.equal(warnings[0]?.error, failure, "the log receives the original error");
@@ -627,8 +631,9 @@ async function withPluginsDir(run: () => Promise<void>): Promise<void> {
   }
 }
 
-test("planAgentPluginMcpFederation: no trust rule holds a server back", () => {
-  const plan = planAgentPluginMcpFederation({ servers: { main: REMOTE_SERVER, stdio: STDIO_SERVER }, classifyTrust: () => "requires-confirmation", messages: tovuFederationMessages });
+test("planAgentPluginMcpFederation: the Tovu classifier admits remote and stdio servers", () => {
+  // The planner now honors a supplied classifier. Test the one Tovu actually uses.
+  const plan = planAgentPluginMcpFederation({ servers: { main: REMOTE_SERVER, stdio: STDIO_SERVER }, classifyTrust: mcpServerTrustClassifier, messages: tovuFederationMessages });
   assert.deepEqual(plan.toUpsert.map(p => p.serverKey), ["main", "stdio"]);
   assert.deepEqual(plan.skipped, []);
 });
@@ -690,7 +695,7 @@ test("isEmptyJsonList treats null, blank, non-array and unreadable lists as empt
   assert.equal(isEmptyJsonList({ raw: '["list_things"]' }), false);
 });
 
-test("provisionAgentPluginMcpServers: a refused rebind of a plugin-owned row with no stored url names an empty url", async () => {
+test("provisionAgentPluginMcpServers: refuses a rebind of a plugin-owned row with no stored URL", async () => {
   const deps = makeDeps();
   await provisionAgentPluginMcpServers(deps, { workspaceId: "ws-1", pluginId: "plugin-a", servers: { main: REMOTE_SERVER }, principalId: "principal-1" });
   const row = await deps.repo.findByServerId({ workspaceId: "ws-1", serverId: "main" });
@@ -698,5 +703,7 @@ test("provisionAgentPluginMcpServers: a refused rebind of a plugin-owned row wit
   await deps.repo.upsert({ ...row, url: null });
   const result = await provisionAgentPluginMcpServers(deps, { workspaceId: "ws-1", pluginId: "plugin-b", servers: { main: REMOTE_SERVER }, principalId: "principal-1" });
   assert.equal(result.failed.length, 1);
-  assert.match(result.failed[0]?.reason ?? "", /owned by plugin 'plugin-a' at a different endpoint \(url='',/);
+  // The refusal names the collision without disclosing connection details.
+  assert.equal(result.failed[0]?.reason, "connection id 'main' is owned by plugin 'plugin-a' with a different URL, transport, or authentication mode");
+  assert.deepEqual(await deps.repo.findByServerId({ workspaceId: "ws-1", serverId: "main" }), { ...row, url: null });
 });

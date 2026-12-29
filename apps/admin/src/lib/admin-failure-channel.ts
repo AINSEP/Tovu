@@ -9,7 +9,7 @@ import { decodeApiError } from "@jini-ai/protocol";
 import { createAdminFailureReporter } from "@jini-ai/admin/shell/lib/admin-failure-reporter";
 import { ADMIN_FAILURE_VOCABULARY } from "@tovu/contracts/admin-failure-copy";
 import { TOVU_ERROR_REDACTION_OPTIONS } from "@tovu/contracts/secret-redaction";
-import { JINI_CORE_VERSION, TOVU_ADMIN_VERSION } from "./app-version";
+import { TOVU_ADMIN_ERROR_OPTIONS } from "./admin-error-options";
 
 /** The server's codes for "the assistant's background service is not running right now". Boot
  * registers the agent daemon without spawning it, and an idle daemon parks; passive reads must not
@@ -22,10 +22,30 @@ export const { adminFailureChannel, isPageWideFailure, publishAdminFailure, publ
   channel: createFailureChannel({}, {}),
   vocabulary: ADMIN_FAILURE_VOCABULARY,
   redaction: TOVU_ERROR_REDACTION_OPTIONS,
-  appVersion: `Tovu Admin ${TOVU_ADMIN_VERSION}`,
-  jiniVersion: JINI_CORE_VERSION,
+  appVersion: TOVU_ADMIN_ERROR_OPTIONS.appVersion,
+  jiniVersion: TOVU_ADMIN_ERROR_OPTIONS.jiniVersion,
   decodeError: decodeApiError,
   notRunningCodes: ASSISTANT_NOT_RUNNING_CODES,
   formatUserFacingError,
   describeRequestFailure,
 });
+
+type ReadFailure = { path: string; failure: NonNullable<ReturnType<typeof adminFailureChannel.getSnapshot>> };
+let readFailure: ReadFailure | undefined;
+
+/** Run a page-wide report for a GET, remembering which request it was about. */
+export function reportReadFailure({ path, report }: { path: string; report: () => void }, _optional: Record<string, never> = {}): void {
+  const before = adminFailureChannel.getSnapshot();
+  report();
+  const failure = adminFailureChannel.getSnapshot();
+  if (failure && failure !== before) readFailure = { path, failure };
+}
+
+/** A screen that shows its own load failure takes that request's report off the page-wide notice. */
+export function takeReadFailure({ pathPart }: { pathPart: string }, _optional: Record<string, never> = {}): ReadFailure["failure"] | null {
+  const current = readFailure;
+  if (!current || !current.path.includes(pathPart) || adminFailureChannel.getSnapshot() !== current.failure) return null;
+  readFailure = undefined;
+  adminFailureChannel.reset();
+  return current.failure;
+}

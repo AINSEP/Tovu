@@ -3,6 +3,7 @@ import { createTempSiteLayoutFixture, testSiteLayoutContext } from "#src/__tests
 import { credentialSaveFixtureInput, credentialSaveFixtureRegistrations } from "../../../../__tests__/support/credential-save.js";
 import { saveAgentPluginToken, tovuTargetDeps } from "../../access-token-tool.js";
 import { requireTargetRow, resolveTarget, saveStaticAccessToken } from "@jini-ai/agent-plugins/connect";
+import { readExternalMcpToolGrants } from "@jini-ai/mcp/federation/hosted";
 import assert from "node:assert/strict";
 import test, { after } from "node:test";
 import type { SurfaceEmitter, ToolExecutionContext, ToolRegistration } from "@jini-ai/core";
@@ -87,7 +88,7 @@ async function setup(
       authMode: "oauth",
       enabled: false,
       command: "",
-      url: options.rowUrl ?? "https://mcp.supabase.com/mcp",
+      url: "https://mcp.supabase.com/mcp",
       args: "",
       allowedToolNames: options.allowedToolNames ?? "list_tables,execute_sql",
       writeAllowedToolNames: "",
@@ -95,6 +96,7 @@ async function setup(
       provisionedByPluginId: "supabase",
     },
   );
+  if (options.rowUrl !== undefined) await editRow(repo, { url: options.rowUrl });
   const servers = options.servers === undefined ? SUPABASE_SERVERS : options.servers;
   const deps: AgentPluginAccessTokenToolDeps = testSiteLayoutContext({ ...siteLayouts.deps,
     workspaceId: WORKSPACE,
@@ -114,7 +116,12 @@ async function setup(
       if (options.switchOnFails) throw new Error("activations file busy");
       connected.push(serverId);
       const row = await repo.findByServerId({ workspaceId: WORKSPACE, serverId });
-      if (row && (row.allowedToolNames ?? "[]") === "[]") await repo.upsert({ ...row, enabled: true, allowedToolNames: JSON.stringify(["list_tables"]) });
+      if (!row) return;
+      // Decode the connection's grants so a stored representation does not look like a tool name.
+      const grants = readExternalMcpToolGrants(row);
+      if (grants.allowedToolNames.length === 0 && grants.writeAllowedToolNames.length === 0) {
+        await repo.upsert({ ...row, enabled: true, allowedToolNames: JSON.stringify(["list_tables"]) });
+      }
     },
     isPluginOffByOperator: async () => options.pluginOffByOperator === true,
     // Never the real activations file (switch-on-saved-token.unit.test.ts covers that one).
@@ -127,6 +134,13 @@ async function setup(
 }
 
 type Env = Awaited<ReturnType<typeof setup>>;
+
+/** An operator's edit, which advances the version; without that the plugin may move the row back. */
+async function editRow(repo: InMemoryExternalMcpServerRepo, edit: { url: string }) {
+  const row = await repo.findByServerId({ workspaceId: WORKSPACE, serverId: "supabase" });
+  assert.ok(row);
+  assert.equal(await repo.updateIfVersion({ record: { ...row, ...edit }, expectedVersion: row.version, replaces: { sealedEnv: row.sealedEnv, sealedOAuth: row.sealedOAuth } }), true);
+}
 
 function call(registration: ToolRegistration | undefined, options: { input?: unknown; emitSurface?: SurfaceEmitter; signal?: AbortSignal } = {}) {
   assert.ok(registration, "tool must be wired");
@@ -249,7 +263,8 @@ test("AC-10/EC-03/EC-04: a valid token is probed at the declared URL, sealed as 
   assert.equal(row?.authMode, "static_env", "the fallback token supersedes the unfinished OAuth attempt on the same row");
   assert.ok(row?.sealedOAuth, "the token is stored sealed");
   assert.equal(row?.enabled, false, "a connection whose tool lists an operator already edited is left as they set it");
-  assert.equal(row?.allowedToolNames, JSON.stringify(["list_tables", "execute_sql"]), "operator lists carry forward unchanged");
+  assert.ok(row, "saving the token keeps the existing connection row");
+  assert.deepEqual(readExternalMcpToolGrants(row).allowedToolNames, ["list_tables", "execute_sql"], "operator lists carry forward unchanged");
   assert.match(String(result.next), /Add-Ons → Integrations → External MCP/, "the result names the screen that switches it on");
   for (const [what, value] of Object.entries({ result, emitted, row })) {
     assert.ok(!JSON.stringify(value).includes(TOKEN), `the raw token must not appear in the ${what}`);
@@ -484,10 +499,8 @@ test("a run aborted before preparation opens no form and leaves the plugin row u
 test("a destination repointed while the token form is open cannot receive the submitted credential", async () => {
   const env = await setup();
   const { pending, exchangeId, emitted } = await raise(env.tools);
-  const row = await env.readRow();
-  assert.ok(row);
-  const changed = { ...row, url: "https://elsewhere.example.com/mcp" };
-  await env.repo.upsert(changed);
+  await editRow(env.repo, { url: "https://elsewhere.example.com/mcp" });
+  const changed = await env.readRow();
   env.surfaceExchanges.deliver({ exchangeId, principalId: PRINCIPAL, params: { token: TOKEN } }, { toolId: SET_TOKEN });
   assert.deepEqual(await pending, { saved: false, reason: "error", message: "agent_plugin_set_access_token: the 'supabase' connection no longer points at Supabase. Nothing was changed." });
   assert.deepEqual(await env.readRow(), changed);

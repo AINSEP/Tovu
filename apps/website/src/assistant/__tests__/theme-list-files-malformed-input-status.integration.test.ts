@@ -87,6 +87,25 @@ test("theme_list_files normalizes theme_id to themeId end to end and reports the
   }
 });
 
+/** The daemon checks the published input schema before the handler runs, and answers with this text plus
+ * the failing fields and the contract to resend against. */
+const invalidArguments = (issue: string) => `Invalid command arguments. ${issue} Resend the corrected input shown in the command contract.`;
+const MISSING_THEME_ID = invalidArguments('Missing required field "/themeId".');
+const THEME_ID_NOT_A_STRING = invalidArguments('Field "/themeId" has the wrong type. Expected string and received number.');
+
+function assertRefusedByContract(result: unknown) {
+  const { ok, error } = result as { ok: boolean; error?: { code: string; message: string; details?: {
+    stage: string; command: { id: string };
+    issues: { path: string; kind: string; expectedType?: string; schema: { obtainFrom?: string } }[];
+  } } };
+  assert.equal(ok, false);
+  assert.deepEqual([error?.code, error?.message], ["BAD_REQUEST", MISSING_THEME_ID]);
+  assert.equal(error?.details?.stage, "invalid_command_arguments");
+  assert.equal(error.details.command.id, "theme_list_files");
+  assert.deepEqual(error.details.issues.map(({ path, kind, expectedType, schema }) => ({ path, kind, expectedType, obtainFrom: schema.obtainFrom })),
+    [{ path: "/themeId", kind: "missing", expectedType: "string", obtainFrom: "content_read.theme" }]);
+}
+
 test("theme_list_files called with themeId missing entirely is also a 400 BAD_REQUEST, not a 500", async () => {
   const { run, lifecycle, toolExecutor, resolvePrincipal } = await buildDelegatedToolDeps();
 
@@ -95,10 +114,7 @@ test("theme_list_files called with themeId missing entirely is also a 400 BAD_RE
     deps: { reportInternalError: createRouteIncidentReporter().reportInternalError, lifecycle, toolExecutor, resolvePrincipal },
   });
 
-  assert.deepEqual(result, {
-    ok: false,
-    error: { code: "BAD_REQUEST", message: "'themeId' (non-empty string) is required" },
-  });
+  assertRefusedByContract(result);
 });
 
 test("a well-formed theme_list_files call still succeeds end to end (the fix does not break the golden path)", async () => {
@@ -136,7 +152,9 @@ test("an unknown themeId (a shape rejection decorated with the tool's schema) is
 });
 
 test("the mounted HTTP adapter returns 200 for a repaired alias and 400 for malformed, missing and unknown theme ids", { timeout: 5000 }, async () => {
-  for (const input of [{ theme_id: "plain" }, { themeId: 42 }, {}, { themeId: "nope" }]) {
+  // Some runtimes serialize the argument object into a single input field. An empty
+  // object in that envelope still needs the same missing-theme guidance as a plain object.
+  for (const input of [{ theme_id: "plain" }, { themeId: 42 }, {}, { input: "{}" }, { themeId: "nope" }]) {
     const { run, ...deps } = await buildDelegatedToolDeps();
     const app = express();
     app.use(express.json());
@@ -169,7 +187,7 @@ test("the mounted HTTP adapter returns 200 for a repaired alias and 400 for malf
       const wire = Buffer.concat(chunks).toString("utf8");
       const parsed = JSON.parse(wire.slice(wire.indexOf("\r\n\r\n") + 4)) as {
         result?: { status: string; output: unknown; normalizationNotes?: string[] };
-        error?: { code: string; message: string };
+        error?: { code: string; message: string; details?: { issues: { path: string }[] } };
       };
       if ("theme_id" in input) {
         assert.match(wire, /^HTTP\/1\.1 200 OK\r\n/);
@@ -182,17 +200,16 @@ test("the mounted HTTP adapter returns 200 for a repaired alias and 400 for malf
         assert.ok(parsed.error);
         assert.equal(parsed.error.code, "BAD_REQUEST");
         if (input.themeId === "nope") assert.match(parsed.error.message, /theme 'nope' was not found/);
-        else assert.equal(parsed.error.message, "'themeId' (non-empty string) is required");
+        else {
+          assert.equal(parsed.error.message, input.themeId === 42 ? THEME_ID_NOT_A_STRING : MISSING_THEME_ID);
+          assert.deepEqual(parsed.error.details?.issues.map(issue => issue.path), ["/themeId"]);
+        }
       }
     } finally {
       socket.destroy();
     }
   }
 });
-
-/** The gateway's text for a missing `themeId` when the route holds the registry: the handler's own words, then where valid ids come from. */
-const MISSING_THEME_ID = "'themeId' (non-empty string) is required";
-const LIST_VALID_THEMES = " List valid values for `themeId` with content_read.theme.";
 
 test("theme_list_files without themeId, through the gateway that holds the registry, says which tool lists themes", async () => {
   const { run, lifecycle, toolExecutor, registry, resolvePrincipal } = await buildDelegatedToolDeps();
@@ -202,7 +219,8 @@ test("theme_list_files without themeId, through the gateway that holds the regis
     deps: { reportInternalError: createRouteIncidentReporter().reportInternalError, lifecycle, toolExecutor, resolvePrincipal, toolRegistry: registry },
   });
 
-  assert.deepEqual(result, { ok: false, error: { code: "BAD_REQUEST", message: `${MISSING_THEME_ID}${LIST_VALID_THEMES}` } });
+  // The contract's field names the tool that lists valid themes.
+  assertRefusedByContract(result);
 });
 
 /** The registry's own descriptors, published as the typed MCP tools a run would see. */

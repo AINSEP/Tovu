@@ -1,4 +1,4 @@
-import { resolveHostSignals } from "#src/server/runtime/composition/host-signals";
+import { resolveHostSignals } from "#src/features/agent-plugins/host-signals";
 import type { Tracker } from "@jini-ai/core/contracts/site/diagnostics-observability";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { type PluginBeforeSavePreview, pluginHostBinding } from "#src/features/plugin-runtime/host-binding";
@@ -62,6 +62,8 @@ export interface ComposePluginRuntimeRequired {
    * `createDeclaredContentTypePorts` over their content-type repo. Omitted ⇒ a plugin that declares
    * content types is refused at enable (see `declarative-enable.ts`). */
   readonly declaredContentTypes?: DeclaredContentTypePorts;
+  /** `false` keeps a first install off until someone turns it on. Omitted ⇒ the core enables it. */
+  readonly enableInstalledPlugins?: boolean;
 }
 
 /** The product-typed view composition roots consume; member names and docs are the core's. */
@@ -85,7 +87,9 @@ export function composePluginRuntime(required: ComposePluginRuntimeRequired, _op
     pluginSourcePolicy: pluginSourcePolicy ?? createSitePluginPolicy({ env: process.env, hostSignals: resolveHostSignals({ env: process.env }) }),
     tier2CallRunner: tier2CallRunner ?? createTier2WorkerRunner({}),
     pluginSdkBinding: pluginHostBinding.pluginSdkBinding,
+    // Before the worker binding split, the reason for this placement was:
     // The source service's cross-process lock is a Node effect: bound here, not in `pluginHostBinding`, which the tier-2 worker also imports.
+    // The worker now imports the shared SDK and invocation binding directly. The composition still owns the lock.
     hostBinding: { ...pluginHostBinding, fileLock: nodeFileLock },
     createModuleImporter: createPluginModuleImporter,
     text: TOVU_PLUGIN_RUNTIME_TEXT,
@@ -95,7 +99,33 @@ export function composePluginRuntime(required: ComposePluginRuntimeRequired, _op
     ...(getPluginHost === undefined ? {} : { lookup: getPluginHost }),
     ...optionalInputs,
   });
-  return { ...core, beforeSaveHook: core.beforeSaveHook, previewPluginBeforeSave: core.previewPluginBeforeSave };
+  return { ...core, ...shareInFlightAttach({ core }), beforeSaveHook: core.beforeSaveHook, previewPluginBeforeSave: core.previewPluginBeforeSave };
+}
+
+/** An enable saves the activation row before it attaches, so the activation poll can see the row and
+ * ask for the same plugin while that attach is still loading. The core lets the newest attach win and
+ * fails the older one, which turned the owner's enable into PLUGIN_SETUP_FAILED and removed the row.
+ * A caller that arrives while the same plugin is attaching now waits for that attach instead. A
+ * disable forgets it, so the next enable loads afresh.
+ * @complexity O(1) per call; at most one in-flight entry per plugin.
+ */
+function shareInFlightAttach({ core }: { core: Pick<PluginRuntimeCoreBindings, "onPluginEnabled" | "onPluginDisabled"> }): Pick<PluginRuntimeCoreBindings, "onPluginEnabled" | "onPluginDisabled"> {
+  const attaching = new Map<string, Promise<void>>();
+  return {
+    onPluginEnabled: (pluginId) => {
+      const running = attaching.get(pluginId);
+      if (running) return running;
+      const attach: Promise<void> = core.onPluginEnabled(pluginId).finally(() => {
+        if (attaching.get(pluginId) === attach) attaching.delete(pluginId);
+      });
+      attaching.set(pluginId, attach);
+      return attach;
+    },
+    onPluginDisabled: (pluginId) => {
+      attaching.delete(pluginId);
+      return core.onPluginDisabled(pluginId);
+    },
+  };
 }
 
 /** Tovu's exact runtime wording (tool names, manifest file name, route prefix). */

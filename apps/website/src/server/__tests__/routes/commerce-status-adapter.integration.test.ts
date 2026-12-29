@@ -12,7 +12,7 @@ import { requireAdminSession } from "../../inbound/admin-http/dev-auth.js";
 import { registerAdminCommerceStatusRoute } from "#src/server/runtime/composition/modules/commerce";
 import { assertAdminResponse } from "#src/server/inbound/admin-http/http/__tests__/assert-admin-response";
 
-type TestCommerceDeps = ReturnType<typeof createRouteDeps> & { lipay?: CommercePaymentRuntimePort & Record<string, unknown> };
+type TestCommerceDeps = ReturnType<typeof createRouteDeps> & { paymentRuntime?: CommercePaymentRuntimePort & Record<string, unknown> };
 /** Explicit test-only mounting preserves the future CMS authorization adapter. Production stays off. */
 function createApp(deps: TestCommerceDeps): express.Express {
   const routeErrors = createRouteIncidentReporter().errors;
@@ -127,7 +127,7 @@ test("commerce status: returns an unavailable snapshot when no payment runtime i
 test("commerce status: returns registered providers without claiming downstream capabilities", async (t) => {
   const deps: TestCommerceDeps = {
     ...createRouteDeps(),
-    lipay: {
+    paymentRuntime: {
       listProviders: () => [
         {
           id: "regional-pay",
@@ -187,7 +187,7 @@ test("commerce status: a payment-runtime failure is a fixed 500 that never echoe
   };
   const deps: TestCommerceDeps = {
     ...createRouteDeps(),
-    lipay: {
+    paymentRuntime: {
       listProviders: explode,
       charge: async () => explode(),
       refund: async () => explode(),

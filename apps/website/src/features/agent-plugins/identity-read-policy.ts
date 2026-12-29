@@ -4,7 +4,7 @@ import type { AgentPluginIdentityReadOptions } from "@jini-ai/agent-plugins/mani
  * Tovu's one read policy for agent-plugin manifests published before the portable `extensions.jini`
  * key: installed N-1 packages still carry `extensions.tovu`. Jini reads canonical-only unless a host
  * supplies this descriptor, so every Tovu entry that reads plugin metadata (lifecycle, host tools,
- * credential cards, provider faces, Soon lock, supersession, host signals — including the desktop
+ * credential cards, provider faces, Soon label, supersession, host signals — including the desktop
  * preboot path) passes this same constant. Side-effect free: the desktop shell imports it directly.
  * The warning bytes are the ones Jini shipped before the policy moved to the host.
  */

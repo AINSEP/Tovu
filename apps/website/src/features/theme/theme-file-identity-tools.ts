@@ -1,7 +1,9 @@
+import type { HumanConfirmSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
+import { reviewFilePlacement } from "./review-file-placement.js";
 import { validateRenameTargetName } from "@jini-ai/cms/admin-http/routes/themes/explore-file-rename";
 import { assertThemeFileWritable, findThemeOrThrow, reloadThemeInPlace, isShapeRejection, ThemeFileReadOnlyError, ThemeFileIdentityLockedError, type ThemeToolDeps } from "./asset-operations.js";
 import { adaptLegacyAuthorize } from "@jini-ai/cms/core";
-import { requireInputRecord, requireString, withSchemaOnRejection, type ToolHandler } from "@jini-ai/core";
+import { requireInputRecord, requireString, withSchemaOnRejection, type ToolHandler, type ToolExecutionOptions } from "@jini-ai/core";
 import { requireToolPermission } from "@jini-ai/cms/core";
 import { THEME_WRITE_PERMISSION } from "./agent-tools.js";
 import { copyThemeFile, nextAvailableFileName, renameThemeFile } from "@jini-ai/cms/themes/files/moves";
@@ -68,7 +70,7 @@ export function performThemeFileRename(
   return destPath;
 }
 
-    export async function theme_rename_file(routeDeps: ThemeToolDeps, ctx: Parameters<ToolHandler>[0]) {
+    export async function theme_rename_file(routeDeps: ThemeToolDeps, ctx: Parameters<ToolHandler>[0], options?: ToolExecutionOptions, surfaces?: HumanConfirmSurfaceDeps) {
       const input = requireInputRecord({ input: ctx.input });
       const themeId = requireString({ input: input, key: "themeId" });
       const relativePath = requireString({ input: input, key: "path" });
@@ -104,6 +106,12 @@ export function performThemeFileRename(
         const slash = relativePath.lastIndexOf("/");
         const destPath = slash === -1 ? name : `${relativePath.slice(0, slash)}/${name}`;
         ctx.signal.throwIfAborted();
+        if (destPath !== relativePath && !existingPaths.has(destPath)) {
+          await reviewFilePlacement({ ctx, surfaces, toolId: "theme_rename_file",
+            source: { themeDir: theme.dir, themesRoot: routeDeps.themesDir, relativePath: relativePath },
+            destination: { themeDir: theme.dir, themesRoot: routeDeps.themesDir, relativePath: destPath },
+          }, options);
+        }
         const finalPath = performThemeFileRename({ routeDeps, theme, paths: { sourcePath: relativePath, destPath, name }, existingPaths });
 
         const reloaded = reloadThemeInPlace({ routeDeps, theme, themeId });
@@ -128,7 +136,7 @@ export function performThemeFileRename(
      * original and nothing anything else references, so it carries none of the risk a script's
      * content-edit block exists to prevent.
      */
-    export async function theme_copy_file(routeDeps: ThemeToolDeps, ctx: Parameters<ToolHandler>[0]) {
+    export async function theme_copy_file(routeDeps: ThemeToolDeps, ctx: Parameters<ToolHandler>[0], options?: ToolExecutionOptions, surfaces?: HumanConfirmSurfaceDeps) {
       const input = requireInputRecord({ input: ctx.input });
       const themeId = requireString({ input: input, key: "themeId" });
       const sourcePath = requireString({ input: input, key: "path" });
@@ -151,6 +159,10 @@ export function performThemeFileRename(
 
         const destPath = nextAvailableFileName({ desiredPath: sourcePath, existingPaths });
         ctx.signal.throwIfAborted();
+        await reviewFilePlacement({ ctx, surfaces, toolId: "theme_copy_file",
+          source: { themeDir: theme.dir, themesRoot: routeDeps.themesDir, relativePath: sourcePath },
+          destination: { themeDir: theme.dir, themesRoot: routeDeps.themesDir, relativePath: destPath },
+        }, options);
         copyThemeFile({ ports: themeFileMovePorts, themeDir: theme.dir, themesRoot: routeDeps.themesDir, sourcePath, destPath });
         const reloaded = reloadThemeInPlace({ routeDeps, theme, themeId });
 

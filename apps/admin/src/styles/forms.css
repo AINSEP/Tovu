@@ -338,3 +338,9 @@
 .page:has(.form-submission-detail) > .page-header > .page-header-lead,.jini-page:has(.form-submission-detail) > .jini-page-header > .jini-page-header-lead {
   visibility: hidden;
 }
+
+/* The form editor's provider and spam notes arrive from the package as bare paragraphs, so they
+   took browser margins on top of the group's gap and read as body copy. */
+.field-group > label[for="form-provider"] ~ p,
+.field-group > p.muted { margin: 0; font-size: var(--text-xs); color: var(--muted); }
+.field-group > p:has(+ p.muted) { margin: 0; }

@@ -1,3 +1,4 @@
+import { AGENT_BEHAVIOR_NAMESPACE, agentBehaviorValue } from "@tovu/contracts/agent-behavior";
 import type { composeAgentPluginBootstrap } from "./agent-plugin-bootstrap.js";
 import type { composeMediaStorage } from "./media-storage.js";
 import type { composeIdentitySettings } from "./identity-settings.js";
@@ -26,14 +27,14 @@ import { resolveShareDelivery } from "#src/features/site-backup/share-hosting";
 import { resolveShareDirectory } from "../site-paths.js";
 import { resolveSiteTimeZone } from "@jini-ai/cms/settings/site/site-timezone";
 import { createSiteTimeZoneFallbackReporter } from "@jini-ai/cms/settings/site/site-timezone-fallback";
-import { createConsoleLogger } from "@jini-ai/core/primitives";
+import { createServerLogger } from "#src/platform/observability/server-logger";
 import { rewriteArchiveMedia } from "#src/server/runtime/composition/site-portability";
 import { sanitizeShareDatabase } from "#src/server/runtime/composition/site-portability";
 import { selectArtifactStoreProvider } from "@jini-ai/platform/object-store/site/artifact-provider";
 import { selectConnectedDestination } from "@jini-ai/cms/publish/content/peer-registry";
 import { SITE_TEMP_PARENT } from "#src/platform/temp/site-temp-roots";
 import { toDeployTargetCredential } from "@jini-ai/devops/deploy/site/static-publish/credentials";
-import { zipFolderFiles } from "@jini-ai/agent-plugins/folder-zip";
+import { zipSiteExportFiles } from "#src/features/site-backup/share-zip";
 
 interface ConfigureSiteSharingRequired {
   dbPath: string;
@@ -73,7 +74,12 @@ export function configureSiteSharing(required: ConfigureSiteSharingRequired, _op
       const registry = new SiteShareRegistry({ directory: resolveShareDirectory({ siteDir: resolvedSiteBinding.dir, dbPath, contentRoots }), now: () => routeDeps.clock.nowMs() });
       const credentials = composePublishCredentialSource({ workspaceId, executionMode: routeDeps.publishExecutionMode,
         dbDeps: { repo: routeDeps.vendorCredentialSetRepo, sealer: siteAssistantSecretSealer, loadDeployTargets: routeDeps.loadDeployTargets } });
-      routeDeps.siteShareBackend = createSiteShareBackend({ registry, site: workspaceId, createBundledFilePolicy: () => createBundledExportFilePolicy({ selection: SELECTED_AGENT_PLUGIN_PACKAGES }), zip: zipFolderFiles, savedKeys, ownerPrincipalId: identity.ownerPrincipalId,
+      routeDeps.siteShareBackend = createSiteShareBackend({ registry, site: workspaceId, siteDir: resolvedSiteBinding.dir, createBundledFilePolicy: () => createBundledExportFilePolicy({ selection: SELECTED_AGENT_PLUGIN_PACKAGES }), zip: zipSiteExportFiles, savedKeys, ownerPrincipalId: identity.ownerPrincipalId,
+        blockSecretLookingExports: async () => {
+          const setting = await getEffective({ deps: { repo: settingsRepo }, namespace: AGENT_BEHAVIOR_NAMESPACE,
+            key: "blockSecretLookingExports", scopeContext: { workspaceId } });
+          return agentBehaviorValue({ value: setting?.value, defaultValue: true });
+        },
         prepare: ({ signal, ...selection }) => prepareShareContent({ dbOps: routeDeps.dbOps, snapshotRoot: SITE_TEMP_PARENT, sources, sanitize: sanitizeShareDatabase, blobStore, imageTransformer: routeDeps.imageTransformer, rewriteMedia: rewriteArchiveMedia, savedKeys, ...selection }, { signal, packageThemesRoot: routeDeps.packageThemesDir }),
         staticSite: {
           render: input => routeDeps.exportSiteBound({ ...input, includeThemePreviews: false }),
@@ -82,7 +88,7 @@ export function configureSiteSharing(required: ConfigureSiteSharingRequired, _op
           context: async () => {
             const context = await routeDeps.staticSiteContext();
             const creationZone = createSiteCreationTimeZone({ dir: resolvedSiteBinding.dir });
-            const timeZone = await resolveSiteTimeZone({ settingsRepo, getEffective, reportFallback: createSiteTimeZoneFallbackReporter({ logger: createConsoleLogger({ prefix: "" }) }), creationTimeZone: { read: () => creationZone.read() ?? Intl.DateTimeFormat().resolvedOptions().timeZone } }, { workspaceId });
+            const timeZone = await resolveSiteTimeZone({ settingsRepo, getEffective, reportFallback: createSiteTimeZoneFallbackReporter({ logger: createServerLogger({ event: "site.sharing" }) }), creationTimeZone: { read: () => creationZone.read() ?? Intl.DateTimeFormat().resolvedOptions().timeZone } }, { workspaceId });
             return { ...context, timeZone };
           },
         },

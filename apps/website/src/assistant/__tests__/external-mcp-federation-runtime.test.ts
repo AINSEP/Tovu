@@ -562,9 +562,9 @@ test("a connection that fails again on every reload is listed once, with its lat
 });
 
 test("a boot pass rejecting with a non-Error value logs that raw value and still settles", async (t) => {
-  const warnLines: string[] = [];
+  const warnCalls: unknown[][] = [];
   t.mock.method(console, "warn", (...args: unknown[]) => {
-    warnLines.push(args.map(String).join(" "));
+    warnCalls.push(args);
   });
   const runtime = createFederationRuntime({
     registry: fakeRegistry(),
@@ -574,10 +574,10 @@ test("a boot pass rejecting with a non-Error value logs that raw value and still
   });
   await runtime.start();
   assert.equal(runtime.started, true);
-  assert.ok(
-    warnLines.includes("[assistant-byok] mcp-federation: boot pass failed, continuing without federated tools — roster locked"),
-    `expected the exact warn line; got: ${JSON.stringify(warnLines)}`,
-  );
+  // Check the exact arguments so joining the cause into the message cannot pass.
+  assert.deepEqual(warnCalls, [
+    ["[assistant-byok] mcp-federation: boot pass failed, continuing without federated tools", "roster locked"],
+  ]);
 });
 
 test("an installed catalog change invalidates discovery without starting federation early", async () => {

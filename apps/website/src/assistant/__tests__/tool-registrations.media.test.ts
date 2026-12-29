@@ -190,8 +190,8 @@ test("every wired Media registration publishes its catalog entry's inputSchema a
     // file could not have built its registrations at all had that thrown.
     if (id === "content_read.media_asset") continue;
     assert.ok(registration.descriptor.inputSchema, `${id} must publish an inputSchema`);
-    assert.deepEqual(registration.descriptor.inputSchema, publishedCatalogDescriptor({ registration, entry: catalogEntry(id) }).inputSchema, `${id}'s published schema must be its catalog entry's, not a second copy`);
-    assert.equal(registration.descriptor.description, publishedCatalogDescriptor({ registration, entry: catalogEntry(id) }).description);
+    assert.deepEqual(registration.descriptor.inputSchema, publishedCatalogDescriptor({ registration, entry: catalogEntry(id) }, { readsCollapsed: false }).inputSchema, `${id}'s published schema must be its catalog entry's, not a second copy`);
+    assert.equal(registration.descriptor.description, publishedCatalogDescriptor({ registration, entry: catalogEntry(id) }, { readsCollapsed: false }).description);
   }
 });
 
@@ -245,6 +245,7 @@ test("a tool result is an explicit model-facing view: workspaceId/timestamps dro
   assert.deepEqual(Object.keys(found).sort(), [
     "alt",
     "caption",
+    "captions",
     "createdBy",
     "credit",
     "cssClass",
@@ -262,6 +263,7 @@ test("a tool result is an explicit model-facing view: workspaceId/timestamps dro
   assert.equal("createdAt" in found, false);
   assert.equal("updatedAt" in found, false);
   assert.equal(found.status, "active");
+  assert.equal(found.captions, null);
   // Owner-approved z3 list contract: only safe origin metadata reaches the model.
   assert.deepEqual(found.source, { kind: "upload" });
   // c321cd0ca / @jini-ai/cms 0.4.2: every media tool view names the principal that created the asset.

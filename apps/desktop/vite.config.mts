@@ -26,6 +26,8 @@ export default defineConfig({
   build: {
     outDir: path.join(here, 'dist/renderer'),
     emptyOutDir: true,
+    // Lists the licences of every dependency this bundle inlines; the bundle itself keeps none.
+    license: { fileName: 'third-party-licenses.md' },
   },
   server: {
     // Fixed and strict so a launcher can hand Electron this exact URL without probing for whatever

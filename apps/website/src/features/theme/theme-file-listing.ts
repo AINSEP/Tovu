@@ -6,13 +6,16 @@ import { MAX_WALK_DEPTH, isRecognizedThemeRoot, ThemePathError } from "./theme-f
 /** Ceiling on one `theme_list_files` walk, so a pathological folder cannot produce an unbounded response. */
 export const MAX_LISTED_FILES = 2_000;
 
+/** The walk tracks depth truncation separately from the consumer's file-count limit. */
+type ThemeWalk = { base: string; maxDepth: number; depthCut: boolean };
+
 /**
  * One directory entry's contribution to {@link walkThemeDir}'s file listing: skip symlinks entirely
  * (neither descended nor reported — see the caller's own header on why a link out of the folder can
- * neither enumerate nor leak anything beyond it), recurse into real subdirectories, and record real
- * files (`found` is mutated in place, the shared accumulator for one `listThemeFiles` call).
+ * neither enumerate nor leak anything beyond it), recurse into real subdirectories, and yield real
+ * files.
  */
-function visitThemeDirEntry({ dir, name, depth, base, found }: { dir: string; name: string; depth: number; base: string; found: string[] }, _optional = {}): void {
+function* visitThemeDirEntry({ dir, name, depth, walk }: { dir: string; name: string; depth: number; walk: ThemeWalk }, _optional = {}): Generator<string> {
   const full = join(dir, name);
   // lstatSync, NEVER statSync — statSync follows the link, so a circular symlink (a -> b -> a) made
   // it throw ELOOP straight out of `listThemeFiles`' own "throws only ThemePathError" contract (this
@@ -23,27 +26,38 @@ function visitThemeDirEntry({ dir, name, depth, base, found }: { dir: string; na
   const stat = lstatSync(full, { throwIfNoEntry: false });
   if (!stat) return;
   if (stat.isSymbolicLink()) return;
-  if (stat.isDirectory()) walkThemeDir({ dir: full, depth: depth + 1, base, found });
-  else if (stat.isFile()) found.push(relative(base, full).split(sep).join("/"));
+  if (stat.isDirectory()) yield* walkThemeDir({ dir: full, depth: depth + 1, walk });
+  else if (stat.isFile()) yield relative(walk.base, full).split(sep).join("/");
 }
 
 /**
- * Descends real directories under `base` only, collecting relative file paths into `found`
- * (mutated in place), bounded by {@link MAX_WALK_DEPTH} and {@link MAX_LISTED_FILES}. Split from
- * {@link visitThemeDirEntry} so the loop itself carries none of the per-entry branching.
+ * Descends real directories under `base` only. The listing can stop consuming the generator as
+ * soon as it knows something was cut. {@link visitThemeDirEntry} handles the per-entry branching.
  */
-function walkThemeDir({ dir, depth, base, found }: { dir: string; depth: number; base: string; found: string[] }, _optional = {}): void {
-  if (depth > MAX_WALK_DEPTH || found.length >= MAX_LISTED_FILES) return;
+function* walkThemeDir({ dir, depth, walk }: { dir: string; depth: number; walk: ThemeWalk }, _optional = {}): Generator<string> {
+  if (depth > walk.maxDepth) {
+    walk.depthCut = true;
+    return;
+  }
   const names = readdirSync(dir);
   // render/ goes first: a media folder can hold more files than the cap, and must not hide the theme's own pages.
   for (const name of depth === 0 ? [...names.filter(entry => entry === "render"), ...names.filter(entry => entry !== "render")] : names) {
-    if (found.length >= MAX_LISTED_FILES) return;
-    visitThemeDirEntry({ dir, name, depth, base, found });
+    yield* visitThemeDirEntry({ dir, name, depth, walk });
   }
 }
 
+function resolveListedThemeRoot(
+  { themeDir, themesRoot }: { themeDir: string; themesRoot: string },
+  _optional = {},
+): string | undefined {
+  if (!isRecognizedThemeRoot({ themeDir, themesRoot })) {
+    throw new ThemePathError({ message: `theme folder '${themeDir}' is not under a recognized theme root` });
+  }
+  return existsSync(themeDir) ? realpathSync(themeDir) : undefined;
+}
+
 /**
- * List every regular file under a theme's folder, as paths relative to it.
+ * List a theme folder's regular files and say whether a limit left any out.
  *
  * Descends real directories only — a symlinked directory is not followed, so a
  * link out of the folder can neither enumerate nor leak anything beyond it.
@@ -51,24 +65,51 @@ function walkThemeDir({ dir, depth, base, found }: { dir: string; depth: number;
  *
  * @param required.themeDir - The theme's own folder.
  * @param required.themesRoot - The configured themes root, for the recognized-root check.
- * @returns Relative paths, sorted, using `/` separators.
+ * @param optional.keep - Which files belong in the list; applied before the ceiling.
+ * @returns Relative paths, sorted, using `/` separators, and `truncated`.
  * @throws {ThemePathError} If the folder is not at a recognized theme root.
  * @complexity O(n) in the file count under the folder.
- * @overallScore 100/100
  */
+export function listThemeFilesWithStatus(
+  { themeDir, themesRoot }: { themeDir: string; themesRoot: string },
+  { keep = () => true }: { keep?: (relativePath: string) => boolean } = {}
+): { files: string[]; truncated: boolean } {
+  const base = resolveListedThemeRoot({ themeDir, themesRoot });
+  if (base === undefined) return { files: [], truncated: false };
+
+  // One walk's accumulator: what was kept, and whether a limit left something out.
+  const walk: ThemeWalk = { base, maxDepth: MAX_WALK_DEPTH, depthCut: false };
+  /**
+   * Descends real directories under `base` only, collecting relative file paths into `found`
+   * (mutated in place), bounded by {@link MAX_WALK_DEPTH} and {@link MAX_LISTED_FILES}. Split from
+   * {@link visitThemeDirEntry} so the loop itself carries none of the per-entry branching.
+   * `found` keeps one file past the ceiling so the caller can tell a full list from a cut one.
+   */
+  const found: string[] = [];
+  for (const file of walkThemeDir({ dir: base, depth: 0, walk })) {
+    // Filtered here, not after the walk, so hidden files never use up the ceiling.
+    if (keep(file)) {
+      found.push(file);
+      if (found.length > MAX_LISTED_FILES) break;
+    }
+  }
+  return { files: found.slice(0, MAX_LISTED_FILES).sort(), truncated: walk.depthCut || found.length > MAX_LISTED_FILES };
+}
+
+/** A compiled release needs a complete inventory before either tree can be changed. */
+export function listThemeFilesForRestore(
+  required: { themeDir: string; themesRoot: string },
+  _optional: Record<string, never> = {},
+): string[] {
+  const base = resolveListedThemeRoot(required);
+  if (base === undefined) return [];
+  return [...walkThemeDir({ dir: base, depth: 0, walk: { base, maxDepth: Infinity, depthCut: false } })].sort();
+}
+
+/** {@link listThemeFilesWithStatus} for callers that only need the paths. @complexity O(n). */
 export function listThemeFiles(
   required: { themeDir: string; themesRoot: string },
   _optional: Record<string, never> = {}
 ): string[] {
-  const { themeDir, themesRoot } = required;
-  if (!isRecognizedThemeRoot({ themeDir, themesRoot })) {
-    throw new ThemePathError({ message: `theme folder '${themeDir}' is not under a recognized theme root` });
-  }
-  if (!existsSync(themeDir)) return [];
-
-  const base = realpathSync(themeDir);
-  const found: string[] = [];
-  walkThemeDir({ dir: base, depth: 0, base, found });
-
-  return found.sort();
+  return listThemeFilesWithStatus(required).files;
 }

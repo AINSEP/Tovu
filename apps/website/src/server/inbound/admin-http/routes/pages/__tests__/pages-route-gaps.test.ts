@@ -21,6 +21,7 @@ import { registerAdminPageGetRoute } from "#src/server/runtime/composition/modul
 import { registerAdminPageListRoute } from "#src/server/runtime/composition/modules/pages";
 import { registerAdminPageUpdateHtmlRoute } from "#src/server/runtime/composition/modules/pages";
 import { registerAdminPageUpdateRoute } from "#src/server/runtime/composition/modules/pages";
+import { registerAdminPostUpdateRoute } from "#src/server/runtime/composition/modules/posts";
 
 /**
  * @file The admin Pages routes' error and fallback arms that the real-composition suites
@@ -29,9 +30,9 @@ import { registerAdminPageUpdateRoute } from "#src/server/runtime/composition/mo
  * permission lookup, an Idempotency-Key replay on update, a change-set persistence failure after
  * the write applied, and requests carrying no JSON body at all.
  *
- * Harness: the six registrars on a bare `express()` app over real `createRouteDeps()` repos, with
- * `res.locals.principal` stubbed (authentication is `requireAdminSession`'s job, not these routes')
- * and `authorize` allowing unless a test says otherwise. The `?? ""` param fallbacks follow this
+ * Harness: the six Pages registrars and the Posts update registrar on a bare `express()` app over
+ * real `createRouteDeps()` repos. `res.locals.principal` stands in for `requireAdminSession`,
+ * and `authorize` allows requests unless a test says otherwise. The `?? ""` param fallbacks follow this
  * repo's 2026-09-03 convention (`posts/__tests__/update.test.ts`): Express always populates a matched
  * `:param`, so those guards are exercised with a hand-built `req` that omits it.
  */
@@ -67,6 +68,20 @@ test("U1: catalog failure degrades page diagnostics to unavailable without faili
     [{ plugin: "tovu/demo", component: "button", availability: "PLUGIN_UNAVAILABLE" }]);
 });
 
+test("bug#976: a create that sends bodyHtml is refused with the way to save HTML, and stores nothing", async (t) => {
+  const { app, deps } = buildApp();
+  const baseUrl = await startTestServer(app, t);
+  const before = (await deps.postRepo.list({ workspaceId: WS })).length;
+  const res = await fetch(`${baseUrl}${PAGES}`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ title: "Html create", bodyHtml: "<p>hello</p>" }),
+  });
+  assert.equal(res.status, 400);
+  assert.match(((await res.json()) as { error: string }).error, /not stored on create: create the page without it, then PUT its HTML to \/pages\/:pageId\/html/);
+  assert.equal((await deps.postRepo.list({ workspaceId: WS })).length, before);
+});
+
 function buildApp(options: { jsonParser?: boolean } = {}) {
   const routeErrors = createRouteIncidentReporter().errors;
   const { jsonParser = true } = options;
@@ -87,6 +102,7 @@ function buildApp(options: { jsonParser?: boolean } = {}) {
     registerAdminPageUpdateRoute,
     registerAdminPageUpdateHtmlRoute,
     registerAdminPageDeleteRoute,
+    registerAdminPostUpdateRoute,
   ]) {
     register({ errors: routeErrors, app, deps });
   }
@@ -122,6 +138,24 @@ async function createPage(baseUrl: string, title: string): Promise<{ id: string;
   assert.equal(res.status, 201, await res.clone().text());
   return ((await res.json()) as { post: { id: string; slug: string; version: number } }).post;
 }
+
+test("a page update captures extension metadata for undo", async () => {
+  const { app, deps } = buildApp();
+  const id = "metadata-page";
+  const ext = { layout: { style: "wide" } };
+  await createPost({ deps: { reservedSegments: RESERVED_SEGMENTS, repo: deps.postRepo, clock: deps.clock },
+    input: { workspaceId: WS, id, title: "Before", kind: "page" } });
+  const prior = await deps.postRepo.findById({ workspaceId: WS, id });
+  assert.ok(prior, "The page has a revision before applying the route write");
+  await deps.postRepo.saveIfVersion({ record: { ...prior, ext, version: prior.version + 1 }, ifVersion: prior.version });
+  const capture = await callDirect(app, "put", "/api/admin/v1/workspaces/:workspaceId/pages/:pageId",
+    { params: { workspaceId: WS, pageId: id }, body: { title: "After", slug: prior.slug, bodyJson: VALID_BODY_JSON, status: "draft", expectedVersion: prior.version + 1 } });
+  assert.equal(capture.statusCode, 200, JSON.stringify(capture.jsonBody));
+  const [change] = await deps.changeSets.listByWorkspace({ workspaceId: WS });
+  assert.ok(change, "The route write creates a page change record");
+  const saved = await deps.changeSets.findById({ workspaceId: WS, id: change.id });
+  assert.deepEqual(saved?.items[0]?.inversePayload?.ext, ext);
+});
 
 const ROUTE_PATTERNS = [
   { name: "list", method: "get", path: "/api/admin/v1/workspaces/:workspaceId/pages" },
@@ -329,6 +363,24 @@ test("pages update: replaying an Idempotency-Key is 409 DUPLICATE_COMMAND naming
   assert.equal(body.code, "DUPLICATE_COMMAND");
   assert.equal(typeof body.changeSetId, "string");
   assert.ok(body.changeSetId.length > 0);
+});
+
+test("page update routes let an automatic draft slug follow the new title", async (t) => {
+  const { app } = buildApp();
+  const baseUrl = await startTestServer(app, t);
+  for (const resource of ["pages", "posts"]) {
+    const page = await createPage(baseUrl, `Draft from ${resource}`);
+    const response = await fetch(`${baseUrl}${PAGES.replace(/pages$/, resource)}/${page.id}`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        title: `Renamed from ${resource}`, slug: page.slug, bodyJson: VALID_BODY_JSON,
+        status: "draft", expectedVersion: page.version, pageSlugFromTitle: true,
+      }),
+    });
+    assert.equal(response.status, 200, await response.clone().text());
+    assert.equal((await response.json()).post.slug, `renamed-from-${resource}`);
+  }
 });
 
 test("pages update: a change-set record failure after the edit applied is rolled back to the exact prior page and surfaces as a 500", async (t) => {

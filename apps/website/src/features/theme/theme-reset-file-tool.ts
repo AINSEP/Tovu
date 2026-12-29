@@ -1,6 +1,9 @@
+import type { HumanConfirmSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
+import { reviewFilePlacement } from "./review-file-placement.js";
+import { themeHtmlConsentWarning } from "./html-write-warning.js";
 import { assertThemeFileWritable, findThemeOrThrow, reloadThemeInPlace, isShapeRejection, ThemeFileNoOriginalError, ThemeOriginalLayoutMismatchError, type ThemeToolDeps } from "./asset-operations.js";
 import { adaptLegacyAuthorize } from "@jini-ai/cms/core";
-import { requireInputRecord, requireString, withSchemaOnRejection, type ToolHandler } from "@jini-ai/core";
+import { requireInputRecord, requireString, withSchemaOnRejection, type ToolHandler, type ToolExecutionOptions } from "@jini-ai/core";
 import { requireToolPermission } from "@jini-ai/cms/core";
 import { THEME_WRITE_PERMISSION } from "./agent-tools.js";
 import { MAX_THEME_FILE_BYTES, readThemeFile } from "./theme-files.js";
@@ -30,10 +33,10 @@ import { toThemeToolView } from "./theme-tool-view.js";
  * original, checked before any file is looked at: the same guard, and the same message, as the HTTP
  * route's `ORIGINAL_LAYOUT_MISMATCH`.
  */
-function resetFromOriginalForTool(
-  { routeDeps, theme, relativePath }: { routeDeps: ThemeToolDeps; theme: DiscoveredTheme; relativePath: string },
-  _optional = {}
-): { wasModified: boolean; bytes: number } {
+async function resetFromOriginalForTool(
+  { routeDeps, theme, relativePath, ctx, surfaces }: { routeDeps: ThemeToolDeps; theme: DiscoveredTheme; relativePath: string; ctx: Parameters<ToolHandler>[0]; surfaces?: HumanConfirmSurfaceDeps },
+  options?: ToolExecutionOptions,
+): Promise<{ wasModified: boolean; bytes: number }> {
   const originalSource = originalSourceFor({ deps: routeDeps, theme });
   if (!originalSource) {
     throw new ThemeFileNoOriginalError({ message: `theme '${theme.manifest.id}' has no stored original, so nothing can be reset` });
@@ -41,6 +44,11 @@ function resetFromOriginalForTool(
   if (hasThemeOriginalLayoutMismatch({ themeDir: theme.dir, originalDir: originalSource.originalDir, maxManifestBytes: MAX_THEME_FILE_BYTES })) {
     throw new ThemeOriginalLayoutMismatchError({ message: ORIGINAL_LAYOUT_MISMATCH_REFUSAL.message });
   }
+  await reviewFilePlacement({ ctx, surfaces, toolId: "theme_reset_file",
+    source: { themeDir: originalSource.originalDir, themesRoot: originalSource.originalsRoot, relativePath },
+    destination: { themeDir: theme.dir, themesRoot: routeDeps.themesDir, relativePath },
+  }, options);
+  ctx.signal.throwIfAborted();
   const reset = resetThemeFileToOriginal({ ports: themeOriginalFilePorts,
     themeDir: theme.dir,
     themesRoot: routeDeps.themesDir,
@@ -71,7 +79,7 @@ function resetFromOriginalForTool(
      * `wasModified: false`, `bytesWritten: 0` — the same "already there is not an error" call the
      * rename tool makes for a same-name rename.
      */
-    export async function theme_reset_file(routeDeps: ThemeToolDeps, ctx: Parameters<ToolHandler>[0]) {
+    export async function theme_reset_file(routeDeps: ThemeToolDeps, ctx: Parameters<ToolHandler>[0], options?: ToolExecutionOptions, surfaces?: HumanConfirmSurfaceDeps) {
       const input = requireInputRecord({ input: ctx.input });
       const themeId = requireString({ input: input, key: "themeId" });
       const relativePath = requireString({ input: input, key: "path" });
@@ -87,18 +95,21 @@ function resetFromOriginalForTool(
 
         // Byte comparison against the catalog copy, never mtime or size alone, then a byte copy only
         // when they differ.
-        const { wasModified, bytes } = resetFromOriginalForTool({ routeDeps, theme, relativePath });
+        const { wasModified, bytes } = await resetFromOriginalForTool({ routeDeps, theme, relativePath, ctx, surfaces }, options);
         // Reloaded even when nothing was written: `status`/`errors` report the theme as it is on disk
         // now, and this process's snapshot is stale whenever a different process wrote the theme.
         const reloaded = reloadThemeInPlace({ routeDeps, theme, themeId });
 
+        // The restored file as the same text theme_read_file returns, or null past its read limit.
+        const content = bytes > MAX_THEME_FILE_BYTES ? null : readThemeFile({ themeDir: theme.dir, themesRoot: routeDeps.themesDir, relativePath });
+        const warning = themeHtmlConsentWarning({ path: relativePath, content });
         return {
           themeId,
           path: relativePath,
           wasModified,
           bytesWritten: wasModified ? bytes : 0,
-          // The restored file as the same text theme_read_file returns, or null past its read limit.
-          content: bytes > MAX_THEME_FILE_BYTES ? null : readThemeFile({ themeDir: theme.dir, themesRoot: routeDeps.themesDir, relativePath }),
+          content,
+          ...(warning ? { warning } : {}),
           status: reloaded.status,
           errors: reloaded.errors,
           theme: toThemeToolView(reloaded),

@@ -22,6 +22,10 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 env:
+  # A stalled git transfer can hold a checkout until the job limit. Git now abandons one that stays
+  # under 1 kB/s for a minute, and actions/checkout retries the fetch.
+  GIT_HTTP_LOW_SPEED_LIMIT: "1000"
+  GIT_HTTP_LOW_SPEED_TIME: "60"
   TOVU_SOAK_LIMIT_PCT: "15"
   TOVU_SOAK_RECORD_ONLY: ${{ github.event_name == 'workflow_dispatch' && inputs.record_only && '1' || '0' }}
 # Enable this repository variable only after the devops helper release is locked here and the
@@ -36,7 +40,10 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        timeout-minutes: 5
+        id: checkout
       - uses: actions/setup-node@v4
+        id: node
         with:
           node-version: 24
           check-latest: true
@@ -44,12 +51,23 @@ jobs:
           cache-dependency-path: |
             package-lock.json
             apps/admin/package-lock.json
+      - uses: ./.github/actions/npm-exit-guard
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
       # Website-only: keeps apps/desktop's packages (one shared root lockfile) out of the server soak.
-      - run: node development/scripts/install-without-desktop.mjs ci
-      - run: npm ci --prefix apps/admin
-      - run: npm run build
-      - run: npm run admin:build
-      - run: npm run test:soak:server
+      - id: install
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
+        run: npm run ci
+      - id: admin
+        if: ${{ !cancelled() }}
+        run: npm ci --prefix apps/admin
+      - id: build
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run build
+      - id: admin-build
+        if: ${{ !cancelled() && steps.admin.outcome == 'success' }}
+        run: npm --prefix apps/admin run build
+      - if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.build.outcome == 'success' && steps.admin-build.outcome == 'success' }}
+        run: npm run test:soak:server
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -65,7 +83,10 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        timeout-minutes: 5
+        id: checkout
       - uses: actions/setup-node@v4
+        id: node
         with:
           node-version: 24
           check-latest: true
@@ -73,12 +94,23 @@ jobs:
           cache-dependency-path: |
             package-lock.json
             apps/admin/package-lock.json
+      - uses: ./.github/actions/npm-exit-guard
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
       # One install: apps/desktop is a root npm workspace, so this also installs the desktop's packages.
-      - run: npm ci
-      - run: npm ci --prefix apps/admin
-      - run: npm run build
-      - run: npm run admin:build
-      - run: npm run test:soak:desktop
+      - id: install
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
+        run: npm ci
+      - id: admin
+        if: ${{ !cancelled() }}
+        run: npm ci --prefix apps/admin
+      - id: build
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run build
+      - id: admin-build
+        if: ${{ !cancelled() && steps.admin.outcome == 'success' }}
+        run: npm --prefix apps/admin run build
+      - if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.build.outcome == 'success' && steps.admin-build.outcome == 'success' }}
+        run: npm run test:soak:desktop
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -94,9 +126,12 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+        timeout-minutes: 5
+        id: checkout
         with:
           persist-credentials: false
       - uses: actions/setup-node@v4
+        id: node
         with:
           node-version: 24
           check-latest: true
@@ -104,13 +139,25 @@ jobs:
           cache-dependency-path: |
             package-lock.json
             apps/admin/package-lock.json
-      - run: npm ci
-      - run: npm ci --prefix apps/admin
-      - run: npm run build
-      - run: npm run admin:build
+      - uses: ./.github/actions/npm-exit-guard
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
+      - id: install
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
+        run: npm ci
+      - id: admin
+        if: ${{ !cancelled() }}
+        run: npm ci --prefix apps/admin
+      - id: build
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run build
+      - id: admin-build
+        if: ${{ !cancelled() && steps.admin.outcome == 'success' }}
+        run: npm --prefix apps/admin run build
       # Tovu's release builds reject linked packages. Link only for this source-based measurement.
       - uses: actions/checkout@v4
-        if: inputs.jini_ref != ''
+        timeout-minutes: 5
+        id: jini-checkout
+        if: ${{ !cancelled() && inputs.jini_ref != '' && steps.checkout.outcome == 'success' }}
         with:
           repository: AINSEP/Jini
           ref: ${{ inputs.jini_ref }}  # use a full SHA: a depth-1 fetch cannot resolve a short one
@@ -118,20 +165,29 @@ jobs:
           persist-credentials: false
           token: ${{ secrets.JINI_READ_TOKEN || github.token }}
       - uses: pnpm/action-setup@v4
-        if: inputs.jini_ref != ''
+        id: jini-pnpm
+        if: ${{ !cancelled() && inputs.jini_ref != '' && steps.jini-checkout.outcome == 'success' }}
         with:
           package_json_file: .soak-jini/package.json
       - name: Build and link the selected Jini revision
-        if: inputs.jini_ref != ''
+        id: jini-link
+        if: ${{ !cancelled() && inputs.jini_ref != '' && steps.install.outcome == 'success' && steps.jini-checkout.outcome == 'success' && steps.jini-pnpm.outcome == 'success' }}
         run: |
           # Build outside the Tovu checkout: tsc adds every ancestor node_modules/@types by default, so
           # Tovu's own @types would replace Jini's lockfile types and fail Jini's build (TS2375/TS2339).
           mv .soak-jini "$RUNNER_TEMP/soak-jini"
-          (cd "$RUNNER_TEMP/soak-jini" && pnpm install --frozen-lockfile && pnpm -r run build)
+          (
+            cd "$RUNNER_TEMP/soak-jini"
+            pnpm install --frozen-lockfile
+            pnpm -r --no-bail run build
+          )
           JINI_PACKAGES_DIR="$RUNNER_TEMP/soak-jini/packages" node development/scripts/link-jini.mjs
       # Electron 45 has no postinstall: its binary arrives only through the install-electron bin.
-      - run: node node_modules/electron/install.js
-      - name: Profile five screenshot-heavy chat turns
+      - id: electron
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: node node_modules/electron/install.js
+      - name: Profile five screenshot-heavy chat turns # ci-guard-exception check-skipped: must profile the selected Jini revision, never the registry copy left after a failed link.
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.build.outcome == 'success' && steps.admin-build.outcome == 'success' && steps.electron.outcome == 'success' && (inputs.jini_ref == '' || steps.jini-link.outcome == 'success') }}
         run: |
           node dist/src/cli/main.js init "$RUNNER_TEMP/site" --name Memory
           mkdir -p evidence

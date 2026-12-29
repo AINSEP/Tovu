@@ -50,6 +50,26 @@
         "typescript/no-non-null-assertion": "warn",
         "react/button-has-type": "warn"
       }
+    },
+    {
+      "files": [
+        "apps/website/src/**",
+        "apps/desktop/src/**",
+        "packages/*/src/**",
+        "development/**",
+        "content/**"
+      ],
+      "rules": {
+        "no-restricted-globals": [
+          "error",
+          { "name": "__dirname", "message": "ES modules have no __dirname: use import.meta.dirname." },
+          { "name": "__filename", "message": "ES modules have no __filename: use import.meta.filename." }
+        ]
+      }
+    },
+    {
+      "files": ["**/*.cjs", "**/*.cts"],
+      "rules": { "no-restricted-globals": "off" }
     }
   ]
 }

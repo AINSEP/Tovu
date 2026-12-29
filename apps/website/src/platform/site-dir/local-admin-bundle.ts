@@ -5,7 +5,7 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { redactTovuLocalText } from "@tovu/contracts/diagnostics-redaction";
-import { createRedactedOutputSink } from "@jini-ai/diagnostics/console-tee";
+import { createRedactedOutputSink } from "@jini-ai/observability/console-tee";
 import { withFileLock } from "@jini-ai/platform/fs";
 import { isProcessAlive } from "@jini-ai/platform/process";
 

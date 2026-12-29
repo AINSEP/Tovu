@@ -1,8 +1,14 @@
 /** Electron/site adapter for D1's run tool views and D2's owner-session grants. */
+import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { randomUUID } from "node:crypto";
 import type { Principal, SurfaceEmission, SurfaceEmitter, ToolDescriptor } from "@jini-ai/core";
+import { maskLocalPaths } from "@jini-ai/observability/support-bundle";
+import { readFetchResponseText } from "@jini-ai/platform/fetch-with-timeout";
+import { maskDiagnosticPaths } from "@tovu/contracts/diagnostics-redaction";
+import { redactSecretShapes } from "@tovu/contracts/secret-redaction";
 import { isNonArrayRecord } from "@jini-ai/core/records";
 import { parseToolExecutionLine, rehydrateToolExecutionError, ToolRpcError, type ToolExecutor, type ToolExecutionResult } from "@jini-ai/daemon";
+import { describeRedactedError } from "./describe-redacted-error.ts";
 import { DesktopIpcRefusal, RecordedDesktopIpcError } from "./desktop-ipc-failure.ts";
 import { assertLoopbackAdminUrl } from "./desktop-auth.ts";
 import type { TurnAddressee } from "./desktop-agent-tools.ts";
@@ -75,8 +81,8 @@ async function siteRequest<T>({ ports, target, path, method, body, read, timeout
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       } });
     };
-    return await Promise.race([aborted, send().then(response => {
-      if (!response.ok && path !== ANSWERS) throw new ToolRpcError({ code: "TOOL_NOT_DISPATCHED", message: `Site tools unavailable (HTTP ${response.status})` });
+    return await Promise.race([aborted, send().then(async response => {
+      if (!response.ok && path !== ANSWERS) return rejectSiteToolRequest({ response, signal: controller.signal });
       return read(response, controller.signal);
     })]);
   } finally {
@@ -90,38 +96,80 @@ async function siteRequest<T>({ ports, target, path, method, body, read, timeout
 async function consumeExecutionLine({ text, emitSurface, onTerminal }: {
   text: string; emitSurface?: SurfaceEmitter; onTerminal?: () => void;
 }, _optional = {}): Promise<ToolExecutionResult | undefined> {
-  const line = parseToolExecutionLine({ text });
+  // This stream comes from the captured site generation through its authenticated owner session.
+  const line = parseToolExecutionLine({ text }, { authenticatedPeer: true });
   if (!line) throw new Error("Malformed site tool response");
   if (line.type === "surface") { await emitSurface?.(line.emission); return undefined; }
-  if (line.type === "throw") { onTerminal?.(); throw rehydrateToolExecutionError({ error: line.error }); }
+  if (line.type === "throw") { onTerminal?.(); throw rehydrateToolExecutionError({ error: line.error }, { authenticatedPeer: true }); }
   return line.result;
 }
 
-function decodeApprovalFailure(input: { value: unknown }, _optional = {}): { errorId: unknown; code: unknown } | undefined {
+function decodeApprovalFailure(input: { value: unknown }, _optional = {}): { errorId: unknown; code: unknown; reason: string } | undefined {
   if (!isNonArrayRecord(input)) return undefined;
-  const { code, error, errorId } = input.value;
-  const nested = { value: error };
-  return { code, errorId: errorId ?? (isNonArrayRecord(nested) ? nested.value.errorId : undefined) };
+  const { code, error, errorId, message } = input.value;
+  const wrapper = { value: error };
+  const nested = isNonArrayRecord(wrapper) ? wrapper.value : {};
+  return { code, errorId: errorId ?? nested.errorId, reason: refusalReason({ parts: [code ?? nested.code, message ?? nested.message ?? error] }) };
 }
 
-async function readApprovalReply({ response }: { response: Response }, _optional = {}): Promise<unknown> {
+/** The site's own code and message, for the log; secrets are masked first.
+ * @complexity O(n) in the reply text. */
+function refusalReason({ parts }: { parts: unknown[] }, _optional = {}): string {
+  const text = parts.filter((part): part is string => typeof part === "string" && part !== "").join(": ");
+  const redacted = redactSecretShapes({ text }).text;
+  const urlPathsMasked = maskDiagnosticPaths({ text: redacted });
+  return maskLocalPaths({ text: urlPathsMasked });
+}
+
+/** Refusals may include arbitrary bytes. Read only the diagnostic prefix and never echo parser input. */
+async function readSiteFailure({ response, signal }: { response: Response; signal: AbortSignal }, _optional = {}): Promise<ReturnType<typeof decodeApprovalFailure>> {
+  try {
+    const { text, truncated } = await readFetchResponseText({ response, signal, maxResponseBytes: 4 * 1024, result: "details", onLimit: "truncate" });
+    if (truncated || !text.trim()) return undefined;
+    return decodeApprovalFailure({ value: JSON.parse(text) });
+  } catch (error) {
+    if (signal.aborted) throw error;
+    const cause = unreadableBodyCause({ error });
+    console.warn("[desktop-site-tool-gateway] the site's refusal body could not be decoded:", cause);
+    return { errorId: undefined, code: undefined, reason: `${cause} Try again from the site's admin screen.` };
+  }
+}
+
+/** Why a refusal body gave nothing: a parse error quotes the body, so it is named only as invalid JSON;
+ * a read failure keeps its class and masked message, so a dropped connection can be told from a bad body.
+ * @complexity O(n) in the message length. */
+function unreadableBodyCause({ error }: { error: unknown }, _optional = {}): string {
+  if (error instanceof SyntaxError) return "The site returned invalid JSON.";
+  return `The site response could not be read (${describeRedactedError({ err: error }, { redact: ({ text }) => refusalReason({ parts: [text] }) })}).`;
+}
+
+async function rejectSiteToolRequest({ response, signal }: { response: Response; signal: AbortSignal }, _optional = {}): Promise<never> {
+  const failure = await readSiteFailure({ response, signal });
+  const detail = failure?.reason || "Open the website and try again.";
+  throw new ToolRpcError({ code: "TOOL_NOT_DISPATCHED", message: `Site tools unavailable (HTTP ${response.status}). ${detail}` });
+}
+
+async function readApprovalReply({ response, signal }: { response: Response; signal: AbortSignal }, _optional = {}): Promise<unknown> {
   if (response.ok) return response.json();
   if (response.status === 401 || response.status === 403) {
-    void response.body?.cancel().catch(() => {});
+    void response.body?.cancel().catch((error: unknown) => {
+      console.debug("Could not cancel the denied approval response", describeErrorForLog({ err: error }));
+    });
     throw new DesktopIpcRefusal("The site did not allow this approval. Open its admin and sign in again.");
   }
-  const body = decodeApprovalFailure({ value: await response.json().catch(() => undefined) });
+  const body = await readSiteFailure({ response, signal });
   return rejectApprovalReply({ status: response.status, body });
 }
 
 function rejectApprovalReply({ status, body }: { status: number; body: ReturnType<typeof decodeApprovalFailure> }, _optional = {}): never {
-  if (status === 409 && body?.code === "SURFACE_NOT_PENDING") throw new DesktopIpcRefusal("Unknown or expired site approval");
+  const { code, errorId, reason } = body ?? {};
+  if (status === 409 && code === "SURFACE_NOT_PENDING") throw new DesktopIpcRefusal("Unknown or expired site approval");
   // This response came through the captured generation's authenticated loopback session.
-  const errorId = body?.errorId;
   if (status >= 500 && typeof errorId === "string" && /^ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}$/.test(errorId)) {
     throw new RecordedDesktopIpcError({ errorId });
   }
-  throw new Error(`Could not deliver site approval (HTTP ${status})`);
+  const suffix = reason ? `: ${reason}` : "";
+  throw new Error(`Could not deliver site approval (HTTP ${status})${suffix}`);
 }
 
 /** Jini owns the wire format; this adapter only reads Electron's Web Response stream. */
@@ -132,7 +180,9 @@ async function executionStream({ response, emitSurface, onTerminal, signal }: { 
   const releaseReader = (): void => {
     if (released) return;
     released = true;
-    void reader.cancel().catch(() => {});
+    void reader.cancel().catch((error: unknown) => {
+      console.debug("Could not cancel the site tool event stream", describeErrorForLog({ err: error }));
+    });
     reader.releaseLock();
   };
   signal.addEventListener("abort", releaseReader, { once: true });
@@ -205,7 +255,7 @@ function grantExecutor({ runId, principal, descriptors, request, assertLive, exc
       const owned = new Set<string>();
       let terminalKnown = false;
       active.set(executionId, controller);
-      const answer = (body: unknown) => { assertLive(); return request(ANSWERS, "POST", body, response => readApprovalReply({ response }), signal); };
+      const answer = (body: unknown) => { assertLive(); return request(ANSWERS, "POST", body, (response, replySignal) => readApprovalReply({ response, signal: replySignal }), signal); };
       try {
         return await request("executions", "POST", { executionId, toolId: call.toolId, input: call.input }, (response, requestSignal) => executionStream({ response, signal: requestSignal, onTerminal: () => { terminalKnown = true; },
           emitSurface: async emission => {
@@ -259,7 +309,9 @@ async function prepareSite({ ports, target, runId, principal, scope, timeoutMs, 
     for (const controller of active.values()) controller.abort();
     const current = ports.resolveSite({ siteDir: scope.siteDir });
     if (current?.generation !== target.generation || current.origin !== target.origin || current.workspaceId !== target.workspaceId) return;
-    await siteRequest({ ...base, path: `${root}?${query}`, method: "DELETE", read: async () => undefined, timeoutMs: Math.min(timeoutMs, 2000) }).catch(() => {});
+    await siteRequest({ ...base, path: `${root}?${query}`, method: "DELETE", read: async () => undefined, timeoutMs: Math.min(timeoutMs, 2000) }).catch((error: unknown) => {
+      console.debug("Could not release the site tool connection", describeErrorForLog({ err: error }));
+    });
   };
   try {
     validateGrant({ grant, target, runId });

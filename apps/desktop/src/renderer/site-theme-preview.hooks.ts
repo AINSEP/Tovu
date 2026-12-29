@@ -1,5 +1,6 @@
 import { desktopIpcFailureError, type DesktopIpcFailure } from "../contracts/desktop-ipc-failure.js";
-import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
+import { formatErrorForLog } from "@jini-ai/core";
+import { TOVU_ERROR_REDACTION_OPTIONS } from "@tovu/contracts/secret-redaction";
 /** Reload only this tab's public guest; Electron can throw from calls on detached webviews. */
 import type { SiteThemePreviewRefresh } from '../contracts/project.js';
 import type { RunnerInventoryBridge } from './runner-api.js';
@@ -43,7 +44,7 @@ export function subscribeWorkspaceThemePreview(
       if (frame.path === undefined) guest.reloadIgnoringCache();
       else void guest.loadURL(new URL(frame.path, origin).href, { extraHeaders: 'pragma: no-cache\n' }).catch((error: unknown) => {
         // Another navigation can supersede this preview refresh.
-        if (!(error instanceof Error && error.message.includes('ERR_ABORTED'))) console.error('[theme-preview] Could not refresh the page', describeErrorForLog({ err: error }));
+        if (!(error instanceof Error && error.message.includes('ERR_ABORTED'))) console.error('[theme-preview] Could not refresh the page', formatErrorForLog({ error }, TOVU_ERROR_REDACTION_OPTIONS));
       });
       dispatch({ type: 'soft-load' });
     } catch { /* An unattached guest must never blank the host window; its normal load will recover. */ }

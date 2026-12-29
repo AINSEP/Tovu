@@ -1,10 +1,11 @@
 import { createAssistantTransportClient } from "@jini-ai/chat/transports/http";
 import type { ChatMessage, StartRunInput } from "@jini-ai/chat/core";
+import type { MessageSaveResult } from "@jini-ai/chat/react";
 import type { ExecutionConfig } from "@jini-ai/core/contracts/execution";
 import { promptWithSelectedSkills } from "@jini-ai/admin/screens/plugins/selected-skills";
 import { browserQueuedStartPorts, startQueuedDaemonRun } from "@jini-ai/admin/shell/lib/queued-daemon-start";
 import { withAcceptanceCancellation } from "@jini-ai/admin/shell/lib/acceptance-cancellation";
-import { browserDurableSubscriptionPorts, durableRunBindings, followDurableRun, sendPendingRunCancellation } from "./durable-run-subscription";
+import { browserDurableSubscriptionPorts, durableRunBindings, followDurableRun, stopResponseError, sendPendingRunCancellation } from "./durable-run-subscription";
 import { agUiRunClient } from "./assistant-transport-ag-ui";
 import { RUN_NOTICES } from "@tovu/assistant-run-events";
 import { adminStreamActivity, trackTransportActivity, type StreamActivity } from "@jini-ai/admin/shell/lib/stream-activity";
@@ -30,7 +31,9 @@ const client = createAssistantTransportClient({ ports: {
   cancel: async () => {
    // New conversations can be queued before they have an ID; Stop still needs the message ID.
    if (typeof messageId !== "string") return;
-   await sendPendingRunCancellation({ messageId, conversationId });
+   const response = await sendPendingRunCancellation({ messageId, conversationId });
+   // A refused cancel still resolves; without this the run keeps going and nothing records why.
+   if (!response.ok) throw await stopResponseError({ response });
   },
   logger: adminLogger,
  }, {}),
@@ -112,7 +115,7 @@ export interface CreateTovuAssistantTransportOptions {
    * exact user message, and the delta-driven `flush` can write the same ID afterward.
    * Its rejection is swallowed at the call site rather than failing the turn.
    */
-  persistUserTurn?: (conversationId: string, message: ChatMessage) => Promise<void>;
+  persistUserTurn?: (conversationId: string, message: ChatMessage) => Promise<MessageSaveResult | void>;
 }
 
 /** Track all execution modes through one host activity owner; dispatch behavior stays in Jini.

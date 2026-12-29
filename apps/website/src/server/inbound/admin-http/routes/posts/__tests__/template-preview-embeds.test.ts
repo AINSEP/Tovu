@@ -152,7 +152,9 @@ test("an unknown post is a plain JSON 404 with no render detail", async (t) => {
   const cookie = await loginAsOwner(baseUrl);
   const res = await fetch(`${base().replace(/draft-1$/, "nope")}/template-preview/embeds`, { method: "POST", headers: { cookie, origin: baseUrl, "content-type": "application/json" }, body: "{}" });
   assert.equal(res.status, 404);
-  assert.equal(typeof (await res.json()).error, "string");
+  const { error } = await res.json() as { error: { code: string; message: string } };
+  assert.equal(error.code, "NOT_FOUND");
+  assert.equal(typeof error.message, "string");
   void embeds;
 });
 

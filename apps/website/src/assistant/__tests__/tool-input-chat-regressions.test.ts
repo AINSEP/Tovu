@@ -1,7 +1,7 @@
 import { testToolSurfaces } from "#src/__tests__/fixtures/tool-surfaces";
 import { executeCommand, InMemoryChangeSetRepo } from "@jini-ai/cms/core/commands";
 import { createFakeClock } from "#src/__tests__/support/fake-clock";
-import { pagesToolHost } from "#src/features/pages/tool-host";
+import { pagesToolHost } from "#src/features/pages/__tests__/pages-tool-host.fixture";
 /** @file Real 2026-10-19..21 chat inputs: keep normalization ahead of policy and I/O. */
 import assert from 'node:assert/strict';
 import test from 'node:test';

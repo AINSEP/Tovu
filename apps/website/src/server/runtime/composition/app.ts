@@ -1,3 +1,6 @@
+import { createWebhookTrashAdapter } from "./site-deps/webhook-trash-adapter.js";
+import { WEBHOOK_TRASH_TYPE } from "#src/features/webhooks/webhook-trash";
+import { createSkillTrashAdapter, SKILL_TRASH_TYPE } from "#src/features/skills/skill-trash";
 import { readFile } from "node:fs/promises";
 import { siteListenerOriginValue } from "../boot/site-listener-origin.js";
 import { createMediaAccessEvidence } from "@jini-ai/cms/media/site/access-evidence";
@@ -27,7 +30,7 @@ import { createPluginExportRuntime } from "#src/features/agent-plugins/exports/r
 import { createPluginExportSource } from "@jini-ai/agent-plugins/site/exports/source";
 import { bindSiteConsentService } from "./site-consent.js";
 import { createTovuPluginHost } from "./plugin-host.js";
-import { widgetCollectionListPort } from "@jini-ai/cms/entries/site/public-list";
+import { entryCollectionListPort } from "#src/features/entries/public-pages";
 import { resolveMenuDoc } from "@jini-ai/cms/navigation";
 import { RESERVED_SEGMENTS } from "@jini-ai/cms/routing/site/reserved-paths";
 import type { AdminCommandSurfaceDeps } from "#src/assistant/index";
@@ -40,7 +43,6 @@ import { unhideIfRemoveThrows } from "@jini-ai/cms/trash/adapters/directory";
 import { redirectTrashPorts } from "./site-deps/redirects.js";
 import { reportDirectoryRollbackFailure } from "#src/features/trash/index";
 import { THEME_ENTITY_TYPE } from "@jini-ai/cms/trash/site/adapters/theme";
-import { removeEntityWithoutBlocker } from "@jini-ai/cms/trash/site/remove-without-blocker";
 import { bindRemoveEntity } from "@jini-ai/cms/trash";
 import { memoryPublishContentApplyPort, memoryPublishContentPorts } from "./memory-deps/slices/publish-apply.js";
 import { createInMemoryChatHistory } from "../../../assistant/index.js";
@@ -52,11 +54,11 @@ import { createInMemoryChatHistory } from "../../../assistant/index.js";
 // (`.dependency-cruiser.mjs`'s `COMPOSITION_ROOTS`), exempt from `no-deep-imports:assistant` for
 // exactly this reason — the same exemption `express.static`'s `/agent-icons` mount below relies on.
 import { InMemoryPresentationSettingsRepo } from "#src/features/presentation/index";
-import { InMemorySettingsRepo, set } from "#src/features/settings/index";
+import { InMemorySettingsRepo } from "#src/features/settings/index";
 import { discoverAllBuiltInThemes } from "#src/features/theme/index";
 import { bindThemeTrashAdapter } from "#src/features/theme/theme-trash-binding";
 import { InMemoryWorkspaceRepo } from "@jini-ai/cms/workspace";
-import { createInMemoryToolAttemptAuditSink } from "@jini-ai/diagnostics/tool-audit/repo.memory";
+import { createInMemoryToolAttemptAuditSink } from "@jini-ai/observability/tool-audit/repo.memory";
 /**
  * @file In-memory {@link ToolAttemptAuditSink} — the test double for the SQLite adapter, and the
  * sink `TOVU_DB=memory` gets.
@@ -64,7 +66,7 @@ import { createInMemoryToolAttemptAuditSink } from "@jini-ai/diagnostics/tool-au
  * Architectural role:
  * `features/tool-audit` adapter. Depends only on this package's own `types.ts`.
  */
-// Now: the sink lives in `@jini-ai/diagnostics/tool-audit/repo.memory`; this hermetic composition binds it.
+// Now: the sink lives in `@jini-ai/observability/tool-audit/repo.memory`; this hermetic composition binds it.
 import { stockThemesDir } from "#src/platform/site-dir/product-root";
 import { deriveDevScheme, resolveDevTls, resolveDevTlsCertPaths } from "../../../platform/dev-host/dev-tls.js";
 import { resolveCheckoutRoot } from "#src/platform/site-dir/index";
@@ -74,7 +76,7 @@ import { redirectMatcher, RedirectSlugChangeCapture, registerRedirectHitOutboxHa
 import { registerRedirectsPhaseHandlers } from "@jini-ai/cms/redirects/site/phase-handler";
 import { registerResolvePhase, registerSlugChangeCapture } from "#src/platform/routing/adapter";
 import { InMemoryPluginActivationRepo } from "@jini-ai/plugins/host";
-import { RECHARTS_RUNTIME_SOURCE, RECHARTS_BROWSER_APPROVAL } from "./charts-recharts-source.js";
+import { RECHARTS_RUNTIME_SOURCE, RECHARTS_BROWSER_APPROVAL } from "#plugin-adapters/default-chart";
 import { createSiteConsentReadiness } from "@jini-ai/cookie-consent/site/settings";
 import { createDeclaredContentTypePorts } from "./declared-content-types.js";
 import { deferDeclaredContentTypePorts } from "@jini-ai/plugins/host";
@@ -91,7 +93,7 @@ import { createMenuPageTargetResolver } from "#src/features/navigation/page-targ
 import { createSiteTimeZonePort } from "@jini-ai/cms/settings/site/site-timezone";
 import { getEffective } from "@jini-ai/core/settings";
 import { createSiteTimeZoneFallbackReporter } from "@jini-ai/cms/settings/site/site-timezone-fallback";
-import { createConsoleLogger } from "@jini-ai/core/primitives";
+import { createServerLogger } from "#src/platform/observability/server-logger";
 import { noopStampWatermark } from "@jini-ai/cms/taxonomy";
 
 import { createClosingResponder } from "../../inbound/shared/observability-middleware.js";
@@ -142,6 +144,20 @@ function inMemoryPluginRuntimeOptions({ options }: { options: CreateRouteDepsOpt
   };
 }
 
+function attachMemoryServices({ routeDeps, pluginRuntime }: {
+  routeDeps: MemoryRouteDeps;
+  pluginRuntime: ReturnType<typeof createMemoryRuntime>["pluginRuntime"];
+}): void {
+  routeDeps.pluginHost = createTovuPluginHost({ deps: routeDeps });
+  routeDeps.pluginRuntimeReady = pluginRuntime.attachEnabledPluginsAtBoot();
+  const trace = memoryTrace({ runtime: pluginRuntime, env: process.env });
+  if (trace) {
+    Object.assign(routeDeps, trace.ports);
+    routeDeps.pluginRuntimeReady = Promise.all([routeDeps.pluginRuntimeReady, trace.ready]).then(() => {});
+  }
+  routeDeps.siteConsent = bindSiteConsentService({ deps: routeDeps });
+}
+
 /** In-memory route deps seeded from `./seed`. Default for tests/dev. */
 export function createRouteDeps(options: CreateRouteDepsOptions = {}): NewsletterRouteDeps & AdminCommandSurfaceDeps {
   const runtime = createMemoryRuntime(options, {
@@ -170,6 +186,8 @@ export function createRouteDeps(options: CreateRouteDepsOptions = {}): Newslette
   const { externalMcpOAuthHttpPorts, guardedOutboundHttpClient } = composeOutboundHttp({  });
   const { seoDeps, sitemapService, transformDefinitionRepo } = composeMemorySeo({ postRepo, settingsRepo, mediaRepo, mediaContentTypeStore, originRegistry, clock });
   const { agentPluginLifecycle, agentPluginLayout, customCredentialSetRepo, siteBinding, federatedMcpPresetRegistry, skillLayout } = composeMemoryAgentPlugins({ routeDeps: () => routeDeps });
+  foundation.trashAdapters.set(WEBHOOK_TRASH_TYPE, createWebhookTrashAdapter({ kernel: foundation.sqliteTrashDb }));
+  foundation.trashAdapters.set(SKILL_TRASH_TYPE, createSkillTrashAdapter({ skillLayout, siteBinding }));
   // Hermetic readiness registers definitions without asynchronously publishing CMS default content.
   // Serialize ledger registration, but never gate consent on unrelated title preservation.
   const siteConsentReady = createSiteConsentReadiness({ ...siteTitleSettingsDeps,
@@ -201,14 +219,7 @@ export function createRouteDeps(options: CreateRouteDepsOptions = {}): Newslette
     siteConsentReady, pluginExports,
   };
   const routeDeps: MemoryRouteDeps = assembleMemoryRouteDeps(context);
-  routeDeps.pluginHost = createTovuPluginHost({ deps: routeDeps });
-  routeDeps.pluginRuntimeReady = runtime.pluginRuntime.attachEnabledPluginsAtBoot();
-  const trace = memoryTrace({ runtime: runtime.pluginRuntime, env: process.env });
-  if (trace) {
-    Object.assign(routeDeps, trace.ports);
-    routeDeps.pluginRuntimeReady = Promise.all([routeDeps.pluginRuntimeReady, trace.ready]).then(() => {});
-  }
-  routeDeps.siteConsent = bindSiteConsentService({ deps: routeDeps });
+  attachMemoryServices({ routeDeps, pluginRuntime: runtime.pluginRuntime });
   return routeDeps;
 }
 
@@ -243,6 +254,8 @@ function createMemoryRuntime(options: CreateRouteDepsOptions, references: {
     browserProviderApprovals: [RECHARTS_BROWSER_APPROVAL],
     bundledEnabledIds: [RECHARTS_RUNTIME_SOURCE.manifest.id],
     coreClaims: TOVU_CORE_EXTENSION_CLAIMS,
+    // Install has no approval card, so it must not also run the package's code.
+    enableInstalledPlugins: false,
     // AW-7 Tier 1: plugins' declared content types go through core's own `registerContentType`.
     // Deferred: `contentTypeRepo`/`outbox` are declared further down, and enable never runs during
     // composition.
@@ -308,7 +321,7 @@ function createMemoryWidgets(context: ReturnType<typeof createMemoryRuntime> & R
   // identical fix: without this, no test exercising the real HTTP path ever ran a dynamic widget
   // type (`menu`/`recent-entries`/`contact-form`) through its actual resolver, only test doubles.
   // No site directory means no creation zone; an unset `core.site.timezone` uses the server's zone.
-  const siteTimeZone = createSiteTimeZonePort({ settingsRepo, getEffective, reportFallback: createSiteTimeZoneFallbackReporter({ logger: createConsoleLogger({ prefix: "" }) }) });
+  const siteTimeZone = createSiteTimeZonePort({ settingsRepo, getEffective, reportFallback: createSiteTimeZoneFallbackReporter({ logger: createServerLogger({ event: "http.application" }) }) });
   wireCoreResolvers({
     siteTimeZone,
     crypto: globalThis.crypto,
@@ -317,7 +330,7 @@ function createMemoryWidgets(context: ReturnType<typeof createMemoryRuntime> & R
       host: buildWidgetHostPorts({ postWrites: READ_ONLY_WIDGET_POST_WRITES }, {}), entryRepo, mediaRepo, transformRepo: deferred.transformDefinitionRepo(), mediaContentTypeStore: deferred.mediaContentTypeStore(),
     } }),
     menus: { resolveMenuDoc },
-    collectionList: widgetCollectionListPort,
+    collectionList: entryCollectionListPort,
     resolveMenuTargetHref: createMenuPageTargetResolver({ postRepo }),
     entryList: entryRepo,
     navMenuReadModel: createNavMenuReadModel({ menuRepo, bindingRepo: navLocationBindingRepo }),
@@ -432,7 +445,7 @@ export function siteFailureReporter(
   const known = siteReporterByDeps.get(routeDeps);
   if (known) return known;
   processVersions ??= processBuildConstants();
-  const reporter = createTovuErrorReporter({ logger: createConsoleLogger({ prefix: "" }), tracker: routeDeps.tracker, clock: routeDeps.clock, versions: processVersions });
+  const reporter = createTovuErrorReporter({ logger: createServerLogger({ event: "http.application" }), tracker: routeDeps.tracker, clock: routeDeps.clock, versions: processVersions });
   siteReporterByDeps.set(routeDeps, reporter);
   return reporter;
 }

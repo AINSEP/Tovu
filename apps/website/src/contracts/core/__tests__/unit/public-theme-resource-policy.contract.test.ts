@@ -11,6 +11,7 @@ test('page guidance sends third-party widgets to plugin embeds and names no vend
   const guidance = PAGE_HTML_CONTRACT.split('- EXTERNAL RESOURCES:')[1]!.split('\n')[0]!;
   assert.match(guidance, /no <script src>/);
   assert.match(guidance, /plugin's embed/);
+  assert.match(guidance, /By default, the public site holds remote scripts and frames until the visitor allows marketing cookies\./);
   assert.doesNotMatch(PAGE_HTML_CONTRACT, /calendly/i);
   assert.match(PAGE_HTML_CONTRACT, /\\?"type\\?":\\?"plugin\\?"/);
 });
@@ -58,10 +59,15 @@ test('no vendor name is hard-coded in the core policy', () => {
   assert.doesNotMatch(csp ?? '', /calendly/i);
 });
 
-test('W7 embeds name the exact provider, watch fallback and native form authoring', () => {
-  for (const rule of ["Use the YouTube block in rich text.", "discover an enabled embed that supports the exact provider", "use the owner’s real link and a labeled fallback", "keep the site’s consent settings", "Watch on YouTube", "Reuse or create a native form with supported fields", "An actual test submission requires authorization.", "Report notification setup separately from the ability to collect submissions."]) {
+test('page HTML defers vendor video details to the site guide and keeps the embed and form rules', () => {
+  for (const rule of ["discover an enabled embed that supports the exact provider", "use the owner’s real link and a labeled fallback", "keep the site’s consent settings", "labeled watch link", "Reuse or create a native form with supported fields", "An actual test submission requires authorization.", "Report notification setup separately from the ability to collect submissions."]) {
     assert.ok(PAGE_HTML_CONTRACT.includes(rule), `page guidance must state: ${rule}`);
   }
   assert.doesNotMatch(PAGE_HTML_CONTRACT, /if no suitable form exists yet, say so/, "a requested form can be authored through native tools");
+  assert.doesNotMatch(PAGE_HTML_CONTRACT, /youtube/i, "vendor video guidance belongs in the site guide");
+  const guide = JSON.parse(readFileSync(new URL('../../../../../../../content/agent-plugins/how-tovu-works/tovu-site-guide.json', import.meta.url), 'utf8'));
+  const content = guide.topics.find((topic: { id: string }) => topic.id === 'how-tovu-works-content');
+  assert.match(content?.explanation ?? '', /Use the YouTube block in rich text\./);
+  assert.match(content?.explanation ?? '', /Watch on YouTube/);
   assert.match(PAGE_HTML_CONTRACT, /no sandbox loosening/, "Preview preserves its sandbox");
 });

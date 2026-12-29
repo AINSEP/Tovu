@@ -9,11 +9,12 @@
  * Every step is an upsert back to the baseline, so re-running a stage RESETS its fixtures between
  * scenarios (e.g. `--stage a2` puts both latte prices back to $4.50).
  *
- * Two ways to run it (both use the owner's admin session; nothing here signs anyone in):
+ * Two ways to run it:
  *  1. Node: `TOVU_SEED_COOKIE='<session cookie header>' node development/scripts/seed-stress-ashgrove.mjs
- *     --base https://localhost:3002 [--stage all|core|a1|a2|a3|a4|a6|a7|a9|c4|c9]`
- *     (or `TOVU_SEED_API_KEY=<key>` for a Bearer key). Loopback bases only; the self-signed dev
- *     certificate is accepted for loopback hosts only.
+ *     --base https://localhost:3100 [--stage all|core|a1|a2|a3|a4|a6|a7|a9|c4|c9]`
+ *     (or `TOVU_SEED_API_KEY=<key>` for a Bearer key). Both require an explicit loopback `--base`.
+ *     The self-signed dev certificate is accepted for loopback hosts only. Every run requires this
+ *     checkout's live `npm run dev:scratch` server, with or without a credential.
  *  2. Browser (the path used for run 2; verified): load or paste this file into a signed-in admin tab's console (it then defines
  *     `globalThis.seedStressAshgrove`) and call `await seedStressAshgrove({ stage: "all" })`.
  *
@@ -319,9 +320,26 @@ const STAGES = {
 
 const ALL = ["core", "a1", "a2", "a3", "a4", "c4", "a7", "c9"]; // a6 (restore point) and a9 (renames the site) run only right before their scenario
 
+async function assertStressPermissionsOff({ api }, _options = {}) {
+  const { json: settings } = await api.call("GET", "/system/assistant-full-cli");
+  // Permissions are projected off for non-owners regardless of the stored site settings.
+  if (settings?.canEdit !== true || typeof settings.enabled !== "boolean" || typeof settings.capabilities?.userMcp !== "boolean") {
+    throw new Error("Could not verify the site owner's assistant permissions. Open AI Assistant settings as the site owner and try again.");
+  }
+  // An agent-specific grant can still turn access on after the site's defaults are off.
+  const overrides = Object.values(settings.byAgent ?? {});
+  if (settings.enabled || overrides.some((agent) => agent.enabled === true)) {
+    throw new Error("Turn off Full CLI access in AI Assistant settings, then rerun the seed.");
+  }
+  if (settings.capabilities.userMcp || overrides.some((agent) => agent.capabilities?.userMcp === true)) {
+    throw new Error("Turn off personal MCP servers in AI Assistant settings, then rerun the seed.");
+  }
+}
+
 async function seedStressAshgrove({ stage = "all", base = "", fetchImpl = globalThis.fetch.bind(globalThis), authHeaders = {}, log = console.log } = {}) {
   const api = makeClient({ base, fetchImpl, authHeaders, log });
   const stages = stage === "all" ? ALL : stage.split(",");
+  await assertStressPermissionsOff({ api });
   for (const s of stages) {
     if (!STAGES[s]) throw new Error(`unknown stage ${s}; use one of all, ${Object.keys(STAGES).join(", ")}`);
     log(`-- stage ${s}`);
@@ -336,23 +354,64 @@ globalThis.seedStressAshgrove = seedStressAshgrove;
 
 const isNodeMain = typeof process !== "undefined" && process.argv?.[1]?.endsWith("seed-stress-ashgrove.mjs");
 if (isNodeMain) {
+  await runSeedCli().catch((e) => { console.error(e.message); process.exitCode = 1; });
+}
+
+async function runSeedCli() {
   const arg = (name, fallback) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : fallback; };
-  const base = arg("base", "https://localhost:3002");
-  const host = new URL(base).hostname;
-  if (!["localhost", "127.0.0.1", "[::1]", "::1"].includes(host)) {
-    console.error("seed-stress-ashgrove: refusing a non-loopback base; this script is for disposable local test sites only.");
-    process.exit(2);
-  }
   const { Agent } = await import("undici").catch(() => ({}));
   const dispatcher = Agent ? new Agent({ connect: { rejectUnauthorized: false } }) : undefined; // self-signed dev cert, loopback only
-  const authHeaders = process.env.TOVU_SEED_API_KEY ? { authorization: `Bearer ${process.env.TOVU_SEED_API_KEY}` }
-    : process.env.TOVU_SEED_COOKIE ? { cookie: process.env.TOVU_SEED_COOKIE, origin: base } : null;
+  const send = (url, init) => fetch(url, { ...init, redirect: "error", ...(dispatcher ? { dispatcher } : {}) });
+  const { base, authHeaders, fetchImpl } = await seedSession({ base: loopbackOrigin(arg("base")), send });
   if (!authHeaders) {
-    console.error("seed-stress-ashgrove: set TOVU_SEED_COOKIE (admin session cookie) or TOVU_SEED_API_KEY.");
+    console.error("seed-stress-ashgrove: set TOVU_SEED_COOKIE (admin session cookie) or TOVU_SEED_API_KEY, or target a dev stack with local owner sign-in.");
     process.exit(2);
   }
-  const fetchImpl = (url, init) => fetch(url, { ...init, ...(dispatcher ? { dispatcher } : {}) });
-  seedStressAshgrove({ stage: arg("stage", "all"), base, fetchImpl, authHeaders })
-    .then((r) => console.log(JSON.stringify(r)))
-    .catch((e) => { console.error(e.message); process.exit(1); });
+  const result = await seedStressAshgrove({ stage: arg("stage", "all"), base, fetchImpl, authHeaders });
+  console.log(JSON.stringify(result));
+}
+
+function loopbackOrigin(base) {
+  if (base === undefined) return undefined;
+  const url = new URL(base);
+  if (!["http:", "https:"].includes(url.protocol) || !["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)
+    || url.href !== url.origin + "/") {
+    console.error("seed-stress-ashgrove: refusing a non-loopback base or non-origin URL.");
+    process.exit(2);
+  }
+  return url.origin;
+}
+
+// Every run is confirmed against the scratch site first: the fixtures overwrite content and rename
+// the site, and a credential must not reach whatever else happens to listen on the port.
+async function seedSession({ base, send }) {
+  const apiKey = process.env.TOVU_SEED_API_KEY;
+  const cookie = process.env.TOVU_SEED_COOKIE;
+  if ((apiKey || cookie) && base === undefined) {
+    console.error("seed-stress-ashgrove: pass --base with the intended loopback origin when using TOVU_SEED_COOKIE or TOVU_SEED_API_KEY.");
+    process.exit(2);
+  }
+  const target = await scratchTarget({ base, send });
+  if (apiKey) return { ...target, authHeaders: { authorization: `Bearer ${apiKey}` } };
+  if (cookie) return { ...target, authHeaders: { cookie, origin: target.base } };
+  const { localOwnerAuthHeaders } = await import("./local-owner-auth.mjs");
+  const authHeaders = await localOwnerAuthHeaders({ base: target.base }, { fetchImpl: target.fetchImpl });
+  return { ...target, authHeaders };
+}
+
+async function scratchTarget({ base, send }) {
+  const { scratchStackLease } = await import("./dev-scratch-stack.mjs");
+  let lease;
+  try {
+    lease = scratchStackLease({ base });
+  } catch (error) {
+    console.error(`seed-stress-ashgrove: cannot verify this checkout's scratch stack. ${error.message}`);
+    process.exit(2);
+  }
+  // A dev restart can replace the server between sign-in and a fixture write.
+  const fetchImpl = (url, init) => {
+    scratchStackLease({ base: lease.origin }, { token: lease.token });
+    return send(url, init);
+  };
+  return { base: lease.origin, fetchImpl };
 }

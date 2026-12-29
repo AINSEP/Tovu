@@ -1,3 +1,6 @@
+import type { AssistantToolContributions } from "#src/assistant/tool-registrations";
+import { createStorageToolContributor } from "#src/features/storage/tool-registrations";
+import { approvalToolHandler } from "#src/contracts/core/human-confirm";
 import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
 import path from "node:path";
 import type { Express } from "express";
@@ -106,6 +109,7 @@ function reportView({ report, last }: { report: SiteStorageReport; last: Retenti
     totalBytes: report.totalBytes, knownBytes: report.knownBytes, categories: report.categories, classes: report.classes,
     unknownLocations: report.unknownPaths.length, skippedLinks: report.skippedSymlinks.length,
     lastPass: last === undefined ? null : passView({ pass: last }),
+    ...(report.lowSpace === undefined ? {} : { lowSpace: report.lowSpace }),
   };
 }
 
@@ -230,4 +234,17 @@ export function servingStoragePaths(
   ];
   const inside = (target: string) => { const relative = path.relative(siteDir, target); return relative !== "" && !relative.startsWith("..") && !path.isAbsolute(relative); };
   return declared.map(entry => ({ ...entry, path: path.resolve(entry.path) })).filter(entry => inside(entry.path));
+}
+
+const STORAGE_TOOL_COPY = { protectedContent: PROTECTED_CONTENT_MESSAGE, cardTitle: "Clean up this site's storage?", confirmLabel: "Clean up" };
+
+/** The owner-only storage tools over the serving port; the owner id is read from the built deps. */
+export function installStorageTools(contributions: AssistantToolContributions, { siteStorage }: { siteStorage?: SiteStoragePort }) {
+  const bind = (ownerPrincipalId: () => Promise<string>) => createStorageToolContributor({
+    ...storageToolPorts({ storage: siteStorage, ownerPrincipalId }, {}), approval: { handler: approvalToolHandler }, copy: STORAGE_TOOL_COPY,
+  }, {});
+  contributions.contributors.register({ contribution: {
+    domain: "system-storage", risk: bind(async () => "").risk,
+    build: (deps, surfaces) => bind(async () => deps.ownerPrincipalId).build(deps, surfaces),
+  } });
 }

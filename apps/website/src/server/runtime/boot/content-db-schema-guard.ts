@@ -1,7 +1,7 @@
 import fs from "node:fs";
 
 import { readAppliedSchemaIdentityOfFile } from "../../../platform/site-dir/read-applied-schema-identity.js";
-import { compareSchemaVersion } from "../../../platform/site-dir/schema-guard.js";
+import { compareSchemaVersion, SCHEMA_RECOVERY_GUIDANCE } from "../../../platform/site-dir/schema-guard.js";
 import { SiteNewerThanRuntimeError } from "../../../platform/site-dir/index.js";
 
 /**
@@ -82,10 +82,8 @@ export async function checkContentDbSchema(
     return {
       status: "refuse",
       message:
-        `content.db at ${dbPath} has an applied migration that this runtime's bundled ` +
-        `db/drizzle/meta/_journal.json does not recognize at all — refusing to guess at a ` +
-        `divergent schema lineage rather than risk corrupting it (the same posture ` +
-        `'tovu serve' takes via compareSchemaVersion's RT-005 divergent-tag check).`,
+        `This app cannot open the site database. ${SCHEMA_RECOVERY_GUIDANCE} ` +
+        `(The database at ${dbPath} has an applied migration missing from the bundled history: divergent schema lineage.)`,
     };
   }
 

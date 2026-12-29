@@ -11,19 +11,19 @@ import type { AssistantSettingsRouteDeps } from "#src/server/runtime/composition
 import { ADMIN_VISITOR_TOOLS_PATH } from "@jini-ai/cms/admin-http/routes/assistant/visitor-tools";
 import { createCapturingResponse, extractRouteHandler } from "#src/server/__tests__/helpers/http-test-server";
 
-test("the production catalog is the reviewed CMS reads and seven page capabilities, independent of the admin registry", async () => {
+test("the production catalog is the reviewed CMS reads and eight page capabilities, independent of the admin registry", async () => {
   const catalog = builtinVisitorToolsCatalog({});
-  assert.deepEqual(catalog.map(t => t.id), ['page.find_elements', 'page.highlight', 'page.scroll_to', 'page.click', 'page.fill', 'page.select_option', 'page.navigate', 'search_published_entries', 'get_published_entry', 'list_categories', 'site_guide']);
-  const writes = new Set(['page.click', 'page.fill', 'page.select_option', 'page.navigate']);
+  assert.deepEqual(catalog.map(t => t.id), ['page.find_elements', 'page.highlight', 'page.scroll_to', 'page.click', 'page.fill', 'page.select_option', 'page.set_checked', 'page.navigate', 'search_published_entries', 'get_published_entry', 'list_categories', 'site_guide']);
+  const writes = new Set(['page.click', 'page.fill', 'page.select_option', 'page.set_checked', 'page.navigate']);
   assert.ok(catalog.every(t => t.source === 'builtin' && t.effect === (writes.has(t.id) ? 'write' : 'read') && t.availability.available));
   assert.ok(catalog.every(t => t.title && t.description && t.sourceRevision && t.displayTitle && t.displayDescription));
   assert.deepEqual(catalog.find(t => t.id === 'page.navigate')?.displayTitle, 'Open a post or page');
   const f = await visitorSettingsFixture();
   const service = composeVisitorToolsManagement({ workspaceId: ws, settings: f.deps, ready: Promise.resolve() });
   const view = await service.list({ callerPrincipalId: "owner" });
-  assert.equal(view.tools.length, 11);
-  assert.equal(view.tools.filter(t => t.mode === 'auto').length, 7);
-  assert.equal(view.tools.filter(t => t.mode === 'off').length, 4);
+  assert.equal(view.tools.length, 12);
+  assert.equal(view.tools.filter(t => t.mode === 'auto').length, 11);
+  assert.deepEqual(view.tools.filter(t => t.mode === 'off').map(t => t.id), ['page.click']);
   const prepared = await service.prepare({ callerPrincipalId: "owner", input: { toolId: "site", expectedRevisionSeq: 0, mode: "off" } });
   assert.equal(prepared.requiresApproval, false);
   const changed = await service.apply({ callerPrincipalId: "owner", prepared });
@@ -42,7 +42,7 @@ test("the existing assistant-settings module mounts both visitor routes over the
   await extractRouteHandler(app, "get", ADMIN_VISITOR_TOOLS_PATH)({ params: { workspaceId: ws } } as unknown as Request, res);
   assert.deepEqual(capture.jsonBody, { data: await service.list({ callerPrincipalId: "owner" }) });
   const tools = (capture.jsonBody as { data: Awaited<ReturnType<typeof service.list>> }).data.tools;
-  assert.equal(tools.length, 11);
+  assert.equal(tools.length, 12);
   assert.deepEqual(tools.find(tool => tool.id === "list_categories"), {
     id: "list_categories", title: "list categories",
     description: "List this site's live taxonomy category names, not content types or tags. An empty list means this site has no categories.",

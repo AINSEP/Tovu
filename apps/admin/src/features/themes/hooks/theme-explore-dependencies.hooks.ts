@@ -11,7 +11,7 @@ import type { ThemeExploreDetailResponse, ThemeExploreFileEntry, ThemeExplorePor
 export const defaultThemeExplorePort: ThemeExplorePort = {
   getThemeDetail: ({ themeId }, _optional = {}) => themesApi.getThemeDetail({ themeId }),
   getThemeFile: ({ themeId, path }, _optional = {}) => themesApi.getThemeFile({ themeId, path }),
-  putThemeFile: ({ themeId, path, content }, _optional = {}) => themesApi.putThemeFile({ themeId, path, content }),
+  putThemeFile: ({ themeId, path, content }, optional = {}) => themesApi.putThemeFile({ themeId, path, content }, optional),
   resetThemeFile: ({ themeId, path }, _optional = {}) => themesApi.resetThemeFile({ themeId, path }),
   saveThemeOriginal: ({ themeId }, _optional = {}) => themesApi.saveThemeOriginal({ themeId }),
   renameThemeFile: ({ themeId, path, name }, _optional = {}) => themesApi.renameThemeFile({ themeId, path, name }),
@@ -26,6 +26,26 @@ interface FakeThemeExplorePortOptions {
   files?: ThemeExploreFileEntry[];
   /** File contents keyed by path — what `getThemeFile`/successful saves/resets resolve to. */
   contents?: Record<string, string>;
+}
+
+function fakeThemeContents({ contents }: { contents: Map<string, string> }): Pick<ThemeExplorePort, "getThemeFile" | "putThemeFile" | "resetThemeFile"> {
+  return {
+    async getThemeFile({ themeId: _themeId, path }, _optional = {}) {
+      const content = contents.get(path);
+      if (content === undefined) throw new Error(`fake theme file not found: ${path}`);
+      return { content };
+    },
+
+    async putThemeFile({ themeId: _themeId, path, content }, _optional = {}) {
+      contents.set(path, content);
+      return { path, bytes: content.length };
+    },
+
+    async resetThemeFile({ themeId: _themeId, path }, _optional = {}) {
+      const original = contents.get(path) ?? "";
+      return { content: original };
+    },
+  };
 }
 
 /**
@@ -44,21 +64,7 @@ export function createFakeThemeExplorePort(options: FakeThemeExplorePortOptions 
       return { ...detail, files: [...files] };
     },
 
-    async getThemeFile({ themeId: _themeId, path }, _optional = {}) {
-      const content = contents.get(path);
-      if (content === undefined) throw new Error(`fake theme file not found: ${path}`);
-      return { content };
-    },
-
-    async putThemeFile({ themeId: _themeId, path, content }, _optional = {}) {
-      contents.set(path, content);
-      return { path, bytes: content.length };
-    },
-
-    async resetThemeFile({ themeId: _themeId, path }, _optional = {}) {
-      const original = contents.get(path) ?? "";
-      return { content: original };
-    },
+    ...fakeThemeContents({ contents }),
 
     /** Like the server: refused when there already is one; afterwards every file is resettable. */
     async saveThemeOriginal({ themeId }, _optional = {}) {

@@ -1,5 +1,5 @@
 import { prepareStaticReport } from "@jini-ai/devops/backup/site/static-copy";
-import { downloadHtmlSourceEdits } from "../download-html-source-edits.js";
+import { downloadHtmlSourceEdits } from "#src/platform/html/download-html-source-edits";
 /**
  * Byte pin for the root `index.html` of every static download and repository commit, taken through the composed
  * host binding (`static-download-host.ts` -> Jini's portable layout). The template and its CSS (unprefixed `card`,

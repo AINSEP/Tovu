@@ -59,7 +59,7 @@ test("an authenticated plugin event that is not a valid event is refused with 40
     headers: { "content-type": "application/json", authorization: "Bearer server-secret" },
     body: JSON.stringify({ runId: run.id, principalId: "member", payload: { type: "not_a_plugin_event" } }) });
   assert.equal(response.status, 400);
-  assert.deepEqual(await response.json(), { error: "invalid plugin event" });
+  assert.deepEqual(await response.json(), { error: { code: "BAD_REQUEST", message: "invalid plugin event" } });
   assert.deepEqual(lookups, [], "an invalid event is refused before any owner lookup");
   const payloads: unknown[] = [];
   const subscription = await lifecycle.stream({ runId: run.id, onEvent: event => { if (event.kind === "agent") payloads.push(event.payload); } });

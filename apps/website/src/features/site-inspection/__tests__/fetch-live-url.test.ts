@@ -4,7 +4,7 @@ import { resolvePublishHistoryListLimit } from '@tovu/contracts/publish-history-
 import assert from "node:assert/strict";
 import test from "node:test";
 import { EgressRefusedError, type HttpRequest, type HttpResponse } from "#src/platform/http/index";
-import { fetchLiveUrl, listKnownLiveOrigins, type FetchLiveUrlDeps } from "@jini-ai/diagnostics/web-evidence/live-url";
+import { fetchLiveUrl, listKnownLiveOrigins, type FetchLiveUrlDeps } from "@jini-ai/observability/web-evidence/live-url";
 import { selectConnectedDestination } from "@jini-ai/cms/publish/content/peer-registry";
 import { RESERVED_SEGMENTS } from "@jini-ai/cms/routing/site/reserved-paths";
 import { buildSiteInspectionRegistrations, contributeSiteInspectionTools } from "../tool-registrations.js";
@@ -21,13 +21,24 @@ function fake(urls = [origin], responses: HttpResponse[] = [{ status: 200, heade
   } } };
   return { deps, calls };
 }
+// A recorded publish directory stays part of the live address (Jini diagnostics: live page checks resolve within the base path).
 test("known origins are freshly read, deduplicated, and exclude superseded connections/dev origins", async () => {
   let peer = origin;
   const deps = { workspaceId: 'w', publishContentPeerRepo: { listByWorkspace: async () => [
     { baseUrl: 'https://old.example', sealed: null, updatedAt: 'a' }, { baseUrl: peer, sealed: null, updatedAt: 'b' }, { baseUrl: 'https://peer.example', sealed: {}, updatedAt: 'a' },
   ] }, publishHistoryStore: { listLiveUrls: async () => [origin + '/repo'] }, originRegistry: { canonicalOrigin: async () => ({ scheme: 'https', host: 'configured.example', source: 'workspace-setting' }) } };
-  assert.deepEqual(await listKnownLiveOrigins({ ...deps, selectConnectedDestination } as never), ['https://configured.example', 'https://peer.example', origin]);
-  peer = 'https://fresh.example'; assert.deepEqual(await listKnownLiveOrigins({ ...deps, selectConnectedDestination } as never), ['https://configured.example', 'https://fresh.example', 'https://peer.example', origin]);
+  assert.deepEqual(await listKnownLiveOrigins({ ...deps, selectConnectedDestination } as never), ['https://configured.example', 'https://peer.example', origin, origin + '/repo']);
+  // Once the connected peer moves, the site's bare origin is no longer a peer; the publish history names it with its base path only.
+  peer = 'https://fresh.example'; assert.deepEqual(await listKnownLiveOrigins({ ...deps, selectConnectedDestination } as never), ['https://configured.example', 'https://fresh.example', 'https://peer.example', origin + '/repo']);
+});
+test("a site published under a path is checked at that path, not at the bare domain", async () => {
+  const { deps, calls } = fake();
+  const publishHistoryStore = { listLiveUrls: async () => ['https://octo.github.io/repo/'] };
+  const listKnownOrigins = () => listKnownLiveOrigins({ workspaceId: 'w', publishHistoryStore, selectConnectedDestination } as never);
+
+  await fetchLiveUrl({ deps: { ...deps, listKnownOrigins }, input: { path: '/about' } });
+
+  assert.deepEqual(calls.map(call => call.url), ['https://octo.github.io/repo/about']);
 });
 test("registration is readOnly and permission denial prevents origin reads and fetches", async () => {
   let reads = 0;
@@ -35,6 +46,27 @@ test("registration is readOnly and permission denial prevents origin reads and f
   assert.equal(registration.descriptor.readOnly, true);
   await assert.rejects(registration.handler({ principal: { id: 'p' }, input: { path: '/' }, signal: new AbortController().signal } as never), { message: "principal 'p' is not authorized for 'content.read' (denied)" }); assert.equal(reads, 0);
 });
+test("an unpublished site returns a local preview instruction without making a live request", async () => {
+  const { deps, calls } = fake([]);
+  const registration = buildSiteInspectionRegistrations({
+    workspaceId: "w", authorize: async () => ({ allowed: true, reason: "matched" }),
+  } as unknown as Parameters<typeof buildSiteInspectionRegistrations>[0], { httpClient: deps.httpClient, listKnownOrigins: async () => [] })
+    .find(tool => tool.descriptor.id === "fetch_live_url");
+  assert.ok(registration, "The live URL tool is registered");
+
+  for (const input of [{ path: "/hours" }, { path: "/hours", origin }]) {
+    const result = await registration.handler({
+      executionId: "exec", run: { id: "run" }, principal: { id: "editor" },
+      input, signal: new AbortController().signal,
+    });
+    assert.deepEqual(result, {
+      ok: false, status: "no_live_address",
+      message: "This site has no known live address. Use fetch_published_page to check the local render.",
+    });
+  }
+  assert.deepEqual(calls, []);
+});
+
 test("the REAL guarded client refuses non-public DNS answers and a rebound redirect before connect", async t => {
   let addresses = ['8.8.8.8'];
   // The query string loads a fresh `client.js` instance; a computed specifier keeps TS from resolving

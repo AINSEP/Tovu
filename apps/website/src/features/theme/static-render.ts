@@ -1,13 +1,12 @@
-import { expandPartials } from "@jini-ai/cms/widgets/markers";
+import { expandPartials, maskNonRenderableRegions } from "@jini-ai/cms/widgets/markers";
 import { DEFAULT_THEME_SLOTS } from "@jini-ai/cms/themes/theme-slots";
 import { injectListingScript } from "@jini-ai/cms/listing";
 import { injectMenuDropdownScript } from "@jini-ai/cms/navigation/dropdown";
 import { escapeHtml } from "@jini-ai/core/text";
 import { withEntryListStyleOnce } from "@jini-ai/cms/listing";
 import { ENTRY_LIST_ATTRIBUTE, ENTRY_LIST_DEFAULT_STYLE } from "./entry-list-markup.js";
-import { findUnrewrittenAssetPaths, formatTokenCss, injectColorMode, rewriteAssetPaths, tokenStylesheetSentinel } from "./static-asset-contract.js";
+import { findUnrewrittenAssetPaths, formatThemeTokenCss, injectColorMode, rewriteAssetPaths, tokenStylesheetSentinel } from "./static-asset-contract.js";
 import type { DiscoveredTheme } from "./theme.js";
-import { themeTokenAliasDeclarations } from "@jini-ai/cms/themes/token-aliases";
 import { type StaticMenuContent, injectMenuEmbeds } from "./static-render-menus.js";
 import { type StaticPostPreview, type StaticListingBatch, type StaticPostPreviewsPage, injectPostPreviewsEmbeds } from "./static-render-previews.js";
 import { type StaticFeaturedImage, injectFeaturedImage, injectPostAuthor } from "./static-render-content.js";
@@ -22,8 +21,9 @@ import { injectCollectionEmbeds } from "@jini-ai/cms/listing";
  * local preview/iteration; this module is the one real counterpart `render.ts` calls when actually
  * serving a static theme as the live site.
  *
- * Scope of this pass: **home route only.** Posts/products routes are not handled here at all;
- * callers fall back to the existing `fallbackBody()` for those.
+ * The first renderer was limited to the home route. Posts/products routes were not handled here at all;
+ * callers fell back to the existing `fallbackBody()` for those.
+ * The public renderer uses this for standalone pages and entry templates as well as the home page.
  */
 
 
@@ -54,26 +54,29 @@ function rewritePageLinks({ html }: { html: string }, _optional = {}): string {
 
 /**
  * {@link renderStaticPage}'s token step: insert the theme's design tokens as a `<style>` block just
- * before the exact sentinel {@link tokenStylesheetSentinel} picks for the theme's `apiVersion`. A page
- * without that sentinel is returned unchanged with a warning naming it — tokens are never guessed in.
+ * before the exact sentinel {@link tokenStylesheetSentinel} picks for the theme's `apiVersion`.
+ * A real document head can hold the tokens when a page omits the stylesheet link. An explicit link
+ * for a different API version still warns and leaves the document unchanged.
  * @complexity O(n) in the page length.
  */
 function injectTokenStylesheet(required: { html: string; theme: DiscoveredTheme; pageId: string }, _optional: Record<string, never> = {}): string {
   const { html, theme, pageId } = required;
+  if (Object.keys(theme.tokens).length === 0 && Object.keys(theme.tokensLight).length === 0) return html;
   const sentinel = tokenStylesheetSentinel({}, { apiVersion: theme.manifest.apiVersion });
-  if (!html.includes(sentinel)) {
-    console.warn(
-      `[theme] static page '${theme.manifest.id}/${pageId}' is missing the exact token stylesheet sentinel; design tokens were not injected`
-    );
-    return html;
-  }
-  return html.replace(sentinel, () => {
-    const css = formatTokenCss({
-      darkEntries: [...Object.entries(theme.tokens), ...themeTokenAliasDeclarations({ tokens: theme.tokens, tokensLight: theme.tokensLight })],
-      lightEntries: Object.entries(theme.tokensLight),
-    });
-    return `<style>\n${css}\n</style>\n${sentinel}`;
-  });
+  const style = `<style>\n${formatThemeTokenCss(theme)}\n</style>\n`;
+  // Masking preserves offsets so examples in comments and scripts stay untouched.
+  const markup = maskNonRenderableRegions({ html });
+  const link = markup.indexOf(sentinel);
+  if (link >= 0) return html.slice(0, link) + style + html.slice(link);
+
+  const alternateSentinel = theme.manifest.apiVersion === 2
+    ? tokenStylesheetSentinel()
+    : tokenStylesheetSentinel({}, { apiVersion: 2 });
+  const end = markup.includes(alternateSentinel) ? -1 : markup.search(/<\/head\s*>/i);
+  const rendered = end < 0 ? html : html.slice(0, end) + style + html.slice(end);
+  const outcome = rendered === html ? "design tokens were not injected" : "design tokens were inserted in the document head";
+  console.warn(`[theme] static page '${theme.manifest.id}/${pageId}' is missing the exact token stylesheet sentinel; ${outcome}`);
+  return rendered;
 }
 
 /**
@@ -96,6 +99,7 @@ interface StaticPageInput {
   theme: DiscoveredTheme;
   pageId: string;
   htmlOverride?: string;
+  renderRegions?: (html: string) => string;
   menus?: Readonly<Record<string, StaticMenuContent>>;
   postPreviews?: readonly StaticPostPreview[];
   /** See-more post-previews listings by listing key; a keyed marker absent here renders from `postPreviews`. */
@@ -158,6 +162,7 @@ export function renderStaticPage(
   warnUnrewrittenAssetPaths({ html, theme, pageId });
   html = injectColorMode({ html, defaultMode: theme.manifest.defaultMode === undefined ? undefined : escapeHtml({ text: theme.manifest.defaultMode }) });
   html = expandPartials({ defaultSlots: DEFAULT_THEME_SLOTS, html: html, theme: theme });
+  if (required.renderRegions) html = required.renderRegions(html);
   html = injectMenuEmbeds({ html, menus: menus ?? {} });
   html = injectPostPreviewsEmbeds({ html, previews: postPreviews ?? [], batches: postPreviewBatches ?? new Map() }, { page: postPreviewsPage });
   html = injectCollectionEmbeds({ html, lists: collectionLists ?? new Map() });
@@ -172,7 +177,7 @@ export function renderStaticPage(
  * The minimal host document a partial renders inside when previewed standalone. Carries whichever
  * sentinel {@link tokenStylesheetSentinel} picks for `apiVersion` — the exact one
  * {@link renderStaticPage}'s own token-injection step matches against (see its call to
- * {@link formatTokenCss}) — so a partial preview picks up the theme's design tokens and
+ * {@link formatThemeTokenCss}) — so a partial preview picks up the theme's design tokens and
  * stylesheet through the SAME code path a real page uses, for either schema version, no second
  * "inject styles into a fragment" mechanism to keep in sync with the first.
  */

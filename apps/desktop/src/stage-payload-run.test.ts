@@ -51,6 +51,8 @@ function fixture() {
   write(path.join(repo, "package.json"), JSON.stringify({ bin: { tovu: "dist/cli.js" }, dependencies: { "dep-a": "1", "better-sqlite3": "1", "playwright": "1", "@playwright/test": "1", "@jini-ai/core": "1" } }));
   write(path.join(repo, "dist", "runtime-manifest.json"), JSON.stringify({ cliEntry: "dist/cli.js" }));
   write(path.join(repo, "dist", "cli.js"), "cli");
+  write(path.join(repo, "LICENSE"), "tovu license");
+  write(path.join(repo, "NOTICE"), "tovu notice");
   write(path.join(repo, "dist", "src", "platform", "db", "drizzle", "0001.sql"));
   write(path.join(repo, "apps", "website", "src", "platform", "db", "drizzle", "0001.sql"));
   write(path.join(repo, "apps", "website", "src", "platform", "db", "drizzle", "meta.json"));
@@ -136,6 +138,26 @@ function refusal(run: () => void, message: string | RegExp): void {
   });
 }
 
+test("the browser server stage uses the host target without creating Electron resources", (t) => {
+  const fx = fixture();
+  t.after(fx.cleanup);
+  const { ports, calls } = harness(fx);
+  const status = stagePayloadCli({
+    argv: ["--repo-root", fx.repo, "--server-only"], desktopDir: fx.desktop,
+    ports: { ...ports, stderr: { write: (message) => assert.fail(message) } },
+  });
+  const payload = path.join(fx.desktop, "staging", "browser-server-payload");
+  assert.equal(status, 0);
+  assert.ok(existsSync(path.join(payload, "dist", "cli.js")));
+  assert.deepEqual(calls.closure, [payload]);
+  assert.deepEqual(calls.prune, [[{ platform: "darwin", arch: "arm64" }]]);
+  assert.equal(calls.npm, undefined);
+  assert.equal(calls.pty, undefined);
+  assert.equal(calls.electron, undefined);
+  assert.equal(existsSync(fx.outDir), false);
+  assert.equal(existsSync(path.join(fx.desktop, "staging", "licenses")), false);
+});
+
 test("stages the payload, the dependency closure and the Jini packages, and reports every tally", (t) => {
   const fx = fixture();
   t.after(fx.cleanup);
@@ -179,6 +201,8 @@ test("stages the payload, the dependency closure and the Jini packages, and repo
   assert.equal(calls.electron, undefined, "an Electron that already has its dist is never downloaded again");
   assert.equal(readFileSync(path.join(fx.desktop, "staging/licenses/LICENSE.electron.txt"), "utf8"), "electron license");
   assert.equal(readFileSync(path.join(fx.desktop, "staging/licenses/LICENSES.chromium.html"), "utf8"), "chromium notices");
+  assert.equal(readFileSync(path.join(fx.desktop, "staging/licenses/LICENSE.tovu.txt"), "utf8"), "tovu license");
+  assert.equal(readFileSync(path.join(fx.desktop, "staging/licenses/NOTICE.tovu.txt"), "utf8"), "tovu notice");
   assert.deepEqual(out, [
     `stage-payload: staged bundled npm -> ${path.join(fx.desktop, "staging/npm")} (1962 files, 5.0 MB)\n`,
     `stage-payload: set the execute bits on 1 node-pty spawn-helper(s): ${path.join(fx.desktop, "node_modules/node-pty/prebuilds/darwin-arm64/spawn-helper")}\n`,

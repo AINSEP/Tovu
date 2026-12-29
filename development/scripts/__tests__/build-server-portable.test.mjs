@@ -31,7 +31,7 @@ test('asset-only refresh replaces stale plugin catalogs without invoking a compi
   } finally { rmSync(repoRoot, { recursive: true, force: true }); }
 });
 
-test('portable build clears stale sources, runs compilers in order, and copies hidden content files', () => {
+test('portable build clears stale sources, uses the server emit script in order, and copies hidden content files', () => {
   const repoRoot = mkdtempSync(path.join(tmpdir(), 'tovu-build-server-'));
   try {
     for (const dir of ['templates', 'themes', 'agent-plugins', 'agent-plugin-overlays', 'public']) {
@@ -43,9 +43,9 @@ test('portable build clears stale sources, runs compilers in order, and copies h
     mkdirSync(path.join(repoRoot, 'dist/src'), { recursive: true });
     writeFileSync(path.join(repoRoot, 'dist/src/stale.js'), 'old');
     const calls = [];
-    buildServer({ repoRoot }, { npmCli: '/fake/npm-cli.js', tscCli: '/fake/tsc', selection: new Map(), runNode: ({ args }) => {
+    buildServer({ repoRoot }, { npmCli: '/fake/npm-cli.js', selection: new Map(), runNode: ({ args }) => {
       calls.push(args);
-      if (args[0] === '/fake/tsc') {
+      if (args[2] === 'build:server:emit') {
         assert.equal(existsSync(path.join(repoRoot, 'dist/src/stale.js')), false);
         mkdirSync(path.join(repoRoot, 'dist/src'), { recursive: true });
         writeFileSync(path.join(repoRoot, 'dist/src/new.js'), 'new');
@@ -54,7 +54,7 @@ test('portable build clears stale sources, runs compilers in order, and copies h
     assert.deepEqual(calls, [
       ['/fake/npm-cli.js', 'run', 'build', '--workspace=@tovu/contracts'],
       ['/fake/npm-cli.js', 'run', 'build', '--workspace=@tovu/sdk'],
-      ['/fake/tsc', '-p', 'tsconfig.json'],
+      ['/fake/npm-cli.js', 'run', 'build:server:emit'],
       [path.join(repoRoot, 'development/scripts/emit-dist-package-json.mjs')],
     ]);
     for (const dir of ['templates', 'themes', 'agent-plugins', 'agent-plugin-overlays', 'public']) {
@@ -65,16 +65,53 @@ test('portable build clears stale sources, runs compilers in order, and copies h
   } finally { rmSync(repoRoot, { recursive: true, force: true }); }
 });
 
+test('the server build uses the workspace TypeScript compiler command', () => {
+  const { repoRoot } = packagedRepo('tovu-build-compiler-');
+  const calls = [];
+  try {
+    buildServer({ repoRoot }, {
+      npmCli: '/fake/npm-cli.js',
+      selection: new Map(),
+      runNode: ({ args }) => calls.push(args),
+    });
+    assert.deepEqual(calls[2], ['/fake/npm-cli.js', 'run', 'build:server:emit']);
+  } finally {
+    rmSync(repoRoot, { recursive: true, force: true });
+  }
+});
+
 test('compiler failure stops the build before metadata emission and asset staging', () => {
   const repoRoot = mkdtempSync(path.join(tmpdir(), 'tovu-build-fail-'));
   const calls = [];
   try {
-    assert.throws(() => buildServer({ repoRoot }, { npmCli: '/fake/npm-cli.js', tscCli: '/fake/tsc', runNode: ({ args }) => {
-      calls.push(args); if (args[0] === '/fake/tsc') throw new Error('compiler failed');
+    assert.throws(() => buildServer({ repoRoot }, { npmCli: '/fake/npm-cli.js', runNode: ({ args }) => {
+      calls.push(args); if (args[2] === 'build:server:emit') throw new Error('compiler failed');
     } }), /compiler failed/);
     assert.equal(calls.length, 3);
     assert.equal(existsSync(path.join(repoRoot, 'dist/content')), false);
   } finally { rmSync(repoRoot, { recursive: true, force: true }); }
+});
+
+test('the portable build explains how to run it when npm did not provide an entrypoint', () => {
+  assert.throws(() => buildServer({ repoRoot: tmpdir() }, { npmCli: '' }), /Run this script through npm run build:server/);
+});
+
+test('a real npm child exit retains its status and stops before staging', () => {
+  const repoRoot = mkdtempSync(path.join(tmpdir(), 'tovu-build-child-exit-'));
+  try {
+    const npmCli = path.join(repoRoot, 'npm-fixture.cjs');
+    writeFileSync(npmCli, 'process.exit(7);');
+    assert.throws(() => buildServer({ repoRoot }, { npmCli }), /Build step failed \(7\)/);
+    assert.equal(existsSync(path.join(repoRoot, 'dist')), false);
+  } finally { rmSync(repoRoot, { recursive: true, force: true }); }
+});
+
+test('a process launch failure retains its filesystem error', () => {
+  const root = mkdtempSync(path.join(tmpdir(), 'tovu-build-child-launch-'));
+  try {
+    const uncreatedWorkspace = path.join(root, 'absent-workspace');
+    assert.throws(() => buildServer({ repoRoot: uncreatedWorkspace }, { npmCli: 'npm-fixture.cjs' }), { code: 'ENOENT' });
+  } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
 /** Portable content root plus one plugin package; npm's file listing is replaced by `files`. */

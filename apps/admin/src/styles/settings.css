@@ -58,12 +58,11 @@
 :where(:root:not([data-admin-theme]), :root[data-admin-theme="classic"]) .settings-ui-section[data-theme="light"] {
   --jini-bg-panel: var(--surface);
   --jini-bg-elevated: var(--surface);
-  /* This panel stays light in a dark admin, where the inherited `--selected-text` is the dark
-     theme's lighter orange (3:1 on white). `--primary` holds 4.5:1 on white in both themes. */
+  /* A light panel needs the darker orange: `--primary` holds 4.5:1 on white, while the dark
+     theme's lighter `--selected-text` would be 3:1. */
   --selected-text: var(--primary);
 }
-/* This panel is always light, so a light accent's darker text (classic/admin.css) applies here in
-   either admin scheme. */
+/* A light accent's darker text (classic/admin.css), repeated because the rule above resets it. */
 :where(:root[data-admin-accent="light"]:not([data-admin-theme]), :root[data-admin-accent="light"][data-admin-theme="classic"]) .settings-ui-section[data-theme="light"] {
   --selected-text: color-mix(in oklab, var(--jini-primary) 45%, var(--jini-text));
 }
@@ -131,9 +130,8 @@
  *
  * Owner report, from a screenshot of `/admin/settings`: the whole settings surface renders
  * inside a bordered panel floating on the page, unlike every other admin screen, which is flush
- * to the content column. Owner's follow-up decision the same evening: the page has no dark mode
- * any more — `SettingsUi.tsx` pins the wrapper's `data-theme` to light (see the comment above its
- * `return`) — so this is one unconditional treatment, not a per-theme one.
+ * to the content column. The treatment is the same in light and dark: with no card of its
+ * own, the page shows the admin canvas, so its text follows the admin's scheme.
  *
  * Measured live before changing anything (1440 viewport, `getBoundingClientRect`):
  *

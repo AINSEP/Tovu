@@ -391,3 +391,17 @@ test("verdicts: an envelope under another algorithm is never opened", async () =
     assert.equal(sealer.opens, 1, "only the up-front probe opens");
   });
 });
+
+test("an unreadable active key logs why, whether the read or the probe failed", async t => {
+  const warn = t.mock.method(console, "warn", () => {});
+  await withFixture(async fx => {
+    await fx.put({ id: "one" });
+    await inventoryVaultCredentials({ ...depsFor(fx), keyring: { ...fx.right.keyring, activeKey: async () => { throw new Error("key file is locked"); } } });
+    await inventoryVaultCredentials({ ...depsFor(fx), sealer: { seal: async () => { throw new Error("probe failed"); },
+      open: fx.right.sealer.open.bind(fx.right.sealer) } });
+  });
+  const lines = warn.mock.calls.map(call => String(call.arguments[0]));
+  assert.equal(lines.length, 2);
+  assert.match(lines[0]!, /active key could not be read.*key file is locked/s);
+  assert.match(lines[1]!, /active key failed its probe.*probe failed/s);
+});

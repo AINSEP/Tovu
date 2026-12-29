@@ -1,6 +1,11 @@
 import "../../../../../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import assert from "node:assert/strict";
 import test, { before, after } from "node:test";
+import { get } from "node:http";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { CONSENT_COOKIE } from "@jini-ai/cookie-consent";
 
 import type { PostRecord } from "@jini-ai/cms/posts/post";
 import { InMemoryPostRepo } from "#src/features/post/index";
@@ -9,6 +14,8 @@ import type { AssignedTermView, EntryTermReadPort } from "@jini-ai/cms/taxonomy"
 import { createApp, createRouteDeps } from "#src/server/runtime/composition/app";
 import { startTestServer } from "#src/server/__tests__/helpers/http-test-server";
 import { assertDefaultConsentPage } from "#src/server/__tests__/helpers/default-consent-page";
+import { createCommentsProviderRegistry } from "@jini-ai/capability-providers/comments";
+import { consentFixture } from "#src/features/consent/__tests__/fixture";
 import type { RouteDeps } from "#src/server/routes/types";
 
 /**
@@ -343,4 +350,102 @@ test("integration: GET /:slug renders assigned terms through the HANDLEBARS tier
   assert.doesNotMatch(html, /theme render error/);
   assert.ok(html.includes(">QA<"), "handlebars tier: expected the assigned Category term 'QA' to render in the page HTML");
   assert.ok(html.includes(">e2e<"), "handlebars tier: expected the assigned Tag term 'e2e' to render in the page HTML");
+});
+
+test("static pages keep region fallback and hide raw external resources until the visitor accepts", async (t) => {
+  const f = consentFixture({ t });
+  const saved = await f.service.saveDraft({ principalId: "owner", config: f.config, expectedDraftId: null });
+  await f.service.publish({ principalId: "owner", draftId: saved.revision.id, expectedPublishedId: null });
+
+  const fixture = pageShellTheme();
+  fixture.manifest.regions = ["footer"];
+  fixture.manifest.publishedPages = ["about"];
+  fixture.pages.about = `<html><head><base href="./"></head><body>
+    <main>Raw script fixture</main><footer data-embed-config='{"type":"region","key":"footer"}'>Fallback footer</footer>
+    <script src="/assets/local.js"></script><script src="//remote.example/external.js"></script>
+    <svg><script href="//remote.example/href.js"></script><script xlink:href="//remote.example/xlink.js"></script></svg>
+    <iframe src="https://remote.example/frame"></iframe></body></html>`;
+  const dir = await mkdtemp(join(tmpdir(), "raw-script-consent-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const deps = testDeps({
+    themes: [fixture], cookieConsent: { regionResolvers: async () => [] },
+    consentStore: f.store, siteConsentReady: Promise.resolve(), widgetBindingRepo: undefined,
+    postRepo: new InMemoryPostRepo({}, { initialRows: [] }),
+  });
+  deps.siteBinding = { ...deps.siteBinding, dir };
+  const base = await startTestServer(createApp(deps), t);
+
+  const url = `${base}/about`;
+  const before = await fetch(url);
+  assert.equal(before.status, 200);
+  assert.equal(before.headers.get("cache-control"), "private, no-store");
+  const initial = await before.text();
+  assert.match(initial, /Fallback footer/);
+  assert.match(initial, /assets\/local\.js/);
+  assert.doesNotMatch(initial, /remote\.example\/(external\.js|href\.js|xlink\.js|frame)/);
+
+  const policy = `${f.config.policyVersion}:${saved.revision.id}`;
+  const choice = await fetch(`${base}/_consent`, {
+    method: "POST", headers: { origin: base, "content-type": "application/json" },
+    body: JSON.stringify({ action: "accept", policy }),
+  });
+  assert.equal(choice.status, 201);
+  const { id } = await choice.json() as { id: string };
+  assert.match(id, /^[\w-]{16,128}$/);
+  // The browser persists its choice after the server returns the durable receipt.
+  const cookie = `${CONSENT_COOKIE}=${encodeURIComponent(JSON.stringify({
+    v: 1, p: policy, t: deps.clock.nowMs(), a: "accept", r: id,
+    c: { functional: true, analytics: true, marketing: true },
+  }))}`;
+  const consented = await fetch(url, { headers: { cookie } });
+  assert.equal(consented.headers.get("cache-control"), "private, no-store");
+  const allowed = await consented.text();
+  for (const path of ["external.js", "href.js", "xlink.js", "frame"]) assert.ok(allowed.includes(`remote.example/${path}`), path);
+
+  const exported = await fetch(url, { headers: { cookie, "x-tovu-static-export": "1" } });
+  assert.equal(exported.status, 200);
+  assert.doesNotMatch(await exported.text(), /remote\.example\/(external\.js|href\.js|xlink\.js|frame)/);
+
+  // An invalid authority cannot supply a base origin. Relative scripts remain local, while
+  // explicitly external scripts still require consent.
+  const invalidAuthority = await new Promise<string>((resolve, reject) => {
+    get(url, { headers: { host: "example.test:invalid-port" } }, async response => {
+      try {
+        assert.equal(response.statusCode, 200);
+        response.setEncoding("utf8");
+        let html = "";
+        for await (const chunk of response) html += chunk;
+        resolve(html);
+      } catch (error) { reject(error); }
+    }).on("error", reject);
+  });
+  assert.match(invalidAuthority, /assets\/local\.js/);
+  assert.doesNotMatch(invalidAuthority, /remote\.example\/(external\.js|href\.js|xlink\.js|frame)/);
+});
+
+test("the public post passes the requested comment cursor to its provider", async (t) => {
+  const post = htmlPageWithNoTemplateChoice({
+    kind: "post", bodyHtml: `<p>Post body</p><div data-embed-config='{"type":"comments"}'>Comments fallback</div>`,
+  });
+  const cursors: (string | undefined)[] = [];
+  const providers = createCommentsProviderRegistry({
+    selections: { read: async () => ({ providerId: "fixture", revision: 1 }), compareAndSet: async () => false },
+  });
+  providers.register({
+    definition: { id: "fixture", label: "Comments", kind: "embedded", consentCategory: "marketing",
+      csp: { scriptSrc: [], frameSrc: [], connectSrc: [], styleSrc: [] }, settingsSchema: [], implementation: "adapter" },
+    resolve: async () => ({ kind: "embedded", dashboardUrl: "/admin/comments", renderer: {
+      renderThread: async (_thread, options) => {
+        cursors.push(options?.cursor);
+        return { html: "<p>Approved comment</p>" };
+      },
+    } }),
+  });
+  const deps = testDeps({ themes: [declarativeTierTheme()], commentsProviders: providers, postRepo: new InMemoryPostRepo({}, { initialRows: [post] }) });
+  const base = await startTestServer(createApp(deps), t);
+
+  const response = await fetch(`${base}/${post.slug}?commentCursor=next-thread-page`);
+  assert.equal(response.status, 200);
+  assert.match(await response.text(), /Approved comment/);
+  assert.deepEqual(cursors, ["next-thread-page"]);
 });

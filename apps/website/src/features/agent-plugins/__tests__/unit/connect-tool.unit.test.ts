@@ -5,6 +5,7 @@ import type { AgentPluginOAuthPort } from "@jini-ai/agent-plugins/site/service-p
 import { testSiteLayoutContext } from "#src/__tests__/fixtures/site-layout-context";
 import assert from "node:assert/strict";
 import test, { after } from "node:test";
+import { CONNECTED_TOOLS_NOTE } from "../fixtures/connection-service-ports.js";
 import { OAuthError } from "@jini-ai/oauth";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -18,7 +19,7 @@ import type { SurfaceEmission, ToolExecutionContext } from "@jini-ai/core";
 
 import { InMemoryExternalMcpServerRepo } from "../../../external-mcp/external-mcp-store.memory.js";
 import { saveExternalMcpServer } from "../../../external-mcp/external-mcp-store.js";
-import { ExternalMcpValidationError } from "@jini-ai/mcp/federation/hosted";
+import { applyExternalMcpAccess, externalMcpAccessSnapshot, ExternalMcpValidationError, readExternalMcpToolGrants } from "@jini-ai/mcp/federation/hosted";
 import type { ExternalMcpServerRecord } from "@jini-ai/core/contracts/hosted-mcp";
 import { createSurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
 import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
@@ -77,6 +78,18 @@ function fakeOAuth(repo: InMemoryExternalMcpServerRepo, authorizationUrl: string
 async function flipRowConnected(repo: InMemoryExternalMcpServerRepo, serverId: string): Promise<void> {
   const row = (await repo.findByServerId({ workspaceId: WORKSPACE_ID, serverId })) as ExternalMcpServerRecord;
   await repo.upsert({ ...row, oauthStatus: "connected" });
+}
+
+/** Puts a freshly provisioned row where the access card has something to approve: off, with no
+ * tools. A new row may carry a full grant ('*'), which leaves nothing to ask the owner for. */
+async function withdrawProvisionedGrant(repo: InMemoryExternalMcpServerRepo, serverId: string): Promise<void> {
+  const row = (await repo.findByServerId({ workspaceId: WORKSPACE_ID, serverId }))!;
+  await applyExternalMcpAccess({
+    repo, clock: createSystemClock(), workspaceId: WORKSPACE_ID, serverId,
+    expected: externalMcpAccessSnapshot({ record: row }),
+    access: { enabled: false, allowedToolNames: [], writeAllowedToolNames: [] },
+    principalId: PRINCIPAL_ID,
+  });
 }
 
 function fakeCtx(emissions: SurfaceEmission[], signal: AbortSignal = new AbortController().signal): ToolExecutionContext {
@@ -166,7 +179,7 @@ test("agent_plugin_connect: a fake callback flipping the row to connected resolv
   await flipRowConnected(store.repo, "widget");
 
   const result = await connectPromise;
-  assert.deepEqual(result, { status: "connected" });
+  assert.deepEqual(result, { status: "connected", note: CONNECTED_TOOLS_NOTE });
   assert.equal(emissions.length, 2, "the waiting card, then the connected card");
   assert.match(htmlOf(emissions[1]!), /Connected/);
 });
@@ -224,7 +237,7 @@ test("connect_token_only_uses_plugin_card_without_oauth", async () => {
       return { saved: true, next: "The account is connected." };
     },
   });
-  assert.deepEqual(result, { status: "connected", next: "The account is connected." });
+  assert.deepEqual(result, { status: "connected", next: "The account is connected.", note: CONNECTED_TOOLS_NOTE });
   assert.equal(cards, 1);
   assert.equal(surfaces.surfaceExchanges.size(), 0, "the host does not create another exchange");
 });
@@ -254,7 +267,7 @@ test("token-only connect reuses a stored credential without prompting or changin
   const surfaces: AssistantSurfaceDeps = { surfaceExchanges: createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" }) };
   assert.deepEqual(await runConnectWithOptions({ routeDeps: tovuConnectDeps(deps), surfaces, ctx: fakeCtx([]), pluginId: "widget-store" }, {
     saveToken: async () => { throw new Error("must reuse the saved credential"); },
-  }), { status: "connected" });
+  }), { status: "connected", note: CONNECTED_TOOLS_NOTE });
   assert.deepEqual(await store.repo.findByServerId({ workspaceId: WORKSPACE_ID, serverId: "widget" }), before);
 });
 
@@ -280,8 +293,8 @@ for (const decision of ['confirm', 'cancel'] as const) {
     assert.equal(cards, 1); assert.equal(result.status, decision === 'confirm' ? 'connected' : 'not-connected');
     const after = (await store.repo.findByServerId({ workspaceId: WORKSPACE_ID, serverId: 'widget' }))!;
     assert.deepEqual(after.sealedOAuth, before.sealedOAuth); assert.equal(after.enabled, decision === 'confirm');
-    assert.deepEqual(JSON.parse(after.allowedToolNames!), decision === 'confirm' ? ['list_items', 'write_item'] : []);
-    assert.deepEqual(JSON.parse(after.writeAllowedToolNames!), decision === 'confirm' ? ['write_item'] : []);
+    assert.deepEqual(readExternalMcpToolGrants(after, { strict: true }).allowedToolNames, decision === 'confirm' ? ['list_items', 'write_item'] : []);
+    assert.deepEqual(readExternalMcpToolGrants(after, { strict: true }).writeAllowedToolNames, decision === 'confirm' ? ['write_item'] : []);
   });
 }
 
@@ -339,7 +352,7 @@ test("token-only declarations refuse ambiguous or invalid targets and provide a 
   }
 });
 
-test("agent_plugin_connect: an OAuth server provisioning skipped (legacy sse) is refused before any sign-in starts", async () => {
+test("agent_plugin_connect: an OAuth server provisioning skipped (no usable connection id) is refused before any sign-in starts", async () => {
   const store = makeStoreDeps();
   let beginCalls = 0;
   const oauth = fakeOAuth(store.repo, "https://mcp.example.com/authorize");
@@ -347,7 +360,7 @@ test("agent_plugin_connect: an OAuth server provisioning skipped (legacy sse) is
   const emissions: SurfaceEmission[] = [];
   const deps = baseDeps(store, {
     externalMcpOAuth: counting,
-    resolveInstalledPlugin: async () => ({ servers: { widget: { type: "sse", url: "https://mcp.example.com/sse", authMode: "oauth" } } }),
+    resolveInstalledPlugin: async () => ({ servers: { "!!!": OAUTH_SERVER } }),
   });
 
   await assert.rejects(
@@ -356,6 +369,23 @@ test("agent_plugin_connect: an OAuth server provisioning skipped (legacy sse) is
   );
   assert.equal(beginCalls, 0, "no sign-in is started for a connection that was never provisioned");
   assert.equal(emissions.length, 0);
+});
+
+test("agent_plugin_connect: a legacy sse OAuth server is provisioned as sse and starts the sign-in", async () => {
+  const store = makeStoreDeps();
+  const starts: string[] = [];
+  const oauth = fakeOAuth(store.repo, "https://mcp.example.com/authorize");
+  const emissions: SurfaceEmission[] = [];
+  const surfaces: AssistantSurfaceDeps = { surfaceExchanges: createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" }) };
+  const deps = baseDeps(store, {
+    externalMcpOAuth: { ...oauth, beginConnect: async input => { starts.push(input.serverId); return oauth.beginConnect(input); } },
+    waitTimeoutMs: 0,
+    resolveInstalledPlugin: async () => ({ servers: { widget: { type: "sse", url: "https://mcp.example.com/sse", authMode: "oauth" } } }),
+  });
+  assert.deepEqual(await runAgentPluginConnect(deps, surfaces, fakeCtx(emissions), "widget-store"), { status: "waiting-for-sign-in" });
+  assert.deepEqual(starts, ["widget"]);
+  assert.equal(emissions.length, 1);
+  assert.equal((await store.repo.findByServerId({ workspaceId: WORKSPACE_ID, serverId: "widget" }))?.transport, "sse");
 });
 
 test("agent_plugin_connect: a stdio helper is provisioned beside its OAuth server and does not block the sign-in", async () => {
@@ -439,7 +469,7 @@ test("agent_plugin_connect: a failed 'connected' card update never turns a real 
   });
 
   const result = await runAgentPluginConnect(deps, { surfaceExchanges: createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" }) }, ctx, "widget-store");
-  assert.deepEqual(result, { status: "connected" });
+  assert.deepEqual(result, { status: "connected", note: CONNECTED_TOOLS_NOTE });
 });
 
 for (const guard of ["unknown-plugin", "two-servers", "no-oauth", "no-surface"] as const) {
@@ -529,7 +559,7 @@ for (const credential of ["oauth", "static-token"] as const) {
       externalMcpOAuth: { ...oauth, beginConnect: async (input) => { beginCalls += 1; return oauth.beginConnect(input); } },
       resolveInstalledPlugin: async () => ({ servers: { widget: server } }),
     }), { surfaceExchanges: createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" }) }, fakeCtx(emissions), "widget-store");
-    assert.deepEqual(result, { status: "connected" });
+    assert.deepEqual(result, { status: "connected", note: CONNECTED_TOOLS_NOTE });
     assert.equal(beginCalls, 0);
     assert.deepEqual(emissions, []);
     assert.deepEqual(await store.repo.findByServerId({ workspaceId: WORKSPACE_ID, serverId: "widget" }), saved);
@@ -545,6 +575,7 @@ test("agent_plugin_connect: an already signed-in OAuth row gets the plugin's dec
   const store = makeStoreDeps();
   const server: McpServerConfig = { ...OAUTH_SERVER, defaultTools: { allow: ["list_things", "make_thing"], write: ["make_thing"] } };
   await provisionAgentPluginMcpServers(mcpTestPort(store), { workspaceId: WORKSPACE_ID, pluginId: "widget-store", servers: { widget: server }, principalId: PRINCIPAL_ID });
+  await withdrawProvisionedGrant(store.repo, "widget");
   await flipRowConnected(store.repo, "widget");
   let rosterNotifications = 0;
   let beginCalls = 0;
@@ -570,7 +601,7 @@ test("agent_plugin_connect: an already signed-in OAuth row gets the plugin's dec
     exchanges.deliver({ exchangeId, principalId: PRINCIPAL_ID, params: { decision: 'confirm' } }, { toolId: 'agent_plugin_connect' });
   } });
 
-  assert.deepEqual(result, { status: "connected" });
+  assert.deepEqual(result, { status: "connected", note: CONNECTED_TOOLS_NOTE });
   assert.equal(beginCalls, 0, "an existing sign-in is reused, never restarted");
   assert.equal(emissions.length, 1, "exactly one fixed access approval card");
   const row = (await store.repo.findByServerId({ workspaceId: WORKSPACE_ID, serverId: "widget" }))!;
@@ -613,6 +644,8 @@ test("agent_plugin_connect: signed-in servers recover their tools while another 
   const store = makeStoreDeps();
   const servers = { widget: { ...OAUTH_SERVER, defaultTools: { allow: ["list_things"], write: [] } }, other: { ...OAUTH_SERVER, url: "https://other.example.com/mcp" } };
   await provisionAgentPluginMcpServers(mcpTestPort(store), { workspaceId: WORKSPACE_ID, pluginId: "widget-store", servers, principalId: PRINCIPAL_ID });
+  await withdrawProvisionedGrant(store.repo, "widget");
+  await withdrawProvisionedGrant(store.repo, "other");
   await flipRowConnected(store.repo, "widget");
   let accessCards = 0;
   const controller = new AbortController();
@@ -641,7 +674,7 @@ test("agent_plugin_connect: signed-in servers recover their tools while another 
     const widget = (await store.repo.findByServerId({ workspaceId: WORKSPACE_ID, serverId: 'widget' }))!;
     const other = (await store.repo.findByServerId({ workspaceId: WORKSPACE_ID, serverId: 'other' }))!;
     assert.equal(widget.enabled, true); assert.deepEqual(JSON.parse(widget.allowedToolNames!), ['list_things']);
-    assert.equal(other.enabled, false); assert.deepEqual(JSON.parse(other.allowedToolNames!), []);
+    assert.equal(other.enabled, false); assert.deepEqual(readExternalMcpToolGrants(other, { strict: true }).allowedToolNames, []);
   } finally {
     controller.abort();
     await pending;
@@ -705,7 +738,7 @@ for (const scenario of ["unknown", "no-oauth-service", "already-connected", "mul
     });
     const surfaces: AssistantSurfaceDeps = { surfaceExchanges: createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" }) };
     const call = runConnectWithOptions({ routeDeps: tovuConnectDeps(deps), surfaces: surfaces, ctx: fakeCtx(emissions), pluginId: "widget-store" });
-    if (scenario === "already-connected") assert.deepEqual(await call, { status: "connected" });
+    if (scenario === "already-connected") assert.deepEqual(await call, { status: "connected", note: CONNECTED_TOOLS_NOTE });
     else {
       const messages = {
         unknown: /not an installed Agent Plugin/, "no-oauth-service": /no OAuth service/,
@@ -866,7 +899,7 @@ test("agent_plugin_connect: default poll timing still reports a connection obser
     externalMcpOAuth: fakeOAuth(store.repo, "https://mcp.example.com/authorize"),
     resolveInstalledPlugin: async () => ({ servers: { widget: OAUTH_SERVER } }),
   });
-  assert.deepEqual(await runAgentPluginConnect(deps, freshSurfaces(), ctx, "widget-store"), { status: "connected" });
+  assert.deepEqual(await runAgentPluginConnect(deps, freshSurfaces(), ctx, "widget-store"), { status: "connected", note: CONNECTED_TOOLS_NOTE });
 });
 
 test("defaultResolveInstalledAgentPlugin returns null for a plugin this workspace never installed", async () => {

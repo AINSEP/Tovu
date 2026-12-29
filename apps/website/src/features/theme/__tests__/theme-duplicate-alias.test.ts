@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { createToolRegistry, type ToolRegistration } from "@jini-ai/core";
+import { missingArgumentGuidance } from "@jini-ai/core/tool-input-repairs";
 import { authorizeToolInvocation } from "@jini-ai/core/composition";
 
 import { buildDuplicateThemeRegistrations, type DuplicateThemeToolDeps } from "../duplicate-theme-tool.js";
@@ -50,4 +51,14 @@ test("theme_duplicate with both the canonical name and the alias for different t
     () => authorizeToolInvocation({ registry, toolId: "theme_duplicate", principal: PRINCIPAL, run: RUN, input: { sourceThemeId: "a", sourceId: "b", newName: "Copy" } }),
     /Conflicting inputs 'sourceThemeId' and 'sourceId' both name 'sourceThemeId'/,
   );
+});
+
+test("a missing source theme id points to the callable theme lister", () => {
+  const { registry } = registryRecording();
+  const inputSchema = registry.list({}).find(({ id }) => id === "theme_duplicate")?.inputSchema;
+  assert.deepEqual(missingArgumentGuidance({ inputSchema, input: { newName: "Copy" } }), [{
+    property: "sourceThemeId",
+    toolId: "content_read.theme",
+    sentence: "List valid values for `sourceThemeId` with content_read.theme.",
+  }]);
 });

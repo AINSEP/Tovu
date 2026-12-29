@@ -166,6 +166,7 @@ test("a failed production beacon replacement preserves the previous entry and re
   writeFileSync(child, "untouched");
   await assert.rejects(writeRoutineBeaconAtomically({ path: occupied, enabled: 0, now: () => 732 }));
   assert.equal(readFileSync(child, "utf8"), "untouched");
+  assert.deepEqual(readdirSync(root).sort(), ["occupied", "routines.json"]);
 });
 
 // Beacon coverage follows the production writer after its removal from routine-host.

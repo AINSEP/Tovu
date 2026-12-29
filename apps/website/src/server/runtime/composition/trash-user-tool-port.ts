@@ -12,6 +12,12 @@ import { identityServiceDepsFrom, type UsersRouteDeps } from "#src/server/inboun
  */
 const MODEL_FACING_REFUSALS = [IdentityForbiddenError, SelfDeleteError, OwnerRequiredError, IdentityValidationError, IdentityNotFoundError, UserDeleteUnsupportedError];
 
+/** This port is the assistant's door only, so its Trash row says so (the Users screen calls
+ *  `removeUser` directly). Unwired stays unwired, so `trashUser` still refuses as not supported. */
+function asAssistantRemoval({ removeUser }: Pick<UsersRouteDeps, "removeUser">, _optional: Record<string, never> = {}): UsersRouteDeps["removeUser"] {
+  return removeUser && ((input) => removeUser({ ...input, actor: { ...input.actor, pluginId: "assistant" } }));
+}
+
 /**
  * Binds `trash_item`'s `user` kind to the SAME `trashUser` call the admin `DELETE users/:principalId`
  * route makes, over the same route-deps fields, so the chat and the Users screen cannot diverge.
@@ -28,7 +34,7 @@ export function bindTrashUserForTool(deps: UsersRouteDeps): TrashUserPort {
     let result: Awaited<ReturnType<typeof trashUser>>;
     try {
       result = await trashUser({
-        deps: { identity: identityServiceDepsFrom(deps), removeUser: deps.removeUser, isInTrash: deps.isInTrash },
+        deps: { identity: identityServiceDepsFrom(deps), removeUser: asAssistantRemoval(deps), isInTrash: deps.isInTrash },
         input: { workspaceId: deps.workspaceId, callerPrincipalId, principalId, seededOwnerPrincipalId: await deps.ownerPrincipalId },
       });
     } catch (error) {

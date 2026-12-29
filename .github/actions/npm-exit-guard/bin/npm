@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# Runs the real npm (or npx, through the link beside this file) with two V8 compilers off.
+#
+# npm ends every command with process.exit(). On Node 24 that call can wait forever for a background
+# compile job that is itself waiting for the main thread (nodejs/node#64274). One CI install finished
+# in 21 seconds and then held its job for 29 minutes. No Node 24 release has the fix yet, and
+# NODE_OPTIONS does not accept these flags, so they are passed to node here.
+# Remove this action once the Node version in use contains nodejs/node#66171.
+set -uo pipefail
+
+name="$(basename "$0")"
+here="$(cd "$(dirname "$0")" && pwd -P)"
+real=""
+while IFS= read -r candidate; do
+  if [ "$(cd "$(dirname "$candidate")" && pwd -P)" != "$here" ]; then
+    real="$candidate"
+    break
+  fi
+done < <(type -ap "$name")
+if [ -z "$real" ]; then
+  echo "npm exit guard: no other $name was found on PATH." >&2
+  exit 127
+fi
+
+command=("$real")
+# Only an npm that is a JavaScript file can be started through node.
+script="$(realpath "$real")"
+case "$script" in
+  *.js) command=(node --no-maglev --no-concurrent-sparkplug "$script") ;;
+esac
+
+if [ "${1:-}" != "ci" ] || ! type -P timeout > /dev/null; then
+  exec "${command[@]}" "$@"
+fi
+
+# An install takes about 21 seconds here. The limit is for a stalled download.
+limit="${NPM_CI_LIMIT_SECONDS:-240}"
+status=1
+for attempt in 1 2; do
+  timeout -k 10 "$limit" "${command[@]}" "$@" && exit 0
+  status=$?
+  echo "::warning::npm ci attempt $attempt ended with status $status (124 means it passed the ${limit} second limit)."
+done
+exit "$status"

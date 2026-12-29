@@ -1,1 +1,3 @@
-    needs: jini-published-typecheck
+    defaults: { run: { shell: bash } }
+    needs: [jini-published-typecheck, wait-for-tests]
+    timeout-minutes: 15

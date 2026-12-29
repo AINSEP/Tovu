@@ -46,7 +46,10 @@ export const REPO_ROOT = path.resolve(import.meta.dirname, "..", "..", "..");
 export const DESKTOP_DIR = path.join(REPO_ROOT, "apps", "desktop");
 const desktopRequire = createRequire(path.join(DESKTOP_DIR, "package.json"));
 const PACKAGED_APP = IS_PACKAGED_DESKTOP ? resolvePackagedDesktopApp({ appPath: process.env.TOVU_DESKTOP_E2E_APP! }) : undefined;
-export const ELECTRON_BIN: string = PACKAGED_APP?.executablePath ?? desktopRequire("electron");
+/** Resolved at launch, not import: the root install has no electron package, and unit tests import this file's helpers there. */
+function electronBin(): string {
+  return PACKAGED_APP?.executablePath ?? desktopRequire("electron");
+}
 
 /** The dev real userData directory no journey may touch. */
 export const REAL_USER_DATA_DIR = path.join(os.homedir(), "Library", "Application Support", "tovu-desktop");
@@ -75,6 +78,9 @@ const FAKE_SITE_KEY = "a".repeat(64);
 
 /** Env keys copied from the runner; everything else is dropped. */
 const ENV_ALLOWLIST = ["PATH", "TMPDIR", "LANG", "LC_ALL", "USER", "LOGNAME", "SHELL", "TERM"];
+
+// Electron needs the runner's display and its authorization even with a disposable HOME.
+const DISPLAY_ENV = ["DISPLAY", "XAUTHORITY", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR"];
 
 /**
  * Every scratch dir this worker created. Per-launch dirs (userData, HOME, empty folders) have no
@@ -156,9 +162,9 @@ export function siteContentDb(dir: string): string {
   return path.join(dir, "data.nosync", "content.db");
 }
 
-function scrubbedEnv(): Record<string, string> {
+function scrubbedEnv(keys = ENV_ALLOWLIST): Record<string, string> {
   const env: Record<string, string> = {};
-  for (const key of ENV_ALLOWLIST) {
+  for (const key of keys) {
     const value = process.env[key];
     if (value !== undefined) env[key] = value;
   }
@@ -190,10 +196,10 @@ export async function launchDesktop(options: LaunchOptions = {}, { electronArgs 
   }
   for (const siteDir of options.trackedSites ?? []) trackSite({ beforeAddedRows: () => {}, projectsPath: sitesFilePath({ userDataDir }), siteDir }, { origin: SITE_ORIGIN.adopted });
   const app = await electron.launch({
-    executablePath: ELECTRON_BIN,
+    executablePath: electronBin(),
     ...(PACKAGED_APP ? { args: electronArgs } : { args: [...electronArgs, "."], cwd: DESKTOP_DIR }),
     env: {
-      ...scrubbedEnv(),
+      ...scrubbedEnv([...ENV_ALLOWLIST, ...DISPLAY_ENV]),
       HOME: scratchHome(),
       TOVU_DESKTOP_USER_DATA_DIR: userDataDir,
       TOVU_DESKTOP_UI: "runner",
@@ -418,10 +424,7 @@ export async function clickAppMenuItem(app: ElectronApplication, label: string):
   }, label);
 }
 
-/** The sites list exactly as the renderer gets it from main (status, port, origin). */
-export async function listSites(win: Page): Promise<Array<{ id: string; displayName: string; status: string; port: number; installDir: string; deleteErasesFiles: boolean }>> {
-  return win.evaluate(() => (window as unknown as { tovuRunner: { listSites(): Promise<unknown> } }).tovuRunner.listSites()) as never;
-}
+export { listSites } from "./catalog.js";
 
 /** True when something answers HTTP on `port` on loopback. */
 export async function portAnswers(port: number): Promise<boolean> {

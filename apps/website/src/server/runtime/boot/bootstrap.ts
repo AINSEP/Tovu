@@ -1,11 +1,10 @@
-import { createConsoleLogger } from "@jini-ai/core/primitives";
+import { createServerLogger } from "#src/platform/observability/server-logger";
 import path from "node:path";
 
 import { reconcileInterruptedMigrationOnBoot } from "@jini-ai/db/recovery/reconcile-interrupted-migration";
-import { explicitRootAgentPluginActivations, explicitRootSoonCatalog, listInstalledPlugins, seedBundledAgentPlugins } from "../../../features/agent-plugins/lifecycle.js";
+import { explicitRootAgentPluginActivations, listInstalledPlugins, seedBundledAgentPlugins } from "../../../features/agent-plugins/lifecycle.js";
 import type { BundledIdUpgradeOutcome } from "@jini-ai/agent-plugins/site/bundled-id-upgrade";
-import { lockSoonAgentPlugins } from "@jini-ai/agent-plugins/site/soon-lock";
-import { HOST_SOON_AGENT_PLUGINS, SELECTED_AGENT_PLUGIN_PACKAGES } from "#src/features/agent-plugins/bundled-catalog";
+import { SELECTED_AGENT_PLUGIN_PACKAGES } from "#src/features/agent-plugins/bundled-catalog";
 import { importAgentPluginAccessToken, importAgentPluginAccessTokensFromEnv } from "#src/features/agent-plugins/import-access-token";
 import { applyAgentPluginToolRenames } from "#src/features/agent-plugins/apply-tool-renames";
 import { grantDeclaredToolsAtBoot } from "#src/features/agent-plugins/grant-signed-in-defaults";
@@ -20,7 +19,7 @@ import { startPluginActivationPolling } from "@jini-ai/plugins/host";
 import type { NewsletterRouteDeps } from "../../inbound/admin-http/routes/newsletter/deps.js";
 import { TOVU_AGENT_PLUGIN_IDENTITY_READ } from "#src/features/agent-plugins/identity-read-policy";
 
-const consoleLogger = createConsoleLogger({ prefix: "" });
+const consoleLogger = createServerLogger({ event: "server.bootstrap" });
 
 /**
  * @file ADR-046 Phase 3 (SPEC-031) — composes the boot modules `index.ts` runs through
@@ -55,21 +54,6 @@ async function syncProviderFacesAtBoot(deps: NewsletterRouteDeps): Promise<void>
   }
 }
 
-/** "Soon" plugins are locked off (`soon-lock.ts`, owner 2026-11-10): one an older build, a retirement
- *  successor or a missing record left on is switched off as `system:soon-lock`, after seeding and the
- *  face sync so neither can turn it back on. Nothing is uninstalled. A failure is logged; the next start retries. */
-async function lockSoonAgentPluginsAtBoot(deps: NewsletterRouteDeps): Promise<void> {
-  try {
-    const switched = await lockSoonAgentPlugins({ catalog: explicitRootSoonCatalog, activations: explicitRootAgentPluginActivations,
-      workspaceRoot: deps.agentPluginLayout.forWorkspace({ workspaceId: deps.workspaceId }).root, hostSoonPluginIds: HOST_SOON_AGENT_PLUGINS }, TOVU_AGENT_PLUGIN_IDENTITY_READ);
-    if (switched.length === 0) return;
-    bootLog.info(`[bundled-agent-plugins] switched off plugins that aren't ready yet: ${switched.join(", ")}`);
-    await notifyExternalMcpRosterChanged({ lowered: { pluginIds: switched } });
-  } catch (error) {
-    bootLog.warn(`[bundled-agent-plugins] plugins that aren't ready yet could not be switched off; the next start retries: ${error instanceof Error ? error.message : String(error)}`);
-  }
-}
-
 /** The three steps of {@link importAgentPluginTokensAtBoot}, injectable for tests. */
 export interface AgentPluginTokenBootSteps {
   /** Plugin ids with a create-site onboarding token waiting in `siteDir`. */
@@ -97,23 +81,34 @@ function defaultAgentPluginTokenBootSteps(deps: NewsletterRouteDeps): AgentPlugi
  * token goes first and the env import skips every plugin that had one: the person chose that token
  * for this site, and an ambient env token (possibly another account's) saved first would make the
  * pending import find the row connected and drop it. Neither overwrites a connection the site
- * already has, and neither can fail boot.
+ * already has, and neither can fail boot. When the pending file cannot be read, the env import waits
+ * for a later start, since any plugin might be named in it.
  */
 export async function importAgentPluginTokensAtBoot(
   { deps, options }: { deps: NewsletterRouteDeps; options: BuildBootModulesOptions },
   { steps = defaultAgentPluginTokenBootSteps(deps) }: { steps?: AgentPluginTokenBootSteps } = {},
 ): Promise<void> {
-  let pending: ReadonlySet<string> = new Set();
-  if (!options.useMemory) {
-    const siteDir = path.dirname(options.defaultContentDbPath());
+  const pending = options.useMemory ? new Set<string>() : await applyPendingTokensAtBoot({ siteDir: path.dirname(options.defaultContentDbPath()), steps });
+  if (pending) await steps.importFromEnv({ skipPluginIds: pending });
+}
+
+/** Apply the site's onboarding tokens; answers the plugins that had one, or `undefined` when unreadable. */
+async function applyPendingTokensAtBoot(
+  { siteDir, steps }: { siteDir: string; steps: AgentPluginTokenBootSteps },
+): Promise<ReadonlySet<string> | undefined> {
+  let pending: ReadonlySet<string> | undefined;
+  try {
     pending = steps.pendingPluginIds({ siteDir });
-    try {
-      await steps.applyPending({ siteDir });
-    } catch (err) {
-      bootLog.warn(`[agent-plugins] could not apply this site's pending access tokens: ${err instanceof Error ? err.message : String(err)}`);
-    }
+  } catch (err) {
+    pending = undefined;
+    bootLog.warn(`[agent-plugins] could not tell which plugins have a pending access token, so no env token is copied this start: ${err instanceof Error ? err.message : String(err)}`);
   }
-  await steps.importFromEnv({ skipPluginIds: pending });
+  try {
+    await steps.applyPending({ siteDir });
+  } catch (err) {
+    bootLog.warn(`[agent-plugins] could not apply this site's pending access tokens: ${err instanceof Error ? err.message : String(err)}`);
+  }
+  return pending;
 }
 
 function logBundledPluginRetirements(
@@ -349,7 +344,6 @@ function bundledAgentPluginsBootModule(deps: NewsletterRouteDeps, options: Build
       logBundledPluginRetirements({ retirements: result.retirements });
       await warnAboutMissingBundledPlugins(deps, { result });
       await syncProviderFacesAtBoot(deps);
-      await lockSoonAgentPluginsAtBoot(deps);
       await importAgentPluginTokensAtBoot({ deps, options });
       // A vendor's tool rename (`tovuRenamedTools` in a plugin's `mcp.json`) follows onto the rows
       // that plugin provisioned, so a saved selection never names a tool the server stopped offering.

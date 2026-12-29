@@ -148,6 +148,21 @@ test('signed-out payment return uses the active theme shell and remains private'
   assert.ok(theme.css.length > 0); assert.ok(html.includes(theme.css), 'the shell retains the active theme stylesheet');
 });
 
+test('a buyer coming back from checkout still reaches the order result after the shop is switched off', async () => {
+  const { createRouteDeps } = await import('#src/server/runtime/composition/app');
+  const app = express();
+  registerCommerceHttp({ app, deps: { ...createRouteDeps(), commerce: {
+    storefrontStatus: async () => ({ active: false, ready: false, reason: null }),
+    status: async () => ({ active: false, ready: false, reason: null }),
+  } } as unknown as RouteDeps });
+  app.use((_req, res) => { res.status(418).send('CMS fallback'); });
+  for (const path of ['/commerce/return', '/commerce/cancel']) {
+    const reply = await dispatchHttpRequest({ app, method: 'GET', url: `${path}?orderId=order` });
+    assert.equal(reply.status, 401, path);
+    assert.match(reply.body, /Sign in/);
+  }
+});
+
 test('order API routes remain mounted while storefront paths are disabled', async t => {
   const app = express();
   registerCommerceHttp({ app, deps: { workspaceId: 'workspace', clock: { nowMs: () => Date.parse('2026-11-05T00:00:00.000Z'), nowIso: () => '2026-11-05T00:00:00.000Z' }, commerce: {
@@ -317,4 +332,27 @@ test('signed-out payment return on a site that chose "No theme" skips the instal
   assert.match(response.body, /Sign in/);
   assert.doesNotMatch(response.body, /data-theme=/);
   assert.ok(!response.body.includes(theme.css), 'the installed theme stylesheet is not applied');
+});
+
+test('checkout return and cancel preserve the buyer response when theme settings are unavailable', async () => {
+  const { createRouteDeps } = await import('#src/server/runtime/composition/app');
+  const { reporter, records } = recordingComposedReporter();
+  const app = express();
+  app.use((_req, res, next) => { res.locals.failureReporter = reporter; next(); });
+  const deps = createRouteDeps();
+  registerCommerceHttp({ app, deps: {
+    ...deps,
+    presentationRepo: { ...deps.presentationRepo, findByWorkspaceId: async () => { throw new Error('theme settings unavailable'); } },
+    commerce: { storefrontStatus: async () => ({ active: true, ready: true, reason: null }) },
+  } as unknown as RouteDeps });
+  for (const page of ['return', 'cancel']) {
+    const response = await dispatchHttpRequest({ app, method: 'GET', url: `/commerce/${page}?orderId=order` });
+    assert.equal(response.status, 401);
+    assert.equal(response.headers['cache-control'], 'no-store');
+    assert.match(response.body, /Sign in/);
+    assert.match(response.body, /href="\/products"/);
+    assert.doesNotMatch(response.body, /data-theme=|theme settings unavailable/);
+  }
+  assert.equal(records.length, 2);
+  assertReporterDiagnostics({ records: records.slice(0, 1), operation: 'commerce:checkout-presentation', diagnostics: [/theme settings unavailable/] });
 });

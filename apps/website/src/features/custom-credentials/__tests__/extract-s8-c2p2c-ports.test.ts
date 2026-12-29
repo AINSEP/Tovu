@@ -27,18 +27,7 @@ import type { CustomCredentialSecretCards, CustomCredentialToolHost, CustomCrede
 import { createCustomCredential, resolveCustomCredentialByLabel } from '../store.js';
 import { createCredentialSaveHandlers, createCredentialToolRegistrations } from '@jini-ai/integrations/credentialed-http/tools';
 import { bindTovuCredentialToolOperations, type CustomCredentialsToolDeps } from '../tool-registrations.js';
-import { credentialToolDeps, ctx, fixedExchanges, oldEntryHashes } from './extract-s8-c2p2-pins.support.js';
-
-/** Recorded on the unmodified code (Tovu 3aa67be7) by the C2 part 2 builder; still required.
- * copyCard and copyDescriptors re-recorded after 0b05623b changed the card and tool descriptions.
- * copyDescriptors re-recorded again for @jini-ai/core 0.7.5: its credential_copy_from_project search
- * metadata gained two queries (0.7.3-next.3 had two); Tovu's own descriptor bytes are unchanged. */
-const OLD_ENTRY_HASHES = {
-  copyCard: 'cb44d9f7877e4d5549f0fbbd94c7f4a8e4aeb8456145d518aee35634ffb2f3f3',
-  createCard: '63acf4f1ca0d7ccbd35f7415f086baf8c1f4225ec49d85aa0dd355b187251a75',
-  credentialDescriptors: '657345d5ad0d9c5491c2d8d26ac3645a9752eeefba30697b775cd4ff446df6cb',
-  copyDescriptors: '8ef9249f6bb4415fcb1cd29a66674a4d946efc4fd5e6fbe084d3e0a022fc0c37',
-};
+import { credentialToolDeps, ctx, fixedExchanges, oldEntryHashes, REVIEWED_OLD_ENTRY_HASHES } from './extract-s8-c2p2-pins.support.js';
 
 const ACME_HOST: CustomCredentialToolHost = {
   vocabulary: { domain: 'acme-creds', entityType: 'acme-entity', permissions: { read: 'acme.creds.see', write: 'acme.creds.change' },
@@ -144,7 +133,7 @@ function registrations(deps: CustomCredentialsToolDeps, ports: CustomCredentialT
 const UNUSED_WRITE_PORT = (log: string[]): SourceControlWritePort => acmeWritePort({ log, provider: { planFileWrite: async () => ({ ok: true, plan: ACME_PLAN }), commitFiles: async () => ({ ok: true, commitSha: '', commitUrl: '' }) }, seen: {} });
 
 test('old entries keep the exact bytes recorded before the C2 part 2 seams (port wiring changed nothing Tovu emits)', async () => {
-  assert.deepEqual(await oldEntryHashes(), OLD_ENTRY_HASHES);
+  assert.deepEqual(await oldEntryHashes(), REVIEWED_OLD_ENTRY_HASHES);
 });
 
 test('verify and GET go through the injected request port: one call each, no target resolve, nothing decrypted here', async () => {

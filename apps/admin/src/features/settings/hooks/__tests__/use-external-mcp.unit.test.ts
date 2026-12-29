@@ -192,7 +192,7 @@ describe("useExternalMcp — saved-server verification", () => {
       await expect(result.current.dependencies.port.updateSource!("uncached", { enabled: true })).resolves.toMatchObject({ id: "uncached", enabled: true });
     });
     expect(saveExternalMcpServer).toHaveBeenCalledExactlyOnceWith({ serverId: "uncached", body: {
-      transport: "stdio", enabled: true, command: "", url: "", args: "", allowedToolNames: "", writeAllowedToolNames: "", authMode: "static_env",
+      transport: "stdio", enabled: true, command: "", url: "", args: "", authMode: "static_env",
     } });
     expect(probeExternalMcpServer).not.toHaveBeenCalled();
     expect(result.current.restartRequired).toBe(true);
@@ -400,9 +400,9 @@ describe("useExternalMcp — addSource", () => {
       command: "",
       url: "",
       args: "",
-      allowedToolNames: "",
-      writeAllowedToolNames: "",
       authMode: "static_env",
+      // No tool lists: the server gives a new connection every tool. 0 refuses to overwrite one.
+      expectedVersion: 0,
     } });
   });
 
@@ -437,9 +437,9 @@ describe("useExternalMcp — addSource", () => {
       url: "",
       args: "-y x",
       allowedToolNames: "tool_a",
-      writeAllowedToolNames: "",
       authMode: "static_env",
       env: "FOO=bar",
+      expectedVersion: 0,
     } });
     expect(outcome).toEqual({ ok: true, source: expect.objectContaining({ id: "new-server" }) });
     await waitFor(() => expect(result.current.restartRequired).toBe(true));
@@ -545,7 +545,8 @@ describe("useExternalMcp — updateSource", () => {
 
     const outcome = await result.current.dependencies.port.updateSource!("local-fs", { enabled: false });
 
-    expect(outcome).toEqual({ ...previous, statusMessage: "That server could not be saved." });
+    // The refusal travels twice: `statusMessage` stays on the row, `updateError` tells the card that asked why its save failed.
+    expect(outcome).toEqual({ ...previous, statusMessage: "That server could not be saved.", updateError: "That server could not be saved." });
     expect(saveExternalMcpServer).toHaveBeenCalledTimes(1);
   });
 
@@ -649,7 +650,7 @@ describe("useExternalMcp — addSource rejects a malformed OAuth identity before
 
     expect(saveExternalMcpServer).toHaveBeenCalledExactlyOnceWith({ serverId: "hosted", body: {
       transport: "streamable_http", enabled: true, command: "", url: "https://mcp.example.com/mcp",
-      args: "", allowedToolNames: "", writeAllowedToolNames: "", authMode: "oauth",
+      args: "", authMode: "oauth", expectedVersion: 0,
       oauth: { grant: "authorization_code", clientId: "", scopes: "", tokenEnvName: "" },
     } });
   });
@@ -680,9 +681,8 @@ describe("useExternalMcp — addSource rejects a malformed OAuth identity before
       command: "",
       url: "https://mcp.example.com",
       args: "",
-      allowedToolNames: "",
-      writeAllowedToolNames: "",
       authMode: "oauth",
+      expectedVersion: 0,
       oauth: {
         providerId: "example-oidc",
         grant: "authorization_code",

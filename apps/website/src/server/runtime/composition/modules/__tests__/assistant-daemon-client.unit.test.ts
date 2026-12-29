@@ -12,6 +12,8 @@ import type { Request, Response } from "express";
 
 import {
   cancelDaemonRunBestEffort,
+  closeAssistantChat,
+  closeAssistantLiveChats,
   outboundHeaders,
   awaitDaemonForResponse,
   respondIfDaemonKnownFailed,
@@ -130,6 +132,7 @@ test("parked frontend stream returns 503 without demand", () => {
   assert.equal(parkColdFrontendStream({ res, isReady: () => false }, {}), true);
   assert.equal(sent.status, 503);
   assert.equal((sent.body as { code: string }).code, "AGENT_DAEMON_PARKED");
+  assert.ok(res.locals.terminalResponse, "a parked assistant is normal, so the request tracker records no incident");
 });
 
 test("a refused parked mutation waits for replacement and is dispatched once", async t => {
@@ -146,6 +149,7 @@ test("a refused parked mutation waits for replacement and is dispatched once", a
   });
   assert.equal(response?.status, 200);
   assert.equal(ready, 2); assert.equal(parking, 1); assert.equal(sends, 2); assert.equal(dispatches, 1);
+  assert.equal(res.locals.terminalResponse, undefined, "only a relayed park answer is exempt from incidents");
 });
 
 test("a passive frontend stream cannot wake a daemon racing park", async t => {
@@ -153,10 +157,12 @@ test("a passive frontend stream cannot wake a daemon racing park", async t => {
   withEnv(t, { JINI_AGENT_DAEMON_URL: "http://127.0.0.1:9", [TOKEN_ENV]: "tok-123" });
   let wakes = 0;
   t.mock.method(globalThis, "fetch", async () => Response.json({ code: "AGENT_DAEMON_PARKED" }, { status: 503, headers: { "x-tovu-daemon-parked": "1", "x-tovu-daemon-pid": "800" } }));
-  const response = await demandFetch({ req: fakeReq({ method: "GET", originalUrl: "/api/frontend-sessions/stream" }), res: fakeRes().res }, {
+  const { res } = fakeRes();
+  const response = await demandFetch({ req: fakeReq({ method: "GET", originalUrl: "/api/frontend-sessions/stream" }), res: res }, {
     passive: true, ensureReady: async () => { wakes++; }, onParked: () => {},
   });
   assert.equal(response?.status, 503); assert.equal(wakes, 0);
+  assert.ok(res.locals.terminalResponse, "a relayed park answer records no incident");
 });
 
 test("fetchAgentDaemon: a daemon that starts listening AFTER the request arrived still answers it (boot-window retry), not a 502", async (t) => {
@@ -194,7 +200,7 @@ test("fetchAgentDaemon: a daemon that answers with a malformed response is an im
 
   assert.equal(upstream, null);
   assert.equal(sent.status, 502);
-  assert.deepEqual(sent.body, { error: "assistant is unavailable", code: "BAD_GATEWAY" });
+  assert.deepEqual(sent.body, { error: "The assistant is not responding. Send your message again; if it keeps failing, restart the site.", code: "BAD_GATEWAY" });
   assert.ok(Date.now() - started < 3000, `a non-refused failure must not wait out the retry window (took ${Date.now() - started}ms)`);
 });
 
@@ -316,6 +322,23 @@ test("cancelDaemonRunBestEffort ignores an unknown run but reports an unexpected
   cancelDaemonRunBestEffort({ req: request, res: res, daemonRunId: "run-1" });
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(errors.mock.calls.map(call => call.arguments), [["[assistant] Could not cancel the daemon run: HTTP 500"]]);
+});
+
+test("cancelDaemonRunBestEffort logs the daemon's redacted refusal alongside the status", { timeout: 5_000 }, async (t) => {
+  const token = "cancellation-fixture-secret";
+  const daemon = await startDaemon(t, (_seen, response) => {
+    response.statusCode = 503;
+    response.end(JSON.stringify({ error: { code: "STOP_UNAVAILABLE", message: `The worker is offline (${token})` } }));
+  });
+  withEnv(t, { JINI_AGENT_DAEMON_URL: daemon.origin, [TOKEN_ENV]: token });
+  const logged = Promise.withResolvers<string>();
+  t.mock.method(console, "error", (message: string) => logged.resolve(message));
+
+  cancelDaemonRunBestEffort({ req: fakeReq({ originalUrl: "/x", method: "GET" }), res: fakeRes().res, daemonRunId: "run-1" });
+  const message = await logged.promise;
+
+  assert.match(message, /HTTP 503.*STOP_UNAVAILABLE.*The worker is offline/);
+  assert.doesNotMatch(message, new RegExp(token));
 });
 
 test("cancelDaemonRunBestEffort traces its fire-and-forget POST without the run id", async (t) => {
@@ -552,11 +575,11 @@ test("daemon headers distinguish the browser cursor, a saved checkpoint, and exp
 test("known startup failures give advice for the actual reason without disclosing the diagnostic", t => {
   const { reporter } = createComposedIncidentReporter({ clock: createFixedClock({ iso: "2026-01-01T00:00:00.000Z" }) });
   t.after(() => clearAssistantDaemonFailure());
-  for (const [reasonCode, expectedCode, message] of [
-    ["gave up after 3 attempts in 5s: PRIVATE", "daemon-crash-loop", /keeps stopping/],
-    ["daemon readiness timed out: PRIVATE", "daemon-readiness-timeout", /did not start in time/],
-    ["failed to start daemon: PRIVATE", "daemon-start-failed", /could not start/],
-    ["previous-daemon-crash", "previous-daemon-crash", /stopped unexpectedly/],
+  for (const [reasonCode, expectedCode, message, action] of [
+    ["gave up after 3 attempts in 5s: PRIVATE", "daemon-crash-loop", /keeps stopping/, "Copy the error ID and report the problem."],
+    ["daemon readiness timed out: PRIVATE", "daemon-readiness-timeout", /did not start in time/, "Restart the site. If it fails again, copy the error ID and report the problem."],
+    ["failed to start daemon: PRIVATE", "daemon-start-failed", /could not start/, "Copy the error ID and report the problem."],
+    ["previous-daemon-crash", "previous-daemon-crash", /stopped unexpectedly/, "Restart the site. If it fails again, copy the error ID and report the problem."],
   ] as const) {
     recordAssistantDaemonFailure({ reasonCode });
     const { res, sent } = fakeRes();
@@ -565,8 +588,34 @@ test("known startup failures give advice for the actual reason without disclosin
     assert.equal(body.reasonCode, expectedCode);
     assert.match(body.error, message);
     assert.match(body.action, /error ID/);
+    assert.equal(body.action, action);
     assert.doesNotMatch(JSON.stringify(body), /PRIVATE|restart the site|Retry your message/);
   }
+});
+
+test("a failed start keeps its specific advice when the desktop also reports a lost connection", async (t) => {
+  const { reporter } = createComposedIncidentReporter({ clock: createFixedClock({ iso: "2026-01-01T00:00:00.000Z" }) });
+  recordAssistantDaemonFailure({ reasonCode: "daemon readiness timed out" });
+  t.after(() => clearAssistantDaemonFailure());
+  const { res, sent } = fakeRes();
+
+  const refusalReason = "The assistant service lost its connection. Restart the site or the app.";
+  assert.equal(await awaitDaemonForResponse({ res }, { reporter, ensureReady: async () => {
+    throw Object.assign(new Error(refusalReason), { refusalReason });
+  } }), false);
+  const { errorId, ...body } = sent.body as Record<string, string>;
+  assert.match(errorId ?? "", /^ERR-/);
+  assert.deepEqual(body, {
+    code: "AGENT_DAEMON_KNOWN_FAILED",
+    reasonCode: "daemon-readiness-timeout",
+    error: "The assistant did not start in time.",
+    action: "Restart the site. If it fails again, copy the error ID and report the problem.",
+    details: { failure: {
+      message: "The assistant did not start in time.",
+      action: "Restart the site. If it fails again, copy the error ID and report the problem.",
+      step: "Start the assistant", cause: "The error ID identifies the server report.",
+    } },
+  });
 });
 
 test("readiness faults keep their reference through passive polling and hide private detail", async t => {
@@ -597,4 +646,24 @@ test("readiness faults keep their reference through passive polling and hide pri
   for (const { res, sent } of [ordinary, latched, passive]) {
     assert.deepEqual(res.locals.terminalResponse, { errorId: body(sent).errorId });
   }
+});
+
+test("a refused chat close says closing failed and keeps the status and reason for the log", async (t) => {
+  const { origin } = await startDaemon(t, (_seen, res) => {
+    res.statusCode = 500;
+    res.end(JSON.stringify({ error: { code: "INTERNAL_ERROR", message: "the live process did not exit" } }));
+  });
+  withEnv(t, { JINI_AGENT_DAEMON_URL: origin });
+  const warn = t.mock.method(console, "warn", () => {});
+  const reason = "chat close refused (500): INTERNAL_ERROR: the live process did not exit";
+
+  await assert.rejects(closeAssistantChat({ conversationId: "c-1", principalId: "owner" }, { isReady: () => true }), (error: unknown) =>
+    error instanceof Error && error.message === "Closing this chat's assistant failed. Try closing it again."
+    && error.cause instanceof Error && error.cause.message === reason);
+  await closeAssistantLiveChats({ principalId: "owner", body: { allMine: true } }, { isReady: () => true });
+
+  assert.deepEqual(warn.mock.calls.map((call) => call.arguments), [
+    ["[assistant] a chat was not closed:", reason],
+    ["[assistant] live chats were not closed; the idle time will close them", reason],
+  ]);
 });

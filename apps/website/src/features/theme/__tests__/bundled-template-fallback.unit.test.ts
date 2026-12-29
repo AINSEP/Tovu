@@ -78,3 +78,41 @@ test("fallback applies to future missing templates while site files, applicabili
   assert.equal(invalidStock.status, "invalid");
   assert.equal(invalidStock.pages["new-layout"], undefined);
 });
+
+test("a static child can select a different bundled original for missing templates", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "template-parent-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const packageThemesDir = join(root, "package");
+  const child = join(root, "child");
+  const parent = join(packageThemesDir, "__original-themes__", "static", "parent");
+  for (const dir of [child, parent]) {
+    mkdirSync(join(dir, "render/pages"), { recursive: true });
+    writeFileSync(join(dir, "tokens.json"), "{}");
+    writeFileSync(join(dir, "render/pages/index.html"), content);
+    writeFileSync(join(dir, "render/pages/local.html"), content);
+  }
+  writeFileSync(join(parent, "render/pages/inherited.html"), content);
+  const parentManifest = { id: "parent", tier: "static", apiVersion: 2, templates: ["local.html", "inherited.html"], templateFor: { "inherited.html": ["post"] } };
+  writeFileSync(join(parent, "theme.json"), JSON.stringify(parentManifest));
+  const childManifest = { id: "child", tier: "static", apiVersion: 2, templateParent: "parent", templates: ["local.html"] };
+  const childFile = join(child, "theme.json");
+  writeFileSync(childFile, JSON.stringify(childManifest));
+  const open = () => loadTheme({ themeDir: child, id: "child", source: "site" }, { packageThemesDir });
+
+  const theme = open();
+  assert.equal(theme.status, "valid", theme.errors.join("\n"));
+  assert.deepEqual(theme.manifest.templates, ["local.html", "inherited.html"]);
+  assert.deepEqual(applicableThemeTemplates({ manifest: theme.manifest, kind: "page" }), ["local.html"]);
+  assert.deepEqual(theme.inheritedTemplateSources, { "render/pages/inherited.html": content });
+  assert.deepEqual(resolveTemplate({ theme, templateChoice: "inherited.html" }), { kind: "template", pageId: "inherited", html: content });
+
+  writeFileSync(join(parent, "theme.json"), JSON.stringify({ ...parentManifest, engine: 2 }));
+  const incompatible = open();
+  assert.equal(incompatible.status, "invalid");
+  assert.equal(incompatible.pages.inherited, undefined);
+
+  writeFileSync(childFile, JSON.stringify({ ...childManifest, templateParent: "../parent" }));
+  const invalid = open();
+  assert.equal(invalid.status, "invalid");
+  assert.match(invalid.errors.join("\n"), /templateParent must be a bundled theme id/);
+});

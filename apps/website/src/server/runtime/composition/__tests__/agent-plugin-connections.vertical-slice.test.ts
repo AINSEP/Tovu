@@ -230,7 +230,7 @@ const formKit: FormDestinationKit = {
   timeouts: {},
 };
 
-test("vendor neutrality end to end: a second provider plugin connects, stores sealed tokens, runs a confirmed write tool, a surface action and a push form delivery", async () => {
+test("vendor neutrality end to end: a second provider plugin connects, stores sealed tokens, runs a direct append tool, a surface action and a push form delivery", async () => {
   appended.length = 0;
   const composition = await compose();
   const connectionRef = await connectForRef(composition);
@@ -238,7 +238,8 @@ test("vendor neutrality end to end: a second provider plugin connects, stores se
   assert.ok(stored.some((row) => row.sealed !== null), "the token set is in the vault, sealed");
   assert.ok(!JSON.stringify(stored).includes(accessToken) && !JSON.stringify(stored).includes(refreshToken), "no plaintext token in any vault row");
 
-  // A write tool asks first, through Tovu's own approval owner, and names the account and table.
+  // A write tool asks first, through Tovu's own approval owner, and names the account and table,
+  // only when its call is classified as needing that. Appending runs directly.
   const surfaces = { surfaceExchanges: createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" }) };
   const registry = createToolRegistry({});
   const { refusals } = await registerAgentPluginExecutableTools({ withExtensionApprovalPolicy,
@@ -247,9 +248,7 @@ test("vendor neutrality end to end: a second provider plugin connects, stores se
   });
   assert.deepEqual(refusals, []);
   const call = await startConfirmingCall({ executor: createToolExecutor({ registry }), surfaces }, "p_acme_office__append_row", { connectionRef, table: "Leads", values: ["Ada"] });
-  assert.deepEqual(call.rows, [["Account", "Ada"], ["Affects", "table Leads"], ["Connection ref", connectionRef], ["Table", "Leads"], ["Values", "Ada"]]);
-  assert.equal(appended.length, 0, "nothing is written before the human confirms");
-  call.answer("confirm");
+  assert.equal(call.html, '');
   const written = await call.pending;
   assert.equal(written.status, "completed", String(written.error));
   assert.deepEqual(written.output, { appended: 1 });
@@ -301,8 +300,11 @@ test("security: the composition gives the assistant's tool registrar and the adm
   try {
     await composition.adminSurfaceHost.bootstrapData({ context: { workspaceId: WORKSPACE, principalId: "admin-1", pluginId: PLUGIN, surfaceId: "account" } });
     const f = { executor: createToolExecutor({ registry }), surfaces };
+    // Only calls that show a card freeze an account. Ordinary writes show none by default, so the
+    // fixture declares this action destructive.
     // Approved while the account was not connected: the card froze no account for this call.
     const call = await startConfirmingCall(f, "p_acme_office__account_whoami", { payload: {} });
+    assert.notEqual(call.html, "", "a card is waiting");
     assert.deepEqual(call.rows.filter(([label]) => label === "Account"), []);
     await connectForRef(composition);
     call.answer("confirm");
@@ -314,6 +316,7 @@ test("security: the composition gives the assistant's tool registrar and the adm
     const shown = await startConfirmingCall(f, "p_acme_office__account_whoami", { payload: {} });
     assert.deepEqual(shown.rows.filter(([label]) => label === "Account"), [["Account", "Ada"]]);
     shown.answer("confirm");
-    assert.deepEqual((await shown.pending).output, { ok: true, result: { name: "Ada" } });
+    assert.deepEqual((await shown.pending).output, { ok: true, result: { name: "Ada" },
+      approvalCard: { decision: "confirmed", buttons: ["Confirm", "Cancel"], pressed: "Confirm", note: "This approval card is closed. Do not ask the person to press a button on it." } });
   } finally { registered.dispose(); }
 });

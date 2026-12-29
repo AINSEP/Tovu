@@ -48,3 +48,20 @@ test("an item is kind-bound and a confirmation tried by the wrong sender cannot 
   assert.equal(ids.spendConfirmation({ senderId: 9, confirmationId }), undefined);
   assert.equal(ids.spendConfirmation({ senderId: 8, confirmationId }), undefined);
 });
+
+test("abandoned confirmation state is released on eviction, reset and expiry", () => {
+  const { ids, advanceTo } = fixture();
+  const discarded: string[] = [];
+  const issue = (senderId: number) => ids.issueConfirmation({
+    senderId, id: "item", action: "clean", onDiscard: id => { discarded.push(id); },
+  });
+  const first = issue(1);
+  for (let i = 0; i < 255; i++) issue(2);
+  const last = issue(1);
+  assert.deepEqual(discarded, [first]);
+  ids.reset({ senderId: 1 });
+  assert.deepEqual(discarded, [first, last]);
+  advanceTo(125);
+  issue(3);
+  assert.equal(discarded.length, 257);
+});

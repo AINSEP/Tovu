@@ -52,8 +52,8 @@ mock.module("@jini-ai/plugins/host", { namedExports: { ...host, watchProviderRev
 const siteRevisionReads: unknown[] = [];
 mock.module(new URL("../../provider-revision-watch.js", import.meta.url).href, { namedExports: { siteProviderRevisions: (input: unknown) => { siteRevisionReads.push(input); return Promise.resolve(["site-rev"]); } } });
 const instrumented: unknown[] = [];
-const diagnostics = await import("@jini-ai/diagnostics/observability");
-mock.module("@jini-ai/diagnostics/observability", { namedExports: { ...diagnostics, instrumentStorageKernel: (input: unknown) => { instrumented.push(input); } } });
+const diagnostics = await import("@jini-ai/observability");
+mock.module("@jini-ai/observability", { namedExports: { ...diagnostics, instrumentStorageKernel: (input: unknown) => { instrumented.push(input); } } });
 
 const phases = await import("../boot-phases.js");
 type Phase<K extends keyof typeof phases> = Parameters<(typeof phases)[K]>[0];

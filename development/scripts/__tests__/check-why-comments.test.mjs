@@ -4,8 +4,8 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { extractComments } from '../check-why-comments-lexer.mjs';
-import { classifyBlock, normalizeText, parseDebt, parseDiff } from '../check-why-comments-lib.mjs';
+import { parseWhyCommentsDiff } from '@jini-ai/devops/host-checks';
+import { parseDebt } from '../check-why-comments-lib.mjs';
 import { runCli } from '../check-why-comments.mjs';
 
 const WHY = '// We retry once because the upstream drops the first connection after a deploy.';
@@ -172,6 +172,21 @@ test('a bad ref is a loud error, not a pass', () => {
   });
 });
 
+test('the default base checks comment loss against main', () => {
+  withFixture({ 'src/a.ts': WITH_WHY }, { 'src/a.ts': WITHOUT_WHY }, root => {
+    git(root, 'update-ref', 'refs/remotes/origin/main', 'HEAD~1');
+    const errors = [];
+    const code = runCli(['--root', root, '--merge-base'], {
+      env: {},
+      profile: PROFILE,
+      out: () => {},
+      err: message => errors.push(message),
+    });
+    assert.equal(code, 1);
+    assert.match(errors.join('\n'), /we retry once because the upstream drops/);
+  });
+});
+
 test('--merge-base diffs from the common ancestor', () => {
   withFixture({ 'src/a.ts': WITH_WHY }, { 'src/a.ts': WITHOUT_WHY }, root => {
     assert.equal(run(root, ['--merge-base', '--base', 'HEAD~1']).code, 1);
@@ -182,37 +197,9 @@ test('an unknown flag is rejected', () => {
   assert.equal(run('/nonexistent', ['--nope']).code, 1);
 });
 
-test('lexer: comment markers inside strings, templates and regexes are not comments', () => {
-  const src = [
-    "const a = 'http://x.test'; // real comment one two three four",
-    'const b = `// not ${"a"} comment ${`/* nested */`}`;',
-    'const c = /[/*]+\\//g.test(a);',
-    'const d = x / y; // after division one two three',
-  ].join('\n');
-  assert.deepEqual(extractComments(src).map(c => c.text), ['// real comment one two three four', '// after division one two three']);
-});
-
-test('lexer: consecutive standalone line comments form one block; trailing ones stay apart', () => {
-  const src = '// one\n// two\ncode(); // tail\n\n// three\n/** doc\n * more */\n';
-  const blocks = extractComments(src);
-  assert.deepEqual(blocks.map(b => [b.startLine, b.endLine]), [[1, 2], [3, 3], [5, 5], [6, 7]]);
-});
-
-test('lexer: an apostrophe in JSX text cannot swallow later comments', () => {
-  const src = "const el = <p>don't stop</p>;\n// a later comment with four words\n";
-  assert.equal(extractComments(src).length, 1);
-});
-
-test('normalizeText ignores markers, case and whitespace; classifyBlock gives a stable id', () => {
-  assert.equal(normalizeText('/**\n * Hello\n *   World\n */'), 'hello world');
-  const a = classifyBlock('// Retry once because upstream drops it');
-  const b = classifyBlock('/* retry once   because upstream\n drops it */');
-  assert.equal(a.id, b.id);
-});
-
-test('parseDiff reads removed ranges and treats "+++" content lines as content', () => {
+test('the engine diff reader reads removed ranges and treats "+++" content lines as content', () => {
   const diff = 'diff --git a/x.ts b/x.ts\n--- a/x.ts\n+++ b/x.ts\n@@ -3,2 +3,1 @@\n-a\n-b\n+++ not a header\n@@ -9 +8,0 @@\n-z\n';
-  const parsed = parseDiff(diff);
+  const parsed = parseWhyCommentsDiff({ diffText: diff });
   assert.deepEqual(parsed.files, [{ oldPath: 'x.ts', ranges: [[3, 4], [9, 9]] }]);
   assert.deepEqual(parsed.addedTexts, ['++ not a header']);
 });

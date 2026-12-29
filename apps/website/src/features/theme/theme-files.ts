@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, realpathSync, statSync, type Stats } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { ENGINE_SUBFOLDERS } from "@jini-ai/cms/themes/layout";
+import { errorMessageOf } from "@jini-ai/core/primitives/errors";
 
 
 /**
@@ -195,7 +196,7 @@ export function statOrThemePathError({ target, relativePath }: { target: string;
     return stat(target, { throwIfNoEntry: false });
   } catch (err) {
     if ((err as NodeJS.ErrnoException | null)?.code !== "ELOOP") throw err;
-    throw new ThemePathError({ message: `path '${relativePath}' could not be read: ${err instanceof Error ? err.message : String(err)}` });
+    throw new ThemePathError({ message: `path '${relativePath}' could not be read: ${errorMessageOf({ error: err })}` });
   }
 }
 

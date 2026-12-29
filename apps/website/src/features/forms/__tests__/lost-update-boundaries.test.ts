@@ -10,6 +10,7 @@ import { dispatchJsonRequest } from "#src/server/__tests__/helpers/in-process-ht
 import { toAdminFormDefinitionDto } from "@jini-ai/cms/admin-http/http/forms";
 import { registerAdminFormsAuthoringRoute, registerAdminFormsUpdateRoute } from "#src/server/runtime/composition/modules/forms-admin";
 import type { FormsRouteDeps } from "#src/server/inbound/admin-http/routes/forms/deps";
+import { setFormDefinitionStatus, updateFormDefinition } from "../index.js";
 import { buildFormsRegistrations } from "../tool-registrations.js";
 import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 
@@ -28,6 +29,17 @@ async function fixture() {
   };
   return { repo, deps };
 }
+
+test("publishing's form writes keep the version they started from, for content and for status", async () => {
+  const { repo, deps } = await fixture();
+  const actor = { id: "editor", kind: "user" as const };
+  const { definition } = await updateFormDefinition({ deps: { ...deps, repo }, input: { workspaceId: "ws", actor, formId: "form", patch: { name: "Someone else" } } }, { expectedVersion: 1 });
+  assert.equal(definition.version, 2);
+  await assert.rejects(updateFormDefinition({ deps: { ...deps, repo }, input: { workspaceId: "ws", actor, formId: "form", patch: { name: "Old basis" } } }, { expectedVersion: 1 }), RecordVersionConflictError);
+  await assert.rejects(setFormDefinitionStatus({ deps: { ...deps, repo }, input: { workspaceId: "ws", actor, formId: "form", status: "disabled" } }, { expectedVersion: 1 }), RecordVersionConflictError);
+  const stored = await repo.findById({ workspaceId: "ws", id: "form" });
+  assert.deepEqual([stored?.name, stored?.status], ["Someone else", "active"]);
+});
 
 test("form tool requires a version and exposes conflicts and the read version", async () => {
   const { repo, deps } = await fixture();

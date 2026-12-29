@@ -9,9 +9,17 @@ import { testToolReporter } from "#src/assistant/__tests__/helpers/tool-reporter
 /** Build the actual daemon adapter over the real server composition. Only HTTP transport is
  * injected: the daemon must discover server-owned descriptors without registering handlers.
  * Return a detached descriptor view and dispose the principal's native search index immediately.
+ * The server filters discovery per principal, so owner-only controls appear only when the caller
+ * supplies the Desktop host and asks as the owner.
  */
-export async function buildDaemonToolSurface(routeDeps: Parameters<typeof createAssistantByokModule>[0]["routeDeps"]): Promise<Pick<ToolRegistry, "list" | "has">> {
-  const server = createAssistantByokModule({ reporter: testToolReporter(), routeDeps });
+export async function buildDaemonToolSurface(
+  routeDeps: Parameters<typeof createAssistantByokModule>[0]["routeDeps"],
+  { localAccess, principalId = "catalog-fixture" }: {
+    localAccess?: NonNullable<Parameters<typeof createAssistantByokModule>[1]>["localAccess"];
+    principalId?: string;
+  } = {},
+): Promise<Pick<ToolRegistry, "list" | "has">> {
+  const server = createAssistantByokModule({ reporter: testToolReporter(), routeDeps }, localAccess ? { localAccess } : {});
   await server.toolSurface.ready;
   const registry = createToolRegistry({});
   const host = evaluateDaemonExpression<ReturnType<typeof createDaemonSiteTools>>(daemonInitializer("siteTools", statementsFor("agent-daemon-scope-tools.ts", "createScopeToolRegistry")), {
@@ -19,11 +27,11 @@ export async function buildDaemonToolSurface(routeDeps: Parameters<typeof create
     createDaemonSiteTools: (required: Parameters<typeof createDaemonSiteTools>[0]) => createDaemonSiteTools(required, {
       fetch: async url => {
         assert.equal(new URL(String(url)).pathname, "/internal/tool-catalog");
-        return Response.json({ tools: await server.toolSurface.daemonCalls.listToolsFor({ principalId: "catalog-fixture" }) });
+        return Response.json({ tools: await server.toolSurface.daemonCalls.listToolsFor({ principalId }) });
       },
     }),
   });
-  await host.start({ runId: "catalog-fixture", principalId: "catalog-fixture" });
+  await host.start({ runId: "catalog-fixture", principalId });
   try {
     const tools = host.withRun({ runId: "catalog-fixture", fn: () => host.registry.list({}) });
     assert.deepEqual(registry.list({}), [], "remote descriptors must never become executable registrations");

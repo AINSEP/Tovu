@@ -141,6 +141,7 @@ test("every bundled Liquid page appends one marked local runtime", async () => {
         const html = await renderSite({ theme, route: "home", liquidTemplateIdOverride: templateId, siteTitle: "Animation contract", posts: [] });
         const tags = [...html.replace(/<!--[\s\S]*?-->/g, "").matchAll(/<script\b[^>]*src=["']([^"']*kuinetic\.all\.min\.js[^"']*)["']/gi)].map((m) => m[1]);
         assert.deepEqual(tags, [`/theme-assets/${id}/assets/vendor/kuinetic/kuinetic.all.min.js`], `${root}/${id}/${templateId}`);
+        assert.match(html, /<script\b[^>]*kuinetic\.all\.min\.js["'][^>]*\sdefer(?=\s|>)[^>]*>/, "The animation runtime must not block document parsing");
       }
     }
   }

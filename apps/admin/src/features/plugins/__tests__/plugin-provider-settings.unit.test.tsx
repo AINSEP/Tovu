@@ -74,7 +74,7 @@ describe("PluginProviderSettingsDialog", () => {
     ] }) } }), { onSaved });
     expect((await findControl(/^Authentication/)).value).toBe('bearer');
     const token = control(/^Token/);
-    expect(token.closest('.provider-settings-field')!.querySelector('.provider-settings-required')).toBeNull();
+    expect(token.closest('.jini-admin-provider-settings-field')!.querySelector('.jini-admin-provider-settings-required')).toBeNull();
     expect(control(/^Headers/).value).toBe('');
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
@@ -89,7 +89,7 @@ describe("PluginProviderSettingsDialog", () => {
     ] }) } }), { onSaved });
     await findControl(/^Authentication/);
     const token = control(/^Token/);
-    expect(token.closest('.provider-settings-field')!.querySelector('.provider-settings-required')).toBeNull();
+    expect(token.closest('.jini-admin-provider-settings-field')!.querySelector('.jini-admin-provider-settings-required')).toBeNull();
     expect(token.hasAttribute('aria-required')).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
@@ -115,7 +115,7 @@ describe("PluginProviderSettingsDialog", () => {
     const auth = await findControl(/^Authentication/);
     const instance = control(/^Instance ID/);
     const token = control(/^Token/);
-    const hasMark = (input: HTMLInputElement) => input.closest('.provider-settings-field')!.querySelector('.provider-settings-required') !== null;
+    const hasMark = (input: HTMLInputElement) => input.closest('.jini-admin-provider-settings-field')!.querySelector('.jini-admin-provider-settings-required') !== null;
     expect(auth.value).toBe('grafana-cloud');
     expect(hasMark(instance)).toBe(true);
     expect(instance.getAttribute('aria-required')).toBe('true');
@@ -145,7 +145,7 @@ describe("PluginProviderSettingsDialog", () => {
     expect(token.value).toBe("");
     fireEvent.change(auth, { target: { value: "none" } });
     expect(token.hasAttribute("aria-required")).toBe(false);
-    expect(screen.getByLabelText(/^Token/, { selector: "input" }).closest(".provider-settings-field")!.querySelector(".provider-settings-required")).toBeNull();
+    expect(screen.getByLabelText(/^Token/, { selector: "input" }).closest(".jini-admin-provider-settings-field")!.querySelector(".jini-admin-provider-settings-required")).toBeNull();
     fireEvent.change(auth, { target: { value: "token" } });
     expect(token.getAttribute("aria-required")).toBe("true");
   });
@@ -257,7 +257,7 @@ describe("PluginProviderSettingsDialog", () => {
     const busy = await screen.findByRole("button", { name: /Saving…/ }) as HTMLButtonElement;
     expect(busy.disabled).toBe(true);
     expect(busy.getAttribute("aria-busy")).toBe("true");
-    expect(busy.querySelector(".provider-settings-spinner")).not.toBeNull();
+    expect(busy.querySelector(".jini-admin-provider-settings-spinner")).not.toBeNull();
     expect(saved).toBe(0);
     await act(async () => { release(); });
     await waitFor(() => expect(saved).toBe(1));
@@ -266,16 +266,23 @@ describe("PluginProviderSettingsDialog", () => {
 });
 
 describe("declared defaults, options and the secret eye", () => {
-  it("a select with a declared default starts on it when nothing is saved; saving sends it", async () => {
+  it("a select with a declared default starts on it when nothing is saved; saving sends only what changed, and the default stays the server's blank", async () => {
     const providerSettings = { "analytics-posthog": posthogCard() };
-    posthogDialog(providerSettings);
+    const port = posthogDialog(providerSettings);
+    const saves: Array<Record<string, string>> = [];
+    const realSave = port.saveProviderSettings.bind(port);
+    port.saveProviderSettings = (input) => { saves.push(input.values); return realSave(input); };
     const host = await findControl(/^Region \/ host/);
     expect(host.tagName).toBe("SELECT");
     expect(host.value).toBe("https://us.i.posthog.com");
     expect([...(host as unknown as HTMLSelectElement).options].map((option) => option.text)).toEqual(["US Cloud", "EU Cloud", "Custom…"]);
     fireEvent.change(control(/Project API key/), { target: { value: "phc_x" } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(providerSettings["analytics-posthog"].fields[0]!.value).toBe("https://us.i.posthog.com"));
+    // Jini 0.7.50 sends only the fields the person changed, so an untouched default is not written.
+    // It still applies: the server reads a blank public field as the declared default
+    // (provider-plugins.ts) and counts it as "unchanged" when checking a kept secret.
+    await waitFor(() => expect(saves).toEqual([{ apiKey: "phc_x" }]));
+    expect(providerSettings["analytics-posthog"].fields[0]!.value).toBeUndefined();
   });
 
   it("a saved value outside the options opens as Custom… with its text", async () => {
@@ -382,7 +389,8 @@ it("loads and saves the chosen provider card through the wired settings hook", a
   const id = "observability-opentelemetry";
   const endpoint = `/api/admin/v1/workspaces/workspace-local/plugins/${id}/provider-settings`;
   const writes: unknown[] = [];
-  let provider = card();
+  // The card's revision must travel back with the save (Jini's guard against saving over newer values).
+  let provider = card({ revision: "rev-1" });
   vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     if (url.includes("/settings/effective?namespace=core.language")) return Response.json({ data: [] });
@@ -406,7 +414,8 @@ it("loads and saves the chosen provider card through the wired settings hook", a
     await user.type(endpointInput, "https://new.example.test");
     await user.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
-    expect(writes).toEqual([{ values: { endpoint: "https://new.example.test", headers: "" } }]);
+    // Only the edited field is sent (Jini 0.7.50); the untouched secret stays blank and so keeps its saved value.
+    expect(writes).toEqual([{ values: { endpoint: "https://new.example.test" }, revision: "rev-1" }]);
     expect(provider.fields.find(field => field.name === "endpoint")?.value).toBe("https://new.example.test");
   } finally {
     vi.unstubAllGlobals();

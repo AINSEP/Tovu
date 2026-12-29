@@ -380,6 +380,26 @@ describe("identity editor compare-and-set basis", () => {
 });
 
 describe("onSaveRole", () => {
+  it("sends only one PATCH when the same row is submitted again before a render", async () => {
+    const { result } = await renderLoaded();
+    act(() => result.current.startEditRole(ROLE));
+    let finish!: (response: Response) => void;
+    fetchMock.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    let first!: Promise<void>;
+    let duplicate!: Promise<void>;
+    act(() => {
+      first = result.current.onSaveRole({ roleId: ROLE.id });
+      duplicate = result.current.onSaveRole({ roleId: ROLE.id });
+    });
+    await waitFor(() => expect(finish).toBeDefined());
+    await act(async () => {
+      finish(jsonResponse({ error: "bad name", code: "VALIDATION_ERROR" }, 400));
+      await Promise.all([first, duplicate]);
+    });
+    expect(fetchMock.mock.calls.filter(([, init]) => init?.method === "PATCH")).toHaveLength(1);
+    expect(result.current.editingRoleId).toBe(ROLE.id);
+  });
+
   it("on failure, leaves editingRoleId set so the row stays in edit mode", async () => {
     const { result } = await renderLoaded();
     act(() => result.current.startEditRole(ROLE));

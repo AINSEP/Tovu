@@ -1,12 +1,11 @@
 import type { Clock as ClockPort } from "@jini-ai/core/primitives";
 import type { EventBusPort, OutboxPort } from "@jini-ai/core/contracts/events";
 import { startOutboxDrainer as startJiniOutboxDrainer, type OutboxDrainer } from "@jini-ai/infra/events/outbox";
-import { outboxWorkerArgs, trackOutboxDelivery } from "@jini-ai/infra/events/domain-outbox";
-import { createNoopTracker } from "@jini-ai/diagnostics/observability";
+import { outboxWorkerArgs } from "@jini-ai/infra/events/domain-outbox";
 import type { Tracker } from "@jini-ai/core/contracts/site/diagnostics-observability";
 import { outboxRetryPolicyForEvent } from "./outbox-retry-policies.js";
-import { createOutboxHostServices } from "./outbox-worker.js";
-import { readOutboxTraceParent, withoutOutboxTraceParent } from "./outbox-trace-parent.js";
+import { createOutboxHostServices, withOutboxDeliveryTelemetry } from "./outbox-worker.js";
+import type { readOutboxTraceParent } from "./outbox-trace-parent.js";
 
 /**
  * @file Background outbox drainer: the one owner that delivers outbox rows in a site-serving process.
@@ -59,10 +58,7 @@ export function startOutboxDrainer(
   required: { outbox: OutboxPort; bus: EventBusPort; clock: ClockPort },
   optional: { intervalMs?: number; batchSize?: number; deliveryTimeoutMs?: number; onError?: (error: unknown) => void; tracker?: Tracker; queueMetrics?: OutboxQueueMetrics; readParent?: typeof readOutboxTraceParent } = {}
 ): OutboxDrainer {
-  const { tracker = createNoopTracker({}), readParent = readOutboxTraceParent, ...drainOptions } = optional;
+  const { tracker, readParent, ...drainOptions } = optional;
   const args = outboxWorkerArgs({ ...required, ...createOutboxHostServices({}) });
-  // The parent is read from the stored row, then the reserved value is stripped: subscribers (and
-  // the webhook payloads they build) never see the transport value. A timer-inherited context is
-  // neither durable nor attributable to the right request, so delivery never relies on it.
-  return startJiniOutboxDrainer({ ...args, bus: trackOutboxDelivery({ bus: args.bus, tracker }, { readParent, prepareEvent: withoutOutboxTraceParent }) }, { ...drainOptions, retryPolicyForEvent: outboxRetryPolicyForEvent });
+  return startJiniOutboxDrainer({ ...args, bus: withOutboxDeliveryTelemetry({ bus: args.bus, tracker }, { readParent }) }, { ...drainOptions, retryPolicyForEvent: outboxRetryPolicyForEvent });
 }

@@ -7,7 +7,8 @@ import test from 'node:test';
 const guidance = readFileSync(new URL('../GUIDANCE.md', import.meta.url), 'utf8');
 
 test('Tovu guidance gives the calendly embed markup and the page tools that write it', () => {
-  assert.match(guidance, /"plugin":"tovu\/calendly"/);
+  // Why: the embed names the plugin package's own publisher id, which moved to jini/calendly.
+  assert.match(guidance, /"plugin":"jini\/calendly"/);
   assert.match(guidance, /<a href="https:\/\/calendly\.com\/their-name\/30min">Book a time<\/a><\/div>/);
   assert.match(guidance, /`pages_read_html`.*`pages_write_region` or `pages_write_html`/);
 });

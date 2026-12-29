@@ -286,6 +286,34 @@ describe("upload toolbar accessible names (regression: agent-driveability audit)
     expect(document.querySelector(".media-upload-dialog")).not.toHaveAttribute("open");
   });
 
+  it("takes files dropped on the library and uploads every one", async () => {
+    const user = userEvent.setup();
+    const uploadedNames: string[] = [];
+    fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = (init?.method ?? "GET").toUpperCase();
+      if (url === "/api/admin/v1/workspaces/workspace-local/media" && method === "POST") {
+        const { filename } = JSON.parse(String(init?.body)) as { filename: string };
+        uploadedNames.push(filename);
+        return Promise.resolve(jsonResponse({ media: { ...ACTIVE_ITEM, id: filename, title: filename, slug: filename } }));
+      }
+      if (isGridUrl({ url }) && method === "GET") return Promise.resolve(jsonResponse(gridResponseBody({ url, media: [ACTIVE_ITEM] as AdminMedia[] })));
+      return Promise.reject(new Error(`unexpected ${method} ${url}`));
+    });
+    const { container } = renderScreen();
+    await waitForCard(container, "Sunset Photo.png");
+    const files = [new File(["a"], "logo.png", { type: "image/png" }), new File(["b"], "mark.png", { type: "image/png" })];
+
+    // The browser only delivers the drop when the drag-over was claimed, so both are checked.
+    const card = container.querySelector(".media-card") as HTMLElement;
+    expect(fireEvent.dragOver(card, { dataTransfer: { types: ["Files"], files } })).toBe(false);
+    fireEvent.drop(card, { dataTransfer: { types: ["Files"], files } });
+    expect(screen.getByText("logo.png, mark.png")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Upload" }));
+
+    await waitFor(() => expect(uploadedNames).toEqual(["logo.png", "mark.png"]));
+  });
+
   it("the alt-text field has a real accessible name beyond its placeholder", async () => {
     fetchMock.mockImplementation(routeFetch([{ match: "/media", handler: () => Promise.resolve(jsonResponse(MEDIA_RESPONSE)) }]));
     renderScreen();
@@ -739,6 +767,9 @@ describe("row actions via RowMenu", () => {
 });
 
 describe("metadata edit stays a partial patch", () => {
+  // Since Jini 0.7.50 every save also carries `expectedVersion`, the stored version the dialog was opened on, so
+  // the server refuses (409) a save made over a newer edit instead of overwriting it. Every other field of the
+  // patch is still only what the operator changed.
   it("editing only the alt field sends {alt: ...} and nothing else", async () => {
     const user = userEvent.setup();
     let patchBody: unknown = null;
@@ -766,7 +797,7 @@ describe("metadata edit stays a partial patch", () => {
     await user.type(altInput, "Updated alt text");
     await user.click(screen.getByRole("button", { name: "Save" }));
 
-    await waitFor(() => expect(patchBody).toEqual({ alt: "Updated alt text" }));
+    await waitFor(() => expect(patchBody).toEqual({ alt: "Updated alt text", expectedVersion: ACTIVE_ITEM.version }));
   });
 
   it("setting width/height sends {width, height} as numbers; leaving them blank sends nothing (native size)", async () => {
@@ -799,7 +830,7 @@ describe("metadata edit stays a partial patch", () => {
     await user.type(heightInput, "450");
     await user.click(screen.getByRole("button", { name: "Save" }));
 
-    await waitFor(() => expect(patchBody).toEqual({ width: 800, height: 450 }));
+    await waitFor(() => expect(patchBody).toEqual({ width: 800, height: 450, expectedVersion: ACTIVE_ITEM.version }));
   });
 
   it("clearing existing width and height sends null for native size", async () => {
@@ -823,7 +854,7 @@ describe("metadata edit stays a partial patch", () => {
     await user.clear(await screen.findByLabelText("Width (px)"));
     await user.clear(screen.getByLabelText("Height (px)"));
     await user.click(screen.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(patchBody).toEqual({ width: null, height: null }));
+    await waitFor(() => expect(patchBody).toEqual({ width: null, height: null, expectedVersion: ACTIVE_ITEM.version }));
   });
 });
 
@@ -931,7 +962,7 @@ describe("switching edit target between items (regression: stale draft overwrite
     // The whole point of the regression: B's patch is derived from B's own values only. A stale
     // instance would additionally carry A's changed title (and A's original alt/caption/credit,
     // since the whole draft object stayed bound to A) into this same payload.
-    expect(patchBody).toEqual({ credit: "Changed Beta Credit" });
+    expect(patchBody).toEqual({ credit: "Changed Beta Credit", expectedVersion: ITEM_BETA.version });
     expect(JSON.stringify(patchBody)).not.toContain("Alpha");
   });
 });
@@ -981,7 +1012,7 @@ describe("EditMediaPanel — slug field", () => {
     await user.click(screen.getByRole("button", { name: "Save" }));
 
     await waitFor(() => expect(patchBody).not.toBeNull());
-    expect(patchBody).toEqual({ slug: "renamed-slug" });
+    expect(patchBody).toEqual({ slug: "renamed-slug", expectedVersion: ACTIVE_ITEM.version });
   });
 
   it("renaming ONLY the title leaves slug out of the patch entirely — slug is not recomputed from title", async () => {
@@ -1003,7 +1034,7 @@ describe("EditMediaPanel — slug field", () => {
     await user.click(screen.getByRole("button", { name: "Save" }));
 
     await waitFor(() => expect(patchBody).not.toBeNull());
-    expect(patchBody).toEqual({ title: "A Whole New Title" });
+    expect(patchBody).toEqual({ title: "A Whole New Title", expectedVersion: ACTIVE_ITEM.version });
   });
 
   it("a 409 slug conflict from the server surfaces through the same save-error banner other failures use, naming the conflict", async () => {
@@ -1063,7 +1094,7 @@ describe("EditMediaPanel — HTML attributes field", () => {
     await user.click(screen.getByRole("button", { name: "Save" }));
 
     await waitFor(() => expect(patchBody).not.toBeNull());
-    expect(patchBody).toEqual({ htmlAttributes: 'data-motion="fade-in"' });
+    expect(patchBody).toEqual({ htmlAttributes: 'data-motion="fade-in"', expectedVersion: ACTIVE_ITEM.version });
   });
 
   it("an on* handler shows a live, specific error naming it, but does NOT disable Save (regression pin for a7cce060)", async () => {
@@ -1108,7 +1139,7 @@ describe("EditMediaPanel — HTML attributes field", () => {
     // (Jini's `updateMediaMetadata` writes nothing on a rejection, title included). What matters here
     // is narrower and load-bearing on its own: the request was actually SENT.
     await waitFor(() => expect(patchBody).not.toBeNull());
-    expect(patchBody).toEqual({ title: "A Whole New Title", htmlAttributes: 'onerror="alert(1)"' });
+    expect(patchBody).toEqual({ title: "A Whole New Title", htmlAttributes: 'onerror="alert(1)"', expectedVersion: ACTIVE_ITEM.version });
   });
 
   it("displays the server's full 400 rejection for a value the client-side check accepts", async () => {
@@ -1335,7 +1366,7 @@ describe("EditMediaPanel — caption, CSS class, pending save and copy feedback"
     await user.click(screen.getByRole("button", { name: "Save" }));
 
     expect(await screen.findByRole("button", { name: "Saving…" })).toBeDisabled();
-    expect(patchBody).toEqual({ caption: "Dusk", cssClass: "hero" });
+    expect(patchBody).toEqual({ caption: "Dusk", cssClass: "hero", expectedVersion: ACTIVE_ITEM.version });
     answerPatch();
     await waitFor(() => expect(screen.queryByRole("button", { name: "Saving…" })).not.toBeInTheDocument());
   });

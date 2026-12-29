@@ -1,11 +1,13 @@
+import { isLoopbackPeerAddress } from "@jini-ai/core/net";
 /** Tovu's private route classification. Never derive a listener from Host or forwarding headers. */
 import type { IncomingMessage } from "node:http";
-import type { Express, RequestHandler } from "express";
-import { isLoopbackAddress, localAccess as policy } from "@tovu/contracts/local-access";
+import type { Express, Request, RequestHandler, Response } from "express";
+import { localAccess as policy } from "@tovu/contracts/local-access";
 import { resolveRuntimeMode } from "#src/contracts/core/runtime-mode";
 import { siteLocalAccess } from "../../runtime/boot/local-access.js";
 import type { SiteListener } from "../../runtime/boot/site-listener-origin.js";
 import { isAuthenticatedBodyPath } from "./json-body-parsers.js";
+import { listenerAddressFor, sendLocalRefusalPage, wantsRefusalPage } from "./local-admission-page.js";
 
 type Access = Pick<typeof siteLocalAccess, "owned" | "mode" | "hasCookie">;
 type Options = { listener?: () => SiteListener; localAccess?: Access };
@@ -33,34 +35,62 @@ function socketListener(req: IncomingMessage): SiteListener {
   return { origin: `${"encrypted" in req.socket ? "https" : "http"}://${host}:${req.socket.localPort}`, address };
 }
 
+// Routes that read their own non-JSON body; each enforces its content type itself. One table, so a
+// new upload route has one place to be declared. `:x` is one path segment.
+const WORKSPACE = "/api/admin/v1/workspaces/:workspaceId";
+const OWN_BODY_ROUTES = [
+  "POST /api/attachments",
+  `POST ${WORKSPACE}/posts/:postId/template-preview`,
+  `POST ${WORKSPACE}/site-imports/uploads`,
+  `POST ${WORKSPACE}/site-imports/:importId/owner`,
+  `POST ${WORKSPACE}/plugins/install/zip`,
+  `POST ${WORKSPACE}/plugins/install/zip/preview`,
+  `POST ${WORKSPACE}/agent-plugins/install/zip`,
+  `POST ${WORKSPACE}/agent-plugins/:pluginId/update/zip`,
+  `PUT ${WORKSPACE}/site-shares/artifacts/:token/:file`,
+].map(route => {
+  const [method, path = ""] = route.split(" ");
+  return { method, path: new RegExp(`^${path.replace(/:\w+/g, "[^/]+")}/?$`, "i") };
+});
+
 function expectsJson(req: IncomingMessage, path: string): boolean {
   if (!["POST", "PATCH", "PUT", "DELETE"].includes(req.method ?? "")) return false;
   if (CALLBACK.test(path) || HANDOFF.test(path) || /^\/api\/admin\/v1\/auth\/boot-session\/?$/i.test(path)) return true;
   if (!req.headers["transfer-encoding"] && !Number(req.headers["content-length"])) return false;
-  // Vite streams, plugin-defined formats, preview form submissions and raw file uploads
-  // retain their own body readers. Base64 media and publish bundles are ordinary JSON.
+  // Vite streams and plugin-defined formats own their whole prefix. Base64 media and publish
+  // bundles are ordinary JSON.
   if (SHELL.test(path) || /^\/api\/p(?:\/|$)/i.test(path)) return false;
-  if (req.method === "POST" && /^\/api\/(?:attachments|admin\/v1\/workspaces\/[^/]+\/posts\/[^/]+\/template-preview)\/?$/i.test(path)) return false;
-  return !(req.method === "PUT" && /^\/api\/admin\/v1\/workspaces\/[^/]+\/site-shares\/artifacts\/[^/]+\/[^/]+\/?$/i.test(path));
+  return !OWN_BODY_ROUTES.some(route => route.method === req.method && route.path.test(path));
 }
 
 type Refusal = { status: number; code: string };
+
+/** The desktop owner's Local access lock, for a non-internal request on a listener this app owns. */
+function lockRefusal(req: IncomingMessage, path: string, access: Access, { boot, upgrade }: { boot: boolean; upgrade: boolean }): Refusal | undefined {
+  const mode = access.mode();
+  if (!mode) return { status: 503, code: "LOCAL_ACCESS_UNAVAILABLE" };
+  const exempt = !upgrade && ((boot && req.method === "POST") ||
+    (SHELL.test(path) && (req.method === "GET" || req.method === "HEAD")));
+  if (mode === "locked" && !exempt && !access.hasCookie({ req })) return { status: 403, code: "LOCAL_ACCESS_LOCKED" };
+  return undefined;
+}
+
+/** Internal callbacks never accept a same-origin browser; only the local boot-session route does among boots. */
+function allowsSameOrigin({ internal, boot }: { internal: boolean; boot: RegExpExecArray | null }): boolean {
+  return !internal && (!boot || Boolean(boot[1]));
+}
+
 function check(req: IncomingMessage, path: string, bound: SiteListener, access: Access, upgrade = false): Refusal | undefined {
-  if (!isLoopbackAddress({ address: bound.address })) return { status: 403, code: "LOCAL_ACCESS_REFUSED" };
+  if (!isLoopbackPeerAddress({ address: bound.address })) return { status: 403, code: "LOCAL_ACCESS_REFUSED" };
   const internal = CALLBACK.test(path) || HANDOFF.test(path);
   const boot = BOOT.exec(path);
   const verdict = policy.check({
     boundOrigin: bound.origin, rawHeaders: req.rawHeaders, remoteAddress: req.socket.remoteAddress,
-    allowSameOrigin: !internal && (!boot || Boolean(boot[1])), expectsJson: !upgrade && expectsJson(req, path),
+    allowSameOrigin: allowsSameOrigin({ internal, boot }), expectsJson: !upgrade && expectsJson(req, path),
   });
   if (!verdict.ok) return verdict;
-  if (!internal && access.owned()) {
-    const mode = access.mode();
-    if (!mode) return { status: 503, code: "LOCAL_ACCESS_UNAVAILABLE" };
-    const exempt = !upgrade && ((boot && req.method === "POST") ||
-      (SHELL.test(path) && (req.method === "GET" || req.method === "HEAD")));
-    if (mode === "locked" && !exempt && !access.hasCookie({ req })) return { status: 403, code: "LOCAL_ACCESS_LOCKED" };
-  }
+  const refusal = !internal && access.owned() ? lockRefusal(req, path, access, { boot: Boolean(boot), upgrade }) : undefined;
+  if (refusal) return refusal;
   admitted.add(req);
 }
 
@@ -79,6 +109,25 @@ export const requireLocalAdmission: RequestHandler = (req, res, next) => {
   next();
 };
 
+function usesDirectAdmission({ supervisedDev, owned, local, bound }: {
+  supervisedDev: boolean; owned: boolean; local: boolean; bound: SiteListener;
+}): boolean {
+  return supervisedDev || owned || (local && isLoopbackPeerAddress({ address: bound.address }));
+}
+
+/** Admin routes on a direct listener, the proxied admin shell, and the boot and callback routes on any listener. */
+function refuseVisitor({ req, res, status, bound }: { req: Request; res: Response; status: number; bound: SiteListener }): void {
+  const address = status === 403 ? listenerAddressFor({ req, bound }) : undefined;
+  if (address) return void res.set("Cache-Control", "no-store").redirect(302, address);
+  sendLocalRefusalPage({ res, status, bound });
+}
+
+function routeNeedsAdmission({ path, direct, proxied }: { path: string; direct: boolean; proxied: boolean }): boolean {
+  const admin = SHELL.test(path) || /^\/api\/admin(?:\/|$)/i.test(path) || isAuthenticatedBodyPath({ path });
+  return (direct && admin) || (proxied && SHELL.test(path)) ||
+    BOOT.test(path) || CALLBACK.test(path) || HANDOFF.test(path);
+}
+
 /** Mount before CORS, public parsers and the private router. Public and member routes fall through. */
 export function applyLocalAdmission(
   { app, listener, localAccess = siteLocalAccess }: Options & { app: Express },
@@ -91,12 +140,11 @@ export function applyLocalAdmission(
     if (admitted.has(req)) return next();
     const path = req.path;
     const bound = listener?.() ?? socketListener(req);
-    const direct = supervisedDev || localAccess.owned() || (local && isLoopbackAddress({ address: bound.address }));
-    const admin = SHELL.test(path) || /^\/api\/admin(?:\/|$)/i.test(path) || isAuthenticatedBodyPath({ path });
-    if (!(direct && admin) && !(proxied && SHELL.test(path)) &&
-        !BOOT.test(path) && !CALLBACK.test(path) && !HANDOFF.test(path)) return next();
+    const direct = usesDirectAdmission({ supervisedDev, owned: localAccess.owned(), local, bound });
+    if (!routeNeedsAdmission({ path, direct, proxied })) return next();
     const refusal = check(req, path, bound, localAccess);
-    if (refusal) { res.status(refusal.status).json({ code: refusal.code }); return; }
-    next();
+    if (!refusal) return next();
+    if (SHELL.test(path) && wantsRefusalPage({ req })) return refuseVisitor({ req, res, status: refusal.status, bound });
+    res.status(refusal.status).json({ code: refusal.code });
   });
 }

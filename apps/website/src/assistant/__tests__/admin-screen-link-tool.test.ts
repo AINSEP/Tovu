@@ -158,8 +158,9 @@ test("an injected http (not only https) origin is accepted and joined with the p
 
 test("the no-tab fallback resolves the actual Agent Plugins route and validates the tab", () => {
   assert.equal(buildAdminScreenPath({ path: "agent-plugins", tab: "installed" }), "/admin/addons/agent-plugins?tab=installed");
-  assert.equal(buildAdminScreenPath({ path: "addons/agent-plugins", tab: "downloaded" }), "/admin/addons/agent-plugins?tab=downloaded");
-  for (const input of [{ path: "made-up" }, { path: "posts", tab: "drafts" }, { path: "agent-plugins", tab: "ui-ux-design" }]) {
+  assert.equal(buildAdminScreenPath({ path: "addons/agent-plugins", tab: "add" }), "/admin/addons/agent-plugins?tab=add");
+  // The Downloaded tab is gone from Agent Plugins (the site Plugins screen keeps its own), so no link may point at it.
+  for (const input of [{ path: "made-up" }, { path: "posts", tab: "drafts" }, { path: "agent-plugins", tab: "ui-ux-design" }, { path: "agent-plugins", tab: "downloaded" }]) {
     assert.throws(() => buildAdminScreenPath(input), ToolInputError);
   }
 });
@@ -167,4 +168,18 @@ test("the no-tab fallback resolves the actual Agent Plugins route and validates 
 test("a whitespace-only tab is omitted, while padding around a real tab is trimmed", () => {
   assert.equal(buildAdminScreenPath({ path: "settings", tab: " \t " }), "/admin/settings");
   assert.equal(buildAdminScreenPath({ path: "settings", tab: "  external mcp  " }), "/admin/settings?tab=external+mcp");
+});
+
+test("the assistant can find an admin panel by its tab name without knowing the route", async () => {
+  const handler = buildHandlerWithEnv({});
+  const result = await call(handler, { query: "external MCP settings panel" }) as {
+    screens: Array<{ id: string; label: string; path: string; description: string }>;
+  };
+
+  assert.ok(result.screens.length <= 5, "the search returns a shortlist");
+  assert.equal(result.screens[0]?.id, "providers");
+  assert.equal(result.screens[0]?.path, "/admin/addons/integrations");
+  assert.match(result.screens[0]?.description ?? "", /External MCP/);
+  assert.deepEqual(await call(handler, { query: "unmatchablequartzterm" }), { screens: [] });
+  await assert.rejects(() => call(handler, { query: "external MCP", path: "settings" }), ToolInputError);
 });

@@ -95,6 +95,42 @@ for (const heldStep of ["readiness", "activation read"] as const) {
   });
 }
 
+// A bundled plugin whose files no longer match its pin fails every attach with the same error. Polling
+// every few seconds used to log that one failure thousands of times in a day of dev serving.
+test("an attach that fails the same way on every pass is logged once and retried with growing gaps", async (t) => {
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  const warnings = t.mock.method(console, "warn", () => {});
+  let reads = 0;
+  let attachAttempts = 0;
+  const deps = {
+    workspaceId: WORKSPACE_ID,
+    pluginRuntimeReady: Promise.resolve(),
+    // The first read seeds the poller before the plugin is enabled; every later read shows it enabled.
+    pluginActivationRepo: { listAll: async () => {
+      reads += 1;
+      return reads === 1 ? [] : [row("charts-recharts", true)];
+    } },
+    onPluginEnabled: async () => {
+      attachAttempts += 1;
+      throw new Error("INTEGRITY_FAILED: charts-recharts does not match its pinned digests");
+    },
+    onPluginDisabled: () => {},
+  } as unknown as NewsletterRouteDeps;
+  const attach = buildBootModules(deps, { useMemory: true, defaultContentDbPath: () => ":memory:", pluginActivationPollIntervalMs: 10 })
+    .find((module) => module.name === "plugin-runtime-attach")!;
+  t.after(() => attach.stop());
+  await attach.start();
+  const passes = 60;
+  for (let pass = 0; pass < passes; pass += 1) {
+    t.mock.timers.tick(10);
+    await new Promise<void>((resolve) => setImmediate(resolve));
+  }
+  const attachLogs = warnings.mock.calls.filter((call) => JSON.stringify(call.arguments).includes("failed to attach 'charts-recharts'"));
+  assert.equal(attachLogs.length, 1, "the same failure repeating on every pass is reported once");
+  assert.ok(attachAttempts >= 2, `the plugin is still retried, so a fixed install recovers (attempts: ${attachAttempts})`);
+  assert.ok(attachAttempts <= 8, `retries back off instead of running on every pass (attempts: ${attachAttempts} in ${passes} passes)`);
+});
+
 test("server polling survives removal of daemon site composition", async () => {
   const { readFileSync } = await import("node:fs");
   const source = readFileSync(new URL("../bootstrap.ts", import.meta.url), "utf8");

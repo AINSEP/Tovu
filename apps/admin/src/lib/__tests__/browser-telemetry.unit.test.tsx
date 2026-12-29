@@ -102,6 +102,23 @@ it("posts only the settled pageview using the live host's cookie and keepalive s
   }));
 });
 
+it("keeps a failed background diagnostic upload off the page-wide failure channel", async () => {
+  vi.useFakeTimers();
+  vi.resetModules();
+  vi.stubEnv("MODE", "production");
+  const fetch = vi.fn<typeof globalThis.fetch>().mockRejectedValue(new TypeError("Failed to fetch"));
+  vi.stubGlobal("fetch", fetch);
+  const { adminTelemetry } = await import("../browser-telemetry");
+  const { adminFailureChannel } = await import("../admin-failure-channel");
+
+  adminTelemetry.setSignedIn(true);
+  adminTelemetry.reportError({ error: "stream disconnected" });
+  await vi.advanceTimersByTimeAsync(0);
+
+  expect(fetch).toHaveBeenCalledExactlyOnceWith("/api/admin/v1/telemetry", expect.objectContaining({ method: "POST" }));
+  expect(adminFailureChannel.getSnapshot()).toBeNull();
+});
+
 it("caps live error posts per wall-clock minute, reopening the window once a minute passes", async () => {
   vi.useFakeTimers({ now: Date.UTC(2026, 0, 1) });
   vi.resetModules();

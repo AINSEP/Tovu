@@ -59,8 +59,12 @@ export const DEMO_CHOICES_TOOL_ID = "assistant_demo_choices";
 export const demoChoicesAgentToolCatalog: AgentToolDefinition[] = [
   {
     name: DEMO_CHOICES_TOOL_ID,
-    description:
-      "Development only. Renders a sample MCP-UI form with a radio group and a multi-select checklist, so the grouped-choice controls can be exercised in a real chat pane. Call it with no arguments to show the form; the form itself calls back with the human's selections. Writes nothing.",
+    description: [
+      "Development only. Renders a sample MCP-UI form with a radio group and a multi-select " +
+        "checklist, so the grouped-choice controls can be exercised in a real chat pane.",
+      "Arguments: Call it with no arguments to show the form; the form itself calls back with the human's selections.",
+      "Side effects: Writes nothing.",
+    ].join("\n"),
     sideEffects: "none",
     authorization: { permission: "admin.assistant.use" },
     inputSchema: {

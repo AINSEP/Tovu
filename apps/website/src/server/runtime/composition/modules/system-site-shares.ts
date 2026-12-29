@@ -3,8 +3,7 @@ import { rejectUnlessSessionCredential } from "#src/server/inbound/admin-http/de
 import { getAuthedPrincipal } from "#src/server/inbound/admin-http/admin-request-auth";
 import { getPublishTrustContext } from "#src/server/inbound/admin-http/publish-trust-auth";
 import { SiteShareExportFailure } from "@jini-ai/devops/backup/site/share-export-failure";
-import { markRouteErrorAnswer, type RouteErrorPorts } from "@jini-ai/core/contracts/server";
-import { answerProvenance, stampRecordedFailure, type AnswerProvenance } from "#src/server/inbound/shared/answer-provenance";
+import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
 import type { Express } from "express";
 import {
   siteShareAcknowledgeRoute, siteShareArtifactDeleteRoute, siteShareCreateRoute,
@@ -44,17 +43,16 @@ const STEP_BY_ROUTE = new Map<SiteShareRoute, string>([
 ]);
 
 /** `sendSiteShareFailure`'s reply, captured: the same copy, status and tracker report the hand-written
- * routes wrote, with the request facts its route-derived copy reads. `from` stands in for the response the
- * spec has not built yet, so the lifecycle's incident-or-refusal mark can be copied onto it afterwards.
+ * routes wrote, with the request facts its route-derived copy reads.
  * @complexity The shared failure lifecycle. */
-function siteShareFailureReply({ args, errors, from }: { args: SiteShareFailureArgs; errors: RouteErrorPorts; from: AnswerProvenance }, _optional: Record<string, never> = {}): { status: number; body: unknown } {
+function siteShareFailureReply({ args, errors }: { args: SiteShareFailureArgs; errors: RouteErrorPorts }, _optional: Record<string, never> = {}): { status: number; body: unknown } {
   const { error, step, method, path, authenticated } = args;
   let reply: { status: number; body: unknown } = { status: 500, body: undefined };
   sendSiteShareFailure({ error, deps: {
     refusal: SiteShareRefusal, exportFailure: SiteShareExportFailure,
     json: (body, status) => { reply = { status, body }; },
     failure: (error, options) => {
-      reply = adminFailureReply({ res: from, error, reporter: errors.reporter }, { ...options, method, route: path, discloseDetails: authenticated });
+      reply = adminFailureReply({ error, reporter: errors.reporter }, { ...options, method, route: path, discloseDetails: authenticated });
     },
   } }, { step });
   return reply;
@@ -85,33 +83,9 @@ function siteShareRouteDeps({ deps, errors }: { deps: RouteDeps; errors: RouteEr
     receiveArtifact: ({ backend, token, file, archive }: { backend: SiteShareBackend; token: string; file: string; archive: Uint8Array }) =>
       receiveSiteShareArtifact({ registry: backend.registry, site: deps.workspaceId, token, file, archive: Buffer.from(archive.buffer, archive.byteOffset, archive.byteLength) }),
     removeArtifact: ({ backend, token, file }: { backend: SiteShareBackend; token: string; file: string }) => removeSiteShareArtifact({ backend, site: deps.workspaceId, token, file }),
-    failureReply: (args) => siteShareFailureReply({ args, errors, from: answerProvenance() }),
+    failureReply: (args) => siteShareFailureReply({ args, errors }),
     maxArchiveBytes: SHARE_LIMITS.maxArchiveBytes,
   };
-}
-
-/** The spec's own gate answers 503 `UNAVAILABLE` when there is no site folder or private storage: a typed
- * refusal the owner reads, not an incident, so http-kit must not replace it with its generic 500.
- * @complexity O(1). */
-function refuseGateUnavailable(response: Response): Response {
-  if (response.status !== 503) return response;
-  return markRouteErrorAnswer({ answer: response, failure: { kind: "refusal", status: 503, error: { code: "UNAVAILABLE", message: "Site shares need a site folder and private artifact storage." } } });
-}
-
-/** Jini 0.7.43's share specs build their 5xx from the host's `failureReply` and cannot mark it, so
- * http-kit would count a second incident and swap the `SHARE_FAILED` body for its generic JSON. The spec runs
- * with a `failureReply` that remembers the lifecycle's mark, and `handle` stamps it on the answer.
- * @complexity O(1) beyond the spec's own work. */
-function stampedSiteShareSpec({ spec, errors }: { spec: SiteShareRoute; errors: RouteErrorPorts }, _optional: Record<string, never> = {}): SiteShareRoute {
-  const handle = stampRecordedFailure({
-    handle: spec.handle,
-    bind: (args, adopt) => ({ ...args, deps: { ...args.deps, failureReply: (failed) => {
-      const from = answerProvenance();
-      adopt(from);
-      return siteShareFailureReply({ args: failed, errors, from });
-    } } }),
-  }, { unrecorded: refuseGateUnavailable });
-  return { ...spec, handle };
 }
 
 /** One spec behind the admin ports, with its step's own workspace refusal. @complexity O(1). */
@@ -122,7 +96,7 @@ function mountSiteShareRoute({ errors, app, spec, routeDeps }: { errors: RouteEr
     // A missing session reached the hand-written gate's authorization, whose failure took the step's copy.
     deferMissingPrincipal: true,
   };
-  mountAdminRawRoute({ errors, app, spec: stampedSiteShareSpec({ spec, errors }), deps: routeDeps }, mount);
+  mountAdminRawRoute({ errors, app, spec, deps: routeDeps }, mount);
 }
 
 /** Authenticated management and ZIP-only download. Mounted under the existing admin session gate. */

@@ -1,5 +1,5 @@
 import { RESERVED_SEGMENTS } from "@jini-ai/cms/routing/site/reserved-paths";
-import { pagesToolHost } from "#src/features/pages/tool-host";
+import { pagesToolHost } from "#src/features/pages/__tests__/pages-tool-host.fixture";
 import { restoredEntryRefs } from "@jini-ai/cms/pages/html-inverse";
 import { warnUnindexedEntryRef } from "#src/contracts/core/entry-refs/unindexed-ref-warning";
 import { pageHtmlChangeTestDeps } from "./page-html-change-test-deps.js";
@@ -13,7 +13,7 @@ import { invokeRegisteredTool } from "../../../assistant/__tests__/fixtures/exec
 import { withContentTargets } from "../../../assistant/__tests__/fixtures/content-target-inputs.js";
 import { createPost } from "@jini-ai/cms/posts/post-create";
 import { InMemoryPostRepo } from "../../post/index.js";
-import type { DiscoveredTheme } from "../../theme/index.js";
+import type { DiscoveredTheme, PageThemeDeps } from "../../theme/index.js";
 import type { JsonObject } from "@jini-ai/core/primitives";
 import { InMemoryPagesHtmlDocumentStore } from "@jini-ai/cms/pages/html-document-store.memory";
 import { buildPagesRegistrations } from "@jini-ai/cms/pages/tool-registrations";
@@ -39,7 +39,7 @@ interface PageRead {
 /** Real domain/store plus the production batch selection and executor normalization gates. */
 function readerHarness(_required: Record<string, never>, { authorize, docBodyAsPageHtml }: Pick<Partial<PagesToolDeps>, "authorize" | "docBodyAsPageHtml"> = {}) {
   const repo = new InMemoryPostRepo({}, { initialRows: [] });
-  const deps: PagesToolDeps = {
+  const deps: PagesToolDeps & PageThemeDeps = {
     workspaceId, postRepo: repo, authorize: authorize ?? (async () => ({ allowed: true, reason: "test" })),
     ...pageHtmlChangeTestDeps(),
     pagesHtmlStore: scope => new InMemoryPagesHtmlDocumentStore({ scope, deps: { repo, clock, reportUnindexedRef: warnUnindexedEntryRef, restoredEntryRefs: (required: Omit<Parameters<typeof restoredEntryRefs>[0], "report">) => restoredEntryRefs({ ...required, report: warnUnindexedEntryRef })} }),

@@ -99,6 +99,24 @@ function registrationFor(registrations: ToolRegistration[], toolId: string): Too
   return found;
 }
 
+test("federated tool descriptions include a schema-derived input example", async () => {
+  const session = new InMemoryMcpSession({ tools: [{
+    name: "list_tables",
+    inputSchema: {
+      type: "object",
+      properties: { limit: { type: "integer", const: 5 } },
+      required: ["limit"],
+      examples: [{ limit: 99 }],
+    },
+  }] }, {});
+  const { registrations } = await federateSession({
+    session, config: CONFIG, deps: fakeDeps().deps, nativeToolIds: new Set(),
+  });
+  const { descriptor } = registrationFor(registrations, "mcp__supabase__list_tables");
+  assert.deepEqual(descriptor.inputExample, { limit: 5 });
+  assert.equal(Object.hasOwn(descriptor.inputSchema ?? {}, "examples"), false);
+});
+
 for (const path of ["direct", "boot"] as const) {
   test(`${path} federation forwards run cancellation to the remote and closes the original session`, async () => {
     const controller = new AbortController();
@@ -1254,7 +1272,7 @@ test("a hosted server that rejects the token is reported as a failed connection,
     // Fail-open per connection, and the reason must name reconnection — a 401 here means the stored
     // authorization stopped working, which is an operator action, not a transient network fault.
     assert.ok(
-      messages.some((message) => message.includes("401") && message.includes("reconnect it in Settings → External MCP")),
+      messages.some((message) => message.includes("401") && message.includes("reconnect it in Integrations → External MCP")),
       `expected a reported 401 naming the fix; got: ${JSON.stringify(messages)}`,
     );
   } finally {

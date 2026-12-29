@@ -79,11 +79,27 @@ test("describeSitesMcpTools publishes the table without leaking handlers", () =>
   const described = describeSitesMcpTools();
   assert.deepEqual(
     described.map((tool) => tool.name),
-    ["list_sites", "add_site_pointer", "reveal_site_folder", "get_page_context", "site_open", "site_power"],
+    ["list_sites", "add_site_pointer", "reveal_site_folder", "get_page_context", "site_open", "site_power", "page_window_history"],
   );
   for (const tool of described) {
     assert.equal("handler" in tool, false, "a handler function reached the wire payload");
   }
+});
+
+test("page_window_history dispatches both directions to the native window port", async () => {
+  const { context } = fakeContext();
+  const directions: string[] = [];
+  const call = (direction: string) => runSitesMcpTool({
+    name: "page_window_history", args: { direction },
+    context: { ...context, navigatePage: ({ direction: nativeDirection }) => { directions.push(nativeDirection); return true; } },
+  });
+  assert.deepEqual((await call("back")).structuredContent, { direction: "back", requested: true });
+  assert.deepEqual((await call("forward")).structuredContent, { direction: "forward", requested: true });
+  assert.equal((await call("reload")).isError, true);
+  assert.deepEqual(directions, ["goBack", "goForward"]);
+  const unavailable = await runSitesMcpTool({ name: "page_window_history", args: { direction: "back" }, context });
+  assert.equal(unavailable.isError, true);
+  assert.match(unavailable.content[0]!.text, /Focus a standalone site window/);
 });
 
 test("list_sites reports the tracked sites and whether each folder still exists", async () => {
@@ -104,6 +120,25 @@ test("list_sites reports the tracked sites and whether each folder still exists"
   // omitted it could not explain why the operator's site is not listed.
   assert.equal(byName.get("missing-site")!.present, false);
   assert.match(result.content[0]!.text, /missing-site .* \(folder missing\)/);
+});
+
+test("list_sites reports a renamed site under the name its card shows, keeping the folder name", async () => {
+  const { context } = fakeContext();
+  const renamed = siteFixture("old-name");
+  const untouched = siteFixture("same-name");
+  fs.writeFileSync(path.join(renamed, "config.json"), JSON.stringify({ name: "New Bakery" }));
+  for (const siteDir of [renamed, untouched]) {
+    trackSite({ beforeAddedRows: () => {}, projectsPath: context.projectsPath, siteDir }, { origin: SITE_ORIGIN.adopted });
+  }
+
+  const result = await runSitesMcpTool({ name: "list_sites", args: {}, context });
+
+  const bySiteDir = new Map(
+    result.structuredContent.sites.map((site: { siteDir: string }) => [site.siteDir, site]) as Array<[string, { name: string; displayName?: string }]>
+  );
+  assert.deepEqual([bySiteDir.get(renamed)!.name, bySiteDir.get(renamed)!.displayName], ["old-name", "New Bakery"]);
+  assert.equal("displayName" in bySiteDir.get(untouched)!, false, "a site that was never renamed carries no second name");
+  assert.match(result.content[0]!.text, /New Bakery — /);
 });
 
 test("add_site_pointer tracks a real site as adopted", async () => {

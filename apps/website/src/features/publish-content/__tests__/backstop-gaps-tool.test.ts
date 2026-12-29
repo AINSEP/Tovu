@@ -7,7 +7,7 @@ import type { PublishContentDeps } from "../type-registry.js";
 import type { PublishContentToolDeps } from "../tool-deps.js";
 import { publishContentAgentToolCatalog } from "@jini-ai/cms/publish/content/agent-tools";
 
-test("the assistant may read gaps but has no backstop send, confirm or undo tool", async () => {
+test("the publish content catalog exposes a read-only backstop gaps tool", async () => {
   let reads = 0;
   const gaps = [{ label: "table:p_widgets", count: 4, lastReason: "Emergency footer fix", lastAt: "2026-10-04T00:00:00.000Z" }];
   const deps = { workspaceId: "ws", authorize: async () => ({ allowed: true, reason: "test" }), publishTrustProvisioning: {},

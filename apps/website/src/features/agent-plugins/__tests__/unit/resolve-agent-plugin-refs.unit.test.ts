@@ -265,9 +265,11 @@ test("GUARD: a well-formed file with enabled:false still gives the existing 'not
 
     assert.deepEqual(result, {
       ok: false,
+      // Jini's default refusal: the reader may be an assistant that can switch the plugin on itself, so it does
+      // not send the step to a person only. The host passes no inactiveMessage of its own.
       reason:
-        "Agent Plugin 'ui-ux-design' is installed in this workspace but is not enabled — it ships with Tovu and " +
-        "stays inactive until an operator turns it on. Enable it before pinning it to a run.",
+        "Agent Plugin 'ui-ux-design' is installed in this workspace but is not enabled (it is switched off). " +
+        "Switch it on with the host's plugin tool if there is one, otherwise ask the person to switch it on, then try again.",
     });
   } finally {
     await forceRemove(cwd);

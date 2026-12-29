@@ -10,6 +10,7 @@ import type { Express } from "express";
 import { inspectStaticPublish } from "@jini-ai/devops/deploy/site/static-publish/inspection";
 import { composePublishCredentialSource } from "#src/features/deployments/static-publish/credentials";
 import { getPublishRunSnapshot } from "#src/features/deployments/static-publish/publish-run";
+import { exportForPublish } from "#src/features/deployments/static-publish/host-warnings";
 import { createAdminPublishStart, startPublishRun } from "@jini-ai/devops/deploy/site/static-publish/publish-run";
 import { listPublishDestinations } from "@jini-ai/devops/deploy/site/static-publish/publish-history";
 import { missingRequiredFieldMessage, planStaticPublish, readStaticPublishConfig, unknownTargetMessage } from "@jini-ai/devops/deploy/site/static-publish/adapter";
@@ -116,7 +117,7 @@ function startAdminPublish({ context, principal, parsed, config }: { context: Pu
   return createAdminPublishStart({
     start: startPublishRun,
     deps: { credentialSource, loadDeployTargets: deps.loadDeployTargets, tracker: deps.tracker, observability: deps.observability, formDestination: deps.formDestination, publicPageSecurityHeaders: deps.publicPageSecurityHeaders, pluginExportHosts: deps.pluginExportHosts, ...staticPublishPorts },
-    input: { workspaceId: deps.workspaceId, publishOutputRootDir: deps.publishOutputRootDir, idGen: deps.idGen, exportSiteBound: deps.exportSiteBound },
+    input: { workspaceId: deps.workspaceId, publishOutputRootDir: deps.publishOutputRootDir, idGen: deps.idGen, exportSiteBound: exportForPublish({ exportSiteBound: deps.exportSiteBound }) },
     clock: deps.clock,
     historyStore: deps.publishHistoryStore,
   })({ principal, parsed, config });
@@ -170,6 +171,18 @@ export function registerAdminPublishTriggerRoute({ app, context, errors }: { app
   });
 }
 
+type PublishDestinationDeps = Pick<RouteDeps, "workspaceId" | "loadDeployTargets" | "publishContentPeerRepo" | "publishHistoryStore">;
+
+/** Both entry points use the same history and peer projection, with the caller's own peer permission. */
+export function publishDestinationReads({ deps }: { deps: PublishDestinationDeps }, _options = {}) {
+  return {
+    loadRegistry: () => deps.loadDeployTargets({ workspaceId: deps.workspaceId }),
+    listPeers: () => listPublishContentPeers({ deps: { repo: deps.publishContentPeerRepo }, input: { workspaceId: deps.workspaceId } }),
+    listDestinations: ({ registry, peers }: Pick<Parameters<typeof listPublishDestinations>[0], "registry" | "peers">) =>
+      listPublishDestinations({ workspaceId: deps.workspaceId, historyStore: deps.publishHistoryStore, registry, peers, peerKind: PUBLISH_PEER_HISTORY_KIND }),
+  };
+}
+
 export function registerAdminPublishDestinationsRoute({ app, context, errors }: { app: Express; context: PublishSiteContext; errors: RouteErrorPorts }, _optional: Record<string, never> = {}): void {
   const { deps } = context;
   return registerPublishDestinationsRoute({
@@ -179,9 +192,7 @@ export function registerAdminPublishDestinationsRoute({ app, context, errors }: 
       }),
     }, { failureWriter: ({ res, error }) => route.failure({ error, incident: (error, options) => { sendAdminFailure({ res, error, reporter: errors.reporter }, options); } }) }),
     workspaceId: deps.workspaceId,
-    loadRegistry: () => deps.loadDeployTargets({ workspaceId: deps.workspaceId }),
-    listPeers: () => listPublishContentPeers({ deps: { repo: deps.publishContentPeerRepo }, input: { workspaceId: deps.workspaceId } }),
-    listDestinations: ({ registry, peers }) => listPublishDestinations({ workspaceId: deps.workspaceId, historyStore: deps.publishHistoryStore, registry, peers, peerKind: PUBLISH_PEER_HISTORY_KIND }),
+    ...publishDestinationReads({ deps }),
     authorize: deps.authorize,
     authorizeForTrust: publishTrustAuthorizeFor,
     operation: "routes/system/publish-site",

@@ -1,41 +1,28 @@
 // @unrun: authored 2026-10-04 by an agent, NEVER EXECUTED; selectors and flows unverified.
-import { readFileSync } from "node:fs";
 import path from "node:path";
-import ts from "typescript";
 import { ADDONS_PANEL_PATHS } from "../support/addons-route-fixture.js";
-import { adminPanelsLiteral } from "../support/admin-panels-literal.js";
+import { readShippedPanelDeclarations } from "../support/admin-panel-declarations.js";
 
 import { attemptLoginAsAdmin, logoutAsAdmin } from "../auth-fixtures.js";
 import { JOURNEY_ADMIN_PASSWORD, JOURNEY_ADMIN_USER, PUBLIC_URL, expect, hasHorizontalScroll, test } from "./_fixtures.js";
+import { LOGIN_CARD_SELECTOR, LOGIN_ERROR_SELECTOR } from "../support/login-screen.js";
 
 /**
  * Smoke journeys (SCOPE.md W1, W11, W12): login/logout, every seeded public route, and every admin
  * panel route loading without an uncaught error, a 5xx, or a kick back to the login card.
  *
  * W12 reads panel ids from `apps/admin/src/panels.tsx` with the TS parser (same approach as
- * `admin-visual-regression.spec.ts`), so a new panel becomes a new test automatically.
+ * `admin-visual.pins.journey.ts`), spread groups included, so a new panel becomes a new test automatically.
  */
 const REPO_ROOT = path.resolve(import.meta.dirname, "../../..");
 const SEEDED_PUBLIC_ROUTES = ["/", "/welcome", "/blog"];
-
-function readPanelIds(): string[] {
-  const filename = path.join(REPO_ROOT, "apps/admin/src/panels.tsx");
-  const source = ts.createSourceFile(filename, readFileSync(filename, "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
-  const ids = adminPanelsLiteral(source).elements.flatMap((element) => {
-    if (!ts.isObjectLiteralExpression(element)) return [];
-    const id = element.properties.find((p) => ts.isPropertyAssignment(p) && p.name.getText() === "id");
-    return id && ts.isPropertyAssignment(id) && ts.isStringLiteral(id.initializer) ? [id.initializer.text] : [];
-  });
-  if (ids.length === 0) throw new Error("ADMIN_PANELS not found or empty; refusing to silently test nothing.");
-  return ids;
-}
 
 test.describe("W1 login and session", () => {
   test.use({ storageState: { cookies: [], origins: [] } });
 
   test("wrong password keeps the login card and shows an error", { tag: ["@unrun"] }, async ({ page }) => {
     await attemptLoginAsAdmin(page, { username: JOURNEY_ADMIN_USER, password: "definitely-wrong" });
-    await expect(page.locator(".login-error")).toBeVisible();
+    await expect(page.locator(LOGIN_ERROR_SELECTOR)).toBeVisible();
     await expect(page.locator(".jini-admin-layout")).toHaveCount(0);
   });
 
@@ -44,7 +31,7 @@ test.describe("W1 login and session", () => {
     await expect(page.locator(".jini-admin-layout")).toBeVisible();
     await page.reload();
     await expect(page.locator(".jini-admin-layout")).toBeVisible();
-    await expect(page.locator(".login-card")).toHaveCount(0);
+    await expect(page.locator(LOGIN_CARD_SELECTOR)).toHaveCount(0);
     await logoutAsAdmin(page);
     // Back/forward after logout must not resurrect the authenticated shell from history.
     await page.goBack();
@@ -54,13 +41,13 @@ test.describe("W1 login and session", () => {
 
   test("login screen baseline", { tag: ["@unrun"] }, async ({ page }) => {
     await page.goto("/admin/");
-    await expect(page.locator(".login-card")).toBeVisible();
+    await expect(page.locator(LOGIN_CARD_SELECTOR)).toBeVisible();
     await expect(page).toHaveScreenshot("login-card.png");
   });
 
   test("login form is usable with the keyboard alone", { tag: ["@unrun"] }, async ({ page }) => {
     await page.goto("/admin/");
-    await expect(page.locator(".login-card")).toBeVisible();
+    await expect(page.locator(LOGIN_CARD_SELECTOR)).toBeVisible();
     await page.getByLabel("Username").focus();
     await page.keyboard.press("ControlOrMeta+A");
     await page.keyboard.type(JOURNEY_ADMIN_USER);
@@ -95,7 +82,7 @@ test.describe("W11 public rendering smoke", () => {
 });
 
 test.describe("W12 every admin panel loads", () => {
-  for (const id of readPanelIds()) {
+  for (const { id } of readShippedPanelDeclarations({ repoRoot: REPO_ROOT })) {
     test(`/admin${ADDONS_PANEL_PATHS[id] ?? `/${id}`} renders inside the shell with no 5xx`, { tag: ["@unrun"] }, async ({ page }) => {
       const serverErrors: string[] = [];
       page.on("response", (response) => {
@@ -103,7 +90,7 @@ test.describe("W12 every admin panel loads", () => {
       });
       await page.goto(`/admin${ADDONS_PANEL_PATHS[id] ?? `/${id}`}`);
       await expect(page.locator(".jini-admin-layout")).toBeVisible();
-      await expect(page.locator(".login-card")).toHaveCount(0);
+      await expect(page.locator(LOGIN_CARD_SELECTOR)).toHaveCount(0);
       await expect(page.locator("main, [role=main]").first()).not.toBeEmpty();
       expect(serverErrors).toEqual([]);
     });

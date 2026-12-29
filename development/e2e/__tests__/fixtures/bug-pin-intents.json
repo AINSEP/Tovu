@@ -12,11 +12,24 @@
       "\"unauthenticated requests never reach the daemon\""
     ],
     "comments": [
-      "d4974c5f3676cb6cdc4228c7733606c0b219e91c31b098bdfc37b2a9d2d40b3e",
-      "e2fea1397b86290cfc82fb4dab785a9e4966887d4c17576f7fe731e5ae8221c1",
+      "8ac82d46ffe6dee059879da2cffebeb5603aa03170339bf116808a37ede5b63f",
+      "0ef6136e78eccec0aa0baa64a64655104f73837dc7cd6a5b9ebd2740969af6cf",
       "38f7ad75c10e28827e9462cc0866feaaa1228c400e20df72dcf68842aef2af3e",
       "9ef2b8537095a833b8855dc37451c28290a3e4144ccb1888f45c3a0f37a23eba"
-    ]
+    ],
+    "superseded": {
+      "reference": "ADS-memory/.local-artifacts/e2e-consolidation/STATIC-REVIEW.md",
+      "whyComments": [
+        {
+          "hash": "d4974c5f3676cb6cdc4228c7733606c0b219e91c31b098bdfc37b2a9d2d40b3e",
+          "comment": "/**\n * @file Real-HTTP contract tests for the A2UI/MCP-UI inbound transport (ADR-055 Decision 1),\n * exercised against the REAL running Tovu proxy (`src/server/modules/assistant.ts`) fronting the\n * REAL daemon process this suite's `webServer` block spawns — not a hand-built express app, and not\n * a mocked `ToolExecutor`/`SurfaceExchangeStore`. This is deliberately the negative-path subset of\n * the transport's contract: every case here is reachable with NO open exchange and no agent run at\n * all, so it stays fast and deterministic enough to run on every CI build.\n *\n * The positive-path properties — a live exchange actually receiving a human's click, the buffered\n * inbox not dropping a raced delivery, cross-principal isolation against a REAL open exchange, and\n * an actual `A2uiSurfaceCard`/`McpUiSurfaceCard` mounting in the browser — were verified by hand in\n * this same dispatch (`ADS-memory/.local-artifacts/reports/20260804-a2ui-e2e-verification.md`)\n * against a real `claude -p` agent run, but are NOT re-created here: they need a real spawned agent\n * CLI (they also used to need `TOVU_ENABLE_DEMO_TOOLS=1`, removed 2026-08-26), which is too\n * slow/costly (~$0.20,\n * ~3 minutes, an external model call) to hang a routine CI run on. That gap is a known, disclosed\n * limitation of this file, not an oversight — see the report above for why.\n */"
+        },
+        {
+          "hash": "e2fea1397b86290cfc82fb4dab785a9e4966887d4c17576f7fe731e5ae8221c1",
+          "comment": "/**\n * Tovu's own HTTP server answers `webServer.url` (and therefore lets Playwright's readiness probe\n * pass) BEFORE its agent daemon child process has finished spawning (`src/index.ts`'s\n * `spawnAgentDaemon` runs from inside `app.listen()`'s own callback, asynchronously, after\n * migrations settle). A test that posts to a proxied route immediately after the suite starts can\n * race that gap and see a spurious `502 {\"code\":\"BAD_GATEWAY\"}` from `forwardToAgentDaemon`'s own\n * `ECONNREFUSED` catch — confirmed live, 2026-08-04 (see this dispatch's verification report).\n * Not a product bug: a human clicking through the UI is never that fast. Absorbed here with a short\n * poll rather than a bare `waitForTimeout`, so the suite is not flaky under CI load.\n */"
+        }
+      ]
+    }
   },
   {
     "name": "access-tokens.spec.ts",
@@ -153,7 +166,7 @@
       "\"selecting the Agent Plugin row via the SLASH trigger pins the chip and leaves the draft empty\""
     ],
     "comments": [
-      "c47556dd0c275d6cb621cc1474827e7f6344d9b78ebde84e8baabff9560b8603",
+      "f815d6c66cf528ed7b94f54f6577d56bf86321d92c462410438efa83ee5f73f5",
       "f1e246169b549b355c0a84b515173cdb372e22615b48afd88b0da47d4d9f0e5f",
       "8acd1e0cc58b53d1a64cef964f2a95470c251791f150482c02988133ada19f33",
       "29c0230698495325006ee2af5a21835dde6ce099a22ef879bc1dbc0bf62ff2d6",
@@ -175,7 +188,16 @@
       "066e8be67e95201a428e8040ad34981b4c2d5aa4934cbacb5326082aacd88dda",
       "b5aa95f0c07cf8921147ad56976b0ac2706afbdc5a7e7b9eb773a602382e6f29",
       "bcb2227ee4859b79c96eb509a313601c31e339dd398397767221f417c19d5a58"
-    ]
+    ],
+    "superseded": {
+      "reference": "ADS-memory/.local-artifacts/e2e-consolidation/STATIC-REVIEW.md",
+      "whyComments": [
+        {
+          "hash": "c47556dd0c275d6cb621cc1474827e7f6344d9b78ebde84e8baabff9560b8603",
+          "comment": "/**\n * @file Deterministic, self-asserting proof that \"the operator pins the UI/UX Design Agent Plugin\n * from the composer's '+' menu -> its real ref reaches the agent\" actually works end to end on the\n * CLIENT side, without ever depending on what a model replies.\n *\n * Split deliberately into two halves that meet in the middle (this dispatch's own design\n * guidance): this file is HALF 1, the browser half. HALF 2\n * (`src/server/agent-daemon/__tests__/plugin-prompt-prefix.unit.test.ts`) proves the SERVER half —\n * that a resolved `pluginRefIds` array really does get turned into the real installed SKILL.md\n * text and prepended onto the prompt. Together they prove the whole chain without a single\n * assertion on generated model output, which would be non-deterministic and worthless as a gate.\n *\n * Three deterministic claims, all client-observable, none of them \"what did the agent say back\":\n *\n * 1. Selecting \"UI/UX Design (Agent Plugin)\" from the \"+\" menu renders a removable chip\n *    (`.jini-attachment-chip`, `SelectedAgentPluginTray.tsx`) and does NOT type anything into the\n *    composer textarea — `resolveComposerDiscoveryOutcome` (`AssistantDock.hooks.tsx:884-887`)\n *    returns before ever touching the draft for a `pluginRefId` capability.\n * 2. Clicking the chip's × (`button[aria-label=\"Remove UI/UX Design (Agent Plugin)\"]`) removes it.\n * 3. On send, the REAL outbound `POST /api/runs` body's `contextRef` (a JSON string,\n *    `assistant-transport.ts`'s `buildLocalCliContextRef`) contains `pluginRefIds: [\"ui-ux-design\"]`\n *    — intercepted via `page.route`, asserted directly against the parsed request body, never\n *    against a rendered reply.\n *\n * The `POST /api/runs` request is intercepted and fulfilled with a synthetic run id rather than\n * allowed to reach the real agent daemon: per this repo's own architecture (`ADR-049` — Tovu\n * launches real coding-agent CLI subprocesses, not an API), letting the request through would\n * spawn a real CLI process on whatever machine runs this suite, which is exactly the\n * non-deterministic dependency this split is designed to avoid. Capturing the request body BEFORE\n * fulfilling it proves the browser really sent the right payload, independent of whether a daemon\n * or CLI is even installed on the runner.\n */"
+        }
+      ]
+    }
   },
   {
     "name": "admin-composer-attachment-picker.spec.ts",
@@ -184,6 +206,7 @@
       "\"the composer's file input carries no accept filter, so the OS dialog cannot exclude any file\"",
       "\"text, code, and config files all upload through the picker and classify as 'file'\"",
       "\"real images classify as 'image', a binary non-image and odd filenames still classify as 'file'\"",
+      "\"the attachment preview displays a decoded image\"",
       "\"a zero-byte attachment is rejected by the daemon, with no chip added\"",
       "\"a file over the 50 MB per-attachment cap is rejected before any upload request, with no chip added\""
     ],
@@ -520,7 +543,7 @@
       "c8b917a536e184e78821ed1e490cd1d0b692803706bb48f63ec672e99b4ff911",
       "d02a0a8f12600f12ac99de818eab09647442ea43af014528a9cd2e8fff971fc4",
       "324ab5ca3d5148ea26951cc49623c4fe57bca0b259398124424e4bc90aae2170",
-      "9dcdfdabf28e427468fe3fcd91120822633b417de152213ac029b3d62b02bc5d",
+      "1b60502c8e4322defdc7a9e16dcd876e3664c568608ac736984db92a0b3c1a55",
       "68ab0f7e20bc1698daf54bb56fa6c0b02c726a1f586a9f72813c672d854c2558"
     ],
     "superseded": {
@@ -538,6 +561,10 @@
         {
           "hash": "a51ef0bf01f72bb76d45e429f5a553a742d731ac84f72de75b5bf0d503a738c5",
           "comment": "/**\n * Reads `property` from the element matched by `selector` (or a probe of `probeClass` inside\n * `probeParent` when no such element is rendered), next to `--primary` resolved on that element.\n */"
+        },
+        {
+          "hash": "9dcdfdabf28e427468fe3fcd91120822633b417de152213ac029b3d62b02bc5d",
+          "comment": "/**\n * Reads `property` from the element matched by `selector` (or a probe of `probeClass` inside\n * `probeParent` when no such element is rendered), next to `--primary` resolved on that element.\n * A missing `--primary` fails explicitly rather than painting an inherited text colour as the\n * reference. An SVG target (the sidebar icon) is referenced from its HTML parent, since an HTML\n * span inside `<svg>` is not a rendered box.\n */"
         }
       ]
     }
@@ -570,9 +597,9 @@
       "\"Themes: the shared TabBar screen holds the same contract\""
     ],
     "comments": [
-      "5be6a45a79039414abfc7a91cf7716b9573b47557d30f955ec711aa4ee73914c",
-      "ebf6cff1abc823eb6a6cafe2af9b17e780ad22c320c6822ee3b137d7fc799243",
-      "84e86e2e0ed956ec27993ffac0fa77d3f25f1c986117bd5aeab9c6aeaaba2c58",
+      "c240641e9672a9424c677e18e7415d5571f770a68174b50e3656aeee199e094f",
+      "b89bb4aee93431f42974801e2a7ceb513b20f7ac2914e968e2cac4d17c730f4b",
+      "0710a169c08f8d8bc0881439fd3e04d9013edea3f5e487a8ff2db53728744e0b",
       "c9eaa1956311274bcea036ae7ffe25578491d9381555e2ce4c803b95f5865eee",
       "1b61bd48f108bd02995fa63e4844f9572bcef2be538ec357235d46c7f7caa852",
       "ab43f0b6e8bff7d2316a82d6d72e2e204073e5a42c305d214e7318eca187968d",
@@ -586,7 +613,24 @@
       "8e729a130845f910125a1bfa4a889ac09604cf623f5d0bf8e377c0ee7fbb8243",
       "be6a8e4baef4bb2ae580a3b01449928287cad34649f91955eabf676ea974dcc6",
       "01ef1a9ff5ddf577750b1cca5ae84424b2750acee362511dbc26de8273451298"
-    ]
+    ],
+    "superseded": {
+      "reference": "ADS-memory/.local-artifacts/e2e-consolidation/STATIC-REVIEW.md",
+      "whyComments": [
+        {
+          "hash": "5be6a45a79039414abfc7a91cf7716b9573b47557d30f955ec711aa4ee73914c",
+          "comment": "/**\n * @file Regression test for the admin shell's phantom vertical document scroll, found live (owner\n * UI/UX pass on the Deployment panel, 2026-08-15): *\"there's a scroll issue here where if I go down\n * there's a bunch of white space.\"*\n *\n * ## The defect\n *\n * `.admin-layout` is `height: 100vh; overflow: hidden` and `.admin-content` is the real scroller\n * (`overflow-y: auto`), so the DOCUMENT itself must never scroll — every screen in this admin is a\n * fixed-viewport shell with two independent internal scrollers (the sidebar `.cms-nav` and the\n * content `main`). It scrolled anyway: 341px of blank page below a layout that ends at the viewport\n * edge, with the sidebar's own divider visibly stopping partway up the white area.\n *\n * The cause was `.visually-hidden` (`styles.css`, ONE global rule, 22 uses across 8 components).\n * It was `position: absolute` with NO `top`/`left`, so its offsets resolved against its static\n * position — measured inside its containing block, which is whatever ancestor is positioned. For\n * `.tab-bar-item` (a plain `<button>`, `position: static`) that is the initial containing block,\n * i.e. the document. `TabBar.tsx`'s accessible \", Connected\" suffix on a connected publish-target\n * tab therefore computed `top: 1049.67px` and stretched `document.scrollHeight` to 1050px.\n *\n * Critically, `.admin-content`'s `overflow-y: auto` could NOT clip it: a static ancestor is not a\n * containing block, so the span was never inside that scroll box in the first place. That is why\n * the obvious fix — locking `html`/`body` with `overflow: hidden` — was measured and does NOT work\n * here (document scroll stayed at 341px). The fix is `top: 0; left: 0` on `.visually-hidden`,\n * pinning it to its containing block's origin instead of its static position.\n *\n * ## Why the probe is injected rather than driven through the real UI\n *\n * The production trigger is a publish target with a SAVED credential — only then does `TabBar`\n * render a `dot` and its \", Connected\" suffix. This config boots a hermetic `TOVU_DB=memory`\n * server, so no credential exists and no such span is ever rendered.\n *\n * That is not a detail to paper over: an earlier revision of this file asserted only\n * `maxDocumentScrollY === 0` on the real page and passed **with the fix reverted**, because the\n * element that causes the bug was not on screen at all. A green result there measured \"this\n * hermetic database has no saved credentials\", not \"the shell contains its overflow\".\n *\n * So the first test injects the exact DOM shape instead: a `.visually-hidden` span whose ancestor\n * chain is entirely `position: static`, placed at the bottom of the tall content flow. That is the\n * same geometry `.tab-bar-item` produces, it depends on no seeded state, and it is verified to fail\n * against the unfixed rule and pass against the fixed one.\n *\n * jsdom has no layout engine, so `scrollHeight`/`clientHeight` are meaningless there and no unit\n * test at any level can observe any of this. The config pins a 1440x720 viewport — SHORTER than\n * the page content — because the bug is only reachable when the content actually overflows.\n *\n * No `waitForLoadState(\"networkidle\")` anywhere here — confirmed live (project memory) that it\n * never resolves against this admin app. Every wait is an explicit element/state wait instead.\n */"
+        },
+        {
+          "hash": "ebf6cff1abc823eb6a6cafe2af9b17e780ad22c320c6822ee3b137d7fc799243",
+          "comment": "/** The shell's own contract, asserted directly: `.admin-layout` is `height: 100vh; overflow:\n *  hidden`, so the document has nothing to scroll. Reads the max scroll the browser will actually\n *  honour rather than comparing `scrollHeight` to `clientHeight` — an element can report a taller\n *  scrollHeight than it lets you reach, and what the owner saw was real reachable blank space, so\n *  the assertion should measure the thing they experienced. */"
+        },
+        {
+          "hash": "84e86e2e0ed956ec27993ffac0fa77d3f25f1c986117bd5aeab9c6aeaaba2c58",
+          "comment": "/**\n * Appends a `.visually-hidden` span at the bottom of the content scroller, inside a wrapper that is\n * `position: static` — reproducing `.tab-bar-item`'s geometry exactly.\n *\n * Appended to `.admin-content` itself rather than nested inside a card: `.card` and several of its\n * children are `position: relative`, which would give the span a containing block INSIDE the scroll\n * box and mask the very bug under test. `.admin-content` is static, so the span's containing block\n * resolves to the initial containing block — the condition that makes it escape the scroller.\n *\n * Returns the probe's static-position offset so the caller can assert the setup actually put it\n * below the fold; a probe that lands inside the first viewport proves nothing either way.\n */"
+        }
+      ]
+    }
   },
   {
     "name": "admin-visual-parity.spec.ts",
@@ -601,13 +645,22 @@
       "\"captures Menus (control)\""
     ],
     "comments": [
-      "e0d2cebceaffb5775435df18eb650f6ef0b2f160df63b93f1f37f02985b8255f",
+      "2756067cf0091d6067c6413d3433ac99698139a37d814c6e83bd79e714bdba15",
       "78e5c20bf75fdf394fb60647e7af641a4820987bce618d29eea539fd7274196c",
       "c13a42ce681e7c426acb99c73f5022a4c8b748e73cb6ed46cde1eb4925d3921d",
       "0ab59697eec3a59cb1c988b731269455f5bc92381d84fdf3558cdbe90c58cab6",
       "0c9848f8bd4817563b5edab28cc9d7fe14211cae077cf758a13e6915d8a12489",
       "77bf74f481557a4fb45e515562a6dcf1186fe599296fb5b49714f44e9e59368d"
-    ]
+    ],
+    "superseded": {
+      "reference": "ADS-memory/.local-artifacts/e2e-consolidation/STATIC-REVIEW.md",
+      "whyComments": [
+        {
+          "hash": "e0d2cebceaffb5775435df18eb650f6ef0b2f160df63b93f1f37f02985b8255f",
+          "comment": "/**\n * @file Visual-parity audit — Settings/Posts (reference idiom, per the owner) vs Workspace/Taxonomy\n * (reported \"look worse\"), with Media/Menus as controls. Written for the 2026-08-05 web-design pass\n * after the owner rejected an earlier code-only review (\"Workspace matches the house idiom, no\n * defect found\") on the grounds that they're looking at rendered pixels, not source.\n *\n * This is a capture-and-save tool, not a pass/fail regression: every \"test\" below just navigates to\n * one admin section and writes a full-page screenshot to `ADS-memory/reports/`, so the images can be\n * diffed by eye and rerun after a fix for a real before/after. Run against `playwright.visual-\n * parity.config.ts`'s hermetic `TOVU_DB=memory` boot — never the real `infra/content.db`.\n *\n * Categories & Tags renders empty in a fresh memory boot (`seed.ts` seeds posts/media/menus but no\n * taxonomies), which would hide the owner's actual complaint (a page with real dummy categories/tags\n * on it). The first test creates two demo taxonomies through the real \"New taxonomy\"/\"Add term\" UI\n * (not a raw API bypass) — one flat, one hierarchical with a parent/child pair — so the capture shows\n * the same shape of screen the owner is looking at.\n *\n * `SNAPSHOT_DIR` is overridable so the same spec produces `before/` and `after/` sets across a fix\n * without editing this file twice.\n */"
+        }
+      ]
+    }
   },
   {
     "name": "admin-visual-regression.spec.ts",
@@ -652,14 +705,14 @@
       "ed47bb7009168caceecf88edf9305ecf2afc597b396c9825931ec0d62b55cb5b",
       "e767584bd0c6b30bd91df802becc4826cb9dc102110244eab05350111d4f5f50",
       "861f7c2b324405507a10f20d9cb0486386a71cf75b760d1ee7402d4d78075df0",
-      "919389d3cafb911cfd029b36d7a2b4fb91143058be5f77b8470e3c680bac137e",
+      "a24495ed15e8d65c64155a3058124752baad26269cea3802c7725982daac83bd",
       "e1dda2ecc78706e67937bdfb31e8e259d1c101ad7cfe5feac79536b510a8564e",
       "ac17dddc53862dcb56b5c1fb138c75c0cd1a23ca3c4b03d5b226108023adb98a",
       "9829b50694627ee4c66b7e7b0c6ec1b1941a3951d7b3d5a4ebfacb26e033a000",
       "7437679e1d253f65b1bd2a9320e4faef7350fcca1b8a6b33fd1c95c47cf28ca7",
       "44cc03c575fd300e8a17dc1a162859cece42b5c5aef385bd91465d1063775a4d",
       "b018ef004fc3e24160f7b91c34cc811152f98eeea6f0e8fa0a7576428f085b44",
-      "f1048dcdba222e2f4e3e95ebf03c079dc5a3cfb60a0910b8c81a93e2931c2bbf",
+      "cf6ce7c78c893d31178fe4dd781a9f18661b5a5959bb0f9838f6b7d8e89e536c",
       "db8581562f42102b259f6cf95db5ee989eefc73fa228b12ea5ceb869cf7c95da",
       "b7e56db75b2fa094f03d9001436c87c61d831523ca8f1bb4955de082977dbcfa",
       "287a99ba7e6cee8c64e892cfcab838ef622f8a820380920024ee98fcabd8d44c",
@@ -677,7 +730,7 @@
       "6c4284a5b20b8cbcab27379cc18c5a891beb67e3c3051e174def7f25aaf24dd9",
       "46ae5073d82231d17271df3c1934af8f9ecdae21478e6a5b6069ff6cef94698d",
       "8f5d1795b15100ad62aa9d7a25cc4fc5344edcb7c3b178d3fde00ee1f098878c",
-      "de8b31c6a00cafb4d3c2c9c45c1aa430352813ceae77492ddbd6ca4f10394ca5",
+      "18e78b97bb189278a309ee73a42fa5e1c97d41bd8ce0769c0b753a0181f8aedf",
       "db3509715421051b1009e44735d69f3a7a5b3a34c7377734cdf427898613253c",
       "54784234902557d6b8b9f9c47167080a4caea944001118237e282c66eb0404fa",
       "588ed7af2e2cb4d5e90b1434733c38d23123abcc2cad856092b96fbcce820834",
@@ -688,15 +741,34 @@
       "996c2ce06bf6497f159121f02f7dcbc1ab404bb29206ec9a0cd2f77b68238d90",
       "3fb04c87e0fecefc9e1ad8612696c273c85516037113cc71eb31c1b4d5cf6537",
       "54d5f41a10fbb79c2f332f72ceeeaddba10531311e479008243a7eb38b5806ba",
-      "c49a21ddae133f238f5db1ab5a05a10dedcea3c01ec665b6ac590812e915229b",
-      "26b535db90cd9fa8bef2d958eeb75f10e7d2eae28eea315fc677edad40efe051"
+      "4a7946c4d8cd812f77fdd1158b801e5bf99bb2e203ba59c150df7e528531eff9"
     ],
     "superseded": {
       "reference": "ADS-memory/.local-artifacts/e2e-consolidation/STATIC-REVIEW.md",
       "whyComments": [
         {
           "hash": "9e33459adbdfcbafc876dadf0708f8fca15252a4a3992ed524091aa06369f556",
-          "comment": "/**\n * Admin + assistant visual regression README\n * Check: npm run test:visual:regression\n * Intentionally create/update approved baselines: npm run test:visual:regression -- --update-snapshots=all\n * Review and commit the PNGs in development/e2e/admin-visual-regression.spec.ts-snapshots/.\n * Use the same OS, Playwright Chromium version, and fonts for update/check (OS is in each filename).\n * Failed comparisons write *-actual.png, *-expected.png and *-diff.png under\n * development/test-results/visual-regression/; the HTML report is\n * development/playwright-report/visual-regression/index.html.\n *\n * The three viewport projects live in playwright.visual-regression.config.ts. Capture each\n * ADMIN_PANELS index route (including nav-less aliases and soon pages) once per viewport,\n * plus every enabled page tab and representative seeded entity editors/subroutes.\n *\n * TAB INVENTORY, derived from the literal declarations below (ids, not remembered labels):\n * Sites -> all, new; AI Assistant -> visitor, admin, roadmap.\n * Pages -> mine, theme (URL: ?tab=themes); Media -> all, images, videos, external-providers.\n * Roles -> roles, policies; SEO -> defaults, sitemap, entries.\n * Themes AND Appearance alias -> declarative, static, templated, code.\n * Plugins AND Agent Plugins -> installed, downloaded, marketplace.\n * Skills -> skills, add (URL: ?tab=skills, ?tab=add).\n * Providers -> external-mcp, always-allow, mcp-server, webhooks.\n * Database -> timeline, migrate-forward; Recovery -> restore-points, restore.\n * Deployment -> overview, static-site, full-site, dockerfile, history.\n * Deployment / Static Site / Publish target -> github-pages, netlify, vercel,\n *   cloudflare-pages, s3-compatible (shipped deploy-target JSON registry).\n * Source Control -> providers; Security (/access-tokens) -> access-tokens, site-key.\n * Security / Access Tokens / category -> all, source-control, hosting, media, ai, ops, general.\n * Settings -> execution, instructions, notifications, privacy, appearance, language,\n *   memory, workspace, about.\n * Settings / Execution AND AI Assistant / Admin / Execution -> local-cli, byok.\n * Those two BYOK pickers AND AI Assistant / Visitor provider -> anthropic, openai,\n *   azure-openai, google-gemini, openrouter, ollama (installed UI package's presets).\n * Authentication -> home, google, facebook, linkedin; Observability -> overview, providers.\n * Page editor -> html, interactive, preview; Post editor -> edit, preview.\n * Form detail -> fields, submissions (URL: /:formId, /:formId/submissions).\n * Theme Explore -> preview, html (file selected by ?theme=tovu-starter&file=theme.json;\n *   a shipped text asset keeps the preview independent of remote fonts/images/scripts).\n * Settings / Memory -> memories, how: the host wraps these controls in `inert`;\n *   capture the real default Memories view, skip How it works rather than bypassing inert.\n * No other page tab/hash declaration was found in the current admin source. Payments and\n * the soon placeholders have no tab bar. Dialogs/popovers are not entity page routes.\n * Representative entities: page, post, form, menu, collection + entry, widget + region,\n * also the users/change-password route and widgets/regions index. Webhook deliveries are\n * skipped: creating a subscription requires a registered, approved egress target, which\n * this isolated fixture does not have.\n * Real API seeds are idempotent and named; never pick whichever random row happens to be first.\n * Planned screenshot count at this source state: 504 = 3 viewports x (47 indices +\n *   1 legacy Skills Add shot + 65 page tabs + 34 nested tabs + 9 entity/editor tabs +\n *   7 other routes + 5 chat states).\n * Default tabs intentionally have named baselines in addition to the original index shots.\n * Nested execution captures pause UI timers AFTER initial load, before any click: this shows\n * actual editable form state without firing the shared ledger's debounced autosave. No keys,\n * connection tests, exports, publish operations, or agent runs are submitted.\n * Read the manifest with the TS parser instead of importing its browser-only React module graph.\n * A new panel automatically becomes a new test and fails until its baseline is approved.\n */"
+          "comment": "/**\n * Admin + assistant visual regression README\n * Check: npm run test:visual:regression\n * Intentionally create/update approved baselines: npm run test:visual:regression -- --update-snapshots=all\n * Review and commit the PNGs in development/e2e/admin-visual-regression.spec.ts-snapshots/.\n * Use the same OS, Playwright Chromium version, and fonts for update/check (OS is in each filename).\n * Failed comparisons write *-actual.png, *-expected.png and *-diff.png under\n * development/test-results/visual-regression/; the HTML report is\n * development/playwright-report/visual-regression/index.html.\n *\n * The three viewport projects live in playwright.visual-regression.config.ts. Capture each\n * ADMIN_PANELS index route (including nav-less aliases and soon pages) once per viewport,\n * plus every enabled page tab and representative seeded entity editors/subroutes.\n *\n * TAB INVENTORY, derived from the literal declarations below (ids, not remembered labels):\n * Sites -> all, new; AI Assistant -> visitor, admin, roadmap.\n * Pages -> mine, theme (URL: ?tab=themes); Media -> all, images, videos, external-providers.\n * Roles -> roles, policies; SEO -> defaults, sitemap, entries.\n * Themes AND Appearance alias -> declarative, static, templated, code.\n * Plugins AND Agent Plugins -> installed, downloaded, marketplace.\n * Skills -> skills, add (URL: ?tab=skills, ?tab=add).\n * Providers -> external-mcp, always-allow, mcp-server, webhooks.\n * Database -> timeline, migrate-forward; Recovery -> restore-points, restore.\n * Deployment -> overview, static-site, full-site, dockerfile, history.\n * Deployment / Static Site / Publish target -> github-pages, netlify, vercel,\n *   cloudflare-pages, s3-compatible (shipped deploy-target JSON registry).\n * Source Control -> providers; Security (/access-tokens) -> access-tokens, site-key.\n * Security / Access Tokens / category -> all, source-control, hosting, media, ai, ops, general.\n * Settings -> execution, instructions, notifications, privacy, appearance, language,\n *   memory, workspace, about.\n * Settings / Execution AND AI Assistant / Admin / Execution -> local-cli, byok.\n * Those two BYOK pickers AND AI Assistant / Visitor provider -> anthropic, openai,\n *   azure-openai, google-gemini, openrouter, ollama (installed UI package's presets).\n * Authentication -> home, google, facebook, linkedin; Observability -> overview, providers.\n * Page editor -> html, interactive, preview; Post editor -> edit, preview.\n * Form detail -> fields, submissions (URL: /:formId, /:formId/submissions).\n * Theme Explore -> preview, html (file selected by ?theme=basic-2&file=theme.json;\n *   a shipped text asset keeps the preview independent of remote fonts/images/scripts).\n * Settings / Memory -> memories, how: the host wraps these controls in `inert`;\n *   capture the real default Memories view, skip How it works rather than bypassing inert.\n * No other page tab/hash declaration was found in the current admin source. Payments and\n * the soon placeholders have no tab bar. Dialogs/popovers are not entity page routes.\n * Representative entities: page, post, form, menu, collection + entry, widget + region,\n * also the users/change-password route and widgets/regions index. Webhook deliveries are\n * skipped: creating a subscription requires a registered, approved egress target, which\n * this isolated fixture does not have.\n * Real API seeds are idempotent and named; never pick whichever random row happens to be first.\n * Planned screenshot count at this source state: 504 = 3 viewports x (47 indices +\n *   1 legacy Skills Add shot + 65 page tabs + 34 nested tabs + 9 entity/editor tabs +\n *   7 other routes + 5 chat states).\n * Default tabs intentionally have named baselines in addition to the original index shots.\n * Nested execution captures pause UI timers AFTER initial load, before any click: this shows\n * actual editable form state without firing the shared ledger's debounced autosave. No keys,\n * connection tests, exports, publish operations, or agent runs are submitted.\n * Read the manifest with the TS parser instead of importing its browser-only React module graph.\n * A new panel automatically becomes a new test and fails until its baseline is approved.\n */"
+        },
+        {
+          "hash": "919389d3cafb911cfd029b36d7a2b4fb91143058be5f77b8470e3c680bac137e",
+          "comment": "// - table body timestamp cells under Updated / Created / Timestamp / Time / Removed headers;"
+        },
+        {
+          "hash": "f1048dcdba222e2f4e3e95ebf03c079dc5a3cfb60a0910b8c81a93e2931c2bbf",
+          "comment": "// No random entity IDs or avatars are displayed by the representative states."
+        },
+        {
+          "hash": "de8b31c6a00cafb4d3c2c9c45c1aa430352813ceae77492ddbd6ca4f10394ca5",
+          "comment": "/**\n * Admin + assistant visual regression README\n * Check: npm run test:visual:regression\n * Intentionally create/update approved baselines: npm run test:visual:regression -- --update-snapshots=all\n * Review and commit the PNGs in development/e2e/admin-visual-regression.spec.ts-snapshots/.\n * Use the same OS, Playwright Chromium version, and fonts for update/check (OS is in each filename).\n * Failed comparisons write *-actual.png, *-expected.png and *-diff.png under\n * development/test-results/visual-regression/; the HTML report is\n * development/playwright-report/visual-regression/index.html.\n *\n * The three viewport projects live in playwright.visual-regression.config.ts. Capture each\n * ADMIN_PANELS index route (including nav-less aliases and soon pages) once per viewport,\n * plus every enabled page tab and representative seeded entity editors/subroutes.\n *\n * TAB INVENTORY, derived from the literal declarations below (ids, not remembered labels):\n * Sites -> all, new; AI Assistant -> visitor, admin, roadmap.\n * Pages -> mine, theme (URL: ?tab=themes); Media -> all, images, videos, external-providers.\n * Roles -> roles, policies; SEO -> defaults, sitemap, entries.\n * Themes AND Appearance alias -> declarative, static, templated, code.\n * Plugins AND Agent Plugins -> installed, downloaded, marketplace.\n * Skills -> skills, add (URL: ?tab=skills, ?tab=add).\n * Providers -> external-mcp, always-allow, mcp-server, webhooks.\n * Database -> timeline, migrate-forward; Recovery -> restore-points, restore.\n * Deployment -> overview, static-site, full-site, dockerfile, history.\n * Deployment / Static Site / Publish target -> github-pages, netlify, vercel,\n *   cloudflare-pages, s3-compatible (shipped deploy-target JSON registry).\n * Source Control -> providers; Security (/access-tokens) -> access-tokens, site-key.\n * Security / Access Tokens / category -> all, source-control, hosting, media, ai, ops, general.\n * Settings -> execution, instructions, notifications, privacy, appearance, language,\n *   memory, workspace, about.\n * Settings / Execution AND AI Assistant / Admin / Execution -> local-cli, byok.\n * Those two BYOK pickers AND AI Assistant / Visitor provider -> anthropic, openai,\n *   azure-openai, google-gemini, openrouter, ollama (installed UI package's presets).\n * Authentication -> home, google, facebook, linkedin; Observability -> overview, providers.\n * Page editor -> html, interactive, preview; Post editor -> edit, preview.\n * Form detail -> fields, submissions (URL: /:formId, /:formId/submissions).\n * Theme Explore -> preview, html (file selected by ?theme=tovu-theme&file=theme.json;\n *   a shipped text asset keeps the preview independent of remote fonts/images/scripts).\n * Settings / Memory -> memories, how: the host wraps these controls in `inert`;\n *   capture the real default Memories view, skip How it works rather than bypassing inert.\n * No other page tab/hash declaration was found in the current admin source. Payments and\n * the soon placeholders have no tab bar. Dialogs/popovers are not entity page routes.\n * Representative entities: page, post, form, menu, collection + entry, widget + region,\n * also the users/change-password route and widgets/regions index. Webhook deliveries are\n * skipped: creating a subscription requires a registered, approved egress target, which\n * this isolated fixture does not have.\n * Real API seeds are idempotent and named; never pick whichever random row happens to be first.\n * Planned screenshot count at this source state: 504 = 3 viewports x (47 indices +\n *   1 legacy Skills Add shot + 65 page tabs + 34 nested tabs + 9 entity/editor tabs +\n *   7 other routes + 5 chat states).\n * Default tabs intentionally have named baselines in addition to the original index shots.\n * Nested execution captures pause UI timers AFTER initial load, before any click: this shows\n * actual editable form state without firing the shared ledger's debounced autosave. No keys,\n * connection tests, exports, publish operations, or agent runs are submitted.\n * Read the manifest with the TS parser instead of importing its browser-only React module graph.\n * A new panel automatically becomes a new test and fails until its baseline is approved.\n */"
+        },
+        {
+          "hash": "c49a21ddae133f238f5db1ab5a05a10dedcea3c01ec665b6ac590812e915229b",
+          "comment": "// basic-2 was an owner-site clone, absent on a cold boot. Use the shipped catalog theme"
+        },
+        {
+          "hash": "26b535db90cd9fa8bef2d958eeb75f10e7d2eae28eea315fc677edad40efe051",
+          "comment": "// renamed by 85e29beac; these tests only preview/read its files."
         }
       ]
     }
@@ -710,7 +782,7 @@
       "\"LEVEL 3: a real spawned CLI agent calls page.find_elements through the real daemon and gets back a real tagged field's real value\""
     ],
     "comments": [
-      "5e862470d671b02ffc53ef024b06633e48d17b01fdc486e35ff42a9df15b80d0",
+      "1324e30ba85d1e74f86fc05be5d7228a344d31b7450b3a256dd95c30a8dfd0f5",
       "9f441ba285a83f4c95e50f63d4d93a1b527928bcc077afb744c544fd216804b7",
       "d63e8822c18537c02f0715bc3c5f186cc6b158f2b1adec3f4fe37bd4aeebfc9c",
       "36b73661c77f03fb9199f15e97ec271424f6a76e3352f6915314805bd131d83f",
@@ -739,7 +811,7 @@
       "e54e7b8422b778b134510bd6547f19507d295b65de4d54832df3a66e13c845a0",
       "04817f22142cd3f2c69f9643ce52dec8f25ebcdf21a093c420cde3838d32de3d",
       "d17bc4a523ba4459e7c42748fb449fa7fdf58a5d79b4deca2d4eae9f64ee3f52",
-      "689463585bc6e3cf06fb6bbdffa990350dff755a75ae679190595d2c67cf7866",
+      "a2045bd0f49d1b825a5918d8b8de1197a2ecf930e2b7da8a98b614c97f1d7a11",
       "9e955f173e78dc9b873157c2333e8d6f329c790bcbe41b17384686a8719689aa",
       "022c5bc4d291fcccfbd76a7b0dc50d6c4f9f8d54ad8239727820ab193ff48896",
       "001985cf6ea16c3b909fb5385bb0a80882d4f1ab1e302566b496c9267f5f264c",
@@ -768,7 +840,20 @@
       "17eafe43b995059a0e0ffd8e62ca9f0b84c86ba70ecb3cec30bee487800f35fe",
       "a313cd337fcbb4a05a23035f993161bd0b9f207eac6a66529531dcc008dc01f3",
       "55c413399eb19de70200911b8092295ec0d7b5dd5f77a05ccb5848ea01783fb6"
-    ]
+    ],
+    "superseded": {
+      "reference": "ADS-memory/.local-artifacts/e2e-consolidation/STATIC-REVIEW.md",
+      "whyComments": [
+        {
+          "hash": "5e862470d671b02ffc53ef024b06633e48d17b01fdc486e35ff42a9df15b80d0",
+          "comment": "/**\n * @file Live verification of the one gap left open by `ADS-memory/reports/\n * 2026-08-15-agent-page-control-readpath-verification.md`: that report's static trace showed a real,\n * wired path from `data-agent-element`/`agentHandle()` tags to a running CLI agent's tool call and\n * back, but never drove a real browser or a real agent run. This file closes that gap, escalating\n * through three levels the way the report's follow-up brief asked for — cheapest decisive test\n * first, stopping at whichever level actually fails.\n *\n * ## LEVEL 1 — the DOM page driver's exact mechanics, against the real rendered SPA\n *\n * Targets the Static Site tab's `deployment-static-site-credentials-section` region tag (the one\n * `StaticSiteTab.tsx` just had restored) and its `role: \"field\"` access-token input — the exact\n * handles a future repo picker would drive. Proves three things `@jini-ai/agentic`'s\n * `createDomPageDriver` (`dom-page-driver.ts`) would need to be true for a real client-rendered SPA,\n * using the driver's OWN documented techniques rather than a re-invented approximation:\n *\n * 1. Tags resolve on the real, hydrated DOM (not just in source) — `data-agent-element`/\n *    `data-agent-role` are readable attributes on real elements after a real render.\n * 2. Reading a field's current value works the way `describeState()` reads it — `control.value`.\n * 3. WRITING a value the way `fill()` writes it — through the prototype setter, not a bare\n *    `.value =` — actually reaches React's own state, not just the DOM. This is the one risk the\n *    driver's own source comments call out by name (\"React tracks the previous value on the node\n *    and ignores an input event whose value it believes it already has, so a plain `control.value =\n *    text` updates the DOM but leaves React state stale\") — proven here by checking a REAL,\n *    state-derived side effect (`publishCredentialRowReadyToSave`'s Save-button gate) actually\n *    flips, not just that the attribute changed.\n *\n * ## LEVEL 2 — the SSE bridge, browser to daemon, with a real bind token\n *\n * Two independent proofs: that the REAL bundled admin JS (not a hand-rolled script) actually opens\n * `GET /api/frontend-sessions/stream` on its own after login (`useAgentPageBridge`,\n * `App.hooks.tsx`), and that the daemon's own end of that same route hands back a real\n * `{type:\"attached\", sessionId, bindToken}` frame on a real connection, using the exact wire\n * protocol `frontend-session-bridge.ts` speaks.\n *\n * ## LEVEL 3 — the full round trip: a real spawned CLI agent driving a real tagged element\n *\n * Only attempted if Levels 1 and 2 both pass (this file's own escalation policy, matching the\n * dispatch brief: \"stop at the first level that fails\"). See that test's own doc for exactly what it\n * proves and the one honest scope limitation it discloses.\n */"
+        },
+        {
+          "hash": "689463585bc6e3cf06fb6bbdffa990350dff755a75ae679190595d2c67cf7866",
+          "comment": "// (`App.hooks.tsx`) mounts unconditionally once `<main>` renders. ----"
+        }
+      ]
+    }
   },
   {
     "name": "ai-menu-widget-embeds.spec.ts",
@@ -907,11 +992,20 @@
     ],
     "comments": [
       "49b054d084ea9c7b4992bb6923879eecd44e6c2ecfc02e81baf59ed8c4ba1df7",
-      "fbe25d8c749e84ae3cf977833254b56b3d94d8291cec616f3e9b6baa5626386b",
+      "2fd9905b0e7821797e26927b7cabf2ca6bc1b238c140bcc7070fabaa439ee39c",
       "5075baeea31851dc0e80f735f735832c5a9568f6070591fc46ea6582fdf1642e",
       "b07b84fa8d1f3272153106dfa6749d3c82e63777986d10029635b420e2ac8160",
       "90e6c153e4b3e0d288574fb4d5fac228aed583eb9c62e5e0de9a9b5b9ddba4e6"
-    ]
+    ],
+    "superseded": {
+      "reference": "ADS-memory/.local-artifacts/e2e-consolidation/STATIC-REVIEW.md",
+      "whyComments": [
+        {
+          "hash": "fbe25d8c749e84ae3cf977833254b56b3d94d8291cec616f3e9b6baa5626386b",
+          "comment": "/**\n * Real Local CLI regressions: Jini 3a9a086a (separate attachment batches), video classification,\n * Tovu 8a8e48b1f (remember the open conversation), and the durable-runs design at\n * ADS-memory/.local-artifacts/codex/2026-10-06-durable-runs/design/.\n *\n * Why live-only: harness/fake-model-server.ts exercises BYOK's provider HTTP protocol. The\n * current startByokRun serializes text history, not attachments, and reattachRun(byok:...) simply\n * calls onDone([]). site-assistant-fixtures.ts intercepts the public widget's unrelated endpoint.\n * assistant.journey.ts intercepts /api/runs in the browser, bypassing attachment claim, real run\n * admission, durable checkpoints and recovery. None can prove these bugs. What is missing is a\n * controllable Local CLI executor/provider stub behind the REAL daemon admission, attachment\n * claim and durable event/store paths, able to hold a text delta before releasing the terminal.\n *\n * Until that port exists, this suite starts its own seeded SQLite site, API/admin/daemon, using\n * Claude Code Local CLI and its existing machine login. TOVU_E2E_ADMIN_CHAT=1 opts in to charges.\n * The journeys globalSetup logs in once; no owner's site or password is used. No endpoint is mocked. The\n * reload prompt requests a long streamed answer between two markers. Tovu forbids the CLI's Bash\n * tool, so a shell `sleep` cannot hold a real assistant run. This is live timing, not deterministic\n * provider timing: the test fails if the provider finishes before reload; it never quietly tests\n * reload AFTER completion instead.\n */"
+        }
+      ]
+    }
   },
   {
     "name": "assistant-dock-preview-layout.spec.ts",
@@ -1470,7 +1564,10 @@
       "d1af23d8f3ef63fb7b3c36eb830c6669a60ae4e93a072e63d37bdb18f2f54a77",
       "0d220d5805bd5e2affa0f61009425482924453d8fd89d9403b10391bbd1d8c4a",
       "19ccb60b2a93b484966eba90a0871433693677def07104d8871d07c73c1b0197"
-    ]
+    ],
+    "superseded": {
+      "reference": "ADS-memory/.local-artifacts/e2e-consolidation/STATIC-REVIEW.md"
+    }
   },
   {
     "name": "byok-model-discovery-self-heal.spec.ts",
@@ -1719,7 +1816,7 @@
       "\"the backend verify route reports a failed check for a synthetic token\""
     ],
     "comments": [
-      "7049968fd64ad473c42db7334cd76f5e608706585a46b6e061f48af486c4a9a9",
+      "73b78275355187ee98ddb1d6f381c4732de1fc058048bbe8893aebe929d6026a",
       "b1929a8b773879ec24ed8da2dfd5186364acd2b3387acc8e399a57a4a3c70a69",
       "3b32d051b515deb7e5bfe6b110c313d9a0b0e6e75c9db31b7566a17089e0cca6",
       "e0cddb22bd588c3c96e76d673eb70da988e538312fb70be22f6d3c238d81440b",
@@ -1732,7 +1829,16 @@
       "dc1bf2698cf26e116e3c3d9611942963d0030e1f02c2b6105834eee21eb206e0",
       "d7dbadbb0316af709406a3690c146fae4bf1fb7aca66906b8ddb2771af146cdd",
       "359d56384bf07c554d5a7544b72c86257470be2ff88b5ec310fd5fbf2c91477f"
-    ]
+    ],
+    "superseded": {
+      "reference": "ADS-memory/.local-artifacts/e2e-consolidation/STATIC-REVIEW.md",
+      "whyComments": [
+        {
+          "hash": "7049968fd64ad473c42db7334cd76f5e608706585a46b6e061f48af486c4a9a9",
+          "comment": "/**\n * @file Regression test for a gap found live during the A1 re-verification pass (2026-08-16, see\n * `ADS-memory/reports/verification/2026-08-16-live-publish-through-assistant.md`).\n *\n * The assistant's own capability tool (`deployment_get_static_publish_capabilities`,\n * `src/features/deployments/static-publish/verify.ts`) tells the model to default a GitHub Pages\n * publish's `owner` from the credential's verified `accountLabel` rather than guessing it — but\n * `accountLabel` only exists once a human (re-)verifies the saved token, and verification is a\n * CACHED, in-memory result (`InMemoryPublishCredentialVerificationCache`, `src/server/app.ts`,\n * `src/server/deps.ts`) that a server restart silently wipes even though the credential itself is\n * unchanged. When that happens live, the assistant tells the human: \"Go to Deployment panel ->\n * Static Site -> Publish and hit verify on the GitHub token\" — but grepping\n * `apps/admin/src/features/deployment/StaticSiteTab.tsx` for \"verify\" (any case) returns zero\n * matches. The backend route that would do this (`POST .../publish/credentials/:id/verify`,\n * `src/server/inbound/admin-http/routes/system/publish-credentials.ts:171`) exists and works — confirmed live via\n * a direct authenticated fetch, which returned a real `accountLabel` — but nothing in the admin\n * frontend ever calls it. A human following the assistant's own instructions has no button to find.\n *\n * The Verify control now exists. The first test drives that control and checks the exact row's\n * request and displayed verdict; the second checks the backend route's failed-verification shape.\n *\n * Synthetic credential only (`data-classification.md`'s synthetic-PII rule) — this test never talks\n * to the real GitHub API, so the token value itself is never expected to verify as valid; only its\n * REACHABILITY from the UI, and the raw route's existence, are under test here.\n */"
+        }
+      ]
+    }
   },
   {
     "name": "deployment-tabbar-scroll.spec.ts",
@@ -2005,13 +2111,22 @@
       "\"direct API call with no session cookie is rejected (REQ-06 fail-closed)\""
     ],
     "comments": [
-      "5ce9683031dfca35970ed5a800f39ef28a85c334ba37ab65c810e33d6c40e70c",
+      "d1216af42c828a2736f9b905ebf08618060f73bcc808212bc07ffffde1b6a0dc",
       "d75fdec06cb1bdf698b0a2f2d64e78ac68ce27f5bc83f104ba523152ed3dc737",
       "67a1f6e2cabe15d8b8e707d381008f81d7f5c9b5b8afc31b3e1212ea9c12cc0c",
       "746601586b953c6bedf3301af10173516a30e087247b9550ad9f3d316d24c846",
       "704d80d06ad8d6c41351546caca95740b6911a10199429bb35cfa1795a846f24",
       "ef1d90d912942a84c932bd986a6cafac00cd663cf2bb4defaf4b0548e80d01e3"
-    ]
+    ],
+    "superseded": {
+      "reference": "ADS-memory/.local-artifacts/e2e-consolidation/STATIC-REVIEW.md",
+      "whyComments": [
+        {
+          "hash": "5ce9683031dfca35970ed5a800f39ef28a85c334ba37ab65c810e33d6c40e70c",
+          "comment": "/**\n * @file MANDATE 1 (\"does login even work?\") — answered here, against a real browser hitting a real\n * `TOVU_DB=memory` boot through `playwright.destructive.config.ts`. See `auth-fixtures.ts`'s file\n * header for the write-up of what this proves about `dev-auth.ts` not being dev-only, and this\n * config's own header for a one-time, NOT reliably reproducible React crash found and investigated\n * while answering this mandate (9/9 later attempts passed clean — recorded, not worked around).\n *\n * Every test in this file fails loudly on any uncaught page error (see `beforeEach`/`afterEach`\n * below), specifically so that if that crash recurs it shows up as a clear assertion failure naming\n * the error, instead of the `.admin-layout` wait silently timing out with no explanation.\n *\n * These are ordinary specs (not ADR-055-gated) — login is orthogonal to the destructive-path bug\n * this dispatch's second mandate reproduces.\n */"
+        }
+      ]
+    }
   },
   {
     "name": "media-picker-cancel.spec.ts",
@@ -2104,17 +2219,38 @@
       "\"closing the sheet leaves no reserved dead space to scroll into\""
     ],
     "comments": [
-      "c630ec74effe4372adb734f2bf0ea608bc85ada232b226a2e1a84cf1f245315f",
+      "0768e53012f6150df0ade0a6141b3589643ebb96b59d359629c31a3a2d4c19f6",
       "5dba175af1f712cf796383a9e0584e733cdc1cabc240e69d85106dde02fb85a3",
       "8c050d5dab251c956b3aa8f76cb8cf0c81d0c825fbd521b1c709acbacdb4afae",
-      "e635fdb8756cface4ee24fe32cc6ad74a4d1ba9907d3cdfb09d55a8ce2319475",
+      "0d64b5b37943f4c7cb8c2146ba1ba78ac531d98fdcc3f81df0acd205da7d6d4c",
       "2e89f87017663da8ef8c99b9ebdbde080d64a9dd46f0e79aad76d15a716b282b",
       "166ffc0f4f4bd4a22dad1560cc1d6a1e60bf084f0f7c52312ee4fb6ab5957d6d",
-      "8e385a3e05f0b3f93d3c7b1d4afec1529677dbec83504e453d170ab3f6162613",
-      "5a4e81b4d1d0c3fbfdcc4013d2538d30df0466cdde0267571ff47b44b086971b",
+      "f5544c2912504f456347e49b14f5b5b43421db77f6ca3ed72d84abffe22cef12",
+      "8d1b02f7c262534e940aaf2478582c455083d75c607c46b17a2d6e8ef24716bb",
       "ad1c156425fa5c36c2dae180bf5e4f266f0eecfc88324c5a5531eb63de42d295",
       "fa39020ed2fd8a82e5b042b6e7b080cfd13c7ba86cd50f1c45e66c0318ce5574"
-    ]
+    ],
+    "superseded": {
+      "reference": "ADS-memory/.local-artifacts/e2e-consolidation/STATIC-REVIEW.md",
+      "whyComments": [
+        {
+          "hash": "c630ec74effe4372adb734f2bf0ea608bc85ada232b226a2e1a84cf1f245315f",
+          "comment": "/**\n * @file Regression test for the mobile chat sheet blocking scroll to the bottom of the page\n * (owner repro, 2026-08-26): *\"the bottom sheet AI agent wasn't allowing me to scroll... there's\n * CSS at the bottom that adjusts for when it's mobile size and when the agent chat appears.\"*\n *\n * The page underneath was never scroll-locked — `.admin-content` keeps its own `overflow-y: auto`.\n * The real bug: nothing was reserved below the last element, so it could never be scrolled clear\n * of the sheet (`.admin-chat-dock`, `styles.css`'s `max-width: 640px` block), which sits\n * `position: fixed` over the bottom 58vh (peek) or 92vh (expanded) of the viewport.\n *\n * The first fix reserved that space with `padding-bottom` on `.admin-content`. That broke at a\n * short viewport in the expanded state: padding can never shrink a box below its own value\n * (border-box's floor), so `padding-bottom: 92vh` plus the existing padding-top forced\n * `.admin-content` taller than its flex-allotted height, pushing its true bottom edge below the\n * viewport and leaving the last row still ~14px under the sheet even at max scroll. The fix is an\n * `::after` spacer instead — ordinary scrollable content, which `overflow-y: auto` clips like\n * anything else, so the box never grows past its flex-determined size. `375x667` + expanded is the\n * viewport/state pair that exposed this; it is asserted explicitly below, not just the roomier\n * `414x896` the owner's own repro used.\n *\n * jsdom has no layout engine (no real flexbox/box-model math), so none of this is unit-testable —\n * confirmed live via `content.style.paddingBottom = ...` experiments that only a real browser\n * could run.\n */"
+        },
+        {
+          "hash": "e635fdb8756cface4ee24fe32cc6ad74a4d1ba9907d3cdfb09d55a8ce2319475",
+          "comment": "/** Scrolls `.admin-content` to its max and reports whether the last table row's bottom edge\n *  cleared the sheet's top edge — the owner's own bar: \"you could just scroll more up the page.\" */"
+        },
+        {
+          "hash": "8e385a3e05f0b3f93d3c7b1d4afec1529677dbec83504e453d170ab3f6162613",
+          "comment": "// plus the base 16px padding-top exceeds `.admin-content`'s entire 615px flex-allotted height."
+        },
+        {
+          "hash": "5a4e81b4d1d0c3fbfdcc4013d2538d30df0466cdde0267571ff47b44b086971b",
+          "comment": "// Pins the mechanism, not just the symptom: `.admin-content`'s own rendered box must stay at"
+        }
+      ]
+    }
   },
   {
     "name": "multi-tab-resource-soak.spec.ts",
@@ -2124,11 +2260,20 @@
     ],
     "comments": [
       "9eb16aa1a0822fe76b503fb1ef372f1aa58182bdd4feb71d2ebdac74afdf8773",
-      "09bc2d97e585ef600389b060ca3fda534bc0444912f02c7740fe93f843a15997",
+      "d38f3729c668c1b88d45654e1179e356d0a0ecf73a924eafe1d8e3822774a962",
       "c3e51b1e2818d67f8e04bf3de33bfaa2f1b301e779f1eeebe3ae517f74a5cb46",
       "c8472cee2348bfef39ee1c3ac98f785fadd47a80225fb6e5eff272c0760eeb9c",
       "46149067a10ca4617d38b9936c2184c2386ef42e283c2301be46f6cdbd113556"
-    ]
+    ],
+    "superseded": {
+      "reference": "ADS-memory/.local-artifacts/e2e-consolidation/STATIC-REVIEW.md",
+      "whyComments": [
+        {
+          "hash": "09bc2d97e585ef600389b060ca3fda534bc0444912f02c7740fe93f843a15997",
+          "comment": "/** Extra long-lived connections opened on top of the tab's own real one (`App.hooks.tsx`), enough to\n *  push the origin's total held connections past Chrome's 6-per-origin HTTP/1.1 cap regardless of\n *  exact browser accounting — same value and reasoning as\n *  `themes-presentation-request-timeout.spec.ts`. */"
+        }
+      ]
+    }
   },
   {
     "name": "pages-editor-scroll-flush.spec.ts",
@@ -2150,7 +2295,7 @@
     "titles": [
       "\"New Page opens the Pages editor, not the Posts/Tiptap one\"",
       "\"[unrun-edit] HTML written in the editor is saved and rendered in the sandboxed preview\"",
-      "\"draft preview POSTs saved and pending HTML into its iframe with the notice above it\"",
+      "\"draft preview POSTs saved and pending HTML into its iframe, with no notice above it\"",
       "\"a saved page survives a reload — the HTML is persisted, not just held in component state\"",
       "\"renaming a generated page keeps its HTML — the regression that used to delete it\"",
       "\"clicking into rendered text and typing flows through to the HTML tab\"",
@@ -2173,7 +2318,6 @@
       "1aa5281fe29bdef20261d29148ff8c2b842b61b6dc30214b62616cb25fb4d560",
       "e01a5cd665cf0b448d18f68a458031776f4462d9cba833dc45fb4492e503159e",
       "ae9e8dfa5e67c9b22805d7e05d1ee4cc11c2fa95b8b2ed5defe227bcdfb1d0e3",
-      "7055b823b6a5e6b59063f9dd58ebea8d3a4f9eb98508f26328e11c2727fae634",
       "67149fe1c6d68b31bab259051ae0ed69d2a7d81081fbe96b14d89758ff09942e",
       "e34765681a17949fdcd45afa14812c4a7aba4addf4333e500760fcf087aebab7",
       "3834485b1bf619828ebc89c74151a501f39c427c7ce27d61c075e3d8ae0a6cf1",
@@ -2220,7 +2364,28 @@
       "1b8275a377488389776e398425401c65d00755dc4d4283a4358b5b84a046a203",
       "4628cb4126ceab7ac69e569bddeaaffff0254e2e58ed3e3b1a3287f98f7a00f4",
       "337fd1a860c63fe6ce88a969ca871bcb391e5f0257cb513de63385aa31acee9c"
-    ]
+    ],
+    "superseded": {
+      "reference": "ADS-memory/.local-artifacts/e2e-consolidation/STATIC-REVIEW.md",
+      "originalTitles": [
+        "\"New Page opens the Pages editor, not the Posts/Tiptap one\"",
+        "\"[unrun-edit] HTML written in the editor is saved and rendered in the sandboxed preview\"",
+        "\"draft preview POSTs saved and pending HTML into its iframe with the notice above it\"",
+        "\"a saved page survives a reload — the HTML is persisted, not just held in component state\"",
+        "\"renaming a generated page keeps its HTML — the regression that used to delete it\"",
+        "\"clicking into rendered text and typing flows through to the HTML tab\"",
+        "\"an embed placeholder div survives an Interactive-tab edit byte-for-byte\"",
+        "\"opening the Interactive tab on realistic mixed-content HTML does not crash\"",
+        "\"a page's own <style> block survives an Interactive-tab edit\""
+      ],
+      "note": "The draft preview no longer shows a notice; the same test now checks there is none.",
+      "whyComments": [
+        {
+          "hash": "7055b823b6a5e6b59063f9dd58ebea8d3a4f9eb98508f26328e11c2727fae634",
+          "comment": "// No scroll to the notice: its initial position must precede the large preview frame."
+        }
+      ]
+    }
   },
   {
     "name": "placeholder-tabs-card-parity.spec.ts",
@@ -2234,7 +2399,7 @@
       "\"Payments' retired provider deep links cannot resurrect core commerce tabs\""
     ],
     "comments": [
-      "e18fea02f318c5a4eccd22d06cb67686c760cc5efbefffcfb71e2e2f3b2eb61c",
+      "36b9ba661962b9f39517ebeda97a736db72bf7b3dfa3b0bab51e46593f193b62",
       "59101ef2b9ac358ba91b31d2abbcd66c38fc67df67c729cb9b55338143609c64",
       "682be4fdee6c402dc471f5e15a761bda42bf5985f466e77ee11d9d7ec3c03da3",
       "3dcace950c620291edf7356351c45bc19ff69ccccc4a4071575c0d35ce5e367b",
@@ -2286,6 +2451,10 @@
         {
           "hash": "c3b10ffd24ab189f2cdf5d048bb2a88fe5ea1fd0fde792d5094afb018da6160f",
           "comment": "/** The three routes `panels.tsx` wires to `PlaceholderTabs`, plus `/admin/settings` as the\n *  known-good reference this suite pins parity against. */"
+        },
+        {
+          "hash": "e18fea02f318c5a4eccd22d06cb67686c760cc5efbefffcfb71e2e2f3b2eb61c",
+          "comment": "/** Absolute so the screenshot destination doesn't depend on whatever directory Playwright happens\n *  to be invoked from — a relative path here resolves against `process.cwd()`, not `testDir`. */"
         }
       ]
     }
@@ -2353,8 +2522,8 @@
     "name": "post-editor-image-sizing.spec.ts",
     "destination": "posts.pins.journey.ts",
     "titles": [
-      "\"a legacy src-only image node (pre-existing content, no assetId/transformName) is constrained to the editor pane, not its raw intrinsic size\"",
       "\"an image inserted by drag/paste upload (FileHandler -> MediaImage node view) is equally constrained\"",
+      "\"a legacy src-only image node (pre-existing content, no assetId/transformName) is constrained to the editor pane, not its raw intrinsic size\"",
       "\"`.post-detail-body img` scales height when the img carries explicit width/height attributes\"",
       "'a drag/paste-uploaded image renders as a real <img src=\"/m/...\"> on the published public page, not a media-ph placeholder'",
       "\"the Replace and Remove buttons have a visible gap, not flush edges\""
@@ -2441,6 +2610,13 @@
           "hash": "06fdfa8feb857e657fe0c401b737d504b40a6f6240f42a7d3719f3c20d801c0d",
           "comment": "// a drift between the two means someone changed the CSS without re-asking."
         }
+      ],
+      "originalTitles": [
+        "\"a legacy src-only image node (pre-existing content, no assetId/transformName) is constrained to the editor pane, not its raw intrinsic size\"",
+        "\"an image inserted by drag/paste upload (FileHandler -> MediaImage node view) is equally constrained\"",
+        "\"`.post-detail-body img` scales height when the img carries explicit width/height attributes\"",
+        "'a drag/paste-uploaded image renders as a real <img src=\"/m/...\"> on the published public page, not a media-ph placeholder'",
+        "\"the Replace and Remove buttons have a visible gap, not flush edges\""
       ]
     }
   },
@@ -2500,53 +2676,92 @@
     "name": "post-editor-open-redirect-link.spec.ts",
     "destination": "posts.pins.journey.ts",
     "titles": [
-      "\"a protocol-relative link URL is neutralized to '#' on the real published public page, never left pointing off-site\""
+      "\"a protocol-relative link URL is refused by the Link dialog and never served as an off-site link on the published page\""
     ],
     "comments": [
       "f3ad370357b5b4c79b09228238198858b07c84384e5803b888ea9554be587c7a",
       "90bc823387ee248307ce1dee7d747ddbb52fc1ada9a2ecd37359381b28a8283d",
       "1a5ab1b6375cd91ad20144e26b3cde3a05ace00bf8d8bdb5a63b78e52cd3a81a",
-      "2899b91c967bb25c98d4ef950282b5b02f7bd9e73016c30336feb82c39e69c3d",
-      "b8f608ef3cc31a19bc381151224419a1f02143598da55e19a6a72b30c20bb37a",
-      "cb9cbecc449fda065bd2632f1d3542db7e5076171438dbf914108187a57ad4fb",
-      "cc69d6386312992c6a17c165b62dcf2ada8263b40537250bd7296317cba37fc5",
-      "a9019e46f795ecc775f73a2033dd7fffd5de731cfd99156234584579cfcc9a19",
       "e3832d2341e3ac7512fddd7b2edbd3f8fcd3b90238debce28055559e719aec87",
       "f617625e6a10752560a5aaed0a5ff6acc5da95e8bb8f8c17c129acedda9415ca",
       "7255ec6f436afcbbca76ec790e0353f72e76b776af6c7ef6f83ffcbc84841ad1",
       "7f9ceb4483b8a8c68665d2e970029dc9d674af8385860603cf76073ad5fa4d14",
-      "da775b78a213d746505e11ebe81ee0b8bc660017863ec4c6ce786190806431e9",
-      "672ffa67c84cecfd5b2af4c7f1cc57c566c83ea497d59869c9017be9bf27d4e7",
-      "39933afaf8a985fd20ac3276809f382ffa9f2149fb64c33602ae4ceebb0583f0",
-      "25f7bc4077f53cfff3cf3efe80d717856929be02f019608a15c709f36f86d3dd",
-      "14077e35a750dcaa286e42f14867be623827c2bd9e3424d75133cac8010f5a34",
-      "2f286b3823a607f4070f1cbebced5a7997a6f1d8488c2aa310efb4f1b26d8e09",
-      "5b99f547c3f07b0c6392b11ee5c11c6a80dd8a78b673373a0b6a6747b9dbf123"
-    ]
+      "da775b78a213d746505e11ebe81ee0b8bc660017863ec4c6ce786190806431e9"
+    ],
+    "superseded": {
+      "reference": "ADS-memory/.local-artifacts/e2e-consolidation/STATIC-REVIEW.md",
+      "originalTitles": [
+        "\"a protocol-relative link URL is neutralized to '#' on the real published public page, never left pointing off-site\""
+      ],
+      "note": "The Link dialog now refuses a protocol-relative URL, so the same test checks the refusal and that no off-site link is served. The renderer's own handling stays covered by unit tests.",
+      "whyComments": [
+        {
+          "hash": "2899b91c967bb25c98d4ef950282b5b02f7bd9e73016c30336feb82c39e69c3d",
+          "comment": "// Select the whole (one-word... well, two-word) paragraph and drive the real \"Link\" toolbar"
+        },
+        {
+          "hash": "b8f608ef3cc31a19bc381151224419a1f02143598da55e19a6a72b30c20bb37a",
+          "comment": "// button, same triple-click + native-dialog pattern `post-editor-toolbar.spec.ts`'s own"
+        },
+        {
+          "hash": "cb9cbecc449fda065bd2632f1d3542db7e5076171438dbf914108187a57ad4fb",
+          "comment": "// `selectWordAndToggleMark`/full-chain test already establishes for this exact control — the"
+        },
+        {
+          "hash": "cc69d6386312992c6a17c165b62dcf2ada8263b40537250bd7296317cba37fc5",
+          "comment": "// prompt is a real `window.prompt`, not a fillable in-app dialog, so it can only be answered via"
+        },
+        {
+          "hash": "a9019e46f795ecc775f73a2033dd7fffd5de731cfd99156234584579cfcc9a19",
+          "comment": "// Playwright's `page.on('dialog')` API, not a locator."
+        },
+        {
+          "hash": "672ffa67c84cecfd5b2af4c7f1cc57c566c83ea497d59869c9017be9bf27d4e7",
+          "comment": "// FIX target: the rendered anchor's href must never be the raw attacker-chosen protocol-relative"
+        },
+        {
+          "hash": "39933afaf8a985fd20ac3276809f382ffa9f2149fb64c33602ae4ceebb0583f0",
+          "comment": "// string — safeHref collapses it to \"#\" (in-page, inert) rather than emitting it unchanged."
+        },
+        {
+          "hash": "25f7bc4077f53cfff3cf3efe80d717856929be02f019608a15c709f36f86d3dd",
+          "comment": "// Belt-and-braces: load the REAL public page in the browser and read the DOM property a browser"
+        },
+        {
+          "hash": "14077e35a750dcaa286e42f14867be623827c2bd9e3424d75133cac8010f5a34",
+          "comment": "// would actually navigate on click, not just the serialized attribute string — `HTMLAnchorElement"
+        },
+        {
+          "hash": "2f286b3823a607f4070f1cbebced5a7997a6f1d8488c2aa310efb4f1b26d8e09",
+          "comment": "// .href` is the browser's OWN fully-resolved interpretation, so this proves the fix from the"
+        },
+        {
+          "hash": "5b99f547c3f07b0c6392b11ee5c11c6a80dd8a78b673373a0b6a6747b9dbf123",
+          "comment": "// reader's actual point of view, not just from the HTML source text."
+        }
+      ]
+    }
   },
   {
     "name": "post-editor-preview-branches.spec.ts",
     "destination": "posts.pins.journey.ts",
     "titles": [
+      "\"FIXED (2026-08-12, owner-reported bug): formatting a PUBLISHED post's content keeps its Preview themed via the pending-content branch, carrying the unsaved edit\"",
       "\"FIXED (2026-09-11, owner-reported): a brand-new, UNTOUCHED draft's Preview tab shows the real themed template render, not the raw editor-buffer fallback\"",
       "\"WIDENED (2026-09-09): a DRAFT post's own content edit shows the themed pending-content preview, not the raw editor-buffer fallback\"",
       "\"INTENDED: a published, unedited post's Preview tab shows the real live site through an actual navigable iframe, with NO notice\"",
-      "\"FIXED (2026-08-12, owner-reported bug): formatting a PUBLISHED post's content keeps its Preview themed via the pending-content branch, carrying the unsaved edit\"",
       "\"BRANCH 2: changing only a published post's template loads the alternate preview without changing the live page\""
     ],
     "comments": [
-      "a48c2b3225151e30b46ff3b81a0fdbe138383483544c917f761afc4190d5d101",
+      "a5ee20481ecf0633df02c584aa754005439b2e68f2183703d3cce31c1c517765",
       "d8716f00fa608a15002d56a7589b94951cc204fd5f05164d55a66cb9ba63085b",
       "47774da35ab638108b110fbc1a9b0f61e832d98c07c37d9a44f365027014fe55",
       "5eb35d2145815f4146ccb44917966328e744b275852c6f5d6fbb71e55b125c7b",
-      "daa4dc0acadf09593229a52ea0fc3bb84a7b015cb60e4c113bc3ac4b633706cc",
       "3abd389d5a51759a0cb15580cd340d2bcaac6e71ded0847632d59295b40e903f",
       "aad9a429614ea9b99ca74cdd2623833ffb09c7015b191ffc21ad7dba4d97b58f",
       "1acde17ff25f79a96c65640a0c75feffdb10bd4820d049377d2512551fb0fd13",
       "077996ec44bca04ee550bc2f81b7a7c71a8864465f007ff6f3e228bf6e365061",
       "65d8cf7ca516bfde39ccc3a6634113e0799f98c8ab31bf63ed6f68ffc753e244",
-      "4bf1f2090853ddfbd86b408a8e3ca4d5002b93dad51bca3f6d13341716e0c5d6",
-      "623b3e2b57b17cb0ddd8d7c312fb59b4e9d15faae72fd9f0dcc80b07af6799cf",
       "e068559fa78138c73007e2a8e7a5686aab0a88dd89882291b8d7c57895d2f9ac",
       "5b55de6fa86e65ef3476334472623f421da979ba594f50027c438ebd0af8e648",
       "aef402f437a63d0403b069be81e0e85243c406f6b8c9d9f3f4d36e3d1d3ef92a",
@@ -2566,9 +2781,40 @@
       "8f540a6fe6ed939de838414de70cd9ec1e3ed8f4d692b168a87d7fff0d6cbec8",
       "3ce4e5fe4e580ba628892d9e96bced29ce3ea77a8d506b819090f9efe4b2047f",
       "c046b4bbad67f699e9f35d794f5483828dd6a0ff62ed3b230001fbc4a0d3aa92",
-      "bb60a6d666ca91518de95f8af476419741d6adc1e4a11ab3152b394be8bb6167",
-      "74bcad780eb6a3e5523d57d3d8d52d5f30c752f867d6e45829ad0293fc611ba7"
-    ]
+      "bb60a6d666ca91518de95f8af476419741d6adc1e4a11ab3152b394be8bb6167"
+    ],
+    "superseded": {
+      "reference": "ADS-memory/.local-artifacts/e2e-consolidation/STATIC-REVIEW.md",
+      "originalTitles": [
+        "\"FIXED (2026-09-11, owner-reported): a brand-new, UNTOUCHED draft's Preview tab shows the real themed template render, not the raw editor-buffer fallback\"",
+        "\"WIDENED (2026-09-09): a DRAFT post's own content edit shows the themed pending-content preview, not the raw editor-buffer fallback\"",
+        "\"INTENDED: a published, unedited post's Preview tab shows the real live site through an actual navigable iframe, with NO notice\"",
+        "\"FIXED (2026-08-12, owner-reported bug): formatting a PUBLISHED post's content keeps its Preview themed via the pending-content branch, carrying the unsaved edit\"",
+        "\"BRANCH 2: changing only a published post's template loads the alternate preview without changing the live page\""
+      ],
+      "whyComments": [
+        {
+          "hash": "a48c2b3225151e30b46ff3b81a0fdbe138383483544c917f761afc4190d5d101",
+          "comment": "/**\n * @file The Posts editor's Preview tab (`PostEditor.tsx`'s `PostPreview`) — which of its THREE\n * branches renders, and whether the explanatory notice that is supposed to accompany the non-live\n * ones is actually visible.\n *\n * ## Why this suite exists — there are three renderers, not two\n *\n * `tiptap-render-contract.test.ts` and `post-editor-toolbar.spec.ts` (same session) both target the\n * seam from the Tiptap editor to the PUBLIC site (`renderDocNode`/`renderMarks`). This suite used to\n * cover a THIRD renderer — Tiptap's own `editor.getHTML()`, fed into `SrcDocSandbox` as the Preview\n * tab's raw fallback branch — but that branch was deleted 2026-09-11 (see below): every post now\n * renders through one of the first two renderers, never that third one.\n *\n * ## The bug this suite used to lock in, first fixed 2026-08-12\n *\n * Reported by the owner directly: formatting text with the inline-code button \"broke the preview…\n * it didn't update the styling.\" The published page was fine — a curl test (or anything hitting the\n * public URL) would never see this. Root cause: `PostPreview`'s branch selection used to be —\n *\n * ```\n * canShowLiveSite = status === \"published\" && !dirty\n * canShowTemplatePreview = status === \"published\" && !contentDirty && !canShowLiveSite\n * ```\n *\n * — routing ANY content edit (`contentDirty`) on an already-published post to the raw, unstyled\n * `SrcDocSandbox` render with no theme CSS, no nav, no footer, no template. To an operator who just\n * watched a styled preview go blank/plain after one click, that read as \"the preview broke,\" not\n * \"this is expected because you have an unsaved edit.\"\n *\n * The fix (`PostEditor.tsx`'s `PostPreview`, commit 47782cb) added a third branch,\n * `canShowPendingContentPreview = status === \"published\" && contentDirty`: a hidden `<form\n * method=\"post\" target=\"{iframe name}\">` submits the live, unsaved `editor.getJSON()` as `bodyJson`\n * to the same `template-preview` endpoint branch 2 already `GET`s, landing a real navigated document\n * in the targeted iframe (never `srcDoc` — see `template-preview.ts`'s own file header for why:\n * theme asset paths are root-relative to `/theme-assets/{themeId}/...`, which only resolves against\n * a real navigated page). Debounced 500ms trailing, so this suite waits past that before asserting\n * on the resulting frame.\n *\n * ## Widened 2026-09-09 — branch 3 no longer requires `status === \"published\"`\n *\n * `template-preview.ts`'s `pendingBodyJson` override (`resolveHtmlPageEmbeds`'s\n * `pendingContentOverride`) is checked BEFORE `findPublishedPostById`'s visibility guard, so it\n * already bypassed that guard for a DRAFT's own id too — the `status === \"published\"` check on branch\n * 3 was never load-bearing for correctness, only inherited from branch 2's (which genuinely needs it,\n * for the un-overridden `GET` case branch 2 alone uses). `canShowPendingContentPreview` became simply\n * `contentDirty`, which left the raw editor-buffer fallback reachable ONLY for a CLEAN draft — a\n * draft that had never been touched at all.\n *\n * ## Widened again 2026-09-11 — the raw fallback is DELETED, not just narrowed further\n *\n * Owner-reported: \"the preview should always show the css and template and all that properly.\" A\n * brand-new, untouched draft is `contentDirty: false` by definition, so it was STILL hitting the raw\n * fallback under the 2026-09-09 rule — the single most common state a post is ever in (autosave\n * clears `contentDirty` within moments of any edit, so a post spends nearly all its draft life here).\n * `canShowPendingContentPreview` is now simply `!canShowLiveSite && !canShowTemplatePreview` — the\n * plain negation of the two branches above, with no `contentDirty` check left at all — which makes it\n * exhaustive and deletes the raw `SrcDocSandbox` fallback as dead code (see `PostPreview`'s own doc\n * in `PostEditor.tsx`). The first test below, \"a brand-new, UNTOUCHED draft,\" used to assert exactly\n * the raw-fallback behavior as `INTENDED`; it now asserts the fixed behavior instead — same scenario,\n * opposite expectation, so this suite still proves the regression can't come back.\n *\n * `PostPreview`'s own JSX pairs every non-live-site branch with an `.editor-preview-notice`\n * explaining what's being shown. This suite verifies, DOM-first (`toBeVisible()`, not a screenshot —\n * this project's own memory records CSS presence not being proof of precedence, and a\n * `display: contents` element hiding a class that \"existed\" but did nothing), whether that notice is\n * genuinely rendered and visible in each branch.\n *\n * ## Scope discipline\n *\n * This suite locks in `PostPreview`'s full three-branch behavior (bug-fixed and always-intended\n * alike) as tests. Each test below states which branch it targets.\n */"
+        },
+        {
+          "hash": "daa4dc0acadf09593229a52ea0fc3bb84a7b015cb60e4c113bc3ac4b633706cc",
+          "comment": "/**\n * Asserts `.editor-preview-notice` is GENUINELY visible to a human, not merely \"visible\" by\n * Playwright's narrower `toBeVisible()` definition (non-empty box + not `display:none`/\n * `visibility:hidden` — it does NOT check `opacity`). This project's own memory records a real defect\n * that `toBeVisible()` alone would have missed: a class sitting on a `display: contents` element,\n * doing nothing, while still reading as \"present.\" Measured directly via `getBoundingClientRect` and\n * computed style rather than trusted from one boolean, per the coordinator's own instruction for\n * exactly this class of check.\n */"
+        },
+        {
+          "hash": "4bf1f2090853ddfbd86b408a8e3ca4d5002b93dad51bca3f6d13341716e0c5d6",
+          "comment": "// The notice this suite exists to verify — measured, not a screenshot."
+        },
+        {
+          "hash": "623b3e2b57b17cb0ddd8d7c312fb59b4e9d15faae72fd9f0dcc80b07af6799cf",
+          "comment": "// The old \"rough render... publish this post\" notice must never appear again."
+        },
+        {
+          "hash": "74bcad780eb6a3e5523d57d3d8d52d5f30c752f867d6e45829ad0293fc611ba7",
+          "comment": "// The notice DOES exist in `PostPreview`'s JSX for this branch too."
+        }
+      ]
+    }
   },
   {
     "name": "post-editor-toolbar.spec.ts",
@@ -2685,95 +2931,9 @@
   {
     "name": "site-assistant-highlight.spec.ts",
     "destination": "site-chat.pins.journey.ts",
-    "titles": [
-      "\"the pulse actually runs, then the outline fades to nothing over the real ~20s timeline\"",
-      "\"no pulse, no smooth scroll, still highlighted, and the fade runs on the same timeline\"",
-      "\"the target's and its next sibling's geometry are byte-for-byte identical before and after\""
-    ],
+    "titles": [],
     "comments": [
-      "fc1d099c9556c3089a1ec128239b6f7f1ad8faf0b1ee3ff24094bc8fd88591e4",
-      "f2663c4bc251d1d5610a3662b1d4118e0f3fb2acf46779d418cf84dbff34955d",
-      "716be764209ac7cf36435e7e3212a4c924ccb433ce0be0a2efa79eb262b4defe",
-      "5a6bcaa7a5e628cd2b11385c20d15a10ed749dd10705cffcce52c0063415b0dc",
-      "dd30baa9dd5383fbe8fec5d5b753ddaf60ca9b0b59cfb068041be3ac014db7c9",
-      "a001010a483dda20638aa5cf89e29526254adb8a209e917656bef1ed63809004",
-      "fecdbb8ecd9b073d7654a00696d95e06018f77a7bf21af38fcc40416a6b96bbc",
-      "0f0a1c728549f5e582d5a7e30693f7b0a8e3d258ca3a723b04831eb50f1ba175",
-      "7f4e35f8ba7d0b3c43adcc4cb86430148f08b0683ea56b46249e178b28276ffd",
-      "ffb3397f7182b8df9192e8962f45f15aa20b9d58666d2ba6d204e5aabaf1c611",
-      "11ee620382d491bc05f0b6bf2066c7a8b8947e0ed912c7bc7b16ca27648c07e9",
-      "bea0ca9fac2c914957a1f215329997cc2063f8c15dec30d4478301cc30884e90",
-      "5ecf6fe8740d82da0b5f0f33b572ba6affe88d5c058e8130f3ad960460ddfc38",
-      "95ab00a342e2c4f354eee6f3c7af63c9d360aaafed1b5f9963ba91806cefd661",
-      "44377595c809e1fced4b9f97143f3cffc2d8274722b1d7eb80d001b98acc1101",
-      "6b2908ada8e6d596fbaa2bfa091d69886fc2fd2be468032ddf5175c7f5b2d84a",
-      "300c29c20d2207bb723487a43d27b887729d195528645d61a90d5f9230aab6ad",
-      "3f51e0afef5f6c6a82e0f3cbeb25849389354654c35605891ac645d12dc175a8",
-      "65903a1cc9706ea5e3fe4cf42eb1ec8aa39c478574ed880179ef68eb6f6b0ed3",
-      "bb4380e51871d1a23ee545ed4d378b066eed9eeda35c09c266173e7c38b858b9",
-      "4a5429f4b288c78ec165ceaff7b014a7ad0d38c42e6ea2830b544ae9f6ee2617",
-      "469bd7ee26c10b000a67843c6245ecf2cb016e52d42438153735c2f9f6b0e9b1",
-      "4878d6954a95d3f642843c741f035b5281c69c9166c7a78e1fbdabc855ea0f0b",
-      "912d9a3061c1a91cd8ad1e3b722064f067627a12391fe01efb3cea10c763544a",
-      "80fa67181ac904863b5181978a693db71d410e9e03dabe65c7f8d3d0fe4d0df9",
-      "88783f5e7f5a55249bab85e94aab1c7d62df73965e8ddb4d765e433fabd89a88",
-      "8509b2c3b1fa8acc7f423809cc1d95c749099fd204adf4a7cfc627f8a49893aa",
-      "d5e5fd83de4c850a6177c89ea2db08f8aca465b5163ee39c63265bf524e6b712",
-      "d66c0771b6cdff8ecab7b23c918b22adb3fd11f66a34dd7aacf33fa83175b17b",
-      "a2c2339691fc48fbd14fb307292dff3e21222712d9240810742d7df0c6d74dfb",
-      "77d38f40a395ee89f9b1785e145b3502bb98585aebc32c754d4eeafa5c4531f5",
-      "464d979a699e20f9c28e8efda1942a0217556592408d198c5bc1b36ee49a09da",
-      "8031d1d9f04cf2eaa74c57c810c2c35369c468b3bf7040e1261cdced405ed33f",
-      "bfaa9ae2f60ec9cfd44b8c93f0d810fdbc57d4e362a6b559bf07ebb5f317ef9d",
-      "ebb220c4d4df6587cf724d923a6cf1be9d6228d51a5616aa1818b703a2a7d166",
-      "08c7b80a0cbad294e719e49a2cdfeb0a295097f8b4138a6f765ae375bb5968aa",
-      "26b6d57379d821e8e592268e727163b4cf44fb14fd84a2cb732b7b7f8c11bd69",
-      "5a4325e163faf5435b09c740d97cf05360aa7276e3e91097062e7ba2a0eb6526",
-      "50b257602985353aeae47109607f9fa92bc526758483921938be8cef37b689e5",
-      "59a897e3e1b83d2efe2bb751bdee0d8ef7bb804b54ac1e19de17eef6cfa09353",
-      "d3cff9a133d0c617710fb4d9ed3a98d9a056bc52d0efc4aece7b27f7a22ed7e9",
-      "f8d2438d1b7435bdab7a4d327ea270f7d7d15e28da85a885171b65fe47fb334f",
-      "c352fc875586984b200ea6caa2cbb9e73c479e5271928e4f3d25ab5c7e6639e7",
-      "44db5ace207ff43e61458256e02853398ed892ef28e8da2f94725d0f227ba366",
-      "b9b43fafc0260fbab4279fdd09aca0f1f39a556d035165b89047d1b0354d7413",
-      "c896a1713ff2a813e0d444019add682833a1bfa8765477e9a106724017893fc2",
-      "3d4a6aafb07d0b51330a025a696aa620392b4da100f1b1465acce834d8e8771d",
-      "e7e43d8c9bb1ed201dbfe8766f653c83c0aa1d853538ecea5de096f5a7c5030c",
-      "6e164ac071e090fc8d0c20467c1187fea8c69d019f0dd64eed5a1016666e45c3",
-      "dcc3a7493db2a7ab3de322990be4c318d3cc4af69516e01def02560b74343f81",
-      "358eb4532e708ffe17155fd61ed47cfd8e561b4b2cf308aeab5ee38ba4e027a4",
-      "c7bb3743c9ac7fb8a0e4323fb99800a86a6bb62831fd333a3c01da7c1af9c010",
-      "d3bbc0df21123969ee10bf4da30b50347ec84163be9cdb52ef27fc7405bf7de0",
-      "9f1d3b6abad114a7d2379f74cf4739ea2d6beeab77129614a9a2287f5c967e10",
-      "7c29a693de5f60304222ccf0e85bdb91d5e6e0a8e43730ccd1a95fc2be5fb56e",
-      "7e1082790af1154c4d2a3157322c04a4cee774c280aba239826b2b613bfa468c",
-      "76ac778b017bbc2ae1fe6cb4db02e99f7e13aca19288740cd6239d5426e1308e",
-      "e66b692a96a11e1f695cbfd5b38ba2dd35cab737b6c472ac987d8aff84ea43c6",
-      "cabe7591aa806dc4db3f176abee242873480269df1579b34a177fff1be97f885",
-      "3e1edaa12b467bff9e514417b48ac2c70c567f21c0e67463ef5f08fea1e4fa57",
-      "76b018f9db1d4715123d12c6e3e528ad6c2020cc3746ec93cf96dc852d3e3103",
-      "8b95f113c75c3f5fd82654bb2a185af802993597c6ce686141752cc193c6689c",
-      "dacb19cc404441b25e49990487b5eb4d3827d51dd863b4f84281e3a8aa816747",
-      "eb18de05f281092903ca11eff4b84375be0ab5f5b9e4a347bc7a08439e5ee0ae",
-      "ede929e5c9a85df3da3c8b6f149fbb62435a919551ebf2f8b3d6486345b585c8",
-      "d0707eef0c0b4d15848f43a3d505c43c22591a8fe2e5493ac2edcb95441e76e4",
-      "ce95a004471f656b26019d4896544c7d85b9f3c90c7594b81366c5d7d8a36dcf",
-      "a30f5be5c00eb5e90d6ddd469bcb1cf7ee938a0f530e0270084ef720f43a09bc",
-      "a5b7195dc0a6323c71741788936667056e0e96da0ff4abd61ef2cc1ea42b6568",
-      "1c07f488c437673ad218e13179eeebc0e84b237893052bb0f89fc7a62328f659",
-      "40dc99dc2f4f7698beb20305835f6cf46dea67f7c23783ad83fbe268e1b86492",
-      "6358d3410c31d92e19a003aaf61d1dc2ed4c39f1926529828826a45f17f3e6ab",
-      "869b8d63e46688f4c2b96999dd498a12643c3c513ee0b2fee0b2b4689c6d8d85",
-      "83d1f434512fd656e31fdfca6bc6ab5b7c4d4cbc1036cccbe27141233f055361",
-      "bafce174b3de21c0f0ce33c1085a68c113b39926f007720b6fe686483710a113",
-      "9d83dbe41968a91742e12e52ea0b3b93a70945e4b9723d78e21ff9efe29e11ca",
-      "ac50e565c4237133593fe7cf387dd441dcf423e92502707a9b75d340f30cf0ef",
-      "77594aad82cd67ba9107b85aedb9fcec44c68a5a5f38462ebd749933b5676aa6",
-      "3405e550506a8d1dfd139c00e96f06d100ce08aaf71048c585247a7900d9cd00",
-      "e986983aada6ed2e77bfeea6e45ecba7514ba3344cd70a8fd34edde12d100a11",
-      "c2baa9ea5f87d8d83a6f8450945b457839a4ac6eaaabe79c753540b0e6793f06",
-      "b62a4d8ec6b58c515d294aa2377dcce42be2a4e51e0ca5ecaec42e295754c2e2",
-      "6fafa9ec4064bb31dfae5cbf8c63d0b0ff46c4db6dcb415a6ce12279b39994a9"
+      "a2c2339691fc48fbd14fb307292dff3e21222712d9240810742d7df0c6d74dfb"
     ],
     "superseded": {
       "reference": "ADS-memory/.local-artifacts/e2e-consolidation/STATIC-REVIEW.md",
@@ -2789,8 +2949,342 @@
         {
           "hash": "7e5494c5bdd276daba152f5f6595163cd192141ce298de7994e57465fec1717a",
           "comment": "// deliberately avoids) would push it downward the moment the highlight applied."
+        },
+        {
+          "hash": "fc1d099c9556c3089a1ec128239b6f7f1ad8faf0b1ee3ff24094bc8fd88591e4",
+          "comment": "/**\n * @file SPEC-046 §4 AC2/AC4/AC7 — the highlight visual treatment, against the REAL `widget.css`\n * `@keyframes` timeline on a REAL themed page, over its full ~20s lifecycle.\n *\n * Isolated into its own file, sibling to `site-assistant-navigation.spec.ts` and\n * `site-assistant-persistence.spec.ts`: every test here either waits out or budgets for the full\n * pulse→hold→fade cycle (`widget.css`'s `.tovu-site-assistant__highlight` animation shorthand: a 1.2s\n * pulse, then nothing until the fade starts at the 18s mark and completes at 20s), so this file runs\n * an order of magnitude slower per test than its siblings. Keeping it separate means a failure here\n * does not stall the fast persistence/navigation feedback loop, and a change to this file's timeout\n * needs does not touch `playwright.site-assistant.config.ts`'s shared 45s default.\n *\n * ## What each AC needs that no cheaper test gives it\n *\n * `highlight.test.ts` (unit) proves `findTargetElement`/`applyHighlight`/`clearHighlight` against a\n * jsdom document with no real CSS engine — jsdom does not run `@keyframes` or compute `animationName`\n * at all, so it cannot prove the pulse actually plays, that the fade actually reaches zero opacity, or\n * that a real host page's own reduced-motion reset interacts with this widget's CSS the way the code\n * comments say it does. Those are exactly AC2, AC4, and AC7's subject matter, and all three are\n * properties of a real browser's rendering and animation pipeline running the real built CSS — nothing\n * short of that is evidence here.\n *\n * ## AC4 is a regression guard, not a formality\n *\n * `e5a1dbd` fixed a real, live-measured bug: the shipped `tovu-official` theme carries its own\n * `@media (prefers-reduced-motion: reduce) { * { animation: none !important } }` accessibility reset,\n * which (per CSS's `!important`-outranks-specificity rule) silently beat `widget.css`'s own\n * reduced-motion override when that override had no `!important` of its own — `animationName` computed\n * as `\"none\"`, and the outline never faded, sitting at full opacity until `highlight.ts`'s 21s JS\n * fallback timer force-removed it with a visible pop. That theme reset is still live on every rendered\n * page today (confirmed in the served HTML). The AC4 test below is proven to catch a reintroduction of\n * that exact bug — see its own comment for the revert-rebuild-observe procedure and the failure\n * signature that produced.\n */"
+        },
+        {
+          "hash": "f2663c4bc251d1d5610a3662b1d4118e0f3fb2acf46779d418cf84dbff34955d",
+          "comment": "/** `widget.css`: pulse 0.6s×2 then a fade starting at 18s and completing at 20s (`forwards`, so the\n *  faded-out end state holds rather than snapping back). This is the wall-clock length of the whole\n *  animation from class-add to the `animationend` that `highlight.ts#handleAnimationEnd` treats as\n *  authoritative cleanup — see that file's own doc for why a fallback timer exists but is not this. */"
+        },
+        {
+          "hash": "716be764209ac7cf36435e7e3212a4c924ccb433ce0be0a2efa79eb262b4defe",
+          "comment": "/** Polling budget; the measured cleanup time below must still precede the 21s fallback. */"
+        },
+        {
+          "hash": "5a6bcaa7a5e628cd2b11385c20d15a10ed749dd10705cffcce52c0063415b0dc",
+          "comment": "/** Picks out the About page's own `<h1 class=\"entry-title\">` (`render.ts#entryContent`) by ARIA role\n *  and accessible name — the widget's own target-resolution heuristic (`highlight.ts#findTargetElement`)\n *  independently arrives at the same element by matching trimmed text content, so this locator and the\n *  widget's internal one are deliberately built two different ways rather than sharing a selector. */"
+        },
+        {
+          "hash": "dd30baa9dd5383fbe8fec5d5b753ddaf60ca9b0b59cfb068041be3ac014db7c9",
+          "comment": "/** Force the target below the viewport so a skipped scroll cannot pass. */"
+        },
+        {
+          "hash": "a001010a483dda20638aa5cf89e29526254adb8a209e917656bef1ed63809004",
+          "comment": "/** Plain-object copy of `getBoundingClientRect()` — the live `DOMRect` does not survive\n *  `Locator.evaluate`'s structured-clone boundary with its own prototype, and only these four fields\n *  are what AC7 is actually about (a reflow moves position and/or size; it does not merely change some\n *  other unrelated property `DOMRect` also exposes). */"
+        },
+        {
+          "hash": "fecdbb8ecd9b073d7654a00696d95e06018f77a7bf21af38fcc40416a6b96bbc",
+          "comment": "/** Sends a visitor turn whose only client directive is a standalone `highlight` of `ABOUT_TARGET`, on\n *  a page where that target already exists — `SiteAssistantWidget.tsx#handleMessagesChange` runs a\n *  standalone (non-navigate) directive against the CURRENT page synchronously, so no queue/reload is\n *  needed to observe it, unlike `site-assistant-persistence.spec.ts`'s bundled-with-navigate case. */"
+        },
+        {
+          "hash": "0f0a1c728549f5e582d5a7e30693f7b0a8e3d258ca3a723b04831eb50f1ba175",
+          "comment": "// Genuinely temporal, not a convenience shortcut: the property under test IS the wall-clock"
+        },
+        {
+          "hash": "7f4e35f8ba7d0b3c43adcc4cb86430148f08b0683ea56b46249e178b28276ffd",
+          "comment": "// duration of a CSS animation. Config default (45s) has ~20s of headroom above what this test"
+        },
+        {
+          "hash": "ffb3397f7182b8df9192e8962f45f15aa20b9d58666d2ba6d204e5aabaf1c611",
+          "comment": "// itself needs; setting it explicitly here documents that the number is chosen, not inherited."
+        },
+        {
+          "hash": "11ee620382d491bc05f0b6bf2066c7a8b8947e0ed912c7bc7b16ca27648c07e9",
+          "comment": "// Measured, not assumed: `getComputedStyle` reads what the browser's cascade actually resolved"
+        },
+        {
+          "hash": "bea0ca9fac2c914957a1f215329997cc2063f8c15dec30d4478301cc30884e90",
+          "comment": "// for this element, which is the only way to know `widget.css`'s un-important reduced-motion-free"
+        },
+        {
+          "hash": "5ecf6fe8740d82da0b5f0f33b572ba6affe88d5c058e8130f3ad960460ddfc38",
+          "comment": "// rule actually won here (this test runs in a DEFAULT context — no reduced-motion override — so"
+        },
+        {
+          "hash": "95ab00a342e2c4f354eee6f3c7af63c9d360aaafed1b5f9963ba91806cefd661",
+          "comment": "// the full two-animation shorthand should apply undisturbed). Checking for BOTH names, not just"
+        },
+        {
+          "hash": "44377595c809e1fced4b9f97143f3cffc2d8274722b1d7eb80d001b98acc1101",
+          "comment": "// \"not none\", is what proves the pulse specifically is present and not merely the fade running"
+        },
+        {
+          "hash": "6b2908ada8e6d596fbaa2bfa091d69886fc2fd2be468032ddf5175c7f5b2d84a",
+          "comment": "// alone (which is what AC4's reduced-motion variant looks like, and which this test must be able"
+        },
+        {
+          "hash": "300c29c20d2207bb723487a43d27b887729d195528645d61a90d5f9230aab6ad",
+          "comment": "// to tell apart from)."
+        },
+        {
+          "hash": "3f51e0afef5f6c6a82e0f3cbeb25849389354654c35605891ac645d12dc175a8",
+          "comment": "// Waits for the real `animationend` → `clearHighlight()` chain (`highlight.ts`), not a fixed"
+        },
+        {
+          "hash": "65903a1cc9706ea5e3fe4cf42eb1ec8aa39c478574ed880179ef68eb6f6b0ed3",
+          "comment": "// sleep — this is a genuine condition (the class is present now, and the assertion is \"eventually"
+        },
+        {
+          "hash": "bb4380e51871d1a23ee545ed4d378b066eed9eeda35c09c266173e7c38b858b9",
+          "comment": "// becomes absent\"), so `waitForFunction` is the correct anti-flake tool even though satisfying it"
+        },
+        {
+          "hash": "4a5429f4b288c78ec165ceaff7b014a7ad0d38c42e6ea2830b544ae9f6ee2617",
+          "comment": "// takes ~20 real seconds."
+        },
+        {
+          "hash": "469bd7ee26c10b000a67843c6245ecf2cb016e52d42438153735c2f9f6b0e9b1",
+          "comment": "// No residue: not just \"the class is gone\" (which `waitForFunction` above already established)"
+        },
+        {
+          "hash": "4878d6954a95d3f642843c741f035b5281c69c9166c7a78e1fbdabc855ea0f0b",
+          "comment": "// but that the resolved style is back to a plain, unhighlighted heading — `animation-fill-mode:"
+        },
+        {
+          "hash": "912d9a3061c1a91cd8ad1e3b722064f067627a12391fe01efb3cea10c763544a",
+          "comment": "// forwards` on the fade could in principle hold a faded-but-nonzero outline indefinitely if the"
+        },
+        {
+          "hash": "80fa67181ac904863b5181978a693db71d410e9e03dabe65c7f8d3d0fe4d0df9",
+          "comment": "// class removal and the visual end-state ever drifted apart; checking the COMPUTED outline (not"
+        },
+        {
+          "hash": "88783f5e7f5a55249bab85e94aab1c7d62df73965e8ddb4d765e433fabd89a88",
+          "comment": "// just class membership) is what rules that out."
+        },
+        {
+          "hash": "8509b2c3b1fa8acc7f423809cc1d95c749099fd204adf4a7cfc627f8a49893aa",
+          "comment": "// `page.emulateMedia`, not `test.use({ reducedMotion: \"reduce\" })`. Measured on this exact stack"
+        },
+        {
+          "hash": "d5e5fd83de4c850a6177c89ea2db08f8aca465b5163ee39c63265bf524e6b712",
+          "comment": "// (Playwright 1.61.1 + bundled Chromium), in isolation against a bare `data:` URL with no app"
+        },
+        {
+          "hash": "d66c0771b6cdff8ecab7b23c918b22adb3fd11f66a34dd7aacf33fa83175b17b",
+          "comment": "// code involved — three forms, three results:"
+        },
+        {
+          "hash": "77d38f40a395ee89f9b1785e145b3502bb98585aebc32c754d4eeafa5c4531f5",
+          "comment": "//   test.use({ reducedMotion: \"reduce\" })                  -> matchMedia .matches === false  ✗"
+        },
+        {
+          "hash": "464d979a699e20f9c28e8efda1942a0217556592408d198c5bc1b36ee49a09da",
+          "comment": "//   test.use({ contextOptions: { reducedMotion: \"reduce\" }}) -> matchMedia .matches === true   ✓"
+        },
+        {
+          "hash": "8031d1d9f04cf2eaa74c57c810c2c35369c468b3bf7040e1261cdced405ed33f",
+          "comment": "//   page.emulateMedia({ reducedMotion: \"reduce\" })          -> matchMedia .matches === true   ✓"
+        },
+        {
+          "hash": "bfaa9ae2f60ec9cfd44b8c93f0d810fdbc57d4e362a6b559bf07ebb5f317ef9d",
+          "comment": "// So the top-level `reducedMotion` test option is the broken one specifically: it reads back as"
+        },
+        {
+          "hash": "ebb220c4d4df6587cf724d923a6cf1be9d6228d51a5616aa1818b703a2a7d166",
+          "comment": "// `\"reduce\"` on the fixture while never reaching the page. `contextOptions` works and would be a"
+        },
+        {
+          "hash": "08c7b80a0cbad294e719e49a2cdfeb0a295097f8b4138a6f765ae375bb5968aa",
+          "comment": "// legitimate alternative here; `emulateMedia` is preferred only because it puts the emulation on"
+        },
+        {
+          "hash": "26b6d57379d821e8e592268e727163b4cf44fb14fd84a2cb732b7b7f8c11bd69",
+          "comment": "// the same line as the test that depends on it, where a reader cannot miss it. That is a"
+        },
+        {
+          "hash": "5a4325e163faf5435b09c740d97cf05360aa7276e3e91097062e7ba2a0eb6526",
+          "comment": "// readability preference, not a workaround for a second broken API — do not \"fix\" this by"
+        },
+        {
+          "hash": "50b257602985353aeae47109607f9fa92bc526758483921938be8cef37b689e5",
+          "comment": "// reaching for the top-level option, which is the one that silently does nothing."
+        },
+        {
+          "hash": "59a897e3e1b83d2efe2bb751bdee0d8ef7bb804b54ac1e19de17eef6cfa09353",
+          "comment": "// The assertion a few lines below exists regardless of which of these is used: AC4 passes"
+        },
+        {
+          "hash": "d3cff9a133d0c617710fb4d9ed3a98d9a056bc52d0efc4aece7b27f7a22ed7e9",
+          "comment": "// vacuously under a context that never actually set the preference, which is precisely how the"
+        },
+        {
+          "hash": "f8d2438d1b7435bdab7a4d327ea270f7d7d15e28da85a885171b65fe47fb334f",
+          "comment": "// `e5a1dbd` bug survived until someone checked."
+        },
+        {
+          "hash": "c352fc875586984b200ea6caa2cbb9e73c479e5271928e4f3d25ab5c7e6639e7",
+          "comment": "// Records every `scrollIntoView` call's `behavior` before the widget bundle (or anything else on"
+        },
+        {
+          "hash": "44db5ace207ff43e61458256e02853398ed892ef28e8da2f94725d0f227ba366",
+          "comment": "// the page) can call it — an init script runs before any page script, which `page.evaluate` after"
+        },
+        {
+          "hash": "b9b43fafc0260fbab4279fdd09aca0f1f39a556d035165b89047d1b0354d7413",
+          "comment": "// the fact cannot guarantee, since the scroll this test cares about already happened by then."
+        },
+        {
+          "hash": "c896a1713ff2a813e0d444019add682833a1bfa8765477e9a106724017893fc2",
+          "comment": "// The load-bearing assertion this whole describe block exists for: skipping this check would let"
+        },
+        {
+          "hash": "3d4a6aafb07d0b51330a025a696aa620392b4da100f1b1465acce834d8e8771d",
+          "comment": "// the test pass vacuously against `widget.css`'s NON-reduced-motion rule if `emulateMedia` above"
+        },
+        {
+          "hash": "e7e43d8c9bb1ed201dbfe8766f653c83c0aa1d853538ecea5de096f5a7c5030c",
+          "comment": "// ever silently stopped taking effect (exactly the failure mode just measured against `test.use`"
+        },
+        {
+          "hash": "6e164ac071e090fc8d0c20467c1187fea8c69d019f0dd64eed5a1016666e45c3",
+          "comment": "// one layer up) — this is what makes \"the page really is running under reduced motion\" observed"
+        },
+        {
+          "hash": "dcc3a7493db2a7ab3de322990be4c318d3cc4af69516e01def02560b74343f81",
+          "comment": "// and asserted, never assumed from either API's documented contract."
+        },
+        {
+          "hash": "358eb4532e708ffe17155fd61ed47cfd8e561b4b2cf308aeab5ee38ba4e027a4",
+          "comment": "// No pulse: exactly the fade name, nothing else. `e5a1dbd`'s bug made this compute as `\"none\"`"
+        },
+        {
+          "hash": "c7bb3743c9ac7fb8a0e4323fb99800a86a6bb62831fd333a3c01da7c1af9c010",
+          "comment": "// (the theme's own reset winning); a correct build makes it exactly the fade, never the pulse."
+        },
+        {
+          "hash": "d3bbc0df21123969ee10bf4da30b50347ec84163be9cdb52ef27fc7405bf7de0",
+          "comment": "// No smooth scroll: `highlight.ts#scrollToElement` is the only caller of `scrollIntoView` in this"
+        },
+        {
+          "hash": "9f1d3b6abad114a7d2379f74cf4739ea2d6beeab77129614a9a2287f5c967e10",
+          "comment": "// bundle, and its `behavior` argument is a direct `matchMedia` branch — \"auto\" here is what proves"
+        },
+        {
+          "hash": "7c29a693de5f60304222ccf0e85bdb91d5e6e0a8e43730ccd1a95fc2be5fb56e",
+          "comment": "// that branch actually took the reduced-motion path, not merely that scrolling happened at all."
+        },
+        {
+          "hash": "7e1082790af1154c4d2a3157322c04a4cee774c280aba239826b2b613bfa468c",
+          "comment": "// Still highlighted (SPEC-046 §4: reduced motion removes the PULSE, not the highlight itself) —"
+        },
+        {
+          "hash": "76ac778b017bbc2ae1fe6cb4db02e99f7e13aca19288740cd6239d5426e1308e",
+          "comment": "// a real outline, not just the class name, since the class alone does not prove the CSS resolved."
+        },
+        {
+          "hash": "e66b692a96a11e1f695cbfd5b38ba2dd35cab737b6c472ac987d8aff84ea43c6",
+          "comment": "// The fade still runs on the SAME timeline as the non-reduced-motion case (`widget.css`'s"
+        },
+        {
+          "hash": "cabe7591aa806dc4db3f176abee242873480269df1579b34a177fff1be97f885",
+          "comment": "// reduced-motion rule keeps the identical `18s`/`2s` numbers, only drops the pulse layer) — same"
+        },
+        {
+          "hash": "3e1edaa12b467bff9e514417b48ac2c70c567f21c0e67463ef5f08fea1e4fa57",
+          "comment": "// real-condition wait as AC2, not a shorter one, because reduced motion changing the fade duration"
+        },
+        {
+          "hash": "76b018f9db1d4715123d12c6e3e528ad6c2020cc3746ec93cf96dc852d3e3103",
+          "comment": "// would itself be a spec violation this test should be able to catch."
+        },
+        {
+          "hash": "8b95f113c75c3f5fd82654bb2a185af802993597c6ce686141752cc193c6689c",
+          "comment": "// regression, since `outline`/`box-shadow` painting outside the box (the correct implementation)"
+        },
+        {
+          "hash": "dacb19cc404441b25e49990487b5eb4d3827d51dd863b4f84281e3a8aa816747",
+          "comment": "// affects nothing about it, while a `border` (the thing `widget.css`'s own header says this"
+        },
+        {
+          "hash": "eb18de05f281092903ca11eff4b84375be0ab5f5b9e4a347bc7a08439e5ee0ae",
+          "comment": "// Lets any web-font swap / late layout settle happen BEFORE the baseline measurement, so a false"
+        },
+        {
+          "hash": "ede929e5c9a85df3da3c8b6f149fbb62435a919551ebf2f8b3d6486345b585c8",
+          "comment": "// \"reflow\" is not attributed to the highlight when it was actually font loading finishing on its"
+        },
+        {
+          "hash": "d0707eef0c0b4d15848f43a3d505c43c22591a8fe2e5493ac2edcb95441e76e4",
+          "comment": "// own timeline — this is a stabilization wait for a real condition (`document.fonts.ready`), not a"
+        },
+        {
+          "hash": "ce95a004471f656b26019d4896544c7d85b9f3c90c7594b81366c5d7d8a36dcf",
+          "comment": "// fixed sleep."
+        },
+        {
+          "hash": "a30f5be5c00eb5e90d6ddd469bcb1cf7ee938a0f530e0270084ef720f43a09bc",
+          "comment": "// `toEqual`, not a tolerance-based comparison: `outline`/`box-shadow`-only styling (widget.css's"
+        },
+        {
+          "hash": "a5b7195dc0a6323c71741788936667056e0e96da0ff4abd61ef2cc1ea42b6568",
+          "comment": "// §8 header explains why `border` is disallowed here) has zero effect on the box model by"
+        },
+        {
+          "hash": "1c07f488c437673ad218e13179eeebc0e84b237893052bb0f89fc7a62328f659",
+          "comment": "// definition, so ANY numeric drift at all — not just a visible one — is evidence of the wrong CSS"
+        },
+        {
+          "hash": "40dc99dc2f4f7698beb20305835f6cf46dea67f7c23783ad83fbe268e1b86492",
+          "comment": "// property being used, which is exactly the regression AC7 exists to catch."
+        },
+        {
+          "hash": "6358d3410c31d92e19a003aaf61d1dc2ed4c39f1926529828826a45f17f3e6ab",
+          "comment": "// Migrated from site-assistant-highlight.spec.ts; original pin intent and why comments follow."
+        },
+        {
+          "hash": "869b8d63e46688f4c2b96999dd498a12643c3c513ee0b2fee0b2b4689c6d8d85",
+          "comment": "// Document-relative, not viewport-relative: a highlight scrolls its target into view (AC2/AC4),"
+        },
+        {
+          "hash": "83d1f434512fd656e31fdfca6bc6ab5b7c4d4cbc1036cccbe27141233f055361",
+          "comment": "// and a scroll moves every viewport rect without any reflow. Snapped to Chromium's 1/64px layout"
+        },
+        {
+          "hash": "bafce174b3de21c0f0ce33c1085a68c113b39926f007720b6fe686483710a113",
+          "comment": "// unit so the two float subtractions cannot differ in their last bits; a border still shows."
+        },
+        {
+          "hash": "9d83dbe41968a91742e12e52ea0b3b93a70945e4b9723d78e21ff9efe29e11ca",
+          "comment": "// The element immediately following the highlight target is the one most exposed to a"
+        },
+        {
+          "hash": "ac50e565c4237133593fe7cf387dd441dcf423e92502707a9b75d340f30cf0ef",
+          "comment": "// deliberately avoids) would push it downward the moment the highlight applied. Located by"
+        },
+        {
+          "hash": "77594aad82cd67ba9107b85aedb9fcec44c68a5a5f38462ebd749933b5676aa6",
+          "comment": "// document order, not a class: the shipped starter theme renders the page through its \"content\""
+        },
+        {
+          "hash": "3405e550506a8d1dfd139c00e96f06d100ce08aaf71048c585247a7900d9cd00",
+          "comment": "// slot (`renderPostDetailHeader`'s `.post-meta`), not `entryContent`'s fallback `.entry-meta`."
+        },
+        {
+          "hash": "e986983aada6ed2e77bfeea6e45ecba7514ba3344cd70a8fd34edde12d100a11",
+          "comment": "// Same reason, second condition: the starter theme's article enters with a kUInetic"
+        },
+        {
+          "hash": "c2baa9ea5f87d8d83a6f8450945b457839a4ac6eaaabe79c753540b0e6793f06",
+          "comment": "// `fade-up … distance:18px` transform, and a rect taken mid-animation drifted ~3px \"up\" once"
+        },
+        {
+          "hash": "b62a4d8ec6b58c515d294aa2377dcce42be2a4e51e0ca5ecaec42e295754c2e2",
+          "comment": "// it finished, which read as a reflow. Await the target's (and its ancestors') own running,"
+        },
+        {
+          "hash": "6fafa9ec4064bb31dfae5cbf8c63d0b0ff46c4db6dcb415a6ce12279b39994a9",
+          "comment": "// finite animations; a paused `on:enter` reveal or an infinite loop would never settle."
         }
-      ]
+      ],
+      "originalTitles": [
+        "\"the pulse actually runs, then the outline fades to nothing over the real ~20s timeline\"",
+        "\"no pulse, no smooth scroll, still highlighted, and the fade runs on the same timeline\"",
+        "\"the target's and its next sibling's geometry are byte-for-byte identical before and after\""
+      ],
+      "retired": "The public chat dropped its page-action directive path for the page.* tools, and the journey went with it. No browser journey covers the highlight pulse, fade timing, reduced motion or no-reflow now."
     }
   },
   {
@@ -2803,15 +3297,14 @@
       "7c80dc59057c5fa828b6cc7fcce513a35e0adbf35109871ff8bacbaaede97d0e",
       "540521ff29999a39a52606ffc1fa27e8ab91d29ed3eb1a00d643e50a7482d700",
       "4c418fe4b3b9137d3fbc997f7a1fdf95110c2f3f64e8be78e953fb9fed4aaa76",
-      "3be6b41dbcc6c696f17549cf16cd2d61a9da0cd46d703c57500f4f2151865c5a",
-      "85c2ef267470fc3f6972d26ef99b5043d9155907c27dc3b571b31c22cc67b448",
+      "99b60b4a39354a38b58848af34b269989ca5292cd6b174bbb96ac60318e1ede3",
       "2a2cf36b7e15e114ec2abb3cfa9cc08b88ac2a6969ed571d274a9e74d75d4a94",
       "cbddca98d8b8aae7a840848fe0e44c7878d5855be10449271c60fd82702c1753",
       "3412e8c30bb2bcfdcaa74616d40bd12627bda02a3adb10d4438f2d0c14879bea",
       "a60d463969684d5eadfd91a883cc5ce9cf76555450fed05860db17dae0244440",
       "a3189f3d79ddd62678b4e99ae032b7c13b5ea42d876ae58e6e4c043f347a207c",
       "6a5e9b634f48de89297371206cacc25c936c702d91190a12ec38001917d19a14",
-      "fa2e7d79bd11086ba4917c2cc6a04dd493ed2c2ef7ab4f81edec125bec96df5a",
+      "b15fb2751c5c07774d26547f68d2eff05d71bcaad4f7940f12e9f03896d84fea",
       "99658f50a14e601e8afef5d738da7b400de611a4287619f18d85f99627bad285",
       "7cb6c544ba32daa8e5826905053cee80d37e406cd658ba098a35d7aadc76243b",
       "6a3e3285a8642a02f50a98fbde1d789eceac74ee6e03ef5f05cfef9bdc7973d0",
@@ -2826,35 +3319,33 @@
       "22ba6dfcdb8a23d331fd656ddf09014e051983e9cb8ddb070c387fa780a2152c",
       "1e9b3d575ee4bd16eddc0a035d6eed3b65cd67f4b614cb6652e48d194a77d293",
       "6cdcf5f649a4a00b503bd403939ef9f2c0a7713f5a404e9a59004dbc83a141b3"
-    ]
+    ],
+    "superseded": {
+      "reference": "ADS-memory/.local-artifacts/e2e-consolidation/STATIC-REVIEW.md",
+      "whyComments": [
+        {
+          "hash": "3be6b41dbcc6c696f17549cf16cd2d61a9da0cd46d703c57500f4f2151865c5a",
+          "comment": "// 503 NOT_CONFIGURED, not 200: this suite's server has no `GEMINI_API_KEY` (see this file's"
+        },
+        {
+          "hash": "85c2ef267470fc3f6972d26ef99b5043d9155907c27dc3b571b31c22cc67b448",
+          "comment": "// header), so a request that clears the limiter fails one branch later instead. Asserted so a"
+        },
+        {
+          "hash": "fa2e7d79bd11086ba4917c2cc6a04dd493ed2c2ef7ab4f81edec125bec96df5a",
+          "comment": "// The transport's `!response.ok` branch (`site-assistant-transport.ts`) reads `body.error` off"
+        }
+      ]
+    }
   },
   {
     "name": "site-assistant-navigation.spec.ts",
     "destination": "site-chat.pins.journey.ts",
     "titles": [
-      "\"an auto:true navigate directive moves the visitor to the resolved path, in the same tab, with the pane still open and the transcript intact\"",
-      "\"an auto:false navigate directive proposes instead of navigating, and only the visitor's own click moves them\"",
       "\"a rehydrated, already-executed navigate directive does not re-fire on mount (no infinite navigation loop)\""
     ],
     "comments": [
       "cc503bd59c561888ee9d31fb77b40b265e74a3b56a2061aac4bf14720c018fea",
-      "b2c98729fd3c9043e4e449f01137727c6326505192fd9fc86d7e481791ce7bf1",
-      "4cc7e0fe103906367b026685448d2e67653dd06232a7303564b073123275ff29",
-      "bf2036850653c4d38ee9656c3df2dafcc022ff802d2b964fc83ec24e19a0b28b",
-      "da46751a3610ac12a63a45b2fa5076c8a831a39f499aa1f2376595257a341cd7",
-      "d829e9b4f00f1ab29f1955c64f65f5c7aa1f133a5875524a120e036250a232db",
-      "f7d9712c5787ecf8ac251f7212fe78f4e59d4d87d559191f7205b259489be808",
-      "15d9409dcd526e7ad577f3636ba62afb3a8f8199c942586d3b9a29df7cbf73bc",
-      "e5355115d7282b663acbbdc3a8283e2221eff9591119adda165ad81017847c63",
-      "dafca54c53e93e3e1ff50e07bea4dc473c076bffc0386f776b5b59c512ed208a",
-      "dde665aab37c0f8ea2f57cb0201786a474c8c2a4c3087a52b185f102be7cc96b",
-      "14a52e6edb9e32d292d805b1404d3391e3243db847d58b866a8020cf9df8f285",
-      "444efcb4d4dfe5779b5a22f72afbf993a9145b6d403ac055f31c1e810f4826b7",
-      "5e12c587dd1c3ba25cdef9cc2665fac63399869c23f2af0c365685906b465d54",
-      "2dc4625495f9494c88dc58840f8af709c28c789f20933a5f6e48038b3292e186",
-      "1baceace2f5c57f4e0ad526674869476e1dfd65969d58dc69d0b2a7637154b1e",
-      "e012d1c29842f89cb2eec8e4c7f95ad3a13c6182ea196c2a11693a42d4a5f1e4",
-      "ab525592de9fc38e1130638dbe288dc4490f17faaea077eca8a71afb06b475a9",
       "48bae187159d4410bc87dc42ed5ac7c965fade75619c01b5b90eea38b04a6ec4",
       "a8385f4a85a8646a84efca8fbd1f71fd9b8c24dd0ae36b2a15824d6b04b09280",
       "aa6e4864bf10a6c3a02f152ad4aa8599ff7e030aad903efebbfb4adeee1c6a88",
@@ -2864,7 +3355,86 @@
       "cc30a55ec5989f9e0cb06989c10b746013e9e19e69e05e3656c900d8c6ca6c07",
       "a87b2e42283db04ed7e088cd3e1b1b0fb66ff5a0d89f5c62db5819533458978f",
       "42847b7aec1fb7d96ef124b4dd0d22792003f7fd654b2fcb1a529613c5185b47"
-    ]
+    ],
+    "superseded": {
+      "reference": "ADS-memory/.local-artifacts/e2e-consolidation/STATIC-REVIEW.md",
+      "originalTitles": [
+        "\"an auto:true navigate directive moves the visitor to the resolved path, in the same tab, with the pane still open and the transcript intact\"",
+        "\"an auto:false navigate directive proposes instead of navigating, and only the visitor's own click moves them\"",
+        "\"a rehydrated, already-executed navigate directive does not re-fire on mount (no infinite navigation loop)\""
+      ],
+      "note": "The auto:true directive is now the page.navigate tool; visitor-page-tools.journey.ts covers that it navigates when the turn ends. The auto:false propose-then-click path was removed and nothing replaces it.",
+      "whyComments": [
+        {
+          "hash": "b2c98729fd3c9043e4e449f01137727c6326505192fd9fc86d7e481791ce7bf1",
+          "comment": "// D-1's auto branch: in production this flag is computed server-side from the visitor's own"
+        },
+        {
+          "hash": "4cc7e0fe103906367b026685448d2e67653dd06232a7303564b073123275ff29",
+          "comment": "// message BEFORE any tool runs (`site-assistant.ts`'s `autoNavigateAllowed`), never supplied by"
+        },
+        {
+          "hash": "bf2036850653c4d38ee9656c3df2dafcc022ff802d2b964fc83ec24e19a0b28b",
+          "comment": "// the model — so a fixture setting it is reproducing a server decision, not granting the client"
+        },
+        {
+          "hash": "da46751a3610ac12a63a45b2fa5076c8a831a39f499aa1f2376595257a341cd7",
+          "comment": "// a power it does not have."
+        },
+        {
+          "hash": "d829e9b4f00f1ab29f1955c64f65f5c7aa1f133a5875524a120e036250a232db",
+          "comment": "// D-2 (same tab): one page in the context, not a second one opened alongside."
+        },
+        {
+          "hash": "f7d9712c5787ecf8ac251f7212fe78f4e59d4d87d559191f7205b259489be808",
+          "comment": "// REQ-1: the widget must not slam shut on arrival, and the conversation must still be there."
+        },
+        {
+          "hash": "15d9409dcd526e7ad577f3636ba62afb3a8f8199c942586d3b9a29df7cbf73bc",
+          "comment": "// Both come from the persisted envelope being rehydrated by the DESTINATION page's own mount."
+        },
+        {
+          "hash": "e5355115d7282b663acbbdc3a8283e2221eff9591119adda165ad81017847c63",
+          "comment": "// The visitor's own turn plus the assistant's reply — the flush happens synchronously in"
+        },
+        {
+          "hash": "dafca54c53e93e3e1ff50e07bea4dc473c076bffc0386f776b5b59c512ed208a",
+          "comment": "// `handleMessagesChange` before `location.assign`, not via the persistence effect, precisely so"
+        },
+        {
+          "hash": "dde665aab37c0f8ea2f57cb0201786a474c8c2a4c3087a52b185f102be7cc96b",
+          "comment": "// it is guaranteed to land before the browser tears the old page down."
+        },
+        {
+          "hash": "14a52e6edb9e32d292d805b1404d3391e3243db847d58b866a8020cf9df8f285",
+          "comment": "// The label renders the SERVER-resolved title, which is the visible half of REQ-6: the widget was"
+        },
+        {
+          "hash": "444efcb4d4dfe5779b5a22f72afbf993a9145b6d403ac055f31c1e810f4826b7",
+          "comment": "// handed `{slug, title, path}` and displays what it was given. Nothing client-side turns a slug"
+        },
+        {
+          "hash": "5e12c587dd1c3ba25cdef9cc2665fac63399869c23f2af0c365685906b465d54",
+          "comment": "// into either a path or a human-readable name."
+        },
+        {
+          "hash": "2dc4625495f9494c88dc58840f8af709c28c789f20933a5f6e48038b3292e186",
+          "comment": "// D-1's whole point: proposing must not navigate. Asserted after the proposal has rendered, so"
+        },
+        {
+          "hash": "1baceace2f5c57f4e0ad526674869476e1dfd65969d58dc69d0b2a7637154b1e",
+          "comment": "// this is \"the directive was processed and chose not to navigate,\" not \"nothing happened yet.\""
+        },
+        {
+          "hash": "e012d1c29842f89cb2eec8e4c7f95ad3a13c6182ea196c2a11693a42d4a5f1e4",
+          "comment": "// Acted on and gone — a proposal that survived into the destination page would re-offer a"
+        },
+        {
+          "hash": "ab525592de9fc38e1130638dbe288dc4490f17faaea077eca8a71afb06b475a9",
+          "comment": "// navigation the visitor already took."
+        }
+      ]
+    }
   },
   {
     "name": "site-assistant-persistence.spec.ts",
@@ -2872,15 +3442,14 @@
     "titles": [
       "\"a reply and the pane's open state both come back after a plain reload\"",
       "\"'New thread' clears the PERSISTED copy, so a reload does not rehydrate the discarded conversation\"",
-      "\"a highlight bundled with an auto-navigate runs on arrival, and a reload does not re-fire it\"",
       "\"a corrupt transcript entry degrades to an empty conversation instead of a broken widget\"",
-      "\"a corrupt action-queue entry is dropped without executing anything\""
+      "\"a corrupt legacy action-queue entry is ignored without executing anything\""
     ],
     "comments": [
       "34440c1946267ba0acf1103b4f1763f9cbb08947b90942cb158d791788b2237d",
       "13c3ea735730adf1d86c307cd6d5eb0665cec4b8a4863994431128d1f8aa1c5b",
       "e4703b9711709d33bc74208c98f42711ccb6a8c543a1651a4b79d20917251bab",
-      "b166dfab2e2f4d5af2cb0d77bc8135baf8970e1049ef78353fd211e542279235",
+      "09cf7c7b498d0739e0634b1db34d28c68c148fa03427a47819d98e99d3737d94",
       "8c5b1f92357338a8f28988682286da34d957bdd66bf280dc027ed8e10996eebc",
       "0687c1a3e8ad3687263b7d276f2224cef25d85629d4ea65cbddfe543337ae3a0",
       "a52f2641ae2c4f6c79b7e9eedb3570af9a6194f9e3c1549404ad72b269741b06",
@@ -2889,18 +3458,6 @@
       "18d12b07944c834af310185f92da325964e03df35792005cf4b4b5cc50830264",
       "c59a5ff825aee12724c8abe17232dae80144d05b037cc76b14ae4a0f3720c432",
       "057e95f9b8fcde967173c5663c44f0048191820de454afea8452346fe3b16ec3",
-      "eaa80c24226c6a0e2c0022ea9539efd9828a719abb32349cfeb44b32d00ee407",
-      "2b6ff8e940c24f588babeb5004d1c252babcf3cbca1ae624e6021abf06a2967f",
-      "85b657897dfffe9cb9a1cb83c455ebc60fb0f6fd4d57e4f7c5e2af951af795bc",
-      "47765de4706ac12e9f03972634c1ed35216200bf447c76fa97741f253bda6bbe",
-      "26aa7575e668d9220009642f4ac1053b124d16313b8077521fa53b36a4e47535",
-      "03ffcf51b2ec09d3bab835f0ad74a55a706c86cab4d856646544eb244bebf751",
-      "2ea31b00ab2254467d5fcb1aad3b8401f1ebb77ae7835457b7e970597d3a18ea",
-      "c01a4a1da22d6b69bbff4060f9ff3e95049403cafb88a6122ede991a3eabe06e",
-      "480c254548b40a8f1d07b1e7caac114d8112aae6dc9270393f6041874e85676f",
-      "690c8fc55ef2805a1d3bf8db89d49457e58fa29b94318f031d0bb41b17969971",
-      "8b4960652f785652f6bec140da2886de9d4be6a8a013ddbd07b9e86132547983",
-      "e970608c28daaf0b84fa8bbfb1d084b2ec4af2acb8d6d734dea8ffe07a6d0dea",
       "e40d4dab9926e4cb836ae14d1ff5c75f21857d12ea4489f115f78fe03e986bf4",
       "b24ee4c8d6a3ae6bdf07fc7ba10e3a7ea20678dcd6b313cb80d04424c6b15269",
       "871ac492271b41b6fb8b339de6d2788ea1ae50f27d4995b0984a1f931f39e890",
@@ -2912,7 +3469,72 @@
       "2be85faf0c9b952f88245a04fddd416618025aed904f4997602dfa187738392f",
       "c7605867a1e0ddb167a5c17212af4ffb51f0653f0ab0aedcf58fc917784d68ea",
       "a583a5ad1a1e2b0563479e8562da74145a838c37b4059149893a230c40feb7dc"
-    ]
+    ],
+    "superseded": {
+      "reference": "ADS-memory/.local-artifacts/e2e-consolidation/STATIC-REVIEW.md",
+      "originalTitles": [
+        "\"a reply and the pane's open state both come back after a plain reload\"",
+        "\"'New thread' clears the PERSISTED copy, so a reload does not rehydrate the discarded conversation\"",
+        "\"a highlight bundled with an auto-navigate runs on arrival, and a reload does not re-fire it\"",
+        "\"a corrupt transcript entry degrades to an empty conversation instead of a broken widget\"",
+        "\"a corrupt action-queue entry is dropped without executing anything\""
+      ],
+      "note": "The action queue was removed with the directive path. The legacy queue entry is checked as ignored; visitor-page-tools.journey.ts covers that a navigation never replays. The highlight-on-arrival behaviour is gone and uncovered.",
+      "whyComments": [
+        {
+          "hash": "b166dfab2e2f4d5af2cb0d77bc8135baf8970e1049ef78353fd211e542279235",
+          "comment": "// back through `loadSiteAssistantState` and `ChatPane`'s mount-time `initialMessages`."
+        },
+        {
+          "hash": "eaa80c24226c6a0e2c0022ea9539efd9828a719abb32349cfeb44b32d00ee407",
+          "comment": "// One turn resolving both a navigation and a highlight — `splitPageActions` separates them, and"
+        },
+        {
+          "hash": "2b6ff8e940c24f588babeb5004d1c252babcf3cbca1ae624e6021abf06a2967f",
+          "comment": "// the widget enqueues the highlight for the DESTINATION before calling `location.assign`. This"
+        },
+        {
+          "hash": "85b657897dfffe9cb9a1cb83c455ebc60fb0f6fd4d57e4f7c5e2af951af795bc",
+          "comment": "// is the only shape that makes REQ-2's queue load-bearing: the highlight target does not exist"
+        },
+        {
+          "hash": "47765de4706ac12e9f03972634c1ed35216200bf447c76fa97741f253bda6bbe",
+          "comment": "// on the page the visitor is leaving."
+        },
+        {
+          "hash": "26aa7575e668d9220009642f4ac1053b124d16313b8077521fa53b36a4e47535",
+          "comment": "// Found by title text, not by a server-supplied selector (`highlight.ts`'s title-search"
+        },
+        {
+          "hash": "03ffcf51b2ec09d3bab835f0ad74a55a706c86cab4d856646544eb244bebf751",
+          "comment": "// heuristic) — so this also proves the heuristic actually resolves against the shipped"
+        },
+        {
+          "hash": "2ea31b00ab2254467d5fcb1aad3b8401f1ebb77ae7835457b7e970597d3a18ea",
+          "comment": "// `tovu-official` theme's real markup (`<h1 class=\"entry-title\">`), not just in principle."
+        },
+        {
+          "hash": "c01a4a1da22d6b69bbff4060f9ff3e95049403cafb88a6122ede991a3eabe06e",
+          "comment": "// Drained-before-returned (`drainQueuedAction`): the entry is deleted at read time, not after a"
+        },
+        {
+          "hash": "480c254548b40a8f1d07b1e7caac114d8112aae6dc9270393f6041874e85676f",
+          "comment": "// caller finishes executing it, so nothing can re-read it on a later mount."
+        },
+        {
+          "hash": "690c8fc55ef2805a1d3bf8db89d49457e58fa29b94318f031d0bb41b17969971",
+          "comment": "// Deliberately a settle window rather than an immediate check: `main.tsx` executes a drained"
+        },
+        {
+          "hash": "8b4960652f785652f6bec140da2886de9d4be6a8a013ddbd07b9e86132547983",
+          "comment": "// action inside `requestAnimationFrame`, so an instant assertion would pass even against a queue"
+        },
+        {
+          "hash": "e970608c28daaf0b84fa8bbfb1d084b2ec4af2acb8d6d734dea8ffe07a6d0dea",
+          "comment": "// that was about to re-fire one frame later."
+        }
+      ]
+    }
   },
   {
     "name": "site-chat-fab-presence.spec.ts",
@@ -2955,7 +3577,7 @@
       "\"cloudflare-pages requires BOTH a token and an Account ID before Save enables\""
     ],
     "comments": [
-      "5f402f398ae480c9229889e2836857cc6685ae6290a26e6ce39e806c49fb0d32",
+      "320f5b1af839a8f2cec5cc3802d0087a6f5e31dff900c621562323f6d9e9a823",
       "ba41fd30ebdd1d31d5fcc261f53193f1fea4443fbb6b8bd6fdd5c69763f5d9a5",
       "be3cc8b68f7005a02aa4cd6258250f1e6ac9c25a0484c2b191ad3373e8c14f3d",
       "bf5fe632136572104b69c5c6fe1f211a2023130d64cad25fea919d6f949da0d5",
@@ -2994,6 +3616,10 @@
         {
           "hash": "748a42dd902cf5e4f25dc3c0fff89c32039cf8d0cd05462fa0b77b04722d6c6b",
           "comment": "// still one row per provider, never a duplicate"
+        },
+        {
+          "hash": "5f402f398ae480c9229889e2836857cc6685ae6290a26e6ce39e806c49fb0d32",
+          "comment": "/**\n * @file Deployment panel → Static Site tab → credential section, driven through the REAL admin SPA\n * against the REAL Tovu API (`../playwright.static-site-tab-credentials.config.ts`'s hermetic\n * two-server harness, `TOVU_DB=memory`, `TOVU_EXECUTION_MODE=hosted-api-only`). No route stubbing.\n *\n * 2026-08-15 redesign: this section used to be an add/edit/delete list of user-named connections\n * (an \"Add credential\" button, a provider `<select>`, a `Label` field). The owner's own read: \"'Add\n * credential' should be gone. Just list the providers, labels, and access token space, and that's\n * it.\" This suite was rewritten to pin the NEW shape — one always-visible row per provider, each\n * with its own token input and Save action — against the same real CRUD routes the old suite proved\n * (create/list/update), driven by real clicks, persisting to the real (in-memory) database.\n *\n * ## This suite never reaches the real internet\n *\n * A saved credential here is a Vercel connection with a placeholder token — the CRUD routes under\n * test (create/list/update) only persist an ENCRYPTED row; none of them ever construct a provider\n * API client or make an outbound call. `GITHUB_TOKEN`/`VERCEL_TOKEN` are never set for this harness's\n * API server either (this config's own `env` block does not mention them), so even a publish attempt\n * would settle without leaving the process — this suite does not trigger one.\n */"
         }
       ]
     }
@@ -3005,13 +3631,13 @@
       "\"the Build button starts a real export and the run settles to a real, non-fabricated result\"",
       "\"the overwrite checkbox starts unchecked, matching the exporter's own clean:false default\"",
       "\"the overwrite checkbox sends clean and controls preservation of existing files\"",
-      "\"GitHub Pages is the default: shows its descriptor fields, no CLI detection, and no Vercel fields\"",
+      "\"Cloudflare Workers is the default; switching from Pages to GitHub Pages shows each host's descriptor fields\"",
       "\"switching to Vercel shows its descriptor fields, no CLI detection, and preserves the GitHub draft\"",
       "\"Preview reports a real derived base path with no credential configured — a pure read, never starts a run\"",
       "\"a real Publish click for Vercel (no token configured) settles honestly to a credential failure — this can never leave the process, see this file's own header\""
     ],
     "comments": [
-      "906c24cd3a9b8af03954b7dcf322bcf6acf8b251c2db6840cd718cabcef5368d",
+      "5e6c0baf013291f0c78bf562dba6b84584e3ced2005362364e60a83ab12340cb",
       "aebaa12d685bb84b6bac7a2240404be83c67249dab341e5f5a26eb9dcc24450e",
       "7439c51061e4e4d5d782585bfc55a59f175564ca0ea36c8374f93f3fa8348d2f",
       "0c2ce8b0642b793d2868acd494b5ea53d799eff66ad966f31934ef9f0a1b0318",
@@ -3021,7 +3647,7 @@
       "cbf6df34a5128a299d750c3153714cb93845e95e7ceaec2547641366c866b093",
       "2830a605c88249a3b749211eb8981958892bf598c748c515503c0d996490bd4b",
       "6d67d5f25f0bbb3b8163e52625f3dc0f5d2667a4f6265ba73f7e1289a9e96ec8",
-      "09b76958e085225dd2e2e6b1be095a19b482a7abd10bb2224cefc7707bb06264",
+      "7be094244b17e5cd4056adb9361bc4e48a17e3b643915c1861005ae13566ec41",
       "b3f10615312e7e6b08dc86a18ead015109813ff0b7f404aff37c96ffaea845ee",
       "29b89a5988af9a3c52e82a7010c2bc62b5ab894ba1fd3c6c9a44a99e59d70da6",
       "0416aa6860536fd7c2d8999e716e2896da02b9f51a71e053f25bcce1b19e00ba"
@@ -3073,14 +3699,26 @@
         {
           "hash": "c98da3786621e7cae6aac0c1b4792816f0918324ac84e8aa0ffc6a8eef317f99",
           "comment": "// file's own header for why a hardcoded \"not detected\" broke on the machine this was written on."
+        },
+        {
+          "hash": "906c24cd3a9b8af03954b7dcf322bcf6acf8b251c2db6840cd718cabcef5368d",
+          "comment": "/**\n * @file Deployment panel → Static Site tab, driven through the REAL admin SPA against the REAL Tovu\n * API (`../playwright.static-site-tab.config.ts`'s hermetic two-server harness, `TOVU_DB=memory`).\n * No route stubbing.\n *\n * This tab's \"Build static export\" button used to be permanently `aria-disabled`, with no\n * `onClick` at all — the exporter existed (`tovu export <dir>` from a terminal) but no admin route\n * could start one. This spec pins the fix at the browser level: a real click, through the real\n * `POST`/`GET .../system/export` routes, producing a real folder of files on disk (into\n * `TOVU_EXPORT_DIR`, a scratch temp dir this suite's own config points at — never this repo's own\n * `infra/export`). A passing unit test against a fake port does not by itself prove a real click\n * reaches a real route and a real export actually runs; this does.\n *\n * It also pins the \"Getting it online\" card's provider split: switching the picker between GitHub\n * Pages and Vercel must show ONE provider's CLI row and form at a time, never both, and the CLI\n * row's detected/not-detected pill must reflect the REAL `deployClis` the server computed (this\n * suite's config prepends a fake `gh` onto the API server's own `PATH`, so `gh` reports installed\n * for real over the HTTP route — see that config's own header for the exact mechanism and its one\n * documented caveat).\n *\n * `vercel`'s own pill is asserted ADAPTIVELY, not hardcoded to \"not detected\" — {@link\n * fetchDeployClis} reads the SAME live `deployClis` the UI itself is fetching, over the same\n * authenticated route, and the assertion below matches whatever that says. Confirmed necessary, not\n * theoretical: an earlier draft of this spec hardcoded \"not detected\" and failed on the machine this\n * suite was written on, because that machine has a REAL `vercel` CLI on its own PATH — the exact\n * \"real system PATH may already have vercel\" caveat `../playwright.static-site-tab.config.ts`'s own\n * header warns about. Asserting against the live route instead of a guess is what makes this\n * portable across whatever the runner's own PATH actually contains.\n *\n * ## This suite never reaches the real internet\n *\n * `GITHUB_TOKEN`/`VERCEL_TOKEN` are explicitly blanked for this harness's API server, including\n * credentials inherited from the runner. `publishStaticSite` (`static-publish/\n * adapter.ts`) resolves credentials BEFORE ever constructing a real GitHub/Vercel API client, so a\n * triggered publish with no token configured returns `NO_CREDENTIALS_CONFIGURED` and settles WITHOUT\n * any outbound call — the exact same guarantee `publish-site-route.test.ts` already proves\n * server-side. This spec exercises a real Publish click for the Vercel target (no owner/repo\n * needed) specifically BECAUSE that failure mode is structurally incapable of leaving this process,\n * and asserts the honest error the UI shows once it settles.\n */"
+        },
+        {
+          "hash": "09b76958e085225dd2e2e6b1be095a19b482a7abd10bb2224cefc7707bb06264",
+          "comment": "/** Reads the SAME `deployClis` the admin UI itself fetches from `GET .../system/deployment-\n *  overview`, through the browser-session transport (carries the Secure cookie from login) — see this\n *  file's own header for why the Vercel assertions below read this instead of assuming an install\n *  state. */"
         }
-      ]
+      ],
+      "note": "The default first moved from GitHub Pages to Cloudflare Pages. The published Cloudflare descriptor now lists Workers before Pages. The journey checks Workers as the default and still verifies the Pages and GitHub Pages fields."
     }
   },
   {
     "name": "surface-abuse.spec.ts",
     "destination": "surfaces.pins.journey.ts",
     "titles": [
+      "\"sanity: the SAME session cookie DOES authenticate a same-site request (proves the 401s above are SameSite, not a broken cookie)\"",
+      "\"HELD or CONFIRMED-VULNERABLE: a token minted for post A cannot delete post B\"",
+      "\"HELD or CONFIRMED-VULNERABLE: a token confirmed after the row was edited (stale version) is refused\"",
       "`hostile title ${index + 1} is emitted and rendered unchanged without executing code`",
       "`HELD or CONFIRMED-VULNERABLE: ${attack.name}`",
       "\"HELD or CONFIRMED-VULNERABLE: slug injection is structurally blocked by SLUG_FORMAT_PATTERN before it ever reaches a surface\"",
@@ -3090,12 +3728,9 @@
       "\"HELD or CONFIRMED-VULNERABLE: an empty toolName is a 400, not a silent no-op forward\"",
       "\"HELD or CONFIRMED-VULNERABLE: two simultaneous confirms with the same token — exactly one succeeds, the row is deleted exactly once\"",
       "\"HELD or CONFIRMED-VULNERABLE: two simultaneous confirm+cancel with the same token race to a single winner, never both\"",
-      "\"HELD or CONFIRMED-VULNERABLE: a token minted for post A cannot delete post B\"",
-      "\"HELD or CONFIRMED-VULNERABLE: a token confirmed after the row was edited (stale version) is refused\"",
       "\"HELD or CONFIRMED-VULNERABLE: a burned (already-redeemed) token cannot be replayed against a different, freshly-minted dialog for the same post\"",
       "\"HELD or CONFIRMED-VULNERABLE: a cross-site POST to the MCP-UI redemption endpoint carries no session cookie\"",
       "\"HELD or CONFIRMED-VULNERABLE: a cross-site POST to the A2UI actions endpoint carries no session cookie\"",
-      "\"sanity: the SAME session cookie DOES authenticate a same-site request (proves the 401s above are SameSite, not a broken cookie)\"",
       "\"SameSite=Strict also withholds the session on a cross-site top-level GET\""
     ],
     "comments": [
@@ -3107,11 +3742,11 @@
       "195280a292edd9c5f25c101cb86feb9e33093012d2b625fda9571336fb76a265",
       "2b911d3a9cb587a2806a06baf829de6cd26bf818da849b50f973322186bddac5",
       "2f0b06d528253b8e7ca00309a4fdafa0a9effbd55093ef081cd8cdfe1edcd11d",
-      "e4801538e2b14e071a21090de4b810be898a14931475f8e7daee6e8e662cc29e",
+      "75527993d8f267c8ac52bc8c0f504c3475ba84df588424946106c1d54ef763d8",
       "fd680fa97915e8955f7e6c1394fe63aed3afcddaf6dd4daef45e00b8e328834a",
       "6f0fee2fc6d0ab6b738cb60fa4b8e5123bd77bad45747bdce828623e702850ba",
       "88fb6a9fe7cdd6de4a982a2155764a59903259b2be8d14377b2460b3cdb876c0",
-      "c1fc64fb92a4c5a1f841690f031c505dd923d3e15a76f992e460bb190038dfb8",
+      "e95d1c41c1fc1b815c4d4f4a9a378fbd5fa09166e4a5c65d24b5543613a0512c",
       "2a36fa408d929740ccbde9581493eff6387f94918bc129f832de13e754b944b6",
       "9737a7d7414c664ec0f63650968184599effd46a00a6bffa25ebe653a187bb62",
       "a2c2339691fc48fbd14fb307292dff3e21222712d9240810742d7df0c6d74dfb",
@@ -3166,7 +3801,38 @@
       "a3e038a1dc48282b44f02ccc08a83a5a9e771fd0c53b5eb030c246197059e046",
       "961c07c5b06250ace6d38878cb957890c1450c2d8866aec738354cd16829b19b",
       "9c569eac4a0b1e7306675fb40c4d0af4a866b8320065b2e37102697893b599d8"
-    ]
+    ],
+    "superseded": {
+      "reference": "ADS-memory/.local-artifacts/e2e-consolidation/STATIC-REVIEW.md",
+      "originalTitles": [
+        "`hostile title ${index + 1} is emitted and rendered unchanged without executing code`",
+        "`HELD or CONFIRMED-VULNERABLE: ${attack.name}`",
+        "\"HELD or CONFIRMED-VULNERABLE: slug injection is structurally blocked by SLUG_FORMAT_PATTERN before it ever reaches a surface\"",
+        "\"HELD or CONFIRMED-VULNERABLE: the minted token appears ONLY inside the resource's own script, nowhere else in the response\"",
+        "\"HELD or CONFIRMED-VULNERABLE: a failed redemption's error response never echoes the presented token back\"",
+        "`HELD or CONFIRMED-VULNERABLE: ${attempt.name}`",
+        "\"HELD or CONFIRMED-VULNERABLE: an empty toolName is a 400, not a silent no-op forward\"",
+        "\"HELD or CONFIRMED-VULNERABLE: two simultaneous confirms with the same token — exactly one succeeds, the row is deleted exactly once\"",
+        "\"HELD or CONFIRMED-VULNERABLE: two simultaneous confirm+cancel with the same token race to a single winner, never both\"",
+        "\"HELD or CONFIRMED-VULNERABLE: a token minted for post A cannot delete post B\"",
+        "\"HELD or CONFIRMED-VULNERABLE: a token confirmed after the row was edited (stale version) is refused\"",
+        "\"HELD or CONFIRMED-VULNERABLE: a burned (already-redeemed) token cannot be replayed against a different, freshly-minted dialog for the same post\"",
+        "\"HELD or CONFIRMED-VULNERABLE: a cross-site POST to the MCP-UI redemption endpoint carries no session cookie\"",
+        "\"HELD or CONFIRMED-VULNERABLE: a cross-site POST to the A2UI actions endpoint carries no session cookie\"",
+        "\"sanity: the SAME session cookie DOES authenticate a same-site request (proves the 401s above are SameSite, not a broken cookie)\"",
+        "\"SameSite=Strict also withholds the session on a cross-site top-level GET\""
+      ],
+      "whyComments": [
+        {
+          "hash": "e4801538e2b14e071a21090de4b810be898a14931475f8e7daee6e8e662cc29e",
+          "comment": "// name BEFORE ever calling `forwardToAgentDaemon` — so a bogus-toolName probe against"
+        },
+        {
+          "hash": "c1fc64fb92a4c5a1f841690f031c505dd923d3e15a76f992e460bb190038dfb8",
+          "comment": "// every request there genuinely reaches `forwardToAgentDaemon`, so a 502 really does mean \"daemon"
+        }
+      ]
+    }
   },
   {
     "name": "surface-live-agent.spec.ts",
@@ -3202,7 +3868,7 @@
       "58f2e3d53fd178573bbb9169990a7b9e72b0acda461ffbf00181582e92b451d1",
       "7ac315e998aaa62117cb2e66713f244ef848bf385941cb61e5a967e8b6a8acbe",
       "514d7010371d9e71b6a6eca063375f398c535a2c1d147bee4e1e2d2b43dbf182",
-      "42dd6c226f5c03df2ff7014219fe406e887201d8590007ce3c9512b44c891912",
+      "1bbf7e293206e9662e18d7af73a214061e2db3232386d577fd07065cbe58c840",
       "b73562420fce6f864f3440c7e035147abe77e7e977f8db80b75b9c6f11b4659e",
       "da34796a5b0430a87bb856443288b48b606cd9b1f3799817a342fb2d75447890",
       "d4d8dba545a512a60982a289bc0ff39a1bb3c5c6aac45c9031f840680fb8f3cb",
@@ -3225,7 +3891,16 @@
       "70bde0ea7c7d75d120c5960f4f0a424ddcea54c60baeb03769aa441b6acecf01",
       "bcf03cf4d8ff8e5598d42c56423d9af544b581e57ff9d0fbbaeac5e2367db067",
       "29681ec53afdb6f8713d2bae00fe5a180a7eb227d104b05b20714f475e295212"
-    ]
+    ],
+    "superseded": {
+      "reference": "ADS-memory/.local-artifacts/e2e-consolidation/STATIC-REVIEW.md",
+      "whyComments": [
+        {
+          "hash": "42dd6c226f5c03df2ff7014219fe406e887201d8590007ce3c9512b44c891912",
+          "comment": "// `POST /api/runs` creates a run resource — `@jini-ai/http-kit`'s `registerRunRoutes` responds"
+        }
+      ]
+    }
   },
   {
     "name": "surface-resilience.spec.ts",
@@ -3303,17 +3978,31 @@
     "name": "theme-explore-narrow-sidebar.spec.ts",
     "destination": "themes.pins.journey.ts",
     "titles": [
-      "`the file list has non-zero height and reachable rows at ${width}px`"
+      "`the file tray has reachable files, no inner scroller, and a full-width preview at ${width}px`"
     ],
     "comments": [
-      "918cd1674ed44ed607fb25d56febbccad53886b621cfeb04cb45643a215183b3",
-      "a941f84cda4b85e2ec8ce5de8472c39ec0fd8440d1616128b53757b89b15db56",
-      "438f2682d55c996d83d9c8ae8817a0807e11ee423e11abd4f8e24c2da8cbcd44"
+      "76d419b566beb1f5e341defef6a4f381b2108aea686395c42e0486cbb57827a6",
+      "2e65725c382d5f62f7a4ecd2e37fdbe01631bea7b79b3a803da7a125c778b383"
     ],
     "superseded": {
       "reference": "ADS-memory/.local-artifacts/e2e-consolidation/STATIC-REVIEW.md",
       "originalTitles": [
         "\"the file list has non-zero height and its rows are visible below 720px\""
+      ],
+      "note": "The file list became a file tray; the same test checks the files stay reachable.",
+      "whyComments": [
+        {
+          "hash": "918cd1674ed44ed607fb25d56febbccad53886b621cfeb04cb45643a215183b3",
+          "comment": "/**\n * @file Regression coverage for an owner-reported bug (2026-08-17): \"if the preview is small, it\n * hides the sidebar\" — a narrow browser window on the theme Explore screen, not a small iframe.\n *\n * Root cause: `.theme-explore-files-wrap` (`styles.css`) is deliberately given no in-flow content of\n * its own — the real file list (`<nav class=\"theme-explore-files\">`) inside it is\n * `position: absolute; inset: 0`, so the wrap contributes nothing to its CSS grid row's auto-height;\n * it relies entirely on the grid's default `align-items: stretch` pulling it up to match\n * `.theme-explore-main`'s (the toolbar + preview pane's) natural height. That only works while both\n * cells share ONE grid row (`.theme-explore`'s desktop 2-column layout). At the `max-width: 720px`\n * breakpoint, `.theme-explore` drops to a single column, so the grid auto-places each cell into its\n * OWN row — the sidebar's row now has no sibling to borrow height from, its own auto-height is 0 (no\n * in-flow content), and the absolutely-positioned `<nav>` filling that box collapses to 0px too. The\n * sidebar is still in the DOM, just invisible.\n *\n * Fix: at that breakpoint, `.theme-explore-files-wrap`/`.theme-explore-files` fall back to normal\n * document flow (`position: static`) with an explicit `max-height` cap instead of relying on the\n * stretch trick that no longer has a sibling to match.\n */"
+        },
+        {
+          "hash": "a941f84cda4b85e2ec8ce5de8472c39ec0fd8440d1616128b53757b89b15db56",
+          "comment": "// The bug's real symptom: present in the DOM but rendered at 0px tall, so nothing inside it is"
+        },
+        {
+          "hash": "438f2682d55c996d83d9c8ae8817a0807e11ee423e11abd4f8e24c2da8cbcd44",
+          "comment": "// reachable. A non-zero bounding-box height is the honest \"is it actually visible\" check."
+        }
       ]
     }
   },
@@ -3373,6 +4062,7 @@
       "\"modal drawer opens inside the viewport, keeps links and CTA reachable, and closes\"",
       "`${label} at ${width}px — centered column, balanced gutters`",
       "\"welcome (post) at 390px — real left/right gutter survives (mobile)\"",
+      "`${theme} centers the About page at each desktop width`",
       "\"the shipped stylesheet clamps oversized video and iframe elements inside their container\"",
       "\"img keeps aspect ratio when HTML width/height attributes exceed the viewport\""
     ],
@@ -3493,13 +4183,26 @@
       "\"getPresentation() fails visibly instead of hanging forever when no socket is free\""
     ],
     "comments": [
-      "b7485b06d6c4efbb80b7dc49e63ea1eae833b62ee0f65a2eaddc3673216030c0",
-      "1ce2e9bf91bdcc4da1f82db707587b073b0ac7d17bdc25f95f10080e8652503c",
+      "4bbb1b4250d6c7f87e46ee472df37986701732cec7829529c7c610f6fe8ed975",
+      "86e8a7a641945c38c4e46388af03f169c750710d2fb2307b8c2e0910f8c1b449",
       "5a4f8e50775eb226eb2579870d1138b37d1f654d0588c56309cece5a5f1c585a",
       "49aa1599ad4e14b6227f77c35c5c9b10f3b4655f9c640f6597dce1fc7f5d6f38",
       "f5503cc66ab56f24e128b294f10ede7a5674747613b6b9165feaf49e9bf7d357",
       "46149067a10ca4617d38b9936c2184c2386ef42e283c2301be46f6cdbd113556"
-    ]
+    ],
+    "superseded": {
+      "reference": "ADS-memory/.local-artifacts/e2e-consolidation/STATIC-REVIEW.md",
+      "whyComments": [
+        {
+          "hash": "b7485b06d6c4efbb80b7dc49e63ea1eae833b62ee0f65a2eaddc3673216030c0",
+          "comment": "/**\n * @file Real-browser regression cover for the Themes screen's \"Loading themes…\" forever-hang\n * (found live 2026-08-17: `apps/admin/src/features/themes/hooks/use-themes.hooks.ts`'s mount effect\n * calling `port.getPresentation()`, which hit `GET /api/admin/v1/workspaces/:id/presentation`).\n *\n * ## Root cause (not a backend bug)\n *\n * The hang is not in `src/server/inbound/admin-http/routes/presentation/get.ts`, `dev-auth.ts`, or any repo\n * (all confirmed synchronous-under-`better-sqlite3`, single shared connection, no lock/pool to\n * exhaust — see the investigation note this fix's handoff links). It is a browser-level resource\n * exhaustion: `apps/admin/src/lib/settings-events.ts`'s `subscribeToSettingsChanges`, mounted once\n * per open admin tab by `App.hooks.tsx`, opens an `EventSource` to `.../settings/events` that is\n * \"deliberately not closed\" (that file's own comment) for the tab's entire lifetime. Vite's dev\n * server (and this repo's production server) speak plain HTTP/1.1, and Chrome caps concurrent\n * connections to one origin at 6. Enough long-lived tabs/streams against the same origin — verified\n * live via Playwright by opening several admin tabs against `:5173` until a brand-new tab's own\n * `domcontentloaded` never fired even after 60s — permanently claims every socket, so any OTHER\n * request to that origin (this screen's `getPresentation()` call among them) has no free connection\n * and queues in the browser forever: the server never receives it (idle CPU, matching what was\n * observed live), and nothing ever rejects it (no error, matching what was observed live).\n *\n * ## What this test reproduces, and why not literally 6 real tabs\n *\n * Six real tabs each loading the full admin SPA is slow and adds noise unrelated to the mechanism\n * itself (bundle parse time, React mount time, per-tab login race). The actual mechanism is just\n * \"N long-lived connections already held against this origin\" — reproduced directly and\n * deterministically by opening six extra raw `EventSource` connections to the very same\n * `/settings/events` endpoint from inside the one already-logged-in tab (which already holds a\n * seventh, the tab's own real one from `App.hooks.tsx`), then triggering the real Themes navigation\n * and observing what the real app does. This is the same origin, the same endpoint, the same\n * \"never closes\" connection shape as the real bug — not a mock of the mechanism, a smaller-footprint\n * instance of it.\n *\n * ## The fix (what turns this from a hang into a visible failure)\n *\n * `apps/admin/src/lib/api.ts`'s `fetchOrThrowUnreachable` — the one fetch seam every `api.*` call\n * goes through — now races every request against `AbortSignal.timeout(DEFAULT_REQUEST_TIMEOUT_MS)`\n * when the caller supplies no signal of its own, and turns a fired timeout into a normal `ApiError`\n * (`code: \"REQUEST_TIMEOUT\"`) rather than letting a raw `TimeoutError` escape. `useThemes`'s existing\n * `.catch((e) => setError(...))` already turns any rejection into the `error` state, and `Themes.tsx`\n * already prefers `error` over the loading copy once `settings` is still `null` (`if (!settings) return\n * error ? <error notice> : <loading notice>`) — both pre-existing, unchanged by this fix. The only\n * change is that the promise now actually settles.\n *\n * ## Why this waits out the real timeout instead of mocking `page.route`\n *\n * `admin-session-expiry-kickback.spec.ts` mocks one response because the thing under test is what the\n * app does with a response it already received. Here the thing under test is exactly the opposite:\n * what the app does with a request that receives NO response at all within its socket's queue — which\n * `page.route` cannot simulate (a fulfilled/aborted route still resolves the request; the real bug is\n * the browser never dispatching it in the first place). A real, bounded wait is therefore the actual\n * regression signal, not a shortcut being avoided — see `playwright.themes-presentation-timeout\n * .config.ts`'s own header for the resulting `timeout: 60_000`.\n *\n * Before this fix: `.notice.error` never appears (the fetch never settles), so the\n * `toBeVisible({ timeout: 75_000 })` assertion below times out and the test fails with a clear\n * Playwright timeout error — confirmed live against the pre-fix code.\n */"
+        },
+        {
+          "hash": "1ce2e9bf91bdcc4da1f82db707587b073b0ac7d17bdc25f95f10080e8652503c",
+          "comment": "/** Extra long-lived connections opened on top of the tab's own real one (`App.hooks.tsx`), enough to\n *  push the origin's total held connections past Chrome's 6-per-origin HTTP/1.1 cap regardless of\n *  exact browser accounting. */"
+        }
+      ]
+    }
   },
   {
     "name": "users-reset-password.spec.ts",

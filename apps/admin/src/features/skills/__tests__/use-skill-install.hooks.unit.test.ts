@@ -150,7 +150,7 @@ it("a refused install retains the proposal and releases the confirmation lock fo
   expect(requests).toEqual([{ ...proposal, confirmed: true }, { ...proposal, confirmed: true }]);
 });
 
-it("a non-Error callback failure uses the install fallback and releases busy state", async () => {
+it("a non-Error refresh failure after installation names the failed refresh and releases busy state", async () => {
   const requests = installEndpoint();
   const { result } = renderHook(() => useSkillInstall({}, { onInstalled: async () => { throw "refresh unavailable"; } }));
   act(() => result.current.propose(proposal));
@@ -158,7 +158,7 @@ it("a non-Error callback failure uses the install fallback and releases busy sta
   expect(requests).toEqual([{ ...proposal, confirmed: true }]);
   expect(result.current.pending).toBeNull();
   expect(result.current.busy).toBe(false);
-  expect(result.current.error).toBe("Could not install skill.");
+  expect(result.current.error).toBe("Could not refresh skills.");
 });
 
 it("keeps file-read cause privately and redacts the displayed failure", async () => {

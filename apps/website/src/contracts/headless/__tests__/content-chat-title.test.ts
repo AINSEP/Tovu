@@ -77,3 +77,9 @@ test("L079: named CMS title includes exactly eighty characters and prioritizes p
   assert.equal(title(`Create and publish an ARTICLE named "${'x'.repeat(75)}"`), 'Publish article');
   assert.equal(title('Edit a post called ""'), 'Blog post: ""');
 });
+
+test("a curly apostrophe never splits a word, so a cut title cannot end on half of it", () => {
+  assert.equal(title("Don’t deploy anything, what’s on the site"), title("Don't deploy anything, what's on the site"));
+  const long = title("Export the whole site as a static ZIP to check it looks right when opened locally. Don’t deploy");
+  assert.ok(!/\bDon$/.test(long), long);
+});

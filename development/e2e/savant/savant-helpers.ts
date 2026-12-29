@@ -2,39 +2,38 @@
  * @file Shared driving and evidence helpers for the Savant AI-flow sweep (manual CI only).
  *
  * Every scenario passes or fails on SAVED STATE (DB rows, settings, files, tool-call records), never
- * on the model's reply text. The helpers here drive the real admin chat like a user (send, click
- * Allow on confirm cards), enforce the per-scenario turn cap, and dump evidence for the CI artifacts.
+ * on the model's reply text. `@jini-ai/agent-runtime/eval` owns the turn loop, turn cap and evidence
+ * dump; this file is Tovu's host side of it: the admin chat selectors, routes, site databases and
+ * where the evidence is written for the CI artifacts.
  */
-import { appendFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, cpSync, existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
+import {
+  dumpEvidence as dumpEvalEvidence, recordErrorsShown, scenario as evalScenario,
+  type EvalChatDriver, type EvalEvidenceReaders, type EvalEvidenceSink, type EvalScenario,
+} from "@jini-ai/agent-runtime/eval";
 import Database from "better-sqlite3";
 import { expect, type Page, type TestInfo } from "@playwright/test";
 import { createAdminChatDriver, type AdminChatDriver } from "../support/admin-chat-driver.js";
 import type { IsolatedJourneySite } from "../support/isolated-journey-site.js";
 
 export const WS_API = "/api/admin/v1/workspaces/workspace-local";
-export const TURN_CAP = 25;
 export const INCIDENT_ID = /ERR-[0-9A-F]{4}(?:-[0-9A-F]{4}){3}/g;
 export const UNAVAILABLE_INCIDENT_ID = "ERR-0000-0000-0000-0000";
-const TERMINAL = new Set(["succeeded", "failed", "canceled", "cancelled", "error"]);
 const REPO_ROOT = path.resolve(import.meta.dirname, "../../..");
 export const SAVANT_RESULTS_DIR = path.join(REPO_ROOT, "development/test-results/savant");
 export const ERRORS_LOG = path.join(SAVANT_RESULTS_DIR, "errors-seen.jsonl");
-export const FAKE_MCP_SERVER = path.join(import.meta.dirname, "fake-mcp-server.mjs");
+export const FAKE_MCP_SERVER = fileURLToPath(import.meta.resolve("@jini-ai/agent-runtime/eval/fake-mcp-cli"));
+const ASSISTANT_REPLIES = '[data-message-id][data-agent-label="A reply from the assistant"]';
 
-export interface RunResult { readonly status: string; readonly messageId: string; readonly runId: string | null; readonly cardsSeen: readonly string[] }
-export interface CardPolicy { (label: string): "approve" | "leave" }
-export interface Scenario {
-  readonly id: string;
+/** Jini's eval chat port, plus the rest of Tovu's admin driver (attach, ui, ...) that flows use directly. */
+export type SavantChat = Omit<AdminChatDriver, "send" | "open" | "newConversation"> & EvalChatDriver;
+export interface Scenario extends EvalScenario {
   readonly page: Page;
-  readonly chat: AdminChatDriver;
+  readonly chat: SavantChat;
   readonly site: IsolatedJourneySite;
   readonly info: TestInfo;
-  turns: number;
-  readonly runIds: Set<string>;
-  readonly conversationIds: Set<string>;
-  readonly incidents: Set<string>;
-  readonly cardsSeen: string[];
 }
 
 export function journeySite(info: TestInfo): IsolatedJourneySite {
@@ -43,13 +42,45 @@ export function journeySite(info: TestInfo): IsolatedJourneySite {
   return site;
 }
 
-export function scenario({ id, page, info }: { id: string; page: Page; info: TestInfo }): Scenario {
-  const chat = createAdminChatDriver({ page }, { adminPath: "/admin/", actionTimeoutMs: 30_000, answerTimeoutMs: 10 * 60_000 });
-  return { id, page, chat, site: journeySite(info), info, turns: 0, runIds: new Set(), conversationIds: new Set(), incidents: new Set(), cardsSeen: [] };
+export function incidentIds(text: string): readonly string[] {
+  return text.match(INCIDENT_ID) ?? [];
 }
 
-/** Marker text that is unique per scenario run, so saved-state checks can find exactly our rows. */
-export function marker(id: string): string { return `savant-${id}-${Date.now().toString(36)}`; }
+function savantChat(page: Page): SavantChat {
+  const driver = createAdminChatDriver({ page }, { adminPath: "/admin/", actionTimeoutMs: 30_000, answerTimeoutMs: 10 * 60_000 });
+  const message = (messageId: string) => page.locator(`[data-message-id="${messageId}"]`);
+  return {
+    ...driver,
+    send: (text) => driver.send({ text }),
+    open: async (adminPath = "/admin/") => {
+      if (!new URL(page.url()).pathname.startsWith(adminPath)) await page.goto(adminPath);
+      await driver.open();
+    },
+    newConversation: async () => { await driver.newConversation(); },
+    assistantIds: () => page.locator(ASSISTANT_REPLIES).evaluateAll((rows) => rows.map((row) => row.getAttribute("data-message-id") ?? "")),
+    status: (messageId) => message(messageId).getAttribute("data-run-status"),
+    runId: (messageId) => page.evaluate((id) => {
+      const rows = (window as unknown as { __tovuAssistantMessages?: Array<{ id?: string; runId?: string }> }).__tovuAssistantMessages ?? [];
+      return rows.find((row) => row.id === id)?.runId ?? null;
+    }, messageId),
+    conversationId: () => driver.currentConversationId(),
+    actionCards: () => actionCards(page),
+    consent: () => consentCard(page),
+  };
+}
+
+export function scenario({ id, page, info }: { id: string; page: Page; info: TestInfo }): Scenario {
+  const site = journeySite(info);
+  const chat = savantChat(page);
+  const base = evalScenario(
+    // native_tool_gap rows are not extra calls: under OpenCode, Jini records each of its own `jini_*` calls there too.
+    // Jini's default filter skips them; it reads `toolId`, the column here is `tool_id`.
+    { id, chat, toolAttempts: async (runIds) => toolAttempts(site, runIds).map((row) => ({ ...row, toolId: row.tool_id })) },
+    { wait: (ms) => s.page.waitForTimeout(ms), recordErrors: () => recordErrorsShown({ scenario: s, readers: evidenceReaders(s), sink: evidenceSink(s), incidentIds }) },
+  );
+  const s: Scenario = Object.assign(base, { page, chat, site, info });
+  return s;
+}
 
 /** In-page fetch on the admin origin, reusing the logged-in browser session. */
 export async function api<T = unknown>(page: Page, url: string, { method = "GET", data, status }: { method?: string; data?: unknown; status?: number } = {}): Promise<{ status: number; body: T; text: string }> {
@@ -106,26 +137,6 @@ export function toolAttempts(site: IsolatedJourneySite, runIds: Iterable<string>
     `SELECT * FROM agent_tool_attempts WHERE run_id IN (${ids.map(() => "?").join(",")})`, ids);
 }
 
-/** Files under `root` whose text contains `needle` (databases and binaries skipped). */
-export function filesContaining(root: string, needle: string, depth = 6): string[] {
-  if (!existsSync(root) || depth < 0) return [];
-  const hits: string[] = [];
-  for (const name of readdirSync(root)) {
-    const full = path.join(root, name);
-    let stat;
-    try { stat = statSync(full); } catch { continue; }
-    if (stat.isDirectory()) { if (name !== "node_modules" && name !== ".git") hits.push(...filesContaining(full, needle, depth - 1)); }
-    else if (stat.size < 2_000_000 && !/\.(db|db-wal|db-shm|sqlite|png|jpe?g|webp|gif|zip)$/.test(name)
-      && readFileSync(full, "utf8").includes(needle)) hits.push(full);
-  }
-  return hits;
-}
-
-export function fakeMcpCalls(logFile: string): Array<{ tool: string; arguments: Record<string, unknown> }> {
-  if (!existsSync(logFile)) return [];
-  return readFileSync(logFile, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line));
-}
-
 /** Registers a stdio fake MCP connection through the real admin route. */
 export async function saveFakeMcpServer(page: Page, { serverId, logFile, tools = 0, longDescriptions = false, enabled = true, allowedToolNames }: {
   serverId: string; logFile: string; tools?: number; longDescriptions?: boolean; enabled?: boolean; allowedToolNames?: readonly string[];
@@ -138,164 +149,78 @@ export async function saveFakeMcpServer(page: Page, { serverId, logFile, tools =
   return { status: saved.status, text: saved.text };
 }
 
-async function newAssistantIds(page: Page, before: ReadonlySet<string>): Promise<string[]> {
-  const ids = await page.locator('[data-message-id][data-agent-label="A reply from the assistant"]')
-    .evaluateAll((rows) => rows.map((row) => row.getAttribute("data-message-id") ?? ""));
-  return ids.filter((id) => id && !before.has(id));
-}
-
 /**
- * Handles every visible confirm card once, as a user would. `policy` decides per card label
- * (`ui://tovu/<tool>/...`); the default approves. Also clicks a plain "Allow for <agent>" consent button.
+ * Every visible confirm card, labelled `ui://tovu/<tool>/...`. The eval loop handles each label once
+ * and approves by default, as a user would.
  */
-async function handleCards(s: Scenario, handled: Set<string>, policy: CardPolicy): Promise<void> {
-  const hosts = s.page.locator("[data-mcpui-host]");
+async function actionCards(page: Page): ReturnType<EvalChatDriver["actionCards"]> {
+  const hosts = page.locator("[data-mcpui-host]");
   const count = await hosts.count();
+  const cards: Array<{ label: string; approve: () => Promise<void> }> = [];
   for (let i = 0; i < count; i += 1) {
     const host = hosts.nth(i);
     const label = (await host.getAttribute("aria-label").catch(() => null)) ?? `card-${i}`;
-    if (handled.has(label) || await host.locator("iframe").count() === 0) continue;
-    handled.add(label);
-    s.cardsSeen.push(label);
-    if (policy(label) !== "approve") continue;
-    const confirm = host.frameLocator("iframe").locator('[data-mcpui-action="confirm"]');
-    await expect(confirm).toBeEnabled({ timeout: 10_000 }).catch(() => undefined); // 1500 ms dwell
-    await confirm.click({ timeout: 10_000 }).catch(() => undefined);
+    if (await host.locator("iframe").count() === 0) continue;
+    cards.push({ label, approve: async () => {
+      const confirm = host.frameLocator("iframe").locator('[data-mcpui-action="confirm"]');
+      await expect(confirm).toBeEnabled({ timeout: 10_000 }).catch(() => undefined); // 1500 ms dwell
+      await confirm.click({ timeout: 10_000 }).catch(() => undefined);
+    } });
   }
-  const consent = s.page.getByRole("button", { name: /^Allow for /i });
-  if (await consent.count() && !handled.has("consent") && policy("consent") === "approve") {
-    handled.add("consent");
-    s.cardsSeen.push("consent");
-    await consent.first().click({ timeout: 10_000 }).catch(() => undefined);
-  }
+  return cards;
 }
 
-/** Ids of the assistant replies rendered now; pass to {@link awaitRun} as the "before" set. */
-export async function assistantIds(s: Scenario): Promise<Set<string>> {
-  return new Set(await s.page.locator('[data-message-id][data-agent-label="A reply from the assistant"]')
-    .evaluateAll((rows) => rows.map((row) => row.getAttribute("data-message-id") ?? "")));
+/** The plain "Allow tools for <agent>" consent button, when it is showing. */
+async function consentCard(page: Page): ReturnType<EvalChatDriver["consent"]> {
+  const consent = page.getByRole("button", { name: /^Allow tools for /i });
+  if (!(await consent.count())) return null;
+  return { label: "consent", approve: () => consent.first().click({ timeout: 10_000 }) };
 }
 
-/** Counts one agent turn against the scenario cap. */
-export function countTurn(s: Scenario): void {
-  s.turns += 1;
-  if (s.turns > TURN_CAP) throw new Error(`turn cap hit: scenario ${s.id} needed more than ${TURN_CAP} agent turns`);
+/** Reads evidence through whatever page the scenario holds now (a flow may swap it mid-run). */
+export function evidenceReaders(s: Scenario): EvalEvidenceReaders {
+  return {
+    // The abort lives in the page as well: a signal cannot cross into `evaluate`, and a live stream must not hang the dump.
+    events: (runId) => s.page.evaluate(async (id) => {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 5_000);
+      try {
+        const res = await fetch(`/api/runs/${encodeURIComponent(id)}/events`, { credentials: "same-origin", signal: controller.signal });
+        return await res.text();
+      } finally { clearTimeout(timer); }
+    }, runId),
+    persisted: async (id) => (await api(s.page, `/api/assistant/chats/${encodeURIComponent(id)}/messages`)).body,
+    transcript: () => s.page.evaluate(() => (window as unknown as { __tovuAssistantMessages?: unknown }).__tovuAssistantMessages ?? null),
+    screenshot: () => s.page.screenshot({ fullPage: true }),
+    errorTexts: () => s.page.locator('.jini-message-error, [role="alert"], .chat-fork-notice')
+      .evaluateAll((nodes) => nodes.map((node) => (node.textContent ?? "").trim()).filter(Boolean)),
+    pageText: () => s.page.locator("body").innerText(),
+  };
 }
 
-/** Waits for the newest assistant reply after `before` to reach a terminal run status, handling cards. */
-export async function awaitRun(s: Scenario, before: ReadonlySet<string>, { policy = () => "approve", timeoutMs = 10 * 60_000 }: { policy?: CardPolicy; timeoutMs?: number } = {}): Promise<RunResult> {
-  const handled = new Set<string>();
-  const deadline = Date.now() + timeoutMs;
-  let messageId = "";
-  let status = "";
-  while (Date.now() < deadline) {
-    await handleCards(s, handled, policy);
-    const fresh = await newAssistantIds(s.page, before);
-    messageId = fresh.at(-1) ?? "";
-    status = messageId ? (await s.page.locator(`[data-message-id="${messageId}"]`).getAttribute("data-run-status").catch(() => null)) ?? "" : "";
-    if (status && TERMINAL.has(status)) break;
-    await s.page.waitForTimeout(1_000);
-  }
-  if (!TERMINAL.has(status)) throw new Error(`run did not finish within ${Math.round(timeoutMs / 1000)} s (scenario ${s.id}, last status '${status || "none"}')`);
-  const runId = await s.page.evaluate((id) => {
-    const rows = (window as unknown as { __tovuAssistantMessages?: Array<{ id?: string; runId?: string }> }).__tovuAssistantMessages ?? [];
-    return rows.find((row) => row.id === id)?.runId ?? null;
-  }, messageId);
-  if (runId) s.runIds.add(runId);
-  const conversation = await s.chat.currentConversationId();
-  if (conversation) s.conversationIds.add(conversation);
-  if (runId) {
-    // native_tool_gap rows are not extra calls: under OpenCode, Jini records each of its own `jini_*` calls there too.
-    const steps = toolAttempts(s.site, [runId]).filter((row) => row.phase === "requested" && row.tool_id !== "native_tool_gap").length;
-    if (steps > TURN_CAP) throw new Error(`turn cap hit: run ${runId} made ${steps} tool calls (cap ${TURN_CAP})`);
-  }
-  await recordErrorsShown(s);
-  return { status, messageId, runId, cardsSeen: [...handled] };
-}
-
-/** Sends one chat turn and waits for its run to finish, approving cards per `policy`. */
-export async function ask(s: Scenario, text: string, options: { policy?: CardPolicy; timeoutMs?: number } = {}): Promise<RunResult> {
-  countTurn(s);
-  const before = await assistantIds(s);
-  await s.chat.send({ text });
-  return awaitRun(s, before, options);
-}
-
-/** Sends one chat turn and returns once a confirm card is showing (the run stays pending). */
-export async function askUntilCard(s: Scenario, text: string, { timeoutMs = 5 * 60_000 }: { timeoutMs?: number } = {}): Promise<string> {
-  countTurn(s);
-  await s.chat.send({ text });
-  const handled = new Set<string>();
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    // Approve only the one-time tool-access consent; leave every action card pending.
-    await handleCards(s, handled, (label) => label === "consent" ? "approve" : "leave");
-    const pending = [...handled].find((label) => label !== "consent");
-    if (pending) return pending;
-    await s.page.waitForTimeout(1_000);
-  }
-  throw new Error(`no confirm card appeared within ${Math.round(timeoutMs / 1000)} s (scenario ${s.id})`);
-}
-
-/** Starts a fresh conversation in the open dock. */
-export async function freshChat(s: Scenario, { adminPath = "/admin/" }: { adminPath?: string } = {}): Promise<void> {
-  if (!new URL(s.page.url()).pathname.startsWith(adminPath)) await s.page.goto(adminPath);
-  await s.chat.open();
-  await s.chat.newConversation();
-}
-
-/** Appends every error the chat showed to the shared log scenario 20 sweeps. */
-export async function recordErrorsShown(s: Scenario): Promise<void> {
-  const texts = await s.page.locator('.jini-message-error, [role="alert"], .chat-fork-notice')
-    .evaluateAll((nodes) => nodes.map((node) => (node.textContent ?? "").trim()).filter(Boolean));
-  const body = await s.page.locator("body").innerText().catch(() => "");
-  for (const id of body.match(INCIDENT_ID) ?? []) s.incidents.add(id);
-  if (!texts.length) return;
-  mkdirSync(SAVANT_RESULTS_DIR, { recursive: true });
-  for (const text of new Set(texts)) {
-    for (const id of text.match(INCIDENT_ID) ?? []) s.incidents.add(id);
-    appendFileSync(ERRORS_LOG, `${JSON.stringify({ scenario: s.id, text })}\n`);
-  }
-}
-
-/** Run-event replay for one run, bounded so a live stream never hangs the dump. */
-export async function runEvents(page: Page, runId: string): Promise<string> {
-  return page.evaluate(async (id) => {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 5_000);
-    try {
-      const res = await fetch(`/api/runs/${encodeURIComponent(id)}/events`, { credentials: "same-origin", signal: controller.signal });
-      return (await res.text()).slice(0, 2_000_000);
-    } catch (error) { return `events unavailable: ${String(error)}`; } finally { clearTimeout(timer); }
-  }, runId).catch((error: unknown) => `events unavailable: ${String(error)}`);
-}
-
-/** Persisted messages and run events for the scenario; incident ids in them are recorded. */
-export async function collectIncidents(s: Scenario): Promise<{ events: Record<string, string>; persisted: Record<string, unknown> }> {
-  const events: Record<string, string> = {};
-  for (const runId of s.runIds) events[runId] = await runEvents(s.page, runId);
-  const persisted: Record<string, unknown> = {};
-  for (const id of s.conversationIds) persisted[id] = (await api(s.page, `/api/assistant/chats/${encodeURIComponent(id)}/messages`).catch(() => ({ body: null }))).body;
-  for (const text of [JSON.stringify(persisted), ...Object.values(events)]) for (const id of text.match(INCIDENT_ID) ?? []) s.incidents.add(id);
-  return { events, persisted };
+function evidenceSink(s: Scenario): EvalEvidenceSink {
+  return {
+    appendError: (record) => {
+      mkdirSync(SAVANT_RESULTS_DIR, { recursive: true });
+      appendFileSync(ERRORS_LOG, `${JSON.stringify(record)}\n`);
+    },
+    attach: async ({ name, contentType, body }) => {
+      if (typeof body !== "string") return s.info.attach(name, { body: Buffer.from(body), contentType });
+      // The transcript is also a file in the CI artifacts, not only a report attachment.
+      const dir = path.join(SAVANT_RESULTS_DIR, "transcripts");
+      mkdirSync(dir, { recursive: true });
+      const file = path.join(dir, `${s.id}.json`);
+      writeFileSync(file, body);
+      await s.info.attach(name, { path: file, contentType });
+    },
+    annotate: (annotation) => { s.info.annotations.push(annotation); },
+    copyHostLogs: () => copyOpenCodeLogs(s),
+  };
 }
 
 /** Writes transcript + run + tool-call evidence and a screenshot; adds summary annotations. */
 export async function dumpEvidence(s: Scenario): Promise<void> {
-  const dir = path.join(SAVANT_RESULTS_DIR, "transcripts");
-  mkdirSync(dir, { recursive: true });
-  const transcript = await s.page.evaluate(() => (window as unknown as { __tovuAssistantMessages?: unknown }).__tovuAssistantMessages ?? null).catch(() => null);
-  let attempts: unknown = [];
-  try { attempts = toolAttempts(s.site, s.runIds); } catch (error) { attempts = `unavailable: ${String(error)}`; }
-  const { events, persisted } = await collectIncidents(s);
-  const file = path.join(dir, `${s.id}.json`);
-  writeFileSync(file, JSON.stringify({ scenario: s.id, turns: s.turns, runIds: [...s.runIds], conversationIds: [...s.conversationIds],
-    cardsSeen: s.cardsSeen, incidents: [...s.incidents], transcript, persisted, toolAttempts: attempts, runEvents: events }, null, 2));
-  await s.info.attach(`${s.id}-transcript.json`, { path: file, contentType: "application/json" });
-  const shot = await s.page.screenshot({ fullPage: true }).catch(() => null);
-  if (shot) await s.info.attach(`${s.id}-final.png`, { body: shot, contentType: "image/png" });
-  s.info.annotations.push({ type: "incidents", description: [...s.incidents].join(" ") || "none" });
-  copyOpenCodeLogs(s);
+  await dumpEvalEvidence({ scenario: s, readers: evidenceReaders(s), sink: evidenceSink(s), incidentIds });
 }
 
 /**

@@ -17,6 +17,6 @@ export function createNodemailerSmtpTransport({ timeoutMs, ...required }: Create
   // Host owns vendor loading so sites without SMTP never load nodemailer.
   // createRequire is needed in this ESM module. Loading an npm vendor here avoids the duplicate
   // first-party TypeScript module graph that caused earlier require-based wiring bugs.
-  const nodemailer: typeof import("nodemailer") = createRequire(import.meta.url)("nodemailer");
-  return createJiniSmtpTransport({ ...required, nodemailer }, { timeoutMs });
+  const smtpModule: typeof import("nodemailer") = createRequire(import.meta.url)("nodemailer");
+  return createJiniSmtpTransport({ ...required, nodemailer: smtpModule }, { timeoutMs });
 }

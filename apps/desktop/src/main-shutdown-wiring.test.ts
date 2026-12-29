@@ -29,6 +29,7 @@ import { sitesFilePath, trackSite } from "./tracked-sites.ts";
 import { sourceFunction } from "./renderer/source.test-support.ts";
 import { extractBeforeQuit } from "./test-support/before-quit.test-support.ts";
 import { disposeDesktopAgentRuntime } from "./main/boot/boot-sequence.ts";
+import { readMainWiring } from "./test-support/main-source.test-support.ts";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -36,17 +37,16 @@ const source = fs.readFileSync(path.join(__dirname, "main", "index.ts"), "utf8")
 const { handler: beforeQuitHandler, runnable: runnableBeforeQuitHandler } = extractBeforeQuit({ source });
 
 test('the entry defines lifecycle cleanup that clears maintenance, retries and recovering windows', () => {
-  const timer = {};
-  const cleared: unknown[] = [];
+  let cancellations = 0;
   let disposals = 0;
   const recoveringSiteWindows = new Map([['/site', {}]]);
   const stop = sourceFunction({ source, name: 'stopSiteLifecycle' }, { bindings: {
-    clearInterval: (value: unknown) => { cleared.push(value); }, siteMaintenanceTimer: timer,
+    siteMaintenanceTimer: { cancel: () => { cancellations++; } },
     siteLifecycle: { dispose: () => { disposals++; } }, recoveringSiteWindows,
   } });
   stop();
   stop();
-  assert.deepEqual(cleared, [timer, undefined]);
+  assert.equal(cancellations, 1, "shutdown cancels the maintenance handle once and clears it before repeated cleanup");
   assert.equal(disposals, 2);
   assert.equal(recoveringSiteWindows.size, 0);
 });
@@ -97,6 +97,7 @@ test("before-quit waits on in-flight teardowns, not only on openSites", async ()
     siteThemePreviews: { dispose: () => { shutdownOrder.push("previews"); } },
     desktopAgentRuntime: { dispose: async () => { shutdownOrder.push("runtime"); } },
     desktopChatHost: undefined, disposeDesktopAgentRuntime,
+    desktopFailureRecords: undefined,
     desktopMcpHttp: { close: async () => { shutdownOrder.push("mcp"); } },
     stopRunningImports: async () => { shutdownOrder.push("imports"); },
     desktopAgentService: { shutdown: async () => { shutdownOrder.push("agent-service"); } },
@@ -131,9 +132,10 @@ test("Quit during a card Stop waits for its tracked teardown after openSites bec
   // `project-ipc.ts`'s deps bag is built by `buildProjectDeps` (5bf4fd314 moved it out of an inline
   // `const projectDeps = {`); its body runs to the first top-level `}`. A missing anchor fails here
   // rather than matching against an empty slice.
-  const depsStart = source.indexOf("\nfunction buildProjectDeps(");
-  assert.ok(depsStart >= 0, "src/main/index.ts must build project-ipc's deps in buildProjectDeps");
-  assert.match(source.slice(depsStart, source.indexOf("\n}\n", depsStart)), /\n\s*pendingTeardowns,/,
+  const wiring = readMainWiring("main/boot/project-deps-wiring.ts");
+  const depsStart = wiring.indexOf("\nexport function buildProjectDeps(");
+  assert.ok(depsStart >= 0, "src/main/boot/project-deps-wiring.ts must build project-ipc's deps in buildProjectDeps");
+  assert.match(wiring.slice(depsStart, wiring.indexOf("\n}\n", depsStart)), /\n\s*pendingTeardowns,/,
     "card Stop must receive the same tracker before-quit drains");
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "tovu-card-stop-quit-"));
   const projectsPath = sitesFilePath({ userDataDir: root });
@@ -164,6 +166,7 @@ test("Quit during a card Stop waits for its tracked teardown after openSites bec
     },
     siteThemePreviews: { dispose: () => {} }, desktopAgentRuntime: { dispose: async () => {} },
     desktopChatHost: undefined, disposeDesktopAgentRuntime,
+    desktopFailureRecords: undefined,
     desktopMcpHttp: { close: async () => {} }, desktopAgentService: { shutdown: async () => {} },
     stopRunningImports: async () => { imports++; },
     productState: { disposers: [() => { shutdownOrder.push("product-listeners"); }],
@@ -242,6 +245,7 @@ test("macOS Quit hides all windows and the Dock icon before cleanup can stall", 
     disposeDesktopRoutines: () => {}, siteDiscovery: { abortAll: () => {} },
     productState: { disposers: [], product: { dispose: () => { events.push("cleanup started"); return stuck.promise; } } },
     desktopChatHost: undefined, desktopAgentRuntime: { dispose: async () => {} }, disposeDesktopAgentRuntime,
+    desktopFailureRecords: undefined,
     desktopMcpHttp: { close: async () => {} }, stopRunningImports: async () => {},
     siteThemePreviews: { dispose: () => {} }, desktopAgentService: { shutdown: async () => {} },
     quitPhase: "idle", openSites: new Map(), pendingTeardowns: createShutdownTracker({}),
@@ -286,6 +290,7 @@ test("a failed agent-service shutdown still waits for every tracked teardown bef
     siteThemePreviews: { dispose: () => {} },
     desktopAgentRuntime: { dispose: async () => {} },
     desktopChatHost: undefined, disposeDesktopAgentRuntime,
+    desktopFailureRecords: undefined,
     desktopMcpHttp: { close: async () => {} },
     stopRunningImports: async () => {},
     desktopAgentService: { shutdown: async () => { throw new Error("agent service stuck"); } },

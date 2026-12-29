@@ -1,3 +1,4 @@
+import { htmlConsentWarning, isThemeMarkup } from "@tovu/contracts/html-consent-warning";
 import type { ThemePagePublishState } from "../pages/lib/theme-page-publish-state";
 import { themeExplorePreviewMode, useThemeExplorePreview, type ThemeExplorePreviewMode } from "./hooks/use-theme-explore-preview.hooks";
 import { WiredThemePreviewReloadButton } from "./ThemePreviewReloadButton";
@@ -138,6 +139,11 @@ function canSaveSelectedFile({ file }: { file: ThemeExploreFile | undefined }, _
   return file === undefined || file.editable;
 }
 
+function ThemeSourceConsentNotice({ file, source, t }: { file?: ThemeExploreFile; source: string; t: Translate }) {
+  const warning = file && isThemeMarkup({ path: file.path }) && htmlConsentWarning({ html: source });
+  return warning ? <div className="notice warning" role="status">{t(warning)}</div> : null;
+}
+
 /**
  * The HTML tab's body for the selected file — binary (no source, Preview tab instead), unloaded (the
  * file's text is not in the buffer), read-only (script/`other`, visible but not saveable), or a normal
@@ -161,32 +167,33 @@ function ThemeExploreHtmlPane({ file, source, sourceLoaded, setSource, t }: {
     );
   }
 
-  if (mode === "unloaded" || mode === "readonly") {
-    // An unloaded buffer belongs to another file; only loaded read-only text gets a reason.
-    return (
-      <>
-        {mode === "readonly" ? <div className="notice">{t(file?.inherited
-          ? "This template is inherited from the bundled theme and is read-only."
-          : "This file type is read-only in Explore.")}</div> : null}
+  // An unloaded buffer belongs to another file; only loaded read-only text gets a reason.
+  const value = mode === "unloaded" ? "" : source;
+
+  return (
+    <>
+      {mode === "readonly" ? <div className="notice">{t(file?.inherited
+        ? "This template is inherited from the bundled theme and is read-only."
+        : "This file type is read-only in Explore.")}</div> : null}
+      <ThemeSourceConsentNotice file={file} source={value} t={t} />
+      {mode === "editable" ? (
         <textarea
           className="page-html-source"
-          value={mode === "unloaded" ? "" : source}
+          value={source}
+          spellCheck={false}
+          onChange={(e) => setSource(e.target.value)}
+          aria-label={t("Theme file source")}
+        />
+      ) : (
+        <textarea
+          className="page-html-source"
+          value={value}
           readOnly
           spellCheck={false}
           aria-label={t("Theme file source (read-only)")}
         />
-      </>
-    );
-  }
-
-  return (
-    <textarea
-      className="page-html-source"
-      value={source}
-      spellCheck={false}
-      onChange={(e) => setSource(e.target.value)}
-      aria-label={t("Theme file source")}
-    />
+      )}
+    </>
   );
 }
 
@@ -411,6 +418,7 @@ function ThemeExploreShowAllToggle({ groups, t }: { groups: ThemeExploreFileGrou
       aria-expanded={groups.expanded}
       aria-controls="theme-explore-files-panel"
       onClick={groups.toggleExpanded}
+      {...agentHandle({ handle: "theme-explore-file-list-toggle" }, { role: "button" })}
     >
       {groups.expanded ? t("Show fewer") : t("Show all ({count})").replace("{count}", () => String(groups.groupCount))}
     </button>
@@ -769,7 +777,7 @@ function ThemeExplorePreviewControls({
 }) {
   return (
     <>
-      <DevicePreviewToggle device={device} setDevice={setDevice} t={t} />
+      <DevicePreviewToggle device={device} setDevice={setDevice} t={t} handlePrefix="theme-explore-preview-device" />
       <WiredThemePreviewReloadButton disabled={previewSrc === null} />
       <button
         type="button"
@@ -778,6 +786,7 @@ function ThemeExplorePreviewControls({
         onClick={() => setFullscreen(true)}
         disabled={previewSrc === null}
         aria-label={t("View preview fullscreen")}
+        {...agentHandle({ handle: "theme-explore-fullscreen-open" }, { role: "button" })}
       >
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
           <path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5" />
@@ -1005,6 +1014,7 @@ function ThemeExploreFullscreenDialog({
         className="theme-explore-preview-dialog-close"
         onClick={onClose}
         aria-label={t("Close fullscreen preview")}
+        {...agentHandle({ handle: "theme-explore-fullscreen-close" }, { role: "button" })}
       >
         ×
       </button>
@@ -1031,16 +1041,30 @@ export function ThemeExplore({ useWiredThemeExploreThemeHook = useWiredThemeExpl
       <a href={siteUrl({ path: "/admin/themes" })}>{resolved.t("Themes")}</a>
     </div>
   );
-  return <ThemeExploreContent {...props} themeId={resolved.themeId} />;
+  return <ThemeExploreWithHooks {...props} themeId={resolved.themeId} />;
 }
+
+/** The editor's hook seams, each defaulted to its wired hook, handed on as required props. */
+function ThemeExploreWithHooks({
+  useThemeExploreHook = useWiredThemeExplore,
+  useThemeExplorePreviewHook = useThemeExplorePreview, useDevicePreviewDeviceHook = useDevicePreviewDevice, useThemeExploreFullscreenHook = useThemeExploreFullscreen, useTabBarKeyboardHook = useTabBarKeyboard, useCodeWrapHook = useCodeWrap,
+  ...props
+}: Omit<ThemeExploreProps, "useWiredThemeExploreThemeHook">) {
+  return <ThemeExploreContent {...props} useThemeExploreHook={useThemeExploreHook} useThemeExplorePreviewHook={useThemeExplorePreviewHook}
+    useDevicePreviewDeviceHook={useDevicePreviewDeviceHook} useThemeExploreFullscreenHook={useThemeExploreFullscreenHook}
+    useTabBarKeyboardHook={useTabBarKeyboardHook} useCodeWrapHook={useCodeWrapHook} />;
+}
+
+type ThemeExploreHooks = Required<Pick<ThemeExploreProps, "useThemeExploreHook" | "useThemeExplorePreviewHook" | "useDevicePreviewDeviceHook"
+  | "useThemeExploreFullscreenHook" | "useTabBarKeyboardHook" | "useCodeWrapHook">>;
 
 function ThemeExploreContent({
   themeId,
   pageId,
   fileId,
-  useThemeExploreHook = useWiredThemeExplore,
-  useThemeExplorePreviewHook = useThemeExplorePreview, useDevicePreviewDeviceHook = useDevicePreviewDevice, useThemeExploreFullscreenHook = useThemeExploreFullscreen, useTabBarKeyboardHook = useTabBarKeyboard, useCodeWrapHook = useCodeWrap,
-}: ThemeExploreProps) {
+  useThemeExploreHook,
+  useThemeExplorePreviewHook, useDevicePreviewDeviceHook, useThemeExploreFullscreenHook, useTabBarKeyboardHook, useCodeWrapHook,
+}: Pick<ThemeExploreProps, "themeId" | "pageId" | "fileId"> & ThemeExploreHooks) {
   const {
     detail,
     files,
@@ -1235,6 +1259,7 @@ function ThemeExploreContent({
                     className={view === entry.id ? "is-active" : undefined}
                     tabIndex={resolveTabBarTabIndex({ tabs: VIEW_TABS, activeId: view, tab: entry })}
                     onClick={() => setView(entry.id)}
+                    {...agentHandle({ handle: `theme-explore-view-${entry.id}` }, { role: "button", label: t(entry.label) })}
                   >
                     {t(entry.label)}
                   </button>

@@ -34,7 +34,8 @@ test("T1: two occurrences preserve classes/attributes and canonical host stamps,
   assert.match(result.html, /data-embed-v="1"/);
   // Validated fragments cannot contain scripts/iframes; the host strips authored consent stamps.
   assert.doesNotMatch(result.html, /data-consent-category/);
-  assert.doesNotMatch(result.html, /forged|data-embed-config|Authored fallback/);
+  assert.doesNotMatch(result.html, /forged|data-embed-config/);
+  assert.equal((result.html.match(/<p>Authored fallback<\/p>/g) ?? []).length, 2);
   assert.match(result.html, /O'Brien &lt;\/div&gt; {{host.secret}}/);
   assert.match(result.html, />Second<\/span>/);
   assert.equal((result.head.match(/rel="stylesheet"/g) ?? []).length, 1);

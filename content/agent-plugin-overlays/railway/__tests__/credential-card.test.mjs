@@ -10,6 +10,7 @@ import { agentPluginSourceDir } from '../../../../development/test-support/agent
 // railway ships from @jini-ai/agent-plugins/railway: read it where Tovu takes it from.
 const PLUGIN_DIR = agentPluginSourceDir({ pluginId: 'railway' });
 
+const guidance = readFileSync(new URL('../GUIDANCE.md', import.meta.url), 'utf8');
 const raw = readFileSync(path.join(PLUGIN_DIR, 'plugin.json'), 'utf8');
 const skill = readFileSync(path.join(PLUGIN_DIR, 'skills/railway/SKILL.md'), 'utf8');
 
@@ -35,7 +36,8 @@ test('Railway declares one owned API card with a fixed destination, accepted by 
 test('Railway guidance opens its own card, deploys only through the tools and never offers an unasked replacement', () => {
   assert.ok(skill.includes('open the secure **Connect Railway** connection card; it saves as `Railway API`.'));
   assert.ok(skill.includes('Writing `railway.json` needs **no'));
-  assert.match(skill, /Use the deployment tools in chat[\s\S]*Start a deployment with `platform: "railway"`/);
+  assert.match(skill, /Prefer the deployment tools[\s\S]*Start a deployment with `platform: "railway"`/);
+  assert.match(guidance, /Use the deployment tools for chat operations\.[\s\S]*deployment_ops_deploy/);
   assert.doesNotMatch(skill, /being added|Config generation only/);
   assert.match(skill, /Never offer to replace a working (token|key) unless asked/);
 });

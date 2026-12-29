@@ -80,7 +80,7 @@ const HAND_WRITTEN_RULES = [
       // Severity is `warn`, not `error`, deliberately not following the promoted hand-written rules
       // elsewhere in this file (e.g. `contracts-no-server-or-app-imports`, `feature-no-server-or-
       // framework-imports`, `domain-no-direct-assistant-tool-registration`) that sit at `error`. Every
-      // one of those earned `error` the way `PROMOTED_NO_DEEP_IMPORTS` documents for the generated
+      // one of those earned `error` the same way as the generated
       // rules: violations were triaged file-by-file and driven to 0 BEFORE promotion, so `error` there
       // means "known-clean, any new hit is a real regression." This rule starts life with 35 known,
       // un-triaged violations across the 5 SCCs above, and this task is explicitly scoped NOT to fix
@@ -90,7 +90,7 @@ const HAND_WRITTEN_RULES = [
       // file's own REQ-11 Phase 0 rationale at its top (no CI gate exists yet to make any of this
       // blocking) and the 82 other `warn`-level violations already accepted here; promote to `error`
       // only after each SCC gets the same per-cycle triage `no-deep-imports` modules get before their
-      // own promotion (see `PROMOTED_NO_DEEP_IMPORTS` above for that pattern).
+      // own promotion.
       //
       // New baseline after this rule (verified via `npm run check:boundaries`): 125 total (8 errors,
       // 117 warnings) — was 90 (8 errors, 82 warnings). All 35 new violations are this rule, all at
@@ -488,7 +488,7 @@ const DB_SQLITE = "^apps/website/src/platform/db/sqlite";
 // `contribute<Domain>Tools` functions at boot. That made the production registrar a second seam
 // caller. It was not added here at the time, so all 25 conversions came through an UNREGISTERED
 // door: 19 violations (18 `warn`, plus 1 `error` for `features/post`, the one module promoted in
-// `PROMOTED_NO_DEEP_IMPORTS`). Registered narrowly here rather than by adding the file to
+// the generated error rules). Registered narrowly here rather than by adding the file to
 // `COMPOSITION_ROOTS` — a composition-root entry grants blanket access to every module's
 // internals, whereas the seam entry is re-policed by
 // `no-non-seam-deep-imports-from-tool-registration-caller` below and so still allows ONLY the
@@ -624,75 +624,35 @@ const EXTRA_TO_EXEMPT = {
   "platform/site-dir": ["^apps/website/src/platform/site-dir/product-root\\.ts$"],
 };
 
-// Modules whose `no-deep-imports:<mod>` rule has had its full per-file Category 1/2/3 triage done
-// (every violation resolved to a mechanical redirect, a barrel export, or a named config exemption —
-// no open design question) and re-verified at 0 violations are promoted from `warn` to `error` here.
-// Promotion is per-module and applies only to the primary `no-deep-imports` rule; the two companion
-// rule families (`no-deep-value-imports-from-db-sqlite`, `no-non-seam-deep-imports-from-tool-
-// registration-caller`) stay `warn` until they get the same triage.
-const PROMOTED_NO_DEEP_IMPORTS = new Set([
-  // 2026-08-13-features-post-deep-import-trace.md — 25 violations (20 wrong-door redirects, 2
-  // barrel additions, 3 tool-registration-seam exemptions), re-verified at 0 after the fix.
-  "features/post",
-  // 2026-08-17 no-deep-imports:features/deployments triage — 19 violations (2 EXTRA_TO_EXEMPT
-  // registrations covering 3 files — static-publish/index.ts, publish-credentials/index.ts,
-  // publish-agent-tools.ts, all pre-existing legitimate doors the rule generator had no way to
-  // recognize — plus 2 barrel additions to index.ts and 2 redirects up to the publish-credentials
-  // sub-barrel), re-verified at 0 after the fix.
-  "features/deployments",
-  // 2026-08-17 long-tail sweep (12-module dispatch) — each driven to 0 and re-verified:
-  //  - origin: 5 wrong-door redirects (newsletter/{unsubscribe,launch-gate,confirmation}.ts).
-  //  - features/theme: 1 wrong-door redirect + 1 barrel addition (theme-files.ts's Explore-screen
-  //    file read/write surface, no self-cycle risk, no exclusion note).
-  //  - features/commerce: 1 wrong-door redirect + 1 barrel addition (storefront.ts's read-model
-  //    mapper, matching the barrel's own `export *` pattern).
-  //  - seo: 1 wrong-door redirect (put-entry.ts's invalidateSitemapCache).
-  //  - routing: 1 wrong-door redirect (seo.ts's RouteResolverDeps type).
-  //  - members: 1 wrong-door redirect (server-modules.unit.test.ts's ConsoleMailerAdapter).
-  "features/origin",
-  "features/theme",
-  "features/commerce",
-  "features/seo",
-  "platform/routing",
-  "features/members",
-  // 2026-08-18 cheap-tail sweep (session 16 handoff's "Next Steps" item 1) — each driven to 0 and
-  // re-verified:
-  //  - widgets/resolvers: 3 wrong-door redirects, all onto a new barrel addition (the three real
-  //    v1 resolver factories — createRecentEntriesResolver/createMenuResolver/
-  //    createContactFormResolver — each reached only by its own dedicated unit/integration test).
-  //  - media: 2 wrong-door redirects (CORE_PUBLIC_TRANSFORM_NAME, already re-exported from
-  //    index.ts via bootstrap.ts).
-  //  - comments: 2 warnings resolved by adding tool-contribution-registry.test.ts to
-  //    TOOL_REGISTRATION_TEST_FROM_EXTRA (same shape as the three test files already there — a
-  //    contract test building fixtures against a domain's real tool-registrations.ts/agent-tools.ts
-  //    seam), not a barrel change.
-  //  - site-dir: 2 warnings resolved by adding cli/commands/export.ts to COMPOSITION_ROOTS — it is
-  //    architecturally identical to serve.ts (same bootSiteDir/resolveDirectoryTarget reach). Its
-  //    no-deep-value-imports-from-db-sqlite:site-dir companion warning (1, schema-guard.ts) is
-  //    untouched by this promotion — companion rules stay warn until their own triage.
-  "features/widgets/resolvers",
-  "features/media",
-  "features/comments",
-  "platform/site-dir",
-]);
-
 // Curated entries from r26's multi-entry plan; implementations and registration wiring stay private.
 const PUBLIC_ENTRIES = {
   assistant: [
     "mcp-services", "host-ports",
     "public-assistant-settings", "public-assistant-availability",
+    // Narrow host contracts for agent inventory, run context and preferences. The aggregate
+    // entry would load the visitor runtime and credential services for these callers.
+    "agents", "daemon-core-protocol", "agent-session-preset",
+    "run-active-context", "run-page-context", "run-start-context", "runtime-preferences",
+    "tool-catalog-query", "component-catalog-query", "playbook", "subagent-settings",
   ],
+  // Inline and background drains share the host's retry policy.
+  "contracts/core/events": ["outbox-worker"],
   // Public page reads and render workers use these existing owners without loading feature-wide
   // barrels. worker-import-graph.test.ts guards the runtime graph behind these narrow entries.
+  "features/analytics": ["pageview-client"],
   "features/comments": ["public-markers"],
   "features/content-types": ["write-service"],
   "features/deployments": ["contracts"],
-  "features/entries": ["contracts", "render-entry", "public-read"],
+  "features/entries": ["contracts", "render-entry", "public-read", "public-pages"],
   "features/forms": ["render-entry"],
   "features/media": ["contracts", "public-urls", "attachment-tools", "bootstrap", "guard-rendition-repo", "access-evidence"],
   "features/members": ["access-resolver"],
   "features/navigation": ["render-entry"],
-  "features/post": ["contracts", "rendering", "read-model", "post", "post-read", "post-update", "post-trash", "search-host-config"],
+  // Inbound route adapters share newsletter port builders with the tools. The page permission
+  // seam lets other authoring tools use the same grant without reaching the editor internals.
+  "features/newsletter": ["deps-builders"],
+  "features/pages": ["permissions"],
+  "features/post": ["contracts", "rendering", "read-model", "post", "post-read", "public-reads", "post-update", "post-trash", "search-host-config"],
   "features/presentation": ["active-theme-id"],
   "features/seo": ["page-head-contributor"],
   "features/settings": ["site-title"],
@@ -733,7 +693,147 @@ const REVIEWED_IMPORT_PAIRS = [
   ["server/runtime/boot/content-db-schema-guard.ts", "platform/site-dir/read-applied-schema-identity.ts"],
   ["server/runtime/boot/content-db-schema-guard.ts", "platform/site-dir/schema-guard.ts"],
   ["server/runtime/lifecycle/local-site-process.ts", "platform/site-dir/read-site-dir.ts"],
+  // Credentials composition and the call route each need the narrow settings tool binding they use.
+  ["server/routes/route-deps/credentials-deps.ts", "features/settings/tool-registrations.ts"],
+  ["server/inbound/admin-http/routes/tools/call.ts", "features/settings/local-access-tools.ts"],
+  // Settings HTTP writes apply the domain's write policy at the route boundary.
+  ["server/inbound/admin-http/routes/settings/shared.ts", "features/settings/settings-write-policies.ts"],
+  // Renderers read narrow settings projections without loading the settings write service.
+  ["server/inbound/public-http/routes/site/pages/render-context/widgets.ts", "features/settings/public-assistant-settings.ts"],
+  ["server/inbound/public-http/routes/site/pages/render-context/site-title.ts", "features/settings/site-title-legacy.ts"],
+  ["assistant/index.ts", "features/settings/public-assistant-settings.ts"],
+  // The CLI command provisions token sign-in through the same guarded client as the server.
+  ["cli/commands/agent-plugin-tokens.ts", "platform/http/client.ts"],
+  ["cli/commands/agent-plugin-tokens.ts", "platform/http/egress-policies.ts"],
+  // Site-key consumers bind source resolution at boot, credential recovery, backup and deployment.
+  ["cli/commands/deploy-config.ts", "features/webhooks/site-key-read-bindings.ts"],
+  ["features/deployments/deploy-ops/run-ops.ts", "features/webhooks/keyring.env.ts"],
+  ["features/deployments/deploy-ops/run-ops.ts", "features/webhooks/site-key-read-bindings.ts"],
+  ["features/site-backup/backup-service.ts", "features/webhooks/keyring.env.ts"],
+  ["features/site-backup/backup-service.ts", "features/webhooks/site-key-read-bindings.ts"],
+  ["server/inbound/admin-http/routes/system/site-key.ts", "features/webhooks/keyring.env.ts"],
+  ["server/inbound/admin-http/routes/system/site-key.ts", "features/webhooks/site-key-read-bindings.ts"],
+  ["server/runtime/boot/boot-readiness-gate.ts", "features/webhooks/keyring.env.ts"],
+  ["server/runtime/boot/boot-readiness-gate.ts", "features/webhooks/site-key-read-bindings.ts"],
+  ["server/runtime/boot/site-key-boot-notice.ts", "features/webhooks/keyring.env.ts"],
+  ["server/runtime/boot/site-key-boot-notice.ts", "features/webhooks/site-key-read-bindings.ts"],
+  // Daemon adapters bind the assistant-owned transport, run permissions and UI callbacks.
+  ["server/inbound/assistant/agent-daemon-run-launch.ts", "assistant/mcp-injection.ts"],
+  ["server/inbound/assistant/agent-daemon-run-start.ts", "assistant/daemon-access.ts"],
+  ["server/inbound/assistant/agent-daemon-run-start.ts", "assistant/mcp-injection.ts"],
+  ["server/inbound/assistant/agent-daemon-scope-attachments.ts", "assistant/daemon-access.ts"],
+  ["server/inbound/assistant/agent-daemon-scope-http.ts", "assistant/a2ui-actions-route.ts"],
+  ["server/inbound/assistant/agent-daemon-scope-http.ts", "assistant/admin-frontend-owner.ts"],
+  ["server/inbound/assistant/agent-daemon-scope-http.ts", "assistant/daemon-access.ts"],
+  ["server/inbound/assistant/agent-daemon-scope-http.ts", "assistant/frontend-control-capabilities.ts"],
+  ["server/inbound/assistant/agent-daemon-scope-http.ts", "assistant/mcp-ui-tool-calls-route.ts"],
+  ["server/inbound/assistant/agent-daemon-scope-http.ts", "assistant/read-only-tool-constraint.ts"],
+  ["server/inbound/assistant/agent-daemon-scope-http.ts", "assistant/tool-catalog-principal-scope.ts"],
+  ["server/inbound/assistant/agent-daemon-scope-http.ts", "assistant/tool-recovery-preset.ts"],
+  ["server/inbound/assistant/agent-daemon-scope-lifetime.ts", "assistant/daemon-access.ts"],
+  ["server/inbound/assistant/agent-daemon-scope-runtime.ts", "assistant/daemon-access.ts"],
+  ["server/inbound/assistant/agent-daemon-scope-runtime.ts", "assistant/mcp-injection.ts"],
+  ["server/inbound/assistant/agent-daemon-scope-tools.ts", "assistant/admin-frontend-owner.ts"],
+  ["server/inbound/assistant/agent-daemon-scope-tools.ts", "assistant/assistant-tool-approval-policy.ts"],
+  ["server/inbound/assistant/agent-daemon-scope-tools.ts", "assistant/frontend-control-capabilities.ts"],
+  ["server/inbound/assistant/agent-daemon-scope-tools.ts", "assistant/lost-frontend-binding.ts"],
+  ["server/inbound/assistant/agent-daemon-scope-tools.ts", "assistant/read-only-tool-constraint.ts"],
+  ["server/inbound/assistant/agent-daemon-scope-tools.ts", "assistant/rewrap-page-navigate-error.ts"],
+  ["server/inbound/assistant/agent-daemon-scope-tools.ts", "assistant/tool-approval-policy.ts"],
+  ["server/inbound/assistant/agent-daemon-scope-tools.ts", "assistant/tool-recovery-preset.ts"],
+  ["server/inbound/assistant/agent-daemon-scope.ts", "assistant/daemon-access.ts"],
+  ["server/inbound/assistant/agent-daemon-server.ts", "assistant/daemon-access.ts"],
+  ["server/inbound/assistant/agent-daemon-site-tools.ts", "assistant/tool-audit-preset.ts"],
+  ["server/inbound/assistant/agent-plugin-preflight-events.ts", "assistant/daemon-access.ts"],
+  ["server/inbound/assistant/assistant-system-overlay.ts", "assistant/credential-guidance.ts"],
+  ["server/inbound/assistant/assistant-tool-access.ts", "assistant/cli-permission-layer.ts"],
+  ["server/inbound/assistant/durable-run-routes.ts", "assistant/credential-chat-intake.ts"],
+  ["server/inbound/assistant/durable-run-routes.ts", "assistant/daemon-access.ts"],
+  ["server/runtime/lifecycle/assistant-daemon-connection.ts", "assistant/daemon-access.ts"],
+  ["server/runtime/lifecycle/daemon-supervisor.ts", "assistant/daemon-access.ts"],
+  // The public confirmation adapter delegates the visitor approval and origin checks to their owner.
+  ["server/inbound/public-http/routes/site-assistant-confirm.ts", "assistant/site/visitor-confirmation-gate.ts"],
+  ["server/inbound/public-http/routes/site-assistant-confirm.ts", "assistant/site/visitor-confirmations.ts"],
+  ["server/inbound/public-http/routes/site-assistant-confirm.ts", "assistant/site/visitor-request-origin.ts"],
 ].map((pair) => pair.map((file) => `^apps/website/src/${file.replaceAll(".", "\\.")}$`));
+
+// These leaves form the existing host bindings for catalog registration and dispatch. Keep each
+// exception on its actual caller so an additional private import still fails the boundary check.
+const REVIEWED_TOOL_REGISTRATION_IMPORTS = {
+  "server/runtime/composition/tool-catalog-manifest.ts": [
+    // The host constructs guarded transports and binds its approval and discovery policies.
+    "platform/http/client.ts",
+    "platform/http/egress-policies.ts",
+    "assistant/tool-approval-policy.ts",
+    "assistant/tool-search-keywords.ts",
+    // These feature-owned bindings supply the catalog's concrete handlers and collaborator ports.
+    "features/theme/trash-theme-tool.ts",
+    "features/theme/set-active-theme-tool.ts",
+    "features/theme/preview-switcher-tools.ts",
+    "features/theme/import-theme-file-tool.ts",
+    "features/theme/duplicate-theme-tool.ts",
+    "features/settings/visitor-tools-agent-tools.ts",
+    "features/settings/local-access-tools.ts",
+    "features/post/preview-tool.ts",
+    "features/post/post-tool-policy.ts",
+    "features/pages/tool-host.ts",
+    "features/members/mail-transport.ts",
+    "features/media-import/import-video-conversion.ts",
+  ],
+  "assistant/tool-registrations.ts": [
+    // Dispatch assembles these handler ports, including the host-side deployment operation.
+    "features/theme/trash-theme-tool.ts",
+    "features/theme/set-active-theme-tool.ts",
+    "features/theme/preview-switcher-tools.ts",
+    "features/pages/tool-host.ts",
+    "features/deployments/publish-tool-deps.ts",
+    "features/deployments/deploy-ops/run-ops.ts",
+  ],
+};
+
+function sourceFilePattern(file) {
+  return `^apps/website/src/${file.replaceAll(".", "\\.")}$`;
+}
+
+function toolRegistrationRules({ mod, modPath, internals, extraToExempt }) {
+  // The tool-registration-seam caller is excluded from the main rule above (so it isn't
+  // double-flagged), but that exclusion must not become a blanket pass into the rest of the
+  // module — this rule re-polices it, allowing ONLY tool-registrations.ts/agent-tools.ts.
+  //
+  // `from.pathNot: modPath` (2026-08-18, never-investigated-rule triage): when mod is
+  // "assistant" itself, `TOOL_REGISTRATION_SEAM_FROM` matches `assistant/tool-registrations.ts`
+  // — a file that LIVES INSIDE the module this instantiation is policing. Without the
+  // exclusion, the rule flagged that file's own ordinary intra-module imports (its sibling
+  // `tool-contribution-registry.ts`'s `listToolContributors`, and the two env-gated
+  // `demo-{a2ui,choices}-tool.ts` stubs) as if they were an external seam-caller reaching in —
+  // there is no such caller/callee boundary when both files are the same module's own
+  // internals; every other generated rule already exempts a module's own path from checks
+  // against itself (see `noDeepImportRules`'s primary rule's `pathNot: [modPath, ...]` above),
+  // this one just missed it because its `from` is a fixed pattern instead of derived from
+  // `mod`. Verified: `assistant`'s `EXTRA_TO_EXEMPT` entry (mcp-federation) and every other
+  // guarded module are unaffected — `modPath` for any mod other than "assistant" cannot match
+  // `apps/website/src/assistant/tool-registrations.ts` or `apps/website/src/server/runtime/composition/tool-catalog-manifest.ts`.
+  const rule = {
+    name: `no-non-seam-deep-imports-from-tool-registration-caller:${mod}`,
+    severity: "error",
+    comment: `Tool registration callers may import ${mod}'s registration seams and reviewed bindings.`,
+    from: { path: TOOL_REGISTRATION_SEAM_FROM, pathNot: [modPath] },
+    to: { path: internals, pathNot: [TOOL_REGISTRATION_SEAM_TO, ...extraToExempt] },
+  };
+  const reviewed = Object.entries(REVIEWED_TOOL_REGISTRATION_IMPORTS).map(([caller, targets]) => ({
+    caller: sourceFilePattern(caller),
+    targets: targets.filter(target => target.startsWith(`${mod}/`)).map(sourceFilePattern),
+  })).filter(({ targets }) => targets.length > 0);
+  return [
+    { ...rule, from: { ...rule.from, pathNot: [modPath, ...reviewed.map(({ caller }) => caller)] } },
+    ...reviewed.map(({ caller, targets }) => ({
+      ...rule,
+      name: `${rule.name}:${caller}`,
+      from: { ...rule.from, path: caller },
+      to: { ...rule.to, pathNot: [...rule.to.pathNot, ...targets] },
+    })),
+  ];
+}
 
 function noDeepImportRules(mod) {
   const modPath = `^apps/website/src/${mod}`;
@@ -745,9 +845,51 @@ function noDeepImportRules(mod) {
   const reviewedPairs = REVIEWED_IMPORT_PAIRS.filter(([, to]) => to.startsWith(`^apps/website/src/${mod}/`));
   const reviewedCallers = [...new Set(reviewedPairs.map(([from]) => from))];
 
+  // The primary deep-import checks were promoted after each violation was resolved through a
+  // public entry or a reviewed exception. Companion rules use separate enforcement because their
+  // callers have different boundary requirements.
+  //
+  // How the per-module promotion earned `error` (the former PROMOTED_NO_DEEP_IMPORTS set, now every
+  // module): modules whose `no-deep-imports:<mod>` rule has had its full per-file Category 1/2/3 triage done
+  // (every violation resolved to a mechanical redirect, a barrel export, or a named config exemption —
+  // no open design question) and re-verified at 0 violations were promoted from `warn` to `error`.
+  // Promotion was per-module and applies only to the primary `no-deep-imports` rule. Companion
+  // rules use separate enforcement because their callers have different boundary requirements.
+  // The triage records behind the first promotions:
+  //  - features/post: 2026-08-13-features-post-deep-import-trace.md — 25 violations (20 wrong-door redirects, 2
+  //    barrel additions, 3 tool-registration-seam exemptions), re-verified at 0 after the fix.
+  //  - features/deployments: 2026-08-17 no-deep-imports:features/deployments triage — 19 violations (2 EXTRA_TO_EXEMPT
+  //    registrations covering 3 files — static-publish/index.ts, publish-credentials/index.ts,
+  //    publish-agent-tools.ts, all pre-existing legitimate doors the rule generator had no way to
+  //    recognize — plus 2 barrel additions to index.ts and 2 redirects up to the publish-credentials
+  //    sub-barrel), re-verified at 0 after the fix.
+  //  - 2026-08-17 long-tail sweep (12-module dispatch) — each driven to 0 and re-verified:
+  //     - origin: 5 wrong-door redirects (newsletter/{unsubscribe,launch-gate,confirmation}.ts).
+  //     - features/theme: 1 wrong-door redirect + 1 barrel addition (theme-files.ts's Explore-screen
+  //       file read/write surface, no self-cycle risk, no exclusion note).
+  //     - features/commerce: 1 wrong-door redirect + 1 barrel addition (storefront.ts's read-model
+  //       mapper, matching the barrel's own `export *` pattern).
+  //     - seo: 1 wrong-door redirect (put-entry.ts's invalidateSitemapCache).
+  //     - routing: 1 wrong-door redirect (seo.ts's RouteResolverDeps type).
+  //     - members: 1 wrong-door redirect (server-modules.unit.test.ts's ConsoleMailerAdapter).
+  //  - 2026-08-18 cheap-tail sweep (session 16 handoff's "Next Steps" item 1) — each driven to 0 and
+  //    re-verified:
+  //     - widgets/resolvers: 3 wrong-door redirects, all onto a new barrel addition (the three real
+  //       v1 resolver factories — createRecentEntriesResolver/createMenuResolver/
+  //       createContactFormResolver — each reached only by its own dedicated unit/integration test).
+  //     - media: 2 wrong-door redirects (CORE_PUBLIC_TRANSFORM_NAME, already re-exported from
+  //       index.ts via bootstrap.ts).
+  //     - comments: 2 warnings resolved by adding tool-contribution-registry.test.ts to
+  //       TOOL_REGISTRATION_TEST_FROM_EXTRA (same shape as the three test files already there — a
+  //       contract test building fixtures against a domain's real tool-registrations.ts/agent-tools.ts
+  //       seam), not a barrel change.
+  //     - site-dir: 2 warnings resolved by adding cli/commands/export.ts to COMPOSITION_ROOTS — it is
+  //       architecturally identical to serve.ts (same bootSiteDir/resolveDirectoryTarget reach). Its
+  //       SQLite adapter companion is governed by the separate production-value rule.
   const moduleRule = {
     name: `no-deep-imports:${mod}`,
-    severity: PROMOTED_NO_DEEP_IMPORTS.has(mod) ? "error" : "warn", // see plan doc §5 for the promotion criteria
+    // See plan doc §5 for the promotion criteria.
+    severity: "error",
     comment: `ADR-009 Decision §1 — ${mod}'s public surface is its index.ts and named public entries; nothing outside the module (or db/sqlite reaching for a value rather than a type, or the tool-registration seam reaching anything other than tool-registrations.ts/agent-tools.ts) may import its internals directly.`,
     from: {
       path: "^apps/website/src",
@@ -796,35 +938,12 @@ function noDeepImportRules(mod) {
       // production adapter code; a test exercising two implementations against one contract suite
       // was never the concern it was written to police.
       name: `no-deep-value-imports-from-db-sqlite:${mod}`,
-      severity: "warn",
+      severity: "error",
       comment: `db/sqlite adapters may deep-import ${mod}'s port TYPES (the contract they implement) but never a runtime value.`,
       from: { path: DB_SQLITE, pathNot: TEST_FILES },
       to: { path: internals, pathNot: extraToExempt, dependencyTypesNot: ["type-only"] },
     },
-    {
-      // The tool-registration-seam caller is excluded from the main rule above (so it isn't
-      // double-flagged), but that exclusion must not become a blanket pass into the rest of the
-      // module — this rule re-polices it, allowing ONLY tool-registrations.ts/agent-tools.ts.
-      //
-      // `from.pathNot: modPath` (2026-08-18, never-investigated-rule triage): when mod is
-      // "assistant" itself, `TOOL_REGISTRATION_SEAM_FROM` matches `assistant/tool-registrations.ts`
-      // — a file that LIVES INSIDE the module this instantiation is policing. Without the
-      // exclusion, the rule flagged that file's own ordinary intra-module imports (its sibling
-      // `tool-contribution-registry.ts`'s `listToolContributors`, and the two env-gated
-      // `demo-{a2ui,choices}-tool.ts` stubs) as if they were an external seam-caller reaching in —
-      // there is no such caller/callee boundary when both files are the same module's own
-      // internals; every other generated rule already exempts a module's own path from checks
-      // against itself (see `noDeepImportRules`'s primary rule's `pathNot: [modPath, ...]` above),
-      // this one just missed it because its `from` is a fixed pattern instead of derived from
-      // `mod`. Verified: `assistant`'s `EXTRA_TO_EXEMPT` entry (mcp-federation) and every other
-      // guarded module are unaffected — `modPath` for any mod other than "assistant" cannot match
-      // `apps/website/src/assistant/tool-registrations.ts` or `apps/website/src/server/runtime/composition/tool-catalog-manifest.ts`.
-      name: `no-non-seam-deep-imports-from-tool-registration-caller:${mod}`,
-      severity: "warn",
-      comment: `assistant/tool-registrations.ts (and its own tests) may reach ${mod}'s tool-registrations.ts/agent-tools.ts seam, but nothing else in ${mod}.`,
-      from: { path: TOOL_REGISTRATION_SEAM_FROM, pathNot: modPath },
-      to: { path: internals, pathNot: [TOOL_REGISTRATION_SEAM_TO, ...extraToExempt] },
-    },
+    ...toolRegistrationRules({ mod, modPath, internals, extraToExempt }),
   ];
 }
 

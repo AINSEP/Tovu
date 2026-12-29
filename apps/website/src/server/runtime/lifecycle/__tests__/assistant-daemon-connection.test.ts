@@ -11,6 +11,8 @@ import { ensureToolExecToken } from "#src/assistant/daemon-access";
 import { publishDaemonPluginEvent } from "../../composition/modules/assistant-tool-exec.js";
 import { createHttpRunDaemonClient } from "../../composition/modules/run-daemon-http-client.js";
 import { createNoopObservabilityPort } from "@jini-ai/core/contracts/observability";
+import { createRecordingReporter } from "@jini-ai/core/errors/testing";
+import { bindProcessIncidentReporter } from "#src/platform/observability/process-incident-reporter";
 import { assistantDaemonToken, delegatedAssistantDaemonConnection, previousAssistantDaemonConnection, setAssistantDaemonConnection } from "../assistant-daemon-connection.js";
 import { ensureAssistantDaemonReady, isAssistantDaemonReady, resetAssistantDaemonSingletonForTests, registerSiteIdleStopHook, shutdownAssistantDaemon, startAssistantDaemon } from "../daemon-supervisor.js";
 import { clearAssistantDaemonFailure, recordAssistantDaemonFailure } from "../readiness-state.js";
@@ -93,6 +95,7 @@ test("desktop refusal reaches the chat response with its approved recovery copy"
   resetAssistantDaemonSingletonForTests(); ensureToolExecToken({ env: {} }, {});
   const parent = new Parent();
   const reason = "The assistant service still holds an older copy of this site. Restart the site or the app.";
+  const action = "Retry your message. If it keeps failing, restart the site.";
   parent.refusalReason = reason;
   const log = t.mock.method(console, "error", () => {});
   const warning = t.mock.method(console, "warn", () => {});
@@ -104,7 +107,7 @@ test("desktop refusal reaches the chat response with its approved recovery copy"
   try {
     assert.equal(await fetchAgentDaemon({ req: { method: "POST", originalUrl: "/api/runs" } as Request, res }), null);
     assert.equal(capture.statusCode, 503);
-    assert.deepEqual(capture.jsonBody, { error: reason, code: "AGENT_DAEMON_UNAVAILABLE", action: "Retry your message. If it keeps failing, restart the site." });
+    assert.deepEqual(capture.jsonBody, { error: reason, code: "AGENT_DAEMON_UNAVAILABLE", action });
     assert.equal(log.mock.calls.length, 0);
     await assert.rejects(prepareAssistantPageBinding({
       activate: (input: { signal?: AbortSignal | undefined }) => activateAssistantDaemon({ ...input, endpoint: "/api/frontend-sessions/activate" }, {
@@ -114,7 +117,7 @@ test("desktop refusal reaches the chat response with its approved recovery copy"
           return globalThis.Response.json(capture.jsonBody, { status: capture.statusCode });
         },
       }),
-    }), { message: `${reason}\nDetails: HTTP 503; AGENT_DAEMON_UNAVAILABLE` }, "the chat binding retains the server reason and its HTTP/code diagnostic");
+    }), { message: `${reason} ${action}\nDetails: HTTP 503; AGENT_DAEMON_UNAVAILABLE` }, "the chat binding retains the server reason, its recovery action and its HTTP/code diagnostic");
     await shutdownAssistantDaemon();
     assert.deepEqual(warning.mock.calls.map(call => call.arguments[0]), [
       `[daemon-supervisor] desktop scope withdrawal unavailable: ${reason}`,
@@ -139,7 +142,15 @@ test("a latched failure retains its code while exposing the current readiness re
       ensureReady: async () => { throw Object.assign(new Error(reason), { refusalReason: reason }); },
     });
     assert.equal(capture.statusCode, 503);
-    assert.deepEqual(capture.jsonBody, { error: reason, code: "AGENT_DAEMON_KNOWN_FAILED", reasonCode, action: "Retry your message. If it keeps failing, restart the site.", errorId: "ERR-0000-0000-0000-0000" });
+    assert.deepEqual(capture.jsonBody, {
+      error: "The assistant stopped unexpectedly.", code: "AGENT_DAEMON_KNOWN_FAILED", reasonCode,
+      action: "Restart the site. If it fails again, copy the error ID and report the problem.", errorId: "ERR-0000-0000-0000-0000",
+      details: { failure: {
+        message: "The assistant stopped unexpectedly.",
+        action: "Restart the site. If it fails again, copy the error ID and report the problem.",
+        step: "Start the assistant", cause: "The error ID identifies the server report.",
+      } },
+    });
   } finally { clearAssistantDaemonFailure(); }
 });
 
@@ -230,8 +241,28 @@ test('unexpected readiness failures expose plain recovery steps and an incident 
   const body = capture.jsonBody;
   assert.ok(body && typeof body === 'object' && 'error' in body && 'errorId' in body && typeof body.error === 'string' && typeof body.errorId === 'string',
     'the readiness failure answers { error, errorId } strings');
-  assert.match(body.error, /could not connect.*Retry/);
+  assert.equal(body.error, "The assistant did not start, so nothing was sent. Send your message again; if it keeps failing, restart the site.");
   assert.doesNotMatch(body.error, /Connection failed|api_key|Users/);
   assert.match(body.errorId, /^ERR-/);
   assert.doesNotMatch(JSON.stringify(body), new RegExp(`${secret}|/Users/private|Connection failed`));
+});
+
+test("a desktop notice the site cannot handle is recorded, not just refused", async () => {
+  resetAssistantDaemonSingletonForTests();
+  const id = "ERR-0000-0000-0000-0001";
+  const { reporter, reports } = createRecordingReporter({ ids: [id], iso: "2026-11-28T00:00:00Z" });
+  const previous = bindProcessIncidentReporter({ reporter });
+  const parent = new Parent();
+  const replies: unknown[] = [];
+  parent.send = (message, callback) => { replies.push(message); callback(null); return true; };
+  try {
+    startAssistantDaemon({ workspaceId: "site", siteDir: "/site" }, { parentIpc: parent, registerProcessSignalHandlers: false });
+    parent.emit("message", { jiniIpc: 1, kind: "request", id: "odd", payload: { operation: "nonsense" } });
+    await new Promise<void>(resolve => setImmediate(resolve));
+    assert.deepEqual(replies, [{ jiniIpc: 1, kind: "reply", id: "odd", ok: false, errorId: id }]);
+    assert.equal(reports.length, 1);
+  } finally {
+    bindProcessIncidentReporter({ reporter: previous });
+    resetAssistantDaemonSingletonForTests();
+  }
 });

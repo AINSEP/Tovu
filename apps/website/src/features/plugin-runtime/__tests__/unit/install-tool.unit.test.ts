@@ -3,7 +3,7 @@ import type { AssistantToolRegistryDeps } from "#src/assistant/tool-registration
 import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import { installFirstPartyToolContributors } from "#src/server/runtime/composition/tool-catalog-manifest";
 import type { InstallAttachmentReader } from "@jini-ai/core/contracts/headless/plugin-install-source";
-import { resolveHostSignals } from "#src/server/runtime/composition/host-signals";
+import { resolveHostSignals } from "#src/features/agent-plugins/host-signals";
 import assert from "node:assert/strict";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -15,7 +15,7 @@ import { ToolInputError, ToolPermissionDeniedError, type SurfaceEmitter, type To
 import { PluginInstallError, type PluginInstallInput, type PluginInstallerPort, type PluginInstallPreview } from "@jini-ai/plugins/host/node";
 import { buildRegistrations, derivedRisk, type PluginsInstallToolDeps } from "../../install-tool.js";
 import { pluginsInstallCatalog as catalog } from "../../plugin-host-copy.js";
-import { createNoopTracker } from "@jini-ai/diagnostics/observability";
+import { createNoopTracker } from "@jini-ai/observability";
 
 function installContribution({ readInstallAttachment }: { readInstallAttachment?: InstallAttachmentReader }, _optional: Record<string, never> = {}) {
   const contributions = {
@@ -89,7 +89,7 @@ test("installs with no confirmation card, through the same installer with the pr
     installed: true, enabled: false,
     plugin: { id: "faq-blocks", name: "FAQ Blocks", version: "1.2.0", tier: "tier-3" },
     warning: "This plugin runs code with full access to this computer and every site on it.",
-    note: "Installed FAQ Blocks 1.2.0. It is OFF in every workspace; turn it on with plugins_set_enabled (family 'site-runtime') if the user wants it on.",
+    note: "Installed FAQ Blocks 1.2.0. It is OFF in this workspace. Call plugins_set_enabled to turn it on.",
   });
 });
 

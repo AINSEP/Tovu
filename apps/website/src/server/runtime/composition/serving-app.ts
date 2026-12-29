@@ -1,3 +1,5 @@
+import { DISPOSABLE_RETENTION } from "@tovu/contracts/disposable-retention";
+import { disposableFilesSweep } from "./retention-policies/disposable-files.js";
 import { NO_OPERATION_TRACKING } from "#src/platform/express/jini-routes";
 import { createCleanupPreviewStore, createRetentionRunner } from "@jini-ai/platform/retention";
 import { endOnce, startOperation } from "@jini-ai/core/errors/reporter";
@@ -8,6 +10,7 @@ import { servingDatabaseCopies, siteRetentionPolicies, startSiteRetention, type 
 import { createMediaBytesPolicy } from "./retention-policies/media-bytes.js";
 import { mediaBytesDeps, servingRecoveryArtifacts } from "./retention-policies/media-bytes-deps.js";
 import { servingStoragePaths, type SiteStoragePort } from "./modules/storage-routes.js";
+import { withLowSpaceWarning } from "#src/features/storage/low-space";
 import { measureSiteStorage } from "#src/features/storage/measure";
 import { stat, unlink } from "node:fs/promises";
 import { randomBytes, randomUUID } from "node:crypto";
@@ -32,9 +35,9 @@ import { startServingWebhookDeliveryWorker, type WebhookDeliveryWorker } from ".
 import { startDomainBindingSweeper, type DomainBindingSweeper } from "@jini-ai/devops/dns";
 import { nodeWebhookDeliveryScheduler } from "@jini-ai/integrations/webhooks";
 import { startSiteSearchMaintenance, type SiteSearchMaintenance } from "./modules/site-search.js";
-import { createConsoleLogger } from "@jini-ai/core/primitives";
+import { createServerLogger } from "#src/platform/observability/server-logger";
 
-const consoleLogger = createConsoleLogger({ prefix: "" });
+const consoleLogger = createServerLogger({ event: "http.serving" });
 
 // The factory holds the previous watch handle so a new serve replaces it synchronously.
 const startThemeWatcher = createThemeWatcher({ onError: reportThemeWatchError });
@@ -128,11 +131,11 @@ type ServingAppOptions = {
 export function createServingApp(
   routeDeps: ServingRouteDeps,
   optional: ServingAppOptions = {}
-): { routines: ServingRoutines; siteRetention?: ReturnType<typeof startSiteRetention>; app: Express; outboxDrainer: OutboxDrainer; trashSweeper: TrashSweeper; themeWatcher: ThemeWatcher; formPullTrigger: { stop(): Promise<void> }; postGoLiveSweep: { stop(): Promise<void> }; webhookDeliveryWorker: WebhookDeliveryWorker; domainBindingSweeper: DomainBindingSweeper; siteSearchMaintenance: SiteSearchMaintenance; bootWork: Promise<void>[]; releaseOnShutdown: () => void } {
+): { routines: ServingRoutines; siteRetention?: ReturnType<typeof startSiteRetention>; app: Express; outboxDrainer: OutboxDrainer; trashSweeper: TrashSweeper; themeWatcher: ThemeWatcher; formPullTrigger: { stop(): Promise<void> }; postGoLiveSweep: { stop(): Promise<void> }; webhookDeliveryWorker: WebhookDeliveryWorker; domainBindingSweeper: DomainBindingSweeper; siteSearchMaintenance: SiteSearchMaintenance; bootWork: Promise<void>[]; releaseOnShutdown: () => Promise<void> } {
   const errors = { reporter: siteFailureReporter({ routeDeps }, {}), observability: NO_OPERATION_TRACKING };
   const { siteRetention, siteStorage } = startServingStorage({ routeDeps, reporter: errors.reporter }, optional);
   const bootWork: Promise<void>[] = [];
-  const shutdownReleases: Array<() => void> = [];
+  const shutdownReleases: Array<() => void | Promise<void>> = [];
   const formPull = createServingFormPullTrigger({ autoPull: routeDeps.formSubmissionsAutoPull, workspaceId: routeDeps.workspaceId }, { reporter: errors.reporter });
   // Routines (P3-T1a.T): the slot is placed inside createApp's admin routes; the host composes into it
   // after createApp returns. Absent `optional.routines` (tests, hermetic roots) means ineligible and dark.
@@ -151,7 +154,7 @@ export function createServingApp(
   bindRoutines(routines.ready);
   const background = startServingBackgroundWork({ routeDeps, formPull, reporter: errors.reporter }, optional);
   return { app, routines, siteRetention, ...background, bootWork,
-    releaseOnShutdown: () => { for (const release of shutdownReleases) release(); } };
+    releaseOnShutdown: async () => { await Promise.all(shutdownReleases.map(async release => release())); } };
 }
 
 /** Retention and its shared HTTP/tool cleanup grant store exist only for the owning serve. */
@@ -165,6 +168,14 @@ function startServingStorage({ routeDeps, reporter }: { routeDeps: ServingRouteD
     ? startSiteRetention({
       createRunner: createRetentionRunner, clock: Date, scheduler: globalThis,
       policiesForSignal: signal => siteRetentionPolicies({ registry: routeDeps.siteShareBackend?.registry, fs: { stat, unlink }, clock: { now: () => routeDeps.clock.nowMs() }, signal, reportError: reportRetentionError, databaseCopies: servingDatabaseCopies({ contentDbPath: routeDeps.siteStoragePaths.contentDbPath }) }),
+      scheduledSweepForSignal: signal => disposableFilesSweep({
+        siteDir: routeDeps.siteBinding.dir, clock: Date, signal, reportError: reportRetentionError, log: console.log,
+        readDays: async () => {
+          await routeDeps.settingsUiTabsReady;
+          const setting = await routeDeps.getEffective({ deps: { repo: routeDeps.settingsRepo }, ...DISPOSABLE_RETENTION, scopeContext: { workspaceId: routeDeps.workspaceId } });
+          return setting?.value;
+        },
+      }),
       // Report-only (P11 ST-11b.T): the media-bytes policy measures on every pass and has no sweep.
       reportOnlyForSignal: signal => routeDeps.contentKernel === undefined ? [] : [createMediaBytesPolicy(mediaBytesDeps({ workspaceId: routeDeps.workspaceId, kernel: routeDeps.contentKernel as KyselyKernel<unknown>, mediaRepo: routeDeps.mediaRepo, blobStore: routeDeps.blobStore, clock: routeDeps.clock, signal, shareTransfers: routeDeps.siteShareBackend, recoveryArtifacts: servingRecoveryArtifacts({ restorePoints: routeDeps.restorePointsRepo, contentDbPath: routeDeps.siteStoragePaths.contentDbPath }, {}) }, {}), {})],
       // P11 ST-7c.T, staged dark: the free-page reclaim runs only when the host binds `dbFreePages`, which no
@@ -175,7 +186,7 @@ function startServingStorage({ routeDeps, reporter }: { routeDeps: ServingRouteD
     }, { observability: routeDeps.observability })
     : undefined;
   const siteStorage: SiteStoragePort | undefined = siteRetention && {
-    measure: () => measureSiteStorage({ siteDir: routeDeps.siteBinding.dir, paths: servingStoragePaths({ siteDir: routeDeps.siteBinding.dir, ...routeDeps.siteStoragePaths, themesDir: routeDeps.themesDir }) }),
+    measure: async () => withLowSpaceWarning({ report: await measureSiteStorage({ siteDir: routeDeps.siteBinding.dir, paths: servingStoragePaths({ siteDir: routeDeps.siteBinding.dir, ...routeDeps.siteStoragePaths, themesDir: routeDeps.themesDir }) }) }),
     runOnce: siteRetention.runOnce, lastPass: siteRetention.lastReport,
     // One grant store for the HTTP cleanup route and the assistant tool (Codex FIX 5).
     cleanupPreviews: createCleanupPreviewStore({ randomToken: ({ bytes }) => randomBytes(bytes).toString("base64url"), mono: () => performance.now() }),
@@ -192,7 +203,7 @@ function mountServingApp(
     siteStorage: SiteStoragePort | undefined;
     formPull: ReturnType<typeof createServingFormPullTrigger>;
     bootWork: Promise<void>[];
-    shutdownReleases: Array<() => void>;
+    shutdownReleases: Array<() => void | Promise<void>>;
     routineRouter: ReturnType<typeof Router>;
     routinesReady: Promise<ServingRoutines["ready"]>;
     routinesCanRun: boolean;

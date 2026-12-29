@@ -392,3 +392,19 @@ test("listSitesForBinding: an install-dir binding without init markers lists not
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("listSitesForBinding: an install dir that cannot be read logs why once, not on every poll", (t) => {
+  const warn = t.mock.method(console, "warn", () => {});
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "tovu-site-registry-unreadable-")));
+  try {
+    const binding = { dir, name: path.basename(dir), dirOverridden: false, switcherCompatible: false };
+    assert.deepEqual(listSitesForBinding({ binding }), []);
+    assert.deepEqual(listSitesForBinding({ binding }), []);
+    assert.equal(warn.mock.callCount(), 1);
+    const line = warn.mock.calls[0]!.arguments.join(" ");
+    assert.match(line, /config\.json is missing/);
+    assert.doesNotMatch(line, new RegExp(dir));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

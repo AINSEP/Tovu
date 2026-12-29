@@ -34,7 +34,8 @@ export interface StorageSheetCopy {
   result: (required: { result: DesktopStorageActionResult }) => string;
 }
 
-export interface StorageButtonProps { onClick: () => void; className?: string; children: ReactNode }
+/** `label` is the accessible name when the visible words repeat on every row (Clean, Remove sign-in). */
+export interface StorageButtonProps { onClick: () => void; className?: string; label?: string; children: ReactNode }
 interface StorageSheetComponents { Button: ComponentType<StorageButtonProps> }
 
 /** The host's whole binding: entry exists only when the host builds one of these. */
@@ -44,11 +45,14 @@ interface Parts { state: StorageSheetState; copy: StorageSheetCopy; Button: Comp
 
 const size = (copy: StorageSheetCopy, bytes: ByteEstimate) => (bytes === null ? copy.unknownSize : copy.bytes({ bytes }));
 
+/** A row's button name: its visible action, then the row it acts on, since every row repeats the same actions. */
+const rowAction = ({ copy, action, name }: { copy: StorageSheetCopy; action: DesktopStorageActionKind; name: string }, _optionalArgs = {}) => `${copy.actions[action]}: ${name}`;
+
 function SitesSection({ state: { view, ask }, copy, Button }: Parts & { state: { view: DesktopStorageView } }) {
   return <section className="storage-sheet__sites"><h3>{copy.sites}</h3><ul>{view.sites.map((site) => (
     <li key={site.id}>
       <span>{site.label}</span> <span>{size(copy, site.totalBytes)}</span>
-      {view.tidy.actions.map((action) => <Button key={action} className={`storage-sheet__${action}`} onClick={() => ask({ id: site.id, action })}>{copy.actions[action]}</Button>)}
+      {view.tidy.actions.map((action) => <Button key={action} className={`storage-sheet__${action}`} label={rowAction({ copy, action, name: site.label })} onClick={() => ask({ id: site.id, action })}>{copy.actions[action]}</Button>)}
     </li>))}</ul></section>;
 }
 
@@ -58,7 +62,7 @@ function SignInsSection({ state: { view, ask }, copy, Button }: Parts & { state:
   return <section className="storage-sheet__sign-ins"><h3>{copy.signIns}</h3><ul>{signIns.items.map((item, index) => (
     <li key={item.id ?? `kept-${index}`}>
       <span>{item.label}</span> <span>{size(copy, item.cacheBytes)}</span>
-      {item.id !== null && <Button className="storage-sheet__remove" onClick={() => ask({ id: item.id!, action: 'remove-sign-in' })}>{copy.actions['remove-sign-in']}</Button>}
+      {item.id !== null && <Button className="storage-sheet__remove" label={rowAction({ copy, action: 'remove-sign-in', name: item.label })} onClick={() => ask({ id: item.id!, action: 'remove-sign-in' })}>{copy.actions['remove-sign-in']}</Button>}
     </li>))}</ul></section>;
 }
 
@@ -66,7 +70,7 @@ function FoldersSection({ state: { view, ask }, copy, Button }: Parts & { state:
   return <section className="storage-sheet__folders"><h3>{copy.otherFolders}</h3><ul>{view.otherFolders.map((folder, index) => (
     <li key={folder.id ?? `${folder.kind}-${index}`}>
       <span>{folder.label}</span> <span>{size(copy, folder.bytes)}</span>
-      {folder.id !== null && folder.kind === 'dismissed-site' && <Button className="storage-sheet__trash" onClick={() => ask({ id: folder.id!, action: 'trash-folder' })}>{copy.actions['trash-folder']}</Button>}
+      {folder.id !== null && folder.kind === 'dismissed-site' && <Button className="storage-sheet__trash" label={rowAction({ copy, action: 'trash-folder', name: folder.label })} onClick={() => ask({ id: folder.id!, action: 'trash-folder' })}>{copy.actions['trash-folder']}</Button>}
     </li>))}</ul></section>;
 }
 

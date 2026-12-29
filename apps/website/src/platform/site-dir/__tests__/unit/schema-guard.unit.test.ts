@@ -92,6 +92,9 @@ test("site schemaVersion strictly greater than the runtime's -> compareSchemaVer
     (err: unknown) => {
       assert.ok(err instanceof Error);
       assert.equal((err as Error).name, "SiteNewerThanRuntimeError");
+      assert.match(err.message, /updated by a newer version/);
+      assert.match(err.message, /Update the app/);
+      assert.match(err.message, /stop the site and restore a site backup/);
       return true;
     },
     "REQ-05(a): a site schema newer than this runtime must refuse rather than attempt to serve/downgrade"

@@ -78,7 +78,7 @@ const EXPECTED = {
   settingsAfterWrite: {"settings": {"titleTemplate": "%s", "twitterSite": "@example", "defaultRobots": {"noindex": false, "nofollow": false}, "sitemapEnabled": true, "robotsRules": []}},
   overrides: {"overrides": {"title": "Changed"}},
   unknownKeyMessage: "'notASetting' is not a registered SEO setting field. Fix the input and retry — this will not resolve on retry without an input change. Schema for 'seo_set_settings': " + JSON.stringify((GOLDEN.seo_set_settings as { inputSchema: unknown }).inputSchema),
-  conflictMessage: "VERSION_CONFLICT: This entry was changed by someone else after you opened it (you had version 7, it is now version 1). Nothing was saved. Reload it to see the latest version, then make your change again.. Your change was NOT applied and nothing was overwritten. Call content_read.seo_entry_meta again, reapply the change on top of what it returns, and resend with that result's `version` as `expectedVersion`. Do not resend this call unchanged. If the other change conflicts with what the person asked for, tell them instead of choosing.",
+  conflictMessage: "VERSION_CONFLICT: This entry was changed by someone else after you opened it (you had version 7, it is now version 1). Nothing was saved. Reload it to see the latest version, then make your change again. Your change was NOT applied and nothing was overwritten. Call content_read.seo_entry_meta again, reapply the change on top of what it returns, and resend with that result's `version` as `expectedVersion`. Do not resend this call unchanged. If the other change conflicts with what the person asked for, tell them instead of choosing.",
 };
 
 interface Fixture {

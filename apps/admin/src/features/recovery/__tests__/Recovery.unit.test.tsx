@@ -152,6 +152,12 @@ describe("restore points list", () => {
     expect(screen.getByText("No restore points yet.")).toBeInTheDocument();
   });
 
+  it("distinguishes two restore buttons whose timestamps display the same minute", () => {
+    renderRecovery({ points: [POINT, { ...POINT, id: "same-minute", createdAt: "2026-08-01T12:34:45.000Z" }] });
+    expect(screen.getByRole("button", { name: "Restore… 2026-08-01 12:34 (1)" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Restore… 2026-08-01 12:34 (2)" })).toBeInTheDocument();
+  });
+
   it("renders timestamp, trigger, and cost-class columns", () => {
     renderRecovery({ points: [POINT] });
     const pointRow = screen.getByRole("button", { name: "Restore… 2026-08-01 12:34" }).closest("tr")!;
@@ -183,6 +189,17 @@ describe("restore points list", () => {
     // A query still scoped to the shared, ambiguous visible prefix must resolve to exactly these
     // two — never collapse to one indistinguishable control.
     expect(screen.getAllByRole("button", { name: /^Restore…/ })).toHaveLength(2);
+  });
+
+  it("distinguishes restore points within the same displayed minute", () => {
+    renderRecovery({ points: [
+      POINT,
+      { ...POINT, id: "unavailable", costClass: "unavailable" },
+      { ...POINT, id: "rp3", createdAt: "2026-08-01T12:34:59.000Z" },
+    ] });
+    for (const position of [1, 2]) {
+      expect(screen.getByRole("button", { name: `Restore… 2026-08-01 12:34 (${position})` })).toBeInTheDocument();
+    }
   });
 
   it("renders 'No restore-point mechanism available' instead of a button when costClass is unavailable", () => {
@@ -340,7 +357,7 @@ async function renderFlowWithDisclosure(
 ) {
   fetchMock.mockResolvedValueOnce(jsonResponse(disclosure));
   const rc = renderFlow();
-  await waitFor(() => expect(screen.queryByText("Computing the discarded-write-window disclosure…")).not.toBeInTheDocument());
+  await waitFor(() => expect(screen.queryByText("Checking what a restore would discard…")).not.toBeInTheDocument());
   return rc;
 }
 
@@ -353,7 +370,7 @@ describe("RestoreFlow shell (rendered via Recovery with a point selected)", () =
     expect(screen.getByText("manual")).toBeInTheDocument();
     expect(screen.getAllByText("Fast restore").length).toBeGreaterThan(0);
     expect(screen.getByText("full")).toBeInTheDocument();
-    expect(screen.getByText("Computing the discarded-write-window disclosure…")).toBeInTheDocument();
+    expect(screen.getByText("Checking what a restore would discard…")).toBeInTheDocument();
   });
 
   it("clicking back calls setSelected(null) and navigates to the restore-points tab", async () => {
@@ -368,7 +385,7 @@ describe("RestoreFlow shell (rendered via Recovery with a point selected)", () =
   it("shows the disclosure-fetch error instead of the disclosure panel on failure", async () => {
     fetchMock.mockResolvedValueOnce(jsonResponse({ error: "" }, 500));
     renderFlow();
-    await waitFor(() => expect(screen.getByText("Failed to compute the discarded-write-window disclosure")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText("Couldn't work out what a restore would discard")).toBeInTheDocument());
     expect(screen.queryByText(/discard at least/)).not.toBeInTheDocument();
   });
 });
@@ -400,7 +417,7 @@ describe("DisclosurePanel", () => {
 
   it("shows the baseline-unavailable warning when watermarkBaselineAvailable is false", async () => {
     await renderFlowWithDisclosure({ partial: true, watermarkBaselineAvailable: false, counts: {} });
-    expect(screen.getByRole("alert")).toHaveTextContent(/could not be computed/);
+    expect(screen.getByRole("alert")).toHaveTextContent("Restoring may discard changes. We can’t tell how many.");
   });
 
   it("omits the baseline-unavailable warning when watermarkBaselineAvailable is true", async () => {

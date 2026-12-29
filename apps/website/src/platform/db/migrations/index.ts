@@ -4,7 +4,9 @@ import { mediaDescription } from './0046_media_description.js';
 import { changeSetActorKind } from './0047_change_set_actor_kind.js';
 import { blobGcJournal } from './0048_blob_gc_journal.js';
 import { ledgerActorKind } from './0050_ledger_actor_kind.js';
+import { personalExecutionProviders } from './0052_personal_execution_providers.js';
 import { postgresBigintCounters } from './0051_postgres_bigint_counters.js';
+import { mailSendLedgerErrorMessage } from './0052_mail_send_ledger_error_message.js';
 import { webhookSubscriptionCreatorKind } from './0043_webhook_subscription_creator_kind.js';
 import { optimisticConcurrencyVersions } from './0042_optimistic_concurrency_versions.js';
 import { ownerPasskeys } from './0041_owner_passkeys.js';
@@ -77,7 +79,7 @@ import type { MigrationStep } from "@jini-ai/core/contracts/storage";
  */
 
 export const CHAT_LEDGER_TABLE = "tovu_chat_migrations";
-const COMMERCE_LEDGER_TABLE = "tovu_commerce_migrations";
+export const COMMERCE_LEDGER_TABLE = "tovu_commerce_migrations";
 
 function pinned(id: string): string {
   const checksum = MIGRATION_CHECKSUMS[id];
@@ -138,6 +140,9 @@ export const CONTENT_MIGRATIONS: readonly MigrationStep<KyselyKernel<unknown>>[]
   blobGcJournal({ checksum: pinned('0048_blob_gc_journal') }, {}),
   ledgerActorKind({ checksum: pinned('0050_ledger_actor_kind') }, {}),
   postgresBigintCounters({ checksum: pinned('0051_postgres_bigint_counters') }, {}),
+  // The independent steps share a sequence number. Keep their published IDs in lexical order.
+  mailSendLedgerErrorMessage({ checksum: pinned('0052_mail_send_ledger_error_message') }, {}),
+  personalExecutionProviders({ checksum: pinned('0052_personal_execution_providers') }),
 ];
 
 export const CHAT_MIGRATIONS: readonly MigrationStep<KyselyKernel<unknown>>[] = [
@@ -190,9 +195,12 @@ export function migrateContentDatabase({ kernel }: { kernel: KyselyKernel<unknow
  * kernel; tables and ledger `tovu_chat_migrations` in the `ai_chat` schema. SQLite: `kernel` is the
  * site's `chat.db`; same ledger, no schema.
  */
-export function migrateChatDatabase({ kernel }: { kernel: KyselyKernel<unknown> }, _optional: Record<string, never> = {}): Promise<MigrationReport> {
+export function migrateChatDatabase({ kernel }: { kernel: KyselyKernel<unknown> }, optional: {
+  backupPath?: string;
+  onBackupComplete?: (input: { backupPath: string }) => Promise<void>;
+} = {}): Promise<MigrationReport> {
   const schema = kernel.dialect === "postgres" ? AI_CHAT_SCHEMA : undefined;
-  return runMigrations({ kernel, steps: CHAT_MIGRATIONS }, { ledgerTable: CHAT_LEDGER_TABLE, schema });
+  return runMigrations({ kernel, steps: CHAT_MIGRATIONS }, { ...optional, ledgerTable: CHAT_LEDGER_TABLE, schema });
 }
 
 export { type MigrationReport } from "./runner.js";

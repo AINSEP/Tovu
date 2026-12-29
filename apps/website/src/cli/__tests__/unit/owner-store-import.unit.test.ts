@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { ToolInputError } from "@jini-ai/core";
+import { VaultError } from "@jini-ai/core/contracts/vault";
 import type { LegacyOwnerSnapshot } from "@jini-ai/platform/secrets/legacy-owner";
 import type { VaultArchiveEntry, SecretsVaultService } from "@jini-ai/platform/secrets/credential-sets";
 import type { VaultSummary } from "@jini-ai/core/contracts/vault";
@@ -19,7 +21,7 @@ const row = (entry: VaultArchiveEntry, overrides: Partial<VaultSummary> = {}) =>
 const snapshot = (entries: VaultArchiveEntry[], destinations: Partial<Omit<LegacyOwnerSnapshot, "entries">> = {}): LegacyOwnerSnapshot =>
   ({ entries, grants: [], revocations: [], ...destinations });
 
-function target({ rows = [], stored = {}, failPut }: { rows?: VaultSummary[]; stored?: Record<string, unknown>; failPut?: string } = {}) {
+function target({ rows = [], stored = {}, failPut, refusedPut }: { rows?: VaultSummary[]; stored?: Record<string, unknown>; failPut?: string; refusedPut?: string } = {}) {
   const events: string[] = [];
   const puts: Record<string, unknown>[] = [];
   const gets: Record<string, unknown>[] = [];
@@ -28,6 +30,7 @@ function target({ rows = [], stored = {}, failPut }: { rows?: VaultSummary[]; st
     put: async (input: Record<string, unknown>) => {
       assert.equal(inside, true, "every write runs inside the project transaction");
       if (input.id === failPut) throw new Error("refused");
+      if (input.id === refusedPut) throw new VaultError({ code: "invalid-meta" });
       puts.push(input);
       return {};
     },
@@ -61,7 +64,7 @@ test("apply writes only the new entries, non-default and project-owned, in one t
   assert.equal(report.applied, true);
   assert.deepEqual(f.events, ["begin", "end"]);
   assert.deepEqual(f.puts, [{ id: "deploy", kind: "vendor", ownerKey: "tovu", binding: null, provider: "vercel", label: "Deployment key",
-    meta: fresh.meta, payload: fresh.payload, isDefault: false, expectedRevision: null, workspaceId: "project", principalId: null }],
+    meta: fresh.meta, payload: fresh.payload, isDefault: false, expectedRevision: null, workspaceId: "project", principalId: null, hintToken: (fresh.payload as { token: string }).token }],
   "the legacy default flag is not carried over: no project default moves");
 });
 
@@ -70,6 +73,33 @@ test("a vault refusal mid-apply rejects the whole import; the transaction owns t
   await assert.rejects(importLegacyKeys({ snapshot: snapshot([legacy(), legacy({ id: "mail", label: "Mail key", provider: "resend" })]), target: f.target }, { apply: true }),
     { message: "refused" });
   assert.deepEqual(f.events, ["begin", "end"]);
+});
+
+test("an invalid source row, a label collision after mapping and an invalid write leave valid keys importable", async () => {
+  const good = legacy();
+  const invalid = legacy({ id: "invalid", label: "Old key" });
+  const collision = legacy({ id: "duplicate", label: "Former label" });
+  const unsuccessful = legacy({ id: "refusal", label: "Invalid saved settings" });
+  const later = legacy({ id: "later", label: "Later key" });
+  const f = target({ refusedPut: unsuccessful.id });
+  const input = { snapshot: snapshot([good, invalid, collision, unsuccessful, later]), target: f.target };
+  const mapEntry = async (entry: VaultArchiveEntry) => {
+    if (entry.id === invalid.id) throw new ToolInputError({ message: "sensitive fixture" });
+    return entry.id === collision.id ? { ...entry, label: good.label } : entry;
+  };
+  const plan = await importLegacyKeys(input, { mapEntry });
+  assert.equal(plan.applied, false);
+  assert.deepEqual(f.events, []);
+  assert.deepEqual(plan.items.map(row => row.reason), [undefined, "source-control-unavailable", "label-taken", undefined, undefined]);
+
+  const result = await importLegacyKeys(input, { apply: true, mapEntry });
+  assert.equal(result.applied, true);
+  assert.deepEqual(result.items, [
+    item(good, "imported"), item(invalid, "rejected", "source-control-unavailable"),
+    item({ ...collision, label: good.label }, "conflict", "label-taken"),
+    item(unsuccessful, "rejected", "invalid-meta"), item(later, "imported"),
+  ]);
+  assert.deepEqual(f.puts.map(put => put.id), [good.id, later.id]);
 });
 
 test("the same id with the same metadata and decrypted payload is already imported; apply writes nothing", async () => {
@@ -113,6 +143,58 @@ test("a taken name (same kind, provider and label) is a conflict; another provid
   assert.deepEqual(report.items, [item(vendor, "conflict", "label-taken"), item(otherProvider, "imported"), item(repo, "conflict", "label-taken"),
     item(repoOtherProvider, "imported"), item(sameLabelOtherKind, "imported")]);
   assert.deepEqual(f.puts.map(put => put.id), ["netlify-deploy", "repo-gitlab", "repo-2"]);
+});
+
+// bug#1053: two new legacy rows with one (kind, provider, label) both planned "new", the dry run promised both,
+// and the write then hit the project's label index and rolled the whole import back.
+test("two new entries with one kind, provider and label: the later one is label-taken, in the dry run and the apply", async () => {
+  const first = legacy();
+  const second = legacy({ id: "deploy-copy" });
+  const otherProvider = legacy({ id: "deploy-netlify", provider: "netlify" });
+  for (const apply of [false, true]) {
+    const f = target();
+    const report = await importLegacyKeys({ snapshot: snapshot([first, second, otherProvider]), target: f.target }, { apply });
+    assert.deepEqual(report.items, [item(first, apply ? "imported" : "new"), item(second, "conflict", "label-taken"),
+      item(otherProvider, apply ? "imported" : "new")]);
+    assert.deepEqual(f.puts.map(put => put.id), apply ? ["deploy", "deploy-netlify"] : []);
+  }
+});
+
+test("an entry that is refused does not hold its label: a later entry with that label is still new", async () => {
+  const refused = legacy({ id: "plugin", ownerKey: "plugin-x" });
+  const later = legacy({ id: "deploy-later" });
+  const f = target();
+  const report = await importLegacyKeys({ snapshot: snapshot([refused, later]), target: f.target });
+  assert.deepEqual(report.items, [item(refused, "unsupported", "owner"), item(later, "new")]);
+});
+
+test("an unreadable entry is reported by name and never written, and the readable entries still import", async () => {
+  const bad = legacy({ id: "old-git", kind: "source-control", provider: "github", label: "Old GitHub", meta: {} });
+  const good = legacy({ id: "mail", label: "Mail key", provider: "resend" });
+  const unreadable = new Set([bad.id]);
+  const dry = target();
+  const dryReport = await importLegacyKeys({ snapshot: snapshot([bad, good]), target: dry.target }, { unreadable });
+  assert.deepEqual(dryReport.items, [item(bad, "unsupported", "unreadable"), item(good, "new")]);
+  const applied = target();
+  const report = await importLegacyKeys({ snapshot: snapshot([bad, good]), target: applied.target }, { apply: true, unreadable });
+  assert.deepEqual(report.items, [item(bad, "unsupported", "unreadable"), item(good, "imported")]);
+  assert.deepEqual(applied.puts.map(put => put.id), ["mail"], "the unreadable entry is never written");
+});
+
+test("an unreadable entry does not hold its label: a later entry with that label is still new", async () => {
+  const bad = legacy({ id: "old-git", label: "Shared label" });
+  const later = legacy({ id: "later", label: "Shared label" });
+  const f = target();
+  const report = await importLegacyKeys({ snapshot: snapshot([bad, later]), target: f.target }, { unreadable: new Set([bad.id]) });
+  assert.deepEqual(report.items, [item(bad, "unsupported", "unreadable"), item(later, "new")]);
+});
+
+test("an unreadable entry is refused before any stored key is compared, even when its id is already in the project", async () => {
+  const bad = legacy({ id: "old-git" });
+  const f = target({ rows: [row(bad)], stored: { "old-git": bad.payload } });
+  const report = await importLegacyKeys({ snapshot: snapshot([bad]), target: f.target }, { unreadable: new Set([bad.id]) });
+  assert.deepEqual(report.items, [item(bad, "unsupported", "unreadable")]);
+  assert.deepEqual(f.gets, [], "no stored secret is read for a refused entry");
 });
 
 test("media-provider and publish-peer keys are listed as unsupported, not imported: no project reader uses them yet", async () => {

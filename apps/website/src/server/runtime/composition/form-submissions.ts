@@ -19,6 +19,7 @@ import { getEffective, type SettingsRepoPort } from "@jini-ai/core/settings";
 import { importRemoteFormSubmissions, type FormImportCounts, type FormSubmissionReceiptPort, type RemoteImportResult, type RemoteSubmissionInput } from "@jini-ai/cms/forms/html";
 import { buildFormDestinationManifest } from "@jini-ai/cms/forms/site/form-destination-manifest";
 import type { FormDestinationPullReport, FormPullCounts, FormSubmissionsPullPort, FormSubmissionsPullResult, FormsAutoPullPort } from "@jini-ai/cms/forms/site/import-remote-submissions";
+import type { Tracker } from "@jini-ai/core/contracts/site/diagnostics-observability";
 import type { ObservabilityPort } from "@jini-ai/core/contracts/observability";
 
 /**
@@ -40,6 +41,7 @@ export interface FormSubmissionsCompositionDeps {
   readonly pullLeases: FormPullLeasePort;
   readonly outbox: OutboxPort;
   readonly bus: EventBusPort;
+  readonly tracker?: Tracker;
   readonly clock: Clock & { nowIso(): string };
   readonly idGen: IdGenerator;
   readonly credentials: CustomCredentialWriteDeps;
@@ -106,10 +108,15 @@ async function pullAll(
   const registry = await deps.loadFormDestinations({ workspaceId });
   const kit = optional.kit ?? createDeployHostKit({ observability: optional.observability });
   const receivers: ReceiverPull[] = [];
-  for (const { scope, destination } of saved) {
-    receivers.push(await pullLeased({ deps, workspaceId, scope, destination, module: registry.resolve({ scope })?.module ?? {}, kit, trigger: optional.trigger ?? "manual" }, { logError: optional.logError }));
+  let imported = false;
+  const onImported = () => { imported = true; };
+  try {
+    for (const { scope, destination } of saved) {
+      receivers.push(await pullLeased({ deps, workspaceId, scope, destination, module: registry.resolve({ scope })?.module ?? {}, kit, trigger: optional.trigger ?? "manual" }, { logError: optional.logError, onImported }));
+    }
+  } finally {
+    if (imported) startDrain({ deps, drains: required.drains }, { warn: optional.warn });
   }
-  if (receivers.some(({ report }) => report.imported > 0)) startDrain({ deps, drains: required.drains }, { warn: optional.warn });
   return pullResult({ deps, workspaceId, receivers });
 }
 
@@ -119,7 +126,7 @@ function startDrain(
   optional: { warn?: (message: string) => void } = {},
 ): void {
   const { deps, drains } = required;
-  const drain: Promise<void> = processOutbox({ outbox: deps.outbox, bus: deps.bus, clock: deps.clock })
+  const drain: Promise<void> = processOutbox({ outbox: deps.outbox, bus: deps.bus, clock: deps.clock, tracker: deps.tracker })
     .then(() => undefined, () => (optional.warn ?? console.warn)("[form-submissions] notification delivery for pulled submissions failed; the outbox retries it"))
     .finally(() => { drains.delete(drain); });
   drains.add(drain);
@@ -133,7 +140,7 @@ type PullOneInput = { deps: FormSubmissionsCompositionDeps; workspaceId: string;
  * @complexity O(pull cap * rows) plus one lease claim and release. */
 async function pullLeased(
   required: PullOneInput & { trigger: "manual" | "automatic" },
-  optional: { logError?: (message: string) => void } = {},
+  optional: { logError?: (message: string) => void; onImported?: () => void } = {},
 ): Promise<ReceiverPull> {
   const { deps, workspaceId, scope, destination, trigger } = required;
   const leased = await withFormPullLease({ leases: deps.pullLeases, workspaceId, receiverKey: formDestinationKey({ scope, url: destination.url }),
@@ -153,7 +160,7 @@ function emptyReport({ scope, destination }: { scope: string; destination: FormD
  * @complexity O(pull cap * rows). */
 async function pullOne(
   required: PullOneInput,
-  optional: { logError?: (message: string) => void } = {},
+  optional: { logError?: (message: string) => void; onImported?: () => void } = {},
 ): Promise<ReceiverPull> {
   const { deps, workspaceId, scope, destination, module, kit } = required;
   const base = { targetId: scope, url: new URL(destination.url).origin };
@@ -162,7 +169,7 @@ async function pullOne(
   try {
     const pulled = await pullFromFormDestination({ module, scope, destination, kit,
       importPage: ({ items, destinationKey }) => importCounted({ forms, committed, items, importPage: () => importRemoteFormSubmissions({ deps: { definitionRepo: deps.formDefinitionRepo, submissionRepo: deps.formSubmissionRepo,
-        receipts: deps.receipts, outbox: deps.outbox, clock: deps.clock, idGen: deps.idGen }, workspaceId, destinationKey, items }) }) });
+        receipts: deps.receipts, outbox: deps.outbox, clock: deps.clock, idGen: deps.idGen }, workspaceId, destinationKey, items }) }, optional) });
     return { report: { ...base, ...sumPages({ pages: pulled.pages }), pulled: pulled.pulled, acknowledged: pulled.acknowledged, hasMore: pulled.hasMore }, forms: [...forms.values()] };
   } catch (error) {
     const reference = deps.idGen.newId();
@@ -179,12 +186,14 @@ async function pullOne(
  * @throws whatever the import throws. @complexity O(rows). */
 async function importCounted(
   required: { forms: Map<string, SlugPullCounts>; committed: RemoteImportResult[]; items: readonly RemoteSubmissionInput[]; importPage: () => Promise<RemoteImportResult> },
-  _optional: Record<string, never> = {},
+  { onImported }: { onImported?: () => void } = {},
 ): Promise<RemoteImportResult> {
   const { forms, items } = required;
   try {
     const page = await required.importPage();
     required.committed.push(page);
+    // A failure while logging or constructing the report cannot undo committed pages.
+    if (page.imported > 0) onImported?.();
     for (const counts of page.forms) addCounts({ forms, counts: { ...counts, failed: 0 } });
     return page;
   } catch (error) {

@@ -32,8 +32,9 @@ const surfaces = {} as never;
 
 test("a newer release is reported in plain words with its notes", async () => {
   const { toolDeps, authorized } = deps();
-  const result = (await call(find(buildSiteUpdateRegistrations(toolDeps, surfaces), "site_update_check"))) as { available: boolean; message: string };
+  const result = (await call(find(buildSiteUpdateRegistrations(toolDeps, surfaces), "site_update_check"))) as { available: boolean; canInstall: boolean; message: string };
   assert.equal(result.available, true);
+  assert.equal(result.canInstall, false);
   assert.equal(result.message, "Version 1.3.0 is available: Faster pages.");
   assert.deepEqual(authorized, ["system.read"]);
 });
@@ -66,7 +67,7 @@ test("a feed that cannot be reached is explained in plain words, not thrown", as
   toolDeps.runtime = { ...toolDeps.runtime!, feed: { latestRelease: async () => { throw new Error("offline /private/site token=synthetic-private-marker"); } } };
   const result = (await call(find(buildSiteUpdateRegistrations(toolDeps, surfaces), "site_update_check"))) as { checked: boolean; message: string };
   assert.equal(result.checked, false);
-  assert.equal(result.message, "Could not check for updates. Nothing was changed.");
+  assert.equal(result.message, "Could not check for updates. Nothing was changed. Try again in a few minutes; if it keeps failing, check this host's internet connection.");
 });
 
 test("this tool takes no input", async () => {
@@ -83,7 +84,7 @@ for (const { label, raw, notes, message } of [
     const { toolDeps, authorized, fake } = deps({ latest: { version: "1.3.0", notes: raw } });
     const result = await call(find(buildSiteUpdateRegistrations(toolDeps, surfaces), "site_update_check"));
 
-    assert.deepEqual(result, { checked: true, available: true, runningVersion: "1.2.0", latest: "1.3.0", notes, message, availability: { kind: "available", runningVersion: "1.2.0", latest: "1.3.0", notes: raw } });
+    assert.deepEqual(result, { checked: true, canInstall: false, available: true, runningVersion: "1.2.0", latest: "1.3.0", notes, message, availability: { kind: "available", runningVersion: "1.2.0", latest: "1.3.0", notes: raw } });
     assert.deepEqual(authorized, ["system.read"]);
     assert.deepEqual(fake.calls, []);
     assert.equal(fake.state.liveVersion, "1.2.0");
@@ -95,7 +96,7 @@ test("site_update_check reports unavailable on a host with no update runtime", a
   const tools = buildSiteUpdateRegistrations(toolDeps, surfaces);
   assert.deepEqual(tools.map(tool => tool.descriptor.id), ["site_update_check"]);
   assert.deepEqual(await call(find(tools, "site_update_check")), {
-    checked: false, available: false, availability: { kind: "unavailable" },
+    checked: false, canInstall: false, available: false, availability: { kind: "unavailable" },
     message: "Site updates are unavailable on this host.",
   });
   assert.deepEqual(fake.calls, []);
@@ -109,7 +110,13 @@ test("site_update_check keeps a safely projected last attempt when the feed fail
     readLastAttempt: async () => ({ ...attempt, path: "/private/journal" }),
   };
   assert.deepEqual(await call(find(buildSiteUpdateRegistrations(toolDeps, surfaces), "site_update_check")), {
-    checked: false, available: false, availability: { kind: "check-failed" }, lastAttempt: attempt,
-    runningVersion: "1.2.0", message: "Could not check for updates. Nothing was changed.",
+    checked: false, canInstall: false, available: false, availability: { kind: "check-failed" }, lastAttempt: attempt,
+    runningVersion: "1.2.0", message: "Could not check for updates. Nothing was changed. Try again in a few minutes; if it keeps failing, check this host's internet connection.",
   });
+});
+
+test("site_update_check names the running build, so two deploys of one version can be told apart", async () => {
+  const { toolDeps } = deps({ running: "1.3.0", build: "tovu@1.3.0+abc1234" });
+  const result = (await call(find(buildSiteUpdateRegistrations(toolDeps, surfaces), "site_update_check"))) as { build?: string };
+  assert.equal(result.build, "tovu@1.3.0+abc1234");
 });

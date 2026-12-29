@@ -9,36 +9,23 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useEditor, type Editor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import TextAlign from "@tiptap/extension-text-align";
-import Highlight from "@tiptap/extension-highlight";
-import Subscript from "@tiptap/extension-subscript";
-import Superscript from "@tiptap/extension-superscript";
-import { TextStyle, Color, BackgroundColor, FontFamily, FontSize, LineHeight } from "@tiptap/extension-text-style";
-import Typography from "@tiptap/extension-typography";
-import CodeBlockLowlight from "@tiptap/extension-code-block-lowlight";
-import { createLowlight, common } from "lowlight";
-import Youtube from "@tiptap/extension-youtube";
-import Mention from "@tiptap/extension-mention";
 import FileHandler from "@tiptap/extension-file-handler";
-import { Placeholder, CharacterCount } from "@tiptap/extensions";
-import InvisibleCharacters from "@tiptap/extension-invisible-characters";
-import { Table, TableRow, TableCell, TableHeader } from "@tiptap/extension-table";
-import { TaskList, TaskItem } from "@tiptap/extension-list";
+import { Placeholder } from "@tiptap/extensions";
 
 import type { ThemeTier } from "@/features/themes/api/themes-api.types";
 import type { AdminPost } from "@jini-ai/admin/posts/api/posts-api.types";
 import { useSettlementGeneration, useDirtyGuard } from "@jini-ai/ui/panel-kit";
 import { useExpandedMode } from "@jini-ai/ui/app-shell";
 
-import { MediaImage } from "@/lib/media-image-extension";
-import { Media } from "@/lib/media-embed-extension";
-import { WidgetEmbed } from "@/lib/widget-embed-extension";
 import { PostTitleDocument, PostTitle } from "@/lib/post-title-extension";
+import { CONTENT_BODY_EXTENSIONS } from "@/lib/content-body-extensions";
 import type { PostEditorView } from "@jini-ai/admin/posts/view-tabs";
 import { navigate as realNavigate } from "@jini-ai/admin/shell/lib/router";
 import { slugRedirectPath } from "@jini-ai/admin/shell/lib/slug-redirect-path";
 import type { PostEditorRouteKeyStore } from "@jini-ai/admin/posts/post-editor-route-key";
 import { editorTemplateOptions } from "@jini-ai/admin/shell/lib/editor-template-options.rules";
 import { useAdminLocale } from "@/hooks/use-admin-locale.hooks";
+import { useTrashedRecord } from "@/lib/trashed-record.hooks";
 import { useAgentScreenEntry } from "@jini-ai/admin/shell/hooks/use-agent-screen-context.hooks";
 import { useContentRefreshSubscription } from "@jini-ai/admin/shell/hooks/use-content-refresh-subscription.hooks";
 import { useExternalEntryRefresh } from "@jini-ai/admin/shell/hooks/use-external-entry-refresh.hooks";
@@ -235,7 +222,7 @@ export interface PostEditorController extends PostEditorUiController {
   dirty: boolean;
   /**
    * Template-preview fix (2026-08-11) — `dirty` MINUS the `templateChoice` comparison: whether
-   * title/slug/status/body/`overridesThemePage` differ from what's saved. A post can be `dirty`
+   * title/slug/status/body/byline/featured image/`overridesThemePage` differ from what's saved. A post can be `dirty`
    * (Save button lit) while `contentDirty` is `false` — that's exactly "only the template picker
    * moved" — which is what lets `PostPreview` show a real template-applied render for the pending
    * choice instead of falling all the way back to a rendering of the raw TipTap buffer. Mirrors
@@ -347,16 +334,6 @@ interface PostEditorDependencies {
 }
 
 /**
- * Registers lowlight's `common` grammar set once at module load (2026-08-11, code-block
- * highlighting) — `createLowlight` builds a language registry, not per-editor state, so this is a
- * plain module-level singleton rather than something built inside the hook on every mount.
- * `common` (not `all`): a curated, smaller set of the languages an author actually reaches for
- * (js/ts/python/bash/json/css/…) — `all` registers every `highlight.js` grammar and would bloat
- * this bundle for languages nothing in `rules.ts`'s `CODE_LANGUAGE_OPTIONS` even offers picking.
- */
-const lowlight = createLowlight(common);
-
-/**
  * Template-preview fix (2026-08-11) — see `contentDirty`'s doc on `PostEditorController`. Same
  * `JSON.stringify` comparison `useDirtyGuard`'s own `shallowJsonEqual` uses for `bodyJson` (a fresh
  * object reference from `editor.getJSON()` every call, so `!==` alone would always report dirty).
@@ -374,6 +351,16 @@ function computeContentDirty(
   const fieldsChanged = (["title", "slug", "status", "overridesThemePage", "author", "showAuthor"] as const)
     .some((field) => current[field] !== original[field]);
   return fieldsChanged || JSON.stringify(current.bodyJson) !== JSON.stringify(original.bodyJson);
+}
+
+/** Whether the preview needs the unsaved values: the text differs, or the featured image does. Kept apart
+ *  from {@link computeContentDirty}, which gates autosave: a parked draft carries no image, so an image-only
+ *  change would park a draft identical to the saved post. */
+function computePreviewDirty(
+  { textDirty, featuredMediaId, original }: { textDirty: boolean; featuredMediaId: string | null; original: PostFormState | null },
+  _options: Record<string, never> = {},
+): boolean {
+  return textDirty || (original !== null && featuredMediaId !== original.featuredMediaId);
 }
 
 /**
@@ -398,6 +385,60 @@ function schedulePendingContentPreviewSubmit(input: {
     form.submit();
   }, 500);
   return () => clearTimeout(timer);
+}
+
+/** A new post (no id yet) counts as unsaved for the leave guard, like an edited one. */
+function isUnsavedOrNew({ isDirty, post }: { isDirty: boolean; post: AdminPost | null }): boolean {
+  return isDirty || !post?.id;
+}
+
+/** Live content must not replace the editor while it holds edits, a request or an unresolved conflict. */
+function isLiveContentBusy({ isDirty, saving, deleting, saveConflict, pendingExternalVersion }: {
+  isDirty: boolean; saving: boolean; deleting: boolean; saveConflict: PostSaveConflict | null; pendingExternalVersion: unknown;
+}): boolean {
+  return isDirty || saving || deleting || saveConflict !== null || pendingExternalVersion !== null;
+}
+
+function previewUrlForPost({ post, port, templateChoice }: {
+  post: AdminPost | null; port: PostEditorDependencies["port"]; templateChoice: string | null;
+}) {
+  return post?.id ? port.templatePreviewUrl({ id: post.id, templateChoice }) : "";
+}
+
+function postScreenEntry({ post }: { post: AdminPost | null }) {
+  if (!post) return null;
+  const { kind, id, title, slug, status } = post;
+  return { kind, id, title, slug, status };
+}
+
+/** An empty identity keeps autosave, refresh, and persisted-only panels off until Save. */
+function createDraftPost(): AdminPost {
+  return {
+    id: "", workspaceId: "", kind: "post", title: "Untitled", slug: "untitled",
+    bodyJson: { type: "doc", content: [{ type: "paragraph" }] },
+    bodyFormat: "doc", status: "draft", updatedAt: "", version: 0,
+  };
+}
+
+/**
+ * An explicit overwrite refreshes only the basis version. Applying the returned
+ * content would discard the working copy, and the caller preserves the attempted status.
+ */
+async function overwritePostVersion({ recovery, read, save, unavailable }: {
+  recovery: ReturnType<typeof useSettlementGeneration>;
+  read: () => Promise<{ post: AdminPost }>;
+  save: (expectedVersion: number) => Promise<void>;
+  unavailable: () => void;
+}): Promise<void> {
+  const generation = recovery.next();
+  const fresh = await read().then(({ post }) => post, () => null);
+  // Navigation or a newer Save owns the editor once this recovery is obsolete.
+  if (!recovery.isCurrent({ generation })) return;
+  if (!fresh) {
+    unavailable();
+    return;
+  }
+  await save(fresh.version);
 }
 
 export function usePostEditor({ postId, deps }: { postId: string; deps: PostEditorDependencies }, _options: Record<string, never> = {}): PostEditorController {
@@ -491,6 +532,8 @@ export function usePostEditor({ postId, deps }: { postId: string; deps: PostEdit
   // `PostEditor.tsx`), so an operator can click Save then Publish (or double-click either) before
   // the first request settles.
   const settlement = useSettlementGeneration();
+  // Recovery reads cannot claim a Save generation: a failed read would orphan its pending flag.
+  const recoverySettlement = useSettlementGeneration();
 
   // Standing-draft autosave (2026-09-06) — see `use-standing-draft-autosave.hooks.ts`'s own header
   // for the ordering guarantee `clearStandingDraft` relies on. Keyed on the loaded row's real id, not
@@ -528,106 +571,12 @@ export function usePostEditor({ postId, deps }: { postId: string; deps: PostEdit
       PostTitleDocument,
       PostTitle,
       TextAlign.configure({ types: ["heading", "paragraph", "title"] }),
-      // `multicolor: true` (2026-08-11, owner: "anything and everything i can get") — allows a
-      // `color` attr on the mark rather than a single fixed highlight color. The toolbar button
-      // below is a plain toggle only (no color picker, matching Bold/Italic's own simplicity), so
-      // in practice this ships with NO `color` attr and renders through the browser's own `<mark>`
-      // default (yellow) — `multicolor: true` is still set so a `color` attr from anywhere else
-      // (pasted content, a future richer picker) round-trips instead of being schema-rejected. See
-      // `render.ts`'s `"highlight"` mark case for the public-render half.
-      Highlight.configure({ multicolor: true }),
-      Subscript,
-      Superscript,
-      // `Color`/`BackgroundColor` are both `Extension`s that attach a global attribute to the
-      // shared `textStyle` mark (`TextStyle`, the actual mark carrying `<span>` in the doc) rather
-      // than marks of their own — one mark can carry `color` and `backgroundColor` at once. See
-      // `render.ts`'s `"textStyle"` case for the public-render half, including why the two style
-      // declarations are combined into one `style=""` attribute there rather than nesting two spans.
-      TextStyle,
-      Color,
-      BackgroundColor,
-      // Same shared-`textStyle`-mark shape as Color/BackgroundColor just above — all five style
-      // extensions default `types: ["textStyle"]`, so no `.configure()` call is needed for any of
-      // them. The toolbar's font-family/size/line-height controls are closed `<select>` dropdowns
-      // (not free text), so every value they can produce is one of a small preset list — the
-      // renderer's own allowlist (`safeCssFontFamily`/`safeCssLength`, render.ts) still exists as
-      // defense-in-depth against `bodyJson` written some other way, same reasoning `safeCssColor`'s
-      // own doc gives.
-      FontFamily,
-      FontSize,
-      LineHeight,
-      // Typography (2026-08-11) — an `Extension`, not a mark or node: pure `textInputRule`s that
-      // replace a typed pattern (`--`, `...`, a straight quote after whitespace, `(c)`, …) with the
-      // matching Unicode character (em dash, ellipsis, curly quote, ©, …) AS THE AUTHOR TYPES IT.
-      // The result is plain text in a `text` node — `render.ts` needed no new case, since its
-      // existing `"text"` case already `escapeHtml`s and emits whatever Unicode the doc carries.
-      Typography,
-      // Code block syntax highlighting (2026-08-11, coordinator MSG #1, option (c)) — highlights
-      // in-browser via `lowlight` (module-level singleton above); only `attrs.language` is ever
-      // persisted to `bodyJson`, never the highlighted markup itself. See `render.ts`'s `"codeBlock"`
-      // case for the public-render half: it emits the language as a `class="language-X"` token and
-      // does nothing further — no server-side highlighter dependency, per the coordinator's own
-      // stated reasoning for rejecting options (a)/(b).
-      CodeBlockLowlight.configure({ lowlight }),
-      // Placeholder/CharacterCount (2026-08-11) — editor-only chrome, no doc vocabulary of their own
-      // (Placeholder is a ProseMirror DECORATION on an empty node, never written into `bodyJson`;
-      // CharacterCount only reads `state.doc`, never writes to it), so neither needs a `render.ts`
-      // case — same reasoning `Typography` above already gives for skipping one. Default class
-      // names (`is-empty`/`is-editor-empty`) and data attribute (`data-placeholder`) kept as-is
-      // rather than renamed via `.configure()`, since `styles.css`'s `.editor-body .is-empty::before`
-      // rule (2026-08-11) targets them directly.
+      // Placeholder is a ProseMirror DECORATION on an empty node, never written into `bodyJson`, so it
+      // needs no `render.ts` case. Default class names (`is-empty`/`is-editor-empty`) and data
+      // attribute (`data-placeholder`) are kept, since `styles.css`'s `.editor-body .is-empty::before`
+      // rule targets them directly.
       Placeholder.configure({ placeholder: t("Start writing…") }),
-      CharacterCount,
-      // Focus: REMOVED 2026-08-12, the same day it was added as a "low-priority free extra". Its
-      // `.has-focus` decoration rendered a left rule on the focused block; the owner saw it live and
-      // asked what the black lines were for, which answers whether the affordance was wanted. The
-      // caret already marks the focused block. Registering it without the CSS would leave a class
-      // toggling in the DOM with no effect — the same dead-weight argument that got UniqueID and
-      // TableOfContents dropped in that same pass — so the extension goes with the rule.
-      // InvisibleCharacters (2026-08-12, B2 — confirmed MIT) — same editor-only-chrome, no-doc-
-      // vocabulary shape as Focus just above (a DECORATION showing a middle-dot for spaces/a pilcrow
-      // for paragraph breaks, never written to `bodyJson`). `visible: false` overrides the
-      // extension's own default (`true`) deliberately: there is no toolbar button wired up in this
-      // pass to toggle it (out of scope for a "low-priority free extra" — a real toggle control is
-      // its own small UI decision, not an extension-registration one), so defaulting to `true` would
-      // make every space/paragraph mark in the editor permanently visible with no way to turn it back
-      // off — an uninvited, surprising visual change nobody asked for. Registered inert-but-available
-      // (`editor.commands.toggleInvisibleCharacters()` already works from a console or a future
-      // toolbar button) rather than left uninstalled, matching `Mention`'s own precedent above
-      // (registered so the node type/command exist, even before every trigger path is wired).
-      InvisibleCharacters.configure({ visible: false }),
-      // Table (2026-08-11) — `resizable: false` (the extension's own default, kept explicit here
-      // rather than relied on implicitly) since `render.ts`'s `"table"` case emits a plain
-      // `<table>` with no `<colgroup>`; a resizable editor would let an author set column widths
-      // this renderer then silently drops, a worse gap than not offering resize at all. See that
-      // case's own comment for the full scope-limit disclosure.
-      Table.configure({ resizable: false }),
-      TableRow,
-      TableCell,
-      TableHeader,
-      // TaskList/TaskItem (2026-08-11) — `@tiptap/extension-list`'s own bullet/ordered/list-item
-      // machinery is deliberately NOT imported from this same package: `StarterKit` above already
-      // bundles those three, and importing this package's own copies alongside would register two
-      // competing implementations of the same node names. `nested: false` is `TaskItem`'s own
-      // default (kept explicit rather than relied on implicitly) — see `render.ts`'s `"taskItem"`
-      // case for what that means for the public render.
-      TaskList,
-      TaskItem.configure({ nested: false }),
-      // YouTube (2026-08-11, coordinator MSG #1 licensing sweep — confirmed MIT) — inline defaults
-      // kept (no `.configure()`): `render.ts`'s `"youtube"` case ignores the node's own stored
-      // `width`/`height` anyway (a responsive CSS box replaces them), so there is nothing this
-      // config would change that the public render would ever see.
-      Youtube,
-      // Mention (2026-08-11, coordinator MSG #1 licensing sweep) — "mention another post". Left
-      // at its own default `suggestion: {}` deliberately: `@tiptap/suggestion`'s own default
-      // `render = () => ({})` (confirmed against the installed dist) means typing "@" triggers the
-      // suggestion state machine internally but renders nothing — no half-built live-filter popup.
-      // Mentions are inserted instead through the toolbar's own picker `<select>` + button
-      // (`PostEditor.tsx`, reading `mentionablePosts` below), the same "closed picker, not a typed
-      // trigger" idiom `CODE_LANGUAGE_OPTIONS`/`FONT_FAMILY_OPTIONS` already use elsewhere on this
-      // toolbar — registering the extension here is what makes the `mention` node type/schema exist
-      // and `insertContent({ type: "mention", ... })` valid, independent of the "@" trigger path.
-      Mention,
+      ...CONTENT_BODY_EXTENSIONS,
       // FileHandler (2026-08-12, B1 — drag & paste image upload) — `onDrop`/`onPaste` both delegate
       // to a top-level function taking `port` explicitly (see `handleFileDrop`/`handleFilePaste`'s
       // own docs for why); referencing `port` here is a single-line forwarding closure, not new
@@ -637,17 +586,6 @@ export function usePostEditor({ postId, deps }: { postId: string; deps: PostEdit
         onDrop: (currentEditor, files, pos) => handleFileDrop({ port: port, editor: currentEditor, files: files, pos: pos, onError: reportUploadFailure }),
         onPaste: (currentEditor, files) => handleFilePaste({ port: port, editor: currentEditor, files: files, onError: reportUploadFailure }),
       }),
-      MediaImage,
-      // Media (2026-09-11, generic media node) — see `lib/media-embed-extension.tsx`'s own file
-      // header for the full "one node, dispatch by content type" reasoning. Registered alongside
-      // `MediaImage`, not in place of it: `image` stays exactly as it is for backward compatibility
-      // (pre-existing `bodyJson`) and for `PostEditor.tsx`'s "Img by URL" toolbar button (its
-      // legacy `src`-only `setImage`), which is explicitly out of this feature's scope. `handleFileDrop`/`handleFilePaste` and
-      // `EmbedInsertControl`'s "Media" picker (below/`components/EmbedInsertControl`) now insert
-      // THIS node type going forward, so a dropped/pasted/picked video asset actually plays instead
-      // of rendering the broken `<img>` an `image`-typed ref would produce for the same asset.
-      Media,
-      WidgetEmbed,
     ],
     content: "",
     editorProps: {
@@ -723,25 +661,32 @@ export function usePostEditor({ postId, deps }: { postId: string; deps: PostEdit
 
   const loadInputs = useRef({ port, navigate, t, takeLoadedRow, clearLoadedRow });
   loadInputs.current = { port, navigate, t, takeLoadedRow, clearLoadedRow };
-  useEffect(() => {
-    if (postId === savedRouteSlug.current) return;
-    let cancelled = false;
-    const { port, navigate, t, clearLoadedRow } = loadInputs.current;
+  function resetForRouteLoad({ clearLoadedRow }: { clearLoadedRow: () => void }, _optional = {}): void {
+    // A response for the previous post must never replace this route's draft or recovery choices.
+    settlement.next();
+    recoverySettlement.next();
+    savedRouteSlug.current = null;
     firstSaveRequest.current = null;
+    setSaving(false);
+    setOriginal(null);
+    setSaveConflict(null);
+    setMessage(null);
     setPost(null); clearLoadedRow(); // the new route has nothing in the editor yet
     setError(null);
+  }
+  useEffect(() => {
+    // Consume only the immediate rename navigation; a later visit must fetch the row again.
+    if (postId === savedRouteSlug.current) { savedRouteSlug.current = null; return; }
+    let cancelled = false;
+    const { port, navigate, t, clearLoadedRow } = loadInputs.current;
+    resetForRouteLoad({ clearLoadedRow });
     // Loaded together (not two independent effects) so the template default below never races: the
     // owner's own ordering request ("default to the template... I don't want it to be no template
     // chosen") needs `activeThemeTemplates` in hand at the exact moment `post.templateChoice` is
     // read, or a fast post-load racing a slow presentation-settings load could default to "" before
     // the real list arrives. Costs one extra GET per post switch (presentation settings re-fetched
     // even though it rarely changes) — an acceptable trade for a local admin panel.
-    // An empty route identity is a local working copy. Its empty id keeps autosave,
-    // external refresh and persisted-only panels off until the first explicit Save.
-    const row: Promise<{ post: AdminPost }> = postId ? port.getPost({ id: postId }) : Promise.resolve({ post: {
-      id: "", workspaceId: "", kind: "post", title: "Untitled", slug: "untitled", bodyJson: { type: "doc", content: [{ type: "paragraph" }] },
-      bodyFormat: "doc", status: "draft", updatedAt: "", version: 0,
-    } satisfies AdminPost });
+    const row = postId ? port.getPost({ id: postId }) : Promise.resolve({ post: createDraftPost() });
     Promise.all([row, port.getPresentation()])
       .then(([{ post }, presentation]) => {
         if (cancelled) return;
@@ -792,7 +737,7 @@ export function usePostEditor({ postId, deps }: { postId: string; deps: PostEdit
 
   // Tells the assistant which entry "this post" is (`lib/agent-screen-context.ts`) — the saved row,
   // same as `usePageEditor`.
-  useAgentScreenEntry({ entry: savedPost === null ? null : { kind: savedPost.kind, id: savedPost.id, title: savedPost.title, slug: savedPost.slug, status: savedPost.status } });
+  useAgentScreenEntry({ entry: postScreenEntry({ post: savedPost }) });
 
   const publishAt = localDateTimeInputToIso({ value: publishAtInput });
   const { isDirty, confirmLeave } = useDirtyGuard<PostFormState>(
@@ -800,24 +745,31 @@ export function usePostEditor({ postId, deps }: { postId: string; deps: PostEdit
       current: { title, slug, status, bodyJson, templateChoice, overridesThemePage, publishAt, featuredMediaId, author, showAuthor, hideCoverImageInBody },
       original,
     },
-    { host: window, translate: (key) => key },
+    { host: window, translate: t },
   );
 
   // Inlined rather than a second `useDirtyGuard` call so this doesn't register its own redundant
   // `beforeunload` listener for a value nothing reads for that purpose — see `computeContentDirty`
   // above for the comparison itself.
-  const contentDirty = computeContentDirty({ current: { title, slug, status, bodyJson, overridesThemePage, author, showAuthor }, original: original });
+  const textDirty = computeContentDirty({ current: { title, slug, status, bodyJson, overridesThemePage, author, showAuthor }, original: original });
+  const contentDirty = computePreviewDirty({ textDirty, featuredMediaId, original });
 
   // Assistant edits (todos.md:367, 09-24): `content_post_update` and friends publish on the content
   // bus when a tool result or run lands (`AssistantDock.hooks.tsx`), and this editor never re-read
   // its row, so it kept showing — and would have saved over — the old text, with the old slug in
   // the address bar. Same clean/dirty/saving rule the Pages editor applies
   // (`use-external-entry-refresh.hooks.ts`): a clean editor takes the new row; a dirty one is left alone.
+  // A post trashed elsewhere (the assistant, another tab) shows up as a 404 on the same re-read.
+  const trashed = useTrashedRecord({
+    recordId: savedPost?.id ?? null,
+    isDirty: () => isDirty,
+    leave: () => navigate(savedPost?.kind === "page" ? "/pages" : "/posts"),
+  });
   const externalRefresh = useExternalEntryRefresh<AdminPost>({
     routeIdentity: postId,
     saveSettlement,
     loaded: savedPost,
-    fetchLatest: ({ id }, _options = {}) => port.getPost({ id }).then((loaded) => loaded.post),
+    fetchLatest: ({ id }, _options = {}) => trashed.watch({ id, read: port.getPost({ id }).then((loaded) => loaded.post) }),
     isDirty: () => isDirty,
     isSaving: () => saving,
     applyLatest: applyExternalPost,
@@ -852,16 +804,16 @@ export function usePostEditor({ postId, deps }: { postId: string; deps: PostEdit
   }
 
   // Standing-draft autosave scheduling — fires a debounced write whenever the working copy actually
-  // differs from what's saved. Deliberately does NOT clear the draft when `contentDirty` goes back
+  // differs from what's saved. Deliberately does NOT clear the draft when `textDirty` goes back
   // to `false` on its own (e.g. the operator edits back to the original value): only a real
   // Save/Publish (`save`'s own `clearStandingDraft` call below) or an explicit Discard
   // (`discardRecoveredDraft`) ever clears a parked draft.
   useEffect(() => {
-    if (!post?.id || !contentDirty) return;
+    if (!post?.id || !textDirty) return;
     autosave.scheduleAutosave(
       buildPostAutosaveDraft(post, { title, slug, bodyJson: bodyJson as Record<string, unknown>, author, showAuthor })
     );
-  }, [post, contentDirty, title, slug, bodyJson, author, showAuthor, autosave.scheduleAutosave]);
+  }, [post, textDirty, title, slug, bodyJson, author, showAuthor, autosave.scheduleAutosave]);
 
   // Template-preview URL (moved from `PostEditor.tsx`/`PostPreview`, see `PostEditorController
   // .templatePreviewUrl`'s own doc) and the pending-content-preview's hidden form target (moved from
@@ -869,7 +821,7 @@ export function usePostEditor({ postId, deps }: { postId: string; deps: PostEdit
   // loaded, unlike the original's "stable per mount" ref, which existed only because `PostPreview`
   // itself remounts on every tab switch). Both `""` before `post` loads — `PostPreview` never renders
   // that early. `previewFormTarget` itself is built by `loadedPostHandles` above.
-  const templatePreviewUrl = post?.id ? port.templatePreviewUrl({ id: post.id, templateChoice }) : "";
+  const templatePreviewUrl = previewUrlForPost({ post, port, templateChoice });
 
   // Pending-content preview (2026-08-12, moved from `PostPreview`; widened 2026-09-09 to a DIRTY
   // draft and 2026-09-11 to a CLEAN draft — see `PostPreview`'s own doc in `PostEditor.tsx`,
@@ -890,7 +842,7 @@ export function usePostEditor({ postId, deps }: { postId: string; deps: PostEdit
     // itself is still read fresh via closure for the `active`/`null` check above, same as `postId`
     // is elsewhere in this hook — only the DEPENDENCY entry is narrowed.
     // `previewForm` (2026-10-05): a remounted form + iframe pair must be re-submitted into.
-    [view, loadedId, canShowPendingContentPreview, bodyJson, templateChoice, previewForm]
+    [view, loadedId, canShowPendingContentPreview, bodyJson, templateChoice, author, showAuthor, featuredMediaId, previewForm]
   );
 
   /**
@@ -908,6 +860,7 @@ export function usePostEditor({ postId, deps }: { postId: string; deps: PostEdit
     // doc for why a synchronous ref bump, not `useState`, is what makes two same-tick calls (a
     // double-click, or Save then Publish before either disables) each see the other's claim.
     const generation = settlement.next();
+    recoverySettlement.next();
     setSaving(true);
     setMessage(null);
     setError(null);
@@ -1032,15 +985,11 @@ export function usePostEditor({ postId, deps }: { postId: string; deps: PostEdit
    * disappeared" outcome this whole path exists to avoid. `attemptedStatus` replays the ORIGINAL
    * intent, so a rejected Publish retries as a publish rather than quietly downgrading to a draft.
    */
-  async function saveOverwritingConflict(): Promise<void> {
-    const attemptedStatus = saveConflict?.attemptedStatus;
-    const fresh = await port.getPost({ id: entryId }).then(({ post: p }) => p, () => null);
-    if (!fresh) {
-      setError(t("could not re-read the current version — your changes are still here, try again"));
-      return;
-    }
-    await runSave({ statusOverride: attemptedStatus, expectedVersion: fresh.version });
-  }
+  const saveOverwritingConflict = () => overwritePostVersion({
+    recovery: recoverySettlement, read: () => port.getPost({ id: entryId }),
+    save: expectedVersion => runSave({ statusOverride: saveConflict?.attemptedStatus, expectedVersion }),
+    unavailable: () => setError(t("could not re-read the current version — your changes are still here, try again")),
+  });
 
   /** Hides the conflict banner without saving — see {@link PostEditorController.dismissSaveConflict}. */
   function dismissSaveConflict(): void { setSaveConflict(null); }
@@ -1138,11 +1087,11 @@ export function usePostEditor({ postId, deps }: { postId: string; deps: PostEdit
   // UI-subhook pass (2026-08-20) — the interaction layer, composed here so `PostEditor.tsx` reads
   // one controller instead of calling a second hook itself. See `use-post-editor-ui.hooks.ts`'s file
   // header for which handlers deliberately stayed OUT of this hook (and why).
-  const ui = usePostEditorUi({ save, setConfirmingDelete, setShowTemplateModal, dirty: isDirty || !post?.id, setConfirmingUnchangedSave, unchangedSaveHandlers });
+  const ui = usePostEditorUi({ save, setConfirmingDelete, setShowTemplateModal, dirty: isUnsavedOrNew({ isDirty, post }), setConfirmingUnchangedSave, unchangedSaveHandlers });
 
   usePostLiveContent({
     post: savedPost, routeId: postId, editor, mode: view, title, slug, author, showAuthor, bodyVersion,
-    dirty: isDirty || saving || deleting || saveConflict !== null || pendingExternalVersion !== null,
+    dirty: isLiveContentBusy({ isDirty, saving, deleting, saveConflict, pendingExternalVersion }),
     draft: autosave.recoverableDraft, consumed: consumedRecovery, restore: restoreRecoveredDraft,
   }, { ...port, readLocal: standingDraftLocalBackup.read, newToken: newLiveContentToken });
 
@@ -1180,7 +1129,7 @@ export function usePostEditor({ postId, deps }: { postId: string; deps: PostEdit
     togglePreviewExpanded,
     setStatus,
     message,
-    error,
+    error: trashed.trashedWithEdits ? t("This was moved to Trash or deleted. Your unsaved changes are still here. Restore it from Trash before saving.") : error,
     saving,
     confirmingDelete,
     confirmingUnchangedSave,

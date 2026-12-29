@@ -20,18 +20,7 @@ import type { CredentialCardIdentity, CredentialCopyToolHost, CustomCredentialTo
 import { createCredentialSaveHandlers, createCredentialToolRegistrations } from '@jini-ai/integrations/credentialed-http/tools';
 import { credentialToolTestInputs } from './credential-tool-inputs.support.js';
 import { tovuCredentialCardIdentity } from '../tovu-credential-card-identity.js';
-import { captureCard, credentialToolDeps, ctx, fakeProjectKeys, fixedExchanges, oldEntryHashes } from './extract-s8-c2p2-pins.support.js';
-
-/** Recorded on the unmodified code (Tovu 3aa67be7, before the C2 part 2 seam commit).
- * copyCard and copyDescriptors re-recorded after 0b05623b changed the card and tool descriptions.
- * copyDescriptors re-recorded again for @jini-ai/core 0.7.5: its credential_copy_from_project search
- * metadata gained two queries (0.7.3-next.3 had two); Tovu's own descriptor bytes are unchanged. */
-const OLD_ENTRY_HASHES = {
-  copyCard: 'cb44d9f7877e4d5549f0fbbd94c7f4a8e4aeb8456145d518aee35634ffb2f3f3',
-  createCard: '63acf4f1ca0d7ccbd35f7415f086baf8c1f4225ec49d85aa0dd355b187251a75',
-  credentialDescriptors: '657345d5ad0d9c5491c2d8d26ac3645a9752eeefba30697b775cd4ff446df6cb',
-  copyDescriptors: '8ef9249f6bb4415fcb1cd29a66674a4d946efc4fd5e6fbe084d3e0a022fc0c37',
-};
+import { captureCard, credentialToolDeps, ctx, fakeProjectKeys, fixedExchanges, oldEntryHashes, REVIEWED_OLD_ENTRY_HASHES } from './extract-s8-c2p2-pins.support.js';
 
 const ACME_IDENTITY: CredentialCardIdentity = {
   uriNamespace: 'acme',
@@ -82,7 +71,7 @@ function acmeCopy({ log, authorizeCalls, permission, refuseUse, deny }: {
 }
 
 test('old entries keep the exact bytes recorded before the seams: copy card, create card, descriptors', async () => {
-  assert.deepEqual(await oldEntryHashes(), OLD_ENTRY_HASHES);
+  assert.deepEqual(await oldEntryHashes(), REVIEWED_OLD_ENTRY_HASHES);
 });
 
 test('Tovu binds namespace tovu and the exact app names its cards always reported', () => {

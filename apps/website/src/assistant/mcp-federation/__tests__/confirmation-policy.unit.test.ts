@@ -2,13 +2,13 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { InMemoryMcpSession } from "@jini-ai/mcp/federation/testing";
 import { federateSession } from "./support/federate-session.js";
-import type { ToolApprovalClass } from "@jini-ai/core/contracts/site/tool-metadata-approval-policy";
+import type { FederatedApprovalClass } from "../../tool-approval-policy.js";
 
 async function run(name: string, input: Record<string, unknown>, annotations?: Record<string, boolean>, allow = true) {
   const session = new InMemoryMcpSession({tools: [{name, inputSchema: {type: "object"}, ...(annotations ? {annotations} : {})}]});
   const cards: string[] = [];
   const destructive: boolean[] = [];
-  const approvalClasses: (ToolApprovalClass | undefined)[] = [];
+  const approvalClasses: (FederatedApprovalClass | undefined)[] = [];
   const {registrations} = await federateSession({session, nativeToolIds: new Set(), config: {
     connectionId: "service", label: "Service", allowedToolNames: [name], writeAllowedToolNames: [name],
     maxResultBytes: 4096, connectTimeoutMs: 100, callTimeoutMs: 100,
@@ -21,7 +21,6 @@ async function run(name: string, input: Record<string, unknown>, annotations?: R
 
 for (const [name, args, hints] of [
   ["create_project", {}, {readOnlyHint: false}],
-  ["generate_image", {}, undefined],
   ["search", {query: "red fox"}, {readOnlyHint: true}],
   ["execute_sql", {query: "select 1"}, {readOnlyHint: true}],
   ["apply_migration", {query: "create table demo (id integer)"}, undefined],
@@ -56,6 +55,8 @@ for (const [name, args] of [
 });
 
 for (const [name, args, hints] of [
+  // Jini treats image generation as paid even when the remote only advertises the tool name.
+  ["generate_image", {}, undefined],
   ["delete_project", {}, {destructiveHint: true}],
   ["execute_sql", {query: "drop table demo"}, {readOnlyHint: true}],
   ["apply_migration", {query: "delete from subscribers"}, undefined],

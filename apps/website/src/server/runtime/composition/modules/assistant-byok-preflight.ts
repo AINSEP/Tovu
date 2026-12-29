@@ -1,4 +1,7 @@
+import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
+import { respondToApiError } from "#src/server/error-mapping/respond";
 import { COMMAND_SURFACE_GUIDANCE } from "@jini-ai/mcp";
+import { ASSISTANT_HOUSE_RULES } from "@tovu/contracts/assistant-content-guidance";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import type { Request, Response } from "express";
 import type { Principal } from "@jini-ai/core";
@@ -14,6 +17,8 @@ import { playbookOrPointer, readPlaybook } from "#src/assistant/playbook";
 import { resolveAgentPluginRefs } from "#src/features/agent-plugins/lifecycle";
 import { AttachmentUnavailableError, prepareByokMessageAttachments } from "#src/server/inbound/assistant/byok-message-attachments";
 import { sendAdminFailure } from "#src/server/inbound/shared/admin-failure";
+import { DETAILED_REPLY_GUIDANCE } from "#src/server/inbound/assistant/assistant-runtime-guidance";
+import { readAssistantRuntimePreferences } from "../../../../assistant/runtime-preferences.js";
 import { resolveMessages } from "./assistant-byok-history.js";
 import type { ByokTurnContext } from "./assistant-byok-turn.js";
 import { beginStream, writeStreamEvent } from "../stream-response.js";
@@ -24,6 +29,7 @@ import { beginStream, writeStreamEvent } from "../stream-response.js";
 // Why: the site-guide pointer and content-edit routing now arrive in the how-tovu-works playbook,
 // which resolveByokSystemPrompt appends right after this preamble on every turn.
 export const SYSTEM_PREAMBLE =
+  ASSISTANT_HOUSE_RULES +
   "You are the Tovu admin assistant, running with the operator's own AI provider key (BYOK mode). " +
   "Use the tools you are given to inspect and manage this Tovu site on the operator's behalf. " +
   "Keep replies short and direct: lead with the answer, skip preamble and skip restating the " +
@@ -56,7 +62,8 @@ export const FEDERATION_STILL_CONNECTING_NOTE =
  * runtime's own `refusalPrefix()` (when this turn's surface actually has drift to report), then
  * {@link FEDERATION_STILL_CONNECTING_NOTE} (when this turn's `awaitFederation` call timed out rather
  * than settling), then the admin Instructions tab's custom overlay (`core.instructions.custom`), when
- * the operator has set one — every present part joined with the Local CLI path's own separator
+ * the operator has set one, then the detailed-reply sentence when the person chose Detailed (Short and
+ * Normal add nothing: {@link SYSTEM_PREAMBLE} already asks for short replies) — every present part joined with the Local CLI path's own separator
  * (`agent-daemon-server.ts`: `` `${base}\n\n${custom}` ``), so an operator's custom instructions still
  * apply identically in both execution modes rather than only to Local CLI runs, and a still-connecting
  * federation boot pass never silently withholds a tool the model would otherwise assume does not exist
@@ -76,13 +83,15 @@ export const FEDERATION_STILL_CONNECTING_NOTE =
  * empty, or whitespace-only text, so a turn with no federation drift/timeout and an operator who has
  * never opened the Instructions tab gets {@link SYSTEM_PREAMBLE} plus the playbook.
  *
- * @complexity One `resolveCustomInstructions` read plus one playbook resolution (O(playbook bytes)).
+ * @complexity One `resolveCustomInstructions` read, one playbook resolution (O(playbook bytes)) and
+ * the fixed set of preference reads.
  * @overallScore 100
  */
 async function resolveByokSystemPrompt(
   routeDeps: RouteDeps,
   federation: { readonly refusalPrefix: string; readonly stillConnecting: boolean },
   reporter: ErrorReporter,
+  principalId: string,
 ): Promise<string> {
   const customInstructions = await resolveCustomInstructions(
     {
@@ -105,10 +114,47 @@ async function resolveByokSystemPrompt(
   if (federation.refusalPrefix.length > 0) parts.push(federation.refusalPrefix);
   if (federation.stillConnecting) parts.push(FEDERATION_STILL_CONNECTING_NOTE);
   if (customOverlay !== null) parts.push(customOverlay);
+  const { replyLength } = await readAssistantRuntimePreferences({ principalId, deps: {
+    settingsRepo: routeDeps.settingsRepo, getEffective: routeDeps.getEffective,
+    settingsReady: routeDeps.siteTitleReady, workspaceId: routeDeps.workspaceId } });
+  if (replyLength === "detailed") parts.push(DETAILED_REPLY_GUIDANCE);
   return parts.join("\n\n");
 }
 
 type ByokTurnInputs = { messages: ProviderChatMessage[]; principal: Principal; credential: ResolvedByokCredential };
+
+type ByokTurnBody = { messages?: unknown; byok?: RequestSuppliedByokConfig; pageContext?: unknown; attachmentIds?: unknown; folders?: unknown };
+
+/** The turn's messages with the admin screen block, or `null` once a 400 has been sent. */
+function turnMessagesOrRespond({ body, res }: { body: ByokTurnBody; res: Response }): ProviderChatMessage[] | null {
+  const history = resolveMessages({ raw: body.messages });
+  if (history.length === 0 || history[history.length - 1]?.role !== "user") {
+    respondToApiError({ res, code: "VALIDATION_ERROR", message: "'messages' must end with a non-empty user message" }, { status: 400 });
+    return null;
+  }
+  // The admin screen block, same as a Local CLI run's (`run-page-context.ts`): degrade-only, so a
+  // malformed `pageContext` means "the turn does not know the screen", never a rejected request.
+  let folders: string[];
+  try { folders = readPickedFolders({ value: body.folders }, {}); }
+  catch (error) {
+    console.debug("Could not validate the picked folders", describeErrorForLog({ err: error }));
+    respondToApiError({ res, code: "VALIDATION_ERROR", message: "Invalid picked folders" }, { status: 400 });
+    return null;
+  }
+  return [...withPageContextBlock({ messages: history, pageContext: readRunPageContext({ value: body.pageContext }), folders })];
+}
+
+/** An Azure credential cannot reach a model without its base URL; say so on the stream the client is reading. */
+function refuseAzureWithoutBaseUrl({ req, res, credential }: { req: Request; res: Response; credential: ResolvedByokCredential }): boolean {
+  if (credential.protocol !== "azure" || credential.baseUrl) return false;
+  beginStream({ req, res });
+  writeStreamEvent({ res, event: "error", data: {
+    type: "error", message: "Set the Azure base URL before sending your message again.",
+  } });
+  writeStreamEvent({ res, event: "end", data: { reason: "error" } });
+  res.end();
+  return true;
+}
 
 /**
  * The two gates `handleTurn` must clear before it opens a stream: the client-supplied history must
@@ -124,18 +170,9 @@ async function resolveTurnInputsOrRespond(
   signal: AbortSignal,
   reporter: ErrorReporter,
 ): Promise<ByokTurnInputs | null> {
-  const body = (req.body ?? {}) as { messages?: unknown; byok?: RequestSuppliedByokConfig; pageContext?: unknown; attachmentIds?: unknown; folders?: unknown };
-  const history = resolveMessages({ raw: body.messages });
-  if (history.length === 0 || history[history.length - 1]?.role !== "user") {
-    res.status(400).json({ error: "'messages' must end with a non-empty user message", code: "VALIDATION_ERROR" });
-    return null;
-  }
-  // The admin screen block, same as a Local CLI run's (`run-page-context.ts`): degrade-only, so a
-  // malformed `pageContext` means "the turn does not know the screen", never a rejected request.
-  let folders: string[];
-  try { folders = readPickedFolders({ value: body.folders }, {}); }
-  catch { res.status(400).json({ error: "Invalid picked folders", code: "VALIDATION_ERROR" }); return null; }
-  const messages = [...withPageContextBlock({ messages: history, pageContext: readRunPageContext({ value: body.pageContext }), folders })];
+  const body = (req.body ?? {}) as ByokTurnBody;
+  const messages = turnMessagesOrRespond({ body, res });
+  if (!messages) return null;
 
   const authed = getAuthedPrincipal(res);
   const credential = await credentialPort.resolve({
@@ -144,24 +181,15 @@ async function resolveTurnInputsOrRespond(
     principalId: authed.id,
   });
   if (!credential) {
-    res.status(400).json({
-      error:
-        "no usable BYOK credential — supply 'byok' with a supported protocol, a non-empty apiKey, and a model, or save one first in Settings",
-      code: "VALIDATION_ERROR",
-    });
+    respondToApiError({
+      res, code: "VALIDATION_ERROR",
+      message: "No API key is ready for this AI provider. Save a key and choose a model in the AI settings, then send your message again.",
+    }, { status: 400 });
     return null;
   }
   // The credential read is a cancellation window: a browser gone by now gets no attachment work.
   if (signal.aborted) return null;
-  if (credential.protocol === "azure" && !credential.baseUrl) {
-    beginStream({ req, res });
-    writeStreamEvent({ res, event: "error", data: {
-      type: "error", message: "Set the Azure base URL before sending your message again.",
-    } });
-    writeStreamEvent({ res, event: "end", data: { reason: "error" } });
-    res.end();
-    return null;
-  }
+  if (refuseAzureWithoutBaseUrl({ req, res, credential })) return null;
 
   if (!await attachTurnMessagesOrRespond({ attachmentIds: body.attachmentIds, messages, principalId: authed.id, routeDeps, res, reporter })) return null;
   return { messages, principal: { id: authed.id }, credential };
@@ -177,7 +205,7 @@ async function attachTurnMessagesOrRespond({ attachmentIds, messages, principalI
   if (attachmentIds === undefined) return true;
   const refs = readAttachmentRefs({ value: attachmentIds });
   if (!refs) {
-    res.status(400).json({ error: "Invalid message attachments", code: "VALIDATION_ERROR" });
+    respondToApiError({ res, code: "VALIDATION_ERROR", message: "Invalid message attachments" }, { status: 400 });
     return false;
   }
   try {
@@ -186,7 +214,7 @@ async function attachTurnMessagesOrRespond({ attachmentIds, messages, principalI
     if (!last) throw new Error("assistant attachment preparation has no message");
     messages[messages.length - 1] = { ...last, content: last.content + prepared.notice, images: prepared.images };
   } catch (error) {
-    if (error instanceof AttachmentUnavailableError) res.status(400).json({ error: "Attachment is unavailable. Reattach it before sending.", code: "VALIDATION_ERROR" });
+    if (error instanceof AttachmentUnavailableError) respondToApiError({ res, code: "VALIDATION_ERROR", message: "Attachment is unavailable. Reattach it before sending." }, { status: 400 });
     else sendAdminFailure({ res, error, reporter }, { operation: "assistant-byok:attachments", message: "The attachment could not be prepared." });
     return false;
   }
@@ -233,6 +261,6 @@ export async function prepareByokTurnSetup({ req, res, context, abort }: {
     const system = await resolveByokSystemPrompt(routeDeps, {
       refusalPrefix: resolvedToolSurface.federation?.refusalPrefix() ?? "",
       stillConnecting: !federationOutcome.settled,
-    }, reporter);
+    }, reporter, inputs.principal.id);
     return abort.signal.aborted ? null : { ...inputs, system };
   }

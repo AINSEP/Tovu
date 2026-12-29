@@ -29,7 +29,12 @@ const frame = (event: string, data: unknown) => {
   return agui({ type: 'CUSTOM', name: event, value: data });
 };
 
-for (const allow of [true, false]) test(`React held turn waits for visitor click allow=${allow}, using the existing proposal strip: the live approval posts a resume to chat and keeps its nonce out of storage`, async t => {
+const PAGES = [
+  { allow: true, lang: 'en', open: 'Chat with this site', close: 'Close chat', suggestion: 'What can I find on this site?', send: 'Send', yes: 'Allow', no: 'Cancel' },
+  { allow: false, lang: 'es', open: 'Chatea con este sitio', close: 'Cerrar chat', suggestion: '¿Qué puedo encontrar en este sitio?', send: 'Enviar', yes: 'Permitir', no: 'Cancelar' },
+] as const;
+
+for (const { allow, lang, open, suggestion, send, yes, no } of PAGES) test(`React held turn (lang=${lang}) waits for visitor click allow=${allow}, using the existing proposal strip: the live approval posts a resume to chat and keeps its nonce out of storage`, async t => {
   const { dom, restore } = installDom({ html: '<div id="tovu-site-assistant-root"></div>' }, { url: 'https://site.test/' });
   const realFetch = globalThis.fetch;
   const requests: Array<{ url: unknown; body: Record<string, unknown> }> = [];
@@ -45,6 +50,7 @@ for (const allow of [true, false]) test(`React held turn waits for visitor click
       controller.close();
     } }));
   }) as typeof fetch;
+  dom.window.document.documentElement.lang = lang;
   const container = dom.window.document.getElementById('tovu-site-assistant-root')!;
   const root = createRoot(container);
   t.after(async () => { await act(async () => root.unmount()); globalThis.fetch = realFetch; restore(); });
@@ -53,18 +59,18 @@ for (const allow of [true, false]) test(`React held turn waits for visitor click
     assert.ok(found, `missing ${name}`); return found;
   };
   await act(async () => root.render(React.createElement(ChatSurfacesProvider, { surfaces: chatSurfaces, children: React.createElement(SiteAssistantWidget) })));
-  act(() => button('Chat with this site').click());
-  act(() => button('What can I find on this site?').click());
-  await act(async () => { button('Send').click(); });
+  act(() => button(open).click());
+  act(() => button(suggestion).click());
+  await act(async () => { button(send).click(); });
   const strip = container.querySelector('.tovu-site-assistant__proposal')!;
   assert.ok(strip);
   assert.equal(strip.getAttribute('role'), 'group');
   assert.equal(strip.getAttribute('aria-label'), 'Allow search?');
-  assert.equal(button('Allow').type, 'button');
-  assert.equal(dom.window.document.activeElement, button('Cancel'));
+  assert.equal(button(yes).type, 'button');
+  assert.equal(dom.window.document.activeElement, button(no));
   assert.equal(requests.length, 1, 'model text cannot post an approval');
   assert.doesNotMatch(JSON.stringify(siteAssistantSessionStore.load({})), /challengeId|aaaaaaaaaaaaaaaaaaaaaa/);
-  await act(async () => { button(allow ? 'Allow' : 'Cancel').click(); });
+  await act(async () => { button(allow ? yes : no).click(); });
   assert.equal(requests.length, 2, 'one decision posts exactly one resume');
   assert.deepEqual(requests[1], { url: '/api/site-assistant/chat', body: {
     threadId: requests[0]!.body.threadId, runId: requests[1]!.body.runId, parentRunId: requests[0]!.body.runId,
@@ -148,7 +154,7 @@ test('a failed decision adds localized status and only a second click retries it
   const proposal = () => container.querySelector('[role="group"][aria-label="¿Permitir la búsqueda?"]');
   const status = () => proposal()?.querySelector('[role="status"]')?.textContent;
   assert.equal(status(), '¿Permitir la búsqueda? Buscar entradas.');
-  const allow = [...proposal()!.querySelectorAll('button')].find(button => button.textContent === 'Allow');
+  const allow = [...proposal()!.querySelectorAll('button')].find(button => button.textContent === 'Permitir');
   assert.ok(allow);
   await act(async () => { allow.click(); });
   assert.equal(status(), '¿Permitir la búsqueda? Buscar entradas. No se pudo enviar tu decisión. Inténtalo de nuevo.');

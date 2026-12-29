@@ -13,6 +13,7 @@ import { checkSiteBackupLimits, collectSiteBackupFiles } from "../sources.js";
 import { skipOversizedFiles, type PlannedDiskFile } from "@jini-ai/devops/backup/site/sources";
 import { resolveAgentPluginLayout } from "../../agent-plugins/layout.js";
 import { createBundledExportFilePolicy } from "../bundled-export-file-policy.js";
+import { TOVU_BUNDLED_PLUGIN_IDS } from "#src/server/runtime/composition/site-deps/bundled-plugin-ids";
 type ZipArgs = Parameters<typeof zipFolderFiles>[0];
 
 // Mutations: change either cap comparison from > to >= (exact limit), or remove it (limit+1).
@@ -120,6 +121,7 @@ async function plannedTheme(required: { t: TestContext; relative: string }): Pro
   fs.writeFileSync(target, "page");
   fs.utimesSync(target, 1_700_000_000, 1_700_000_000);
   const sources = { siteDir: root, themesDir: path.join(root, "themes"), mediaUploadsDir: null,
+    bundledPluginIds: TOVU_BUNDLED_PLUGIN_IDS,
     skillsDir: path.join(root, "skills"), tovuVersion: "test",
     agentPlugins: resolveAgentPluginLayout({ siteDir: process.cwd() }, { env: { TOVU_AGENT_PLUGINS_DIR: path.join(root, "agent-plugins") } }) };
   const collected = await collectSiteBackupFiles({ sources, include: { database: false, media: false, themes: true, plugins: false, settings: false } }, { profile: "share" });
@@ -322,7 +324,7 @@ test("a live signal lets the share encode", { timeout: 120000 }, async () => {
 // this runtime's own tag), so it pads the manifest; the site name is capped at 200 characters.
 test("a manifest over 2 MiB is refused before encoding", { timeout: 120000 }, async () => {
   const { zip, calls } = encoder();
-  await assert.rejects(buildShareZip({ plan: plan({ schema: { index: 1, tag: "t".repeat(SHARE_LIMITS.maxManifestBytes) } }), zip }), LIMIT("Share manifest exceeds 2 MiB."));
+  await assert.rejects(buildShareZip({ plan: plan({ schema: { index: 1, tag: "t".repeat(SHARE_LIMITS.maxManifestBytes) } }), zip }), LIMIT("Share manifest exceeds 8 MiB."));
   assert.equal(calls.length, 0);
 });
 
@@ -339,7 +341,7 @@ test("the file cap counts the manifest itself after every entry is scanned", { t
   const bufferedFiles = [SETTINGS, ...Array.from({ length: SHARE_LIMITS.maxFiles - 2 }, (_, index) => ({ path: `themes/f${index}`, content: Buffer.from("x") }))];
   const progress = { filesDone: 0, filesTotal: SHARE_LIMITS.maxFiles, bytesDone: 0, bytesTotal: 0 };
   const { zip, calls } = encoder();
-  await assert.rejects(buildShareZip({ plan: plan({ bufferedFiles }), zip }, { progress }), LIMIT("Share exceeds the 2,000-file cap. Reduce the site or wait for streaming exports."));
+  await assert.rejects(buildShareZip({ plan: plan({ bufferedFiles }), zip }, { progress }), LIMIT("Share exceeds the 10,000-file cap. Reduce the site or wait for streaming exports."));
   assert.deepEqual({ scanned: progress.filesDone, encoded: calls.length }, { scanned: SHARE_LIMITS.maxFiles, encoded: 0 });
 });
 
@@ -370,7 +372,7 @@ for (const linkedBundle of [false, true]) {
     const bundlePath = linkedBundle ? path.join(root, "bundle-link") : bundle;
     if (linkedBundle) fs.symlinkSync(bundle, bundlePath);
     const themesDir = path.join(bundlePath, "themes");
-    const sources = { siteDir, themesDir, mediaUploadsDir: null, skillsDir: path.join(siteDir, "skills"), tovuVersion: "test",
+    const sources = { siteDir, themesDir, mediaUploadsDir: null, bundledPluginIds: TOVU_BUNDLED_PLUGIN_IDS, skillsDir: path.join(siteDir, "skills"), tovuVersion: "test",
       agentPlugins: resolveAgentPluginLayout({ siteDir }, { env: { TOVU_AGENT_PLUGINS_DIR: path.join(siteDir, "agent-plugins") } }) };
     const collected = await collectSiteBackupFiles({ sources, include: { database: false, media: false, themes: true, plugins: false, settings: false } }, { profile: "share" });
     assert.equal(collected.files.length, 1);

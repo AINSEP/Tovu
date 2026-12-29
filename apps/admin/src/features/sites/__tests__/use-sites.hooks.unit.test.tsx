@@ -38,7 +38,6 @@ describe("Sites port contracts", () => {
   it.each([
     { name: "listSites", run: () => defaultSitesPort.listSites(), path: "", method: "GET", body: undefined, response: snapshotFixture() },
     { name: "createSite", run: () => defaultSitesPort.createSite({ name: "gamma", adminPassword: "fixture-password" }), path: "", method: "POST", body: { name: "gamma", adminPassword: "fixture-password" }, response: { site: { name: "gamma", dir: "/sites/gamma", siteId: "gamma-id" } } },
-    { name: "listTokenSignInPlugins", run: () => defaultSitesPort.listTokenSignInPlugins(), path: "/token-sign-in-plugins", method: "GET", body: undefined, response: { plugins: [{ pluginId: "example", displayName: "Example", helpUrl: "https://example.com/token" }] } },
     { name: "activateSite", run: () => defaultSitesPort.activateSite({ name: "beta" }), path: "/beta/activate", method: "POST", body: undefined, response: { ok: true, activeSiteName: "beta", restartRequired: true, restartInstructions: "Restart the server." } },
     { name: "manageLocalSite", run: () => defaultSitesPort.manageLocalSite!({ name: "alpha", action: "trash", confirmed: true, checked: true }), path: "/alpha/trash", method: "POST", body: { confirmed: true, checked: true }, response: { trashed: true } },
   ])("the live $name binding preserves the API request and response contract", async ({ run, path, method, body, response }) => {
@@ -95,6 +94,24 @@ describe("useSites — list", () => {
     // Never `true` on a failed load — a mid-load screen must not offer a write it cannot know is allowed.
     expect(result.current.switchingEnabled).toBe(false);
   });
+});
+
+it("the SQLite-only screen never requests optional token fields or sends a stop-serving request", async () => {
+  const routes: string[] = [];
+  const sitesPath = "/api/admin/v1/workspaces/workspace-local/system/sites";
+  const fetchSites = async (input: RequestInfo | URL) => {
+    const route = String(input);
+    if (route.includes("/settings/effective?namespace=core.language")) return Response.json({ data: [] });
+    routes.push(route);
+    return route === sitesPath ? Response.json(snapshotFixture()) : Response.json({}, { status: 404 });
+  };
+  vi.stubGlobal("fetch", fetchSites);
+  try {
+    const { result } = renderHook(() => useWiredSites(), { wrapper });
+    await waitFor(() => expect(result.current.listStatus).toBe("success"));
+    await expect(defaultSitesPort.manageLocalSite!({ name: "alpha", action: "stop-serving" })).rejects.toThrow("unavailable");
+    expect(routes).toEqual([sitesPath]);
+  } finally { vi.unstubAllGlobals(); }
 });
 
 describe("useSites — create", () => {
@@ -358,6 +375,32 @@ describe("useSites — activate race safety", () => {
 });
 
 describe("useSites — write error precedence", () => {
+  it.each([
+    { inFlight: "createSite" as const, second: "activate" as const },
+    { inFlight: "activate" as const, second: "createSite" as const },
+  ])("still reports a $inFlight failure that lands after $second was started", async ({ inFlight }) => {
+    let fail: (error: Error) => void = () => {};
+    const pending = () => new Promise<never>((_resolve, reject) => { fail = reject; });
+    const succeed = {
+      createSite: vi.fn().mockResolvedValue({ site: { name: "gamma", dir: "/repo/sites/gamma", siteId: "id-1" } }),
+      activateSite: vi.fn().mockResolvedValue({ ok: true, activeSiteName: "beta", restartRequired: true, restartInstructions: "Restart beta." }),
+    };
+    const writes = inFlight === "createSite"
+      ? { createSite: vi.fn(pending), activateSite: succeed.activateSite }
+      : { createSite: succeed.createSite, activateSite: vi.fn(pending) };
+    const port = createFakeSitesPort({ snapshot: snapshotFixture() }, writes);
+    const { result } = renderHook(() => useSites(port, fakeT), { wrapper });
+    await waitFor(() => expect(result.current.snapshot).not.toBeUndefined());
+    act(() => result.current.setCreateName("gamma"));
+    const start = { createSite: () => result.current.createSite(), activate: () => result.current.activate("beta") };
+
+    await act(async () => { start[inFlight](); });
+    await act(async () => { start[inFlight === "createSite" ? "activate" : "createSite"](); });
+    await act(async () => { fail(new ApiError({ message: "dir not empty", status: 409 }, { code: "SITE_ALREADY_EXISTS" })); });
+
+    await waitFor(() => expect(result.current.writeError).not.toBeNull());
+  });
+
   it("does not let a stale Create failure mask a later, successful Activate", async () => {
     const createSite = vi.fn().mockRejectedValue(new ApiError({ message: "dir not empty", status: 409 }, { code: "SITE_ALREADY_EXISTS" }));
     const activateSite = vi
@@ -487,7 +530,6 @@ it("the wired sites hook releases Create after a malformed success and accepts t
     const url = String(input);
     if (url.includes("/settings/effective?namespace=core.language")) return Response.json({ data: [] });
     if (url === request && (init?.method ?? "GET") === "GET") return Response.json(snapshotFixture());
-    if (url === `${request}/token-sign-in-plugins`) return Response.json({ plugins: [] });
     if (url === request && init?.method === "POST") {
       const body = JSON.parse(String(init.body));
       creates.push(body);

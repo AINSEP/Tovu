@@ -1,8 +1,7 @@
 {
   "reviewedAt": "2026-11-01",
   "scope": [
-    "apps/admin/src/features/**",
-    "apps/admin/src/components/**"
+    "apps/admin/src/**"
   ],
   "reason": "Existing literal JSX sites inspected for the admin translation class guard. Includes untranslated debt, code examples, exact brands/protocols, and intentional display values; it does not certify translation correctness.",
   "policy": "File + sink + normalized literal + multiplicity. Lines are diagnostic. Do not regenerate to admit new prose; translate through the owning dictionary and prune resolved entries.",
@@ -108,13 +107,6 @@
       "line": 76,
       "kind": "text",
       "text": "YouTube"
-    },
-    {
-      "file": "features/sites/CreateSiteOnboarding.tsx",
-      "line": 129,
-      "kind": "placeholder",
-      "text": "https://… or postgres://…",
-      "reason": "Literal example of a URL, identifier or markup."
     },
     {
       "file": "features/sites/CreateSiteOnboarding.tsx",

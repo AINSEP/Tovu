@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 
-import { composedBundledPluginDirs } from "#src/features/agent-plugins/__tests__/fixtures/bundled-source-root";
+import { composedBundledPluginDirs, processComposedBundledSourceRootSync } from "#src/features/agent-plugins/__tests__/fixtures/bundled-source-root";
 import { parseDeployTargetsFile } from '@jini-ai/devops/deploy';
 import { loadBundledDeployTargets } from "./bundled-deploy-targets.fixture.js";
 
@@ -17,7 +17,8 @@ import { loadBundledDeployTargets } from "./bundled-deploy-targets.fixture.js";
 /** Every shipped hosting plugin's descriptor file, parsed and merged (each host is its own plugin). */
 function parseShippedDescriptors(): ReturnType<typeof parseDeployTargetsFile> {
   // The hosts ship from @jini-ai/agent-plugins/<id> (D-W2/D-W3): every shipped plugin folder, in id order.
-  const files = composedBundledPluginDirs().map(({ dir }) => path.join(dir, "jini-deploy-targets.json")).filter((file) => existsSync(file));
+  const root = processComposedBundledSourceRootSync();
+  const files = composedBundledPluginDirs().map(({ pluginId }) => path.join(root, pluginId, "jini-deploy-targets.json")).filter((file) => existsSync(file));
   const parsed = files.map((file) => parseDeployTargetsFile({ raw: readFileSync(file, "utf8") }));
   const failed = parsed.find((result) => !result.ok);
   return failed ?? { ok: true, descriptors: parsed.flatMap((result) => (result.ok ? result.descriptors : [])) };

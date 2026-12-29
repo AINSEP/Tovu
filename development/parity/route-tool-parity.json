@@ -301,6 +301,12 @@
         "plugins_set_enabled"
       ]
     },
+    "DELETE /api/admin/v1/workspaces/:workspaceId/agent-plugins/:pluginId": {
+      "tools": [
+        "plugins_uninstall"
+      ],
+      "note": "The agent-plugin family calls the same uninstall service with the same plugin-scoped permission. Its confirmation includes the choice to keep or delete plugin memory."
+    },
     "GET /api/admin/v1/workspaces/:workspaceId/agent-plugins/:pluginId/files": {
       "tools": [
         "fs_list_files",
@@ -355,28 +361,34 @@
       "note": "owner deferred analytics, but this read tool already exists"
     },
     "DELETE /api/admin/v1/workspaces/:workspaceId/assistant/execution-credential": {
-      "gap": "No tool removes the saved credential for the signed-in operator’s execution through the correct authorization boundary.",
-      "issue": "TOVU-PARITY-DELETE-ASSISTANT-EXECUTION-CREDENTIAL"
+      "tools": [
+        "assistant_clear_execution_credential"
+      ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/assistant/execution-credential": {
-      "gap": "No tool reads non-secret configuration and credential status for the signed-in operator’s execution.",
-      "issue": "TOVU-PARITY-GET-ASSISTANT-EXECUTION-CREDENTIAL"
+      "tools": [
+        "assistant_get_key_status"
+      ]
     },
     "PUT /api/admin/v1/workspaces/:workspaceId/assistant/execution-credential": {
-      "gap": "No tool updates non-secret provider/model settings for the signed-in operator’s execution without pasting key material.",
-      "issue": "TOVU-PARITY-PUT-ASSISTANT-EXECUTION-CREDENTIAL"
+      "tools": [
+        "assistant_set_execution_provider_settings"
+      ],
+      "note": "Provider and model settings only. Enter endpoints and keys on the AI Assistant screen."
     },
     "POST /api/admin/v1/workspaces/:workspaceId/assistant/execution/detect-agents": {
-      "gap": "No tool detects installed execution agents or forces the host to refresh that detection.",
-      "issue": "TOVU-PARITY-POST-ASSISTANT-EXECUTION-DETECT-AGENTS"
+      "tools": [
+        "assistant_detect_execution_agents"
+      ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/assistant/execution/models": {
       "gap": "No tool discovers models against the selected saved provider credential. Pasting a new bearer key is separately human-only.",
       "issue": "TOVU-PARITY-POST-ASSISTANT-EXECUTION-MODELS"
     },
     "POST /api/admin/v1/workspaces/:workspaceId/assistant/execution/test-agent": {
-      "gap": "No tool tests the chosen CLI agent and model through the admin execution probe.",
-      "issue": "TOVU-PARITY-POST-ASSISTANT-EXECUTION-TEST-AGENT"
+      "tools": [
+        "assistant_test_execution_agent"
+      ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/assistant/execution/test-connection": {
       "gap": "No tool tests the selected provider using the saved credential. Pasting a new bearer key is separately human-only.",
@@ -393,16 +405,20 @@
       ]
     },
     "DELETE /api/admin/v1/workspaces/:workspaceId/assistant/site-credential": {
-      "gap": "No tool removes the saved credential for the workspace’s visitor assistant through the correct authorization boundary.",
-      "issue": "TOVU-PARITY-DELETE-ASSISTANT-SITE-CREDENTIAL"
+      "tools": [
+        "assistant_clear_visitor_credential"
+      ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/assistant/site-credential": {
-      "gap": "No tool reads non-secret configuration and credential status for the workspace’s visitor assistant.",
-      "issue": "TOVU-PARITY-GET-ASSISTANT-SITE-CREDENTIAL"
+      "tools": [
+        "assistant_get_key_status"
+      ]
     },
     "PUT /api/admin/v1/workspaces/:workspaceId/assistant/site-credential": {
-      "gap": "No tool updates non-secret provider/model settings for the workspace’s visitor assistant without pasting key material.",
-      "issue": "TOVU-PARITY-PUT-ASSISTANT-SITE-CREDENTIAL"
+      "tools": [
+        "assistant_set_visitor_provider_settings"
+      ],
+      "note": "Provider and model settings only. Enter endpoints and keys on the AI Assistant screen."
     },
     "GET /api/admin/v1/workspaces/:workspaceId/assistant/visitor-tools": {
       "tools": [
@@ -544,8 +560,9 @@
       ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/fs-files/custom-root": {
-      "gap": "No tool reports whether the operator’s explicit filesystem boundary is configured, without altering it.",
-      "issue": "TOVU-PARITY-GET-FS-FILES-CUSTOM-ROOT"
+      "tools": [
+        "fs_files_get_custom_root"
+      ]
     },
     "PUT /api/admin/v1/workspaces/:workspaceId/fs-files/custom-root": {
       "chatless": "human-act",
@@ -695,8 +712,10 @@
       "note": "serves the original bytes; the chat views them through media_view_image"
     },
     "POST /api/admin/v1/workspaces/:workspaceId/media/:mediaId/replace": {
-      "gap": "no tool replaces a media asset's file in place (same id, new bytes)",
-      "issue": "TOVU-PARITY-POST-MEDIA-MEDIAID-REPLACE"
+      "tools": [
+        "media_replace_file"
+      ],
+      "note": "Replacement exists. The published engine handler accepts a URL with credential material, so the URL input still needs an engine fix."
     },
     "POST /api/admin/v1/workspaces/:workspaceId/media/:mediaId/trash": {
       "tools": [
@@ -724,6 +743,11 @@
         "content_read.media_asset"
       ],
       "note": "Lists or reads assets. The grid response is shaped for the admin picker."
+    },
+    "GET /api/admin/v1/workspaces/:workspaceId/system/deploy-history": {
+      "tools": [
+        "deployment_get_publish_history"
+      ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/media/:mediaId/where-used": {
       "tools": [
@@ -898,8 +922,9 @@
       ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/newsletter/lists/:listId/subscriptions/import": {
-      "gap": "no tool bulk-imports subscribers (newsletter_create_subscription is one at a time)",
-      "issue": "TOVU-PARITY-POST-NEWSLETTER-LISTS-LISTID-SUBSCRIPTIONS-IMPORT"
+      "tools": [
+        "newsletter_import_subscriptions"
+      ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/newsletter/subscriptions/:id/resend-confirmation": {
       "tools": [
@@ -932,6 +957,11 @@
       ],
       "note": "partial: route also takes publishAt, featuredMediaId, templateChoice, overridesThemePage; content_post_update's schema has none of them"
     },
+    "GET /api/admin/v1/workspaces/:workspaceId/pages/:pageId/html-conversion": {
+      "tools": [
+        "pages_read_html"
+      ]
+    },
     "PUT /api/admin/v1/workspaces/:workspaceId/pages/:pageId/html": {
       "tools": [
         "pages_write_html"
@@ -960,12 +990,14 @@
       "note": "package-file viewer; the files sit under the site root fs_list_files/fs_read_file read"
     },
     "GET /api/admin/v1/workspaces/:workspaceId/plugins/:pluginId/preview": {
-      "gap": "no tool runs a plugin's Analyze preview (content.entry.beforeSave filter on a draft)",
-      "issue": "TOVU-PARITY-GET-PLUGINS-PLUGINID-PREVIEW"
+      "tools": [
+        "plugins_get_preview_status"
+      ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/plugins/:pluginId/preview": {
-      "gap": "no tool runs a plugin's Analyze preview (content.entry.beforeSave filter on a draft)",
-      "issue": "TOVU-PARITY-POST-PLUGINS-PLUGINID-PREVIEW"
+      "tools": [
+        "plugins_preview_before_save"
+      ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/plugins/install": {
       "tools": [
@@ -1061,16 +1093,19 @@
       "note": "partial: route also takes publishAt (schedule), featuredMediaId, templateChoice, overridesThemePage; content_post_update's schema has none of them (in progress: post schedule/featured image tool)"
     },
     "DELETE /api/admin/v1/workspaces/:workspaceId/posts/:postId/autosave": {
-      "gap": "No tool discards a recovered autosave. Restoring a draft or editing saved content is a different outcome.",
-      "issue": "TOVU-PARITY-DELETE-POSTS-POSTID-AUTOSAVE"
+      "tools": [
+        "content_autosave_clear"
+      ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/posts/:postId/autosave": {
-      "gap": "content_draft_state can inspect the current attached editor but cannot read an arbitrary post ID’s stored autosave.",
-      "issue": "TOVU-PARITY-GET-POSTS-POSTID-AUTOSAVE"
+      "tools": [
+        "content_autosave_read"
+      ]
     },
     "PUT /api/admin/v1/workspaces/:workspaceId/posts/:postId/autosave": {
-      "gap": "No tool writes the recovery buffer without saving or publishing the post itself.",
-      "issue": "TOVU-PARITY-PUT-POSTS-POSTID-AUTOSAVE"
+      "tools": [
+        "content_autosave_write"
+      ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/posts/:postId/template-preview": {
       "tools": [
@@ -1098,8 +1133,10 @@
       ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/publish-content/backstop": {
-      "gap": "no tool hand-sends an item publishing does not cover (backstop); publish_backstop_gaps only reads",
-      "issue": "TOVU-PARITY-POST-PUBLISH-CONTENT-BACKSTOP"
+      "tools": [
+        "publish_backstop_plan",
+        "publish_backstop_send"
+      ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/publish-content/backstop/gaps": {
       "tools": [
@@ -1107,8 +1144,9 @@
       ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/publish-content/backstop/status": {
-      "gap": "no tool reports whether the backstop (hand-send) is allowed here",
-      "issue": "TOVU-PARITY-GET-PUBLISH-CONTENT-BACKSTOP-STATUS"
+      "tools": [
+        "publish_backstop_status"
+      ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/publish-content/blobs/:sha": {
       "chatless": "bytes-download",
@@ -1165,19 +1203,22 @@
       ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/publish-content/peers": {
-      "gap": "no tool lists named publish peers (chat only sees the one live destination via publish_content_status)",
-      "issue": "TOVU-PARITY-GET-PUBLISH-CONTENT-PEERS"
+      "tools": [
+        "publish_content_list_peers"
+      ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/publish-content/peers": {
       "gap": "no tool adds a named publish peer with its own credential (publish_content_connect covers only the live destination)",
       "issue": "TOVU-PARITY-POST-PUBLISH-CONTENT-PEERS"
     },
     "DELETE /api/admin/v1/workspaces/:workspaceId/publish-content/peers/:peerId": {
-      "gap": "no tool removes a named publish peer (publish_content_disconnect covers only the live destination)",
-      "issue": "TOVU-PARITY-DELETE-PUBLISH-CONTENT-PEERS-PEERID"
+      "tools": [
+        "publish_content_delete_peer"
+      ]
     },
     "PATCH /api/admin/v1/workspaces/:workspaceId/publish-content/peers/:peerId": {
-      "gap": "no tool renames a publish peer or rotates its credential",
+      "gap": "Changing the peer connection and stored credential still needs the protected admin form.",
+      "note": "Rename is available through publish_content_rename_peer.",
       "issue": "TOVU-PARITY-PATCH-PUBLISH-CONTENT-PEERS-PEERID"
     },
     "POST /api/admin/v1/workspaces/:workspaceId/publish-content/peers/:peerId/pull": {
@@ -1205,12 +1246,14 @@
       "note": "The client polls the publish run. publish_content_publish and publish_content_execute_pull return the outcome inline."
     },
     "GET /api/admin/v1/workspaces/:workspaceId/publish-content/runs/:runId/backstop": {
-      "gap": "no tool reads a run's backstop log",
-      "issue": "TOVU-PARITY-GET-PUBLISH-CONTENT-RUNS-RUNID-BACKSTOP"
+      "tools": [
+        "publish_backstop_get_run"
+      ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/publish-content/runs/:runId/undo-backstop": {
-      "gap": "no tool undoes a backstop hand-send",
-      "issue": "TOVU-PARITY-POST-PUBLISH-CONTENT-RUNS-RUNID-UNDO-BACKSTOP"
+      "tools": [
+        "publish_backstop_undo"
+      ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/redirects": {
       "tools": [
@@ -1320,8 +1363,9 @@
       ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/settings/reset": {
-      "gap": "no tool resets a whole settings namespace (settings_clear_value clears one key)",
-      "issue": "TOVU-PARITY-POST-SETTINGS-RESET"
+      "tools": [
+        "settings_reset"
+      ]
     },
     "DELETE /api/admin/v1/workspaces/:workspaceId/settings/value": {
       "tools": [
@@ -1339,8 +1383,9 @@
       ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/skills": {
-      "gap": "no tool lists installed skills with their enabled state",
-      "issue": "TOVU-PARITY-GET-SKILLS"
+      "tools": [
+        "skills_list"
+      ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/skills": {
       "tools": [
@@ -1348,12 +1393,14 @@
       ]
     },
     "DELETE /api/admin/v1/workspaces/:workspaceId/skills/:toolId": {
-      "gap": "no tool uninstalls a skill",
-      "issue": "TOVU-PARITY-DELETE-SKILLS-TOOLID"
+      "tools": [
+        "skills_uninstall"
+      ]
     },
     "PATCH /api/admin/v1/workspaces/:workspaceId/skills/:toolId": {
-      "gap": "no tool enables/disables an installed skill",
-      "issue": "TOVU-PARITY-PATCH-SKILLS-TOOLID"
+      "tools": [
+        "skills_set_enabled"
+      ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/skills/:toolId/files": {
       "tools": [
@@ -1395,8 +1442,9 @@
       "note": "Use kind api and the existing credential label."
     },
     "GET /api/admin/v1/workspaces/:workspaceId/system/deployment-overview": {
-      "gap": "no tool reads the Deployment Overview snapshot (how this instance runs: runtime, site-key source, default-password warning)",
-      "issue": "TOVU-PARITY-GET-SYSTEM-DEPLOYMENT-OVERVIEW"
+      "tools": [
+        "system_get_deployment_overview"
+      ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/system/dockerfile": {
       "tools": [
@@ -1470,8 +1518,9 @@
       "note": "Use kind publish-host."
     },
     "POST /api/admin/v1/workspaces/:workspaceId/system/publish/credentials/:id/verify": {
-      "gap": "no tool re-verifies a saved static-publish credential against its host",
-      "issue": "TOVU-PARITY-POST-SYSTEM-PUBLISH-CREDENTIALS-ID-VERIFY"
+      "tools": [
+        "deployment_verify_publish_credential"
+      ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/system/publish/preview": {
       "tools": [
@@ -1479,12 +1528,15 @@
       ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/system/server-logs": {
-      "gap": "in progress: system_read_server_logs",
-      "issue": "TOVU-PARITY-GET-SYSTEM-SERVER-LOGS"
+      "tools": [
+        "system_read_server_logs"
+      ],
+      "note": "Reads the same captured buffer with the same filters and permission."
     },
     "GET /api/admin/v1/workspaces/:workspaceId/system/site-key": {
-      "gap": "No tool reads the safe status, fingerprint and recovery readiness without revealing key material.",
-      "issue": "TOVU-PARITY-GET-SYSTEM-SITE-KEY"
+      "tools": [
+        "system_get_site_key_status"
+      ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/system/site-key/generate": {
       "gap": "No tool safely initializes or adopts the key and returns only status and fingerprint, separately from reveal.",
@@ -1515,8 +1567,10 @@
       ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/system/sites": {
-      "gap": "in progress: sites_create_site",
-      "issue": "TOVU-PARITY-POST-SYSTEM-SITES"
+      "tools": [
+        "sites_create_site"
+      ],
+      "note": "Use the site name. Enter a custom password or plugin tokens in the site creation form."
     },
     "POST /api/admin/v1/workspaces/:workspaceId/system/sites/:name/activate": {
       "tools": [
@@ -1524,8 +1578,11 @@
       ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/system/sites/token-sign-in-plugins": {
-      "gap": "in progress: sites_create_site (new-site Agent Plugin token sign-in list)",
-      "issue": "TOVU-PARITY-GET-SYSTEM-SITES-TOKEN-SIGN-IN-PLUGINS"
+      "chatless": "human-act",
+      "reason": "This list populates the token fields in the site creation form, where the operator enters tokens directly.",
+      "assistedBy": [
+        "assistant_admin_screen_link"
+      ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/system/source-control/credentials": {
       "tools": [
@@ -1554,9 +1611,9 @@
         "source_control_get_capabilities"
       ]
     },
-    "POST /api/admin/v1/workspaces/:workspaceId/system/observability/test-error": {
+    "POST /api/admin/v1/workspaces/:workspaceId/system/observability/self-test": {
       "tools": [
-        "observability_send_test_error"
+        "observability_run_self_test"
       ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/system/tool-gaps": {
@@ -1651,6 +1708,12 @@
         "assistant_admin_screen_link"
       ]
     },
+    "GET /api/admin/v1/workspaces/:workspaceId/system/assistant-live-chats": {
+      "tools": [
+        "chat_settings_get"
+      ],
+      "note": "chat_settings_get reports the same host lock as alwaysOn source host_locked"
+    },
     "GET /api/admin/v1/workspaces/:workspaceId/system/assistant-permanent-deletes": {
       "chatless": "human-act",
       "reason": "The owner reviews the permanent-delete grant in the authenticated grant screen.",
@@ -1716,9 +1779,8 @@
     },
     "GET /api/admin/v1/workspaces/:workspaceId/system/publish/destinations": {
       "tools": [
-        "deployment_get_static_publish_capabilities"
-      ],
-      "note": "Partial coverage. Reports each provider’s last successful publish, while the picker also includes prior destinations."
+        "deployment_list_publish_destinations"
+      ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/system/credential-copy": {
       "tools": [
@@ -1751,7 +1813,8 @@
       "tools": [
         "theme_write_file",
         "theme_edit_file"
-      ]
+      ],
+      "note": "Use theme_write_file with the hash from theme_read_file for the editor's version-checked full save. Use theme_edit_file for a targeted replacement."
     },
     "POST /api/admin/v1/workspaces/:workspaceId/themes/:themeId/duplicate": {
       "tools": [
@@ -1775,12 +1838,15 @@
     },
     "POST /api/admin/v1/workspaces/:workspaceId/themes/:themeId/file/reset": {
       "tools": [
-        "theme_reset_file"
-      ]
+        "theme_reset_file",
+        "theme_restore_original_release"
+      ],
+      "note": "Reset a single editable file or restore the entire generated tree of a built theme."
     },
     "POST /api/admin/v1/workspaces/:workspaceId/themes/:themeId/original": {
-      "gap": "no tool saves a theme's current files as its stored original; no existing theme tool takes it as an option",
-      "issue": "TOVU-PARITY-POST-THEMES-THEMEID-ORIGINAL"
+      "tools": [
+        "theme_save_original"
+      ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/themes/:themeId/page/publish": {
       "tools": [
@@ -2134,8 +2200,11 @@
         "redirects_create",
         "redirects_update",
         "settings.local_access.get",
-        "settings.local_access.set"
-      ]
+        "settings.local_access.set",
+        "plugins_uninstall",
+        "theme_write_file"
+      ],
+      "note": "The Agent Plugin uninstall and theme file save use the existing operator handlers. The corresponding assistant tools use their own authorization and approval policies."
     },
     "GET /api/admin/v1/local-access/mcp-connection": {
       "chatless": "secret-once",
@@ -2264,8 +2333,9 @@
     },
     "context:agent-plugins|/addons/agent-plugins": {
       "context": "entity",
-      "gap": "Page context reports the route but does not return a verified selected entity ID for this view.",
-      "issue": "TOVU-PARITY-CONTEXT-AGENT-PLUGINS-ADDONS-AGENT-PLUGINS",
+      "toolId": "get_page_context",
+      "input": {},
+      "surface": "frontend",
       "watch": "ineligible"
     },
     "context:ai-assistant": {
@@ -2312,14 +2382,16 @@
     },
     "context:collections|/collections/:contentTypeKey": {
       "context": "entity",
-      "gap": "Page context reports the route but does not return a verified selected entity ID for this view.",
-      "issue": "TOVU-PARITY-CONTEXT-COLLECTIONS-COLLECTIONS-CONTENTTYPEKEY",
+      "toolId": "get_page_context",
+      "input": {},
+      "surface": "frontend",
       "watch": "ineligible"
     },
     "context:collections|/collections/:contentTypeKey/:entryId": {
       "context": "entity",
-      "gap": "Page context reports the route but does not return a verified selected entity ID for this view.",
-      "issue": "TOVU-PARITY-CONTEXT-COLLECTIONS-COLLECTIONS-CONTENTTYPEKEY-ENTRYID",
+      "toolId": "get_page_context",
+      "input": {},
+      "surface": "frontend",
       "watch": "ineligible"
     },
     "context:comments": {
@@ -2366,8 +2438,9 @@
     },
     "context:email|/email/templates/:templateId": {
       "context": "entity",
-      "gap": "Page context reports the route but does not return a verified selected entity ID for this view.",
-      "issue": "TOVU-PARITY-CONTEXT-EMAIL-EMAIL-TEMPLATES-TEMPLATEID",
+      "toolId": "get_page_context",
+      "input": {},
+      "surface": "frontend",
       "watch": "ineligible"
     },
     "context:forms": {
@@ -2379,14 +2452,16 @@
     },
     "context:forms|/forms/:formId": {
       "context": "entity",
-      "gap": "Page context reports the route but does not return a verified selected entity ID for this view.",
-      "issue": "TOVU-PARITY-CONTEXT-FORMS-FORMS-FORMID",
+      "toolId": "get_page_context",
+      "input": {},
+      "surface": "frontend",
       "watch": "ineligible"
     },
     "context:forms|/forms/:formId/submissions": {
       "context": "entity",
-      "gap": "Page context reports the route but does not return a verified selected entity ID for this view.",
-      "issue": "TOVU-PARITY-CONTEXT-FORMS-FORMS-FORMID-SUBMISSIONS",
+      "toolId": "get_page_context",
+      "input": {},
+      "surface": "frontend",
       "watch": "ineligible"
     },
     "context:import-export": {
@@ -2405,8 +2480,9 @@
     },
     "context:integrations|/addons/integrations/:subscriptionId": {
       "context": "entity",
-      "gap": "Page context reports the route but does not return a verified selected entity ID for this view.",
-      "issue": "TOVU-PARITY-CONTEXT-INTEGRATIONS-ADDONS-INTEGRATIONS-SUBSCRIPTIONID",
+      "toolId": "get_page_context",
+      "input": {},
+      "surface": "frontend",
       "watch": "ineligible"
     },
     "context:library": {
@@ -2418,6 +2494,13 @@
     },
     "context:media": {
       "context": "route",
+      "toolId": "get_page_context",
+      "input": {},
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "context:media|/media": {
+      "context": "entity",
       "toolId": "get_page_context",
       "input": {},
       "surface": "frontend",
@@ -2439,8 +2522,9 @@
     },
     "context:menus|/menus/:menuId": {
       "context": "entity",
-      "gap": "Page context reports the route but does not return a verified selected entity ID for this view.",
-      "issue": "TOVU-PARITY-CONTEXT-MENUS-MENUS-MENUID",
+      "toolId": "get_page_context",
+      "input": {},
+      "surface": "frontend",
       "watch": "ineligible"
     },
     "context:newsletter": {
@@ -2634,14 +2718,16 @@
     },
     "context:widget-regions|/widgets/:widgetId": {
       "context": "entity",
-      "gap": "Page context reports the route but does not return a verified selected entity ID for this view.",
-      "issue": "TOVU-PARITY-CONTEXT-WIDGET-REGIONS-WIDGETS-WIDGETID",
+      "toolId": "get_page_context",
+      "input": {},
+      "surface": "frontend",
       "watch": "ineligible"
     },
     "context:widget-regions|/widgets/regions/:regionKey": {
       "context": "entity",
-      "gap": "Page context reports the route but does not return a verified selected entity ID for this view.",
-      "issue": "TOVU-PARITY-CONTEXT-WIDGET-REGIONS-WIDGETS-REGIONS-REGIONKEY",
+      "toolId": "get_page_context",
+      "input": {},
+      "surface": "frontend",
       "watch": "ineligible"
     },
     "context:widgets": {
@@ -2653,14 +2739,16 @@
     },
     "context:widgets|/widgets/:widgetId": {
       "context": "entity",
-      "gap": "Page context reports the route but does not return a verified selected entity ID for this view.",
-      "issue": "TOVU-PARITY-CONTEXT-WIDGETS-WIDGETS-WIDGETID",
+      "toolId": "get_page_context",
+      "input": {},
+      "surface": "frontend",
       "watch": "ineligible"
     },
     "context:widgets|/widgets/regions/:regionKey": {
       "context": "entity",
-      "gap": "Page context reports the route but does not return a verified selected entity ID for this view.",
-      "issue": "TOVU-PARITY-CONTEXT-WIDGETS-WIDGETS-REGIONS-REGIONKEY",
+      "toolId": "get_page_context",
+      "input": {},
+      "surface": "frontend",
       "watch": "ineligible"
     },
     "context:workspace": {
@@ -2853,6 +2941,14 @@
       "surface": "frontend",
       "watch": "ineligible"
     },
+    "frontend:page.query": {
+      "toolId": "page.query",
+      "input": {
+        "text": "Save"
+      },
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
     "frontend:page.read_text": {
       "toolId": "page.read_text",
       "input": {
@@ -2941,7 +3037,8 @@
       "toolId": "redirects_update",
       "input": {
         "id": "redirect-123",
-        "status": "disabled"
+        "status": "disabled",
+        "expectedVersion": 1
       },
       "surface": "server",
       "watch": "needs-binding"
@@ -2952,7 +3049,8 @@
       "toolId": "redirects_update",
       "input": {
         "id": "redirect-123",
-        "status": "active"
+        "status": "active",
+        "expectedVersion": 2
       },
       "surface": "server",
       "watch": "needs-binding"
@@ -2967,29 +3065,37 @@
     "request:features/ai-assistant/api/ai-assistant-api.ts|DELETE|/workspaces/${WORKSPACE_ID}/assistant/execution-credential|4f53cda18c2b": {
       "transport": "legacy",
       "action": "Remove execution credential settings",
-      "gap": "No tool removes the saved credential for the signed-in operator’s execution through the correct authorization boundary.",
-      "issue": "TOVU-PARITY-DELETE-ASSISTANT-EXECUTION-CREDENTIAL",
+      "toolId": "assistant_clear_execution_credential",
+      "input": {},
+      "surface": "server",
       "watch": "protected-needs-binding"
     },
     "request:features/ai-assistant/api/ai-assistant-api.ts|DELETE|/workspaces/${WORKSPACE_ID}/assistant/site-credential|4f53cda18c2b": {
       "transport": "legacy",
       "action": "Remove site credential settings",
-      "gap": "No tool removes the saved credential for the workspace’s visitor assistant through the correct authorization boundary.",
-      "issue": "TOVU-PARITY-DELETE-ASSISTANT-SITE-CREDENTIAL",
+      "toolId": "assistant_clear_visitor_credential",
+      "input": {},
+      "surface": "server",
       "watch": "protected-needs-binding"
     },
     "request:features/ai-assistant/api/ai-assistant-api.ts|POST|/workspaces/${WORKSPACE_ID}/assistant/execution/detect-agents|4f53cda18c2b#cached": {
       "transport": "legacy",
       "action": "Detect local agents (cached)",
-      "gap": "No tool detects installed execution agents or forces the host to refresh that detection.",
-      "issue": "TOVU-PARITY-POST-ASSISTANT-EXECUTION-DETECT-AGENTS",
+      "toolId": "assistant_detect_execution_agents",
+      "input": {
+        "force": false
+      },
+      "surface": "server",
       "watch": "needs-binding"
     },
     "request:features/ai-assistant/api/ai-assistant-api.ts|POST|/workspaces/${WORKSPACE_ID}/assistant/execution/detect-agents|4f53cda18c2b#force": {
       "transport": "legacy",
       "action": "Detect local agents (force)",
-      "gap": "No tool detects installed execution agents or forces the host to refresh that detection.",
-      "issue": "TOVU-PARITY-POST-ASSISTANT-EXECUTION-DETECT-AGENTS",
+      "toolId": "assistant_detect_execution_agents",
+      "input": {
+        "force": true
+      },
+      "surface": "server",
       "watch": "needs-binding"
     },
     "request:features/ai-assistant/api/ai-assistant-api.ts|POST|/workspaces/${WORKSPACE_ID}/assistant/execution/models|4f53cda18c2b#pasted-key": {
@@ -3012,8 +3118,11 @@
     "request:features/ai-assistant/api/ai-assistant-api.ts|POST|/workspaces/${WORKSPACE_ID}/assistant/execution/test-agent|4f53cda18c2b": {
       "transport": "legacy",
       "action": "Test local CLI agent",
-      "gap": "No tool tests the chosen CLI agent and model through the admin execution probe.",
-      "issue": "TOVU-PARITY-POST-ASSISTANT-EXECUTION-TEST-AGENT",
+      "toolId": "assistant_test_execution_agent",
+      "input": {
+        "agentId": "codex"
+      },
+      "surface": "server",
       "watch": "protected-needs-binding"
     },
     "request:features/ai-assistant/api/ai-assistant-api.ts|POST|/workspaces/${WORKSPACE_ID}/assistant/execution/test-connection|4f53cda18c2b#pasted-key": {
@@ -3057,8 +3166,12 @@
     "request:features/ai-assistant/api/ai-assistant-api.ts|PUT|/workspaces/${WORKSPACE_ID}/assistant/execution-credential|4f53cda18c2b#settings-only": {
       "transport": "legacy",
       "action": "Save execution credential settings",
-      "gap": "No tool updates non-secret provider/model settings for the signed-in operator’s execution without pasting key material.",
-      "issue": "TOVU-PARITY-PUT-ASSISTANT-EXECUTION-CREDENTIAL",
+      "toolId": "assistant_set_execution_provider_settings",
+      "input": {
+        "providerId": "anthropic",
+        "model": "configured-model"
+      },
+      "surface": "server",
       "watch": "protected-needs-binding"
     },
     "request:features/ai-assistant/api/ai-assistant-api.ts|PUT|/workspaces/${WORKSPACE_ID}/assistant/settings|4f53cda18c2b": {
@@ -3088,15 +3201,24 @@
     "request:features/ai-assistant/api/ai-assistant-api.ts|PUT|/workspaces/${WORKSPACE_ID}/assistant/site-credential|4f53cda18c2b#settings-only": {
       "transport": "legacy",
       "action": "Save site credential settings",
-      "gap": "No tool updates non-secret provider/model settings for the workspace’s visitor assistant without pasting key material.",
-      "issue": "TOVU-PARITY-PUT-ASSISTANT-SITE-CREDENTIAL",
+      "toolId": "assistant_set_visitor_provider_settings",
+      "input": {
+        "provider": "google",
+        "model": "configured-model"
+      },
+      "surface": "server",
       "watch": "protected-needs-binding"
     },
     "request:features/content-analysis/hooks/content-analysis-dependencies.hooks.ts|POST|previewPath({ pluginId })|4f53cda18c2b": {
       "transport": "legacy",
       "action": "Preview the configured analysis",
-      "gap": "No first-party callable previews an unsaved plugin-defined analysis using this form’s selected editor input.",
-      "issue": "TOVU-PARITY-PLUGIN-ANALYSIS-PREVIEW",
+      "toolId": "plugins_preview_before_save",
+      "input": {
+        "pluginId": "content-analyzer",
+        "title": "Draft title",
+        "bodyJson": {}
+      },
+      "surface": "server",
       "watch": "needs-binding"
     },
     "request:features/import-export/hooks/git-backup-dependencies.hooks.ts|POST|${BACKUPS}/plan|4f53cda18c2b": {
@@ -3130,6 +3252,17 @@
       "toolId": "site_backup_push",
       "input": {
         "planId": "approved-plan"
+      },
+      "surface": "server",
+      "watch": "protected-needs-binding"
+    },
+    "invoke:features/plugins/agent-plugin-uninstall-port.ts|POST|plugins_uninstall|d5a25eda6947": {
+      "transport": "invoke",
+      "action": "Uninstall an Agent Plugin, with memory removal chosen in the confirmation",
+      "toolId": "plugins_uninstall",
+      "input": {
+        "family": "agent-plugin",
+        "pluginId": "example-plugin"
       },
       "surface": "server",
       "watch": "protected-needs-binding"
@@ -3559,8 +3692,11 @@
     "request:features/themes/api/themes-api.ts|POST|themePath({ themeId }, { suffix: `/original` })|4f53cda18c2b": {
       "transport": "legacy",
       "action": "Save current theme as reset baseline",
-      "gap": "no tool saves a theme's current files as its stored original; no existing theme tool takes it as an option",
-      "issue": "TOVU-PARITY-POST-THEMES-THEMEID-ORIGINAL",
+      "toolId": "theme_save_original",
+      "input": {
+        "themeId": "example"
+      },
+      "surface": "server",
       "watch": "needs-binding"
     },
     "request:features/themes/api/themes-api.ts|POST|themePath({ themeId }, { suffix: `/page/publish` })|cbe01f10b7bd#publish": {
@@ -3587,14 +3723,15 @@
       "surface": "server",
       "watch": "protected-needs-binding"
     },
-    "request:features/themes/api/themes-api.ts|PUT|themePath({ themeId }, { suffix: `/file` })|f547eb0fbe69": {
-      "transport": "legacy",
-      "action": "Save full theme file",
+    "invoke:features/themes/api/themes-api.ts|POST|theme_write_file|90492511c9e9": {
+      "transport": "invoke",
+      "action": "Save full theme file if it still matches the read version",
       "toolId": "theme_write_file",
       "input": {
         "themeId": "static/example",
         "path": "pages/about.html",
-        "content": "<main>About</main>"
+        "content": "<main>About</main>",
+        "expectedHash": "0278ec47b5f21edf3ae433fb9e7951474c5b7f34d7975c2bf4e8b78ac75bdcd8"
       },
       "surface": "server",
       "watch": "needs-binding"
@@ -3640,57 +3777,82 @@
     "request:lib/assistant-chats.ts|DELETE|/${encodeURIComponent(id)}|4f53cda18c2b": {
       "transport": "legacy",
       "action": "Delete conversation",
-      "gap": "No callable deletes this stored conversation. Local-view reset leaves durable messages intact.",
-      "issue": "TOVU-PARITY-CHAT-DELETE",
+      "toolId": "assistant_chat_delete",
+      "input": {
+        "id": "conversation-id"
+      },
+      "surface": "server",
       "watch": "protected-needs-binding"
     },
     "request:lib/assistant-chats.ts|PATCH|/${encodeURIComponent(id)}|db9f1b137477": {
       "transport": "legacy",
       "action": "Rename conversation",
-      "gap": "No callable renames a stored conversation.",
-      "issue": "TOVU-PARITY-CHAT-RENAME",
+      "toolId": "assistant_chat_update",
+      "input": {
+        "id": "conversation-id",
+        "title": "Planning"
+      },
+      "surface": "server",
       "watch": "needs-binding"
     },
     "request:lib/assistant-chats.ts|PATCH|/${encodeURIComponent(id)}|89297663b881#pin": {
       "transport": "legacy",
       "action": "Pin conversation",
-      "gap": "No callable pins a conversation.",
-      "issue": "TOVU-PARITY-CHAT-PIN",
+      "toolId": "assistant_chat_update",
+      "input": {
+        "id": "conversation-id",
+        "pinned": true
+      },
+      "surface": "server",
       "watch": "needs-binding"
     },
     "request:lib/assistant-chats.ts|PATCH|/${encodeURIComponent(id)}|89297663b881#unpin": {
       "transport": "legacy",
       "action": "Unpin conversation",
-      "gap": "No callable unpins a conversation.",
-      "issue": "TOVU-PARITY-CHAT-UNPIN",
+      "toolId": "assistant_chat_update",
+      "input": {
+        "id": "conversation-id",
+        "pinned": false
+      },
+      "surface": "server",
       "watch": "needs-binding"
     },
     "request:lib/assistant-chats.ts|POST|/cleanup/apply|e593227579c5": {
       "transport": "legacy",
       "action": "Confirm cleanup",
-      "gap": "No callable deletes the exact previewed list of old chats.",
-      "issue": "TOVU-PARITY-CHAT-CLEANUP-APPLY",
+      "toolId": "assistant_chats_cleanup",
+      "input": {
+        "before": 1767225600000
+      },
+      "surface": "server",
       "watch": "protected-needs-binding"
     },
     "request:lib/assistant-chats.ts|POST|/cleanup/preview|3480493268b7": {
       "transport": "legacy",
       "action": "Preview cleanup",
-      "gap": "No callable previews which stored chats would be removed.",
-      "issue": "TOVU-PARITY-CHAT-CLEANUP-PREVIEW",
+      "toolId": "assistant_chats_cleanup_preview",
+      "input": {
+        "before": 1767225600000
+      },
+      "surface": "server",
       "watch": "needs-binding"
     },
     "request:lib/assistant-chats.ts|POST|/delete-selected|a32a5f7ad06b": {
       "transport": "legacy",
       "action": "Delete selected chats",
-      "gap": "No callable deletes an operator-selected set of durable chats.",
-      "issue": "TOVU-PARITY-CHAT-DELETE-SELECTION",
+      "toolId": "assistant_chats_delete_selected",
+      "input": {
+        "ids": ["conversation-id"]
+      },
+      "surface": "server",
       "watch": "protected-needs-binding"
     },
     "request:lib/assistant-chats.ts|POST||4f53cda18c2b": {
       "transport": "legacy",
       "action": "Create a durable conversation",
-      "gap": "No callable creates an empty or seeded durable conversation independently of starting a run.",
-      "issue": "TOVU-PARITY-CHAT-CREATE",
+      "toolId": "assistant_chat_create",
+      "input": {},
+      "surface": "server",
       "watch": "needs-binding"
     },
     "request:lib/assistant-chats.ts|PUT|/${encodeURIComponent(conversationId)}/messages/${encodeURIComponent(message.id)}|4f53cda18c2b": {
@@ -3767,36 +3929,52 @@
     }
   },
   "uiControls": {
-    "apps/admin/src/App.chrome.tsx#ScrollJumpButtons:8e6f331b3085": "tool:page.scroll",
+    "apps/admin/src/components/AssistantDock/AssistantDock.tsx#ChatCleanupSelectionActions:9f591cd6e850": "tool:assistant_chats_delete_selected",
+    "apps/admin/src/components/AssistantDock/AssistantDock.tsx#ChatCleanupPanel:a4e270aa3d62": "tool:assistant_chats_cleanup",
+    "apps/admin/src/features/ai-assistant/AiAssistant.tsx#AdminAssistantSwitch:d84cb70034d5": "tool:page.click",
+    "apps/admin/src/features/deployment/deployment-panel.tsx#DeploymentScreen.onTabChange:803863a470e6": "tool:page.click",
+    "apps/admin/src/features/sites/SitesHomeSetting.tsx#button:e11a014e9800": "tool:page.click",
+    "apps/admin/src/features/sites/StaticExportPicker.tsx#PopoverMenu:67f8980acbe9": "tool:page.click",
+    "apps/admin/src/features/sites/StaticExportPicker.tsx#button:641e4e83161f": "tool:page.click",
+    "apps/admin/src/features/sites/StaticExportPicker.tsx#div:c677f61aed37": "tool:page.click",
+    "apps/admin/src/features/source-control/source-control-panel.tsx#SourceControlShell.onTabChange:fd71afd7f1c3": "tool:page.click",
+    "apps/admin/src/panels.tsx#Skills:66d0f523a379": "tool:skills_set_enabled",
+    "apps/desktop/src/main/windows/page-window-menu.ts#click:aea00dc28356": "tool:page_window_history",
+    "apps/desktop/src/main/windows/page-window-menu.ts#click:65ba44274047": "tool:page_window_history",
+    "apps/admin/src/App.chrome.tsx#ScrollJumpButtons:60b8ffe688e5": "tool:page.scroll",
     "apps/admin/src/App.tsx#Login.onLogin:3b211518a5fe": "chatless:signature or private credential proof belongs to the account holder.",
     "apps/admin/src/components/AssistantDock/AssistantDock.tsx#ChatPane:eb19a2cc8fd5": "tool:chat.set_draft",
+    "apps/admin/src/components/AssistantDock/ChatPaneWithAgentSettings.tsx#ChatPane.onReadinessChange:2b18b2c09da0": "tool:chat.set_draft",
+    "apps/admin/src/components/LoadFailed/LoadFailed.tsx#button:3cfbf73e4ee0": "tool:page.click",
     "apps/admin/src/components/TemplateSource/TemplateSourceModal.tsx#CodeWrapToggle.onToggle:edde2422a2d9": "tool:page.click",
     "apps/admin/src/components/TemplateSource/TemplateSourceModal.tsx#button:b6d1e7e998d2": "tool:page.click",
-    "apps/admin/src/features/admin-themes/AdminThemes.tsx#button:062b6a8caca3": "tool:page.click",
-    "apps/admin/src/features/admin-themes/AdminThemes.tsx#button:0bd4ec3c3c03": "tool:page.click",
+    "apps/admin/src/features/admin-themes/AdminThemes.tsx#button:9dca1de28f9b": "tool:page.click",
+    "apps/admin/src/features/admin-themes/AdminThemes.tsx#button:2792f23d6949": "tool:page.click",
     "apps/admin/src/features/admin-ui/AdminUi.tsx#TabBar.onChange:7b4d8040c2e6": "tool:page.click",
     "apps/admin/src/features/ai-assistant/AiAssistant.tsx#AdminPermanentDeletes:d77951c4cb65": "chatless:consent must come from the owner whose authority would be delegated.",
     "apps/admin/src/features/ai-assistant/AiAssistant.tsx#AdminSubagents:70927a25231d": "chatless:consent must come from the owner whose authority would be delegated.",
     "apps/admin/src/features/ai-assistant/AiAssistant.tsx#InfoTip:08c511c333b1": "tool:page.hover",
     "apps/admin/src/features/ai-assistant/AiAssistant.tsx#InfoTip:4e48d2d48749": "tool:page.hover",
+    "apps/admin/src/features/ai-assistant/AiAssistant.tsx#HostExecutionTab.onConfigChange:65756b4146e1": "tool:settings_set_value",
     "apps/admin/src/features/ai-assistant/AiAssistant.tsx#VisitorAssistantPanel:d5aa1009e4b4": "tool:settings_set_value",
     "apps/admin/src/features/ai-assistant/AiAssistant.tsx#VisitorToolsPanel:e8d528a777a6": "tool:visitor_tool_configure",
     "apps/admin/src/features/ai-assistant/AiAssistant.tsx#button:79b83e867118": "tool:page.click",
     "apps/admin/src/features/ai-assistant/AiAssistant.tsx#button:89f8e0452db2": "tool:page.click",
     "apps/admin/src/features/ai-assistant/AiAssistant.tsx#button:b5517dc370ac": "chatless:credential entry requires the owner to supply a private token.",
     "apps/admin/src/features/ai-assistant/AiAssistant.tsx#select:5f50ca1f8fc1": "tool:page.select_option",
+    "apps/admin/src/features/ai-assistant/AiAssistant.tsx#VisitorProviderSelect:a65e8875ba4d": "tool:page.select_option",
     "apps/admin/src/features/ai-assistant/hooks/use-admin-subagents.hooks.ts#onChange:e024565e01cf": "chatless:consent must come from the owner whose authority would be delegated.",
     "apps/admin/src/features/auth/auth-host-binding.tsx#OwnerRecoverySignInScreen:54e249d335fb": "chatless:signature or private credential proof belongs to the account holder.",
     "apps/admin/src/features/auth/auth-host-binding.tsx#PasskeySignIn:6d4fafefb05a": "chatless:signature or private credential proof belongs to the account holder.",
     "apps/admin/src/features/auth/index.tsx#LoginScreen.onLogin:ff2e6aadcfa5": "chatless:signature or private credential proof belongs to the account holder.",
-    "apps/admin/src/features/authentication/model/provider-schemas.ts#key:86d07c7eaa39": "chatless:credential entry must remain private to the operator.",
-    "apps/admin/src/features/authentication/model/provider-schemas.ts#key:86d07c7eaa39.2": "chatless:credential entry must remain private to the operator.",
-    "apps/admin/src/features/authentication/model/provider-schemas.ts#key:95132a1e3632": "chatless:credential entry must remain private to the operator.",
     "apps/admin/src/features/collections/collection-entry-panel.tsx#EditorContent:e7e549634c60": "tool:page.fill",
     "apps/admin/src/features/collections/collection-entry-panel.tsx#TermPicker:d7b715fdca54": "tool:taxonomy_assign_terms",
     "apps/admin/src/features/collections/index.tsx#PublishSectionButton:2f8de004a2e3": "tool:admin.publish_content",
     "apps/admin/src/features/collections/index.tsx#PublishSectionButton:2f8de004a2e3.2": "tool:admin.publish_content",
     "apps/admin/src/features/menus/menus-panel.tsx#PublishSectionButton:c43120720e7e": "tool:admin.publish_content",
+    "apps/admin/src/features/pages/PageBodyNotice.tsx#ConfirmDialog.onCancel:de45d89cd60a": "tool:page.click",
+    "apps/admin/src/features/pages/PageBodyNotice.tsx#ConfirmDialog.onConfirm:5b8af9f4369f": "tool:pages_write_html",
+    "apps/admin/src/features/pages/PageBodyNotice.tsx#button:21aae5ec3c75": "tool:pages_write_html",
     "apps/admin/src/features/pages/ThemePageDetailsModal.tsx#a:823b1f95438d": "tool:page.click",
     "apps/admin/src/features/pages/ThemePageDetailsModal.tsx#button:99d0ac1210b2": "tool:page.click",
     "apps/admin/src/features/pages/ThemePageDetailsModal.tsx#dialog:339f1106ab1a": "tool:page.click",
@@ -3813,33 +3991,31 @@
     "apps/admin/src/features/posts/editor/header/PostEditorToolbarEnd.tsx#WiredThemePreviewReloadButton:3cb5ed1d5c85": "tool:preview_reload",
     "apps/admin/src/features/posts/hooks/use-post-editor-screen.hooks.ts#onConfirm:e9d27fbe999e": "tool:content_post_delete",
     "apps/admin/src/features/publish-content/publish-section-button-binding.tsx#JiniPublishSectionButton:dfd33e54279c": "tool:admin.publish_content",
-    "apps/admin/src/features/security/RecoveryCodesCard.tsx#JiniRecoveryCodesCard:0e9b787247ad": "chatless:signature or private credential proof belongs to the account holder.",
+    "apps/admin/src/features/security/RecoveryCodesCard.tsx#JiniRecoveryCodesCard:34c81da69932": "chatless:signature or private credential proof belongs to the account holder.",
     "apps/admin/src/features/settings/AdminAppearance.tsx#AdminAccentFields.onChange:47e443355243": "tool:page.click",
     "apps/admin/src/features/settings/AdminAppearance.tsx#AdminThemeSchemeControl:a4dacae64989": "tool:page.click",
     "apps/admin/src/features/settings/AdminAppearance.tsx#button:46c34f076ab2": "tool:page.click",
     "apps/admin/src/features/sites/CreateSiteOnboarding.tsx#InfoTip:3831818150c7": "tool:page.hover",
     "apps/admin/src/features/sites/CreateSiteOnboarding.tsx#OnboardingActions.onCancel:56af1da98e1b": "tool:page.click",
-    "apps/admin/src/features/sites/CreateSiteOnboarding.tsx#PluginTokenField.onChange:8d9532819b64": "chatless:credential values must be supplied privately by the owner.",
     "apps/admin/src/features/sites/CreateSiteOnboarding.tsx#SecretInput.onChange:33b4596a5a96": "chatless:credential values must be supplied privately by the owner.",
-    "apps/admin/src/features/sites/CreateSiteOnboarding.tsx#SecretInput.onChange:4ec268fe06d9": "chatless:credential values must be supplied privately by the owner.",
     "apps/admin/src/features/sites/CreateSiteOnboarding.tsx#button:3843f4636694": "tool:sites_create_site",
     "apps/admin/src/features/sites/CreateSiteOnboarding.tsx#button:7312745b6dc6": "tool:page.click",
     "apps/admin/src/features/sites/CreateSiteOnboarding.tsx#form:1dbd3cb8a2ff": "tool:sites_create_site",
     "apps/admin/src/features/sites/CreateSiteOnboarding.tsx#input:2cad340d0d26": "tool:page.fill",
-    "apps/admin/src/features/sites/CredentialWarnings.tsx#InfoTip:55787189e96d": "tool:site_transfer_context",
-    "apps/admin/src/features/sites/CredentialWarnings.tsx#summary:ffbaafa6f104": "tool:site_transfer_update",
+    "apps/admin/src/features/sites/CredentialWarnings.tsx#InfoTip:4fc5ca1ff98f": "tool:site_transfer_context",
+    "apps/admin/src/features/sites/CredentialWarnings.tsx#summary:87d6ee8c19ec": "tool:site_transfer_update",
     "apps/admin/src/features/sites/SiteExportTab.tsx#InfoTip:b0d13f211672": "tool:page.hover",
-    "apps/admin/src/features/sites/SiteExportTab.tsx#ShareExpiryControls:a46a3ae539aa": "tool:site_transfer_update",
+    "apps/admin/src/features/sites/SiteExportTab.tsx#ShareExpiryControls:1b602c2ac80e": "tool:site_transfer_update",
     "apps/admin/src/features/sites/SiteExportTab.tsx#StaticExportPicker:214a43bfc234": "tool:site_export_static",
-    "apps/admin/src/features/sites/SiteExportTab.tsx#a:060cdd3405a1": "tool:page.click",
-    "apps/admin/src/features/sites/SiteExportTab.tsx#button:167262d11900": "chatless:password handling stays in the owner’s private browser.",
-    "apps/admin/src/features/sites/SiteExportTab.tsx#button:3e47f19b5616": "tool:page.click",
+    "apps/admin/src/features/sites/SiteExportTab.tsx#a:c43bece1ddfc": "tool:page.click",
+    "apps/admin/src/features/sites/SiteExportTab.tsx#button:09b0122d7f3f": "chatless:password handling stays in the owner’s private browser.",
+    "apps/admin/src/features/sites/SiteExportTab.tsx#button:c404170b00e3": "tool:page.click",
     "apps/admin/src/features/sites/SiteExportTab.tsx#button:7eee32c40c56": "tool:site_share_create",
     "apps/admin/src/features/sites/SiteExportTab.tsx#button:b2108f171ffd": "chatless:password handling stays in the owner’s private browser.",
     "apps/admin/src/features/sites/SiteExportTab.tsx#button:b9c4629848c1": "tool:site_transfer_update",
     "apps/admin/src/features/sites/SiteExportTab.tsx#button:bf39b3d51432": "chatless:password handling stays in the owner’s private browser.",
-    "apps/admin/src/features/sites/SiteExportTab.tsx#button:f8c58962eff6": "tool:site_share_revoke",
-    "apps/admin/src/features/sites/SiteExportTab.tsx#input:0231c61999b1": "chatless:consent requires personal review of the credential warnings.",
+    "apps/admin/src/features/sites/SiteExportTab.tsx#button:38f427748fe6": "tool:site_share_revoke",
+    "apps/admin/src/features/sites/SiteExportTab.tsx#input:74d4c96c734c": "chatless:consent requires personal review of the credential warnings.",
     "apps/admin/src/features/sites/SiteExportTab.tsx#input:579e742840ff": "chatless:password handling stays in the owner’s private browser.",
     "apps/admin/src/features/sites/SiteExportTab.tsx#select:3e1ce67c3d49": "tool:site_transfer_update",
     "apps/admin/src/features/sites/SiteImportTab.tsx#InfoTip:c7e7bf8a6094": "tool:page.hover",
@@ -3848,13 +4024,13 @@
     "apps/admin/src/features/sites/SiteImportTab.tsx#SecretInput.onChange:d253b30caa48": "chatless:password setup requires private input from the new owner.",
     "apps/admin/src/features/sites/SiteImportTab.tsx#ShowMoreImports.onLoadMore:7c22432e156b": "tool:site_import_list",
     "apps/admin/src/features/sites/SiteImportTab.tsx#a:0325d4ee0997": "tool:page.click",
-    "apps/admin/src/features/sites/SiteImportTab.tsx#a:da8c88b169f9": "tool:page.click",
+    "apps/admin/src/features/sites/SiteImportTab.tsx#a:ced99e1018aa": "tool:page.click",
     "apps/admin/src/features/sites/SiteImportTab.tsx#button:37a6a914d408": "chatless:password setup requires private input from the new owner.",
     "apps/admin/src/features/sites/SiteImportTab.tsx#button:4c6e149c814a": "tool:site_import_backup",
     "apps/admin/src/features/sites/SiteImportTab.tsx#button:5859069d5df0": "tool:page.click",
     "apps/admin/src/features/sites/SiteImportTab.tsx#button:5e8dc44a1722": "tool:page.click",
     "apps/admin/src/features/sites/SiteImportTab.tsx#button:c2c16a44fec1": "tool:page.click",
-    "apps/admin/src/features/sites/SiteImportTab.tsx#button:f23abc3373e0": "tool:page.click",
+    "apps/admin/src/features/sites/SiteImportTab.tsx#button:d93b359ffc8d": "tool:page.click",
     "apps/admin/src/features/sites/SiteImportTab.tsx#form:3696b0fecca1": "tool:page.click",
     "apps/admin/src/features/sites/SiteImportTab.tsx#form:8dbb654d12e7": "tool:page.click",
     "apps/admin/src/features/sites/SiteImportTab.tsx#form:ec2b40e1460b": "tool:site_import_backup",
@@ -3879,14 +4055,14 @@
     "apps/admin/src/features/sites/SitesHomeSetting.tsx#input:b35232e113cd": "tool:sites_update_config",
     "apps/admin/src/features/sites/SitesHomeSetting.tsx#select:6bb375043aa1": "tool:sites_update_config",
     "apps/admin/src/features/sites/StaticExportPicker.tsx#button:77143a329d8c": "tool:site_export_static",
-    "apps/admin/src/features/sites/StaticExportPicker.tsx#input:3db1ffdafbeb": "tool:site_export_static",
-    "apps/admin/src/features/sites/StaticExportPicker.tsx#input:77f6b8066129": "tool:site_export_static",
+    "apps/admin/src/features/sites/StaticExportPicker.tsx#input:e29c595cff7e": "tool:site_export_static",
+    "apps/admin/src/features/sites/StaticExportPicker.tsx#input:2fbad1df35f3": "tool:site_export_static",
     "apps/admin/src/features/sites/hooks/site-transfer-dependencies.hooks.ts#document.createElement:6b934f7c134b": "tool:page.click",
     "apps/admin/src/features/sites/sites-list-tabs.tsx#AllSitesTabScreen:e508018433a1": "tool:settings_set_value",
     "apps/admin/src/features/sites/sites-list-tabs.tsx#SiteTrashTabScreen:f723ff8496d1": "tool:sites_restore_site",
     "apps/admin/src/features/taxonomy/TaxonomyScreen.tsx#PublishSectionButton:8c63b2dadb7e": "tool:admin.publish_content",
-    "apps/admin/src/features/themes/HeldBackThemes.tsx#button:31375d68d669": "tool:theme_check_held_back",
-    "apps/admin/src/features/themes/HeldBackThemes.tsx#button:839d11bc8967": "tool:theme_restore_held_back",
+    "apps/admin/src/features/themes/HeldBackThemes.tsx#button:cf8874143887": "tool:theme_check_held_back",
+    "apps/admin/src/features/themes/HeldBackThemes.tsx#button:7c904fae9121": "tool:theme_restore_held_back",
     "apps/admin/src/features/themes/HeldBackThemes.tsx#button:c04a75156363": "tool:theme_list_held_back",
     "apps/admin/src/features/themes/ThemeExplore.tsx#CodeWrapToggle.onToggle:edde2422a2d9": "tool:page.click",
     "apps/admin/src/features/themes/ThemeExplore.tsx#ConfirmDialog.onConfirm:5490f3e7f18c": "tool:theme_trash_file",
@@ -3898,7 +4074,7 @@
     "apps/admin/src/features/themes/ThemeExplore.tsx#a:674cc99f911a": "tool:page.navigate",
     "apps/admin/src/features/themes/ThemeExplore.tsx#button:3e97efe8e56d": "tool:page.click",
     "apps/admin/src/features/themes/ThemeExplore.tsx#button:5debe804ede9": "tool:page.navigate",
-    "apps/admin/src/features/themes/ThemeExplore.tsx#button:5ea473a64768": "tool:page.click",
+    "apps/admin/src/features/themes/ThemeExplore.tsx#button:5ea473a64768": "tool:theme_save_original",
     "apps/admin/src/features/themes/ThemeExplore.tsx#button:9d7644a5a819": "tool:theme_reset_file",
     "apps/admin/src/features/themes/ThemeExplore.tsx#button:cf578b066815": "tool:theme_set_page_published",
     "apps/admin/src/features/themes/ThemeExplore.tsx#div:393e17255c1f": "tool:page.click",
@@ -3907,7 +4083,7 @@
     "apps/admin/src/features/themes/ThemeExplore.tsx#onSelect:1d6068bc9a61": "tool:theme_rename_file",
     "apps/admin/src/features/themes/ThemeExplore.tsx#onSelect:5a1e5ca4a9c3": "tool:theme_trash_file",
     "apps/admin/src/features/themes/ThemeExplore.tsx#onSelect:da63ecb44a7b": "tool:theme_copy_file",
-    "apps/admin/src/features/themes/ThemeExplore.tsx#textarea:921d88682322": "tool:theme_read_file",
+    "apps/admin/src/features/themes/ThemeExplore.tsx#textarea:ae28c94faf0f": "tool:theme_read_file",
     "apps/admin/src/features/themes/ThemePreviewReloadButton.tsx#ThemePreviewReloadControl:b698aff4de75": "tool:preview_reload",
     "apps/admin/src/features/themes/Themes.tsx#PublishSectionButton:9dcc0f89d52e": "tool:admin.publish_content",
     "apps/admin/src/features/themes/Themes.tsx#RowMenu:9595ef34d440": "tool:page.click",
@@ -3918,14 +4094,15 @@
     "apps/admin/src/features/themes/Themes.tsx#button:15ae1e316366": "tool:theme_rescan",
     "apps/admin/src/features/themes/Themes.tsx#button:9fa8a1e1a181": "tool:page.click",
     "apps/admin/src/features/themes/Themes.tsx#button:c44c34efc145": "tool:page.click",
-    "apps/admin/src/features/themes/Themes.tsx#button:f6bcf02743aa": "tool:theme_set_active",
+    "apps/admin/src/features/themes/Themes.tsx#button:3fbd680b568f": "tool:theme_set_active",
     "apps/admin/src/features/themes/theme-card-menu.ts#onSelect:843c29ef0dbc": "tool:theme_duplicate",
     "apps/admin/src/features/themes/theme-card-menu.ts#onSelect:faeec837b894": "tool:trash_item",
+    "apps/admin/src/integrations/jini-admin/detail-controllers.hooks.ts#document.addEventListener:a9dc38239762": "tool:widgets_set_region_placements",
     "apps/admin/src/integrations/jini-admin/forms-module.hooks.ts#createElement:b224ed163b4f": "tool:admin.publish_content",
     "apps/admin/src/integrations/jini-admin/modules.hooks.ts#createElement:1d208484b20c": "tool:admin.publish_content",
     "apps/admin/src/integrations/jini-admin/redirects-module.hooks.ts#createElement:ad707ea77fdb": "tool:admin.publish_content",
     "apps/admin/src/integrations/jini-admin/security-module.hooks.ts#createElement:04cfa3ba077a": "chatless:signature or private credential proof belongs to the account holder.",
-    "apps/admin/src/integrations/jini-admin/security-module.hooks.ts#createElement:3dc0dabe5101": "chatless:signature or private credential proof belongs to the account holder.",
+    "apps/admin/src/integrations/jini-admin/security-module.hooks.ts#createElement:e253b21899a1": "chatless:signature or private credential proof belongs to the account holder.",
     "apps/admin/src/integrations/jini-admin/security-module.hooks.ts#createElement:769397e32c5f": "chatless:signature or private credential proof belongs to the account holder.",
     "apps/admin/src/integrations/jini-admin/security-module.hooks.ts#createElement:901a465616a5": "chatless:signature or private credential proof belongs to the account holder.",
     "apps/admin/src/integrations/jini-admin/seo-module.hooks.ts#createElement:c595525e5d86": "tool:admin.publish_content",
@@ -3933,6 +4110,7 @@
     "apps/admin/src/integrations/jini-kits.ts#ChatPane:eb19a2cc8fd5": "tool:chat.set_draft",
     "apps/admin/src/media-panel.ts#createElement:5898718f2ff7": "tool:media_list_providers",
     "apps/admin/src/media-panel.ts#createElement:ef384a7c08f0": "tool:media_list_providers",
+    "apps/admin/src/media-panel.ts#createElement:3e9517b922ef": "tool:media_replace_file",
     "apps/admin/src/panels.tsx#AdminUi:03d33d67fede": "tool:page.click",
     "apps/admin/src/panels.tsx#AgentPlugins:58969de12d0d": "tool:agent_plugin_memory_read",
     "apps/admin/src/panels.tsx#Analytics:94c116ee118a": "tool:analytics_list_recent_hits",
@@ -3950,6 +4128,7 @@
     "apps/admin/src/panels.tsx#ImportExport:20672b644b83": "tool:site_backup_plan",
     "apps/admin/src/panels.tsx#IntegrationDeliveries:878057816d25": "tool:webhooks_get_deliveries",
     "apps/admin/src/panels.tsx#Library:dc20b3d5d2cd": "tool:library_read",
+    "apps/admin/src/panels.tsx#Media:e590e667322a": "tool:media_upload_asset",
     "apps/admin/src/panels.tsx#Members:1044a4c056d0": "tool:members_request_magic_link",
     "apps/admin/src/panels.tsx#MenuEditor:b109fbddf78d": "tool:menus_update_menu_tree",
     "apps/admin/src/panels.tsx#Menus:93534e3e8a8d": "tool:menus_create_menu",
@@ -3994,14 +4173,12 @@
     "apps/admin/src/panels.tsx#id:4df447f32204": "tool:page.navigate",
     "apps/admin/src/panels.tsx#id:5796654f3b8b": "tool:page.navigate",
     "apps/admin/src/panels.tsx#id:59c5c6888abf": "tool:page.navigate",
-    "apps/admin/src/panels.tsx#id:603db6cc8570": "tool:page.navigate",
     "apps/admin/src/panels.tsx#id:6452557b2e0f": "tool:page.navigate",
     "apps/admin/src/panels.tsx#id:67fb47fe56af": "tool:page.navigate",
     "apps/admin/src/panels.tsx#id:6a5fa4a01db1": "tool:page.navigate",
     "apps/admin/src/panels.tsx#id:76f2a30bbf5a": "tool:page.navigate",
     "apps/admin/src/panels.tsx#id:78cd5d338cfd": "tool:page.navigate",
     "apps/admin/src/panels.tsx#id:7b6b0d3bb3b6": "tool:page.navigate",
-    "apps/admin/src/panels.tsx#id:7d1f12bd9fe2": "tool:page.navigate",
     "apps/admin/src/panels.tsx#id:7d37824ed683": "tool:page.navigate",
     "apps/admin/src/panels.tsx#id:815742e8c1dd": "tool:page.navigate",
     "apps/admin/src/panels.tsx#id:867ce8147da2": "tool:page.navigate",
@@ -4012,8 +4189,6 @@
     "apps/admin/src/panels.tsx#id:b53ae8225a37": "tool:page.navigate",
     "apps/admin/src/panels.tsx#id:ba68a9525408": "tool:page.navigate",
     "apps/admin/src/panels.tsx#id:bc0b050b8622": "tool:page.navigate",
-    "apps/admin/src/panels.tsx#id:bd7a07aff833": "tool:page.navigate",
-    "apps/admin/src/panels.tsx#id:c5ea76b736ba": "tool:page.navigate",
     "apps/admin/src/panels.tsx#id:c8227bc6cd19": "tool:page.navigate",
     "apps/admin/src/panels.tsx#id:ce668ae97b0c": "tool:page.navigate",
     "apps/admin/src/panels.tsx#id:cf5b9093a5ca": "tool:page.navigate",
@@ -4025,8 +4200,12 @@
     "apps/admin/src/panels.tsx#id:f11aedbf2ceb": "tool:page.navigate",
     "apps/admin/src/panels.tsx#id:f86c33146f62": "tool:page.navigate",
     "apps/admin/src/panels.tsx#id:fe2474b2a484": "tool:page.navigate",
-    "apps/desktop/src/renderer/App.tsx#ImportWebsite.onChooseFolder:d564b0070c97": "tool:add_site_pointer",
-    "apps/desktop/src/renderer/App.tsx#ImportWebsite.onDropFolder:00a18c6c6ee6": "tool:add_site_pointer",
+    "apps/admin/src/panels-commerce.tsx#id:7d1f12bd9fe2": "tool:page.navigate",
+    "apps/admin/src/panels-commerce.tsx#id:bd7a07aff833": "tool:page.navigate",
+    "apps/admin/src/panels-commerce.tsx#id:c5ea76b736ba": "tool:page.navigate",
+    "apps/admin/src/panels-commerce.tsx#id:603db6cc8570": "tool:page.navigate",
+    "apps/desktop/src/renderer/App.tsx#ImportWebsite.onChooseFolder:be45f59be7c5": "tool:add_site_pointer",
+    "apps/desktop/src/renderer/App.tsx#ImportWebsite.onDropFolder:0817dfb8a348": "tool:add_site_pointer",
     "apps/desktop/src/renderer/App.tsx#MainArea.onOpenProject:6c3f7d1f88a1": "tool:site_open",
     "apps/desktop/src/renderer/App.tsx#TabStrip.onSelectTab:ea85bda5fd08": "tool:site_open",
     "apps/desktop/src/renderer/CreateWebsiteOnboarding.tsx#DatabasePicker.onCustomCredentialChange:fc172f896a34": "chatless:credential material must be entered privately by the operator.",
@@ -4036,7 +4215,7 @@
     "apps/desktop/src/renderer/CreateWebsiteOnboarding.tsx#input:74e55f462185": "chatless:credential material must be entered privately by the operator.",
     "apps/desktop/src/renderer/ImportWebsite.tsx#button:97d55c8196d8": "tool:add_site_pointer",
     "apps/desktop/src/renderer/ResourcesPanel.tsx#ResourceTable.onStop:562077b9d8a5": "tool:site_power",
-    "apps/desktop/src/renderer/SharedKeys.tsx#button:20f4bd1f9833": "chatless:password or token submission requires the person’s private input.",
+    "apps/desktop/src/renderer/SharedKeys.tsx#button:bed7c4990270": "chatless:password or token submission requires the person’s private input.",
     "apps/desktop/src/renderer/SharedKeys.tsx#form:1ddbc23afd58.2": "chatless:password or token submission requires the person’s private input.",
     "apps/desktop/src/renderer/SharedKeys.tsx#input:166a66ce4b78": "chatless:password or token submission requires the person’s private input.",
     "apps/desktop/src/renderer/SharedKeys.tsx#input:25e6b122016b": "chatless:password or token submission requires the person’s private input.",
@@ -4053,27 +4232,49 @@
     "apps/desktop/src/renderer/app/SiteStartPanel.tsx#button:30e60254044a": "tool:site_power",
     "apps/desktop/src/renderer/app/SiteWorkspace.tsx#button:df95c9d78f56": "tool:site_open",
     "apps/desktop/src/renderer/app/TabStrip.tsx#button:dc052625cd50": "tool:site_open",
-    "apps/site-chat/src/SiteAssistantWidget.tsx#button:3fe2796f7917": "chatless:consent must come from the visitor reviewing the exact challenge.",
-    "apps/site-chat/src/SiteAssistantWidget.tsx#button:5ed94885f121": "chatless:consent must come from the visitor reviewing the exact challenge.",
+    "apps/site-chat/src/SiteAssistantWidget.tsx#button:79c2d298b928": "chatless:consent must come from the visitor reviewing the exact challenge.",
+    "apps/site-chat/src/SiteAssistantWidget.tsx#button:8a8e255338bb": "chatless:consent must come from the visitor reviewing the exact challenge.",
     "apps/site-chat/src/vanilla-tool-confirmation.ts#document.createElement:20d8070192db": "chatless:consent must come from the visitor reviewing the exact challenge.",
     "apps/site-chat/src/vanilla-tool-confirmation.ts#element.addEventListener:f155a486d12a": "chatless:consent must come from the visitor reviewing the exact challenge.",
     "apps/admin/src/features/ai-assistant/AiAssistant.tsx#AssistantDaemonRestart:7e5b0e4336b0": "tool:system_restart_assistant_daemon",
     "apps/admin/src/panels.tsx#Observability:a37c93100e7c": "tool:system_read_server_logs",
     "apps/admin/src/panels.tsx#Providers:996c32b35f21": "tool:external_mcp_revoke",
-    "apps/admin/src/features/settings/LocalAccessSettingsPanel.tsx#button:eb8acf47a3b3": "tool:settings.local_access.set",
-    "apps/admin/src/features/settings/LocalAccessSettingsPanel.tsx#button:3c407ec66361": "tool:settings.local_access.set",
+    "apps/admin/src/features/settings/LocalAccessSettingsPanel.tsx#ModeButton.onChange:1ea7ba1dfb03": "tool:settings.local_access.set",
+    "apps/admin/src/features/settings/LocalAccessSettingsPanel.tsx#ModeButton.onChange:1ea7ba1dfb03.2": "tool:settings.local_access.set",
+    "apps/admin/src/features/settings/LocalAccessSettingsPanel.tsx#button:3ccfab8d455f": "tool:settings.local_access.set",
     "apps/admin/src/features/settings/LocalAccessSettingsPanel.tsx#button:a59be87f7501": "chatless:credential delivery copies the current MCP bearer privately to the owning Desktop shell.",
-    "apps/admin/src/components/AssistantDock/ChatSettingsDialogWithCompaction.tsx#onChange:fdc6a90461a5": "tool:settings_set_value"
+    "apps/admin/src/components/AssistantDock/ChatSettingsDialogWithCompaction.tsx#onChange:fdc6a90461a5": "tool:settings_set_value",
+    "apps/admin/src/App.chrome.tsx#AdminThemeSchemeToggle:18636801a729": "tool:page.click",
+    "apps/admin/src/components/AssistantDock/ChatPaneWithAgentSettings.tsx#button:f6132dd20364": "tool:page.navigate",
+    "apps/admin/src/features/admin-themes/AdminThemes.tsx#button:634727552525": "tool:page.click",
+    "apps/admin/src/features/admin-themes/AdminThemes.tsx#button:5c927ab2540b": "tool:page.click",
+    "apps/admin/src/features/admin-themes/AdminThemes.tsx#div:bad745f4ce86": "tool:page.press_key",
+    "apps/admin/src/features/admin-themes/AdminThemes.tsx#div:ee61ca904c22": "tool:page.press_key",
+    "apps/admin/src/features/ai-assistant/AiAssistant.tsx#summary:ffbaafa6f104": "tool:page.click",
+    "apps/admin/src/features/deployment/PublishConsentNotice.tsx#a:9fc16e95abd8": "tool:page.navigate",
+    "apps/admin/src/features/settings/AgentBehaviorPanel.tsx#input:60457f3c9c91": "tool:settings_set_value",
+    "apps/admin/src/features/settings/CredentialMessageSettings.tsx#input:8aa762ab3041": "tool:settings_set_value",
+    "apps/admin/src/features/settings/DisposableRetentionPanel.tsx#button:1cfe5cb51254": "tool:settings_set_value",
+    "apps/admin/src/features/settings/DisposableRetentionPanel.tsx#form:02c30b01b108": "tool:settings_set_value",
+    "apps/admin/src/features/settings/DisposableRetentionPanel.tsx#input:b2b7d0bc72cd": "tool:settings_set_value",
+    "apps/admin/src/features/settings/ProviderKeysSetting.tsx#input:0d1f6369d557": "tool:settings_set_value",
+    "apps/admin/src/features/themes/Themes.tsx#ThemeGridCard.onRequestDelete:cec4e2399b50": "tool:trash_item",
+    "apps/admin/src/features/themes/ThemeExplore.tsx#button:1eb1c5813a70": "tool:page.click",
+    "apps/admin/src/features/themes/ThemeExplore.tsx#DevicePreviewToggle:7a1c48b60912": "tool:page.click",
+    "apps/admin/src/features/themes/ThemeExplore.tsx#button:743cbb107c48": "tool:page.click",
+    "apps/admin/src/features/themes/ThemeExplore.tsx#button:470ace475753": "tool:page.click",
+    "apps/admin/src/features/themes/ThemeExplore.tsx#button:e8caaca83626": "tool:page.click",
+    "apps/admin/src/features/themes/Themes.tsx#TabBar.onChange:d22ed9ed8392": "tool:page.click"
   },
   "knownGaps": {
     "apps/admin/src/App.chrome.tsx#PublishContentDialog.onCancel:88f4c17f5851": "A25",
     "apps/admin/src/App.chrome.tsx#PublishContentDialog.onPlanned:4f1da81e8508": "A25",
     "apps/admin/src/App.chrome.tsx#Toast.onDismiss:f9e825bae20c": "A05",
     "apps/admin/src/App.chrome.tsx#a:5d7ed3540b66": "A03",
-    "apps/admin/src/App.chrome.tsx#aside:ecf0cc38c5b7": "A07",
+    "apps/admin/src/App.chrome.tsx#aside:0cf8b4c97e48": "A07",
     "apps/admin/src/App.chrome.tsx#button:7159cb45219e": "A01",
     "apps/admin/src/App.chrome.tsx#button:98d8f577b7c0": "A01",
-    "apps/admin/src/App.chrome.tsx#button:b39c02a0276e": "A02",
+    "apps/admin/src/App.chrome.tsx#button:c31bf7fdbc4a": "A02",
     "apps/admin/src/App.hooks.ts#document.addEventListener:27aaff96b797": "A02",
     "apps/admin/src/App.hooks.ts#document.addEventListener:27aaff96b797.2": "A01",
     "apps/admin/src/App.tsx#ChatFab.onToggle:45caed1df40c": "A01",
@@ -4087,27 +4288,22 @@
     "apps/admin/src/App.tsx#SidebarLogoutButton.onLogout:0c1926e7e09e": "A04",
     "apps/admin/src/App.tsx#button:13f3a04befa0": "A04",
     "apps/admin/src/App.tsx#div:022c42da7223": "A02",
-    "apps/admin/src/components/AssistantDock/AssistantDock.tsx#ChatCleanupPanel:a4e270aa3d62": "A09",
-    "apps/admin/src/components/AssistantDock/AssistantDock.tsx#ChatCleanupSelectionActions:9f591cd6e850": "A09",
     "apps/admin/src/components/AssistantDock/AssistantDock.tsx#DockShell:63bbc4540f61": "A08",
     "apps/admin/src/components/AssistantDock/AssistantDock.tsx#PushToTalkMicButton:eb3fc3262d2b": "A06",
+    "apps/admin/src/features/voice-input/PushToTalkMicButton.tsx#JiniPushToTalkMicButton:a8b80b868104": "A06",
     "apps/admin/src/components/AssistantDock/chat-cleanup-kit.tsx#Button.onPress:76e83281e8c3": "A09",
     "apps/admin/src/components/EmbedInsertControl/EmbedInsertControl.tsx#JiniEmbedInsertControl:52f59bc3070e": "A42",
     "apps/admin/src/components/Select/Select.tsx#PackageSelect:e006d6e94399": "A24",
     "apps/admin/src/components/TemplateSource/TemplateSourceModal.tsx#PreviewModalShell.onClose:0ad3303c906f": "A27",
     "apps/admin/src/components/WidgetPickerDialog/WidgetPickerDialog.tsx#JiniWidgetAddControl:675d10045aa0": "A42",
-    "apps/admin/src/features/ai-assistant/AiAssistant.tsx#AdminAssistantSwitch:d84cb70034d5": "A13",
     "apps/admin/src/features/ai-assistant/AiAssistant.tsx#ByokProviderForm.onConfigChange:3a0509132ed3": "A20",
     "apps/admin/src/features/ai-assistant/AiAssistant.tsx#ByokProviderForm.onTestConnection:0212b8c645ca": "A20",
-    "apps/admin/src/features/ai-assistant/AiAssistant.tsx#ExecutionTab.onConfigChange:a03deb72634a": "A12",
     "apps/admin/src/features/ai-assistant/AiAssistant.tsx#SettingsDialogShell.onActiveTabIdChange:5854cd2c6d6e": "A150",
     "apps/admin/src/features/ai-assistant/AiAssistant.tsx#onChange:fee929f50a9d": "A12",
     "apps/admin/src/features/ai-assistant/AiAssistant.tsx#summary:fb7527b4c4d4": "A13",
-    "apps/admin/src/features/authentication/model/provider-schemas.ts#key:4d7c5352b674": "A120",
-    "apps/admin/src/features/authentication/model/provider-schemas.ts#key:4d7c5352b674.2": "A120",
-    "apps/admin/src/features/authentication/model/provider-schemas.ts#key:b632e012951e": "A120",
+    "apps/admin/src/components/HostExecutionTab.tsx#ExecutionTab:5097f4411a7a": "A12",
+    "apps/admin/src/features/authentication/model/provider-schemas.ts#key:680a04001a8e": "A120",
     "apps/admin/src/features/collections/collection-entry-panel.tsx#WidgetEmbedInsertControl:9fdad6f5e684": "A42",
-    "apps/admin/src/features/deployment/deployment-panel.tsx#DeploymentScreen.onTabChange:803863a470e6": "A135",
     "apps/admin/src/features/pages/ThemePagesTab.tsx#InfoTip:67dee9134489": "A30",
     "apps/admin/src/features/pages/ThemePagesTab.tsx#onOpenDetails:e9c04f3ad438": "A30",
     "apps/admin/src/features/posts/PostEditor.tsx#ConfirmDialog.onCancel:c7b11f13f500": "A35",
@@ -4121,11 +4317,11 @@
     "apps/admin/src/features/posts/editor/PostEditorBody.tsx#DragHandle:e79c4b067a85": "A37",
     "apps/admin/src/features/posts/editor/PostSavedPanels.tsx#ContentAnalysisCard:6d0ceda3337e": "A47",
     "apps/admin/src/features/posts/editor/bubble-menu/BubbleFormattingMenu.tsx#BubbleMenu:80aef0a17c69": "A38",
-    "apps/admin/src/features/posts/editor/bubble-menu/BubbleFormattingMenu.tsx#button:50f4e392ae3f": "A38",
-    "apps/admin/src/features/posts/editor/bubble-menu/BubbleFormattingMenu.tsx#button:aadcbadf1d2c": "A38",
-    "apps/admin/src/features/posts/editor/bubble-menu/BubbleFormattingMenu.tsx#button:b6d1aa3a2591": "A38",
+    "apps/admin/src/features/posts/editor/bubble-menu/BubbleFormattingMenu.tsx#button:be9fc611070e": "A38",
+    "apps/admin/src/features/posts/editor/bubble-menu/BubbleFormattingMenu.tsx#button:dff8a13ef0e6": "A38",
+    "apps/admin/src/features/posts/editor/bubble-menu/BubbleFormattingMenu.tsx#button:1e932773f909": "A38",
     "apps/admin/src/features/posts/editor/bubble-menu/BubbleFormattingMenu.tsx#button:c00ae0df8c24": "A38",
-    "apps/admin/src/features/posts/editor/bubble-menu/BubbleFormattingMenu.tsx#button:f45fcbfcbef7": "A38",
+    "apps/admin/src/features/posts/editor/bubble-menu/BubbleFormattingMenu.tsx#button:003ed3441743": "A38",
     "apps/admin/src/features/posts/editor/header/PostEditorToolbarEnd.tsx#PostEditorTemplatePicker:1fcc795bd4c6": "A45",
     "apps/admin/src/features/posts/editor/toolbar/Toolbar.tsx#ToolbarInsertControls:50570e1af0d4": "A42",
     "apps/admin/src/features/posts/editor/toolbar/Toolbar.tsx#ToolbarOverflowMenu:562679f953fd": "A46",
@@ -4133,28 +4329,28 @@
     "apps/admin/src/features/posts/editor/toolbar/ToolbarColorGroup.tsx#button:169f30aaf364": "A40",
     "apps/admin/src/features/posts/editor/toolbar/ToolbarColorGroup.tsx#input:3162029015bc": "A40",
     "apps/admin/src/features/posts/editor/toolbar/ToolbarColorGroup.tsx#input:d3987ee621ae": "A40",
-    "apps/admin/src/features/posts/editor/toolbar/ToolbarFormattingGroup.tsx#button:0813f6315358": "A38",
-    "apps/admin/src/features/posts/editor/toolbar/ToolbarFormattingGroup.tsx#button:1ccc7c6a824c": "A39",
-    "apps/admin/src/features/posts/editor/toolbar/ToolbarFormattingGroup.tsx#button:202e46a9bdc2": "A38",
-    "apps/admin/src/features/posts/editor/toolbar/ToolbarFormattingGroup.tsx#button:2ce6839492e8": "A39",
-    "apps/admin/src/features/posts/editor/toolbar/ToolbarFormattingGroup.tsx#button:379fe5baf188": "A38",
-    "apps/admin/src/features/posts/editor/toolbar/ToolbarFormattingGroup.tsx#button:3f0209fe74c7": "A39",
-    "apps/admin/src/features/posts/editor/toolbar/ToolbarFormattingGroup.tsx#button:4cc312f176a4": "A41",
-    "apps/admin/src/features/posts/editor/toolbar/ToolbarFormattingGroup.tsx#button:61838113b55d": "A39",
-    "apps/admin/src/features/posts/editor/toolbar/ToolbarFormattingGroup.tsx#button:672d5ab59e78": "A41",
-    "apps/admin/src/features/posts/editor/toolbar/ToolbarFormattingGroup.tsx#button:827d9c2cb4de": "A39",
-    "apps/admin/src/features/posts/editor/toolbar/ToolbarFormattingGroup.tsx#button:88febc128748": "A39",
-    "apps/admin/src/features/posts/editor/toolbar/ToolbarFormattingGroup.tsx#button:8ef08226f975": "A39",
-    "apps/admin/src/features/posts/editor/toolbar/ToolbarFormattingGroup.tsx#button:9341bf54bcdc": "A38",
-    "apps/admin/src/features/posts/editor/toolbar/ToolbarFormattingGroup.tsx#button:9a5a5d67289b": "A38",
+    "apps/admin/src/features/posts/editor/toolbar/ToolbarFormattingGroup.tsx#button:89ee85f31748": "A38",
+    "apps/admin/src/features/posts/editor/toolbar/ToolbarFormattingGroup.tsx#button:347479e32991": "A39",
+    "apps/admin/src/features/posts/editor/toolbar/ToolbarFormattingGroup.tsx#button:4bfe6c7285c2": "A38",
+    "apps/admin/src/features/posts/editor/toolbar/ToolbarFormattingGroup.tsx#button:f5a4203fdb71": "A39",
+    "apps/admin/src/features/posts/editor/toolbar/ToolbarFormattingGroup.tsx#button:a03f82b5eb43": "A38",
+    "apps/admin/src/features/posts/editor/toolbar/ToolbarFormattingGroup.tsx#button:e1dc535f2bb7": "A39",
+    "apps/admin/src/features/posts/editor/toolbar/ToolbarFormattingGroup.tsx#button:3c8df70e6b06": "A41",
+    "apps/admin/src/features/posts/editor/toolbar/ToolbarFormattingGroup.tsx#button:f7cea23082b3": "A39",
+    "apps/admin/src/features/posts/editor/toolbar/ToolbarFormattingGroup.tsx#button:5c6378c19b1f": "A41",
+    "apps/admin/src/features/posts/editor/toolbar/ToolbarFormattingGroup.tsx#button:d21a39330e38": "A39",
+    "apps/admin/src/features/posts/editor/toolbar/ToolbarFormattingGroup.tsx#button:6c5b0a8a18b0": "A39",
+    "apps/admin/src/features/posts/editor/toolbar/ToolbarFormattingGroup.tsx#button:9c792ce28032": "A39",
+    "apps/admin/src/features/posts/editor/toolbar/ToolbarFormattingGroup.tsx#button:18f1861d202e": "A38",
+    "apps/admin/src/features/posts/editor/toolbar/ToolbarFormattingGroup.tsx#button:821ca1c5873d": "A38",
     "apps/admin/src/features/posts/editor/toolbar/ToolbarFormattingGroup.tsx#button:a8f15917a907": "A39",
     "apps/admin/src/features/posts/editor/toolbar/ToolbarFormattingGroup.tsx#button:b573e7ed9bda": "A38",
-    "apps/admin/src/features/posts/editor/toolbar/ToolbarFormattingGroup.tsx#button:b76cf135447d": "A39",
-    "apps/admin/src/features/posts/editor/toolbar/ToolbarFormattingGroup.tsx#button:be164bef72d6": "A39",
-    "apps/admin/src/features/posts/editor/toolbar/ToolbarFormattingGroup.tsx#button:da6866b841ab": "A38",
+    "apps/admin/src/features/posts/editor/toolbar/ToolbarFormattingGroup.tsx#button:11a4068cda14": "A39",
+    "apps/admin/src/features/posts/editor/toolbar/ToolbarFormattingGroup.tsx#button:d2cc99392587": "A39",
+    "apps/admin/src/features/posts/editor/toolbar/ToolbarFormattingGroup.tsx#button:9d4566ab3c63": "A38",
     "apps/admin/src/features/posts/editor/toolbar/ToolbarFormattingGroup.tsx#button:dd48a5d54cc9": "A39",
-    "apps/admin/src/features/posts/editor/toolbar/ToolbarFormattingGroup.tsx#button:e7dba95abb08": "A38",
-    "apps/admin/src/features/posts/editor/toolbar/ToolbarFormattingGroup.tsx#button:f45fcbfcbef7": "A38",
+    "apps/admin/src/features/posts/editor/toolbar/ToolbarFormattingGroup.tsx#button:5fb81bd7d176": "A38",
+    "apps/admin/src/features/posts/editor/toolbar/ToolbarFormattingGroup.tsx#button:003ed3441743": "A38",
     "apps/admin/src/features/posts/editor/toolbar/ToolbarFormattingGroup.tsx#select:0518626aee57": "A39",
     "apps/admin/src/features/posts/editor/toolbar/ToolbarTypographyGroup.tsx#TypographySelect.onSelect:3a2716eb559e": "A40",
     "apps/admin/src/features/posts/editor/toolbar/ToolbarTypographyGroup.tsx#TypographySelect.onSelect:442587987106": "A40",
@@ -4176,22 +4372,13 @@
     "apps/admin/src/features/posts/hooks/use-post-editor-screen.hooks.ts#onSave:7b2c0b539dd7": "A34",
     "apps/admin/src/features/posts/hooks/use-post-editor.hooks.ts#onDrop:fe889463b677": "A43",
     "apps/admin/src/features/settings/AdminAppearance.tsx#input:0560eb8a9c44": "A23",
-    "apps/admin/src/features/sites/CreateSiteOnboarding.tsx#a:965c5327d91c": "A51",
-    "apps/admin/src/features/sites/CreateSiteOnboarding.tsx#input:fff5e84f84ae": "A49",
     "apps/admin/src/features/sites/SiteImportTab.tsx#FileDropzone.onFiles:bf3f1be559e6": "A65",
     "apps/admin/src/features/sites/SiteImportTab.tsx#button:bf10613cf823": "A65",
-    "apps/admin/src/features/sites/Sites.hooks.tsx#onSelect:7537d70c1a3f": "A49",
     "apps/admin/src/features/sites/SitesHomeSetting.tsx#SettingsDialogShell.onClose:a3d233035b01": "A72",
-    "apps/admin/src/features/sites/SitesHomeSetting.tsx#button:9c5ed69b8f38": "A72",
-    "apps/admin/src/features/sites/StaticExportPicker.tsx#PopoverMenu:67f8980acbe9": "A76",
-    "apps/admin/src/features/sites/StaticExportPicker.tsx#button:eed9b1ac41c9": "A76",
-    "apps/admin/src/features/sites/StaticExportPicker.tsx#div:c677f61aed37": "A76",
-    "apps/admin/src/features/source-control/source-control-panel.tsx#SourceControlShell.onTabChange:fd71afd7f1c3": "A96",
     "apps/admin/src/features/themes/HeldBackThemes.tsx#Toast.onDismiss:c9a76774a4cc": "A05",
     "apps/admin/src/features/themes/ThemeExplore.tsx#ConfirmDialog.onCancel:11f8791d8a23": "A89",
     "apps/admin/src/features/themes/ThemeExplore.tsx#ConfirmDialog.onCancel:32be03634efa": "A89",
     "apps/admin/src/features/themes/ThemeExplore.tsx#ConfirmDialog.onCancel:8569f9e8edc8": "A89",
-    "apps/admin/src/features/themes/ThemeExplore.tsx#DevicePreviewToggle:3a873ffa305f": "A86",
     "apps/admin/src/features/themes/ThemeExplore.tsx#InfoTip:075880aed4b3": "A89",
     "apps/admin/src/features/themes/ThemeExplore.tsx#InfoTip:559c9735cc61": "A89",
     "apps/admin/src/features/themes/ThemeExplore.tsx#ThemeExploreFullscreenDialog.onBackdropClick:30800fd660fe": "A86",
@@ -4201,12 +4388,8 @@
     "apps/admin/src/features/themes/ThemeExplore.tsx#ThemeExploreShowAllToggle:58c71bd65976": "A86",
     "apps/admin/src/features/themes/ThemeExplore.tsx#Toast.onDismiss:30af9ff5d83f": "A05",
     "apps/admin/src/features/themes/ThemeExplore.tsx#Toast.onDismiss:da8b192cd630": "A05",
-    "apps/admin/src/features/themes/ThemeExplore.tsx#button:350f06c1295c": "A86",
-    "apps/admin/src/features/themes/ThemeExplore.tsx#button:3b398ef7030d": "A86",
     "apps/admin/src/features/themes/ThemeExplore.tsx#button:795415ff132c": "A81",
     "apps/admin/src/features/themes/ThemeExplore.tsx#button:c9b73d9ab814": "A81",
-    "apps/admin/src/features/themes/ThemeExplore.tsx#button:ca83d1964947": "A86",
-    "apps/admin/src/features/themes/ThemeExplore.tsx#button:dfd83621c961": "A86",
     "apps/admin/src/features/themes/ThemeExplore.tsx#dialog:8f34720e433e": "A86",
     "apps/admin/src/features/themes/ThemeExplore.tsx#div:ffdccb619675": "A86",
     "apps/admin/src/features/themes/ThemeExplore.tsx#onChange:319c650cceec": "A86",
@@ -4215,16 +4398,11 @@
     "apps/admin/src/features/themes/Themes.tsx#RescanToast.onDismiss:c0e805d13833": "A05",
     "apps/admin/src/features/themes/Themes.tsx#SuccessToast.onDismiss:c4ca7ea3d62c": "A05",
     "apps/admin/src/features/themes/Themes.tsx#SuccessToast.onDismiss:e802f2f5f8f8": "A05",
-    "apps/admin/src/features/themes/Themes.tsx#TabBar.onChange:d22ed9ed8392": "A86",
-    "apps/admin/src/features/themes/Themes.tsx#Toast.onDismiss:a1d87bb59b92": "A05",
-    "apps/admin/src/features/themes/Themes.tsx#Toast.onDismiss:a1d87bb59b92.2": "A05",
+    "apps/admin/src/features/themes/ThemeOperationToasts.tsx#Toast.onDismiss:a1d87bb59b92": "A05",
+    "apps/admin/src/features/themes/ThemeOperationToasts.tsx#Toast.onDismiss:a1d87bb59b92.2": "A05",
     "apps/admin/src/features/themes/Themes.tsx#Toast.onDismiss:a1df291e0d0f": "A05",
     "apps/admin/src/features/themes/hooks/use-theme-explore.hooks.ts#window.addEventListener:6daf7ab759d1": "A81",
-    "apps/admin/src/features/voice-input/PushToTalkMicButton.tsx#button:f6ad8a37cdef": "A06",
-    "apps/admin/src/features/voice-input/hooks/use-space-hold-to-talk.hooks.ts#textarea.addEventListener:880ce527e682": "A06",
     "apps/admin/src/hooks/use-tovu-execution-adapters.hooks.ts#onConfigChange:fadb5e5734e4": "A12",
-    "apps/admin/src/integrations/jini-kits.ts#createElement:fcfe4162dfb5": "A94",
-    "apps/admin/src/integrations/jini-kits.ts#onChange:9d653dd4b02c": "A94",
     "apps/admin/src/lib/admin-recovery-boundary.tsx#a:85951a3f46d9": "A95",
     "apps/admin/src/lib/admin-recovery-boundary.tsx#button:7a4e45fdd79f": "A95",
     "apps/admin/src/lib/media-embed-extension.tsx#MediaEditDialog.onCancel:df7261a5fbd5": "A43",
@@ -4252,7 +4430,6 @@
     "apps/admin/src/lib/widget-embed-extension.tsx#button:6a7051381325": "A44",
     "apps/admin/src/lib/widget-embed-extension.tsx#button:71b01fd67374": "A44",
     "apps/admin/src/lib/widget-embed-extension.tsx#button:f8a4ed4d6099": "A44",
-    "apps/admin/src/media-panel.ts#createElement:e0684f5759d7": "A147",
     "apps/admin/src/panels.tsx#AdminRecoveryBoundary:6b528a6c4347": "A95",
     "apps/admin/src/panels.tsx#AiAssistant:f24b4858d1fa": "A108",
     "apps/admin/src/panels.tsx#Authentication:66880d2d8216": "A120",
@@ -4262,25 +4439,24 @@
     "apps/admin/src/panels.tsx#Routines:61b7bb44e2b4": "A104",
     "apps/admin/src/panels.tsx#Security:8f6fb4eb7f42": "A136",
     "apps/admin/src/panels.tsx#SettingsUi:913cc46312db": "A138",
-    "apps/admin/src/panels.tsx#Skills:66d0f523a379": "A129",
     "apps/admin/src/panels.tsx#SourceControl:c530e76c6977": "A96",
     "apps/desktop/src/main/updates/settings-menu.ts#automaticUpdatesMenu:40ab55afe53e": "D05",
     "apps/desktop/src/main/updates/settings-menu.ts#click:999bccb8679b": "D02",
     "apps/desktop/src/main/updates/settings-menu.ts#click:b59b0f66b6bd": "D02",
     "apps/desktop/src/main/updates/settings-menu.ts#maximumLiveSiteViewsMenu:3a2c5252400b": "D06",
     "apps/desktop/src/main/updates/settings-menu.ts#productTelemetryMenu:745ba9d39f79": "D05",
-    "apps/desktop/src/main/updates/settings-menu.ts#role:1baf5e2ce072": "D01",
-    "apps/desktop/src/main/updates/settings-menu.ts#role:607cebcef59a": "D01",
-    "apps/desktop/src/main/updates/settings-menu.ts#role:7e27fcda964c": "D01",
-    "apps/desktop/src/main/updates/settings-menu.ts#role:f673d2ca6eeb": "D01",
+    "apps/desktop/src/main/windows/page-window-menu.ts#role:7e27fcda964c": "D01",
+    "apps/desktop/src/main/windows/page-window-menu.ts#role:f673d2ca6eeb": "D01",
+    "apps/desktop/src/main/windows/page-window-menu.ts#role:1baf5e2ce072": "D01",
+    "apps/desktop/src/main/windows/page-window-menu.ts#role:607cebcef59a": "D01",
     "apps/desktop/src/renderer/App.tsx#CreateWebsiteHost.onBack:7e7858971d71": "D13",
     "apps/desktop/src/renderer/App.tsx#CreateWebsiteHost.onCreate:64bd9d71a65e": "D12",
     "apps/desktop/src/renderer/App.tsx#FindBar:ef5d3f851ec3": "D04",
     "apps/desktop/src/renderer/App.tsx#ImportWebsite.onAddressChange:84471c7bd843": "D20",
     "apps/desktop/src/renderer/App.tsx#ImportWebsite.onBack:e6c5c6216f9c": "D18",
     "apps/desktop/src/renderer/App.tsx#ImportWebsite.onCancelImport:6f979cfb2fb1": "D18",
-    "apps/desktop/src/renderer/App.tsx#ImportWebsite.onImportAddress:6ccde339e361": "D20",
-    "apps/desktop/src/renderer/App.tsx#ImportWebsite.onImportArchive:1ffafd59def1": "D20",
+    "apps/desktop/src/renderer/App.tsx#ImportWebsite.onImportAddress:d3071bd593fd": "D20",
+    "apps/desktop/src/renderer/App.tsx#ImportWebsite.onImportArchive:4c54550d0907": "D20",
     "apps/desktop/src/renderer/App.tsx#MainArea.onCloseAppearance:efd832a5b884": "D08",
     "apps/desktop/src/renderer/App.tsx#MainArea.onCreateWebsite:724505142d60": "D12",
     "apps/desktop/src/renderer/App.tsx#MainArea.onDeleteProject:f6fff4d31eae": "D31",
@@ -4309,7 +4485,7 @@
     "apps/desktop/src/renderer/CreateWebsiteOnboarding.tsx#InfoTip:15422557de32": "D16",
     "apps/desktop/src/renderer/CreateWebsiteOnboarding.tsx#InfoTip:9545b0c0e540": "D16",
     "apps/desktop/src/renderer/CreateWebsiteOnboarding.tsx#WebsiteOnboardingIntro.onBack:cf90591b2d95": "D13",
-    "apps/desktop/src/renderer/CreateWebsiteOnboarding.tsx#a:062bd0ae479a": "D16",
+    "apps/desktop/src/renderer/CreateWebsiteOnboarding.tsx#a:70679aadb165": "D16",
     "apps/desktop/src/renderer/CreateWebsiteOnboarding.tsx#button:4e0d10989d03": "D13",
     "apps/desktop/src/renderer/CreateWebsiteOnboarding.tsx#button:80fd30fe970e": "D16",
     "apps/desktop/src/renderer/CreateWebsiteOnboarding.tsx#button:dca457dc8907": "D13",
@@ -4337,15 +4513,15 @@
     "apps/desktop/src/renderer/ResourcesPanel.tsx#Shell.onClose:07d39e8fd957": "D21",
     "apps/desktop/src/renderer/ResourcesPanel.tsx#button:547ca2b55210": "D21",
     "apps/desktop/src/renderer/SharedKeys.tsx#SharedKeys.onClose:9b23978f51d4": "D24",
-    "apps/desktop/src/renderer/SharedKeys.tsx#button:074e4f969e20": "D26",
-    "apps/desktop/src/renderer/SharedKeys.tsx#button:0c1a2fb28ec5": "D25",
+    "apps/desktop/src/renderer/SharedKeys.tsx#button:d82c952452d9": "D26",
+    "apps/desktop/src/renderer/SharedKeys.tsx#button:196a887b6072": "D25",
     "apps/desktop/src/renderer/SharedKeys.tsx#button:6d711da4346e": "D28",
     "apps/desktop/src/renderer/SharedKeys.tsx#button:7e0b98fd9bf0": "D28",
-    "apps/desktop/src/renderer/SharedKeys.tsx#button:993cfed4c130": "D25",
+    "apps/desktop/src/renderer/SharedKeys.tsx#button:6a8e6bd8e5a2": "D25",
     "apps/desktop/src/renderer/SharedKeys.tsx#button:9b6bb7eeaa46": "D24",
     "apps/desktop/src/renderer/SharedKeys.tsx#button:e3fcb56fa609": "D24",
     "apps/desktop/src/renderer/SharedKeys.tsx#button:ea53901731be": "D24",
-    "apps/desktop/src/renderer/SharedKeys.tsx#button:f9e752feaec2": "D24",
+    "apps/desktop/src/renderer/SharedKeys.tsx#button:edf80d818c25": "D24",
     "apps/desktop/src/renderer/SharedKeys.tsx#dialog:050dc858a442": "D24",
     "apps/desktop/src/renderer/SharedKeys.tsx#form:1ddbc23afd58": "D26",
     "apps/desktop/src/renderer/SharedKeys.tsx#form:1ddbc23afd58.3": "D28",
@@ -4365,16 +4541,16 @@
     "apps/desktop/src/renderer/SiteGrid.tsx#SiteCardPin.onToggle:a0b0d65feb4a": "D30",
     "apps/desktop/src/renderer/SiteGrid.tsx#SiteListToolbar:4f65cef26428": "D30",
     "apps/desktop/src/renderer/SiteGrid.tsx#button:131fa38633c4": "D31",
-    "apps/desktop/src/renderer/SiteGrid.tsx#button:2c6aa3aae716": "D31",
+    "apps/desktop/src/renderer/SiteGrid.tsx#button:922ade9a4dc9": "D31",
     "apps/desktop/src/renderer/SiteGrid.tsx#button:37d2078a3e1f": "D33",
-    "apps/desktop/src/renderer/SiteGrid.tsx#button:3d47cc0300f9": "D33",
-    "apps/desktop/src/renderer/SiteGrid.tsx#button:45d08ea5fca1": "D33",
-    "apps/desktop/src/renderer/SiteGrid.tsx#button:4ce22f9708d1": "D34",
+    "apps/desktop/src/renderer/SiteCardMenu.tsx#button:a6dc445b04f7": "D33",
+    "apps/desktop/src/renderer/SiteCardMenu.tsx#button:a1b0f5820ff3": "D33",
+    "apps/desktop/src/renderer/SiteCardMenu.tsx#button:4ce22f9708d1": "D34",
     "apps/desktop/src/renderer/SiteGrid.tsx#button:505b7746539b": "D33",
-    "apps/desktop/src/renderer/SiteGrid.tsx#button:743d42059a08": "D30",
+    "apps/desktop/src/renderer/SiteCardMenu.tsx#button:743d42059a08": "D30",
     "apps/desktop/src/renderer/SiteGrid.tsx#button:b17ac0f379cc": "D32",
     "apps/desktop/src/renderer/SiteGrid.tsx#button:d296b927f99d": "D31",
-    "apps/desktop/src/renderer/SiteGrid.tsx#button:fc4633bb5984": "D31",
+    "apps/desktop/src/renderer/SiteCardMenu.tsx#button:fc4633bb5984": "D31",
     "apps/desktop/src/renderer/SiteGrid.tsx#input:c5a6b3ddab79": "D33",
     "apps/desktop/src/renderer/SitesFolders.tsx#Shell.onClose:4d6db1940b45": "D35",
     "apps/desktop/src/renderer/SitesFolders.tsx#button:02435831426c": "D35",
@@ -4412,7 +4588,7 @@
     "apps/desktop/src/renderer/app/SettingsControl.tsx#button:9088779071dc": "D07",
     "apps/desktop/src/renderer/app/SettingsControl.tsx#button:92e1af1617c8": "D09",
     "apps/desktop/src/renderer/app/SettingsControl.tsx#button:d5706edcdcf5": "D06",
-    "apps/desktop/src/renderer/app/SettingsControl.tsx#div:aae3bfb0afd2": "D07",
+    "apps/desktop/src/renderer/KeyboardMenuSurface.tsx#div:609e18bdd2c5": "D07",
     "apps/desktop/src/renderer/app/SiteWorkspace.tsx#ExpandToggle.onToggle:62be9da62239": "D38",
     "apps/desktop/src/renderer/app/SiteWorkspace.tsx#SiteWorkspace.onToggleExpanded:e07e1574cd86": "D38",
     "apps/desktop/src/renderer/app/SiteWorkspace.tsx#button:09226a46032f": "D37",
@@ -4445,7 +4621,7 @@
     "apps/desktop/src/renderer/app/TopNav.tsx#SettingsControl.onThemeChange:bda124a316e8": "D09",
     "apps/desktop/src/renderer/app/TopNav.tsx#TopNavLinks.onSelectSection:c387bb240a02": "D10",
     "apps/desktop/src/renderer/app/TopNav.tsx#button:0e1b594edd20": "D10",
-    "apps/desktop/src/renderer/storage-sheet-slot.tsx#button:0ab95ec04612": "D39",
+    "apps/desktop/src/renderer/storage-sheet-slot.tsx#button:45950430b363": "D39",
     "apps/desktop/src/renderer/use-site-rename.hooks.ts#document.addEventListener:ba548aeb5fe7": "D33",
     "apps/desktop/src/renderer/use-sites-folders-dialog.hooks.ts#onRemove:2437c2dc5cb9": "D35",
     "apps/desktop/src/renderer/use-sites-folders-dialog.hooks.ts#onSubmit:1f1b2d94a3e9": "D35",
@@ -4455,11 +4631,11 @@
     "apps/site-chat/src/SiteAssistantHeader.tsx#EmbedChatHeader.onReset:0fbb4455b6e4": "S02",
     "apps/site-chat/src/SiteAssistantHeader.tsx#button:46fabd199703": "S01",
     "apps/site-chat/src/SiteAssistantWidget.tsx#ChatFab.onToggle:4c0716e7376a": "S01",
-    "apps/site-chat/src/SiteAssistantWidget.tsx#ChatPane:c0d734f2c6f3": "S03",
+    "apps/site-chat/src/SiteAssistantWidget.tsx#ChatPane:bb59e452ecc6": "S03",
     "apps/site-chat/src/SiteAssistantWidget.tsx#SiteAssistantHeader.onClose:edea2ee1e4f1": "S01",
     "apps/site-chat/src/SiteAssistantWidget.tsx#SiteAssistantHeader.onReset:ffc5396e6633": "S02",
     "apps/site-chat/src/loader-host.ts#events.addEventListener:462ae5bc357a": "S01",
-    "apps/site-chat/src/loader-host.ts#events.addEventListener:65ed8720711f": "S01",
+    "apps/site-chat/src/loader-host.ts#events.addEventListener:5e8b9d0a0e7b": "S01",
     "apps/site-chat/src/vanilla-host.ts#suggestions:86701f243aa9": "S03"
   }
 }

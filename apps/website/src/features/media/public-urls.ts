@@ -26,3 +26,5 @@ export function resolveMediaPublicUrls(
     transformRepo: deps.transformDefinitionRepo ?? null,
   });
 }
+
+export { findPhoto, latestPhotoTransform, LEGACY_ORIGINAL_TRANSFORM, photoRenditionPath } from "./public-photo-renditions.js";

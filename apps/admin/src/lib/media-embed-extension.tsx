@@ -6,6 +6,7 @@ import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from "@tip
 import { MediaPickerDialog } from "../components/MediaPickerDialog/media-picker-host";
 import { MediaEditDialog } from "@jini-ai/cms/react/media/MediaEditDialog/MediaEditDialog";
 import { insertBlockAtom } from "./block-atom-insert";
+import { VIDEO_ELEMENT_UNAVAILABLE } from "../features/media/media-i18n";
 import { useWiredMediaEmbedNodeView } from "./media-embed-extension.hooks";
 import type { MediaPreviewKind } from "@jini-ai/admin/shell/lib/media-embed-extension.hooks";
 
@@ -76,6 +77,7 @@ export function MediaEmbedNodeView({
           alt: view.alt,
           assetId: view.assetId,
           previewKind: view.previewKind,
+          videoFallback: view.t({ key: VIDEO_ELEMENT_UNAVAILABLE }),
         })
       ) : (
         <span className="media-embed-node__broken-label" role="img" aria-label={view.t({ key: "Broken media reference" })}>
@@ -109,14 +111,14 @@ export function MediaEmbedNodeView({
  *  this codebase's complexity-ceiling precedent ({@link MediaImageNodeView},
  *  `widget-embed-extension.tsx`'s `WidgetEmbedStatus`). `key={assetId}` gives each asset a fresh
  *  element, so a Replace never reuses the previous asset's media element. */
-function renderPreview(props: { previewSrc: string; alt: string; assetId: string; previewKind: MediaPreviewKind }) {
+function renderPreview(props: { previewSrc: string; alt: string; assetId: string; previewKind: MediaPreviewKind; videoFallback: string }) {
   if (props.previewKind === "pending") return null;
   if (props.previewKind === "image") {
     return <img key={props.assetId} className="media-embed-node__preview" src={props.previewSrc} alt={props.alt} />;
   }
   return (
     <video key={props.assetId} className="media-embed-node__preview" src={props.previewSrc} controls>
-      {props.alt || "Your browser does not support the video tag."}
+      {props.alt || props.videoFallback}
     </video>
   );
 }

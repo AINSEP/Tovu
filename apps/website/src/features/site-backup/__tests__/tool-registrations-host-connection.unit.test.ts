@@ -23,6 +23,7 @@ import * as sourceControlStore from "@jini-ai/devops/source-control/site/store";
 import { InMemoryKeyring } from "../../webhooks/keyring.env.js";
 import { AesGcmSecretSealer } from "@jini-ai/platform/secrets";
 import { FakeGitHub } from "./fixtures/fake-github.js";
+import { TOVU_BUNDLED_PLUGIN_IDS } from "#src/server/runtime/composition/site-deps/bundled-plugin-ids";
 
 /** A database port the plan must never reach in this scenario. */
 class UntouchedDbOps implements DbOpsPort {
@@ -52,7 +53,7 @@ test("an unexpected host-connection lookup failure propagates unchanged and take
     loadSourceControlProviders: githubFromSource,
     dbOps,
     siteBackupSanitize: async () => assert.fail("must not sanitize before resolving the host connection"),
-    siteBackupSources: { siteDir, mediaUploadsDir: null, themesDir: path.join(siteDir, "themes"), skillsDir: path.join(siteDir, "skills"), tovuVersion: "0.1.0",
+    siteBackupSources: { siteDir, mediaUploadsDir: null, themesDir: path.join(siteDir, "themes"), bundledPluginIds: TOVU_BUNDLED_PLUGIN_IDS, skillsDir: path.join(siteDir, "skills"), tovuVersion: "0.1.0",
       agentPlugins: resolveAgentPluginLayout({ siteDir: process.cwd() }, { env: { TOVU_AGENT_PLUGINS_DIR: path.join(siteDir, "agent-plugins") } }) },
     siteBackupFailureLog: () => {},
   }, surfaces: { surfaceExchanges } }, {});

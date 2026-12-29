@@ -6,7 +6,6 @@ import type { Express } from "express";
 import { consumeConfirmationToken } from "@jini-ai/user-management/newsletter/confirmation";
 import { newsletterConfirmRoute } from "@jini-ai/user-management/public-http/routes/newsletter/confirm";
 import { mountPublicRawRoute } from "#src/server/inbound/admin-http/admin-raw-route-ports";
-import { stampNewsletterFailure } from "./newsletter-failure-stamp.js";
 import { buildConfirmationDeps } from "#src/features/newsletter/deps-builders";
 import type { NewsletterPublicRouteDeps } from "./newsletter-deps.js";
 
@@ -17,16 +16,15 @@ import type { NewsletterPublicRouteDeps } from "./newsletter-deps.js";
  * Everything is read per request, as the hand-written route did: tests swap repository methods after registration.
  */
 export function registerPublicNewsletterConfirmRoute({ app, deps, errors }: { app: Express; deps: NewsletterPublicRouteDeps; errors: RouteErrorPorts }, _optional: Record<string, never> = {}): void {
-  const record = ({ error }: { error: unknown }) => reportServerFailure({ error, operation: "public:newsletter-confirm" }, { reporter: errors.reporter });
   mountPublicRawRoute({
     errors,
     app, handlerName: "forwardRejection",
-    spec: stampNewsletterFailure({ spec: newsletterConfirmRoute, record }),
+    spec: newsletterConfirmRoute,
     deps: {
       ready: () => deps.newsletterReady,
       consume: ({ rawToken }) => consumeConfirmationToken({ deps: buildConfirmationDeps({ deps }), input: { workspaceId: deps.workspaceId, rawToken } }),
       onSubscribed: (_required: { listId: string; eventId: string }): void => { throw new Error("bound per request by requestDeps"); },
-      reportFailure: record,
+      reportFailure: ({ error }: { error: unknown }) => reportServerFailure({ error, operation: "public:newsletter-confirm" }, { reporter: errors.reporter }),
     },
     failure: { operation: "public:newsletter-confirm", visitorError: "The site couldn’t complete subscription confirmation." },
   }, {

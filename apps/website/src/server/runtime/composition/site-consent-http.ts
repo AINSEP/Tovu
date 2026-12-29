@@ -8,10 +8,9 @@ import type { ConsentReply, ConsentRequestFacts, SiteConsentRuntimeHost, SiteCon
 import { consentRateLimitKey, createConsentFileRecords, createNodeConsentFiles } from '@jini-ai/cookie-consent/node';
 import { createNodeAtomicFilesystem, writeJsonFileAtomic } from '@jini-ai/platform/fs';
 import { describeErrorForLog } from '@jini-ai/core/model-facing-tool-errors';
-import { formatErrorForLog } from '@jini-ai/core';
 import { TOVU_ERROR_REDACTION_OPTIONS } from '@tovu/contracts/secret-redaction';
 import { isLoopbackRenderRequest } from '#src/server/inbound/public-http/middleware/render-theme-override';
-import { failureReporterOf, reportServerFailure } from '#src/server/inbound/shared/admin-failure';
+import { failureReporterOf, reportServerFailure } from '#src/server/inbound/shared/failure-recording';
 import { createRateLimiter, resolveClientIp } from '#src/contracts/core/rate-limit/rate-limit';
 import { NO_THEME_ID } from '#src/contracts/core/theme-ids';
 import { resolveActiveTheme } from '#src/features/theme/active-theme';
@@ -19,7 +18,7 @@ import type { RouteDeps } from '#src/server/routes/types';
 import { isStaticExportRequest } from '../../inbound/public-http/routes/site/pages/request-policy.js';
 import { CONSENT_RECEIPTS_DIR_NAME, CONSENT_SAVE_PROFILE, readSiteConsentPolicy, resolveSiteConsentOrigin } from '../../inbound/public-http/middleware/site-consent.js';
 import { asyncRoute } from '../../../platform/express/async-route.js';
-import { browserDiagnosticsEnabled, siteBrowserDiagnosticsBridge, siteBrowserDiagnosticsModule } from '@jini-ai/diagnostics/browser-diagnostics';
+import { browserDiagnosticsEnabled, siteBrowserDiagnosticsBridge, siteBrowserDiagnosticsModule } from '@jini-ai/observability/browser-diagnostics';
 import { TELEMETRY_CONSENT } from './telemetry-consent.js';
 
 type DocumentDeps = Pick<RouteDeps, 'cookieConsent' | 'consentAdapters'> & Partial<Pick<RouteDeps, 'settingsRepo' | 'workspaceId' | 'observability'>>;
@@ -41,7 +40,10 @@ const requestFacts = ({ request }: { request: Request }, _optional = {}): Consen
   get origin() { return resolveSiteConsentOrigin({ request }); }, get originalUrl() { return request.originalUrl; },
   get method() { return request.method; }, get path() { return request.path; },
   get body() { return Buffer.isBuffer(request.body) ? request.body : new Uint8Array(); },
-  get preview() { return isLoopbackRenderRequest({ response: request.res }); }, get exporting() { return isStaticExportRequest(request); },
+  // Why: an export of a chosen theme renders through the same loopback app a screenshot does, but its
+  // pages are published to real visitors, so they keep the banner.
+  get preview() { return isLoopbackRenderRequest({ response: request.res }) && !isStaticExportRequest(request); },
+  get exporting() { return isStaticExportRequest(request); },
 });
 
 const replyPorts = ({ response }: { response: Response }, _optional = {}): ConsentReply => ({
@@ -51,6 +53,13 @@ const replyPorts = ({ response }: { response: Response }, _optional = {}): Conse
   end: ({ body }) => void response.end(body), cookie: ({ name, value, options }) => void response.cookie(name, value, options),
   clearCookie: ({ name, options }) => void response.clearCookie(name, options),
 });
+
+/** The package exports this formatter only from its root. Load it on asset-mount failures,
+ * since visitor reads share this host and never format an asset-mount warning. */
+const formatAssetError: Host['formatError'] = ({ error }) => {
+  const { formatErrorForLog }: Pick<typeof import('@jini-ai/core'), 'formatErrorForLog'> = createRequire(import.meta.url)('@jini-ai/core');
+  return formatErrorForLog({ error }, TOVU_ERROR_REDACTION_OPTIONS);
+};
 
 /** Bind Express here; Jini receives separate operations with no app or `use` convention. */
 export function createTovuSiteConsentRegistration({ app }: { app: Express }, _optional = {}): SiteConsentRegistrationPorts<Request, Response> {
@@ -85,7 +94,7 @@ export function createTovuSiteConsentHost(_required: Record<string, never>, _opt
     attachAssets: ({ response, assets }) => void (response.locals.siteConsentAssets = assets),
     reportFailure: ({ response, error, operation }) => reportServerFailure({ error, operation }, { reporter: failureReporterOf({ res: response }) }),
     diagnosticFailure: ({ operation }) => console.error(operation === 'consent:save' ? '[consent] save failed' : operation === 'consent:public-context' ? '[consent] public context unavailable' : '[consent] static loader unavailable', '[diagnostic unavailable]'),
-    formatError: ({ error }) => formatErrorForLog({ error }, TOVU_ERROR_REDACTION_OPTIONS),
+    formatError: formatAssetError,
     warn: ({ asset, diagnostic }) => console.warn(asset === 'client' ? '[consent] The cookie preferences client could not be loaded. Its browser route is disabled.' : '[consent] The cookie preferences extensions could not be loaded. Their browser route is disabled.', diagnostic),
     policyFailure: ({ error }) => console.warn('[consent] Cookie preferences could not refresh. The last loaded preferences remain in use; a later request will try again:', describeErrorForLog({ err: error })),
     declarationFailure: () => console.warn('[consent] Plugin scripts could not refresh. The last loaded scripts remain in use; a later request will try again.'),

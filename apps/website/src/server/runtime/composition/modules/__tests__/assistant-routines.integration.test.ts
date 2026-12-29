@@ -144,6 +144,30 @@ test("assistant off -> no timers", async (t) => {
   await h.close();
 });
 
+test("an agent-created routine is held until paused agent work is allowed; a person's still runs", async (t) => {
+  let allowed = false;
+  const h = harness(t, { agentPauseGate: { isAgentWorkAllowed: async () => allowed } });
+  try {
+    const host = await h.compose();
+    const actor = { principalId: OWNER.id, workspaceId: OWNER.workspaceId };
+    const draft = { prompt: "Summarize", schedule: { kind: "hourly", minute: 5 } };
+    const byAgent = await host.commands.create({ actor, draft: { ...draft, name: "By assistant" } }, { createdByKind: "agent" });
+    const byPerson = await host.commands.create({ actor, draft: { ...draft, name: "By owner" } });
+    if (!byAgent.ok || !byPerson.ok) assert.fail("both routines save");
+    const ran = () => new Set(h.starts.map((start) => start.routineId));
+
+    await h.clock.advance(2 * 60 * 60_000);
+    assert.deepEqual([...ran()], [byPerson.routine.id], "only the person's routine ran");
+    const refused = await h.call(`post ${ROUTINE_ROUTE_BASE}/:id/run`, { params: { id: byAgent.routine.id } });
+    if (refused.ok) assert.fail("run-now must not release held work");
+    assert.equal((refused.error.details as { reason: string }).reason, "ROUTINE_PAUSED");
+
+    allowed = true;
+    await h.clock.advance(10 * 60_000);
+    assert.ok(ran().has(byAgent.routine.id), "the held slot runs once agent work is allowed again");
+  } finally { await h.close(); }
+});
+
 test("site withdrawal stops timers", async (t) => {
   const contentDbPath = tempSite(t);
   await seedRoutine(contentDbPath);
@@ -601,4 +625,29 @@ test("non-object routine drafts are rejected without creating a routine or start
     assert.deepEqual((listed.value as { routines: unknown[] }).routines, []);
     assert.deepEqual(h.starts, []);
   } finally { await h.close(); }
+});
+
+test("shutdown waits for queued command beacons before closing the store", async t => {
+  const gate = deferred<void>();
+  const counts: number[] = [];
+  const h = harness(t, { writeBeacon: async ({ enabled }) => {
+    counts.push(enabled);
+    if (counts.length === 2) await gate.promise;
+  } });
+  await h.compose();
+  for (const name of ["First", "Second"]) {
+    const created = await h.call(`post ${ROUTINE_ROUTE_BASE}`, { body: { name, prompt: "Summarize", schedule: { kind: "hourly", minute: 5 } } });
+    assert.equal(created.ok, true);
+    await flush();
+  }
+  const closing = h.close();
+  try {
+    await flush();
+    assert.deepEqual(counts, [0, 1]);
+    assert.ok(h.handles[0]?.open, "The routine opens its first daemon handle");
+  } finally {
+    gate.resolve();
+    await closing;
+  }
+  assert.deepEqual(counts, [0, 1, 2]);
 });

@@ -128,7 +128,7 @@ describe("AlwaysAllowPanel", () => {
     renderPanel(port);
 
     const section = (await screen.findByRole("heading", { name: "GitHub" })).closest("section") as HTMLElement;
-    await userEvent.click(within(section).getByRole("button", { name: "Revoke" }));
+    await userEvent.click(within(section).getByRole("button", { name: "Revoke get_file (GitHub)" }));
 
     expect(revokeSpy).toHaveBeenCalledWith({ serverId: "github", toolName: "get_file" });
     await waitFor(() => expect(screen.queryByRole("heading", { name: "GitHub" })).not.toBeInTheDocument());
@@ -147,7 +147,7 @@ describe("AlwaysAllowPanel", () => {
     };
     renderPanel(port);
 
-    await userEvent.click(await screen.findByRole("button", { name: "Revoke" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Revoke get_file (GitHub)" }));
     await waitFor(() => expect(screen.queryByText("get_file")).not.toBeInTheDocument());
     expect(screen.queryByText("Couldn't revoke. Try again.")).not.toBeInTheDocument();
   });
@@ -155,10 +155,10 @@ describe("AlwaysAllowPanel", () => {
   it("keeps the row and says so when a revoke fails", async () => {
     renderPanel(createFakeAlwaysAllowPort({ approvals: [approval("github", "get_file")], servers: SERVERS, revokeError: new ApiError({ message: "boom", status: 500 }) }));
 
-    await userEvent.click(await screen.findByRole("button", { name: "Revoke" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Revoke get_file (GitHub)" }));
     expect(await screen.findByText("Couldn't revoke. Try again.")).toBeInTheDocument();
     expect(screen.getByText("get_file")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Revoke" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Revoke get_file (GitHub)" })).toBeEnabled();
   });
 
   it("shows a load error instead of an empty list when the list cannot be read", async () => {

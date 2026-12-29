@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { createDictionaryTranslator } from "@jini-ai/core/text";
 import { useAdminLocale } from "@/hooks/use-admin-locale.hooks";
 import { WORKSPACE_ID } from "@jini-ai/admin/shell/lib/admin-http/config";
-import { ApiError, requestOnce } from "../../lib/admin-http/request";
+import { ApiError, describeApiError, requestOnce } from "../../lib/admin-http/request";
 import { createAdminToolInvoke } from "../../lib/admin-http/tool-invoke";
 
 type Mode = "open" | "locked";
@@ -24,25 +24,94 @@ const translate = createDictionaryTranslator({ featureDictionary: {
   },
 } });
 
-export function LocalAccessSettingsPanel() {
-  const locale = useAdminLocale();
+function isAccessRefused({ error }: { error: unknown }): boolean {
+  return error instanceof ApiError && [401, 403].includes(error.status);
+}
+
+type Notice = { fallback: string; detail?: string };
+
+type Setters = {
+  setMode: (mode: Mode | undefined) => void;
+  setBusy: (busy: boolean) => void;
+  setNotice: (notice: Notice | undefined) => void;
+};
+
+/** Read the current mode; a shell without access keeps this section hidden. */
+async function refreshLocalAccess({ isActive, setMode }: { isActive: () => boolean; setMode: Setters["setMode"] }): Promise<void> {
+  try {
+    const result = await invoke<Settings>({ toolId: "settings.local_access.get", input: {} });
+    if (isActive()) setMode(result.localAccess);
+  } catch (error) {
+    if (!isActive()) return;
+    setMode(undefined);
+    // A shell without access keeps this section hidden. Unexpected failures need diagnostics.
+    if (!isAccessRefused({ error })) console.warn(describeApiError({
+      e: error, fallback: "Could not read the local access mode.",
+    }, { includeCode: true }));
+  }
+}
+
+async function changeLocalAccess({ localAccess, setMode, setBusy, setNotice }: Settings & Setters): Promise<void> {
+  setBusy(true);
+  setNotice(undefined);
+  try {
+    const result = await invoke<Settings>({ toolId: "settings.local_access.set", input: { localAccess } });
+    setMode(result.localAccess);
+  } catch (error) {
+    const fallback = "Could not confirm the change. Reopen Privacy to check the current mode.";
+    const detail = describeApiError({ e: error, fallback: "" }, { includeCode: true });
+    if (isAccessRefused({ error })) {
+      setMode(undefined);
+      console.warn(detail || fallback);
+    }
+    setNotice({ fallback, detail });
+  } finally {
+    setBusy(false);
+  }
+}
+
+async function copyMcpConnection({ setBusy, setNotice }: Pick<Setters, "setBusy" | "setNotice">): Promise<void> {
+  setBusy(true);
+  setNotice(undefined);
+  try {
+    const { url, token } = await requestOnce<{ url: string; token: string }>({
+      path: "/local-access/mcp-connection", init: { cache: "no-store" },
+    }, { requireJson: true });
+    await navigator.clipboard.writeText(JSON.stringify({ url, token }));
+    setNotice({ fallback: "Copied the MCP URL and bearer. Keep them private." });
+  } catch (error) {
+    setNotice({
+      fallback: "Could not copy the connection. Check the current mode and clipboard permissions.",
+      detail: describeApiError({ e: error, fallback: "" }, { includeCode: true }),
+    });
+  } finally {
+    setBusy(false);
+  }
+}
+
+/** One mode button: pressed and disabled while it is the current mode. */
+function ModeButton({ value, mode, busy, label, onChange }: {
+  value: Mode; mode: Mode; busy: boolean; label: string; onChange: (required: Settings) => void;
+}) {
+  const current = mode === value;
+  return (
+    <button type="button" className={current ? "jini-button jini-button-primary" : "jini-button"}
+      aria-pressed={current} disabled={busy || current} onClick={() => onChange({ localAccess: value })}>{label}</button>
+  );
+}
+
+export function LocalAccessSettingsPanel({ useAdminLocaleHook = useAdminLocale }: { useAdminLocaleHook?: typeof useAdminLocale } = {}) {
+  const locale = useAdminLocaleHook();
   const t = (key: string) => translate({ locale, key });
   const [mode, setMode] = useState<Mode>();
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useState<Notice>();
 
   // Only the owning Desktop can read this setting. Recheck on focus after a change elsewhere.
   useEffect(() => {
     if (busy) return;
     let active = true;
-    async function refresh() {
-      try {
-        const result = await invoke<Settings>({ toolId: "settings.local_access.get", input: {} });
-        if (active) setMode(result.localAccess);
-      } catch {
-        if (active) setMode(undefined);
-      }
-    }
+    const refresh = () => refreshLocalAccess({ isActive: () => active, setMode });
     if (!mode) void refresh();
     window.addEventListener("focus", refresh);
     return () => {
@@ -51,36 +120,9 @@ export function LocalAccessSettingsPanel() {
     };
   }, [busy, mode]);
 
-  async function change({ localAccess }: Settings) {
-    setBusy(true);
-    setNotice("");
-    try {
-      const result = await invoke<Settings>({ toolId: "settings.local_access.set", input: { localAccess } });
-      setMode(result.localAccess);
-    } catch (error) {
-      if (error instanceof ApiError && [401, 403].includes(error.status)) setMode(undefined);
-      setNotice("Could not confirm the change. Reopen Privacy to check the current mode.");
-    } finally {
-      setBusy(false);
-    }
-  }
+  const change = ({ localAccess }: Settings) => changeLocalAccess({ localAccess, setMode, setBusy, setNotice });
 
-  async function copy() {
-    setBusy(true);
-    setNotice("");
-    try {
-      const { url, token } = await requestOnce<{ url: string; token: string }>({
-        path: "/local-access/mcp-connection", init: { cache: "no-store" },
-      }, { requireJson: true });
-      await navigator.clipboard.writeText(JSON.stringify({ url, token }));
-      setNotice("Copied the MCP URL and bearer. Keep them private.");
-    } catch {
-      setNotice("Could not copy the connection. Check the current mode and clipboard permissions.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
+  const copy = () => copyMcpConnection({ setBusy, setNotice });
   if (!mode) return null;
   return (
     <section className="jini-settings-section" aria-label={t("Local access")}>
@@ -94,13 +136,11 @@ export function LocalAccessSettingsPanel() {
           </p>
         </div></div>
         <div role="group" aria-label={t("Local access mode")} style={{ display: "flex", gap: 8 }}>
-          <button type="button" className={mode === "open" ? "jini-button jini-button-primary" : "jini-button"}
-            aria-pressed={mode === "open"} disabled={busy || mode === "open"} onClick={() => change({ localAccess: "open" })}>{t("Open")}</button>
-          <button type="button" className={mode === "locked" ? "jini-button jini-button-primary" : "jini-button"}
-            aria-pressed={mode === "locked"} disabled={busy || mode === "locked"} onClick={() => change({ localAccess: "locked" })}>{t("Locked")}</button>
+          <ModeButton value="open" mode={mode} busy={busy} label={t("Open")} onChange={change} />
+          <ModeButton value="locked" mode={mode} busy={busy} label={t("Locked")} onChange={change} />
         </div>
         {mode === "locked" && <button type="button" className="jini-button jini-button-ghost" disabled={busy} onClick={copy}>{t("Copy MCP connection")}</button>}
-        <p className="jini-hint" role="status">{notice ? t(notice) : ""}</p>
+        <p className="jini-hint" role="status">{notice && <>{t(notice.fallback)}{notice.detail && <>{" "}<span>{notice.detail}</span></>}</>}</p>
       </div>
     </section>
   );

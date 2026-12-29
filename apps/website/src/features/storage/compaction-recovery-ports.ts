@@ -3,18 +3,18 @@
  * check and migration-ledger ports. The lease (`claim`, needing the serving lease's `isHeld`) and the
  * per-database marker store are bound by the caller: they belong to the stopped-site compaction wiring.
  */
+import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
+import { errorCodeOf } from "@jini-ai/core/primitives/errors";
 import { constants as fsConstants, createReadStream } from "node:fs";
 import fs from "node:fs/promises";
 import { createHash } from "node:crypto";
 import path from "node:path";
-import { assertDatabaseStopped, inspectStoppedDatabase } from "#src/platform/db/kernel/stopped-database";
-import { openNativeSqlite } from "#src/platform/db/kernel/drivers/sqlite";
+import { assertDatabaseStopped, inspectStoppedDatabase, readStoppedLedgerRows } from "#src/platform/db/kernel/stopped-database";
 import { CHAT_LEDGER_TABLE, CHAT_MIGRATIONS, CONTENT_MIGRATIONS } from "#src/platform/db/migrations/index";
 import { LEDGER_TABLE } from "#src/platform/db/migrations/runner";
 import type { CompactionDatabaseName, LedgerRead, ResolveCompactionAttentionRequired, RestoreFs, RestoreJournal, RestoreJournalEntry } from "./compaction-recovery.types.js";
 
 const LINK_UNSUPPORTED = new Set(["EPERM", "ENOTSUP", "EXDEV", "EOPNOTSUPP"]);
-const codeOf = ({ error }: { error: unknown }, _optional = {}): string | undefined => (error as { code?: string } | null)?.code;
 
 async function fsyncPath({ file }: { file: string }, _optional = {}): Promise<void> {
   const handle = await fs.open(file, "r");
@@ -28,11 +28,11 @@ export const nodeRestoreFs: RestoreFs = {
       const stat = await fs.lstat(file);
       return stat.isSymbolicLink() ? "symlink" : stat.isFile() ? "file" : "other";
     } catch (error) {
-      if (codeOf({ error }) === "ENOENT") return "missing";
+      if (errorCodeOf({ error }) === "ENOENT") return "missing";
       throw error;
     }
   },
-  exists: (file) => fs.lstat(file).then(() => true, (error: unknown) => { if (codeOf({ error }) === "ENOENT") return false; throw error; }),
+  exists: (file) => fs.lstat(file).then(() => true, (error: unknown) => { if (errorCodeOf({ error }) === "ENOENT") return false; throw error; }),
   size: async (file) => (await fs.stat(file)).size,
   freeBytes: async (directory) => { const stat = await fs.statfs(directory); return stat.bavail * stat.bsize; },
   identity: async (file) => { const stat = await fs.stat(file); return `${stat.dev}:${stat.ino}`; },
@@ -50,7 +50,7 @@ export const nodeRestoreFs: RestoreFs = {
       await fsyncPath({ file: path.dirname(alias) });
       return "linked";
     } catch (error) {
-      if (LINK_UNSUPPORTED.has(codeOf({ error }) ?? "")) return "unsupported";
+      if (LINK_UNSUPPORTED.has(errorCodeOf({ error }) ?? "")) return "unsupported";
       throw error;
     }
   },
@@ -60,7 +60,7 @@ export const nodeRestoreFs: RestoreFs = {
   },
   async removeOwn(file) {
     // `unlink` removes a symlink itself, never its target.
-    await fs.unlink(file).catch((error: unknown) => { if (codeOf({ error }) !== "ENOENT") throw error; });
+    await fs.unlink(file).catch((error: unknown) => { if (errorCodeOf({ error }) !== "ENOENT") throw error; });
   },
 };
 
@@ -69,7 +69,7 @@ const EMPTY_JOURNAL: JournalFile = { v: 1, entries: {} };
 
 async function readJournalFile({ file }: { file: string }, _optional = {}): Promise<JournalFile | "damaged"> {
   let text: string;
-  try { text = await fs.readFile(file, "utf8"); } catch (error) { if (codeOf({ error }) === "ENOENT") return EMPTY_JOURNAL; throw error; }
+  try { text = await fs.readFile(file, "utf8"); } catch (error) { if (errorCodeOf({ error }) === "ENOENT") return EMPTY_JOURNAL; throw error; }
   try {
     const parsed = JSON.parse(text) as Partial<JournalFile>;
     return parsed.v === 1 && typeof parsed.entries === "object" && parsed.entries !== null ? parsed as JournalFile : "damaged";
@@ -106,13 +106,13 @@ export function siteRestoreJournal({ dir, database }: { dir: string; database: C
 /** Ledger rows `{ id, checksum }` ordered by `applied_at, id`; any read error is "unreadable", which refuses. */
 function readLedgerAt({ path: file, table }: { path: string; table: string }, _optional = {}): LedgerRead {
   try {
-    const db = openNativeSqlite(file, { readonly: true, fileMustExist: true });
-    try {
-      const rows = db.prepare(`SELECT id, checksum FROM "${table}" ORDER BY applied_at, id`).all() as { id: unknown; checksum: unknown }[];
-      if (!rows.every((row) => typeof row.id === "string" && typeof row.checksum === "string")) return { kind: "unreadable" };
-      return { kind: "ok", steps: rows.map((row) => ({ id: row.id as string, checksum: row.checksum as string })) };
-    } finally { db.close(); }
-  } catch { return { kind: "unreadable" }; }
+    const rows = readStoppedLedgerRows({ path: file, table });
+    if (!rows.every((row) => typeof row.id === "string" && typeof row.checksum === "string")) return { kind: "unreadable" };
+    return { kind: "ok", steps: rows.map((row) => ({ id: row.id as string, checksum: row.checksum as string })) };
+  } catch (error) {
+    console.warn("Could not read the compaction migration ledger", describeErrorForLog({ err: error }));
+    return { kind: "unreadable" };
+  }
 }
 
 const LEDGERS: Record<CompactionDatabaseName, { table: string; steps: readonly { id: string }[] }> = {
@@ -134,7 +134,13 @@ export function compactionRecoverySqlitePorts(
         throw error;
       }
     },
-    inspect: ({ path: file }) => { try { inspectStoppedDatabase({ path: file }); return "ok"; } catch { return "failed"; } },
+    inspect: ({ path: file }) => {
+      try { inspectStoppedDatabase({ path: file }); return "ok"; }
+      catch (error) {
+        console.warn("Could not inspect the stopped database", describeErrorForLog({ err: error }));
+        return "failed";
+      }
+    },
     readLedger: ({ path: file }) => readLedgerAt({ path: file, table: ledger.table }),
     isKnownStep: ({ id }) => known.has(id),
   };

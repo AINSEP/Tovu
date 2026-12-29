@@ -214,8 +214,9 @@ test("the submitted stdio token and env reach runtime while optional non-string 
   assert.deepEqual(resolved.failures, []);
   assert.equal(resolved.configs.length, 1);
   assert.deepEqual(resolved.configs[0]!.target, { kind: "stdio", command: "node", args: [], cwd: undefined, env: { EXTRA_TOKEN: "env-secret", SERVICE_TOKEN: "human-static-token" } });
-  assert.deepEqual(resolved.configs[0]!.allowedToolNames, []);
-  assert.deepEqual(resolved.configs[0]!.writeAllowedToolNames, []);
+  // A new connection that names no tools gets all of them; the submitted non-strings named none.
+  assert.deepEqual(resolved.configs[0]!.allowedToolNames, ["*"]);
+  assert.deepEqual(resolved.configs[0]!.writeAllowedToolNames, ["*"]);
   assert.doesNotMatch(JSON.stringify({ result, emissions: f.emissions }), /human-static-token|env-secret/);
 });
 
@@ -269,7 +270,7 @@ test("an enabled connection that fails resolution returns the resolver's actiona
     url: "https://hosted.example/mcp", command: "", args: "", allowedToolNames: "", writeAllowedToolNames: "", accessToken: "test-static-token",
   });
   f.deps.siteAssistantSecretSealer = new AesGcmSecretSealer({ keyring: new InMemoryKeyring() });
-  assert.deepEqual(await f.call("external_mcp_test_connection", { id: "broken" }), { ok: false, reason: "its stored access token could not be decrypted — re-enter it in Settings → External MCP" });
+  assert.deepEqual(await f.call("external_mcp_test_connection", { id: "broken" }), { ok: false, reason: "its stored access token could not be decrypted — re-enter it in Integrations → External MCP" });
 });
 
 test("a connection deleted during configuration resolution returns the fallback reason", async () => {
@@ -391,9 +392,10 @@ test("a hosted save without a probe binds routing and auth to preparation and re
   assert.equal(record.transport, "streamable_http");
   assert.equal(record.authMode, "none");
   assert.equal(record.label, "Display");
-  // Undeclared submitted grant fields cannot replace the fixed, empty proposal.
-  assert.equal(record.allowedToolNames, '[]');
-  assert.equal(record.writeAllowedToolNames, '[]');
+  // Earlier contract: Undeclared submitted grant fields cannot replace the fixed, empty proposal.
+  // The proposal remains fixed. Jini now fills it with the new-connection defaults.
+  assert.equal(record.allowedToolNames, '["*"]');
+  assert.equal(record.writeAllowedToolNames, '["*"]');
   assert.equal(f.surfaces.size(), 0);
 });
 

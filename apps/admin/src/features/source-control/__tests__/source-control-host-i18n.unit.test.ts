@@ -11,7 +11,7 @@ import { t } from "../source-control-host-i18n";
 const ADMIN_LOCALES = ["es", "id", "de", "zh-CN", "zh-TW", "pt-BR", "ru", "fa", "ar", "ja", "ko", "pl", "hu", "fr", "uk", "tr", "th", "it", "hi", "ur", "bn"];
 
 const HOST_KEYS = [
-  "Connect an account so Tovu can read your repositories, and push to them later. This doesn't turn your content into git-versioned files — that's a separate feature, not built yet.",
+  "Connect an account so Tovu can read your repositories, and push to them later. This doesn't turn your content into git-versioned files.",
   "Stored encrypted on the server. Once saved, Tovu never displays it again.",
 ];
 

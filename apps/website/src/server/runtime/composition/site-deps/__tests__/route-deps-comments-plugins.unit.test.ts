@@ -12,7 +12,7 @@ mock.module(new URL("../../app.js", import.meta.url).href, { namedExports: {
 const siteExport = await import("#src/features/site-export/site-exporter");
 const exports: unknown[] = [];
 mock.module("#src/features/site-export/site-exporter", { namedExports: { ...siteExport,
-  exportSite: (options: unknown) => { exports.push(options); return Promise.resolve({ exported: 3 }); },
+  exportSiteFolder: (options: unknown) => { exports.push(options); return Promise.resolve({ exported: 3 }); },
 } });
 const { routeDepsPluginsSiteApp, routeDepsTaxonomyComments } = await import("../route-deps-comments-plugins.js");
 

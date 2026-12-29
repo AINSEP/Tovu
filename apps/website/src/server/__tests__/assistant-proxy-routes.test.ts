@@ -68,6 +68,8 @@ let demandOverride: (() => Promise<void>) | undefined;
 let activeRefusal: number | undefined;
 /** Resolves when the stand-in's abandoned SSE response is torn down by the proxy (see its branch below). */
 let abandonedStreamClosed: Promise<void> = Promise.resolve();
+/** Same, for a stream whose headers the stand-in sends only after the browser has already left. */
+let lateStreamClosed: Promise<void> = Promise.resolve();
 
 /** The stand-in agent daemon: records every inbound request, then answers in the shape the real route would. */
 async function startStandInDaemon(): Promise<{ origin: string; server: Server }> {
@@ -102,6 +104,14 @@ async function startStandInDaemon(): Promise<{ origin: string; server: Server }>
         abandonedStreamClosed = new Promise<void>((resolve) => res.on("close", () => resolve()));
         res.writeHead(200, { "content-type": "text/event-stream" });
         res.write(`id: chunk-1\ndata: {"kind":"first"}\n\n`);
+        return;
+      }
+      if ((req.url ?? "").includes("/runs/run-late/events")) {
+        lateStreamClosed = new Promise<void>((resolve) => res.on("close", () => resolve()));
+        setTimeout(() => {
+          res.writeHead(200, { "content-type": "text/event-stream" });
+          res.write(`id: chunk-1\ndata: {"kind":"first"}\n\n`);
+        }, 200);
         return;
       }
       if ((req.url ?? "") === "/api/runs/run-empty") {
@@ -241,6 +251,12 @@ test.after(async () => {
   const built = await harnessPromise;
   if (built) await new Promise<void>((resolve) => built.daemon.close(() => resolve()));
 });
+
+const PORT_CONFLICT_DETAILS = { failure: {
+  message: "The assistant could not start because another program is using its connection.",
+  action: "Close any other copy of Tovu. If the problem continues, report the error ID.",
+  step: "Start the assistant", cause: "The error ID identifies the server report.",
+} };
 
 test("GET /api/runs is proxied to the daemon instead of 404ing at Tovu's own router", async (t) => {
   const { baseUrl, cookie } = await bootProxy(t);
@@ -660,6 +676,7 @@ test("a known-failed daemon short-circuits every proxied route to an immediate 5
     action: "Close any other copy of Tovu. If the problem continues, report the error ID.",
     code: "AGENT_DAEMON_KNOWN_FAILED",
     reasonCode: "daemon-port-conflict",
+    details: PORT_CONFLICT_DETAILS,
   });
   assert.equal(
     recorded.length,
@@ -668,12 +685,14 @@ test("a known-failed daemon short-circuits every proxied route to an immediate 5
   );
 });
 
-test("known-failed availability fails from the API without contacting the daemon", async (t) => {
+// The API owns the agent inventory, so the picker still lists agents after the run daemon gives up.
+test("known-failed availability still serves the API-owned inventory without contacting the daemon", async (t) => {
   const { baseUrl, cookie } = await bootProxy(t);
   recordAssistantDaemonFailure({ reasonCode: "controlled crash cap" });
   t.after(() => clearAssistantDaemonFailure());
   const response = await fetch(`${baseUrl}/api/agents`, { headers: { cookie } });
-  assert.equal(response.status, 503);
+  assert.equal(response.status, 200);
+  assert.ok(Array.isArray(((await response.json()) as { agents?: unknown }).agents), "the inventory is served");
   assert.equal(recorded.length, 0);
 });
 
@@ -710,6 +729,7 @@ test("a known-failed daemon short-circuits run start and chat activation to the 
     action: "Close any other copy of Tovu. If the problem continues, report the error ID.",
     code: "AGENT_DAEMON_KNOWN_FAILED",
     reasonCode: "daemon-port-conflict",
+    details: PORT_CONFLICT_DETAILS,
   };
 
   const start = await fetch(`${baseUrl}/api/runs`, {
@@ -746,6 +766,7 @@ test("a known-failed daemon short-circuits the dedicated attachment-upload proxy
     action: "Close any other copy of Tovu. If the problem continues, report the error ID.",
     code: "AGENT_DAEMON_KNOWN_FAILED",
     reasonCode: "daemon-port-conflict",
+    details: PORT_CONFLICT_DETAILS,
   });
   assert.equal(recorded.length, 0);
 });
@@ -855,6 +876,7 @@ test("a known-failed daemon also short-circuits the tool catalog routes to 503, 
     action: "Close any other copy of Tovu. If the problem continues, report the error ID.",
     code: "AGENT_DAEMON_KNOWN_FAILED",
     reasonCode: "daemon-port-conflict",
+    details: PORT_CONFLICT_DETAILS,
   });
   assert.equal(recorded.length, 0, "the stand-in daemon is healthy and would have answered — reaching it means the short-circuit didn't fire");
 });
@@ -917,7 +939,7 @@ test("run start rejects malformed and non-object context envelopes before reachi
     });
     assert.equal(response.status, 400, contextRef);
     assert.deepEqual(await response.json(), {
-      error: "'contextRef' must be a JSON-encoded object", code: "VALIDATION_ERROR",
+      error: { code: "VALIDATION_ERROR", message: "'contextRef' must be a JSON-encoded object" },
     });
   }
   assert.deepEqual(recorded, []);
@@ -948,6 +970,20 @@ test("a browser that disconnects mid-stream cancels the proxy's upstream read, c
   assert.equal(closed, true, "the daemon's stream stayed open after the browser left: the proxy never cancelled its read");
 });
 
+test("a browser that leaves before the daemon answers still has the daemon's stream cancelled", async (t) => {
+  const { baseUrl, cookie } = await bootProxy(t);
+  const controller = new AbortController();
+  const pending = fetch(`${baseUrl}/api/runs/run-late/events`, { headers: { cookie }, signal: controller.signal });
+  setTimeout(() => controller.abort(), 50);
+  await assert.rejects(pending);
+  await new Promise((resolve) => setTimeout(resolve, 250));
+  const closed = await Promise.race([
+    lateStreamClosed.then(() => true),
+    new Promise<false>((resolve) => { const timer = setTimeout(() => resolve(false), 3_000); timer.unref(); }),
+  ]);
+  assert.equal(closed, true, "the daemon's stream stayed open for a browser that had already left");
+});
+
 test("a non-JSON activation refusal still reports the daemon's status and a structured detail", async (t) => {
   const { baseUrl, cookie } = await bootProxy(t);
   activeRefusal = 503;
@@ -956,7 +992,7 @@ test("a non-JSON activation refusal still reports the daemon's status and a stru
   assert.deepEqual(await response.json(), {
     error: "The assistant could not attach to this page. Retry your message; if it keeps failing, restart the site.",
     code: "FRONTEND_ACTIVATION_FAILED",
-    detail: 'GET /api/active: HTTP 503; {"status":503}',
+    detail: 'GET /api/active: HTTP 503; {"message":"The daemon returned invalid JSON."}',
   });
 });
 
@@ -982,7 +1018,7 @@ test("an attachment upload without a content type is forwarded as octet-stream; 
   });
   process.env.JINI_AGENT_DAEMON_URL = liveOrigin;
   assert.equal(response.status, 502);
-  assert.deepEqual(await response.json(), { error: "assistant is unavailable", code: "BAD_GATEWAY" });
+  assert.deepEqual(await response.json(), { error: { code: "BAD_GATEWAY", message: "The assistant is not responding. Send your message again; if it keeps failing, restart the site." } });
   assert.equal(logged.mock.callCount(), 1);
   assert.equal(logged.mock.calls[0].arguments[0], `[assistant] agent daemon unreachable at ${vacantOrigin}`);
   assert.equal(recorded.length, 1, "nothing reached the live stand-in daemon");

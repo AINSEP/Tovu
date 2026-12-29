@@ -124,9 +124,10 @@ test("deployment-overview: the seeded owner gets 200 with real process/env-deriv
   // route reads that from the stored hash.
   assert.equal(body.defaultOwnerPasswordUnsafe, true);
   assert.equal(body.daemonKnownFailed, false);
-  // Real filesystem paths this SAME process would actually use — not placeholders.
+  // In-memory routes keep the default database path but serve uploads from the bound site.
   assert.equal(body.dbPath, defaultContentDbPath());
-  assert.equal(body.uploadsDir, mediaUploadsDir());
+  assert.ok(deps.siteBinding);
+  assert.equal(body.uploadsDir, mediaUploadsDir({ siteDir: deps.siteBinding.dir }));
   assert.deepEqual(body.envVars, [
     { name: "TOVU_ADMIN_PASSWORD", set: false },
     { name: "TOVU_ADMIN_USER", set: false },

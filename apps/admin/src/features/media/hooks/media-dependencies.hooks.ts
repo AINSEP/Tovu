@@ -9,7 +9,7 @@ import { trashApi } from "@/features/trash/api/trash-api";
 import type { MediaPort } from "@jini-ai/admin/screens/media/hooks/media-port.hooks";
 import type { MediaGridPort, MediaGridView } from "@jini-ai/cms/react/media/hooks/use-grid-pages.hooks";
 import { bindMedia, type MediaDependencies } from "@jini-ai/admin/screens/media/hooks/use-media.hooks";
-import { bindEditMediaPanel } from "@jini-ai/admin/screens/media/hooks/use-edit-media-panel.hooks";
+import { useEditMediaPanel, type EditMediaPanelHookProps } from "@jini-ai/admin/screens/media/hooks/use-edit-media-panel.hooks";
 import { parseMediaHtmlAttributes } from "@jini-ai/admin/media";
 import { readFileAsBase64 } from "@jini-ai/admin/screens/media/rules";
 import { useContentRefreshSubscription } from "@jini-ai/admin/shell/hooks/use-content-refresh-subscription.hooks";
@@ -63,13 +63,21 @@ export function useAdminGridPages(
   return { ...grid, retryLoadMore: grid.loadMore };
 }
 
-export const useWiredEditMediaPanel = bindEditMediaPanel({
-  hooks: { useLocaleHook: useAdminLocale, useFetchMutation, useFetchQuery },
-  deps: {
-    port: defaultMediaPort, translate, describeApiError, embedMarkerSnippet, embedPolicy, parseMediaHtmlAttributes,
-    writeText: (value: string) => navigator.clipboard.writeText(value), setTimeout,
-  },
-});
+export function useWiredEditMediaPanel(props: EditMediaPanelHookProps, _optional = {}) {
+  const locale = useAdminLocale();
+  return useEditMediaPanel({
+    ...props,
+    hooks: { useFetchMutation, useFetchQuery },
+    deps: {
+      port: defaultMediaPort, locale, translate, describeApiError, embedPolicy, parseMediaHtmlAttributes,
+      // Legacy records can lack a slug. The marker resolver can still find them by asset ID.
+      embedMarkerSnippet: (target) => target.value?.trim()
+        ? embedMarkerSnippet(target)
+        : embedMarkerSnippet({ type: target.type, key: "id", value: props.item.id }),
+      writeText: (value: string) => navigator.clipboard.writeText(value), setTimeout,
+    },
+  });
+}
 
 /**
  * The in-memory media port for tests: `@jini-ai/admin`'s fake plus this host's paged grid read, answered

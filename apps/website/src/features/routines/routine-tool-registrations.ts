@@ -6,6 +6,7 @@ import { type requireHumanConfirm as RequireHumanConfirm } from "../../contracts
 import { notConfirmedResult } from "@jini-ai/daemon/surface-exchanges/human-confirm";
 import { type HumanConfirmOutcome } from "@jini-ai/daemon/surface-exchanges/human-confirm";
 import { toolMetadata } from "@jini-ai/core/tool-metadata/routines";
+import { ROUTINE_CREATE_TOOL_ID, ROUTINE_DELETE_TOOL_ID, ROUTINE_LIST_TOOL_ID, ROUTINE_SET_ENABLED_TOOL_ID } from "@jini-ai/daemon";
 import type { ChatDeleteSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import { ROUTINE_AVAILABILITY_REFUSALS, type RoutineCommands } from "./routine-commands.js";
 
@@ -20,10 +21,6 @@ import { ROUTINE_AVAILABILITY_REFUSALS, type RoutineCommands } from "./routine-c
  * `expectedRevision`).
  */
 
-export const ROUTINE_LIST_TOOL_ID = "routine_list";
-export const ROUTINE_CREATE_TOOL_ID = "routine_create";
-export const ROUTINE_SET_ENABLED_TOOL_ID = "routine_set_enabled";
-export const ROUTINE_DELETE_TOOL_ID = "routine_delete";
 const DOMAIN = "routines";
 const PERMISSION = "admin.assistant.use";
 
@@ -193,7 +190,7 @@ async function createHandler({ host, guard }: Tools, { ctx }: Call) {
   const invalid = checkSchedule(host, input.schedule);
   if (invalid) return { created: false, error: invalid };
   const draft = { name, prompt, schedule: input.schedule, agentId: optionalText(input.agentId), model: optionalText(input.model) };
-  const result = await host.commands.create({ actor: checked.actor, draft }, {});
+  const result = await host.commands.create({ actor: checked.actor, draft }, { createdByKind: "agent" });
   return result.ok ? { created: true, routine: result.routine } : { created: false, error: result.message };
 }
 
@@ -228,14 +225,6 @@ async function deleteHandler({ host, requireHumanConfirm, guard, surfaces }: Too
     const result = await host.commands.delete({ actor: allowed.actor, id: target.id }, { expectedRevision: target.revision });
     return result.ok ? { deleted: true } : { deleted: false, error: result.message };
   } catch (error) { return { deleted: false, ...writeFailure(error) }; }
-}
-
-/** The discovery rule the BYOK surface applies per principal: the live owner of a ready site, and no one else. */
-export function createRoutineToolDiscovery({ resolveOwnerActor, availability }: Pick<RoutineToolHost, "resolveOwnerActor" | "availability">, _optional = {}) {
-  return {
-    isVisible: async ({ principalId }: { principalId: string }, _inner: Record<string, never> = {}): Promise<boolean> =>
-      availability() === "ready" && (await resolveOwnerActor({ principalId }, {})) !== null,
-  };
 }
 
 /**

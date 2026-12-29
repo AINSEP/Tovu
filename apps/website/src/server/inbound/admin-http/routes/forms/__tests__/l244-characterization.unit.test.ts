@@ -45,7 +45,8 @@ for (const body of [undefined, null, {}, { name: 7, fields: {}, ignored: true }]
     const result = await invoke({ register: registerAdminFormsAuthoringRoute, deps,
       params: { workspaceId: WS, formId: definition.id }, body });
     assert.equal(result.status, 200);
-    assertAdminResponse({ actual: await deps.formDefinitionRepo.findById({ workspaceId: WS, id: definition.id }), expected: before });
+    // Every accepted save advances the version, even one that changes no authored value.
+    assertAdminResponse({ actual: await deps.formDefinitionRepo.findById({ workspaceId: WS, id: definition.id }), expected: { ...before!, version: before!.version + 1 } });
   });
 }
 

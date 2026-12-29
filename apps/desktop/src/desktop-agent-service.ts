@@ -1,7 +1,8 @@
 /** One cold Jini supervisor per desktop instance. Sites retain tools and durable authority. */
 import { createProcessControlPort, nodeCommandShell } from "@jini-ai/node-adapters/process";
 import { listProcessSnapshots, stopProcesses, waitForProcessExit } from "@jini-ai/platform/process";
-import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
+import { formatErrorForLog } from "@jini-ai/core";
+import { TOVU_ERROR_REDACTION_OPTIONS } from "@tovu/contracts/secret-redaction";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { orFallbackSync } from "@jini-ai/core/errors/idioms";
 import { spawn as nodeSpawn } from "node:child_process";
@@ -13,8 +14,8 @@ import { pathToFileURL } from "node:url";
 import { createHash, randomUUID } from "node:crypto";
 import { createPrivateKeyLineRedactor, redactSecrets } from "@jini-ai/core";
 import type { SiteScopeKey } from "@tovu/contracts/site-scope-key";
-import { maskLocalPaths } from "@jini-ai/diagnostics";
-import { createRedactedOutputSink } from "@jini-ai/diagnostics/console-tee";
+import { maskLocalPaths } from "@jini-ai/observability/support-bundle";
+import { createRedactedOutputSink } from "@jini-ai/observability/console-tee";
 import { redactTovuLocalText } from "@tovu/contracts/diagnostics-redaction";
 import { createDaemonSupervisor, type DaemonSupervisorRequired } from "@jini-ai/sidecar/supervisor";
 import { createRespawnPolicy } from "@jini-ai/sidecar/respawn-policy";
@@ -137,6 +138,17 @@ function daemonLaunch({ repoRoot, cliMode }: { repoRoot: string; cliMode: CliMod
   ] : ["--optimize-for-size", entry];
 }
 
+/** A failed write can quote the message it carried, which holds site capabilities. */
+function redactingIpcReporter({ reporter, redact }: { reporter: NonNullable<DesktopAgentServiceOptions["reporter"]>; redact: ReturnType<typeof createSiteRedactor> }, _options = {}): NonNullable<DesktopAgentServiceOptions["reporter"]> {
+  return {
+    describe: (required, options) => reporter.describe(required, options),
+    record: ({ error, ...incident }, options) => {
+      const source = error instanceof Error ? error : new Error(String(error));
+      const safe = Object.assign(new Error(redact({ text: source.message })), { name: source.name });
+      return reporter.record({ ...incident, error: safe }, options);
+    },
+  };
+}
 /** Frame first, then use the existing redactors. Site capabilities have no recognizable
  * shape; cover their exact values too. Mask local paths before credential replacement. Work is bounded by a framed line and the registered sites; no registry I/O. */
 function createSiteRedactor({ state }: { state: ServiceState }, _options = {}) {
@@ -161,7 +173,7 @@ function createDaemonPorts(
     spawn(input) {
       const child = optional.spawn ? optional.spawn(input, {}) : nodeSpawn(input.command, input.args, input.options);
       state.channel?.dispose({});
-      state.channel = createNodeIpcChannel({ peer: child }); state.daemonPid = child.pid;
+      state.channel = createNodeIpcChannel({ peer: child }, { reporter: optional.reporter && redactingIpcReporter({ reporter: optional.reporter, redact }) }); state.daemonPid = child.pid;
       child.once("exit", () => {
         if (state.daemonPid !== child.pid) return;
         state.channel?.dispose({}); state.daemonPid = undefined;
@@ -367,7 +379,7 @@ function bindOwnedServer({ ctx, child, siteDir }: { ctx: ServiceContext; child: 
     reporter: ctx.reporter,
     handle: async payload => handleSiteControlOrRefuse({ ctx, binding, scopeKey, child, siteDir, payload }),
   });
-  const notify = ({ pid }: { pid: number }, _options = {}) => { void control.request({ payload: { operation: "unavailable", pid } }, {}).catch((error: unknown) => console.error("[desktop-agent-service] Could not notify the site that the daemon is unavailable", describeErrorForLog({ err: error }))); };
+  const notify = ({ pid }: { pid: number }, _options = {}) => { void control.request({ payload: { operation: "unavailable", pid } }, {}).catch((error: unknown) => console.error("[desktop-agent-service] Could not notify the site that the daemon is unavailable", formatErrorForLog({ error }, TOVU_ERROR_REDACTION_OPTIONS))); };
   state.notices.add(notify);
   function dispose(): void {
     if (binding.closed) return;

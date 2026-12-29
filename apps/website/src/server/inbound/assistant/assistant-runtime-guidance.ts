@@ -3,7 +3,7 @@
  * builder below is pure and the one async resolver takes its reads and def lookup as ports. */
 import type { ChatSettingsSnapshot } from "@jini-ai/daemon/chat-settings";
 import { orFallback } from '@jini-ai/core/errors/idioms';
-import { agentSupportsChromeIntegration, agentSupportsSubagents } from "@jini-ai/agent-runtime";
+import { agentSupportsChromeIntegration, agentSupportsSubagents, MULTIPLE_AGENTS_GUIDANCE } from "@jini-ai/agent-runtime";
 import { type RuntimeAgentDef, type RuntimeCapabilityMap } from "@jini-ai/core/contracts/agents";
 import { playbookOrPointer } from "../../../assistant/playbook.js";
 import { readAssistantRuntimePreferences, type AssistantRuntimePreferenceDeps, type AssistantRuntimePreferences } from "../../../assistant/runtime-preferences.js";
@@ -19,11 +19,6 @@ export function buildReplyLengthGuidance({ replyLength }: { replyLength: Assista
   return "";
 }
 
-/** Exact delegation guidance (owner decision 2026-10-21). */
-export const PREFER_SUBAGENTS_GUIDANCE =
-  "Delegate multi-step or output-heavy work (building or porting a theme, screenshot/visual checks, large reads or many-file edits) " +
-  "to a subagent and keep only its summary in the main chat. Do small single calls directly; do not spawn a subagent for a one-step task.";
-
 /** Delegation applies only when all three hold: the person wants it, the runtime declares a native
  * subagent tool, and this run's Task/Agent capability is not denied. Pure, O(1). */
 export function resolvePreferSubagentsEffective(
@@ -33,9 +28,11 @@ export function resolvePreferSubagentsEffective(
   return preferSubagents && runtimeSupportsSubagents && subagentsEnabled;
 }
 
+/** Exact delegation guidance (owner decision 2026-10-21). */
+
 /** Guidance text when delegation is effective; empty otherwise. Pure, O(1). */
 export function buildPreferSubagentsGuidance({ effective }: { effective: boolean }, _options = {}): string {
-  return effective ? PREFER_SUBAGENTS_GUIDANCE : "";
+  return effective ? MULTIPLE_AGENTS_GUIDANCE : "";
 }
 
 /** Exact Claude in Chrome guidance (owner decision 2026-10-21). */
@@ -121,9 +118,17 @@ export function buildAssistantRuntimeGuidance({ input }: { input: AssistantRunti
     input?.claudeInChrome === true ? CLAUDE_IN_CHROME_GUIDANCE : "",
     buildBrowserBusyGuidance({ input }),
     buildReplyLengthGuidance({ replyLength: input?.replyLength }),
-    input?.pickedFolder ? buildPickedFolderGuidance({ path: input.pickedFolder }) : "",
-    input?.chatSettings ? `Tools provided here — this run's settings: ${JSON.stringify(input.chatSettings)}` : "",
+    ...runContextGuidance({ input }),
   ].filter(text => text !== "").map(text => `${text} `).join("");
+}
+
+/** The sentences about this run's own context: the folder it may read and the settings it runs with. */
+function runContextGuidance({ input }: { input: AssistantRuntimeGuidanceInput | undefined }): string[] {
+  if (!input) return [];
+  return [
+    input.pickedFolder ? buildPickedFolderGuidance({ path: input.pickedFolder }) : "",
+    input.chatSettings ? `Tools provided here — this run's settings: ${JSON.stringify(input.chatSettings)}` : "",
+  ];
 }
 
 /** One launch's runtime-preference snapshot: what the guidance says and what the argv carries. */

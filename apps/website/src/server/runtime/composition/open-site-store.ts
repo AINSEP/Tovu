@@ -16,6 +16,7 @@ import type { ContentDbSeedData } from "#src/platform/db/sqlite/content-db";
 import { openSiteChatDb } from "#src/platform/db/sqlite/chat-db";
 import { PGLITE_DATA_DIR_NAME } from "#src/platform/site-dir/layout";
 import type { SiteStorage } from "#src/platform/site-dir/types";
+import { resolveSiteStorage } from "#src/platform/site-dir/site-storage";
 import { seededPosts, seededPresentation, seededWorkspace } from "../configuration/seed.js";
 import { openSiteContentDb } from "./open-site-content-db.js";
 import { runBootDataRepairs } from "./boot-data-repairs.js";
@@ -104,7 +105,15 @@ async function openPostgresSiteStore(
   if (optional.db !== undefined) throw new Error("openSiteStore: a caller-supplied SQLite db cannot back a postgres site");
   const connectionString = await resolvePostgresConnectionString({ storage, siteDir: dirname(required.dbPath) }, optional);
   const base = openPostgresKernel<unknown>({ connectionString });
-  return preparePgStore({ storage, base, close: () => base.close(), seed: optional.seed });
+  return preparePgStore({ storage, base, close: () => base.close() }, optional);
+}
+
+/** Check before connecting so a stale startup cannot write into a retained source database. */
+function assertPgliteStorageCurrent({ siteDir }: { siteDir: string }, _optional = {}): void {
+  // The owner can acquire its lock after the mover has already switched the metadata to Postgres.
+  if (resolveSiteStorage({ siteDir }).kind === "postgres") {
+    throw new StorageNotAvailableError({ message: "Site storage moved to Postgres during startup. Restart to load the current storage settings." });
+  }
 }
 
 /**
@@ -130,23 +139,20 @@ async function openPgliteSiteStore(
   };
   try {
     if (owner === undefined) await waitForPgliteSocket({ socketPath }, { waitMs: optional.pgliteClientWaitMs });
+    assertPgliteStorageCurrent({ siteDir: dirname(dataDir) });
   } catch (err) {
     await stopOwner();
     throw err;
   }
   const base = openPgliteSocketKernel<unknown>({ socketPath });
-  const store = await preparePgStore({
-    storage,
-    base,
-    seed: optional.seed,
-    close: async () => {
-      try {
-        await base.close();
-      } finally {
-        await stopOwner();
-      }
-    },
-  });
+  const close = async () => {
+    try {
+      await base.close();
+    } finally {
+      await stopOwner();
+    }
+  };
+  const store = await preparePgStore({ storage, base, close }, optional);
   return { ...store, pgliteSocketPath: socketPath };
 }
 
@@ -167,24 +173,31 @@ async function waitForPgliteSocket(
 
 /**
  * Postgres and PGlite alike: content history to head → chat history to head (`ai_chat`) → watermark
- * row + first-run demo seed → stored-data repairs (`boot-data-repairs.ts`), over one kernel. `close`
- * runs when any step fails. Content migration notes are logged so archive warnings reach operators.
+ * row + first-run demo seed (with `optional.afterSeed`, in one transaction) → stored-data repairs
+ * (`boot-data-repairs.ts`), over one kernel. `close` runs when any step fails. Content migration notes are logged so archive warnings reach operators.
  */
-async function preparePgStore(required: {
-  storage: Exclude<SiteStorage, { kind: "sqlite" }>;
-  base: KyselyKernel<unknown>;
-  close: () => Promise<void>;
-  seed?: ContentDbSeedData;
-}): Promise<SiteStore> {
+async function preparePgStore(
+  required: {
+    storage: Exclude<SiteStorage, { kind: "sqlite" }>;
+    base: KyselyKernel<unknown>;
+    close: () => Promise<void>;
+  },
+  optional: Pick<OpenSiteStoreOptional, "seed" | "afterSeed"> = {}
+): Promise<SiteStore> {
   const { storage, base, close } = required;
-  const seed = required.seed ?? { workspace: seededWorkspace, posts: seededPosts, presentation: seededPresentation };
+  const seed = optional.seed ?? { workspace: seededWorkspace, posts: seededPosts, presentation: seededPresentation };
   // The same connection(s), typed per history: the content tables here, the chat tables via `pgChatKernel`.
   const content = base as ContentKernel;
   try {
     const report = await migrateContentDatabase({ kernel: base });
     for (const note of report.notes) console.log(`[migrations] ${note}`);
     await migrateChatDatabase({ kernel: base });
-    await prepareContentStore({ kernel: content }, { seed });
+    // One transaction: a new Postgres site's database outlives a failed init, so a part-committed
+    // seed would get the retry refused as "already holds data".
+    await content.transaction(async () => {
+      await prepareContentStore({ kernel: content }, { seed });
+      await optional.afterSeed?.({ kernel: content });
+    });
     await runBootDataRepairs({ kernel: content });
   } catch (err) {
     await close();

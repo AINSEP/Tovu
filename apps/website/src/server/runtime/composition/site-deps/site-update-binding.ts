@@ -8,6 +8,7 @@
 import type { DesktopAppUpdaterPort, SiteHealthPort } from "@jini-ai/devops/deploy";
 import type { DbOpsPort } from "@jini-ai/core/contracts/site/gated-mutations-ports";
 import type { HttpClientPort, IdGenerator } from "@jini-ai/core/primitives";
+import { RELEASE_FEED_ACCEPT } from "#plugin-adapters/release-feed";
 import { composeConfiguredSiteUpdateRuntime } from "#src/features/site-update/configured-runtime";
 import { createRestorePointBackup, createUpdateBackupRegistry } from "#src/features/site-update/restore-point-backup";
 import { createCandidateReadiness, rehearsalUnavailable, type RehearseMigration } from "#src/features/site-update/candidate-readiness";
@@ -77,7 +78,7 @@ function bindDesktopRuntime({ env, dbOps, ids, lock, getJson }: SiteUpdateBindin
 /** JSON GET over the guarded outbound client: a non-2xx or non-JSON answer throws, so a check says "could not check". */
 export function createHttpJsonGetter({ client }: { client: HttpClientPort }, _optional = {}): SiteUpdateBindingRequired["getJson"] {
   return async ({ url }, optional) => {
-    const response = await client.send({ request: { url, method: "GET", headers: { accept: "application/vnd.github+json, application/json", "user-agent": "tovu-site-update" }, idleTimeoutMs: 10_000, ...(optional?.signal ? { signal: optional.signal } : {}) } });
+    const response = await client.send({ request: { url, method: "GET", headers: { accept: RELEASE_FEED_ACCEPT, "user-agent": "tovu-site-update" }, idleTimeoutMs: 10_000, ...(optional?.signal ? { signal: optional.signal } : {}) } });
     if (response.status < 200 || response.status >= 300) throw new Error(`The update server answered ${response.status}.`);
     return JSON.parse(response.bodyText) as unknown;
   };

@@ -6,9 +6,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import vm from "node:vm";
 import { pathToFileURL } from "node:url";
-import { createNativeAgentRuntime } from "@jini-ai/agent-runtime";
+import { createAgentRuntimeBindings, createNativeAgentRuntime } from "@jini-ai/agent-runtime";
 import { createShutdownTracker, decideBeforeQuit } from "@jini-ai/desktop-host/shutdown";
 import { disposeDesktopAgentRuntime } from "./main/boot/boot-sequence.ts";
 import { isSitesHomeMainFrame } from "./main/boot/sites-home-sender.ts";
@@ -16,6 +18,7 @@ import { sourceFunction } from "./renderer/source.test-support.ts";
 import { extractBeforeQuit } from "./test-support/before-quit.test-support.ts";
 import { registerWorkspaceChatIpc, type WorkspaceChatIpcDeps } from "./workspace-chat-ipc.ts";
 import type { DesktopChatMainDeps } from "./desktop-chat-main.ts";
+import { readMainSources, readMainWiring } from "./test-support/main-source.test-support.ts";
 
 const source = fs.readFileSync(new URL("./main/index.ts", import.meta.url), "utf8");
 
@@ -52,16 +55,16 @@ test("main binds chat to the exact live sites-home window and its loaded shell p
   const desktopVersions = { app: "desktop-fixture", jini: "shell-fixture" };
   let captured: DesktopChatMainDeps | undefined;
   let capturedOptions: unknown;
-  const bind = sourceFunction({ source, name: "startSitesHomeChat" }, { bindings: {
-    SITES_RENDERER_PATH: renderer, pathToFileURL, isSitesHomeMainFrame, desktopAgentRuntime: native,
+  const bind = sourceFunction({ source: readMainWiring("main/boot/sites-home-chat-wiring.ts"), name: "startSitesHomeChat" }, { bindings: {
+    isSitesHomeMainFrame,
     ipcMain: { handle: (channel: string, handler: (event: unknown, input: unknown) => unknown) => {
       assert.ok(!handlers.has(channel), `duplicate ${channel}`); handlers.set(channel, handler);
     } },
-    app: { getPath: () => "/profile" }, desktopPartitions: { beforeAddedRows: () => {} }, readSiteName: () => "site",
-    quitPhase: "idle", shell: {}, dialog: {}, desktopReporter: {}, desktopOperations: {}, desktopVersions,
+    app: { getPath: () => "/profile" }, shell: {}, dialog: {},
   } });
-  bind({ projectsPath: "/profile/projects.json", readSender: () => current,
-    start: (deps: DesktopChatMainDeps, options: unknown) => { captured = deps; capturedOptions = options; } }, { siteTools });
+  bind({ projectsPath: "/profile/projects.json", readSender: () => current, shellUrl, isQuitting: () => false,
+    agentRuntime: native, beforeAddedRows: () => {}, readSiteName: () => "site",
+    start: (deps: DesktopChatMainDeps, options: unknown) => { captured = deps; capturedOptions = options; } }, { siteTools, versions: desktopVersions });
   assert.ok(captured);
   assert.equal((capturedOptions as { siteTools: unknown }).siteTools, siteTools);
   assert.equal((capturedOptions as { versions?: unknown }).versions, desktopVersions);
@@ -109,15 +112,19 @@ test("sites home stays on the runner stubs unless TOVU_DESKTOP_EMBEDDED_CHAT is 
 test("desktop app creates one runtime outside window/site callbacks", async () => {
   const declarations = source.match(/^const desktopAgentRuntime = createNativeAgentRuntime\(.+\);$/gm) ?? [];
   assert.equal(declarations.length, 1);
-  assert.equal((source.match(/createNativeAgentRuntime\(/g) ?? []).length, 1);
+  assert.equal((readMainSources().match(/createNativeAgentRuntime\(/g) ?? []).length, 1);
   let creations = 0;
   const env = { PATH: "/fixture/desktop", CODEX_DISABLE_PLUGINS: "1" };
+  const profile = path.join(os.tmpdir(), "fixture-desktop-profile");
   const context = vm.createContext({
     process: { env },
-    createNativeAgentRuntime: (input: Parameters<typeof createNativeAgentRuntime>[0]) => {
+    app: { getPath: (name: string) => name === "userData" ? profile : assert.fail(`unexpected path ${name}`) },
+    createNativeAgentRuntime: (input: Parameters<typeof createNativeAgentRuntime>[0], optional?: Parameters<typeof createNativeAgentRuntime>[1]) => {
       creations++;
       assert.equal(input.env, env);
-      return createNativeAgentRuntime(input);
+      // The profile folder is where Jini keeps Codex chat state, so follow-up turns can resume.
+      assert.equal(optional?.appDataDir, profile);
+      return createNativeAgentRuntime(input, optional);
     },
   });
   vm.runInContext(declarations[0]!, context);
@@ -126,7 +133,45 @@ test("desktop app creates one runtime outside window/site callbacks", async () =
   assert.equal(first, second);
   assert.equal(creations, 1);
   assert.deepEqual(first.hostEnv, env);
+  assert.equal(first.codex.sessionStoreDirectory, path.resolve(profile, "codex-state"));
   await first.dispose({});
+});
+
+/** Regression: without an app-private store Jini refuses every Codex turn that carries a resume id. */
+test("desktop chat can stage a resumed Codex turn from the app profile store", async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "tovu-desktop-codex-store-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const profile = path.join(root, "profile");
+  const nativeHome = path.join(root, "native-codex");
+  fs.mkdirSync(nativeHome);
+  const env = { PATH: process.env.PATH ?? "", HOME: root, CODEX_HOME: nativeHome };
+  const context = vm.createContext({
+    process: { env }, app: { getPath: () => profile },
+    createNativeAgentRuntime: (input: Parameters<typeof createNativeAgentRuntime>[0], optional?: Parameters<typeof createNativeAgentRuntime>[1]) =>
+      createNativeAgentRuntime(input, optional),
+  });
+  vm.runInContext((source.match(/^const desktopAgentRuntime = createNativeAgentRuntime\(.+\);$/gm) ?? [])[0]!, context);
+  const runtime = vm.runInContext("desktopAgentRuntime", context) as ReturnType<typeof createNativeAgentRuntime>;
+  t.after(() => runtime.dispose({}));
+  // The same binding desktop chat builds in bindDesktopExecution, with no second argument.
+  const bindings = createAgentRuntimeBindings({ runtime });
+  const def = bindings.defs.get({ id: "codex" });
+  assert.ok(def);
+  const writes = new Map<string, string>();
+  const { mcpHome } = bindings.strategies.for({ def });
+  assert.ok(mcpHome, "Codex declares a staged home");
+  const staged = await mcpHome.stage({
+    runId: "resume-turn", resumeSessionId: "thread-from-first-turn", hostEnv: runtime.hostEnv,
+    io: { readFile: async () => "", writeFile: async ({ path: file, content }) => { writes.set(file, content); } },
+  });
+  assert.equal(staged.kind, "staged", staged.kind === "refused" ? staged.message : "");
+  if (staged.kind !== "staged") return;
+  const store = path.join(profile, "codex-state");
+  assert.ok(staged.home.path.startsWith(path.join(store, "run-homes")), staged.home.path);
+  assert.match(writes.get(path.join(staged.home.path, "config.toml")) ?? "", /^sqlite_home\s*=.*codex-state/m);
+  // Jini creates the store lazily and owner-only, because it holds chat transcripts.
+  if (process.platform !== "win32") assert.equal(fs.statSync(store).mode & 0o077, 0);
+  await staged.home.cleanup();
 });
 
 test("quit waits for owned runtime disposal even without sites and disposes once across repeated quits", async () => {
@@ -164,6 +209,7 @@ test("quit waits for owned runtime disposal even without sites and disposes once
     productState: { disposers: [() => { shutdownOrder.push("product-listeners"); }, () => { shutdownOrder.push("product-memory"); }],
       product: { dispose: () => { shutdownOrder.push("product"); return productDisposal; } } },
     desktopAgentRuntime: { dispose: () => { shutdownOrder.push("runtime"); disposals++; return disposal; } },
+    desktopFailureRecords: undefined,
     desktopMcpHttp: { close: () => { shutdownOrder.push("mcp"); mcpCloses++; return mcpClose; } },
     stopRunningImports: async () => { shutdownOrder.push("imports"); importStops++; },
     desktopAgentService: { shutdown: () => { shutdownOrder.push("agent-service"); agentShutdowns++; return agentShutdown; } },

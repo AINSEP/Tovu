@@ -20,7 +20,10 @@ async function loadDeclaredCards({ sources, mailCards = [], descriptorFiles = {}
   const load = createPluginCredentialCardsLoader({ agentPluginLayout: {} as AgentPluginLayout, loadMailCards: async () => mailCards }, {
     readFile: async ({ plugin, filename }) => {
       assert.ok(['plugin.json', 'jini-deploy-targets.json', 'jini-source-control.json', 'jini-mail-adapters.json'].includes(filename));
-      return filename === 'plugin.json' ? sources.find(entry => entry.pluginId === plugin.pluginId)?.raw ?? '{}' : descriptorFiles[plugin.pluginId]?.[filename] ?? '{}';
+      if (filename === 'plugin.json') return sources.find(entry => entry.pluginId === plugin.pluginId)?.raw ?? '{}';
+      const raw = descriptorFiles[plugin.pluginId]?.[filename];
+      if (raw === undefined) throw Object.assign(new Error('no such file'), { code: 'ENOENT' });
+      return raw;
     },
     onRefusal: message => refusals.push(message),
     loadContributions: async ({ definition }, options) => {
@@ -296,4 +299,14 @@ test('with no injected ports, the lifecycle over the site layout supplies active
   const cards = await load('ws-cards');
   assert.deepEqual(cards.map(card => [card.providerId, card.pluginId, card.label]), [['mail', undefined, 'Mail'], ['relay-card', 'relay-mail', 'Relay key']]);
   assert.deepEqual(refusals, ["credential card 'other-card' from 'relay-other' was refused: destination is not owned by this plugin"]);
+});
+
+test('a broken provider descriptor is reported; one that is simply absent is not', async () => {
+  const result = await loadDeclaredCards({
+    sources: [source({ pluginId: 'owner', cards: [declaredCard] })],
+    descriptorFiles: { owner: { 'jini-mail-adapters.json': '{' } },
+  });
+  assert.equal(result.cards.length, 1);
+  assert.equal(result.refusals.length, 1);
+  assert.match(result.refusals[0]!, /'jini-mail-adapters.json' from 'owner' was ignored/);
 });

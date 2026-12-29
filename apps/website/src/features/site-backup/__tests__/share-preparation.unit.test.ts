@@ -9,10 +9,12 @@ import path from "node:path";
 import test, { type TestContext } from "node:test";
 import { createHash } from "node:crypto";
 import { MAX_DOCUMENT_BYTES } from "@jini-ai/cms/media";
+import { readSiteCopyId } from "@jini-ai/devops/backup/site/share-preparation";
 import { prepareShareContent } from "../share-preparation.js";
 import { SHARE_LIMITS } from "@tovu/contracts/site-share-limits";
 import { type ShareDatabaseProjection } from "../share-policy.js";
 import { resolveAgentPluginLayout } from "../../agent-plugins/layout.js";
+import { TOVU_BUNDLED_PLUGIN_IDS } from "#src/server/runtime/composition/site-deps/bundled-plugin-ids";
 
 type Ports = Parameters<typeof prepareShareContent>[0];
 type BlobStore = Ports["blobStore"];
@@ -26,7 +28,7 @@ function harness(t: TestContext, projection: ShareDatabaseProjection = { bytes: 
   fs.mkdirSync(siteDir);
   const ports: Ports = {
     snapshotRoot: root,
-    sources: { siteDir, themesDir: path.join(siteDir, "themes"), skillsDir: path.join(siteDir, "skills"), mediaUploadsDir: null, agentPlugins: resolveAgentPluginLayout({ siteDir: siteDir }, { env: {} }), tovuVersion: "9.9.9" },
+    sources: { siteDir, themesDir: path.join(siteDir, "themes"), bundledPluginIds: TOVU_BUNDLED_PLUGIN_IDS, skillsDir: path.join(siteDir, "skills"), mediaUploadsDir: null, agentPlugins: resolveAgentPluginLayout({ siteDir: siteDir }, { env: {} }), tovuVersion: "9.9.9" },
     sanitize: async () => projection, rewriteMedia: async ({ bytes }) => bytes, imageTransformer: { transform: async () => assert.fail("not raster") },
     blobStore: blobStore ?? { sizeOf: async () => BLOB.length, get: async () => BLOB },
     dbOps: {
@@ -78,7 +80,9 @@ test("the plan lists collected non-settings files and buffers regenerated settin
   const plan = await prepareShareContent(h.ports);
   assert.deepEqual(plan.files.map(file => [file.path, file.scope]), [["themes/static/site/index.html", "themes"]]);
   assert.deepEqual(plan.bufferedFiles?.map(file => [file.path, file.content.toString()]), [["settings.json", '{"name":"Shared Name","template":{}}']]);
-  assert.deepEqual(plan.site, { name: "Shared Name", folderName: "my-site" });
+  const copyId = await readSiteCopyId({ directory: h.siteDir });
+  assert.ok(copyId);
+  assert.deepEqual(plan.site, { name: "Shared Name", folderName: "my-site", copyId });
   assert.deepEqual([plan.target, plan.profile, plan.include, plan.skipped, plan.scopeNotes, plan.tovuVersion, plan.database?.watermarkAtCapture], [{ kind: "zip" }, "share", { database: true, media: true, themes: true, plugins: true, settings: true }, [], {}, "9.9.9", 7]);
   assert.equal(plan.totalBytes, "<main/>".length + "projected".length + plan.bufferedFiles!.reduce((sum, file) => sum + file.content.length, 0));
   assert.equal(fs.existsSync(h.snapshot), false);

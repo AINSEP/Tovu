@@ -206,6 +206,30 @@ test('useSiteStorageSettings: placement follows the folders, the dialog clears e
   assert.equal(hook.current().warningError, null);
 });
 
+test('useSiteStorageSettings: adding or removing a folder keeps the unsaved placement choice; reopening the dialog discards it', async (t) => {
+  let folders: SiteFolders = { roots: [], extraRoots: ['/a'], home: '/h', databases: 'inSite' };
+  const settings = (): SiteFoldersSettings => ({
+    folders, busy: false, error: null, clearError: () => {},
+    addFolder: async () => {}, removeFolder: async () => {}, setHome: async () => {}, saveSettings: async () => {},
+  });
+  const hook = renderHook(t, () => useSiteStorageSettings({}, { useFolders: settings }));
+  act(() => hook.current().show());
+  act(() => hook.current().setDatabases('appData'));
+  assert.equal(hook.current().databases, 'appData');
+
+  // A folder add or remove hands back a new folders object with the placement unchanged.
+  folders = { ...folders, extraRoots: ['/a', '/b'] };
+  hook.rerender();
+  assert.equal(hook.current().databases, 'appData', 'a folder added while the choice is unsaved must not reset it');
+  folders = { ...folders, extraRoots: ['/b'] };
+  hook.rerender();
+  assert.equal(hook.current().databases, 'appData', 'a folder removed while the choice is unsaved must not reset it');
+
+  act(() => hook.current().close());
+  act(() => hook.current().show());
+  assert.equal(hook.current().databases, 'inSite', 'a cancelled choice does not come back when the dialog is reopened');
+});
+
 test('useSiteFolders: busy while a folder is added; a failed automatic scan keeps the added folder and shows its exact remedy', async (t) => {
   const message = 'Sites discovery timed out. Disconnect unavailable volumes or choose smaller sites folders and try again.';
   const added: SiteFolders = { ...FOLDERS, extraRoots: ['/extra', '/added'] };

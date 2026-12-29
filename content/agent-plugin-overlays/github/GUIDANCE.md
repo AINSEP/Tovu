@@ -241,7 +241,7 @@ over a DNS error.
 ## Host operations for skills/github/references/repo-files.md
 
 `custom_credential_write_files` is the only way to put a file in a GitHub repository from here.
-Never shell out to `git`, and never hand-roll the Contents API through
+Never hand-roll the Contents API through
 `custom_credential_make_request` — this tool exists so you do not have to, and it carries a human
 confirmation the raw API call would skip.
 

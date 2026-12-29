@@ -48,6 +48,27 @@ test.describe("W3 page lifecycle", () => {
     expect(live.html).toContain(marker);
   });
 
+  // The editor's unit tests exercise the click handler. Check the actual dialog layout in a browser.
+  for (const width of [360, 768, 1440]) {
+    test(`page editor confirms and sends the trash request at ${width}px`, async ({ page, request }) => {
+      const created = await request.post(`${WS_API}/pages`, {
+        data: { title: "Disposable page", slug: uniq("trash-page"), status: "draft" },
+      });
+      await expectStatus(created, 201, "page create");
+      const { id } = (await created.json()).post as { id: string };
+      await page.setViewportSize({ width, height: 850 });
+      await page.goto(`/admin/pages/${id}`);
+      await page.getByRole("button", { name: "Delete", exact: true }).click();
+
+      const confirm = page.getByRole("button", { name: "Move to trash", exact: true });
+      await expect(confirm).toBeVisible();
+      const trashResponse = page.waitForResponse(response =>
+        response.request().method() === "DELETE" && new URL(response.url()).pathname === `${WS_API}/pages/${id}`);
+      await confirm.click();
+      await expectStatus(await trashResponse, 200, "page trash");
+    });
+  }
+
   test("page editor HTML and preview baselines", { tag: ["@unrun"] }, async ({ page }) => {
     await newPage(page);
     await writeHtmlAndSave(page, "<main><h1>Baseline page</h1><p>Fixed content for the visual baseline.</p></main>");

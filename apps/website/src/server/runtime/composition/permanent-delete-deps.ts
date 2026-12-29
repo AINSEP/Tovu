@@ -4,7 +4,8 @@ import { OwnerRequiredError } from "@jini-ai/user-management";
 import { assertUserAccountAction, SelfDeleteError, callerMayManageUserTrash } from "@jini-ai/user-management/identity/delete-user-service";
 import { identityServiceDepsFrom } from "#src/server/inbound/admin-http/routes/users/deps";
 import { isDeepStrictEqual } from "node:util";
-import { ToolInputError } from "@jini-ai/core";
+import { redactSecrets, ToolInputError } from "@jini-ai/core";
+import { TOVU_ERROR_REDACTION_OPTIONS } from "@tovu/contracts/secret-redaction";
 import { MediaNotFoundError, MediaStillReferencedError } from "@jini-ai/cms/media";
 import { purgeMedia } from "@jini-ai/cms/media/site/purge-media";
 import { deleteCustomCredential, describeCredential as describeCustomCredential } from "#src/features/custom-credentials/index";
@@ -12,6 +13,7 @@ import { deletePublishCredential } from "@jini-ai/devops/deploy/site/publish-cre
 import { findPublishCredentialRecord } from "@jini-ai/devops/deploy/site/publish-credentials/store-resolution";
 import { deleteSourceControlCredential, describeCredential as describeSourceControlCredential } from "@jini-ai/devops/source-control/site/store";
 import { deleteExternalMcpServer } from "@jini-ai/mcp/federation/hosted";
+import { notifyExternalMcpRosterChanged } from "#src/assistant/external-mcp-roster-change";
 import { mayActOnEntityType } from "#src/features/trash/index";
 import { loadTrashPostDisplayKinds } from "#src/features/trash/post-display-kinds";
 import { type TrashItem } from "@jini-ai/cms/trash";
@@ -131,13 +133,14 @@ async function trashPlan({ deps, toolId, items, principalId }: { deps: Deps; too
   const reviewedItems = items.map(item => ({
     kind: item.entityType === "post" ? postKinds.get(item.entityId) ?? item.entityType : item.entityType,
     title: item.displayTitle,
-    id: item.id,
+    // Tells two items with the same title apart, in words the person deciding can check in Trash.
+    trashed: `Moved to Trash ${item.trashedAt.slice(0, 16).replace("T", " at ")} UTC`,
   }));
   return {
     // Jini owns scrollable detail rendering; keep the complete reviewed list in its native code block.
     details: [{ label: "Count", value: String(items.length) }, ...(toolId === "trash_empty"
       ? [{ label: "Trash items", value: reviewedItems.map(item => `${item.kind}: ${item.title}`).join("\n"), format: "code" as const }]
-      : reviewedItems.map(item => ({ label: item.kind, value: item.title, description: `Trash ID: ${item.id}` })))],
+      : reviewedItems.map(item => ({ label: item.kind, value: item.title, description: item.trashed })))],
     execute: async () => {
       const current: TrashItem[] = [];
       for await (const item of listedTrashItems({ deps })) {
@@ -257,6 +260,19 @@ function prepareCommentPurge({ deps, toolId, id, principalId, key }: { deps: Dep
           } });
 }
 
+/** The row is already gone, so a failed reload is not a failed delete: it only means the assistant may
+ *  still hold the connection. @returns Whether a restart is still needed to end it. */
+async function dropFromRunningAssistant({ serverId }: { serverId: string }, _optional = {}): Promise<boolean> {
+  try {
+    await notifyExternalMcpRosterChanged({ lowered: { serverIds: [serverId] } });
+    return false;
+  } catch (error) {
+    const text = `[permanent-delete] MCP connection "${serverId}" was removed but the running assistant did not drop it; a restart ends it. ${String(error)}`;
+    console.warn(redactSecrets({ input: text }, TOVU_ERROR_REDACTION_OPTIONS));
+    return true;
+  }
+}
+
 function prepareExternalMcpDelete({ deps, toolId, id }: { deps: Deps; toolId: PermanentDeleteToolId; id: string; principalId: string; key: Pick<Deps, "workspaceId"> & { id: string } }): Promise<PermanentDeletePlan> {
   
 
@@ -265,10 +281,10 @@ function prepareExternalMcpDelete({ deps, toolId, id }: { deps: Deps; toolId: Pe
           }
           const serverKey = { workspaceId: deps.workspaceId, serverId: id };
           return recordPlan({ toolId, id, load: () => deps.externalMcpServerRepo.findByServerId(serverKey), label: ({ record: server }) => server.label ?? server.serverId,
-            warning: "Deletes saved configuration and authentication. Its tools refuse future calls; restart the assistant to remove their stale listings.",
+            warning: "Deletes saved configuration and authentication. Its tools refuse future calls and are removed from the running assistant.",
             remove: async () => {
               if (!await deleteExternalMcpServer({ repo: deps.externalMcpServerRepo }, serverKey)) throw notFound({ toolId });
-              return { removed: true, id, restartRequired: true };
+              return { removed: true, id, restartRequired: await dropFromRunningAssistant({ serverId: id }) };
             },
           });
 }

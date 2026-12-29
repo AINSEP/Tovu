@@ -6,7 +6,10 @@ import type { Express, Request, Response } from "express";
 import type { SettingRevisionRecord } from "#src/features/settings/index";
 import { registerAdminSettingsEventsRoute } from "#src/server/runtime/composition/modules/settings";
 import type { SettingsRouteDeps } from "../../inbound/admin-http/routes/settings/deps.js";
-import type { AsyncRouteRequestHandler } from "../../../platform/express/async-route.js";
+import type { AsyncRouteRequestHandler } from "@jini-ai/http-kit";
+
+const CONNECTED = ": connected\n\n";
+const RESUMED = 'event: settings-resume\ndata: {"replayed":true}\n\n';
 
 /** sseshare: query resume uses the existing authorized ledger feed, no sockets, DB or timers. */
 async function feed({ query = {}, header, allowed = true, previewAllowed = false, workspaceId = "ws", authorize }: {
@@ -19,7 +22,7 @@ async function feed({ query = {}, header, allowed = true, previewAllowed = false
   const writes: string[] = [];
   let status = 200;
   let ended = false;
-  // `asyncRoute` returns before its handler finishes; the original async body is `.handler` (shared/async-route.ts).
+  // `asyncRoute` returns before its handler finishes; the original async body is `.handler` (`asyncRoute` from `@jini-ai/http-kit`).
   const app = { get: (_path: string, work: AsyncRouteRequestHandler) => {
     handler = async (req, res) => { await work.handler(req, res, () => { throw new Error("the route forwarded an error to next()"); }); };
   } } as unknown as Express;
@@ -104,7 +107,7 @@ test("settings events suppress an in-flight poll after reauthorization fails", a
   release(8);
   await new Promise<void>((resolve) => setImmediate(resolve));
   assert.equal(h.ended, true);
-  assert.deepEqual(h.writes, [": connected\n\n"]);
+  assert.deepEqual(h.writes, [CONNECTED, RESUMED]);
 });
 
 test("explicit settings resume replays hidden writes, preserves header precedence, bounds and authorization", async () => {
@@ -122,7 +125,8 @@ test("explicit settings resume replays hidden writes, preserves header precedenc
   for (const afterRevision of ["999", "-1", "NaN", ["6", "7"]]) {
     const h = await feed({ query: { afterRevision } });
     await h.tick();
-    assert.deepEqual(h.reads, [8]);
+    assert.deepEqual(h.reads, [4, 7, 8]);
+    assert.deepEqual(h.writes, [CONNECTED, 'id: 7\nevent: settings-resume\ndata: {"replayed":false}\n\n']);
     h.close();
   }
   const denied = await feed({ query: { afterRevision: "0" }, allowed: false });
@@ -162,7 +166,8 @@ test("overlapping settings polls emit each change only once", async (t) => {
   release(8);
   await new Promise<void>((resolve) => setImmediate(resolve));
   assert.deepEqual(h.writes, [
-    ": connected\n\n",
+    CONNECTED,
+    RESUMED,
     "id: 7\n",
     "event: settings-changed\n",
     'data: {"namespaces":["site.hidden-write"]}\n\n',
@@ -179,7 +184,8 @@ test("cached namespaces and missing definitions keep notifications flowing durin
     settingId === "deleted" ? null : { namespace: "site.hidden-write" };
   await h.tick();
   assert.deepEqual(h.writes, [
-    ": connected\n\n",
+    CONNECTED,
+    RESUMED,
     "id: 8\n",
     "event: settings-changed\n",
     'data: {"namespaces":["site.hidden-write"]}\n\n',
@@ -193,7 +199,7 @@ test("cached namespaces and missing definitions keep notifications flowing durin
     { ...h.revision, seq: 9, settingId: "deleted" }, { ...h.revision, seq: 10 },
   ];
   await h.tick();
-  assert.deepEqual(h.writes.slice(4), [
+  assert.deepEqual(h.writes.slice(5), [
     "id: 10\n",
     "event: settings-changed\n",
     'data: {"namespaces":["site.hidden-write"]}\n\n',

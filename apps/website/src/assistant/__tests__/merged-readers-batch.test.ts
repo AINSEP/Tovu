@@ -246,10 +246,11 @@ test("all five merged reader cards refuse non-owner peer-site items before openi
       { [reader.id]: "first" }, { [reader.id]: "second", site: "B" },
     ] }, "admin")) as BatchResult;
     assert.deepEqual([result.batch, result.total, result.succeeded, result.failed], [true, 2, 0, 2], reader.card);
-    // Cards canonicalize legacy ids before the site scope refuses, so the executor appends that note.
+    // Cards canonicalize legacy ids before the site scope refuses. Jini reports that rename in the item's own
+    // notes field (@jini-ai/core batch-tool-inputs.js), so the error text stays the plain refusal.
     const notes = legacyIdNotes(reader, [""]);
-    const error = `Only this installation's owner can read other sites.${notes.length ? `\nnormalized: ${notes.join("; ")}` : ""}`;
-    assert.deepEqual(result.results, [0, 1].map(index => ({ index, ok: false, error })), reader.card);
+    const refused = { ok: false, error: "Only this installation's owner can read other sites.", ...(notes.length ? { notes } : {}) };
+    assert.deepEqual(result.results, [0, 1].map(index => ({ index, ...refused })), reader.card);
   }
   assert.deepEqual(f.contentHandles, []);
   assert.deepEqual(f.audits, []);

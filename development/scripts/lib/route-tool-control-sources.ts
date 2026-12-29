@@ -77,12 +77,29 @@ function locationFor({ expression, name }: { expression: string; name: string },
   return name;
 }
 
+/**
+ * A query string is not part of an endpoint's identity: `/x?id=${id}` is the endpoint `/x`, so adding
+ * a query to an existing call keeps its reviewed control. Only a `?` outside every `${...}` starts the
+ * query; a conditional inside an interpolation stays part of the path text.
+ */
+export function withoutQueryString({ target }: { target: string }, _optional = {}): string {
+  let depth = 0;
+  for (let index = 0; index < target.length; index += 1) {
+    const char = target[index];
+    if (depth === 0 && char === "?") return target.slice(0, index);
+    // `${` opens an interpolation; inside one, braces nest and `}` closes the innermost.
+    if (char === "{" && (depth > 0 || target[index - 1] === "$")) depth += 1;
+    if (char === "}" && depth > 0) depth -= 1;
+  }
+  return target;
+}
+
 function readCall({ file, name, expression, args }: { file: string; name: string; expression: string; args: string }, _optional = {}): RequestSource | undefined {
   const method = [...args.matchAll(METHOD)][0]?.[1]?.toUpperCase();
   const toolId = invokedTool({ method, name, args });
   const kind = requestKind({ name, method, toolId, args });
   if (!kind) return undefined;
-  const target = (toolId ?? locationFor({ expression: args, name })).replaceAll("#", "%23");
+  const target = (toolId ?? withoutQueryString({ target: locationFor({ expression: args, name }) })).replaceAll("#", "%23");
   const variant = variantOf({ args, operation: kind === "adapter" ? name : toolId });
   return {
     kind, expression,
@@ -179,7 +196,7 @@ function jsxActions(node: Opening): string[] {
   const interactive = CONTROL_TAG.test(tag) || HOST_CONTROLS.has(tag) || hasControlRole || attrs.some(a => a.name.getText() === "contentEditable");
   if (!interactive && !actions.length) {
     // Tovu owns the mount, even when the controls themselves render in a shared package.
-    if (node.getSourceFile().fileName.endsWith("/panels.tsx") && /^[A-Z]/.test(tag)
+    if (isPanelRegistry(node.getSourceFile().fileName) && /^[A-Z]/.test(tag)
       && !/^(Placeholder|Suspense|SelectedAdminPanel|PanelRouteLoading|IntegrationsRedirect)$/.test(tag)) return [tag];
     return [];
   }
@@ -188,6 +205,11 @@ function jsxActions(node: Opening): string[] {
   if (/^[A-Z]/.test(tag) && actions.length) return actions.map(a => tag + "." + a.getText());
   const label = ts.isJsxElement(node.parent) ? node.parent.children.filter(ts.isJsxText).map(c => c.text).join("") : "";
   return [node.getText() + label];
+}
+
+/** The admin panel registry: `panels.tsx` and the groups split out of it (`panels-commerce.tsx`). */
+function isPanelRegistry(file: string): boolean {
+  return /\/panels(?:-[\w-]+)?\.tsx$/.test(file);
 }
 
 function propertyActions(node: ts.PropertyAssignment, file: string): string[] {
@@ -199,7 +221,7 @@ function propertyActions(node: ts.PropertyAssignment, file: string): string[] {
     return [node.getText()];
   }
   if (key === "suggestions" && file.startsWith("apps/site-chat/")) return [node.getText()];
-  if (file.endsWith("/panels.tsx") && key === "id" && ts.isStringLiteral(node.initializer)) return [node.getText()];
+  if (isPanelRegistry(file) && key === "id" && ts.isStringLiteral(node.initializer)) return [node.getText()];
   if (file.startsWith("apps/desktop/") && key === "role" && /Menu|close/.test(node.initializer.getText())) return [node.getText()];
   return [];
 }

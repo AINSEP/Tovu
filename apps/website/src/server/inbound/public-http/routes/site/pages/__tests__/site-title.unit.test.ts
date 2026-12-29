@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { portFake } from "#src/server/__tests__/helpers/port-fake";
 import type { RouteDeps } from "#src/server/routes/types";
-import { htmlEmbedHostDeps } from "../render-context/site-title.js";
+import { LEGACY_SITE_TITLE } from "#src/features/settings/site-title-legacy";
+import { htmlEmbedHostDeps, resolveSiteTitleForRender } from "../render-context/site-title.js";
 
 type RenderSession = NonNullable<RouteDeps["pluginExportRender"]>;
 
@@ -56,3 +57,41 @@ test("htmlEmbedHostDeps: a request session works without a runtime and preserves
   assert.equal(result.pluginExports, session);
   assert.equal(result.siteTimeZone, siteTimeZone);
 });
+
+test("a missing workspace title lets the page keep its authored title", async () => {
+  const calls: string[] = [];
+  const workspaceId = "render-workspace";
+  const deps = portFake<RouteDeps>({
+    workspaceId,
+    siteTitlePreservationStore: { isPending: async ({ workspaceId: id }: { workspaceId: string }) => {
+      assert.equal(id, workspaceId);
+      calls.push("marker");
+      return false;
+    } },
+    seoDeps: { siteTitle: async ({ workspaceId: id }: { workspaceId: string }) => {
+      assert.equal(id, workspaceId);
+      calls.push("workspace title");
+      return undefined;
+    } },
+  });
+
+  assert.equal(await resolveSiteTitleForRender(deps, { preserveAuthoredFallback: true }), undefined);
+  assert.deepEqual(calls, ["marker", "workspace title"]);
+});
+
+const markerFailure = new Error("preservation store unavailable");
+
+for (const [mode, isPending] of [
+  ["throws", () => { throw markerFailure; }],
+  ["rejects", async () => { throw markerFailure; }],
+] as const) {
+  test(`an authored page gets the legacy title when the preservation read ${mode}`, async () => {
+    const deps = portFake<RouteDeps>({
+      workspaceId: "render-workspace",
+      siteTitlePreservationStore: { isPending },
+      seoDeps: { siteTitle: () => assert.fail("An unreadable marker must use the legacy-safe resolver") },
+    });
+
+    assert.equal(await resolveSiteTitleForRender(deps, { preserveAuthoredFallback: true }), LEGACY_SITE_TITLE);
+  });
+}

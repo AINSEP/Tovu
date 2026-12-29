@@ -149,13 +149,25 @@ describe("useChatAgentPlugins", () => {
     expect(result.current.saveFailed).toBe(false);
   });
 
-  it("keeps the choice and reports a failed save", async () => {
-    const port = fakePort("auto");
+  // Jini 0.7.49: a choice that could not be saved is not kept on screen as if it had been; the last saved
+  // mode returns and the failure stays visible, so the gear never disagrees with what a reload shows.
+  it("reports a failed save and shows the last saved mode again", async () => {
+    const port = fakePort("off");
     port.failSaves = true;
     const { result } = renderHook(() => useChatAgentPlugins({ port, namespace: CHAT_DISPLAY_NAMESPACE, useFetchQuery, useInvalidate }));
+    await waitFor(() => expect(result.current.mode).toBe("off"));
     act(() => result.current.update("ask"));
     await waitFor(() => expect(result.current.saveFailed).toBe(true));
-    expect(result.current.mode).toBe("ask");
+    expect(port.saves).toEqual([{ next: "ask", previous: "off" }]);
+    expect(result.current.mode).toBe("off");
+    expect(port.stored).toBe("off");
+
+    // The next save that works clears the error and builds on the last saved mode, not on the failed one.
+    port.failSaves = false;
+    act(() => result.current.update("auto"));
+    await waitFor(() => expect(result.current.saveFailed).toBe(false));
+    expect(port.saves.at(-1)).toEqual({ next: "auto", previous: "off" });
+    await waitFor(() => expect(result.current.mode).toBe("auto"));
   });
 
   it("re-reads when another surface saves", async () => {

@@ -178,7 +178,7 @@ describe("real fields, honestly labeled", () => {
     // (`isEnvVarRowUnsafe`, `rules.ts`). This asserts the boot-blocking-in-production / local-503
     // nuance the brief calls out is rendered as a note, not upgraded to a false alarm the code
     // doesn't support.
-    expect(screen.getByText(/required to boot in production\. Missing locally shows as a 503/i)).toBeInTheDocument();
+    expect(screen.getByText(/needs this to start in production\. On your own computer, the AI Assistant screen can.t start without it/i)).toBeInTheDocument();
     const notSetPills = screen.getAllByText("Not set");
     expect(notSetPills.every((el) => el.className.includes("status-neutral"))).toBe(true);
   });
@@ -239,4 +239,11 @@ describe("agent handles", () => {
     expect(screen.getByRole("link", { name: "View the Dockerfile" })).toHaveAttribute("href", "/admin/deployment?tab=dockerfile");
     expect(screen.getByRole("link", { name: "View the Dockerfile" })).toHaveAttribute("data-agent-element", "deployment-overview-full-details-link");
   });
+});
+
+// Regression (2026-12-22): the notes spoke to developers ("503", "public default" beside "Set").
+it("words the environment variable notes for the person running the site", () => {
+  const notes = Object.values(envVarNotes).join(" ");
+  expect(notes).not.toMatch(/503|to boot/);
+  expect(envVarNotes.TOVU_ADMIN_PASSWORD).toBe("If this is not set, a public default password is used.");
 });

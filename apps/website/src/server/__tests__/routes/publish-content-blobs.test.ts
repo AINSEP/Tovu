@@ -387,6 +387,27 @@ test("PUT .../blobs/:sha 500s generically (no internals) when the blob store wri
   assert.doesNotMatch(JSON.stringify(resBody), /EACCES|\/var\/private\/blobs/);
 });
 
+test("PUT .../blobs/:sha on a full volume answers 507 in plain words, with the space free and needed", async (t) => {
+  const { deps, server, baseUrl } = await startServer();
+  t.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
+  const cookie = await loginAsOwner(baseUrl);
+  deps.blobStore.putIfAbsent = async () => {
+    throw Object.assign(new Error("ENOSPC: no space left on device, write '/var/private/blobs'"), { code: "ENOSPC" });
+  };
+  const bytes = Buffer.from("volume is full");
+  const res = await fetch(`${baseUrl}/api/admin/v1/workspaces/${WORKSPACE}/publish-content/blobs/${sha256OfBytes(bytes)}`, {
+    method: "PUT",
+    headers: { "content-type": "application/json", cookie },
+    body: JSON.stringify({ dataBase64: bytes.toString("base64") }),
+  });
+  assert.equal(res.status, 507);
+  const body = (await res.json()) as { code: string; error: string };
+  assert.equal(body.code, "INSUFFICIENT_STORAGE");
+  // The publishing side passes on only this exact sentence, so its shape is part of the contract.
+  assert.match(body.error, /^The server's disk is almost full \(\d+ MB free, needs \d+ MB\) — free space or grow the disk\.$/);
+  assert.doesNotMatch(JSON.stringify(body), /ENOSPC|\/var\/private/);
+});
+
 /** Express guarantees matched params and body-parser always assigns `req.body` (and a body over
  *  the global JSON limit never reaches the handler), so these branches are driven with a hand-built
  *  `req` past auth (extractRouteHandler's own doc). */

@@ -1,3 +1,4 @@
+import { MAX_POST_SEARCH_LIMIT } from "@jini-ai/cms/posts/search";
 import { anonymousMemberAccess } from "./member-access.fixture.js";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -162,6 +163,32 @@ describe("site assistant tools", () => {
       assert.equal("more" in complete, false);
     });
 
+    it("finds public body text beyond a full page of unavailable hits", async () => {
+      const port = fakePort([row({ slug: "news", status: "published", bodyFormat: "html", bodyHtml: "<p>Summer fair</p>" })]).port;
+      const tools = createSiteAssistantTools(makeDeps({
+        postRepo: port as never,
+        searchPublishedText: async () => Array.from({ length: MAX_POST_SEARCH_LIMIT }, (_, index) => `unavailable-${index}`),
+      }));
+      const result = await tools.search_published_entries({ query: "summer fair" });
+      assert.deepEqual(result.entries.map(entry => entry.slug), ["news"]);
+      assert.equal(result.truncated, false);
+    });
+
+    it("keeps only live anonymous index hits", async () => {
+      const port = fakePort([
+        ...ROWS,
+        row({ slug: "members-only", status: "published", memberAccessJson: '{"visibility":"members"}' }),
+      ]).port;
+      const tools = createSiteAssistantTools(makeDeps({
+        postRepo: port as never,
+        searchPublishedText: async () => ["id-taken-down", "id-members-only", "id-secret-draft", "id-public-page"],
+      }));
+
+      const result = await tools.search_published_entries({ query: "body-only phrase" });
+      assert.deepEqual(result.entries.map(entry => entry.slug), ["public-page"]);
+      assert.equal(result.truncated, false);
+    });
+
     it("never leaks internal identifiers into anything the model sees", async () => {
       const tools = createSiteAssistantTools(makeDeps({ postRepo: fakePort().port as never }));
       const [first] = (await tools.search_published_entries({ query: "public post" })).entries;
@@ -300,7 +327,23 @@ it("caps nested document text at 4000 characters including the separators", asyn
   ] } })]).port;
   const tools = createSiteAssistantTools(makeDeps({ postRepo: port as never }));
   const result = await tools.get_published_entry({ slug: "long-doc" });
-  assert.deepEqual(result, { slug: "long-doc", title: "long-doc", updatedAt: "2026-01-01", type: "post", text: prefix + " XY" });
+  assert.deepEqual(result, { slug: "long-doc", title: "long-doc", updatedAt: "2026-01-01", type: "post", text: prefix + " XY", truncated: true });
+});
+
+it("reports omitted text in an HTML entry but leaves an exactly full response unmarked", async () => {
+  const text = "a".repeat(4000);
+  const port = fakePort([
+    row({ slug: "long-html", status: "published", kind: "page", bodyFormat: "html", bodyHtml: `<p>${text}tail</p>` }),
+    row({ slug: "exact-html", status: "published", kind: "page", bodyFormat: "html", bodyHtml: `<p>${text}</p>` }),
+  ]).port;
+  const tools = createSiteAssistantTools(makeDeps({ postRepo: port as never }));
+  const summary = { updatedAt: "2026-01-01", type: "page", text };
+  assert.deepEqual(await tools.get_published_entry({ slug: "long-html" }), {
+    ...summary, slug: "long-html", title: "long-html", truncated: true,
+  });
+  assert.deepEqual(await tools.get_published_entry({ slug: "exact-html" }), {
+    ...summary, slug: "exact-html", title: "exact-html",
+  });
 });
 
 it("does not read the document placeholder when an HTML entry has no HTML", async () => {

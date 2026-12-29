@@ -41,7 +41,7 @@ for (const name of ['consent_get_settings', 'consent_get_readiness', 'consent_ex
   assert.deepEqual(await f.store.read({}), { draft: null, published: null });
 });
 
-for (const name of ['consent_update_settings', 'consent_publish_settings']) test(`${name} refuses headless, cancelled, typed and revoked approvals without mutating published policy`, async t => {
+for (const name of ['consent_publish_settings']) test(`${name} refuses headless, cancelled, typed and revoked approvals without mutating published policy`, async t => {
   const f = tools({ t });
   const saved = name === 'consent_publish_settings' ? await f.service.saveDraft({ principalId: 'owner', config: f.config, expectedDraftId: null }) : null;
   const input = saved ? { draftId: saved.revision.id, expectedPublishedId: null } : { config: f.config, expectedDraftId: null };
@@ -56,7 +56,7 @@ for (const name of ['consent_update_settings', 'consent_publish_settings']) test
   assert.equal(f.surfaceExchanges.size(), 0);
 });
 
-test('confirmed draft and publish use fixed values; a changed draft invalidates an open publish card', async t => {
+test('draft and publish use fixed values; a changed draft invalidates an open publish card', async t => {
   const f = tools({ t });
   await f.call('consent_update_settings', { config: f.config, expectedDraftId: null }, f.answer('consent_update_settings'));
   const first = (await f.store.read({})).draft!;
@@ -69,7 +69,7 @@ test('confirmed draft and publish use fixed values; a changed draft invalidates 
   assert.equal((await f.store.read({})).published?.config.title, 'Changed during review');
 });
 
-test('confirmed draft aborts before the first SQL write', async t => {
+test('draft save aborts before the first SQL write', async t => {
   const controller = new AbortController();
   const reason = new DOMException('consent write cancelled', 'AbortError');
   const f = tools({ t, signal: controller.signal });
@@ -81,7 +81,7 @@ test('confirmed draft aborts before the first SQL write', async t => {
     lockKey: async key => { await kernel.lockKey(key); controller.abort(reason); },
   } });
   f.ports.store = store;
-  await assert.rejects(f.call('consent_update_settings', { config: f.config, expectedDraftId: null }, f.answer('consent_update_settings')), reason, 'The confirmed draft rejects with the cancellation reason');
+  await assert.rejects(f.call('consent_update_settings', { config: f.config, expectedDraftId: null }, f.answer('consent_update_settings')), reason, 'The draft save rejects with the cancellation reason');
   assert.deepEqual(await store.read({}), { draft: null, published: null }, 'Cancellation leaves both consent pointers empty');
 });
 
@@ -111,9 +111,12 @@ for (const name of ['consent_update_settings', 'consent_publish_settings']) test
   const f = tools({ t });
   const saved = name === 'consent_publish_settings' ? await f.service.saveDraft({ principalId: 'owner', config: f.config, expectedDraftId: null }) : null;
   const input = saved ? { draftId: saved.revision.id, expectedPublishedId: null } : { config: f.config, expectedDraftId: null };
-  await assert.rejects(f.call(name, input, f.answer(name, 'confirm', () => {
+  const failWrite = () => {
     f.ports.store = { ...f.store, saveDraft: async () => { throw new Error('write failed'); }, publish: async () => { throw new Error('write failed'); } };
-  })), /write failed/);
+  };
+  // The direct draft path can hit a failing writer immediately. The publish path still waits.
+  if (!saved) failWrite();
+  await assert.rejects(f.call(name, input, f.answer(name, 'confirm', failWrite)), /write failed/);
   assert.equal((await f.store.read({})).published, null);
   if (!saved) assert.equal((await f.store.read({})).draft, null);
 });
@@ -153,15 +156,33 @@ test('consent_publish_settings refuses a missing or stale draft id before asking
   assert.equal(f.surfaceExchanges.size(), 0);
 });
 
-for (const enabled of [true, false]) test(`the publish approval card warns about the ${enabled ? 'new prompt' : 'disabled enforcement'} for an ${enabled ? 'enabled' : 'disabled'} policy`, async t => {
+/** What the publish approval card tells the owner will happen to visitors. Jini words it by the policy's banner
+ *  mode and by whether this replaces a published one, and by whether optional scripts are held while the banner is off. */
+const PUBLISH_CARD_CASES = [
+  { name: 'a first enabled policy asks visitors for consent', enabled: true, alreadyPublished: false, warning: 'Visitors will be asked for their consent.' },
+  { name: 'an enabled policy replacing a published one asks visitors again', enabled: true, alreadyPublished: true, warning: 'Visitors will be asked again for this policy revision.' },
+  { name: 'a disabled policy turns the banner off and holds optional scripts', enabled: false, alreadyPublished: false, warning: 'The banner will be off. Optional declared scripts will be held.' },
+  { name: 'a disabled policy that does not hold scripts says they may run without a visitor choice', enabled: false, alreadyPublished: false, heldWhenConsentOff: false,
+    warning: 'The banner will be off. Optional declared scripts may run without a visitor choice.' },
+] as const;
+for (const { name, enabled, alreadyPublished, warning, ...rest } of PUBLISH_CARD_CASES) test(`the publish approval card says ${name}`, async t => {
   const f = tools({ t });
-  const saved = await f.service.saveDraft({ principalId: 'owner', config: { ...f.config, enabled }, expectedDraftId: null });
+  let expectedPublishedId: string | null = null;
+  let expectedDraftId: string | null = null;
+  if (alreadyPublished) {
+    const first = await f.service.saveDraft({ principalId: 'owner', config: f.config, expectedDraftId: null });
+    await f.call('consent_publish_settings', { draftId: first.revision.id, expectedPublishedId: null }, f.answer('consent_publish_settings'));
+    expectedPublishedId = (await f.store.read({})).published?.id ?? null;
+    expectedDraftId = first.revision.id;
+    assert.ok(expectedPublishedId, 'the first policy is published before the replacement card is shown');
+  }
+  const config = { ...f.config, enabled, ...('heldWhenConsentOff' in rest ? { heldWhenConsentOff: rest.heldWhenConsentOff } : {}), title: alreadyPublished ? 'Second revision' : f.config.title };
+  const saved = await f.service.saveDraft({ principalId: 'owner', config, expectedDraftId });
   const surfaces: unknown[] = [];
   const confirm = f.answer('consent_publish_settings');
-  await f.call('consent_publish_settings', { draftId: saved.revision.id, expectedPublishedId: null }, { emitSurface: async (surface: unknown) => { surfaces.push(surface); await confirm.emitSurface?.(surface as never); } });
+  await f.call('consent_publish_settings', { draftId: saved.revision.id, expectedPublishedId }, { emitSurface: async (surface: unknown) => { surfaces.push(surface); await confirm.emitSurface?.(surface as never); } });
   const card = JSON.stringify(surfaces);
-  const warning = enabled ? 'Visitors will be asked again for this policy revision.' : 'The banner and declared-script consent will be disabled. Optional scripts may run without a visitor choice.';
-  assert.ok(card.includes(warning), card);
+  assert.ok(card.includes(warning), `The approval card should include: ${warning}`);
   assert.equal((await f.store.read({})).published?.config.enabled, enabled);
 });
 
@@ -176,7 +197,7 @@ test('contributeConsentTools contributes the consent domain builder and its deri
   assert.equal(contribution.risk, consentDerivedRisk);
 });
 
-for (const toolId of ['consent_update_settings', 'consent_publish_settings']) test(`${toolId} shows structured configuration changes with unchanged CSS collapsed`, async t => {
+for (const toolId of ['consent_publish_settings']) test(`${toolId} shows structured configuration changes with unchanged CSS collapsed`, async t => {
   const f = tools({ t });
   const previous = { ...f.config, title: 'Previous banner title', customCss: SITE_CONSENT_DEFAULT_CSS };
   const saved = await f.service.saveDraft({ principalId: 'owner', config: previous, expectedDraftId: null });
@@ -200,7 +221,7 @@ for (const toolId of ['consent_update_settings', 'consent_publish_settings']) te
   assert.equal((await f.store.read({})).published?.config.title, previous.title, 'cancel keeps the published configuration');
 });
 
-for (const toolId of ['consent_update_settings', 'consent_publish_settings']) test(`${toolId} preserves the retired flag without claiming page-wide script protection`, async t => {
+for (const toolId of ['consent_publish_settings']) test(`${toolId} preserves the retired flag without claiming page-wide script protection`, async t => {
   const f = tools({ t });
   const config = { ...f.config, allowUnsafeEval: true };
   const draft = toolId === 'consent_publish_settings' ? await f.service.saveDraft({ principalId: 'admin', config, expectedDraftId: null }) : null;
@@ -215,6 +236,15 @@ for (const toolId of ['consent_update_settings', 'consent_publish_settings']) te
   assert.doesNotMatch(shown, /Optional scripts still wait for consent/);
   assert.match(shown, /Save|Publish/);
   assert.equal((await f.store.read({}))[draft ? 'published' : 'draft']?.config.allowUnsafeEval, true);
+});
+
+test('saving a consent draft preserves the retired flag and leaves the published policy alone', async t => {
+  const f = tools({ t });
+  const config = { ...f.config, allowUnsafeEval: true };
+  await f.call('consent_update_settings', { config, expectedDraftId: null }, { emitSurface: async () => assert.fail('draft writes have no card') });
+  const state = await f.store.read({});
+  assert.equal(state.draft?.config.allowUnsafeEval, true);
+  assert.equal(state.published, null);
 });
 
 test('reserved path refuses before local rendering', async t => {
@@ -234,4 +264,21 @@ test("a rejected banner mode uses Tovu’s copy during held preparation without 
   assert.equal(opened, false);
   assert.equal(f.surfaceExchanges.size(), 0);
   assert.deepEqual(await f.store.read({}), { draft: null, published: null });
+});
+
+test('saving a consent draft never opens a card or changes the public policy', async t => {
+  const f = tools({ t });
+  const input = { config: f.config, expectedDraftId: null };
+  await assert.rejects(f.call('consent_update_settings', { ...input, confirm: true }));
+  assert.equal((await f.store.read({})).draft, null);
+  assert.equal(nativeToolMetadata.redeemableIds.has('consent_update_settings'), false);
+  assert.equal(f.registrations.find(item => item.descriptor.id === 'consent_update_settings')?.descriptor.readOnly, false);
+  await f.call('consent_update_settings', input, { emitSurface: async () => assert.fail('a private draft must save directly') });
+  const state = await f.store.read({});
+  assert.ok(state.draft, "saving consent settings must create a draft");
+  assert.equal(state.published, null);
+  f.deny();
+  await assert.rejects(f.call('consent_update_settings', { ...input, expectedDraftId: state.draft.id }), /not authorized/);
+  assert.deepEqual(await f.store.read({}), state);
+  assert.equal(f.surfaceExchanges.size(), 0);
 });

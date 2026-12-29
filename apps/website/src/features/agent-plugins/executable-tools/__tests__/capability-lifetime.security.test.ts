@@ -31,7 +31,7 @@ const SYNC = 'p_acme_office__account_sync';
 const PEEK = 'p_acme_office__account_peek';
 const ref = deriveApiConnectionKey({ workspaceId: WORKSPACE, pluginId: PLUGIN, connectionId: 'acme' });
 
-/** `sync` (write) and `bootstrap` keep their capabilities; `peek` (read) asks for a token with whatever was kept. */
+/** `sync` (destructive, so that it shows a card) and `bootstrap` keep their capabilities; `peek` (read) asks for a token with whatever was kept. */
 function retainingModule() {
   let kept: AdminSurfaceCapabilities | undefined;
   const module: AdminSurfaceHandlerModule = {
@@ -59,7 +59,7 @@ async function boot() {
   const parsed = parseAdminSurfacesFile({ raw: JSON.stringify({ schemaVersion: 1, surfaces: [{
     id: 'account', title: 'Account', entry: 'surface/index.html', files: ['surface/app.mjs'], handlerModule: 'server/handlers.mjs', csp: {},
     connections: [{ id: 'acme' }], bootstrap: { type: 'object', properties: { ready: { type: 'boolean' } }, required: ['ready'] },
-    actions: [{ name: 'sync', input: { type: 'object' }, result: { type: 'string' } }, { name: 'peek', effect: 'read', input: { type: 'object' }, result: { type: 'string' } }],
+    actions: [{ name: 'sync', effect: 'destructive', input: { type: 'object' }, result: { type: 'string' } }, { name: 'peek', effect: 'read', input: { type: 'object' }, result: { type: 'string' } }],
   }] }) });
   assert.ok(parsed.ok, parsed.ok ? '' : parsed.reason);
   const descriptor = parsed.descriptors[0]!;
@@ -101,7 +101,8 @@ test('security: capabilities an assistant-run admin action kept cannot reach its
     const call = await startConfirmingCall(f, SYNC, { payload: {} });
     assert.deepEqual(call.rows.filter(([label]) => label === 'Account'), [['Account', 'alice@acme.test']]);
     call.answer('confirm');
-    assert.deepEqual((await call.pending).output, { ok: true, result: 'synced' });
+    assert.deepEqual((await call.pending).output, { ok: true, result: 'synced',
+      approvalCard: { decision: 'confirmed', buttons: ['Confirm', 'Cancel'], pressed: 'Confirm', note: 'This approval card is closed. Do not ask the person to press a button on it.' } });
     const later = await f.peek();
     assert.equal(later.status, 'completed');
     assert.match(String((later.output as { result?: unknown }).result), ENDED);

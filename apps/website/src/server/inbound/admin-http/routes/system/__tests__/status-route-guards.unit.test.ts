@@ -18,6 +18,7 @@ import { registerAdminServerLogsRoute } from "#src/server/runtime/composition/ht
 import { registerAdminDockerfileSourceRoute } from "../dockerfile-source.js";
 import { registerAdminDeploymentOverviewRoute } from "#src/server/runtime/composition/modules/system-deploy";
 import { createRouteDeps } from "#src/server/runtime/composition/app";
+import { buildDiagnostics } from "#src/server/runtime/composition/admin-operations";
 
 /**
  * @file The two guards every small `system/*` status route shares that the HTTP suites under
@@ -121,13 +122,28 @@ test("server-logs: a repeated query param (?level=error&level=debug) is filtered
   const entry = (seq: number, level: ServerLogEntry["level"]): ServerLogEntry => ({ seq, at: "2026-10-21T00:00:00.000Z", level, source: "server", message: `line ${seq}` });
   const entries = [entry(1, "debug"), entry(2, "info"), entry(3, "error")];
   const app = express();
-  registerAdminServerLogsRoute({ errors: createRouteIncidentReporter().errors, app, deps: { workspaceId: WS, authorize: allow } }, { logs: { read: () => ({ entries, capturing: true }) } });
+  const authorizations: unknown[] = [];
+  const deps = { workspaceId: WS, authorize: async (input: unknown) => { authorizations.push(input); return allow(); } };
+  const logs = { read: () => ({ entries, capturing: true }) };
+  registerAdminServerLogsRoute({ errors: createRouteIncidentReporter().errors, app, deps }, { logs });
   const { res, capture } = createCapturingResponse();
   res.locals.principal = { id: "owner" };
   await extractRouteHandler(app, "get", "/api/admin/v1/workspaces/:workspaceId/system/server-logs")(
     { params: { workspaceId: WS }, query: { level: ["error", "debug"], contains: "line" } }, res);
   assert.equal(capture.statusCode, 200);
   assert.deepEqual(capture.jsonBody, { entries: [entries[2]], matched: 1, buffered: 3, truncated: false, capturing: true });
+  const tool = buildDiagnostics({ ...deps, serverLogs: logs }).find(entry => entry.descriptor.id === "system_read_server_logs");
+  assert.ok(tool, 'the tool is registered');
+  const result = await tool.handler({
+    input: { level: "error", contains: "line" },
+    principal: { id: "owner" },
+    executionId: "parity",
+    run: { id: "run" },
+    signal: new AbortController().signal,
+  });
+  assert.deepEqual(result, capture.jsonBody);
+  const required = { permission: "system.read", entityType: "server-logs", principalId: "owner", workspaceId: WS };
+  assert.deepEqual(authorizations, [required, required]);
 });
 
 test("dockerfile PUT: a JSON body that is not an object is a 400 before any write", async () => {

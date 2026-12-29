@@ -45,6 +45,7 @@ import { createBundledExportFilePolicy } from "#src/features/site-backup/bundled
 import { SELECTED_AGENT_PLUGIN_PACKAGES } from "#src/features/agent-plugins/bundled-catalog";
 import { recordingComposedReporter } from "#src/server/__tests__/helpers/composed-reporter-probe";
 import { attachedVaultPolicy } from "#src/features/project-keys/vault-policy";
+import { TOVU_BUNDLED_PLUGIN_IDS } from "#src/server/runtime/composition/site-deps/bundled-plugin-ids";
 
 /** The production bundled-file policy, bound the way the host composition root binds it. */
 const bundledFilePolicy = () => createBundledExportFilePolicy({ selection: SELECTED_AGENT_PLUGIN_PACKAGES });
@@ -145,15 +146,22 @@ for (const placement of ["inSite", "appData"] as const) {
     const savedKeys = composeSiteSavedKeys({ workspaceId, sealer });
     const sourceDir = path.join(h.root, "source"); fs.mkdirSync(sourceDir); fs.writeFileSync(path.join(sourceDir, "config.json"), '{"name":"Portable"}');
     const shares = new SiteShareRegistry({ directory: path.join(h.root, "shares"), now: () => Date.now() });
-    const backend = createSiteShareBackend({ createBundledFilePolicy: bundledFilePolicy,  registry: shares, site: workspaceId, ownerPrincipalId: "owner", savedKeys, zip: zipFolderFiles, delivery: async () => undefined,
+    const backendPorts = { createBundledFilePolicy: bundledFilePolicy, registry: shares, site: workspaceId, ownerPrincipalId: "owner", savedKeys, zip: zipFolderFiles, delivery: async () => undefined,
       prepare: input => prepareShareContent({ ...input, savedKeys, snapshotRoot: h.root, sanitize: sanitizeShareDatabase, rewriteMedia: rewriteArchiveMedia,
-        sources: { siteDir: sourceDir, mediaUploadsDir: null, themesDir: path.join(sourceDir, "themes"), skillsDir: path.join(sourceDir, "skills"), agentPlugins: resolveAgentPluginLayout({ siteDir: sourceDir }, { env: {} }), tovuVersion: "test" },
+        sources: { siteDir: sourceDir, mediaUploadsDir: null, themesDir: path.join(sourceDir, "themes"), bundledPluginIds: TOVU_BUNDLED_PLUGIN_IDS, skillsDir: path.join(sourceDir, "skills"), agentPlugins: resolveAgentPluginLayout({ siteDir: sourceDir }, { env: {} }), tovuVersion: "test" },
         imageTransformer: { transform: async () => assert.fail("not raster") }, blobStore: { get: async () => MEDIA, sizeOf: async () => MEDIA.length },
         dbOps: { getCapabilities: async () => ({ restorePoint: { kind: "file-snapshot", costClass: "cheap" } }), captureRestorePoint: async () => {
           const artifactRef = path.join(h.root, "snapshot.db"); fs.writeFileSync(artifactRef, sourceDb.$client.serialize()); return { artifactRef, watermarkAtCapture: 1 };
         }, restoreFromArtifact: async () => assert.fail("must not restore source") },
       }, { signal: input.signal }),
-    });
+    } satisfies Parameters<typeof createSiteShareBackend>[0];
+    const guarded = createSiteShareBackend(backendPorts);
+    await assert.rejects(guarded.create({ principalId: "owner", signal: new AbortController().signal }, { waitMs: 60_000 }),
+      { code: "UNSAFE_FILE" });
+    assert.deepEqual(await guarded.list({}), [], "the default policy leaves no share artifact");
+
+    // Exercise the owner setting that requires acknowledgement for warned content.
+    const backend = createSiteShareBackend({ ...backendPorts, blockSecretLookingExports: async () => false });
     const app = express();
     app.use((_req, res, next) => { res.locals.principal = { id: "owner" }; res.locals.authCredentialKind = "session"; next(); });
     registerAdminSiteShareRoutes({ errors: routeErrors, app, deps: { workspaceId, ownerPrincipalId: "owner", siteShareBackend: backend, authorize: async () => ({ allowed: true }) } as unknown as RouteDeps });

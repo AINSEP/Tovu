@@ -469,25 +469,26 @@ marketplace-eligible.** Doing so would let code with no publisher acquire a publ
 rights — precisely the failure this ADR's trust axis exists to prevent (Decision 1's own framing:
 "Site Glue's code is never distributed... Tier-3 execution semantics, forever local").
 
-This is not merely a policy assertion — it is mechanically supported by code already in this
-codebase. `src/features/plugins/plugin-identity.ts` permanently retires a `pluginId`'s provenance the
-moment it is first minted:
+**Nothing enforces this invariant yet. It is a requirement on the merged system, not a property of
+today's code.** (Corrected 2026-12-22. This section previously said `plugin-identity.ts` already
+enforced it and that no new code was required.)
 
-- `mintPluginIdentity()` is documented "First-write-wins. Never called again for a `pluginId` once
-  minted" (`plugin-identity.ts:69`).
-- `checkNamespaceAdoption()` "Does NOT mutate the identity record on anything but first mint — a
-  provenance mismatch never silently overwrites the record on record (permanent retirement)"
-  (`plugin-identity.ts:84-87`). A provenance change on an already-minted id (e.g. `local-agent` →
-  `marketplace`) without a matching signature returns `{ allowed: false, track: "consent-required" }`
-  (`plugin-identity.ts:106-110`) — it is refused, not silently accepted, and even with operator
-  consent the mechanism as written does not overwrite the stored provenance.
+What exists is narrower. `checkNamespaceAdoption()` (now `packages/db/src/data-modules/plugin-identity.ts`
+in Jini, exported as `@jini-ai/db/data-modules`) records a `pluginId`'s provenance (source URL,
+publisher, optional signature) the first time it is seen. It never overwrites that record, and it
+returns `consent-required` for a later, different provenance unless both carry the same signature.
 
-This mechanically supports treating "a glue-authored module becomes a marketplace plugin" as **a new
-extension with a new id and a fresh `origin: "marketplace"` record**, never a promotion of the
-existing `local-agent` record. No new enforcement code is required to uphold the invariant for
-identity/provenance — it already exists; it needs to be carried into whatever manifest/loader
-extension the merge in §1 produces, so the invariant is checked at the same chokepoint for every
-`origin`, not re-implemented per call site.
+It does not cover the invariant:
+
+- Its only non-test caller is `declareDataModule()` (`data-module.ts`, preflight checks). Plugin
+  discovery, loading and activation never call it, so a plugin without a data module is never checked.
+- It compares provenance only. It knows nothing about `origin`, and no code defines `origin` or
+  `local-agent`.
+
+So "a glue-authored module becomes a marketplace plugin" must still be treated as **a new extension
+with a new id and a fresh `origin: "marketplace"` record**, never a promotion of the existing
+`local-agent` record. The merge in §1 has to build that check, at one chokepoint every `origin`
+passes through (install and activation), not once per call site.
 
 ### 4. Integrity hashing stays installer-scoped — this does not reopen §1
 

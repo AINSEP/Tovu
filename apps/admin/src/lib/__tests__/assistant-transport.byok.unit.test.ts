@@ -625,7 +625,9 @@ describe("terminal reason — surfacing max_tool_turns to the human", () => {
 
   test("a malformed 'end' payload still ends the run — a missing notice never costs the turn", async () => {
     let streamController!: ReadableStreamDefaultController<Uint8Array>;
+    const cancel = vi.fn();
     const stream = new ReadableStream<Uint8Array>({
+      cancel,
       start(controller) {
         streamController = controller;
         controller.enqueue(new TextEncoder().encode(`event: end\ndata: {not json\n\n`));
@@ -641,8 +643,10 @@ describe("terminal reason — surfacing max_tool_turns to the human", () => {
     try {
       await vi.waitFor(() => expect(h.done).not.toBeNull());
       expect(h.errors).toEqual([]);
+      await vi.waitFor(() => expect(cancel).toHaveBeenCalledOnce());
     } finally {
-      streamController.close();
+      // The terminal frame cancels its reader, which closes the controller too.
+      if (!cancel.mock.calls.length) streamController.close();
     }
   });
 });

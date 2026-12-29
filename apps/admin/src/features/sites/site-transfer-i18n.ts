@@ -243,6 +243,33 @@ const SAVED_KEYS_COPY: Record<string, readonly string[]> = {
 
 addTransferCopy({ dictionary: SITE_TRANSFER_DICT, rows: SAVED_KEYS_COPY, keys: SAVED_KEYS_LABELS });
 
+// Shown when Copy link cannot write to the clipboard; the link itself follows the colon.
+const COPY_LINK_FAILED_COPY: Record<string, readonly string[]> = {
+  ar: ["تعذّر نسخ الرابط. انسخه يدويًا:"],
+  bn: ["লিংক কপি করা যায়নি। নিজে কপি করুন:"],
+  de: ["Link konnte nicht kopiert werden. Bitte manuell kopieren:"],
+  es: ["No se pudo copiar el enlace. Cópialo manualmente:"],
+  fa: ["کپی پیوند ممکن نشد. آن را دستی کپی کنید:"],
+  fr: ["Impossible de copier le lien. Copiez-le manuellement :"],
+  hi: ["लिंक कॉपी नहीं हो सका। इसे मैन्युअल रूप से कॉपी करें:"],
+  hu: ["Nem sikerült másolni a linket. Másolja ki kézzel:"],
+  id: ["Tidak dapat menyalin tautan. Salin secara manual:"],
+  it: ["Impossibile copiare il link. Copialo manualmente:"],
+  ja: ["リンクをコピーできませんでした。手動でコピーしてください:"],
+  ko: ["링크를 복사할 수 없습니다. 직접 복사하세요:"],
+  pl: ["Nie udało się skopiować linku. Skopiuj go ręcznie:"],
+  "pt-BR": ["Não foi possível copiar o link. Copie-o manualmente:"],
+  ru: ["Не удалось скопировать ссылку. Скопируйте её вручную:"],
+  th: ["ไม่สามารถคัดลอกลิงก์ได้ โปรดคัดลอกด้วยตนเอง:"],
+  tr: ["Bağlantı kopyalanamadı. Elle kopyalayın:"],
+  uk: ["Не вдалося скопіювати посилання. Скопіюйте його вручну:"],
+  ur: ["لنک کاپی نہیں ہو سکا۔ اسے دستی طور پر کاپی کریں:"],
+  "zh-CN": ["无法复制链接。请手动复制："],
+  "zh-TW": ["無法複製連結。請手動複製："],
+};
+
+addTransferCopy({ dictionary: SITE_TRANSFER_DICT, rows: COPY_LINK_FAILED_COPY, keys: ["Couldn't copy the link. Copy it manually:"] });
+
 // Credential warning copy (owner, 2026-11-03), merged the same way as the saved-keys copy above.
 const CREDENTIAL_LABELS = [
   "This export may contain credentials.",
@@ -309,6 +336,33 @@ const WARNING_LABEL: Record<string, string> = {
 
 for (const [locale, value] of Object.entries(WARNING_LABEL)) Object.assign(SITE_TRANSFER_DICT[locale], { Warning: value });
 
+// The Type column's word for a full-site export. It also leads every button name in that export's row.
+const TOVU_BACKUP_LABEL: Record<string, string> = {
+  ar: "نسخة Tovu الاحتياطية",
+  bn: "Tovu ব্যাকআপ",
+  de: "Tovu-Backup",
+  es: "Copia de seguridad de Tovu",
+  fa: "پشتیبان Tovu",
+  fr: "Sauvegarde Tovu",
+  hi: "Tovu बैकअप",
+  hu: "Tovu-mentés",
+  id: "Cadangan Tovu",
+  it: "Backup di Tovu",
+  ja: "Tovu バックアップ",
+  ko: "Tovu 백업",
+  pl: "Kopia zapasowa Tovu",
+  "pt-BR": "Backup do Tovu",
+  ru: "Резервная копия Tovu",
+  th: "ข้อมูลสำรอง Tovu",
+  tr: "Tovu yedeği",
+  uk: "Резервна копія Tovu",
+  ur: "Tovu بیک اپ",
+  "zh-CN": "Tovu 备份",
+  "zh-TW": "Tovu 備份",
+};
+
+for (const [locale, value] of Object.entries(TOVU_BACKUP_LABEL)) Object.assign(SITE_TRANSFER_DICT[locale], { "Tovu backup": value });
+
 // A live website makes a NEW site, and files come before web addresses (owner, 2026-11-10).
 const LIVE_NEW_SITE_LABELS = ["Choose file…", "From a .tovu.zip or share link", "Imports into this new site.", "The new site opens with the request written. Press Send there to start.", "This host can't make new sites, so it can't import a live website here.", "{name} was made but didn't start. Start it from All sites, then import there.", "Couldn't make the new site.", "Makes a new site, and the assistant copies a public website's pages into it. You read its request first, then press Send."];
 const LIVE_NEW_SITE_COPY: Record<string, string[]> = {
@@ -336,6 +390,34 @@ const LIVE_NEW_SITE_COPY: Record<string, string[]> = {
 };
 
 addTransferCopy({ dictionary: SITE_TRANSFER_DICT, rows: LIVE_NEW_SITE_COPY, keys: LIVE_NEW_SITE_LABELS });
+
+// Said instead of an error where this host cannot make sites (2026-12-22).
+const IMPORT_OFF_LABELS = ["This host can't make new sites, so it can't import a .tovu.zip or share link here.", "To add another site, use the Tovu desktop app, or run Tovu on your own computer with the site switcher turned on."];
+const IMPORT_OFF_COPY: Record<string, string[]> = {
+  ar: ["لا يمكن لهذا المضيف إنشاء مواقع جديدة، لذا لا يمكنه استيراد ملف .tovu.zip أو رابط مشاركة هنا.", "لإضافة موقع آخر، استخدم تطبيق Tovu لسطح المكتب، أو شغّل Tovu على حاسوبك مع تفعيل مبدّل المواقع."],
+  bn: ["এই হোস্ট নতুন সাইট বানাতে পারে না, তাই এখানে .tovu.zip বা শেয়ার লিংক ইমপোর্ট করা যায় না।", "আরেকটি সাইট যোগ করতে Tovu ডেস্কটপ অ্যাপ ব্যবহার করুন, অথবা সাইট সুইচার চালু রেখে নিজের কম্পিউটারে Tovu চালান।"],
+  de: ["Dieser Host kann keine neuen Websites erstellen und daher hier weder eine .tovu.zip noch einen Freigabelink importieren.", "Um eine weitere Website hinzuzufügen, nutze die Tovu-Desktop-App oder führe Tovu mit eingeschaltetem Website-Umschalter auf deinem eigenen Computer aus."],
+  es: ["Este host no puede crear sitios nuevos, así que no puede importar aquí un .tovu.zip ni un enlace para compartir.", "Para añadir otro sitio, usa la aplicación de escritorio de Tovu o ejecuta Tovu en tu ordenador con el selector de sitios activado."],
+  fa: ["این میزبان نمی‌تواند سایت تازه بسازد، بنابراین اینجا نمی‌تواند فایل .tovu.zip یا پیوند اشتراک‌گذاری را درون‌بری کند.", "برای افزودن سایت دیگر، از برنامهٔ دسکتاپ Tovu استفاده کنید یا Tovu را روی رایانهٔ خودتان با تعویض‌گر سایتِ روشن اجرا کنید."],
+  fr: ["Cet hébergement ne peut pas créer de nouveaux sites, il ne peut donc pas importer ici un .tovu.zip ni un lien de partage.", "Pour ajouter un autre site, utilisez l'application de bureau Tovu, ou lancez Tovu sur votre ordinateur avec le sélecteur de sites activé."],
+  hi: ["यह होस्ट नई साइटें नहीं बना सकता, इसलिए यहाँ .tovu.zip या शेयर लिंक आयात नहीं कर सकता।", "एक और साइट जोड़ने के लिए Tovu डेस्कटॉप ऐप इस्तेमाल करें, या साइट स्विचर चालू करके अपने कंप्यूटर पर Tovu चलाएँ।"],
+  hu: ["Ez a tárhely nem tud új webhelyet létrehozni, ezért itt nem tud .tovu.zip fájlt vagy megosztási hivatkozást importálni.", "Újabb webhely hozzáadásához használd a Tovu asztali alkalmazást, vagy futtasd a Tovut a saját gépeden bekapcsolt webhelyváltóval."],
+  id: ["Host ini tidak dapat membuat situs baru, jadi tidak dapat mengimpor .tovu.zip atau tautan berbagi di sini.", "Untuk menambah situs lain, gunakan aplikasi desktop Tovu, atau jalankan Tovu di komputer Anda dengan pengalih situs aktif."],
+  it: ["Questo host non può creare nuovi siti, quindi qui non può importare un .tovu.zip né un link di condivisione.", "Per aggiungere un altro sito, usa l'app desktop di Tovu oppure esegui Tovu sul tuo computer con il selettore dei siti attivo."],
+  ja: ["このホストでは新しいサイトを作成できないため、ここでは .tovu.zip や共有リンクをインポートできません。", "別のサイトを追加するには、Tovu デスクトップアプリを使うか、サイト切り替えを有効にして自分のコンピューターで Tovu を実行してください。"],
+  ko: ["이 호스트는 새 사이트를 만들 수 없어 여기서는 .tovu.zip이나 공유 링크를 가져올 수 없습니다.", "다른 사이트를 추가하려면 Tovu 데스크톱 앱을 사용하거나, 사이트 전환기를 켠 상태로 내 컴퓨터에서 Tovu를 실행하세요."],
+  pl: ["Ten host nie może tworzyć nowych witryn, więc nie zaimportuje tu pliku .tovu.zip ani linku do udostępniania.", "Aby dodać kolejną witrynę, użyj aplikacji Tovu na komputer albo uruchom Tovu na swoim komputerze z włączonym przełącznikiem witryn."],
+  "pt-BR": ["Este host não pode criar sites novos, então não pode importar aqui um .tovu.zip nem um link de compartilhamento.", "Para adicionar outro site, use o app Tovu para computador ou rode o Tovu no seu computador com o seletor de sites ativado."],
+  ru: ["Этот хост не может создавать новые сайты, поэтому здесь нельзя импортировать .tovu.zip или ссылку.", "Чтобы добавить ещё один сайт, используйте настольное приложение Tovu или запустите Tovu на своём компьютере с включённым переключателем сайтов."],
+  th: ["โฮสต์นี้สร้างไซต์ใหม่ไม่ได้ จึงนำเข้า .tovu.zip หรือลิงก์แชร์ที่นี่ไม่ได้", "หากต้องการเพิ่มอีกไซต์ ให้ใช้แอป Tovu บนเดสก์ท็อป หรือรัน Tovu บนคอมพิวเตอร์ของคุณโดยเปิดตัวสลับไซต์ไว้"],
+  tr: ["Bu sunucu yeni site oluşturamaz, bu yüzden burada .tovu.zip veya paylaşım bağlantısı içe aktaramaz.", "Başka bir site eklemek için Tovu masaüstü uygulamasını kullanın veya Tovu'yu site değiştirici açık şekilde kendi bilgisayarınızda çalıştırın."],
+  uk: ["Цей хост не може створювати нові сайти, тому тут не можна імпортувати .tovu.zip або посилання.", "Щоб додати ще один сайт, скористайтеся настільним застосунком Tovu або запустіть Tovu на своєму комп’ютері з увімкненим перемикачем сайтів."],
+  ur: ["یہ ہوسٹ نئی سائٹس نہیں بنا سکتا، اس لیے یہاں .tovu.zip یا شیئر لنک درآمد نہیں کر سکتا۔", "ایک اور سائٹ شامل کرنے کے لیے Tovu ڈیسک ٹاپ ایپ استعمال کریں، یا سائٹ سوئچر آن رکھ کر اپنے کمپیوٹر پر Tovu چلائیں۔"],
+  "zh-CN": ["此主机无法创建新网站，因此无法在这里导入 .tovu.zip 或分享链接。", "要添加另一个网站，请使用 Tovu 桌面应用，或在自己的电脑上开启网站切换器后运行 Tovu。"],
+  "zh-TW": ["此主機無法建立新網站，因此無法在這裡匯入 .tovu.zip 或分享連結。", "要新增另一個網站，請使用 Tovu 桌面應用程式，或在自己的電腦上開啟網站切換器後執行 Tovu。"],
+};
+
+addTransferCopy({ dictionary: SITE_TRANSFER_DICT, rows: IMPORT_OFF_COPY, keys: IMPORT_OFF_LABELS });
 
 // Inside the desktop app, a live website hands off to the app's own Import tab (owner, 2026-11-10).
 const DESKTOP_IMPORT_LABELS = ["Open Import in Tovu", "Tovu's Import tab makes a new site from it.", "Couldn't open Tovu's Import tab. Open Tovu's home window, then try again.", "Couldn't open Tovu's Import tab: {reason}"];

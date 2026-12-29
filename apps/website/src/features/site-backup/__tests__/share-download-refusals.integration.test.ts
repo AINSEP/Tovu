@@ -44,7 +44,7 @@ test("a share whose credential warnings are unacknowledged is refused with those
   const warnings = [{ path: "config/.env", kind: "env-file" }];
   const { response, headers, lookups } = await download(t, { shareId: "share-ack", file: "site.tovu.zip", status: "ready", needsAcknowledgement: true, credentialWarnings: warnings });
   assert.equal(response.status, 403);
-  assert.deepEqual(response.body, { code: "ACKNOWLEDGE_CREDENTIALS", message: ACK_MESSAGE, credentialWarnings: warnings });
+  assert.deepEqual(response.body, { error: { code: "ACKNOWLEDGE_CREDENTIALS", message: ACK_MESSAGE, details: { credentialWarnings: warnings } } });
   assert.equal(headers["content-disposition"], undefined);
   assert.equal(headers["cache-control"], "no-store");
   assert.deepEqual(lookups, [{ shareId: "share-ack", site: "ws" }]);
@@ -53,7 +53,7 @@ test("a share whose credential warnings are unacknowledged is refused with those
 test("an unacknowledged share without a warning list is refused with an empty list", async t => {
   const { response } = await download(t, { shareId: "share-ack-bare", file: "site.tovu.zip", status: "ready", needsAcknowledgement: true });
   assert.equal(response.status, 403);
-  assert.deepEqual(response.body, { code: "ACKNOWLEDGE_CREDENTIALS", message: ACK_MESSAGE, credentialWarnings: [] });
+  assert.deepEqual(response.body, { error: { code: "ACKNOWLEDGE_CREDENTIALS", message: ACK_MESSAGE, details: { credentialWarnings: [] } } });
 });
 
 test("a stored path that cannot be streamed (a directory, not a missing file) fails as a server error without the attachment header", async t => {

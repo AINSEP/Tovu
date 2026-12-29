@@ -106,7 +106,8 @@ test("the agent runtime gets its work dir under userData, the conversation store
   assert.equal(create.mock.callCount(), 1, "the IPC handler uses the exact store bound to the host");
   const rows = await required.conversations.list({});
   assert.equal(rows[0]?.id, created.id, "host and IPC share the conversation store");
-  assert.ok(fs.existsSync(path.join(s.dir, "desktop-chat-conversations.json")));
+  assert.ok(fs.existsSync(path.join(s.dir, "chats.db")));
+  assert.equal(fs.existsSync(path.join(s.dir, "desktop-chat-conversations.json")), false);
   const plan = await required.turn.plan({
     runId: "r",
     input: { agentId: "codex", prompt: "hi" }, scope: null,
@@ -154,6 +155,16 @@ test("host preparation exposes actual site descriptors and forwards release", as
   assert.equal(prepared!.executor, executor);
   await prepared!.release?.({});
   assert.equal(released, true);
+});
+
+test("the host's executor gets the approval cards, and their answers work without site tools", async (t) => {
+  const s = setup(t);
+  await s.runtime;
+  assert.equal(typeof s.captured().optional?.makeAgentExecutor, "function", "without it the CLI is refused deletes with no card");
+  const event = { sender: { send: () => {}, isDestroyed: () => false }, senderFrame: { parent: null, url: "file:///sites-home.html" } };
+  const answer = s.handlers.get("workspace:chat:site-surface-answer")!;
+  await assert.rejects(Promise.resolve(answer(event, { toolName: "native__delete", params: { __exchangeId: "none" } })),
+    { message: "Unknown or expired approval" });
 });
 
 test("a start's reported site becomes the turn's addressee only when this app tracks it", async (t) => {

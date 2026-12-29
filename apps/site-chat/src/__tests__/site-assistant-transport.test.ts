@@ -1,5 +1,6 @@
-import { React, act, createRoot, installDom } from "./react-dom-harness";
+import { React, act, createRoot, installDom, nodeEvents } from "./react-dom-harness";
 import { JSDOM } from "jsdom";
+import { createApiErrorResponse } from "@jini-ai/protocol";
 import assert from "node:assert/strict";
 import { getEventListeners } from "node:events";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -118,7 +119,11 @@ function controlledStreamResponse() {
   let ids!: RequestIds;
   let resolveReady!: () => void;
   const ready = new Promise<void>((resolve) => { resolveReady = resolve; });
-  const stream = new ReadableStream<Uint8Array>({ start(c) { controller = c; } });
+  let cancelled = false;
+  const stream = new ReadableStream<Uint8Array>({
+    start(c) { controller = c; },
+    cancel() { cancelled = true; },
+  });
   const response = new Response(stream, { headers: { "content-type": "text/event-stream" } });
   return {
     response,
@@ -126,8 +131,13 @@ function controlledStreamResponse() {
     fetch: (async (_url: string, init: RequestInit) => { ids = idsOf(init); resolveReady(); return response; }) as typeof fetch,
     ready,
     wire: () => wireFor(ids),
-    send: (frame: string) => controller.enqueue(new TextEncoder().encode(frame)),
-    close: () => controller.close(),
+    cancelled: () => cancelled,
+    send: (chunk: string) => {
+      const write = () => controller.enqueue(new TextEncoder().encode(chunk));
+      if (cancelled) assert.throws(write, TypeError, "a released stream must reject late writes");
+      else write();
+    },
+    close: () => { if (!cancelled) controller.close(); },
   };
 }
 
@@ -350,6 +360,7 @@ describe("createSiteAssistantTransport", () => {
         await flushStream();
         assert.equal(errors.length, 1);
         assert.equal(doneCount(), 1, "a RUN_ERROR finishes the run");
+        assert.equal(stream.cancelled(), true, "release the failed response");
         stream.send(stream.wire().text("still going") + stream.wire().finished());
         await flushStream();
       } finally {
@@ -382,7 +393,7 @@ describe("createSiteAssistantTransport", () => {
       await donePromise;
 
       assert.deepEqual(events, [{ kind: "text", text: "partial" }]);
-      assert.deepEqual(errors.map((e) => e.message), [RECOVERY_MESSAGE]);
+      assert.deepEqual(errors.map((e) => e.message), ["Couldn't get an answer: the reply ended before it was complete. Try again."]);
       assert.equal(doneCount(), 1);
     });
 
@@ -396,12 +407,17 @@ describe("createSiteAssistantTransport", () => {
       const { runId } = await transport.startRun(baseInput([userMessage("hi")]), handlers);
       await donePromise;
       assert.equal(errors.length, 1);
-      assert.equal(errors[0]?.message, RECOVERY_MESSAGE);
+      assert.equal(errors[0]?.message, "Couldn't get an answer: the site sent a malformed reply. Try again.");
       assert.deepEqual(events, []);
       assert.equal(doneCount(), 1);
       assert.deepEqual(doneEvents(), []);
+      await flushStream();
+      assert.equal(signal.aborted, true, "the failed response was released");
+      const abortReason = signal.reason;
       await transport.stopRun(runId);
-      assert.equal(signal.aborted, false, "a finished run must no longer be cancellable");
+      assert.equal(signal.reason, abortReason, "a finished run must no longer be cancellable");
+      assert.equal(errors.length, 1);
+      assert.equal(doneCount(), 1);
     });
 
     it("skips a keep-alive comment frame (no data: line) without crashing or forwarding it", async () => {
@@ -426,8 +442,19 @@ describe("createSiteAssistantTransport", () => {
       assert.equal(doneCount(), 1);
     });
 
+    it("preserves the public stream error code and message", async () => {
+      globalThis.fetch = answering((w) => [w.started(), w.error("Replies are paused.", "REPLIES_PAUSED")]);
+
+      const { handlers, errors, donePromise } = makeHandlers();
+      await transport.startRun(baseInput([userMessage("hi")]), handlers);
+      await donePromise;
+
+      assert.equal(errors[0]?.message, "Couldn't get an answer: Replies are paused. Try again.");
+      assert.equal((errors[0] as { code?: string }).code, "REPLIES_PAUSED");
+    });
+
     it("reports onError with the server's parsed error body when the response is not ok", async () => {
-      globalThis.fetch = (async () => new Response(JSON.stringify({ error: "rate limited" }), { status: 429 })) as typeof fetch;
+      globalThis.fetch = (async () => new Response(JSON.stringify({ error: "rate limited", code: "RATE_LIMITED" }), { status: 429 })) as typeof fetch;
 
       const { handlers, errors, doneCount, donePromise } = makeHandlers();
       await transport.startRun(baseInput([userMessage("hi")]), handlers);
@@ -435,7 +462,23 @@ describe("createSiteAssistantTransport", () => {
 
       assert.equal(errors.length, 1);
       assert.equal(errors[0]?.message, "Couldn't get an answer: rate limited. Try again.");
+      assert.equal((errors[0] as { code?: string }).code, "RATE_LIMITED");
       assert.equal(doneCount(), 1, "a non-ok response still finishes the run");
+    });
+
+    it("keeps the server's canonical refusal code, wording and incident reference", async () => {
+      const code = "RATE_LIMIT_EXCEEDED";
+      const message = "Too many messages. Please wait before trying again. (error visitor-incident-7)";
+      const body = createApiErrorResponse({ error: { code, message, details: { errorId: "visitor-incident-7" } } });
+      const injected = createSiteAssistantTransport({}, { fetch: async () => Response.json(body, { status: 429 }) });
+      const { handlers, errors, doneCount, donePromise } = makeHandlers();
+
+      await injected.startRun(baseInput([userMessage("hi")]), handlers);
+      await donePromise;
+
+      assert.deepEqual(errors.map(error => error.message), [`Couldn't get an answer: ${message}. Try again.`]);
+      assert.equal((errors[0] as { code?: string }).code, code);
+      assert.equal(doneCount(), 1);
     });
 
     it("falls back to a status-coded message when a non-ok response body is not JSON", async () => {
@@ -447,6 +490,7 @@ describe("createSiteAssistantTransport", () => {
 
       assert.equal(errors.length, 1);
       assert.equal(errors[0]?.message, "Couldn't get an answer: This site could not answer (HTTP 502). Try again.");
+      assert.equal((errors[0] as { code?: string }).code, "HTTP_502");
     });
 
     it("throws 'no stream body' when the response has no body at all", async () => {
@@ -457,7 +501,7 @@ describe("createSiteAssistantTransport", () => {
       await donePromise;
 
       assert.equal(errors.length, 1);
-      assert.equal(errors[0]?.message, RECOVERY_MESSAGE);
+      assert.equal(errors[0]?.message, "Couldn't get an answer: the site returned no reply stream. Try again.");
       assert.equal(doneCount(), 1);
     });
 
@@ -502,7 +546,7 @@ describe("createSiteAssistantTransport", () => {
       await donePromise;
 
       assert.equal(errors.length, 1);
-      assert.equal(errors[0]?.message, RECOVERY_MESSAGE);
+      assert.equal(errors[0]?.message, "Couldn't get an answer: the reply stream could not be read. Try again.");
       assert.equal(doneCount(), 1);
     });
 
@@ -515,7 +559,7 @@ describe("createSiteAssistantTransport", () => {
 
       assert.equal(errors.length, 1);
       assert.ok(errors[0] instanceof Error);
-      assert.equal(errors[0]?.message, RECOVERY_MESSAGE);
+      assert.equal(errors[0]?.message, "Couldn't get an answer: the reply stream could not be read. Try again.");
     });
 
     it("bounds the history sent to the server: excludes the latest turn, drops empty-content turns, keeps only the most recent 12 prior turns, and truncates any turn over 2000 chars", async () => {
@@ -628,6 +672,15 @@ describe("createSiteAssistantTransport", () => {
     });
 
     describe("B192: losing the page channel", () => {
+      let harnessEvents: typeof nodeEvents;
+      beforeEach(() => {
+        // This file's React harness installs jsdom's `Event` globally, but the bridge dispatches it on
+        // Node's own `EventTarget` when a stream ends; a browser has one `Event`, so use Node's here.
+        harnessEvents = { Event: globalThis.Event, MessageEvent: globalThis.MessageEvent };
+        Object.assign(globalThis, nodeEvents);
+      });
+      afterEach(() => { Object.assign(globalThis, harnessEvents); });
+
       const PAGE_HTML = '<script id="tovu-visitor-publication" type="application/json">{"revision":"reviewed","elements":[]}</script><main data-visitor-page-root data-agent-publication="reviewed"></main>';
       const attachedStream = (token: string) => new Response(new ReadableStream<Uint8Array>({ start(controller) {
         controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify({ type: "attached", sessionId: "s1", bindToken: token })}\n\n`));
@@ -640,7 +693,8 @@ describe("createSiteAssistantTransport", () => {
       const pageHeaderNames = (headers: Headers) => ["x-frontend-tab", "x-frontend-bind-token", "x-visitor-publication"].filter((name) => headers.has(name));
       const answeredText = (events: AgentEvent[]) => events.map((ev) => (ev.kind === "text" ? ev.text : "")).join("");
 
-      it("attach failure still answers the question", async () => {
+      it("attach failure still answers the question", async (t) => {
+        const logged = t.mock.method(console, "error", () => {});
         const dom = new JSDOM(PAGE_HTML, { url: "https://example.test/" });
         let credentialCalls = 0;
         const send = (async (url: string) => {
@@ -663,6 +717,7 @@ describe("createSiteAssistantTransport", () => {
           assert.deepEqual(pageHeaderNames(posts[0]!), [], "no page binding headers after a failed attach");
           assert.deepEqual(first.errors, []);
           assert.equal(answeredText(first.events), "We open at nine.");
+          assert.match(String(logged.mock.calls[0]?.arguments[0]), /Page actions are unavailable/);
           // The next turn is eligible to attach again, and then carries the whole binding.
           const second = makeHandlers();
           await injected.startRun(baseInput([userMessage("and on sunday?")]), second.handlers);
@@ -692,10 +747,6 @@ describe("createSiteAssistantTransport", () => {
         const frontend = createVisitorPageControl({ document: dom.window.document, beforeNavigate() {} }, { fetch: send, assign() {} });
         const posts: Headers[] = [];
         const injected = createSiteAssistantTransport({}, { fetch: recordingChat(posts), frontend });
-        // This file's React harness installs jsdom's `Event` globally, but the bridge dispatches it on
-        // Node's own `EventTarget` when a stream ends; a browser has one `Event`, so use Node's here.
-        const harnessEvent = Object.getOwnPropertyDescriptor(globalThis, "Event")!;
-        Object.defineProperty(globalThis, "Event", { configurable: true, writable: true, value: Object.getPrototypeOf(MessageEvent) });
         try {
           const first = makeHandlers();
           await injected.startRun(baseInput([userMessage("hi")]), first.handlers);
@@ -715,7 +766,7 @@ describe("createSiteAssistantTransport", () => {
           await injected.startRun(baseInput([userMessage("thanks")]), third.handlers);
           await third.donePromise;
           assert.equal(posts[2]!.get("x-frontend-bind-token"), "token-3");
-        } finally { frontend.close(); dom.window.close(); Object.defineProperty(globalThis, "Event", harnessEvent); }
+        } finally { frontend.close(); dom.window.close(); }
       });
 
       it("Stop racing attach prevents the POST", async () => {
@@ -760,12 +811,15 @@ describe("createSiteAssistantTransport", () => {
         await stream.ready;
         stream.send(stream.wire().started() + stream.wire().text("answer") + stream.wire().finished());
         await donePromise;
+        await flushStream();
+        assert.equal(requestSignal.aborted, true, "the terminal frame releases the response immediately");
+        const abortReason = requestSignal.reason;
         const schedulesAtEnd = schedule.mock.callCount();
         stream.send(": late keep-alive\n\n");
         await flushStream();
         t.mock.timers.tick(200);
         await flushStream();
-        assert.equal(requestSignal.aborted, false, "no idle timer may fire after end");
+        assert.equal(requestSignal.reason, abortReason, "no idle timer may fire after end");
         assert.equal(schedule.mock.callCount(), schedulesAtEnd, "late bytes must not schedule a timer");
         assert.deepEqual(errors, []);
         assert.equal(doneCount(), 1);
@@ -839,6 +893,17 @@ describe("createSiteAssistantTransport", () => {
       await donePromise;
       assert.deepEqual(errors.map((e) => e.message), ["Couldn't get an answer: couldn't reach the site. Try again."]);
       assert.equal(doneCount(), 1);
+    });
+
+    it("keeps unexpected request details private while reporting the request failure", async () => {
+      const cause = new TypeError("private request details");
+      const injected = createSiteAssistantTransport({}, { fetch: async () => { throw cause; } });
+      const { handlers, errors, donePromise } = makeHandlers();
+      await injected.startRun(baseInput([userMessage("hi")]), handlers);
+      await donePromise;
+      assert.equal(errors[0]?.message, "Couldn't get an answer: the request could not be sent. Try again.");
+      assert.equal((errors[0] as { code?: string }).code, "REQUEST_FAILED");
+      assert.equal((errors[0]?.cause as Error).cause, cause);
     });
 
     it("times out a request that never answers: aborts fetch, reports once, finishes", async () => {

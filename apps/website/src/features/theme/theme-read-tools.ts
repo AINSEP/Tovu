@@ -10,8 +10,9 @@ import { pageThemeReadContent, selectThemeReadContent } from "@jini-ai/cms/theme
 import { optionalString, requireInputRecord, requireString, withSchemaOnRejection, type ToolHandler } from "@jini-ai/core";
 import { requireToolPermission } from "@jini-ai/cms/core";
 import { THEME_READ_PERMISSION } from "./agent-tools.js";
-import { listThemeFiles } from "./theme-file-listing.js";
+import { listThemeFilesWithStatus, MAX_LISTED_FILES } from "./theme-file-listing.js";
 import { readThemeFile, resolveThemeFilePath } from "./theme-files.js";
+import { themeFileHash } from "./theme-file-hash.js";
 import { findStoredTheme, rescanThemes } from "./theme-discovery.js";
 import { isPublishableThemePageCandidate, isThemePagePublished } from "./theme-page-eligibility.js";
 import { loadTheme } from "./theme.js";
@@ -87,11 +88,13 @@ import { CATALOG_BY_ID } from "./theme-tool-catalog.js";
 
       return withSchemaOnRejection({ toolId: "theme_list_files", catalog: CATALOG_BY_ID, isShapeRejection, fn: async () => {
         const theme = findThemeOrThrow({ routeDeps, themeId });
-        const files = listThemeFiles({ themeDir: theme.dir, themesRoot: routeDeps.themesDir });
         // Trashed files are hidden by default (2026-08-30 soft-delete requirement: a trashed file
         // must not surface as a file-list entry) — `includeTrash: true` is the deliberate escape
         // hatch an agent needs to discover what it can restore.
-        return { themeId, files: includeTrash ? files : files.filter((path) => !isTrashedThemePath({ relativePath: path })) };
+        const { files, truncated } = listThemeFilesWithStatus({ themeDir: theme.dir, themesRoot: routeDeps.themesDir },
+          { keep: path => includeTrash || !isTrashedThemePath({ relativePath: path }) });
+        // A cut list must say so, or a missing file reads as a file that does not exist.
+        return { themeId, files, ...(truncated ? { truncated, more: `This is not the full list: it stops at ${MAX_LISTED_FILES} files or at very deep folders. A file that is not listed may still exist; try theme_read_file with its path.` } : {}) };
       } });
     }
 
@@ -114,12 +117,14 @@ import { CATALOG_BY_ID } from "./theme-tool-catalog.js";
         const theme = findThemeOrThrow({ routeDeps, themeId });
         const file = { themeDir: theme.dir, themesRoot: routeDeps.themesDir, relativePath };
         const content = readThemeFile(file);
+        // Taken with no `await` since the read, so it names the bytes being returned.
+        const contentHash = themeFileHash(file);
         const invalidOffsetError = () => new ToolInputError({ message: "theme_read_file: offset must be a UTF-8 boundary within the selected text. Use the preceding nextOffset and keep the line selection unchanged." });
-        if (selection.mode === "full") return { themeId, path: relativePath, ...pageThemeReadContent({ content, offset, invalidOffsetError }) };
+        if (selection.mode === "full") return { themeId, path: relativePath, contentHash, ...pageThemeReadContent({ content, offset, invalidOffsetError }) };
         // Use the file's byte size, rather than decoded UTF-8 length (which differs for binary text).
         const totalBytes = statSync(resolveThemeFilePath(file)).size;
         const selected = selectThemeReadContent({ content, selection, truncationHint: "Search results were truncated; narrow the find pattern and reduce context." });
         const page = selection.mode === "window" ? pageThemeReadContent({ content: selected.content, offset, invalidOffsetError }) : {};
-        return { themeId, path: relativePath, ...selected, ...page, totalBytes };
+        return { themeId, path: relativePath, contentHash, ...selected, ...page, totalBytes };
       } });
     }

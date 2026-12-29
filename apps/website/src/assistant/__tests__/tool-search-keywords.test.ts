@@ -76,27 +76,25 @@ test("admin.capture_screenshot folds visual/screenshot vocabulary an operator wo
  * that only ranks on its own description is, per this module's header, "functionally, a tool that
  * does not exist."
  */
-// @jini-ai/chat 0.7.4x dropped "confirm"/"approve" from this tool's words: its own description says
-// never to reconfirm ordinary writes, and gated tools bring their own confirmation card, so search
-// must not steer "confirm this action" here. Decision and choice phrasing stays indexed.
-test("assistant_ask_choice folds decision/choice vocabulary an operator would actually type", () => {
+test("assistant_ask_choice folds decision/confirmation vocabulary an operator would actually type", () => {
   const indexed = indexedDescriptionFor({ toolId: "assistant_ask_choice", description: "Asks the administrator a real question through an interactive form." });
   assert.match(indexed, /\bdecision\b/, "'ask me to make a decision' phrasing must be indexed");
   assert.match(indexed, /\bchoice\b|\bchoices\b/, "'give the user a choice' phrasing must be indexed");
   assert.match(indexed, /\boptions\b/, "'which of these options' phrasing must be indexed");
-  assert.doesNotMatch(indexed.slice(indexed.indexOf(" — also known as: ")), /\bconfirm\b|\bapprove\b/, "confirmation wording belongs to the gated tools' own cards");
+  assert.match(indexed, /\bconfirm\b/, "'confirm this action' phrasing must be indexed");
+  assert.match(indexed, /\bapprove\b|\bapproval\b/, "'get approval first' phrasing must be indexed");
 });
 
 
-test("metadata without search terms keeps the host vocabulary while explicit registration terms take precedence", () => {
+test("explicit registration terms supplement the host search vocabulary", () => {
   const query = { toolId: "identity_user_create", description: "Creates an operator." };
   const defaultWords = indexedDescriptionFor(query, { metadata: {}, includeDoc2query: false });
   assert.match(defaultWords, /\binvite\b/);
   assert.equal(stripSearchKeywords({ indexed: defaultWords }), "Creates an operator.");
-  const override = indexedDescriptionFor(query, {
+  const combined = indexedDescriptionFor(query, {
     metadata: { search: { keywords: "onboarding liaison" } }, includeDoc2query: false,
   });
-  assert.match(override, /\bonboarding liaison\b/);
-  assert.doesNotMatch(override, /\binvite\b/);
-  assert.equal(stripSearchKeywords({ indexed: override }), "Creates an operator.");
+  assert.match(combined, /\bonboarding liaison\b/);
+  assert.match(combined, /\binvite\b/, "registered terms must retain the host’s operator vocabulary");
+  assert.equal(stripSearchKeywords({ indexed: combined }), "Creates an operator.");
 });

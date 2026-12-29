@@ -214,6 +214,17 @@ test('CreateWebsiteOnboarding: offers one optional, uncontrolled token field per
   assert.deepEqual(labels, ['GitHub access token (optional)', 'My Crm access token (optional)']);
 });
 
+test('CreateWebsiteOnboarding: each service names its own "Create a token" link, so no two share an accessible name', (t) => {
+  const plugins = [
+    { pluginId: 'github', displayName: 'GitHub', helpUrl: 'https://github.com/settings/tokens' },
+    { pluginId: 'my-crm', displayName: 'My Crm', helpUrl: 'https://crm.example/tokens' },
+  ];
+  const { view } = setup(t, { plugins, supabaseDatabaseAvailable: true });
+  const links = view.all({ selector: 'a' });
+  assert.deepEqual(links.map((link) => link.getAttribute('aria-label')), ['Create a token for GitHub', 'Create a token for My Crm']);
+  assert.deepEqual(links.map((link) => link.textContent), ['Create a token', 'Create a token'], 'the visible words are unchanged');
+});
+
 test('CreateWebsiteOnboarding: hides Connect services and disables its tokens while the Supabase flag is false, even with offered plugins', (t) => {
   assert.equal(SUPABASE_DATABASE_AVAILABLE, false);
   const { view, tokensEnabled, refCallbacks } = setup(t, { plugins: [supabasePlugin] });

@@ -13,7 +13,7 @@ import { createRandomUuidGenerator, createSystemClock } from "@jini-ai/platform/
 import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
 import { serve } from "@jini-ai/mcp/bin";
 import { createRunScopedCredentials } from "../../../../assistant/daemon-access.js";
-import { resolveMcpJsonInjection } from "../../../../assistant/mcp-injection.js";
+import { resolveMcpJsonInjection, SITE_MCP_SERVER_NAME } from "../../../../assistant/mcp-injection.js";
 import { createChatDeleteScope } from "../../../../assistant/permanent-delete-tool-gate.js";
 import { createAssistantToolExecutor } from "../../../../assistant/tool-recovery-preset.js";
 import { applyToolApprovalPolicy } from "../../../../assistant/tool-approval-policy.js";
@@ -23,6 +23,7 @@ import type { AssistantPermanentDeletesPolicy } from "@jini-ai/core/contracts/si
 import { statementsFor, daemonInitializer, evaluateDaemonExpression } from "./helpers/daemon-source.js";
 import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 import { testToolReporter } from "#src/assistant/__tests__/helpers/tool-reporter";
+import { orderStartupToolIds } from "../agent-daemon-scope-runtime.js";
 
 /** Evaluate the host's real composition expressions without its database/listener/process boot.
  * Only the transport is replaced: the launch env, MCP stdio server, daemon routes, credential
@@ -96,20 +97,21 @@ function hostFixture({ descriptor = {}, delegate, humanApproval = false, bounded
   });
   const runCredentials = createRunScopedCredentials({ principalOfLiveRun: ({ runId }) => principals.get(runId) });
   const bridgeInjection = evaluateDaemonExpression<McpJsonInjectionOptions>(daemonInitializer("bridgeInjection", statementsFor("agent-daemon-scope-runtime.ts", "createScopeBridge")), {
-    registry, visibleRegistry, mintRunCredential: (runId: string) => runCredentials.mint({ runId }, {}), daemonUrl: "http://127.0.0.1:4419",
+    registry, visibleRegistry, orderStartupToolIds, mintRunCredential: (runId: string) => runCredentials.mint({ runId }, {}), daemonUrl: "http://127.0.0.1:4419",
     // Why: the host's initializer calls this with the real `({ daemonUrl, mintRunCredential }, { runtime })` object args.
     resolveMcpJsonInjection: ({ daemonUrl, mintRunCredential }: { daemonUrl: string; mintRunCredential: (runId: string) => string }) => resolveMcpJsonInjection({ daemonUrl, mintRunCredential },
       { runtime: { execPath: process.execPath, electronVersion: undefined, env: {} } }),
   });
   // Also execute the host's handoff to createAgentExecutor, so a disconnected bridge object
   // cannot satisfy this fixture merely because its initializer still exists in the source.
-  const executorOptions = evaluateDaemonExpression<{ mcpJsonInjection: McpJsonInjectionOptions }>(daemonInitializer("agentExecutor", statementsFor("agent-daemon-scope-runtime.ts", "createScopeAgentExecutor")), {
+  const executorOptions = evaluateDaemonExpression<{ mcpJsonInjection: McpJsonInjectionOptions; mcpServerName: string }>(daemonInitializer("agentExecutor", statementsFor("agent-daemon-scope-runtime.ts", "createScopeAgentExecutor")), {
     createAgentExecutor: (_required: unknown, optional: unknown) => optional,
     // The initializer reads the runtime ports and the bound agent runtime only by reference; this fixture checks the bridge handoff.
-    lifecycle: {}, daemonRuntime: {}, agentRuntime: {}, assistantRuntime: {},
-    bridgeInjection, assistantPromptAugmenter: {}, delegatedResultCorrelation: {}, warmClaude: undefined,
+    lifecycle: {}, daemonRuntime: {}, agentRuntime: {}, assistantRuntime: {}, approvals: {},
+    bridgeInjection, SITE_MCP_SERVER_NAME, assistantPromptAugmenter: {}, delegatedResultCorrelation: {}, liveChats: { allow: false },
   });
   assert.equal(executorOptions.mcpJsonInjection, bridgeInjection);
+  assert.equal(executorOptions.mcpServerName, "tovu-site");
   const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
   let showCard!: (html: string) => void;
   const card = new Promise<string>(resolve => { showCard = resolve; });

@@ -76,6 +76,14 @@ describe("loading and error states", () => {
     expect(screen.getByText("failed to switch theme")).toBeInTheDocument();
     expect(screen.getByText("Themes")).toBeInTheDocument();
   });
+
+  it("renders the server's activation refusal with its incident reference, not a bare generic line", () => {
+    const error = "This structure copy still needs styling. Ask the assistant to finish its design before activating it. Reference ERR-5B17-2016-A193-F8BC.";
+    render(<Themes useThemesHook={() => baseController({ error })} />);
+    const banner = screen.getByText(/structure copy still needs styling/);
+    expect(banner).toHaveTextContent("ERR-5B17-2016-A193-F8BC");
+    expect(banner.closest(".notice")).toHaveClass("error");
+  });
 });
 
 describe("stranded active theme", () => {
@@ -122,6 +130,12 @@ describe("stranded active theme", () => {
 });
 
 describe("theme grid", () => {
+  it("shows the template compatibility warning next to the theme controls", () => {
+    render(<Themes useThemesHook={() => baseController()} />);
+    expect(screen.getByText("Switching themes can change how posts and pages look if the new theme lacks their templates.")).toBeVisible();
+  });
+
+
   it("titles each card with the theme's display name as authored, falling back to the id", () => {
     render(<Themes useThemesHook={() => baseController({ themeNames: { "tovu-official": "Tovu Theme" } })} />);
     expect(screen.getByRole("heading", { name: "Tovu Theme" })).toBeInTheDocument();
@@ -172,6 +186,22 @@ describe("theme grid", () => {
     opened.unmount();
     render(<Themes useThemesHook={() => baseController({ settings: { ...SETTINGS, activeThemeId: "tovu-official" } })} />);
     expect(cardOrder()[0]).toBe("Activate tovu-official");
+  });
+
+  it("activates once on a double-click, even if the grid moves between the two clicks", async () => {
+    const user = userEvent.setup();
+    const activate = vi.fn().mockResolvedValue(undefined);
+    render(<Themes useThemesHook={() => baseController({ activate })} />);
+    await user.dblClick(screen.getByRole("switch", { name: "Activate column" }));
+    expect(activate.mock.calls).toEqual([[{ themeId: "column" }]]);
+  });
+
+  it("stays on the tab it opened on when the theme is turned off, so other cards do not appear under the pointer", () => {
+    const themeTiers = { signal: "static" } as const;
+    const opened = render(<Themes useThemesHook={() => baseController({ themeTiers })} />);
+    opened.rerender(<Themes useThemesHook={() => baseController({ themeTiers, settings: { ...SETTINGS, activeThemeId: NO_THEME_ID } })} />);
+    expect(screen.getByRole("tab", { name: /^Static/ })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByText("signal")).toBeInTheDocument();
   });
 
   it("disables every Activate switch while any one theme is busy, and names Activating… on that one", () => {
@@ -307,7 +337,8 @@ describe("tier tabs", () => {
         useThemesHook={() => baseController({ themeTiers: { "tovu-official": "handlebars" } })}
       />,
     );
-    expect(screen.getByRole("tab", { name: "TemplatedSoon1" })).toBeInTheDocument();
+    // Jini ui 0.7.48 gives a tagged tab a spaced accessible name ("label tag count"); its text content stays "TemplatedSoon1".
+    expect(screen.getByRole("tab", { name: "Templated Soon 1" })).toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: /^Handlebars/ })).not.toBeInTheDocument();
   });
 

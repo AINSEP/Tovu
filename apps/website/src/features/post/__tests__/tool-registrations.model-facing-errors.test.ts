@@ -84,6 +84,28 @@ async function buildHarness(deps: PostToolDeps) {
 
 type Harness = Awaited<ReturnType<typeof buildHarness>>;
 
+/** The contract's refusal names each bad field (never its value) and what was wrong with it. */
+const invalidArguments = (issue: string) => `Invalid command arguments. ${issue} Resend the corrected input shown in the command contract.`;
+const EXPECTED_VERSION_NOT_AN_INTEGER = invalidArguments('Field "/expectedVersion" has the wrong type. Expected integer and received string.');
+
+/** The field paths a contract refusal names. */
+function refusedFields(error: unknown) {
+  return (error as { details?: { issues: { path: string }[] } }).details?.issues.map(issue => issue.path);
+}
+
+async function handlerRejection({ deps, toolId, input }: { deps: PostToolDeps; toolId: string; input: unknown }) {
+  const surfaceExchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
+  const registration = buildPostRegistrations(deps, { surfaceExchanges }).find(({ descriptor }) => descriptor.id === toolId);
+  assert.ok(registration, `expected '${toolId}' to be wired`);
+  const ctx = { principal: { id: PRINCIPAL_ID }, run: { id: "run-direct" }, input, signal: new AbortController().signal };
+  try {
+    await registration.handler(ctx as never);
+  } catch (error) {
+    return (error as Error).message;
+  }
+  return assert.fail(`${toolId} accepted the input`);
+}
+
 test("authorized content_post_search forwards normalized options and returns complete hits through the real tool harness", async () => {
   const { deps } = makeRouteDeps();
   const requests: unknown[] = [];
@@ -143,9 +165,15 @@ test("invalid templates reach the model as BAD_REQUEST with valid choices and no
     assert.equal(result.ok, false, JSON.stringify(result));
     if (result.ok) return;
     assert.equal(result.error.code, "BAD_REQUEST");
-    assert.match(result.error.message, /template/);
-    assert.match(result.error.message, /Nothing was changed/);
-    if (typeof template === "string") assert.match(result.error.message, /Valid templates: \["page.html","shared.html"\]/);
+    if (typeof template === "string") {
+      assert.match(result.error.message, /template/);
+      assert.match(result.error.message, /Nothing was changed/);
+      assert.match(result.error.message, /Valid templates: \["page.html","shared.html"\]/);
+    } else {
+      // A value outside the published type is refused by the contract, before the handler runs.
+      assert.equal(result.error.message, invalidArguments(`Field "/template" has the wrong type. Expected the type declared in the schema and received ${typeof template}.`));
+      assert.deepEqual(refusedFields(result.error), ["/template"]);
+    }
     assert.deepEqual(await postRepo.findById({ workspaceId: WORKSPACE_ID, id: "p1" }), before);
     assert.deepEqual(await deps.changeSets.listByWorkspace({ workspaceId: WORKSPACE_ID }), []);
   }
@@ -190,7 +218,21 @@ test("content_post_get for an unknown id is BAD_REQUEST with the real not-found 
   if (result.ok) return;
   assert.deepEqual(result.error, {
     code: "BAD_REQUEST",
-    message: "CONTENT_POST_NOT_FOUND: post 'nope' was not found",
+    message: "CONTENT_POST_NOT_FOUND: post 'nope' was not found. Use content_post_list to find the right id, then try again.",
+  });
+});
+
+test("a missing page is called a page, not a post", async () => {
+  const { deps } = makeRouteDeps();
+  const harness = await buildHarness(deps);
+
+  const result = await call(harness, "content_post_get", { id: "999999", kind: "page" });
+
+  assert.equal(result.ok, false, JSON.stringify(result));
+  if (result.ok) return;
+  assert.deepEqual(result.error, {
+    code: "BAD_REQUEST",
+    message: "CONTENT_POST_NOT_FOUND: page '999999' was not found. Use content_post_list to find the right id, then try again.",
   });
 });
 
@@ -204,7 +246,7 @@ test("content_post_delete for an unknown id says not-found rather than 'an inter
   if (result.ok) return;
   assert.deepEqual(result.error, {
     code: "BAD_REQUEST",
-    message: "CONTENT_POST_NOT_FOUND: page 'ghost' was not found",
+    message: "CONTENT_POST_NOT_FOUND: page 'ghost' was not found. Use content_post_list to find the right id, then try again.",
   });
 });
 
@@ -218,7 +260,7 @@ test("content_post_delete for an unknown id says not-found rather than 'an inter
  * assertion would not notice.
  * ---------------------------------------------------------------------------------------------- */
 
-test("a version conflict keeps the VERSION_CONFLICT code and its re-read guidance — the subclass rule is matched FIRST", async () => {
+test("a version conflict keeps its re-read guidance and answers CONFLICT — the subclass rule is matched FIRST", async () => {
   const { deps, postRepo } = makeRouteDeps();
   await seedPost(postRepo);
   const harness = await buildHarness(deps);
@@ -230,14 +272,16 @@ test("a version conflict keeps the VERSION_CONFLICT code and its re-read guidanc
 
   assert.equal(stale.ok, false, JSON.stringify(stale));
   if (stale.ok) return;
-  assert.equal(stale.error.code, "BAD_REQUEST");
+  // Jini's delegated-tool route answers a version conflict with the CONFLICT code and the text after the `VERSION_CONFLICT:` prefix.
+  assert.equal(stale.error.code, "CONFLICT");
   assert.equal(
     stale.error.message,
-    "VERSION_CONFLICT: post 'p1' was modified by another save (expected version 1, current version 2). " +
+    "post 'p1' was modified by another save (expected version 1, current version 2). " +
       "Someone else saved this post after you read it, so your edit was NOT applied and nothing was overwritten. " +
       "Re-read the post with content_post_get, reapply your change on top of the body you get back, and resend with " +
       "that row's `version` as `expectedVersion`. Do not resend this call unchanged."
   );
+  assert.equal((stale.error as { details?: { kind?: string } }).details?.kind, "conflict");
   // The failure mode a superclass-first list produces, named explicitly so the diagnosis is in the
   // assertion rather than in someone's head.
   assert.ok(
@@ -318,20 +362,25 @@ test("a shape rejection keeps its schema decoration and gains no second code pre
   const harness = await buildHarness(deps);
 
   // Numeric strings normalize at the execution gate (13138e356); this is still malformed.
-  const result = await call(harness, "content_post_update", updateInput({ expectedVersion: "not-a-version" }));
+  const input = updateInput({ expectedVersion: "not-a-version" });
+  const result = await call(harness, "content_post_update", input);
 
   assert.equal(result.ok, false, JSON.stringify(result));
   if (result.ok) return;
-  assert.equal(result.error.code, "BAD_REQUEST");
+  assert.deepEqual([result.error.code, result.error.message], ["BAD_REQUEST", EXPECTED_VERSION_NOT_AN_INTEGER]);
+  assert.deepEqual(refusedFields(result.error), ["/expectedVersion"]);
+
+  // The contract stops this value first; the handler's own wrapping is exercised directly.
+  const message = await handlerRejection({ deps, toolId: "content_post_update", input });
   assert.ok(
-    result.error.message.startsWith("'expectedVersion' must be a non-negative integer when present"),
-    `the map wrap must pass an existing ToolInputError through untouched: ${result.error.message}`
+    message.startsWith("'expectedVersion' must be a non-negative integer when present"),
+    `the map wrap must pass an existing ToolInputError through untouched: ${message}`
   );
   assert.ok(
-    !result.error.message.startsWith("CONTENT_POST_VALIDATION_FAILED"),
+    !message.startsWith("CONTENT_POST_VALIDATION_FAILED"),
     "listing PostValidationError must not re-prefix a message withSchemaOnRejection already shaped"
   );
-  const schemaText = result.error.message.split("Schema for 'content_post_update': ")[1];
+  const schemaText = message.split("Schema for 'content_post_update': ")[1];
   assert.ok(schemaText, "the model must receive the input schema with the rejection");
   const schema = JSON.parse(schemaText);
   assert.deepEqual(schema.required, ["id"]);

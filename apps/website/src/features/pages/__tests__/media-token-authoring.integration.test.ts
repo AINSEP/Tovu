@@ -1,4 +1,4 @@
-import { pagesToolHost } from "#src/features/pages/tool-host";
+import { pagesToolHost } from "#src/features/pages/__tests__/pages-tool-host.fixture";
 import { createPageHtmlStatements } from "#src/features/pages/html-document-store.sqlite";
 import { restoredEntryRefs } from "@jini-ai/cms/pages/html-inverse";
 import { warnUnindexedEntryRef } from "#src/contracts/core/entry-refs/unindexed-ref-warning";

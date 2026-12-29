@@ -1,8 +1,10 @@
+import { EXECUTION_PROVIDER_KEYS_KEY } from "@tovu/contracts/execution-provider-keys";
 import type { UUID } from "@jini-ai/core/primitives";
 import { VENDOR_API_BASE_URLS } from "@jini-ai/integrations/media-providers/catalog";
 import { ASSISTANT_PERMANENT_DELETES_NAMESPACE, ASSISTANT_PERMANENT_DELETES_KEY } from "../contracts/headless/index.js";
 import { ASSISTANT_SUBAGENTS_NAMESPACE, ASSISTANT_SUBAGENTS_KEY, ASSISTANT_CLI_PERMISSIONS_KEY } from "@tovu/contracts/assistant-subagents-policy";
 import { CHAT_HISTORY_COMPACTION_NAMESPACE, CHAT_HISTORY_COMPACTION_KEY } from "@tovu/contracts/assistant-chat-history-policy";
+import { ASSISTANT_LIVE_CHATS_NAMESPACE, ASSISTANT_ALWAYS_ON_KEY, ASSISTANT_STOP_ON_EXIT_KEY } from "@tovu/contracts/assistant-live-chat-policy";
 import { SCOPE_BIT } from "@jini-ai/core/settings";
 import { type EnsureSettingDefinitionsDeps, type SettingDefinitionSpec } from "../features/settings/index.js";
 
@@ -48,6 +50,7 @@ import { type EnsureSettingDefinitionsDeps, type SettingDefinitionSpec } from ".
 
 /** SPEC-007 namespace holding the non-secret execution-mode keys. */
 const EXECUTION_NAMESPACE = "core.execution";
+export const LOCAL_CLI_AGENT_SETTING = { namespace: EXECUTION_NAMESPACE, key: "localCli.agentId" } as const;
 
 /**
  * Sentinel for `maxTokens: undefined` ("use the model's own default").
@@ -73,6 +76,7 @@ type ExecutionSettingKey =
   | "byok.baseUrl"
   | "byok.model"
   | "byok.maxTokens"
+  | typeof EXECUTION_PROVIDER_KEYS_KEY
   | "localCli.agentId"
   | "localCli.model"
   | "localCli.reasoning";
@@ -80,11 +84,12 @@ type ExecutionSettingKey =
 /** Narrows the shared spec's open `key: string` to this namespace's own key
  *  union, so a typo here is a compile error rather than a definition
  *  registered under a key nothing reads.
- * The 9 registered `core.execution.*` definitions. No `byok.apiKey` — see
+ * The registered `core.execution.*` definitions. No `byok.apiKey` — see
  *  this file's header. Scope is the shared default (workspace): one operator's
  *  endpoint choice doesn't silently become every workspace's. The three composer axes also
  *  admit a user override: each person's picker inherits the existing workspace default. */
 const EXECUTION_DEFINITIONS: readonly SettingDefinitionSpec<ExecutionSettingKey>[] = [
+  { key: EXECUTION_PROVIDER_KEYS_KEY, schema: { type: "boolean" }, defaultValue: true, scopes: SCOPE_BIT.user },
   { key: "mode", schema: { type: "enum", values: ["local-cli", "byok"] }, defaultValue: "local-cli" },
   {
     key: "byok.protocol",
@@ -105,7 +110,7 @@ const EXECUTION_DEFINITIONS: readonly SettingDefinitionSpec<ExecutionSettingKey>
   // "none picked yet" — `@jini-ai/ui` models that as `agentId: null`, but a
   // non-null default is required (ADR-028 totality), and `""` is not a legal
   // agent id, so it cannot collide with a real selection.
-  { key: "localCli.agentId", schema: { type: "string" }, defaultValue: "", scopes: SCOPE_BIT.workspace | SCOPE_BIT.user },
+  { key: LOCAL_CLI_AGENT_SETTING.key, schema: { type: "string" }, defaultValue: "", scopes: SCOPE_BIT.workspace | SCOPE_BIT.user },
   // The model for the SELECTED agent only.
   //
   // `@jini-ai/ui`'s `LocalCliConfig.modelByAgentId` is a per-agent MAP, so
@@ -170,7 +175,7 @@ interface EnsureExecutionSettingDefinitionsInput {
 }
 
 /**
- * Idempotently registers the 9 `core.execution.*` definitions. Safe to call on
+ * Idempotently registers the `core.execution.*` definitions. Safe to call on
  * every boot. The skip-if-registered loop, the `ownerKind: "core"` /
  * `workspaceId: null` namespace-fence handling, and the boot-trust shim all
  * live in `Jini packages/core/src/settings/ensure-definitions.ts` — this module owns only
@@ -199,6 +204,14 @@ export async function ensureExecutionSettingDefinitions(
   await deps.ensureSettingDefinitions(deps, {
     namespace: CHAT_HISTORY_COMPACTION_NAMESPACE,
     definitions: [{ key: CHAT_HISTORY_COMPACTION_KEY, schema: { type: "boolean" }, defaultValue: true }],
+    systemPrincipalId: input.systemPrincipalId,
+  });
+  // "Always on" keeps a chat's agent process up between messages. Default ON.
+  // "Stop on exit" stops the running reply when the assistant dock closes. Default OFF.
+  await deps.ensureSettingDefinitions(deps, {
+    namespace: ASSISTANT_LIVE_CHATS_NAMESPACE,
+    definitions: [{ key: ASSISTANT_ALWAYS_ON_KEY, schema: { type: "boolean" }, defaultValue: true },
+      { key: ASSISTANT_STOP_ON_EXIT_KEY, schema: { type: "boolean" }, defaultValue: false }],
     systemPrincipalId: input.systemPrincipalId,
   });
   await deps.ensureSettingDefinitions(deps, {

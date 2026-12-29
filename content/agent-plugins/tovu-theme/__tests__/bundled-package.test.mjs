@@ -10,9 +10,11 @@ test('the theme package ships its v2 contract and teaches native tool authoring'
   assert.ok(packed.files.includes('skills/tovu-theme/references/theme-v2-contract.md'));
   assert.ok(packed.files.includes('skills/tovu-theme/references/kuinetic-worked-example.md'));
   assert.ok(packed.files.includes('skills/tovu-theme/references/motion.md'));
+  assert.ok(packed.files.some((file) => file.endsWith('/references/template-recovery.md')));
   const skill = await readFile(path.join(root, 'skills/tovu-theme/SKILL.md'), 'utf8');
   assert.match(skill, /theme_duplicate \{ sourceThemeId, newName, mode: "structure-only", activate: false \}/);
   assert.match(skill, /theme_set_page_published/);
+  assert.match(skill, /\]\(references\/template-recovery\.md\)/);
   assert.match(skill, /theme_import_local_file/);
   assert.match(skill, /theme_import_file_from_url/);
   assert.match(skill, /apiVersion 2/);
@@ -35,4 +37,12 @@ test('the theme package ships its v2 contract and teaches native tool authoring'
   // Owner 2026-11-04: site agents kept "fixing" the preview bar per theme; it is host-owned.
   assert.match(skill, /`\.tovu-theme-preview-host`[^\n]*host-owned[^\n]*Never restyle, re-position[^\n]*shadow root[^\n]*--tovu-theme-preview-height/);
   assert.deepEqual(JSON.parse(await readFile(path.join(root, 'mcp.json'), 'utf8')).mcpServers, {});
+});
+
+test('folder conversion checks a draft separately from responsive screenshots', async () => {
+  const skill = await readFile(new URL('../skills/tovu-theme/SKILL.md', import.meta.url), 'utf8');
+  const finish = skill.split('## B4')[1].split('# Part C')[0].replace(/\s+/g, ' ');
+  assert.match(finish, /preview each draft by entry ID with `content_post_preview \{ id \}`\./);
+  assert.match(finish, /`web_screenshot_page`.*desktop\/mobile.*returned viewport sizes/);
+  assert.match(finish, /If the draft has no renderable screenshot route, report that visual check as unverified/);
 });

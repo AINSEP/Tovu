@@ -14,7 +14,7 @@ import path from "node:path";
 import { orFallbackSync } from "@jini-ai/core/errors/idioms";
 
 import type { assertDistImportsDeclared } from "./dist-import-check.ts";
-import { shellStalenessFailure, isExcluded, resolveTargets } from "@jini-ai/devops/packaging/electron";
+import { shellStalenessFailure, isExcluded, resolveTargets, type stripNonRuntimeFiles } from "@jini-ai/devops/packaging/electron";
 import { EXCLUDED_PACKAGES, type ShellEntry } from "./stage-payload-lib.ts";
 import type * as lib from "./stage-payload-lib.ts";
 
@@ -35,7 +35,7 @@ interface StageSteps {
   stagePayloadFiles: (required: { repoRoot: string; outDir: string }, optional?: {}) => void;
   stageDir: typeof lib.stageDir;
   stageTransitiveDependencies: typeof lib.stageTransitiveDependencies;
-  stripNonRuntimeFiles: typeof lib.stripNonRuntimeFiles;
+  stripNonRuntimeFiles: (required: { outDir: string }) => ReturnType<typeof stripNonRuntimeFiles>;
   pruneNativePrebuilds: typeof lib.pruneNativePrebuilds;
   assertClosureComplete: typeof lib.assertClosureComplete;
   assertDistImportsDeclared: typeof assertDistImportsDeclared;
@@ -62,6 +62,7 @@ interface StageLayout {
   repoRoot: string;
   desktopDir: string;
   outDir: string;
+  serverOnly: boolean;
 }
 
 function fail({ message }: { message: string }, _options = {}): never {
@@ -354,7 +355,12 @@ function trimAndVerify({ layout, ports, manifest }: { layout: StageLayout; ports
   // actually ships, not against a fuller one the strip has yet to touch.
   const stripped = steps.stripNonRuntimeFiles({ outDir: layout.outDir });
   // See `resolveTargets` for why this is the host unless TOVU_TARGET_ARCH says otherwise.
-  const targets = resolveTargets({ host: ports.host }, { platform: ports.env.TOVU_TARGET_PLATFORM, arch: ports.env.TOVU_TARGET_ARCH });
+  // The browser archive uses native dependencies for its own Node binary. Desktop cross-target
+  // environment overrides only apply to the Electron payload.
+  const targets = resolveTargets({ host: ports.host }, layout.serverOnly ? {} : {
+    platform: ports.env.TOVU_TARGET_PLATFORM,
+    arch: ports.env.TOVU_TARGET_ARCH,
+  });
   const pruned = asRefusal({ step: () => {
     const tally = steps.pruneNativePrebuilds({ outDir: layout.outDir, targets });
     steps.assertClosureComplete({ outDir: layout.outDir });
@@ -441,9 +447,12 @@ function stagePtyHelpers({ layout, ports }: { layout: StageLayout; ports: StageP
  *  names under `staging/licenses/` (electron-builder.yml ships that folder as `Resources/licenses`). */
 const ELECTRON_NOTICES = [["LICENSE", "LICENSE.electron.txt"], ["LICENSES.chromium.html", "LICENSES.chromium.html"]] as const;
 
+/** Tovu's own licence and attribution file, from the repository root, and their staged names. */
+const TOVU_NOTICES = [["LICENSE", "LICENSE.tovu.txt"], ["NOTICE", "NOTICE.tovu.txt"]] as const;
+
 /**
- * Copy Electron's license notices into `staging/licenses/`, so electron-builder.yml names a staged
- * folder instead of assuming where npm installed electron. Downloads the Electron dist first when
+ * Copy Electron's license notices and Tovu's own into `staging/licenses/`, so electron-builder.yml
+ * names a staged folder instead of assuming where npm installed electron. Downloads the Electron dist first when
  * it is missing (see `installElectronDist`), and refuses rather than ship without the notices.
  */
 function stageElectronLicenses({ layout, ports }: { layout: StageLayout; ports: StagePorts }, _options = {}): void {
@@ -458,6 +467,7 @@ function stageElectronLicenses({ layout, ports }: { layout: StageLayout; ports: 
   ports.fs.rmSync(outDir, { recursive: true, force: true });
   ports.fs.mkdirSync(outDir, { recursive: true });
   for (const [from, to] of ELECTRON_NOTICES) ports.fs.cpSync(path.join(dist, from), path.join(outDir, to));
+  for (const [from, to] of TOVU_NOTICES) ports.fs.cpSync(path.join(layout.repoRoot, from), path.join(outDir, to));
   const { version } = JSON.parse(String(ports.fs.readFileSync(path.join(electronDir, "package.json"), "utf8")));
   ports.stdout.write(`stage-payload: staged Electron ${version}'s license notices -> ${outDir}\n`);
 }
@@ -470,18 +480,25 @@ function stageElectronLicenses({ layout, ports }: { layout: StageLayout; ports: 
  * @throws {StagePayloadError} on every refusal, before or after any staging write.
  * @complexity O(n) in files under the staged tree.
  */
-export function runStagePayload({ repoRoot, desktopDir }: { repoRoot: string; desktopDir: string }, ports: StagePorts): void {
+export function runStagePayload(
+  { repoRoot, desktopDir }: { repoRoot: string; desktopDir: string },
+  ports: StagePorts,
+  { serverOnly = false }: { serverOnly?: boolean } = {},
+): void {
   const layout: StageLayout = {
-    repoRoot, desktopDir,
-    outDir: path.join(desktopDir, "staging", "tovu-payload"),
+    repoRoot, desktopDir, serverOnly,
+    outDir: path.join(desktopDir, "staging", serverOnly ? "browser-server-payload" : "tovu-payload"),
   };
   const manifest = assertSourcePreconditions({ layout, ports });
   const staged = stageTree({ layout, ports });
   const { materialized, stripped, targets, pruned } = trimAndVerify({ layout, ports, manifest });
   assertStagedTree({ layout, ports, manifest });
-  stageNpm({ layout, ports });
-  stagePtyHelpers({ layout, ports });
-  stageElectronLicenses({ layout, ports });
+  // The browser distribution reuses the server closure and runs under Node without Electron.
+  if (!serverOnly) {
+    stageNpm({ layout, ports });
+    stagePtyHelpers({ layout, ports });
+    stageElectronLicenses({ layout, ports });
+  }
 
   // `diskBytes`, not `du -sh`: `du` does not exist on Windows, and diskBytes already walks the same
   // on-disk block accounting the strip/prune tallies below use, so all three sizes stay comparable.
@@ -521,7 +538,7 @@ export function stagePayloadCli(
   _options = {},
 ): 0 | 1 {
   try {
-    runStagePayload({ repoRoot: resolveStageRoot({ argv, desktopDir }), desktopDir }, ports);
+    runStagePayload({ repoRoot: resolveStageRoot({ argv, desktopDir }), desktopDir }, ports, { serverOnly: argv.includes("--server-only") });
     return 0;
   } catch (err) {
     if (!(err instanceof StagePayloadError)) throw err;

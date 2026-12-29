@@ -1,3 +1,4 @@
+import { adminFailureNow } from "@/lib/admin-error-options";
 import { reactModuleUi, type LazyTabView } from '@jini-ai/admin/core/react';
 import type { HostModulePage } from './module-context';
 import { createElement, useMemo, type ComponentType, type ReactElement, type ReactNode } from 'react';
@@ -34,7 +35,7 @@ function OwnerControls({ locale, ports }: { locale: string; ports: SecurityOwner
   const translate = useMemo(() => (key: string) => translateSecurity({ locale, key }), [locale]);
   return createElement('div', null,
     createElement(TotpSettings, { port: ports.mfa, translate }),
-    createElement(RecoveryCodesCard, { port: ports.recovery, describeFailure: ownerRecoveryFailure, FailureNotice: ErrorNotice, filename: 'tovu-owner-recovery-codes.txt', t: translate,
+    createElement(RecoveryCodesCard, { port: ports.recovery, describeFailure: ownerRecoveryFailure, now: adminFailureNow, FailureNotice: ErrorNotice, filename: 'tovu-owner-recovery-codes.txt', t: translate,
       createDownloadHook: createOwnerRecoveryKitDownload, useRecoveryKitHook: useHostRecoveryKit, useDesktopOwnerResetHook: useHostDesktopOwnerReset }),
     createElement(PasskeySettings, { port: ports.passkeys, translate }));
 }

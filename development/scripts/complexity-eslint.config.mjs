@@ -13,6 +13,7 @@ const pinnedMigrations = [...checksums.matchAll(/^\s*"((?:[\w-]+\/)?\d{4}_[\w-]+
 
 export const complexityScopes = [
   'apps/*/src/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}',
+  'apps/*/plugin-adapters/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}',
   'packages/*/src/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}',
   'content/agent-plugins/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}',
 ];
@@ -43,7 +44,7 @@ export const complexityConfig = [
     rules: { complexity: ['error', 10], 'sonarjs/cognitive-complexity': ['error', 10] },
   },
   {
-    files: ['apps/admin/src/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}'],
+    files: ['apps/admin/{src,plugin-adapters}/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}'],
     ignores: complexityIgnores,
     rules: { complexity: ['error', 9], 'sonarjs/cognitive-complexity': ['error', 9] },
   },

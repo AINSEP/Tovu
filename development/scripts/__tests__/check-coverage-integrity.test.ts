@@ -30,6 +30,18 @@ test("SEVERE requires at least 30 DA records and every hit count to match the wr
   }
 });
 
+test("CLI rejects an artifact with only test tooling coverage", (t) => {
+  const scratch = mkdtempSync(path.join(tmpdir(), "coverage-integrity-empty-"));
+  t.after(() => rmSync(scratch, { recursive: true, force: true }));
+  const lcov = path.join(scratch, "fixture.lcov");
+  writeFileSync(lcov, "SF:node_modules/npm/bin/npm-cli.js\nDA:1,1\nend_of_record\n");
+  const result = spawnSync(process.execPath, [
+    "--import", "tsx", path.join(REPO_ROOT, "development/scripts/check-coverage-integrity.ts"), lcov,
+  ], { cwd: REPO_ROOT, encoding: "utf8" });
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(result.stderr, /no measurable first-party coverage/);
+});
+
 test("CLI gates severe/new contamination and captures a usable exact baseline", (t) => {
   const scratch = mkdtempSync(path.join(tmpdir(), "coverage-integrity-cli-"));
   t.after(() => rmSync(scratch, { recursive: true, force: true }));

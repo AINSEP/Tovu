@@ -635,6 +635,36 @@
   gap: 0.4rem;
   white-space: nowrap;
 }
+/* The no-servers message and the autosave status come from `@jini-ai/mcp` with their own class
+   names, so they repeat `.empty-state` and `.badge-readonly` from `styles.css`. */
+.external-mcp-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-8) var(--space-4);
+  font-size: var(--text-sm);
+  color: var(--muted);
+  text-align: center;
+}
+.external-mcp-empty-title {
+  margin: 0;
+  color: var(--fg);
+  font-weight: 600;
+}
+.external-mcp-empty-hint {
+  margin: 0;
+  color: var(--muted);
+}
+.external-mcp-save-pill {
+  display: inline-block;
+  padding: 0.15rem 0.55rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--muted);
+  background: var(--surface-3);
+  border-radius: var(--r-pill);
+}
 /* Restart / drift notice and the saved-state line: the same quiet card as `.external-mcp-status`,
    danger-coloured when it is an alert. Their paragraphs lose the default margins so the card pads
    evenly. */

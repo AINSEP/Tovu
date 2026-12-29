@@ -3,20 +3,13 @@ import { buildTemplateRenderData as buildTemplateRenderDataWithPorts } from "@ji
 import type { SiteRenderContext } from "@jini-ai/cms/public-http/http/site/render-context";
 import { renderPostBody } from "./post-body.js";
 
-/** Structured-cloneable data supplied to both template workers. */
+/**
+ * Structured-cloneable data supplied to both template workers.
+ * Both theme workers accept the same envelope and report errors for their own engine.
+ */
 export interface SandboxRenderInput {
   source: string;
   ctx: SiteRenderContext;
-}
-
-/** Both theme workers accept the same envelope and report errors for their own engine. */
-export function readSandboxRenderInput({ workerData }: { workerData: unknown }, _optional = {}): SandboxRenderInput | undefined {
-  if (
-    typeof workerData === "object" && workerData !== null &&
-    typeof (workerData as { source?: unknown }).source === "string" &&
-    typeof (workerData as { ctx?: unknown }).ctx === "object"
-  ) return workerData as SandboxRenderInput;
-  return undefined;
 }
 
 /** Host binding of the shared template-data builder: one body renderer and the catalog's money

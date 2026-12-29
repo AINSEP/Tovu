@@ -6,6 +6,10 @@ import path from "node:path";
 import test, { type TestContext } from "node:test";
 import Database from "better-sqlite3";
 
+import type { SurfaceEmitter } from "@jini-ai/core";
+import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
+import { createSurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
+import { buildPublishBackstopRegistrations } from "#src/server/runtime/composition/publish-backstop-tools";
 import type { BackstopAuditRecord } from "@jini-ai/cms/publish/transfer";
 import { createPublishContentPeer, type PublishContentPeerRecord } from "@jini-ai/cms/publish/content/peer-registry";
 import { InMemoryPublishContentPeerRepo } from "#src/features/publish-content/peers";
@@ -301,9 +305,9 @@ test("plan to a live site that refuses the connection answers the actionable 502
   const refused: HttpClientPort = { send: async () => { throw Object.assign(new Error("connect ECONNREFUSED"), { code: "ECONNREFUSED" }); } };
   const app = routeApp(registerPublishBackstopRoutes, await backstopDeps({ contentKernel: backstopKernel(t), publishContentPeerHttpClient: refused }));
   assert.deepEqual(await dispatchJsonRequest(app, "POST", `${BASE}/backstop`, PLAN_BODY), { status: 502, body: {
-    // Jini 0.7.43's peer refusal is a fixed sentence that never echoes the destination address; the
+    // Jini's peer refusal is a fixed sentence that never echoes the destination address; the
     // transport cause is recorded through the route's reporter, and the sentence names that incident.
-    error: "Could not complete the request to the destination. Check the destination and connection. (error ERR-7E57-0000-0000-0000)", code: "PEER_UNREACHABLE",
+    error: "Could not reach the publishing destination. Check that it is online and reachable. (error ERR-7E57-0000-0000-0000)", code: "PEER_UNREACHABLE",
   } });
 });
 
@@ -316,7 +320,7 @@ test("plan with overwrite ticks to an older live site answers its update-live 50
   };
   const app = routeApp(registerPublishBackstopRoutes, await backstopDeps({ contentKernel: backstopKernel(t), publishContentPeerHttpClient: older }));
   assert.deepEqual(await dispatchJsonRequest(app, "POST", `${BASE}/backstop`, { ...PLAN_BODY, overwriteEntityKeys: ['raw-row:p_banner:{"id":"one"}'] }), { status: 502, body: {
-    error: `${LIVE} is on an older Tovu, so it can't overwrite these yet. Update ${LIVE}, then publish again.`, code: "PEER_CANNOT_OVERWRITE",
+    error: "The destination runs an older version that cannot overwrite content. Update it before publishing again. (error ERR-7E57-0000-0000-0000)", code: "PEER_CANNOT_OVERWRITE",
   } });
 });
 
@@ -385,4 +389,70 @@ test("plan uploads a selected file's bytes the peer is missing before staging th
   assert.equal(result.status, 200, JSON.stringify(result.body));
   assert.equal(peer.calls.filter((call) => call.startsWith("/blobs/")).length, 2, peer.calls.join(","));
   assert.deepEqual((result.body as { blobsUploaded: unknown[] }).blobsUploaded.length, 1);
+});
+
+
+function handSendTools({ deps }: { deps: PublishContentRouteDeps }) {
+  const exchangeId = "hand-send-approval";
+  const surfaceExchanges = createSurfaceExchangeStore({
+    scheduler: createTimeoutScheduler({}), clock: deps.clock, idGenerator: { newId: () => exchangeId }, defaultChannel: "mcp-ui",
+  });
+  const registrations = buildPublishBackstopRegistrations({ deps, surfaces: { surfaceExchanges } });
+  const call = (toolId: string, input: Record<string, unknown>, emitSurface?: SurfaceEmitter) => {
+    const registration = registrations.find(candidate => candidate.descriptor.id === toolId);
+    assert.ok(registration, `${toolId} must be registered for hand-send`);
+    return registration.handler(
+      { executionId: "send-test", principal: { id: "owner" }, run: { id: "run-test" }, signal: new AbortController().signal, input },
+      { emitSurface },
+    );
+  };
+  const card = (toolId: string, decision: "confirm" | "cancel", beforeClick: () => void): SurfaceEmitter => async () => {
+    beforeClick();
+    setImmediate(() => {
+      surfaceExchanges.deliver({ exchangeId, principalId: "owner", params: { decision } }, { toolId });
+    });
+  };
+  return { call, card };
+}
+
+test("assistant staging asks only when sending live and omits transport and staged data", async (t) => {
+  const peer = fakePeer();
+  const deps = await backstopDeps({ contentKernel: backstopKernel(t), publishContentPeerHttpClient: peer });
+  const { call, card } = handSendTools({ deps });
+  const { action: _action, ...input } = PLAN_BODY;
+  const planId = "publish_backstop_plan";
+  const sendId = "publish_backstop_send";
+  const plan = await call(planId, input, () => assert.fail("staging must not ask for approval"));
+  assert.deepEqual(plan, { planned: true, logId: "id-2", itemCount: 1, skippedCount: 0 });
+  const staged = [...peer.calls];
+  assert.ok(staged.includes("/import/plan"), "staging must request the destination plan");
+  assert.ok(!staged.includes("/import/confirm"), "staging must leave the destination plan unconfirmed");
+  const sendInput = { ...input, logId: "id-2" };
+  await assert.rejects(async () => call(sendId, sendInput));
+  assert.deepEqual(await call(sendId, sendInput, card(sendId, "cancel", () => assert.deepEqual(peer.calls, staged))),
+    { sent: false, cancelled: true, note: "The user cancelled. Nothing was changed." });
+  assert.deepEqual(peer.calls, staged, "cancelling must leave the staging plan unapplied");
+  assert.deepEqual(await call(sendId, sendInput, card(sendId, "confirm", () => assert.deepEqual(peer.calls, staged))),
+    { sent: true, runId: "remote-run", logId: "id-2" });
+  // Staging already filled the capability cache for this peer.
+  assert.deepEqual(peer.calls.slice(staged.length), ["/import/confirm", "/import/execute"]);
+  await assert.rejects(async () => call(sendId, sendInput), /Check what would change again/);
+});
+
+test("assistant run details and approved undo use the same destination audit", async (t) => {
+  const kernel = backstopKernel(t);
+  const deps = await backstopDeps({ contentKernel: kernel });
+  const audit = createBackstopAuditSqlPort({ kernel, tables: PUBLISH_BACKSTOP_TABLES, tableExists });
+  const runId = "sent-run";
+  await audit.save({ record: auditRecord({
+    id: runId, runId, direction: "destination", result: "success", details: { payload: "private audit diagnostic" },
+  }) });
+  const { call, card } = handSendTools({ deps });
+  const read = await call("publish_backstop_get_run", { runId });
+  assert.deepEqual(read, { runId, reason: REASON, items: [], canUndo: true });
+  const undoId = "publish_backstop_undo";
+  await assert.rejects(async () => call(undoId, { runId }));
+  assert.equal((await audit.get({ workspaceId: "ws", id: runId }))?.result, "success");
+  assert.deepEqual(await call(undoId, { runId }, card(undoId, "confirm", () => {})), { reverted: true, restoredCount: 0, skippedCount: 0 });
+  assert.equal((await audit.get({ workspaceId: "ws", id: runId }))?.result, "undone");
 });

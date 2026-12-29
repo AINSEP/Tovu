@@ -6,6 +6,7 @@ import test from "node:test";
 import express from "express";
 import { InMemoryMemberRepo, InMemoryMemberSessionRepo } from "@jini-ai/user-management/members/repo.memory";
 import { registerCommerceRoutes, type CommerceHttpDeps } from "../purchase.js";
+import { recordingIncidents } from "#src/server/__tests__/helpers/process-reporter-probe";
 
 const now = "2026-11-05T18:00:00.000Z";
 
@@ -50,7 +51,7 @@ async function fixture(t: test.TestContext) {
     method: body === undefined ? "GET" : "POST", headers: { cookie, origin, "content-type": "application/json" },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
-  return { base, deps, member, session, calls, request, memberRepo, memberSessionRepo };
+  return { app, commerce, base, deps, member, session, calls, request, memberRepo, memberSessionRepo };
 }
 
 const orders = "/api/commerce/v1/workspaces/shop/orders";
@@ -296,4 +297,18 @@ test("purchase writes use the distinct request snapshot for admission, activatio
   assert.equal(snapshots, 1);
   assert.deepEqual(scopedCalls, ["origin", "activate", { action: "create", input: { memberId: "buyer", priceId: "scoped-price", quantity: 5 } }]);
   assert.deepEqual(f.calls, []);
+});
+
+test("a commerce failure records the original error, from a JSON route and from the return page", async t => {
+  const f = await fixture(t);
+  const { reporter, recorded } = recordingIncidents();
+  f.app.locals.failureReporter = reporter;
+  const failure = new Error("ledger unavailable");
+  f.commerce.createOrder = async () => { throw failure; };
+  f.commerce.readOrder = async () => { throw failure; };
+
+  await f.request(orders, { priceId: "price-one" });
+  await f.request("/commerce/return?orderId=order-one");
+
+  assert.deepEqual(recorded, [failure, failure]);
 });

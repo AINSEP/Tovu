@@ -58,14 +58,16 @@ test("a check-only self-hosted installation never writes a target tag or restart
   const registrations = buildSiteUpdateRegistrations(deps(runtime), { surfaceExchanges: {} } as never);
   assert.deepEqual(registrations.map((r) => r.descriptor.id), ["site_update_check"]);
   const ctx = { executionId: "e", principal: { id: "owner-1" }, run: { id: "r" }, input: {}, signal: new AbortController().signal };
-  const checked = await registrations[0]!.handler(ctx) as { available: boolean; latest?: string };
+  const checked = await registrations[0]!.handler(ctx) as { available: boolean; canInstall: boolean; latest?: string };
   assert.equal(checked.available, true);
+  assert.equal(checked.canInstall, false);
   assert.equal(checked.latest, "1.3.0");
   const unavailable = buildSiteUpdateRegistrations(deps(bindSiteUpdateRuntime(base({}))), {} as never);
   assert.deepEqual(unavailable.map((r) => r.descriptor.id), ["site_update_check"]);
   assert.deepEqual(await unavailable[0]!.handler(ctx), {
     availability: { kind: "unavailable" },
     checked: false,
+    canInstall: false,
     available: false,
     message: "Site updates are unavailable on this host.",
   });

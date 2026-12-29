@@ -57,3 +57,17 @@ export async function readAnonymousPublishedPosts(
     }
   });
 }
+
+/**
+ * {@link readAnonymousPublishedPosts} over rows already in hand (a search's candidates), so a ranked
+ * read applies the same publish and membership rules without loading the whole workspace.
+ * Order is kept. @complexity O(n) in the candidates.
+ */
+export function readAnonymousPublishedAmong(
+  { deps, candidates }: { deps: AnonymousPublishedPostDeps; candidates: readonly PostRecord[] },
+  _options = {},
+): Promise<PostRecord[]> {
+  // The publish owner reads its rows through `list` alone.
+  const postRepo = { list: async () => [...candidates] } as unknown as PostRepoPort;
+  return readAnonymousPublishedPosts({ deps: { ...deps, postRepo } });
+}

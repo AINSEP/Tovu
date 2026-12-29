@@ -1,3 +1,5 @@
+import { useMemo } from "react";
+import { loadAdminExecutionCredential, saveAdminExecutionCredential } from "../lib/execution-settings";
 import { resolveByokFooterStatusLine, type AdminByokSaveState } from "@jini-ai/integrations/react/admin-credentials/byok-footer-status";
 import { useExecutionCredential, type UseExecutionCredentialInput, type ExecutionCredentialController, type ExecutionCredentialEffects } from "@jini-ai/ui";
 
@@ -71,7 +73,16 @@ export function useWiredAdminExecutionCredential(
   _optional: Record<string, never> = {},
 ): AdminExecutionCredentialController {
   const locale = useAdminLocale();
-  return useAdminExecutionCredential({ input: { ...input, locale }, port: defaultAdminExecutionCredentialPort, useExecutionCredentialHook: useExecutionCredential }, {});
+  const { providerId } = input.byok;
+  const port = useMemo<AdminExecutionCredentialPort>(() => ({
+    ...defaultAdminExecutionCredentialPort,
+    loadAdminExecutionCredential: () => loadAdminExecutionCredential({ providerId }),
+    // Address the same provider in both the save request and the following credential read.
+    saveAdminExecutionCredential: ({ patch }) => patch.apiKey !== undefined
+      ? saveAdminExecutionCredential(patch, { providerId: patch.providerId === undefined ? providerId : patch.providerId })
+      : defaultAdminExecutionCredentialPort.saveAdminExecutionCredential({ patch }),
+  }), [providerId]);
+  return useAdminExecutionCredential({ input: { ...input, locale }, port, useExecutionCredentialHook: useExecutionCredential }, {});
 }
 
 /**

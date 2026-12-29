@@ -10,7 +10,7 @@ import { dispatchHttpRequest } from "#src/server/__tests__/helpers/in-process-ht
 import { createSystemClock } from "@jini-ai/platform/system";
 import { InMemoryPluginActivationRepo } from "@jini-ai/plugins/host";
 import { composePluginRuntime } from "../plugin-runtime.js";
-import { RECHARTS_BROWSER_APPROVAL, RECHARTS_RUNTIME_SOURCE } from "../charts-recharts-source.js";
+import { RECHARTS_BROWSER_APPROVAL, RECHARTS_RUNTIME_SOURCE } from "#plugin-adapters/default-chart";
 
 // Written before updating the approval. The old pin names an absent next.2 payload, so the
 // no-warning and admitted-provider assertions fail with the lockfile's next.3 installation.

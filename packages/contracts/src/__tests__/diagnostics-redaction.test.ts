@@ -4,6 +4,7 @@ import { test } from "node:test";
 
 // Consumers resolve these exports to dist; keep the shipped entry point covered too.
 import {
+  independentIncidentError,
   redactedTovuError as redactedPackagedError,
   redactTovuLocalText as redactPackagedLocalText,
 } from "@tovu/contracts/diagnostics-redaction";
@@ -81,4 +82,53 @@ test("packaged error redaction normalizes thrown text with omitted or empty opti
 
   assert.equal(redactedPackagedError({ error }).message, expected);
   assert.equal(redactedPackagedError({ error }, {}).message, expected);
+});
+
+test("independent incidents retain the failure message and code on a fresh error", () => {
+  const cause = new Error("device unavailable");
+  const error = Object.assign(new Error("Unable to write the export.", { cause }), { code: "EIO" });
+
+  const copy = independentIncidentError({ error });
+
+  assert.ok(copy instanceof Error, "Redaction preserves the error type");
+  assert.notStrictEqual(copy, error);
+  assert.notStrictEqual(copy, independentIncidentError({ error }));
+  assert.equal(copy.message, error.message);
+  assert.equal(copy.stack, error.stack);
+  assert.strictEqual(copy.cause, cause);
+  assert.equal(Reflect.get(copy, "code"), "EIO");
+});
+
+test("redaction keeps an approved failure code alongside the redacted message", () => {
+  const error = Object.assign(new Error(`Unable to write the export for ${KEY}.`), { code: "ENOSPC" });
+
+  const out = redactedPackagedError({ error });
+
+  assert.notStrictEqual(out, error);
+  assert.match(out.message, /^Unable to write the export for /);
+  assert.ok(!out.message.includes(SECRET), "The redacted error message contains no secret");
+  assert.equal(Reflect.get(out, "code"), "ENOSPC");
+});
+
+test("redaction does not restore unapproved codes or codes that contain a supplied secret", () => {
+  for (const code of [KEY, "ENOSPC"]) {
+    const error = Object.assign(new Error(`Unable to write the export for ${KEY}.`), { code });
+    const out = redactedPackagedError({ error }, { exactSecrets: ["ENOSPC"] });
+
+    assert.equal(Reflect.get(out, "code"), undefined);
+  }
+});
+
+test("filtering an unapproved code preserves the redacted aggregate and its cause", () => {
+  const failure = Object.assign(
+    new AggregateError([new Error(`member ${KEY}`)], "archive failed", { cause: new Error(`cause ${KEY}`) }),
+    { code: "UNAPPROVED_CODE" },
+  );
+  const out = redactedPackagedError({ error: failure });
+  assert.ok(out instanceof AggregateError);
+  assert.equal(Object.getOwnPropertyDescriptor(out, "code"), undefined);
+  assert.equal(out.errors.length, 1);
+  assert.equal(out.errors[0].message, "member tovu_ak_0123456789ab.[REDACTED:tovu_api_key]");
+  assert.ok(out.cause instanceof Error);
+  assert.equal(out.cause.message, "cause tovu_ak_0123456789ab.[REDACTED:tovu_api_key]");
 });

@@ -4,7 +4,6 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 
 import { resolveThemeLayout } from "@jini-ai/cms/themes/layout";
 
-import { ApiError } from "@/lib/admin-http/request";
 import { useAdminLocale } from "@/hooks/use-admin-locale.hooks";
 import type { ThemeFileGroup } from "../api/themes-api.types";
 import { useContentRefreshSubscription } from "@jini-ai/admin/shell/hooks/use-content-refresh-subscription.hooks";
@@ -26,13 +25,15 @@ import {
 } from "./theme-explore-url.hooks";
 
 import { type Translate } from '@jini-ai/core/text';
+import { lockedIdentityChangeReason, renameErrorMessage, resetErrorMessage, translateWith } from "./theme-explore-messages";
 /**
  * @file State for the Explore screen, so `ThemeExplore.tsx` is only markup — same split as
  * `use-themes.hooks.ts` / `Themes.tsx`.
  *
  * `deps.port` is injected (see `theme-explore-port.hooks.ts`) rather than reaching for `lib/api`'s
- * `api` directly. `ApiError` stays a direct import — pure error-classification, no I/O, same
- * reasoning as `Jini redirects/SOURCE-RATIONALE.md`'s own exclusion of `describeApiError`.
+ * `api` directly. `ApiError` stays a direct import (now in `theme-explore-messages.ts`, which classifies
+ * this controller's failures) — pure error-classification, no I/O, same reasoning as
+ * `Jini redirects/SOURCE-RATIONALE.md`'s own exclusion of `describeApiError`.
  *
  * `deps.t` (standing i18n rule, 2026-08-11 — a component with a hook gets a BOUND `t` from that
  * hook, not its own `useAdminLocale()`/dictionary import, same shape `use-themes.hooks.ts`
@@ -117,62 +118,6 @@ export const THEME_FILE_GROUPS: ReadonlyArray<{ key: ThemeFileGroup; label: stri
 export type ThemeExploreDetail = Omit<ThemeExploreDetailResponse, "files" | "tier" | "apiVersion"> & {
   apiVersion: 2 | undefined;
 };
-
-/**
- * Groups whose files' NAME or EXISTENCE can never change — mirrors the server's own
- * `IDENTITY_LOCKED_GROUPS` rename/delete block in `explore.ts` (see that constant's doc comment for
- * the full reasoning). 2026-08-11 judgment call, still true after `script`'s CONTENT became editable
- * (2026-08-29 — see `explore.ts`'s `CONTENT_EDIT_LOCKED_GROUPS`): a silent rename or delete would
- * reopen the "nobody breaks the page from this screen" hole through a `<script src>` or similar
- * reference this screen has no way to find and fix (unlike a page rename, which gets a URL-change
- * warning because the renderer tracks page routes — nothing tracks arbitrary cross-file references the
- * same way). This client-side copy only avoids a pointless round trip; the server is the real
- * enforcement point. Shared by {@link startRename} and `openDeleteConfirm` (2026-08-29) — one set, not
- * two that could drift apart.
- */
-const IDENTITY_LOCKED_GROUPS: ReadonlySet<ThemeFileGroup> = new Set(["script", "other"]);
-
-/**
- * `t(key)` with its one `{token}` placeholder filled by `value`. The replacement is a function, so a
- * `$&` or `$1` in a file name is inserted as written rather than read as a replacement pattern.
- *
- * @complexity O(k) in the translated string's length.
- */
-function translateWith({ t, key, token, value }: { t: Translate; key: string; token: string; value: string }, _options = {}): string {
-  return t(key).replace(`{${token}}`, () => value);
-}
-
-/** The refusal copy per `action`: one whole sentence per case, so each locale can word it freely. */
-const LOCKED_IDENTITY_COPY = {
-  renamed: {
-    page: "{file} can't be renamed — every theme requires this exact page to load at all.",
-    file: "{file} can't be renamed — every theme requires this exact file to load at all.",
-    group:
-      "{file} can't be renamed — this file type is read-only in Explore, and renaming it could break a page or script that still refers to it by this name.",
-  },
-  deleted: {
-    page: "{file} can't be deleted — every theme requires this exact page to load at all.",
-    file: "{file} can't be deleted — every theme requires this exact file to load at all.",
-    group:
-      "{file} can't be deleted — this file type is read-only in Explore, and deleting it could break a page or script that still refers to it by this name.",
-  },
-} as const;
-
-/** Use the server's v1/v2 layout resolver to explain required-file and group refusals inline.
- *  The server still enforces file identity, including restrictions the client cannot see. */
-function lockedIdentityChangeReason(
-  { path, kind, apiVersion, action, t }: {
-    path: string; kind: ThemeFileGroup | undefined; apiVersion: 2 | undefined; action: "renamed" | "deleted"; t: Translate;
-  },
-  _options = {},
-): string | null {
-  const layout = resolveThemeLayout({}, { apiVersion });
-  const required = layout.requiredFiles.includes(path);
-  if (!required && (kind === undefined || !IDENTITY_LOCKED_GROUPS.has(kind))) return null;
-  const copy = LOCKED_IDENTITY_COPY[action];
-  const key = path === layout.indexPagePath ? copy.page : required ? copy.file : copy.group;
-  return translateWith({ t, key, token: "file", value: path });
-}
 
 export interface ThemeExploreController {
   detail: ThemeExploreDetail | null;
@@ -275,7 +220,7 @@ export interface ThemeExploreController {
    */
   deleteTarget: string | null;
   /** Begin deleting `path` — refused inline (with `error` set to why) for a required file or an
-   *  {@link IDENTITY_LOCKED_GROUPS} member, same client-side pre-check shape as {@link startRename}. */
+   *  `IDENTITY_LOCKED_GROUPS` (`theme-explore-messages.ts`) member, same client-side pre-check shape as {@link startRename}. */
   openDeleteConfirm: (path: string) => void;
   /** Abandon the pending delete with no server call. */
   closeDeleteConfirm: () => void;
@@ -432,6 +377,14 @@ function isSameOpenFile(a: OpenFileSnapshot, b: OpenFileSnapshot): boolean {
   return a.themeId === b.themeId && a.selected === b.selected;
 }
 
+function hasSameLoadedBuffer(current: OpenFileSnapshot, selected: string, loadedFile: OpenFileSnapshot["loadedFile"]): boolean {
+  return current.selected === selected && current.loadedFile === loadedFile;
+}
+
+function isUnchangedOpenSource(current: OpenFileSnapshot, started: OpenFileSnapshot): boolean {
+  return isSameOpenFile(current, started) && current.source === started.source;
+}
+
 /**
  * The open file's path when a content refresh may re-read its text: the file is loaded and has no
  * unsaved edits. `null` otherwise, so unsaved edits are never read over, and a file that is not loaded
@@ -514,6 +467,11 @@ function readPathFor(
   return pending !== null && pending.themeId === themeId ? pending.path : selected;
 }
 
+/** The hash to save against, or none when the server cannot check one. */
+function loadedThemeFileVersion({ content, hash, supportsExpectedHash }: Awaited<ReturnType<ThemeExplorePort["getThemeFile"]>>, _optional = {}) {
+  return { content, hash: supportsExpectedHash ? hash : undefined };
+}
+
 /** `OpenFileSnapshot` plus the view: what a `?file=`/`?page=` reselect decides against (see {@link requestedSelectionMove}). */
 export interface SelectionHoldSnapshot extends OpenFileSnapshot {
   view: ThemeExploreView;
@@ -571,6 +529,18 @@ export function requestedSelectionMove({
  */
 function renamedPath({ path, from, to }: { path: string | null; from: string; to: string }, _options = {}): string | null {
   return path === from ? to : path;
+}
+
+/** The held click after the file at `from` was renamed to `to`. It outlives the rename because it is the
+ *  operator's own choice of what to open; only its path changes, when the held file is the renamed one.
+ *
+ * @complexity O(1).
+ */
+function pendingAfterRename(
+  { pending, rename: { from, to } }: { pending: { themeId: string; path: string } | null; rename: { from: string; to: string } },
+  _options = {},
+): { themeId: string; path: string } | null {
+  return pending?.path === from ? { themeId: pending.themeId, path: to } : pending;
 }
 
 /**
@@ -771,42 +741,75 @@ function initialSelectedPath(
 }
 
 /**
- * The error a failed rename reports: a `NAME_TAKEN` conflict names the taken `name`, any other
- * `Error` its own message, and anything else a generic fallback. Pulled out of `performRename`'s
- * `catch` under the complexity ceiling.
- */
-function renameErrorMessage({ e, name, t }: { e: unknown; name: string; t: Translate }, _options = {}): string {
-  if (e instanceof ApiError && e.code === "NAME_TAKEN") {
-    return translateWith({ t, key: "'{name}' already exists in this theme", token: "name", value: name });
-  }
-  return e instanceof Error ? e.message : t("failed to rename file");
-}
-
-/** Copy for the reset route's 409 codes, keyed by `ApiError.code`. `{file}` is the file being reset. */
-const RESET_REFUSAL_COPY: ReadonlyMap<string, string> = new Map([
-  ["ORIGINAL_LAYOUT_MISMATCH", "This theme's saved original doesn't match its current layout, so its files can't be reset."],
-  ["NOT_IN_ORIGINAL", "{file} isn't in this theme's original, so there's nothing to reset it to."],
-  ["NO_ORIGINAL", "This theme has no stored original, so nothing can be reset."],
-]);
-
-/**
- * The error a failed reset of `path` reports: the translated copy for a refusal code in
- * {@link RESET_REFUSAL_COPY}, else any `Error`'s own message (a server refusal with no copy here keeps the
- * server's English), else a translated generic fallback. Pulled out of `reset`'s `catch` under the
- * complexity ceiling, like {@link renameErrorMessage}.
+ * The initial-load effect's settlement: show the new listing, then open (or hold, or skip) the path
+ * `?file=`/`?page=` or the default resolved to, and say when a requested name matched nothing.
  *
- * @complexity O(k) in the message length.
+ * @complexity O(n) in the listing's file count.
  */
-function resetErrorMessage({ e, path, t }: { e: unknown; path: string; t: Translate }, _options = {}): string {
-  const copy = e instanceof ApiError && e.code !== undefined ? RESET_REFUSAL_COPY.get(e.code) : undefined;
-  if (copy !== undefined) return translateWith({ t, key: copy, token: "file", value: path });
-  return e instanceof Error ? e.message : t("failed to reset file");
+function adoptLoadedListing({ listing: { detail: nextDetail, files: nextFiles }, themeId, fileId, pageId, open, clickedSinceLoad, listedThemeRef, t,
+  setDetail, setFiles, setSelected, setPendingSelection, setError }: {
+  listing: { detail: ThemeExploreDetail; files: ThemeExploreFile[] }; themeId: string; fileId: string | undefined; pageId: string | undefined;
+  open: SelectionHoldSnapshot; clickedSinceLoad: boolean; listedThemeRef: { current: string | null }; t: Translate;
+  setDetail: (detail: ThemeExploreDetail) => void; setFiles: (files: ThemeExploreFile[]) => void; setSelected: (path: string | null) => void;
+  setPendingSelection: (pending: { themeId: string; path: string } | null) => void; setError: (error: string | null) => void;
+}): void {
+  // `?file=`/`?page=` when the caller named one (through the shared resolver), else the
+  // theme's own index page — `loadTheme` requires it, so a valid theme always has one. See
+  // {@link initialSelectedPath}. Deliberately does NOT write back to the address bar itself —
+  // loading `?theme=basic` bare should not rewrite the URL the instant the default page
+  // resolves, the same "only a real user action moves the URL" restraint
+  // `use-media-tabs.hooks.ts`'s own `setActiveTab` follows; only `select` does.
+  const { path, missed } = initialSelectedPath({ files: nextFiles, selection: {
+    fileId,
+    pageId,
+    apiVersion: nextDetail.apiVersion,
+  } });
+  // Decided from the commit-time snapshot, not this closure: the view, the open file and a click
+  // can all have moved while the listing was in flight. MUST be computed before `listedThemeRef`
+  // is updated below.
+  const move = requestedSelectionMove({ themeId, path, files: nextFiles, open, clickedSinceLoad, listedThemeId: listedThemeRef.current });
+  setDetail(nextDetail);
+  setFiles(nextFiles);
+  listedThemeRef.current = themeId;
+  if (move.kind === "skip") return;
+  if (move.kind === "hold") {
+    // Same hold as a click (see `select`): the open file stays on screen until the requested
+    // file's text lands.
+    setPendingSelection({ themeId, path: move.path });
+  } else {
+    setSelected(move.path);
+    setPendingSelection(null);
+  }
+  // Only when something was actually asked for and NEITHER param resolved to a file this
+  // theme has — an intentional layered fallback (`fileId` failing over to a valid `pageId`)
+  // is not a miss. This is the fix for the owner-reported bug: a stale/mistyped link must
+  // never look like it silently opened a different, valid file with nothing amiss.
+  if (missed !== null) setError(translateWith({ t, key: "\"{name}\" isn't a page or file in this theme.", token: "name", value: missed }));
 }
 
-export function useThemeExplore(
-  { themeId, dependencies: { port, t } }: { themeId: string; dependencies: ThemeExploreDependencies },
-  { pageId, fileId }: ThemeExploreOptions = {},
-): ThemeExploreController {
+/** Open a non-text file with an empty, unloaded buffer: there is no text to read or save. */
+function openUnreadableFile({ path, setSelected, setPendingSelection, setSource, setSavedSource, setLoadedFile }: {
+  path: string; setSelected: (path: string) => void; setPendingSelection: (pending: null) => void;
+  setSource: (text: string) => void; setSavedSource: (text: string) => void; setLoadedFile: (loaded: null) => void;
+}): void {
+  setSelected(path);
+  setPendingSelection(null);
+  setSource("");
+  setSavedSource("");
+  // Also drop the loaded-file marker, not just the buffer: `loadedFile` otherwise still names
+  // this exact theme/path from BEFORE the flip (a full `files` refetch — rename/copy/delete of
+  // some other file — can bring the same selected path back reporting `readable: false`, with
+  // `selected` never asked to change), so `sourceLoaded` stayed wrongly true straight through the
+  // transition and `save`'s guard never caught it.
+  setLoadedFile(null);
+}
+
+/** A save is based on the loaded bytes. Forward the version only when it belongs to that buffer. */
+function expectedThemeFileVersion({ savedSource, version }: { savedSource: string; version: { content: string; hash?: string | undefined } }) {
+  return version.content === savedSource && version.hash !== undefined ? { expectedHash: version.hash } : {};
+}
+
+function useCachedThemeReads({ themeId, port }: { themeId: string; port: ThemeExplorePort }): ThemeExplorePort {
   const detailKey = useMemo(() => ["themes", "detail", themeId] as const, [themeId]);
   // One definition of "read this theme's detail", used both as the loader's own default fetch and by
   // `cachedReads.getThemeDetail` below for any id.
@@ -817,10 +820,17 @@ export function useThemeExplore(
   // No default fetch: every file read names its own `["themes", "file", id, path]` key and fetch (see
   // `cachedReads.getThemeFile`), so an argument-less `load()` here would be a bug — the loader rejects it.
   const sourceLoader = useCachedLoader<Awaited<ReturnType<ThemeExplorePort["getThemeFile"]>>>({ key: sourceKey }, { staleTime: 0 });
-  const cachedReads = useMemo<ThemeExplorePort>(() => ({ ...port,
+  return useMemo<ThemeExplorePort>(() => ({ ...port,
     getThemeDetail: ({ themeId: id }, _options = {}) => detailLoader.load({ key: ["themes", "detail", id], fetch: detailFetchFor(id) }),
     getThemeFile: ({ themeId: id, path }, _options = {}) => sourceLoader.load({ key: ["themes", "file", id, path], fetch: () => port.getThemeFile({ themeId: id, path }) }),
   }), [port, detailLoader, sourceLoader, detailFetchFor]);
+}
+
+export function useThemeExplore(
+  { themeId, dependencies: { port, t } }: { themeId: string; dependencies: ThemeExploreDependencies },
+  { pageId, fileId }: ThemeExploreOptions = {},
+): ThemeExploreController {
+  const cachedReads = useCachedThemeReads({ themeId, port });
   const listingKey = useMemo(() => ["themes", "explore", themeId] as const, [themeId]);
   const fetchListing = useCallback(() => fetchThemeExploreState({ themeId, port: cachedReads }), [themeId, cachedReads]);
   const listingQuery = useFetchQuery({ key: listingKey, fetch: fetchListing }, { staleTime: 0 });
@@ -832,6 +842,9 @@ export function useThemeExplore(
   const [view, setView] = useState<ThemeExploreView>("preview");
   const [source, setSource] = useState("");
   const [savedSource, setSavedSource] = useState("");
+  // The server's hash of the last text it read or wrote, kept with that text. Save sends it only while
+  // that text is still `savedSource`, so a buffer from anywhere else is never checked against it.
+  const savedVersionRef = useRef<{ content: string; hash: string | undefined }>({ content: "", hash: undefined });
   // The theme and path `source`/`savedSource` were last set from by a read, save or text-returning
   // reset (see `sourceLoaded`). Keyed by theme too, so opening another theme at the same path does not
   // count as loaded before that theme's own read lands. A rename of that file moves it along (see
@@ -852,6 +865,7 @@ export function useThemeExplore(
   // returned no text.
   const [fileReadNonce, setFileReadNonce] = useState(0);
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [resetting, setResetting] = useState(false);
@@ -906,47 +920,11 @@ export function useThemeExplore(
     let cancelled = false;
     const generation = selectionGeneration.next();
     listingLoader.load()
-      .then(({ detail: nextDetail, files: nextFiles }) => {
+      .then((listing) => {
         if (cancelled) return;
-        // `?file=`/`?page=` when the caller named one (through the shared resolver), else the
-        // theme's own index page — `loadTheme` requires it, so a valid theme always has one. See
-        // {@link initialSelectedPath}. Deliberately does NOT write back to the address bar itself —
-        // loading `?theme=basic` bare should not rewrite the URL the instant the default page
-        // resolves, the same "only a real user action moves the URL" restraint
-        // `use-media-tabs.hooks.ts`'s own `setActiveTab` follows; only {@link select} below does.
-        const { path, missed } = initialSelectedPath({ files: nextFiles, selection: {
-          fileId,
-          pageId,
-          apiVersion: nextDetail.apiVersion,
-        } });
-        // Decided from the commit-time snapshot, not this closure: the view, the open file and a click
-        // can all have moved while the listing was in flight. MUST be computed before `listedThemeRef`
-        // is updated below.
-        const move = requestedSelectionMove({
-          themeId,
-          path,
-          files: nextFiles,
-          open: openFileRef.current,
-          clickedSinceLoad: !selectionGeneration.isCurrent({ generation }),
-          listedThemeId: listedThemeRef.current,
-        });
-        setDetail(nextDetail);
-        setFiles(nextFiles);
-        listedThemeRef.current = themeId;
-        if (move.kind === "skip") return;
-        if (move.kind === "hold") {
-          // Same hold as a click (see `select`): the open file stays on screen until the requested
-          // file's text lands.
-          setPendingSelection({ themeId, path: move.path });
-        } else {
-          setSelected(move.path);
-          setPendingSelection(null);
-        }
-        // Only when something was actually asked for and NEITHER param resolved to a file this
-        // theme has — an intentional layered fallback (`fileId` failing over to a valid `pageId`)
-        // is not a miss. This is the fix for the owner-reported bug: a stale/mistyped link must
-        // never look like it silently opened a different, valid file with nothing amiss.
-        if (missed !== null) setError(translateWith({ t: tRef.current, key: "\"{name}\" isn't a page or file in this theme.", token: "name", value: missed }));
+        adoptLoadedListing({ listing, themeId, fileId, pageId, open: openFileRef.current,
+          clickedSinceLoad: !selectionGeneration.isCurrent({ generation }), listedThemeRef, t: tRef.current,
+          setDetail, setFiles, setSelected, setPendingSelection, setError });
       })
       .catch((e) => {
         if (!cancelled) setError(e instanceof Error ? e.message : tRef.current("failed to load theme"));
@@ -1003,16 +981,7 @@ export function useThemeExplore(
     // rather than made and then guarded against in the UI. Gated on `readable`, NOT `editable`: a
     // script is not editable but IS readable, and still needs its source fetched to be viewed.
     if (readPathReadable === false) {
-      setSelected(readPath);
-      setPendingSelection(null);
-      setSource("");
-      setSavedSource("");
-      // Also drop the loaded-file marker, not just the buffer: `loadedFile` otherwise still names
-      // this exact theme/path from BEFORE the flip (a full `files` refetch — rename/copy/delete of
-      // some other file — can bring the same selected path back reporting `readable: false`, with
-      // `selected` never asked to change), so `sourceLoaded` stayed wrongly true straight through the
-      // transition and `save`'s guard never caught it.
-      setLoadedFile(null);
+      openUnreadableFile({ path: readPath, setSelected, setPendingSelection, setSource, setSavedSource, setLoadedFile });
       return undefined;
     }
     // Already open with its text. Clicking the open file again while another file's text is held
@@ -1026,6 +995,7 @@ export function useThemeExplore(
         setPendingSelection(null);
         setSource(r.content);
         setSavedSource(r.content);
+        savedVersionRef.current = loadedThemeFileVersion(r);
         setLoadedFile({ themeId, path: readPath });
       })
       .catch((e) => {
@@ -1111,11 +1081,13 @@ export function useThemeExplore(
     if (path === null) return;
     const generation = openFileTextSettlement.next();
     try {
-      const { content } = await cachedReads.getThemeFile({ themeId: started.themeId, path });
+      const read = await cachedReads.getThemeFile({ themeId: started.themeId, path });
+      const { content } = read;
       if (!openFileTextSettlement.isCurrent({ generation })) return;
       if (!shouldAdoptRefreshedText({ started, current: openFileRef.current, content })) return;
       setSource(content);
       setSavedSource(content);
+      savedVersionRef.current = loadedThemeFileVersion(read);
     } catch (e) {
       if (!openFileTextSettlement.isCurrent({ generation }) || !isSameOpenFile(openFileRef.current, started)) return;
       setError(e instanceof Error ? e.message : tRef.current("failed to read file"));
@@ -1131,6 +1103,10 @@ export function useThemeExplore(
   useContentRefreshSubscription({ resource: THEME_FILES_RESOURCE, onRefresh: refreshFromContentBus });
   useEffect(() => subscribeThemePreviewRefresh({ listener: refreshFromContentBus }), [refreshFromContentBus]);
 
+  const reportCurrentThemeWriteError = useCallback((themeId: string, message: () => string) => {
+    if (openFileRef.current.themeId === themeId) setError(message());
+  }, []);
+
   const save = useCallback(async () => {
     // Nothing is written unless `source` is the open file's own text. A read that is in flight or
     // failed, or a reset that returned no text, leaves some other buffer there (see `sourceLoaded`).
@@ -1139,21 +1115,47 @@ export function useThemeExplore(
     // effect's `loadedFile` clear being the only thing standing between a stale buffer and the server.
     // An externally deleted file may deliberately still have an unsaved buffer open.
     if (selected === null || !sourceLoaded || selectedReadable !== true) return;
+    if (savingRef.current) return;
+    savingRef.current = true;
     const selectedPath = selected;
     setSaving(true);
     setError(null);
     try {
-      await write.mutate({ input: () => port.putThemeFile({ themeId: themeId, path: selectedPath, content: source }) }) as Awaited<ReturnType<typeof port.putThemeFile>>;
-      setSavedSource(source);
+      const options = expectedThemeFileVersion({ savedSource, version: savedVersionRef.current });
+      const written = await write.mutate({ input: () => port.putThemeFile({ themeId, path: selectedPath, content: source }, options) }) as Awaited<ReturnType<typeof port.putThemeFile>>;
+      const current = openFileRef.current;
+      if (current.themeId !== themeId) return;
+      // Reopening the same path or resetting it creates a different buffer.
+      if (hasSameLoadedBuffer(current, selectedPath, loadedFile)) {
+        savedVersionRef.current = { content: source, hash: written.hash };
+        setSavedSource(source);
+      }
       setNotice(translateWith({ t: tRef.current, key: "Saved {file}", token: "file", value: selected }));
     } catch (e) {
-      setError(e instanceof Error ? e.message : tRef.current("failed to save file"));
+      reportCurrentThemeWriteError(themeId, () => e instanceof Error ? e.message : tRef.current("failed to save file"));
       return;
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
     await refreshModifiedState();
-  }, [themeId, selected, sourceLoaded, selectedReadable, source, port, refreshModifiedState]);
+  }, [themeId, selected, loadedFile, sourceLoaded, selectedReadable, source, savedSource, port, refreshModifiedState, reportCurrentThemeWriteError]);
+
+  const adoptResetContent = useCallback(({
+    content, current, started, themeId, path,
+  }: { content: string | null; current: OpenFileSnapshot; started: OpenFileSnapshot; themeId: string; path: string }) => {
+    if (!hasSameLoadedBuffer(current, path, started.loadedFile)) return;
+    if (content === null) {
+      setSource("");
+      setSavedSource("");
+      setLoadedFile(null);
+      setFileReadNonce((n) => n + 1);
+      return;
+    }
+    if (current.source === started.source) setSource(content);
+    setSavedSource(content);
+    setLoadedFile({ themeId, path });
+  }, []);
 
   /**
    * Restore the open file to its catalog original.
@@ -1165,6 +1167,7 @@ export function useThemeExplore(
   const reset = useCallback(async () => {
     if (selected === null) return;
     const selectedPath = selected;
+    const started = openFileRef.current;
     setResetting(true);
     setError(null);
     try {
@@ -1174,26 +1177,19 @@ export function useThemeExplore(
       // past the server's text-read limit. Its bytes are restored, but there is no text to edit, so
       // the editor is emptied and left unloaded, and the file is read again: GET `/file` refuses it,
       // which lands on the same error and the same unsaveable state as opening that file directly.
-      if (r.content === null) {
-        setSource("");
-        setSavedSource("");
-        setLoadedFile(null);
-        setFileReadNonce((n) => n + 1);
-      } else {
-        setSource(r.content);
-        setSavedSource(r.content);
-        setLoadedFile({ themeId, path: selected });
-      }
+      const current = openFileRef.current;
+      if (current.themeId !== themeId) return;
+      adoptResetContent({ content: r.content, current, started, themeId, path: selectedPath });
       setNotice(translateWith({ t: tRef.current, key: "Reset {file} to the original", token: "file", value: selected }));
       setResetConfirmOpen(false);
     } catch (e) {
-      setError(resetErrorMessage({ e, path: selected, t: tRef.current }));
+      reportCurrentThemeWriteError(themeId, () => resetErrorMessage({ e, path: selected, t: tRef.current }));
       return;
     } finally {
       setResetting(false);
     }
     await refreshModifiedState();
-  }, [themeId, selected, port, refreshModifiedState]);
+  }, [themeId, selected, port, refreshModifiedState, reportCurrentThemeWriteError, adoptResetContent]);
 
   // A successful write can outlive a failed reread; report that read separately.
   const adoptRefetchedState = useCallback(({ refetched }: { refetched: Awaited<ReturnType<typeof refetchAfterMutation>> }, _optional = {}) => {
@@ -1213,22 +1209,26 @@ export function useThemeExplore(
    */
   const saveOriginal = useCallback(async () => {
     if (savingOriginalRef.current) return;
+    const stillEditingTheme = () => openFileRef.current.themeId === themeId;
     savingOriginalRef.current = true;
     setSavingOriginal(true);
     setError(null);
     try {
       await write.mutate({ input: () => port.saveThemeOriginal({ themeId: themeId }) }) as Awaited<ReturnType<typeof port.saveThemeOriginal>>;
+      // The save can complete after a theme switch. Its result belongs to the theme that was saved.
+      if (!stillEditingTheme()) return;
       modifiedRefreshSettlement.next();
       setNotice(tRef.current("Saved as this theme's original"));
       const refetched = await refetchAfterMutation({ themeId, port: cachedReads, t: tRef.current });
-      if (!adoptRefetchedState({ refetched })) return;
+      // The listing read is a separate round trip during which the operator can also switch themes.
+      if (stillEditingTheme()) adoptRefetchedState({ refetched });
     } catch (e) {
-      setError(e instanceof Error ? e.message : tRef.current("failed to save the original"));
+      reportCurrentThemeWriteError(themeId, () => e instanceof Error ? e.message : tRef.current("failed to save the original"));
     } finally {
       setSavingOriginal(false);
       savingOriginalRef.current = false;
     }
-  }, [themeId, port, modifiedRefreshSettlement, adoptRefetchedState]);
+  }, [themeId, port, modifiedRefreshSettlement, adoptRefetchedState, reportCurrentThemeWriteError]);
 
   /**
    * Actually perform a rename against the server and reconcile local state — the one place both the
@@ -1271,7 +1271,7 @@ export function useThemeExplore(
         if (renamed && openFileRef.current.selected === sourcePath) writeThemeExploreSelectionToUrl(renamed);
         setSelected((current) => renamedPath({ path: current, from: sourcePath, to: r.path }));
         setLoadedFile((current) => loadedFileAfterRename({ loaded: current, rename: { themeId, from: sourcePath, to: r.path, renamed } }));
-        setPendingSelection(null);
+        setPendingSelection((current) => pendingAfterRename({ pending: current, rename: { from: sourcePath, to: r.path } }));
       } catch (e) {
         if (!renameSettlement.isCurrent({ generation })) return;
         setError(renameErrorMessage({ e, name, t: tRef.current }));
@@ -1358,7 +1358,18 @@ export function useThemeExplore(
   // are returned to the controller below under their original names. `useDirtyGuard`'s own
   // `beforeunload` listener also closes this screen's other gap from the same review finding: there
   // was no warning at all for leaving the TAB with unsaved theme-file edits.
-  const { isDirty: dirty, confirmLeave } = useDirtyGuard({ current: source, original: sourceLoaded ? savedSource : null }, { host: window, translate: (key) => key });
+  const { isDirty: dirty, confirmLeave } = useDirtyGuard({ current: source, original: sourceLoaded ? savedSource : null }, { host: window, translate: (key) => tRef.current(key) });
+
+  const selectCopiedFile = useCallback((files: ThemeExploreFile[], path: string) => {
+    const copied = files.find((file) => file.path === path);
+    if (!copied) {
+      setError(tRef.current("failed to refresh file list"));
+      return;
+    }
+    writeThemeExploreSelectionToUrl(copied);
+    setSelected(path);
+    setPendingSelection(null);
+  }, []);
 
   /**
    * Duplicate a file. No confirmation step by design ("it'll just copy it right in the sidebar" —
@@ -1372,36 +1383,39 @@ export function useThemeExplore(
       if (copyingRef.current) return;
       if (!confirmLeave()) return;
       copyingRef.current = true;
+      const started = openFileRef.current;
+      const generation = selectionGeneration.next();
       setCopyingPath(path);
       setError(null);
       try {
         const r = await write.mutate({ input: () => port.copyThemeFile({ themeId: themeId, path: path }) }) as Awaited<ReturnType<typeof port.copyThemeFile>>;
+        if (openFileRef.current.themeId !== themeId) return;
         modifiedRefreshSettlement.next();
         // The copy is done whatever the re-read says — see `refetchAfterMutation`. Selecting the new
         // file waits for a list that has it.
         setNotice(translateWith({ t: tRef.current, key: "Copied to {file}", token: "file", value: r.path }));
         const refetched = await refetchAfterMutation({ themeId, port: cachedReads, t: tRef.current });
+        const current = openFileRef.current;
+        if (current.themeId !== themeId) return;
         const adopted = adoptRefetchedState({ refetched });
         if (!adopted) return;
+        if (!selectionGeneration.isCurrent({ generation }) || !isUnchangedOpenSource(current, started)) return;
         // The copy becomes the open file, so the address bar names it — the way a click
         // (`select`) or a rename of the open file does — not the original it was copied from.
-        const copied = adopted.files.find((f) => f.path === r.path);
-        if (copied) writeThemeExploreSelectionToUrl(copied);
-        setSelected(r.path);
-        setPendingSelection(null);
+        selectCopiedFile(adopted.files, r.path);
       } catch (e) {
-        setError(e instanceof Error ? e.message : tRef.current("failed to copy file"));
+        reportCurrentThemeWriteError(themeId, () => e instanceof Error ? e.message : tRef.current("failed to copy file"));
       } finally {
         setCopyingPath(null);
         copyingRef.current = false;
       }
     },
-    [themeId, port, modifiedRefreshSettlement, confirmLeave, adoptRefetchedState]
+    [themeId, port, modifiedRefreshSettlement, confirmLeave, adoptRefetchedState, selectionGeneration, reportCurrentThemeWriteError, selectCopiedFile]
   );
 
   /**
    * Begin deleting `path` — same client-side pre-check shape {@link startRename} uses: a required
-   * file or an {@link IDENTITY_LOCKED_GROUPS} member is refused immediately (with `error` set to why)
+   * file or an `IDENTITY_LOCKED_GROUPS` (`theme-explore-messages.ts`) member is refused immediately (with `error` set to why)
    * rather than opening the confirmation, avoiding a pointless round trip for the common case. The
    * server (`explore.ts`'s `validateFileIdentityChange`) is the real enforcement point regardless.
    */

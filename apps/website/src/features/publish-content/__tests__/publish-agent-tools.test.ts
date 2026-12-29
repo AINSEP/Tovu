@@ -9,7 +9,6 @@ import type { ToolExecutionContext, ToolRegistration } from "@jini-ai/core";
 import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import { publishContentAgentToolCatalog, PUBLISH_CONTENT_CONNECT_TOOL_ID, PUBLISH_CONTENT_STATUS_TOOL_ID } from "@jini-ai/cms/publish/content/agent-tools";
 import { InMemoryPublishContentPeerRepo } from "../peers.js";
-import { type PublishContentPeerRecord } from "@jini-ai/cms/publish/content/peer-registry";
 import { createFileProvisioning, COMMITTED_JSON_CODEC } from "@jini-ai/cms/publish/trust/provisioning";
 import { describePublishReadiness, siteLabelFor } from "@jini-ai/cms/publish/content/publish-readiness";
 import { PUBLISH_READINESS_COPY } from "../publish-readiness-copy.js";
@@ -68,7 +67,6 @@ function assertReadableByAPerson(sentence: string, where: string): void {
  *  exercised through its own ports elsewhere; what is certified here is the decision, the wording
  *  and the refusals. */
 function toolDeps(overrides: Partial<PublishContentToolDeps> = {}): PublishContentToolDeps {
-  const rows: PublishContentPeerRecord[] = [];
   return {
     ...createRouteDeps(),
     workspaceId: WORKSPACE_ID,
@@ -78,13 +76,7 @@ function toolDeps(overrides: Partial<PublishContentToolDeps> = {}): PublishConte
     pluginBeforeSaveHook: undefined as never,
     outbox: null as never,
     workspaceRepo: { findById: async () => ({ name: "Test Site" }) },
-    publishContentPeerRepo: {
-      listByWorkspace: async () => rows,
-      insert: async () => undefined as never,
-      update: async () => undefined as never,
-      findById: async () => null,
-      delete: async () => undefined,
-    } as unknown as PublishContentToolDeps["publishContentPeerRepo"],
+    publishContentPeerRepo: new InMemoryPublishContentPeerRepo(),
     publishContentPeerHttpClient: null as never,
     siteAssistantSecretSealer: null as never,
     siteAssistantSecretKeyring: null as never,

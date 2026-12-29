@@ -261,6 +261,24 @@ test("media (real handler): canonical id and mediaId select one scoped asset, in
   assert.equal(reads.length, readsBeforeInvalid, "invalid selectors must not reach the source reader");
 });
 
+test("media (real handler): an asset past the first page is still read by id", async () => {
+  const media = Array.from({ length: 120 }, (_, index) => ({
+    id: `asset-${String(index).padStart(3, "0")}`, createdAt: "2026-01-01T00:00:00.000Z", slug: `photo-${index}`, title: `Photo ${index}`,
+    alt: "alt", caption: "caption", credit: "credit", source: { sha256: `sha-${index}` }, status: "active", version: 1, description: "", cssClass: null, htmlAttributes: null,
+  }));
+  const deps = {
+    workspaceId: "ws-media", authorize: async () => ({ allowed: true, reason: "test" }),
+    mediaRepo: { list: async () => media },
+  } as unknown as Parameters<typeof buildMediaRegistrations>[0];
+  const registration = card(buildMediaRegistrations(deps), "content_read.media_asset");
+
+  const found = await executeRegisteredTool({ registration, input: { id: "asset-119" } });
+  assert.equal(found.status, "completed");
+  assert.deepEqual((found.output as { media: Array<{ id: string }> }).media.map((asset) => asset.id), ["asset-119"]);
+  const missing = await executeRegisteredTool({ registration, input: { id: "asset-999" } });
+  assert.match(missing.error!, /media_asset 'asset-999' was not found/);
+});
+
 test("media (real handler): list and id lookup retain the same permission refusal before repo access", async () => {
   const deps = {
     workspaceId: "ws-media", authorize: async () => ({ allowed: false, reason: "test" }),
@@ -312,12 +330,14 @@ const LIST_LOOKUP_ID_PROPERTIES: Readonly<Record<string, string>> = {
   "content_read.collection_content_type": "key",
   "content_read.collection_entry": "id",
   "content_read.custom_credential": "label",
+  "content_read.database_restore_point": "restorePointId",
   "content_read.external_mcp": "id",
   "content_read.form_definition": "formId",
   "content_read.identity_policy": "policyId",
   "content_read.identity_role": "roleId",
   "content_read.identity_user": "principalId",
   "content_read.media_asset": "mediaId",
+  "content_read.newsletter_list": "listId",
   "content_read.plugin": "pluginId",
   "content_read.taxonomy": "taxonomyId",
   "content_read.theme": "themeId",
@@ -400,12 +420,14 @@ const LOOKUP_SELECTORS = [
   ["collection_content_type", "collections_content_type_list", "key", "contentTypes", "key"],
   ["collection_entry", "collections_entry_list", "id", "items", "id"],
   ["custom_credential", "custom_credential_list", "label", "credentials", "label"],
+  ["database_restore_point", "database_list_restore_points", "restorePointId", "items", "id"],
   ["external_mcp", "external_mcp_list", "id", "servers", "serverId"],
   ["form_definition", "forms_list_definitions", "formId", "definitions", "id"],
   ["identity_policy", "identity_policy_list", "policyId", "policies", "id"],
   ["identity_role", "identity_role_list", "roleId", "roles", "id"],
   ["identity_user", "identity_user_list", "principalId", "users", "principalId"],
   ["media_asset", "media_list_assets", "mediaId", "media", "id"],
+  ["newsletter_list", "newsletter_list_lists", "listId", "lists", "id"],
   ["plugin", "plugins_list", "pluginId", "plugins", "id"],
   ["taxonomy", "taxonomy_list", "taxonomyId", "items", "taxonomy"],
   ["theme", "theme_list", "themeId", "themes", "id"],

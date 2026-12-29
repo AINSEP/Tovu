@@ -3,10 +3,16 @@ import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 
-import { mcpServerTrustClassifier } from "../../lifecycle.js";
+import { mcpServerTrustClassifier, readInstalledMcpServers } from "../../lifecycle.js";
+import { provisionAgentPluginMcpServers } from "../../federate-mcp.js";
+import { InMemoryExternalMcpServerRepo } from "../../../external-mcp/external-mcp-store.memory.js";
+import { InMemoryKeyring } from "#src/features/webhooks/keyring.env";
+import { AesGcmSecretSealer } from "@jini-ai/platform/secrets";
+import { mcpTestPort } from "../fixtures/connection-service-ports.js";
 import { parseAgentPluginManifest } from "@jini-ai/agent-plugins/lifecycle";
 import { parseAgentPluginMcpConfig } from "@jini-ai/agent-plugins/lifecycle";
 import { packAgentPluginDirectory } from "../../lifecycle.js";
+import { processComposedBundledSourceRootSync } from "../fixtures/bundled-source-root.js";
 import { agentPluginSourceDir } from "../../../../../../../development/test-support/agent-plugin-source.mjs";
 
 /**
@@ -14,7 +20,7 @@ import { agentPluginSourceDir } from "../../../../../../../development/test-supp
  * the specific things it was built to say.
  *
  * The plugin ships as `@jini-ai/agent-plugins/higgsfield-media` (D-W6); Tovu-only facts (the 15 s
- * abort, the refusal string, daemon-start restart, `TOVU_PUBLIC_URL`, Settings → External MCP) moved
+ * abort, the refusal string, daemon-start restart, `TOVU_PUBLIC_URL`, Integrations → External MCP) moved
  * to its overlay, `content/agent-plugin-overlays/higgsfield-media/`, and are pinned there.
  *
  * Mirrors the fly bundled-package test and
@@ -92,11 +98,15 @@ test("plugin.json's keywords carry the vocabulary an operator would actually sea
  * the external-MCP row when an operator enables this plugin — no more hand-typing the URL.
  */
 test("mcp.json declares the real higgsfield connection, auto-admitted per classifyAgentPluginMcpServerTrust", async () => {
-  const parsed = parseAgentPluginMcpConfig({ value: JSON.parse(await readPackageFile("mcp.json")) }, { pluginManifest: JSON.parse(await readPackageFile("plugin.json")) });
+  const bundledDir = path.join(processComposedBundledSourceRootSync(), "higgsfield-media");
+  const config = JSON.parse(await readFile(path.join(bundledDir, "mcp.json"), "utf8"));
+  const manifest = JSON.parse(await readFile(path.join(bundledDir, "plugin.json"), "utf8"));
+  const parsed = parseAgentPluginMcpConfig({ value: config }, { pluginManifest: manifest });
   assert.equal(parsed.ok, true);
   if (!parsed.ok) return;
 
-  assert.deepEqual(parsed.config.serverIds, ["higgsfield"]);
+  // The package may also declare a sign-in proxy for other hosts; the next test pins that enabling the
+  // plugin here creates the higgsfield connection only.
   const server = parsed.config.servers.higgsfield;
   // The declared defaults the first sign-in grants (apply-connect-defaults.ts): enabling and signing
   // in is enough to generate (owner, 2026-11-02).
@@ -113,6 +123,24 @@ test("mcp.json declares the real higgsfield connection, auto-admitted per classi
   // stdio confirmation gate. This is the one classification `federate-mcp.ts`'s wiring depends on.
   assert.ok(server, "expected the server to have parsed");
   if (server) assert.equal(mcpServerTrustClassifier(server), "auto-admit");
+});
+
+test("enabling the plugin creates the higgsfield connection and no other, whatever else mcp.json declares", async () => {
+  const servers = await readInstalledMcpServers({ packageRoot: PACKAGE_ROOT });
+  const repo = new InMemoryExternalMcpServerRepo();
+  const keyring = new InMemoryKeyring();
+  const port = mcpTestPort({ repo, keyring, sealer: new AesGcmSecretSealer({ keyring }), clock: { nowMs: () => 0 } });
+  const result = await provisionAgentPluginMcpServers(port, { workspaceId: "ws", pluginId: "higgsfield-media", servers, principalId: "owner" });
+
+  // A login proxy declared for other hosts is reported as skipped without creating a connection.
+  assert.deepEqual(result, {
+    provisioned: ["higgsfield"],
+    alreadyProvisioned: [],
+    adopted: [],
+    skipped: [{ serverKey: "local-proxy", reason: "this host does not use the plugin's sign-in proxy" }],
+    failed: [],
+  });
+  assert.deepEqual((await repo.listByWorkspaceId("ws")).map((row) => row.serverId), ["higgsfield"]);
 });
 
 test("the eponymous skill folder exists — run-start injection resolves skills/<pluginId>/SKILL.md by that exact name", async () => {
@@ -268,7 +296,7 @@ test("SKILL.md is honest that the cold start leaves chat — the enable step, an
   // refusal recognisable instead of looking like Higgsfield being down.
   const hostGuidance = await readHostGuidance();
   assert.match(hostGuidance, /TOVU_PUBLIC_URL/);
-  assert.match(hostGuidance, /Settings → External MCP/);
+  assert.match(hostGuidance, /Integrations → External MCP/);
 });
 
 test("plugin.json's keywords also reach an operator who says 'photo' or 'illustration'", async () => {
@@ -334,7 +362,7 @@ test("delivered failure guidance maps every observed failure string to a real ca
     assert.ok(host.includes(observed), `host guidance must carry the observed string '${observed}'`);
   }
 
-  assert.match(host, /Settings\s*(->|→)\s*External MCP/);
+  assert.match(host, /Integrations\s*(->|→)\s*External MCP/);
   assert.match(host, /known, still-unfixed relay defect/);
 
   // The bare 500 is the one most likely to be misreported as a catastrophe; it must be named as a
@@ -361,7 +389,7 @@ test("delivered failure guidance routes an expired OAuth token to the one tool t
   assert.match(failures, /cannot finish an OAuth sign-in\s+yourself/);
   // Where the operator signs in again is the host's screen, named by Tovu's overlay.
   const hostGuidance = await readHostGuidance();
-  assert.match(hostGuidance, /Settings\s*(->|→)\s*External MCP/);
+  assert.match(hostGuidance, /Integrations\s*(->|→)\s*External MCP/);
   assert.match(hostGuidance, /cannot run inside the chat|cannot happen inside this chat|sandboxed dialog/i);
 });
 

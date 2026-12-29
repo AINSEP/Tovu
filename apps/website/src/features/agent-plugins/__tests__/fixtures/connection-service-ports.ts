@@ -33,3 +33,6 @@ export function credentialTestPort(input: { loadCards?: LoadPluginCredentialCard
     },
   };
 }
+
+/** Connected tools join the next message's tool list; the current message must not reconnect. */
+export const CONNECTED_TOOLS_NOTE = "Tools from this connection that are not in your tool list yet are available from your next message. Do not reconnect it.";

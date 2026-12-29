@@ -32,8 +32,8 @@
  * 2. Uses a fresh HOME and desktop userData, a minimal environment (no inherited secrets) and random
  *    admin and daemon credentials.
  * 3. Starts `tovu serve` with Electron run as node, the way the desktop spawns it. `compiled` first
- *    transpiles `apps/website/src` file by file with esbuild into the temp dir (no source maps, a
- *    `dist/package.json` for `#src/*`); `tsx` runs the TypeScript source with the tsx loader and,
+ *    transpiles the website entry points and plugin adapters file by file with esbuild into the
+ *    temp dir (no source maps, a package manifest for internal imports). `tsx` runs the TypeScript source with the tsx loader and,
  *    after it, the same `dev-source-maps-off.mjs` preload as the real dev launchers.
  *    `--idle-minutes` sets `TOVU_AGENT_DAEMON_IDLE_MINUTES` for the park phases.
  * 4. Waits `--idle-seconds` of natural idle (default 240: the V8 memory reducer runs within ~4 min).
@@ -413,19 +413,24 @@ function copySite({ site, into }) {
 }
 
 /**
- * Per-file esbuild transpile of `apps/website/src` into `<into>/dist`, laid out like `npm run build`'s
- * dist (`dist/src`, `dist/package.json`, `dist/content`) so path lookups relative to compiled files hold.
+ * Per-file esbuild transpile of `apps/website/src` (and its sibling `plugin-adapters`) into `<into>/dist`, laid out like `npm run build`'s
+ * dist (`dist/src`, `dist/plugin-adapters`, `dist/package.json`, `dist/content`) so path lookups relative to compiled files hold.
+ * Laid out like `npm run build` so internal imports and resource paths resolve from the same directories.
  * @returns the compiled CLI entry.
  */
 async function compileServer({ into }) {
   const { build } = await import(pathToFileURL(repoRequire.resolve("esbuild")).href);
-  const files = walkFiles({ dir: WEBSITE_SRC }, { skipDir: (name) => name === "__tests__" }).filter((file) => !file.endsWith(".test.ts"));
-  const outSrc = path.join(into, "dist/src");
-  await build({ entryPoints: files.filter((file) => file.endsWith(".ts")), outdir: outSrc, outbase: WEBSITE_SRC,
+  const website = path.dirname(WEBSITE_SRC);
+  const sourceDirs = [WEBSITE_SRC, path.join(website, "plugin-adapters")];
+  const files = sourceDirs.flatMap(dir => walkFiles({ dir }, { skipDir: (name) => name === "__tests__" }))
+    .filter(file => !file.endsWith(".test.ts"));
+  const out = path.join(into, "dist");
+  await build({ entryPoints: files.filter((file) => file.endsWith(".ts")), outdir: out, outbase: website,
     format: "esm", platform: "node", target: "es2022", bundle: false, sourcemap: false, logLevel: "error" });
   for (const file of files.filter((entry) => !entry.endsWith(".ts"))) {
-    fs.mkdirSync(path.dirname(path.join(outSrc, path.relative(WEBSITE_SRC, file))), { recursive: true });
-    fs.copyFileSync(file, path.join(outSrc, path.relative(WEBSITE_SRC, file)));
+    const destination = path.join(out, path.relative(website, file));
+    fs.mkdirSync(path.dirname(destination), { recursive: true });
+    fs.copyFileSync(file, destination);
   }
   const rootPackage = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, "package.json"), "utf8"));
   const { rootDir } = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, "tsconfig.json"), "utf8")).compilerOptions;
@@ -433,7 +438,7 @@ async function compileServer({ into }) {
   fs.symlinkSync(path.join(REPO_ROOT, "content"), path.join(into, "dist/content"));
   fs.symlinkSync(path.join(REPO_ROOT, "node_modules"), path.join(into, "node_modules"));
   fs.symlinkSync(path.join(REPO_ROOT, "package.json"), path.join(into, "package.json"));
-  return path.join(outSrc, "cli/main.js");
+  return path.join(out, "src/cli/main.js");
 }
 
 function freePort() {

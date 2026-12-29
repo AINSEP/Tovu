@@ -37,7 +37,7 @@ function fakeRun({ off }: { off: readonly string[] }) {
   return { ports: ports as unknown as RunPorts, routeDeps: ports.routeDeps, events, allowed, cards, capabilities, finished: () => finished };
 }
 
-const cardShown = (events: ReturnType<typeof fakeRun>['events']) => events.some(event => event.type === 'tool_use' && event.name === 'settings_set_value');
+const cardShown = (events: ReturnType<typeof fakeRun>['events']) => events.some(event => event.type === 'tool_use' && event.name === 'assistant_tool_access');
 
 test('a run whose missing switches cannot write starts without the consent card and still discloses the access', async () => {
   const fake = fakeRun({ off: ['web', 'subagents'] });
@@ -93,7 +93,7 @@ test('a no-write grant with a stale revision falls back to consent without grant
   assert.deepEqual(fake.allowed, []);
   assert.equal(fake.capabilities.web, false);
   assert.deepEqual(fake.cards, [['web']]);
-  assert.deepEqual(fake.events.map(event => event.type), ['tool_use', 'tool_result']);
+  assert.deepEqual(fake.events.map(event => event.type), ['tool_use', 'tool_result', 'text_delta']);
   assert.equal(fake.finished(), 'cancelled');
 });
 
@@ -108,5 +108,5 @@ test('preparing a run again after consent cancellation neither reopens the card 
   assert.deepEqual(fake.cards, [['fileWrite']]);
   assert.deepEqual(fake.allowed, []);
   assert.equal(fake.capabilities.fileWrite, false);
-  assert.deepEqual(fake.events.map(event => event.type), ['tool_use', 'tool_result']);
+  assert.deepEqual(fake.events.map(event => event.type), ['tool_use', 'tool_result', 'text_delta']);
 });

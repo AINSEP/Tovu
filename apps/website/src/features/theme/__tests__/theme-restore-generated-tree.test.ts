@@ -6,6 +6,7 @@ import test from "node:test";
 
 import { restoreBuiltThemeGeneratedTree } from "../theme-generated-restore.js";
 import { ThemePathError } from "../theme-files.js";
+import { MAX_LISTED_FILES } from "../theme-file-listing.js";
 import { THEME_CATALOG_DIR } from "@jini-ai/cms/themes/layout";
 
 /**
@@ -85,6 +86,22 @@ test("a live-only generated file with no catalog counterpart is removed, not lef
   assert.equal(fs.existsSync(path.join(live, "js", "stray.js")), false);
 });
 
+test("restores every generated asset when the release exceeds the file-listing response cap", t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "tovu-restore-tree-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const { themesRoot, live, catalog } = makeLayout(root);
+  fs.mkdirSync(live, { recursive: true });
+  const assets = path.join(catalog, "assets");
+  fs.mkdirSync(assets, { recursive: true });
+  const assetNames = Array.from({ length: MAX_LISTED_FILES + 1 }, (_, index) => `release-${index}.txt`);
+  for (const name of assetNames) fs.writeFileSync(path.join(assets, name), name);
+
+  const result = restoreBuiltThemeGeneratedTree({ themeDir: live, themesRoot, manifest: MANIFEST });
+
+  assert.equal(result.restoredFiles.length, assetNames.length, "the restore must include the complete release");
+  assert.deepEqual(fs.readdirSync(path.join(live, "assets")).sort(), assetNames.sort(), "every asset must be present on disk");
+});
+
 test("throws when the theme has no catalog original at all", () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "tovu-restore-tree-"));
   const { themesRoot, live } = makeLayout(root);
@@ -123,4 +140,44 @@ test("a compiled theme with an empty generated tree (only source + theme.json) r
   assert.deepEqual(result.restoredFiles, []);
   // Source stays exactly as the live copy had it -- restore never touches build.sourceDir.
   assert.equal(fs.readFileSync(path.join(live, "src", "a.tsx"), "utf8"), "x");
+});
+
+test("restoring an earlier compiled build adopts its verified hashes and keeps the live theme settings", async t => {
+  const { createHash } = await import("node:crypto");
+  const { loadTheme } = await import("../theme.js");
+  const { TOKEN_STYLESHEET_SENTINEL } = await import("../static-asset-contract.js");
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "restore-build-hashes-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const { themesRoot, live, catalog } = makeLayout(root);
+  const outputs = (text: string) => ({
+    "pages/index.html": `<!doctype html><html><head>${TOKEN_STYLESHEET_SENTINEL}</head><body>${text}</body></html>`,
+    "css/styles.css": "body { margin: 0; }",
+    "tokens.json": "{}",
+  });
+  for (const [themeDir, label] of [[live, "Live"], [catalog, "Original"]]) {
+    const files = outputs(label);
+    const hashes = Object.fromEntries(Object.entries(files).map(([file, text]) =>
+      [file, createHash("sha256").update(text).digest("hex")]));
+    for (const [file, text] of Object.entries(files)) {
+      const destination = path.join(themeDir!, file);
+      fs.mkdirSync(path.dirname(destination), { recursive: true });
+      fs.writeFileSync(destination, text);
+    }
+    fs.writeFileSync(path.join(themeDir!, "theme.json"), JSON.stringify({
+      ...MANIFEST, name: label, version: "1.0.0", engine: 1, build: { ...MANIFEST.build, artifactHashes: hashes },
+    }));
+  }
+  const current = loadTheme({ themeDir: live, id: MANIFEST.id, source: "site" });
+  assert.equal(current.status, "valid", current.errors.join("\n"));
+  const originalPage = path.join(catalog, "pages", "index.html");
+  fs.writeFileSync(originalPage, outputs("Corrupt")["pages/index.html"]);
+  assert.throws(() => restoreBuiltThemeGeneratedTree({ themeDir: live, themesRoot, manifest: current.manifest }), /verified build/);
+  assert.equal(fs.readFileSync(path.join(live, "pages", "index.html"), "utf8"), outputs("Live")["pages/index.html"]);
+  fs.writeFileSync(originalPage, outputs("Original")["pages/index.html"]);
+  restoreBuiltThemeGeneratedTree({ themeDir: live, themesRoot, manifest: current.manifest });
+  const restored = loadTheme({ themeDir: live, id: MANIFEST.id, source: "site" });
+  assert.equal(restored.status, "valid", restored.errors.join("\n"));
+  assert.equal(restored.manifest.name, "Live");
+  assert.equal(restored.pages["index"], outputs("Original")["pages/index.html"]);
+  assert.notDeepEqual(restored.manifest.build?.artifactHashes, current.manifest.build?.artifactHashes);
 });

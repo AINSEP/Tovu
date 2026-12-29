@@ -1,5 +1,5 @@
 /**
- * Export (site share) must never write into the source site's storage (Codex check 2026-10-26): the
+ * Export must never write the snapshot into the source site's storage (Codex check 2026-10-26): the
  * database snapshot used to be created and deleted beside the live `content.db`. These tests use the
  * real SQLite `DbOpsPort` adapter on a file database inside the site folder. Each removes its folder.
  */
@@ -13,11 +13,13 @@ import { SqliteDbOpsAdapter } from "#src/platform/db/sqlite/db-ops";
 import { openPreparedContentDb } from "../../../platform/db/sqlite/__tests__/helpers/open-prepared-content-db.js";
 import { resolveAgentPluginLayout } from "../../agent-plugins/layout.js";
 import { prepareShareContent } from "../share-preparation.js";
+import { readSiteCopyId } from "@jini-ai/devops/backup/site/share-preparation";
 import { captureDatabaseSnapshot } from "../sources.js";
-import { createCopyCoordinator } from "../../../platform/db/sqlite/copy-coordinator.js";
+import { createCopyCoordinator } from "@jini-ai/db/sqlite";
 import type { OwnedTempRootScope } from "@jini-ai/devops/backup/site/owned-temp-root";
 import { siteTempRoot, SITE_TEMP_PREFIXES } from "../../../platform/temp/site-temp-roots.js";
 import { assertReporterDiagnostics, recordingComposedReporter } from "#src/server/__tests__/helpers/composed-reporter-probe";
+import { TOVU_BUNDLED_PLUGIN_IDS } from "#src/server/runtime/composition/site-deps/bundled-plugin-ids";
 
 /** Every path under `dir`, relative and sorted, so before/after listings compare exactly. */
 function listTree(dir: string): string[] {
@@ -43,13 +45,13 @@ async function sourceSite(t: TestContext) {
   return { root, siteDir, snapshotRoot, dbOps, captured };
 }
 
-test("export snapshots the database into the injected private folder, never the source site, and leaves nothing behind", async t => {
+test("export uses the injected private snapshot folder and retains only the copy identity at the source", async t => {
   const h = await sourceSite(t);
   const before = listTree(h.siteDir);
   const snapshots: number[] = [];
-  await prepareShareContent({
+  const plan = await prepareShareContent({
     dbOps: h.dbOps, snapshotRoot: h.snapshotRoot,
-    sources: { siteDir: h.siteDir, themesDir: path.join(h.siteDir, "themes"), skillsDir: path.join(h.siteDir, "skills"), mediaUploadsDir: null, agentPlugins: resolveAgentPluginLayout({ siteDir: h.siteDir }, { env: {} }), tovuVersion: "test" },
+    sources: { siteDir: h.siteDir, themesDir: path.join(h.siteDir, "themes"), bundledPluginIds: TOVU_BUNDLED_PLUGIN_IDS, skillsDir: path.join(h.siteDir, "skills"), mediaUploadsDir: null, agentPlugins: resolveAgentPluginLayout({ siteDir: h.siteDir }, { env: {} }), tovuVersion: "test" },
     sanitize: async ({ snapshot }) => { snapshots.push(snapshot.length); return { bytes: Buffer.from("projected"), media: [] }; },
     rewriteMedia: async ({ bytes }) => bytes, imageTransformer: { transform: async () => assert.fail("no media") },
     blobStore: { sizeOf: async () => assert.fail("no media"), get: async () => assert.fail("no media") },
@@ -59,7 +61,10 @@ test("export snapshots the database into the injected private folder, never the 
   assert.ok(artifact.startsWith(h.snapshotRoot + path.sep), `snapshot ${artifact} must be inside ${h.snapshotRoot}`);
   assert.ok(!artifact.startsWith(h.siteDir + path.sep), `snapshot ${artifact} must not be inside the source site`);
   assert.ok(snapshots[0]! > 0, "the sanitizer still receives the real snapshot bytes");
-  assert.deepEqual(listTree(h.siteDir), before, "the source site folder is unchanged");
+  const copyId = await readSiteCopyId({ directory: h.siteDir });
+  assert.ok(copyId);
+  assert.deepEqual(plan.site, { name: "site", folderName: "site", copyId });
+  assert.deepEqual(listTree(h.siteDir), [...before, ".site-copy-id"].sort(), "only the copy identity remains at the source");
   assert.deepEqual(fs.readdirSync(h.snapshotRoot), [], "the private snapshot folder is removed after the read");
 });
 
@@ -83,7 +88,7 @@ test("a missing snapshot root refuses with the caller-safe message and captures 
   assert.equal(result.ok, false);
   // Why: Jini 0.7.43 shows the fixed sentence plus an error id and keeps the cause (ENOENT) in the incident record only.
   assert.match(result.ok ? "" : result.message, /^the database snapshot failed; nothing was backed up \(error ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}\)$/);
-  assertReporterDiagnostics({ records, operation: "application.error", diagnostics: [/ENOENT/] });
+  assertReporterDiagnostics({ records, operation: "Snapshot site database", diagnostics: [/ENOENT/] });
   assert.deepEqual(h.captured, []);
 });
 

@@ -7,9 +7,10 @@ import { createRoutingToolExecutor } from "@jini-ai/daemon";
 import { createFrontendControl, createLostFrontendBindings } from "@jini-ai/daemon/http";
 import { adminFrontendOwner, adminFrontendRunOwner } from "#src/assistant/admin-frontend-owner";
 import { nodeSessionTimer } from "../../../platform/express/jini-routes.js";
-import { applyToolApprovalPolicy } from "#src/assistant/tool-approval-policy";
+import { applyToolApprovalPolicy, withAdminPageApproval } from "#src/assistant/tool-approval-policy";
 import { withDefaultApprovalForUnclassified } from "#src/assistant/assistant-tool-approval-policy";
-import { createPageApprovalContext, pageApprovalOptions } from "@jini-ai/daemon";
+import type { pageApprovalOptions } from "@jini-ai/daemon";
+import { isAdminPageMutation } from "#src/contracts/headless/index";
 import { FRONTEND_CONTROL_CAPABILITIES, withReadOnlyFrontendCapabilities } from "#src/assistant/frontend-control-capabilities";
 import { withReadOnlyToolConstraint } from "#src/assistant/read-only-tool-constraint";
 import { createAssistantToolExecutor } from "#src/assistant/tool-recovery-preset";
@@ -17,24 +18,16 @@ import { ADMIN_TAB_LOST_FRONTEND_MESSAGES } from "#src/assistant/lost-frontend-b
 import { withPageNavigateErrorRewrap } from "@jini-ai/agentic";
 import { describeAdminScreenRefusal } from "#src/assistant/rewrap-page-navigate-error";
 
-const NAVIGATION_QUERY = "__tovu_navigation_context__";
-
-/** Jini's page approval context covers `page.click`; `page.drag` asks under the same `page-control`
- *  rule and the browser bridge checks the same view revision for it, so it gets the same context.
- *  @complexity O(1); the context reads the tab only when an asking call captures. */
-function pageViewApprovalOptions({ toolId, execute }: { toolId: string; execute: Parameters<typeof pageApprovalOptions>[0]["execute"] }, _optional = {}) {
-  return toolId === "page.drag"
-    ? { context: createPageApprovalContext({ execute, navigationQuery: NAVIGATION_QUERY }) }
-    : pageApprovalOptions({ toolId, execute, navigationQuery: NAVIGATION_QUERY });
-}
-
+/** The shared page approval context covers `page.click`; protected `page.drag` calls use the same
+ * `page-control` rule and the browser bridge checks the same view revision for it, so it gets the same context.
+ * @complexity O(1); the context reads the tab only when an asking call captures. */
 export function createScopeToolRegistry({ env, siteToolToken, routeDeps, surfaceExchanges, readSnapshot, contextFor, execute }: {
   env: NodeJS.ProcessEnv; siteToolToken: string; routeDeps: Pick<AgentDaemonCoreDeps, 'toolAttemptAuditSink' | 'workspaceId'>;
   surfaceExchanges: Parameters<typeof createAssistantToolExecutor>[0]['surfaceExchanges'];
   readSnapshot: Parameters<typeof createChatSettingsGetRegistration>[0]['readSnapshot'];
   contextFor: NonNullable<Parameters<typeof createDaemonSiteTools>[0]['contextFor']>;
   execute: Parameters<typeof pageApprovalOptions>[0]['execute'];
-}, _optional = {}) {
+}, { console = globalThis.console }: { console?: Pick<Console, 'error' | 'warn' | 'info'> } = {}) {
 const registry = createToolRegistry({});
 registry.register(createChatSettingsGetRegistration({ readSnapshot }));
 const siteTools = createDaemonSiteTools({
@@ -42,7 +35,7 @@ const siteTools = createDaemonSiteTools({
   token: siteToolToken, localRegistry: registry,
   audit: { sink: routeDeps.toolAttemptAuditSink, workspaceId: routeDeps.workspaceId },
   contextFor,
-});
+}, { console });
 const visibleRegistry = siteTools.registry;
 
 /**
@@ -127,8 +120,17 @@ for (const registration of withDefaultApprovalForUnclassified({ registrations: w
   // The server's human chat-card exchange owns page approval for every transport. The browser
   // bridge has no second dialog gate, so an opaque click asks exactly once, including on AG-UI.
   const bound = lostFrontendBindings.wrap({ registration });
-  registry.register(applyToolApprovalPolicy({ registration: bound, surfaces: { surfaceExchanges } },
-    pageViewApprovalOptions({ toolId: registration.descriptor.id, execute })));
+  const approval = { registration: bound, surfaces: { surfaceExchanges } };
+  const guarded = isAdminPageMutation({ capabilityId: registration.descriptor.id })
+    ? withAdminPageApproval({ ...approval, execute })
+    : applyToolApprovalPolicy(approval);
+  // Jini explains a page action it refuses because no tab is attached (or the tab lacks it) through
+  // the descriptor object the frontend control created. The metadata and approval layers above copy
+  // descriptors, which dropped that explanation and left the model a bare denial that reads as a
+  // permission refusal. Writing the decorated fields back onto Jini's own descriptor (owned by this
+  // scope's frontend control alone) keeps the explanation.
+  const jiniDescriptor = frontendControl.toolRegistrations.find(({ descriptor }) => descriptor.id === guarded.descriptor.id)?.descriptor;
+  registry.register(jiniDescriptor ? { ...guarded, descriptor: Object.assign(jiniDescriptor, guarded.descriptor) } : guarded);
 }
   return { registry, siteTools, visibleRegistry, frontendControl };
 }
@@ -147,10 +149,8 @@ export function createScopeToolExecutor({ routeDeps, registry, surfaceExchanges,
 // appends a `requested` row before delegating, which is the only ordering under which those cases
 // are recorded. Audit is observation — a sink failure can never change a tool call's outcome.
 // See `Jini packages/daemon/src/core/tool-audit.ts`.
-// The retained root chooses this same site's content-kernel sink once (or the bounded local
-// memory sink). Reuse that connection: a second openContentDb here used to open/migrate a second
-// content.db solely for audit. Site tool audit runs at the server owner; this sink observes local
-// frontend calls and discovery without constructing site handlers or a second site composition.
+// The same site-owned sink receives observations from local frontend calls, discovery and site
+// tools. The daemon calls it without opening or migrating the site's content database.
 const auditSink = routeDeps.toolAttemptAuditSink;
 // Local UI effects retain their approved gating/audit stack. Site effects use the server's
 // complete stack; the outer descriptor gate verifies read-only authority before either route.

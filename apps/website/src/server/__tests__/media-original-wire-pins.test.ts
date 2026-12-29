@@ -97,7 +97,7 @@ test("wire pin: admin media original — full GET, HEAD, Range 206, bad range 41
 
   const missing = await fetch(`${base}/no-such-media/original`, { headers: { cookie } });
   assert.equal(missing.status, 404);
-  assert.deepEqual(await missing.json(), { error: "media 'no-such-media' was not found" });
+  assert.deepEqual(await missing.json(), { error: { code: "NOT_FOUND", message: "media 'no-such-media' was not found" } });
   assert.equal(missing.headers.get("cache-control"), null);
 });
 

@@ -1,6 +1,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 
 import { authApi } from "../../features/auth/api/auth-api";
+import { mediaApi } from "../../features/media/api/media-api";
 import { API_UNREACHABLE_CODE, REQUEST_TIMEOUT_CODE, ApiError } from "../admin-http/request";
 
 /**
@@ -250,4 +251,18 @@ test("login POSTs exactly {username, password} as JSON to /auth/login", async ()
   expect(url).toBe("/api/admin/v1/auth/login");
   expect(init.method).toBe("POST");
   expect(JSON.parse(init.body as string)).toEqual({ username: "admin", password: "s3cret" });
+});
+
+test("a large upload carries no deadline, so it is not cut off while its bytes are still moving", async () => {
+  const signals: (AbortSignal | null | undefined)[] = [];
+  vi.stubGlobal("fetch", vi.fn(async (_url: string, init?: RequestInit) => {
+    signals.push(init?.signal);
+    return new Response("{}", { headers: { "Content-Type": "application/json" } });
+  }));
+
+  await mediaApi.uploadMedia({ filename: "clip.mp4", contentType: "video/mp4", dataBase64: "A".repeat(2 * 1024 * 1024) });
+  await mediaApi.uploadMedia({ filename: "dot.png", contentType: "image/png", dataBase64: "AA==" });
+
+  expect(signals[0]).toBeNull();
+  expect(signals[1]).toBeInstanceOf(AbortSignal);
 });

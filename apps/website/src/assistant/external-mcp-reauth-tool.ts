@@ -22,6 +22,7 @@ import { resolveExternalMcpAuthMode } from "@jini-ai/mcp/federation/hosted";
 import { resolveExternalMcpOAuthStatus } from "@jini-ai/mcp/federation/hosted";
 import { type ExternalMcpOAuthStatus } from "@jini-ai/core/contracts/hosted-mcp";
 import type { ExternalMcpServerRecord, ExternalMcpServerRepoPort } from "@jini-ai/core/contracts/hosted-mcp";
+import { EXTERNAL_MCP_SCREEN } from "#src/contracts/core/external-mcp-screen";
 
 /**
  * @file The in-chat re-auth NOTICE for one external MCP connection — the surface half of the flow
@@ -57,7 +58,7 @@ import type { ExternalMcpServerRecord, ExternalMcpServerRepoPort } from "@jini-a
  *    submitting does nothing" failure mode this dispatch's own brief warns about, just for a different
  *    underlying reason than the allowlist trap.
  *
- * So this tool reuses the SAME authorize flow the admin UI already drives correctly — Settings →
+ * So this tool reuses the SAME authorize flow the admin UI already drives correctly — Integrations →
  * External MCP's own "Reconnect" button, backed by `POST .../mcp-servers/:id/oauth/connect`
  * (`server/inbound/admin-http/routes/external-mcp/oauth.ts`), which already runs in the right process
  * with the right callback wiring — by POINTING at it (`externalMcpSettingsDeepLink`, the same helper
@@ -110,7 +111,7 @@ export const externalMcpReauthAgentToolCatalog: AgentToolDefinition[] = [
         "notice. Do not call this for any other kind of failure, and do not keep retrying the original " +
         "failing tool call while waiting.",
       "This tool cannot complete the sign-in itself — an OAuth sign-in cannot safely run inside this " +
-        "chat's sandboxed dialog — so the notice points the administrator at Settings → External MCP, " +
+        `chat's sandboxed dialog — so the notice points the administrator at ${EXTERNAL_MCP_SCREEN}, ` +
         "the one place that already can. After they say they have reconnected it, retry the ORIGINAL " +
         "failed call exactly once and report its real outcome truthfully.",
       "Returns { promptShown, acknowledged, serverId, label, currentStatus, note } once answered, or " +
@@ -152,8 +153,8 @@ function buildReauthSurface(input: { exchangeId: string; expiresAtMs: number; la
     uri: `ui://tovu/external-mcp-reauth/${exchangeId}` as UIResourceUri,
     title: `Reconnect ${label}`,
     description:
-      `"${label}"'s sign-in has expired. The assistant cannot renew it from chat — open Settings → ` +
-      `External MCP and click Reconnect on ${label}, then let the assistant know once you have.`,
+      `"${label}"'s sign-in has expired. The assistant cannot renew it from chat — open ${EXTERNAL_MCP_SCREEN} ` +
+      `and click Reconnect on ${label}, then let the assistant know once you have.`,
     details: [{ label: "Where", value: settingsLink }],
     confirm: {
       label: "Got it",
@@ -180,32 +181,39 @@ function parseReauthServerId(ctx: Parameters<ToolHandler>[0]): string {
 }
 
 /**
+ * A refusal about the connection id the caller named. It is a `ToolInputError` — a different `id`
+ * or a human reconnecting fixes it, and neither is a server fault — so the model gets the reason as
+ * a recoverable refusal instead of an incident id. The original error rides along as the cause.
+ */
+function reauthRefusal({ serverId, label }: { serverId: string; label: string | null }): ToolInputError {
+  const cause = new ExternalMcpReauthRequiredError({ serverId, label });
+  return new ToolInputError({ message: cause.message }, { cause });
+}
+
+/**
  * Loads the connection this notice is for, or degrades to a plain terminal error rather than
  * raising a dialog that cannot do anything useful — see this file's own header and the dispatch's
  * own "cannot proceed" rule. Split out purely to keep the handler's complexity under the shop
  * ceiling.
  *
- * @throws {ExternalMcpReauthRequiredError} No row exists, or it names no OAuth client identity at
- *   all — both reuse this error's wording ("ask the operator to reconnect it in Settings → External
- *   MCP"), which is accurate for either case.
- * @throws {Error} The row exists but is not OAuth-authenticated — a distinct message, because
- *   "authorization expired" would be actively misleading for a `static_env`/`none` connection that
- *   was never going to have one.
+ * @throws {ToolInputError} No row exists, or it names no OAuth client identity at all — both use
+ *   {@link ExternalMcpReauthRequiredError}'s wording ("ask the operator to reconnect it in
+ *   Integrations → External MCP"), which is accurate for either case.
+ * @throws {ToolInputError} The row exists but is not OAuth-authenticated — a distinct message,
+ *   because "authorization expired" would be actively misleading for a `static_env`/`none`
+ *   connection that was never going to have one.
  */
 async function requireReauthableExternalMcpServer(
   { routeDeps, serverId }: { routeDeps: ExternalMcpReauthToolDeps; serverId: string }, _optional = {},
 ): Promise<ExternalMcpServerRecord> {
   const record = await routeDeps.externalMcpServerRepo.findByServerId({ workspaceId: routeDeps.workspaceId, serverId });
-  if (!record) throw new ExternalMcpReauthRequiredError({ serverId, label: null });
+  if (!record) throw reauthRefusal({ serverId, label: null });
   if (resolveExternalMcpAuthMode(record) !== "oauth") {
-    throw new Error(
+    throw new ToolInputError({ message:
       `${EXTERNAL_MCP_REAUTH_PROMPT_TOOL_ID}: '${record.label ?? serverId}' does not use OAuth ` +
-        `authorization, so there is nothing to reconnect. Check its configuration in Settings → External MCP.`,
-    );
+        `authorization, so there is nothing to reconnect. Check its configuration in ${EXTERNAL_MCP_SCREEN}.` });
   }
-  if (!record.oauthProviderId && !record.oauthClientId) {
-    throw new ExternalMcpReauthRequiredError({ serverId, label: record.label });
-  }
+  if (!record.oauthProviderId && !record.oauthClientId) throw reauthRefusal({ serverId, label: record.label });
   return record;
 }
 
@@ -218,7 +226,7 @@ function buildReauthNoSurfaceResult(input: { serverId: string; label: string }) 
     label: input.label,
     note:
       `This execution context cannot show an interactive dialog. Tell the administrator directly: ` +
-      `"${input.label}" needs to be reconnected — open Settings → External MCP and click Reconnect on ${input.label}.`,
+      `"${input.label}" needs to be reconnected — open ${EXTERNAL_MCP_SCREEN} and click Reconnect on ${input.label}.`,
   };
 }
 
@@ -263,7 +271,7 @@ function buildReauthOutcome(input: {
       currentStatus === "connected"
         ? `"${label}" is reconnected. Retry the original failed call now.`
         : `The administrator acknowledged the reconnect notice for "${label}". Its status is still ` +
-          `'${currentStatus}' — ask them to confirm they finished in Settings → External MCP before ` +
+          `'${currentStatus}' — ask them to confirm they finished in ${EXTERNAL_MCP_SCREEN} before ` +
           `retrying, or call this tool again once they say they have.`,
   };
 }
@@ -318,7 +326,7 @@ export function buildExternalMcpReauthRegistrations(
         const answer = await askOnce({ exchange, emission: { channel: "mcp-ui", payload: { resource: ui } } });
 
         // Best-effort re-read: the administrator may answer well after the row's own status changed
-        // (they may have already reconnected it through Settings while this dialog was open).
+        // (they may have already reconnected it through Integrations while this dialog was open).
         const latest = await routeDeps.externalMcpServerRepo.findByServerId({ workspaceId: routeDeps.workspaceId, serverId });
         const currentStatus = latest ? resolveExternalMcpOAuthStatus(latest) : "disconnected";
 

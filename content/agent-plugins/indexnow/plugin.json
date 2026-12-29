@@ -1,0 +1,16 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "indexnow",
+  "version": "1.0.0",
+  "description": "Prepare an IndexNow submission for recent public, indexable page changes and verify that the key setup matches the canonical site origin.",
+  "license": "Apache-2.0",
+  "keywords": ["IndexNow", "search indexing", "publish", "Bing"],
+  "extensions": {
+    "jini": {
+      "id": "tovu/indexnow",
+      "provides": ["indexnow-preparation"],
+      "displayName": "IndexNow preparation",
+      "summary": "Prepare a submission from changed public URLs and an existing site verification key."
+    }
+  }
+}

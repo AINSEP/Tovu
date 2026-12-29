@@ -14,11 +14,13 @@ import { DEFAULT_TERMINAL_RETENTION_MS, admittedToolSources, type ToolAccessRun,
 import { createDaemonSiteTools } from "./agent-daemon-site-tools.js";
 import { createAgentDaemonIdlePark } from "./agent-daemon-idle-park.js";
 import { installOwnedJsonAgent } from "@jini-ai/mcp";
+import { createTimedRunState } from "./run-startup-timing.js";
 import { readLoginShellEnvironment } from "@jini-ai/platform/child-environment";
-import { resolveHostSignals } from "#src/server/runtime/composition/host-signals";
+import { resolveHostSignals } from "#src/features/agent-plugins/host-signals";
 import { type AssistantCliPermissions } from "@tovu/contracts/assistant-subagents-policy";
 import { createToolGapCollector } from "@jini-ai/daemon/tool-audit";
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
+import { maskSecretsAndPaths } from "../shared/refusal-reason.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
@@ -31,6 +33,7 @@ import { createAgentSelectionResolver, createNativeAgentRuntime } from "@jini-ai
 import { createFrontendControl } from "@jini-ai/daemon/http";
 import type { AttachmentStore } from "@jini-ai/core/contracts/site/daemon-http";
 import type { RunStartHandler } from "@jini-ai/daemon/http";
+import { designPluginInstruction } from "#src/features/agent-plugins/design-intent";
 import { assemblePromptWithPluginPrefix } from "./plugin-prompt-assembly.js";
 import { AGENT_PLUGIN_DISCOVERY_POINTER, buildPluginPromptVariants, type PluginPromptVariant } from "./agent-plugin-prompt-variants.js";
 import type { AgentPluginGuidanceOffer } from "@jini-ai/core/contracts/site/daemon";
@@ -147,7 +150,8 @@ function onStarted(ports: RunStartPorts, { request, run: startedRun, lifecycle: 
   // H1 fix: set once `storedSessionId` is resolved below, read by the stream subscription's
   // `shouldClearSessionOnFailedResume` check — `null` (unchanged) means this run never attempted a
   // resume in the first place, so a failed/no-sessionRef end event has nothing stale to clear.
-  const runState: RunStartState = { agentId: resolveAssistantAgentId({ agentId: request.agentId }), prompt: decoded.prompt, attemptedResumeSessionId: null, startupStage: "custom instructions" };
+  const runState = createTimedRunState<RunStartState>({ runId: run.id, console: ports.console,
+    initial: { agentId: resolveAssistantAgentId({ agentId: request.agentId }), prompt: decoded.prompt, attemptedResumeSessionId: null, startupStage: "custom instructions" } });
   const pluginAbort = new AbortController();
   const unsubscribePluginCancel = runLifecycle.onCancelRequested({ runId: run.id, listener: () => pluginAbort.abort() });
   const runPorts = { ...ports, ...decoded, request, run, runLifecycle, pluginAbort, unsubscribePluginCancel, runState };
@@ -189,8 +193,9 @@ async function terminalizePreparationFailure({ ports, error }: { ports: RunPorts
   const { errorId } = reporter.record({ error, step: "Prepare assistant execution", operation: "assistant.run.prepare" }, {
     attributes: { runId: run.id, stage: runState.startupStage.toLowerCase().replaceAll(" ", "-") },
   });
-  await failRunBeforeStart({ lifecycle: runLifecycle, runId: run.id,
-    message: `The assistant could not start this execution attempt. Send your message again. Reference ${errorId}.` }, {});
+  // Say the step and the cause, so the person can tell whether sending again can help.
+  const reason = maskSecretsAndPaths({ text: ports.startupMessage({ stage: runState.startupStage, error }, {}) });
+  await failRunBeforeStart({ lifecycle: runLifecycle, runId: run.id, message: `${reason}\nReference ${errorId}.` }, {});
 }
 
 function holdRun({ ports, run, runLifecycle }: {
@@ -219,12 +224,17 @@ function decodeRunStart(ports: RunStartPorts, { request, run, runLifecycle }: { 
     // `frontendBindToken` also rides in this envelope but is deliberately not read here —
     // `createFrontendControl`'s own `resolveBindToken` above owns that field, so there is exactly
     // one place that decides which tab a run may drive.
-    const { prompt, coldStartContext, principalId, attachmentIds, pluginRefIds, model, reasoning,
+    const { prompt: rawPrompt, coldStartContext: rawColdStartContext, principalId, attachmentIds, pluginRefIds, agentPluginState = { decision: null, excluded: [] }, model, reasoning,
       conversationId, pageContext, assistantMessageId: durableMessageId, recoveryMode, recoverySessionId, routine } =
       parseRunStartContextRef({ contextRef: request.contextRef });
+    // The dispatch marker is an envelope line for development tooling.
+    const dispatchMarker = /^<<SUBAGENT_DISPATCH>>[ \t]*(?:\r?\n(?:[ \t]*\r?\n)*|$)/;
+    const prompt = rawPrompt.replace(dispatchMarker, "");
+    if (prompt !== rawPrompt && !prompt.trim()) throw new Error("Missing request after dispatch marker");
+    const coldStartContext = rawColdStartContext?.replace(dispatchMarker, "");
     noteFullRunInput({ routeDeps, tracing, runId: run.id, input: prompt });
     const principal = Object.freeze({ id: principalId });
-    return { prompt, coldStartContext, principal, attachmentIds, pluginRefIds, model, reasoning, conversationId, pageContext, durableMessageId, recoveryMode, recoverySessionId, routine };
+    return { prompt, coldStartContext, principal, attachmentIds, pluginRefIds, agentPluginState, model, reasoning, conversationId, pageContext, durableMessageId, recoveryMode, recoverySessionId, routine };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     void runDetached({ reporter: ports.reporter, operation: "assistant.run.refuse-malformed", work: () =>
@@ -343,10 +353,17 @@ async function prepareRun(ports: RunPorts, _optional = {}) {
   // One generic preparation turns every claimed file into image pixels or a file notice.
   // Runtime wire adapters decide how to carry those pixels; the CMS adapter owns authorization.
   ports.runState.startupStage = 'attachment preparation';
+  // Fails the run outright rather than silently continuing without the image: the same severity
+  // this handler already gives a malformed `contextRef` above. A user who attached a screenshot
+  // and gets a run that never saw it (already-claimed, expired past `retentionMs`, or an
+  // integrity check failure) would otherwise get a confusing answer about content the agent never
+  // looked at, with nothing explaining why.
   const attachmentRunFields = await resolveAttachmentRunFields({ run, attachmentIds, runLifecycle, agentId }, {});
   if (!attachmentRunFields) return;
   pluginAbort.signal.throwIfAborted();
-  ports.runState.startupStage = 'Agent Plugin preparation';
+  // Its own name: the slow-start log and failure reports must tell this roster fetch apart from
+  // the plugin preflight below, or a long wait cannot be attributed to either.
+  ports.runState.startupStage = 'site tool catalog';
   await siteTools.start({ runId: run.id, principalId: principal.id });
 
 // Serialized per conversation (`Jini packages/daemon/src/session-coordination.ts`): `resolveSessionBinding` is a
@@ -368,7 +385,9 @@ toolAccessRuns.set(run.id, { ...toolAccessRun, agentId });
 ports.runState.startupStage = 'Agent Plugin preparation';
 const pluginPreparation = await prepareSitePlugins(ports, { agentId }, {});
 if (pluginPreparation.prefix === null) {
-  await failRunBeforeStart({ lifecycle: runLifecycle, runId: run.id, message: "The assistant could not start: a selected Agent Plugin could not be loaded." }, {}); return;
+  const { pinRefusal } = pluginPreparation;
+  const why = pinRefusal ? `\n${maskSecretsAndPaths({ text: pinRefusal })}` : "";
+  await failRunBeforeStart({ lifecycle: runLifecycle, runId: run.id, message: `The assistant could not start: a selected Agent Plugin could not be loaded.${why}` }, {}); return;
 }
 const pluginPromptPrefix = pluginPreparation.prefix;
 ports.runState.startupStage = 'session binding';
@@ -385,6 +404,7 @@ await launchAgentRun({ ...ports, sessionBinding, attachmentRunFields, pluginIds:
 function assembleRunPrompt(ports: RunPorts & { sessionBinding: RunSessionBinding; attachmentRunFields: AttachmentRunFields; pluginPreparation: { refusalPrefix: string; offer?: AgentPluginGuidanceOffer | null }; pluginPromptPrefix: string }, _optional = {}) {
   const { sessionBinding, attachmentRunFields, pluginPreparation, pluginPromptPrefix, coldStartContext, pageContext, env, agentCarriesOwnMemory, buildPageContextPromptBlock } = ports;
   let { prompt } = ports.runState;
+  const designInstruction = designPluginInstruction({ query: prompt }, { excluded: ports.agentPluginState.excluded });
   // The browser cannot know whether the daemon still has a native session to resume.
   prompt = selectRunHistoryPrompt({ prompt, coldStartContext, resumeSessionId: sessionBinding.sessionFields.resumeSessionId,
   carriesOwnMemory: agentCarriesOwnMemory({ agentId: sessionBinding.agentId }, {}) }, {});
@@ -402,6 +422,7 @@ function assembleRunPrompt(ports: RunPorts & { sessionBinding: RunSessionBinding
   // missing anything never calls the tool that would tell it — see `refusal-notice.ts`. `""`
   // on a clean boot, in which case `assemblePromptWithPluginPrefix` is a no-op.
   prompt = assemblePromptWithPluginPrefix({ basePrompt: prompt, pluginPromptPrefix: pluginPreparation.refusalPrefix });
+  prompt = assemblePromptWithPluginPrefix({ basePrompt: prompt, pluginPromptPrefix: designInstruction });
   // One base, built once from the final selected history; variants differ only in optional guidance.
   const { offer } = pluginPreparation;
   ports.runState.pluginVariants = offer ? { offer, variants: buildPluginPromptVariants({ basePrompt: prompt, offer, discoveryPointer: AGENT_PLUGIN_DISCOVERY_POINTER }, { pinnedPrefix: pluginPromptPrefix }) } : undefined;
@@ -412,7 +433,7 @@ function assembleRunPrompt(ports: RunPorts & { sessionBinding: RunSessionBinding
 /** The server owns pinned guidance and automatic consent, including later tool-triggered
  * preparation. No controller or plugin lifecycle is constructed in this process. Transport
  * failure remains optional for automatic guidance, but an explicit pinned pick fails closed. */
-async function prepareSitePlugins(ports: RunPorts, { agentId }: { agentId: string }, _optional = {}): Promise<{ prefix: string | null; refusalPrefix: string; pluginIds: string[]; offer?: AgentPluginGuidanceOffer | null }> {
+async function prepareSitePlugins(ports: RunPorts, { agentId }: { agentId: string }, _optional = {}): Promise<{ prefix: string | null; refusalPrefix: string; pluginIds: string[]; offer?: AgentPluginGuidanceOffer | null; pinRefusal?: string }> {
   const { siteTools, run, pluginAbort, console, pluginRefIds, getAgentDef } = ports;
   // Only an argv-bound def that takes the prompt last can try variants; a missing def stops that
   // optional path and keeps one-shot preparation rather than guessing.
@@ -424,9 +445,11 @@ async function prepareSitePlugins(ports: RunPorts, { agentId }: { agentId: strin
     return { ...prepared, pluginIds: prepared.prefix === null ? [] : [...new Set([...prepared.pluginIds, ...pluginRefIds])] };
   }
   catch (err) {
+    // A picked plugin cannot be left out silently: its failure takes the shared path, cause and all.
+    if (pluginRefIds.length) throw err;
     const errorDiagnostic = describeErrorForLog({ err });
     console.warn('[agent-plugins] automatic preflight unavailable', errorDiagnostic);
-    return { prefix: pluginRefIds.length ? null : "", refusalPrefix: "", pluginIds: [] };
+    return { prefix: "", refusalPrefix: "", pluginIds: [] };
   }
 }
 /** A durable attempt must still own its answer when the agent is about to launch: a stop or a

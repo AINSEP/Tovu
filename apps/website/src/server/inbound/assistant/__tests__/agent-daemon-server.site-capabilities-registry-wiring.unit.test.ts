@@ -4,6 +4,7 @@ import test from "node:test";
 import { createRouteDeps } from "#src/server/runtime/composition/app";
 import { createAssistantByokModule } from "#src/server/runtime/composition/modules/assistant-byok";
 import { ALL_CHAT_DELETE_TOOLS } from "#src/assistant/permanent-delete-tool-gate";
+import { LOCAL_ACCESS_TOOL_IDS } from "#src/contracts/core/tool-metadata/local-access";
 import { statementsFor, daemonSource, daemonManifest, daemonInitializer } from "./helpers/daemon-source.js";
 import { testToolReporter } from "#src/assistant/__tests__/helpers/tool-reporter";
 
@@ -31,7 +32,15 @@ test("the server's actual catalog reader exposes a late tool and applies the dae
   assert.equal(tools.status, "ok");
   const ids = tools.data.domains.flatMap(domain => domain.tools.map(tool => tool.id));
   assert.ok(ids.includes("audit_distinctive_late_tool"));
-  assert.deepEqual([...ids].sort(), toolSurface.registry.list({}).map(tool => tool.id).sort());
+  // A legacy verb a canonical tool names as its search alias stays registered and callable, but is
+  // listed once, under that canonical tool.
+  const registered = toolSurface.registry.list({});
+  const aliasesOf = (tool: (typeof registered)[number]) => (tool.metadata?.search as { aliases?: readonly string[] } | undefined)?.aliases ?? [];
+  const folded = new Set(registered.flatMap(aliasesOf));
+  // The owner-only local-access controls are never listed in the site's capability report.
+  assert.deepEqual([...ids].sort(), registered.map(tool => tool.id).filter(id => !folded.has(id) && !LOCAL_ACCESS_TOOL_IDS.has(id)).sort());
+  assert.ok(folded.size > 0, "the registry carries folded legacy verbs");
+  for (const tool of registered) for (const alias of aliasesOf(tool)) assert.ok(ids.includes(tool.id), `${alias}'s canonical ${tool.id} is listed`);
   for (const toolId of ALL_CHAT_DELETE_TOOLS.allowedToolIds) assert.equal(ids.includes(toolId), false, `${toolId} stays hidden without a fresh grant`);
   const ownerResult = await toolSurface.daemonCalls.executor.execute(call);
   assert.equal(ownerResult.status, "completed");

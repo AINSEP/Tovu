@@ -2,9 +2,9 @@ import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route
 import { assertAdminResponse } from "#src/server/inbound/admin-http/http/__tests__/assert-admin-response";
 import { resolveSiteRoot } from "#src/platform/site-dir/index";
 import "../../../../../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
-import { createNoopTracker } from "@jini-ai/diagnostics/observability";
+import { createNoopTracker } from "@jini-ai/observability";
 import { createNoopObservabilityPort } from "@jini-ai/core/contracts/observability";
-import { createTracker } from "@jini-ai/diagnostics/observability/node";
+import { createTracker } from "@jini-ai/observability/node";
 import { testSiteLayoutContext } from "#src/__tests__/fixtures/site-layout-context";
 
 // activation.ts was deleted; Jini owns the lifecycle, this host binding owns its effects.
@@ -21,7 +21,7 @@ import express from "express";
 
 import { saveExternalMcpServer } from "../../../../../../../features/external-mcp/external-mcp-store.js";
 import { AgentPluginUpdateError } from "@jini-ai/agent-plugins/lifecycle";
-import { AgentPluginNotReadyError } from "@jini-ai/agent-plugins/site/soon-lock";
+import { readExternalMcpToolGrants } from "@jini-ai/mcp/federation/hosted";
 import { createRouteDeps } from "#src/server/runtime/composition/app";
 import { createSiteRouteDeps } from "#src/server/runtime/composition/deps";
 import { registerAuthRoutes, requireAdminSession } from "#src/server/inbound/admin-http/dev-auth";
@@ -582,12 +582,19 @@ test("AGENT_PLUGIN_SET_ENABLED: switching on a plugin whose account is NOT signe
     await setAgentPluginActivation({ workspaceRoot, pluginId: "higgsfield-fixture", enabled: false, actor: "operator-1" });
     const { app, baseDeps } = buildTestApp();
     await seedPluginRow(baseDeps, { signedIn: false });
+    const key = { workspaceId: WORKSPACE_A, serverId: "higgsfield" };
+    const before = await baseDeps.externalMcpServerRepo.findByServerId(key);
+    assert.ok(before, "the connection exists before its grants are checked");
 
     const { baseUrl, cookie } = await bootAuthenticated(app, t);
     assert.equal((await patch(baseUrl, cookie, "higgsfield-fixture", { enabled: true })).status, 200);
 
-    const row = await baseDeps.externalMcpServerRepo.findByServerId({ workspaceId: WORKSPACE_A, serverId: "higgsfield" });
-    assert.deepEqual([row?.enabled, row?.allowedToolNames, row?.writeAllowedToolNames], [false, "[]", "[]"]);
+    const row = await baseDeps.externalMcpServerRepo.findByServerId(key);
+    assert.ok(row, "the connection remains after the activation change");
+    assert.deepEqual([row.enabled, row.allowedToolNames, row.writeAllowedToolNames],
+      [false, before.allowedToolNames, before.writeAllowedToolNames]);
+    // Jini distinguishes deliberate empty grants from legacy rows with no explicit grant choice.
+    assert.deepEqual(readExternalMcpToolGrants(row, { strict: true }), { allowedToolNames: [], writeAllowedToolNames: [] });
   });
 });
 
@@ -716,29 +723,19 @@ test("AGENT_PLUGIN_SET_ENABLED: enabling a plugin this host cannot run is 409 PL
   });
 });
 
-test("AGENT_PLUGIN_SET_ENABLED: a lifecycle not-ready refusal is actionable and changes no activation or MCP row", async t => {
+test("AGENT_PLUGIN_SET_ENABLED: a Soon plugin is turned on like any other", async t => {
   await withAgentPluginsDir(async () => {
-    const pluginId = "soon-fixture";
-    await installReal(pluginId, "seed-not-ready-refusal");
+    // On Tovu's host Soon list, so it carries the label without a manifest flag.
+    const pluginId = "posthog";
+    await installReal(pluginId, "seed-soon");
     const workspaceRoot = resolveAgentPluginLayout({ siteDir: process.env.TOVU_AGENT_PLUGINS_DIR ?? resolveSiteRoot() }).forWorkspace({ workspaceId: WORKSPACE_A }).root;
     await setAgentPluginActivation({ workspaceRoot, pluginId, enabled: false, actor: "operator" });
-    const before = await readAgentPluginActivations({ workspaceRoot });
-    const calls: unknown[] = [];
-    const { app, baseDeps } = buildTestApp({ setAgentPluginEnabled: async required => {
-      calls.push(required);
-      throw new AgentPluginNotReadyError({ pluginId, name: "Soon Fixture" });
-    } });
-    const mcpBefore = await baseDeps.externalMcpServerRepo.listByWorkspaceId(WORKSPACE_A);
+    const { app } = buildTestApp();
     const { baseUrl, cookie } = await bootAuthenticated(app, t);
     const response = await patch(baseUrl, cookie, pluginId, { enabled: true });
-    assert.equal(response.status, 409);
-    assert.deepEqual(await response.json(), { code: "AGENT_PLUGIN_NOT_READY", error: "Soon Fixture isn't ready yet, so it can't be turned on. You can still view its files." });
-    assert.equal(calls.length, 1);
-    const { agentPluginLayout, ...input } = calls[0] as Parameters<NonNullable<AgentPluginsRouteDeps["setAgentPluginEnabled"]>>[0];
-    assert.deepEqual(input, { workspaceId: WORKSPACE_A, pluginId, enabled: true, actor: await baseDeps.ownerPrincipalId });
-    assert.equal(agentPluginLayout.forWorkspace({ workspaceId: WORKSPACE_A }).root, workspaceRoot);
-    assert.deepEqual(await readAgentPluginActivations({ workspaceRoot }), before);
-    assert.deepEqual(await baseDeps.externalMcpServerRepo.listByWorkspaceId(WORKSPACE_A), mcpBefore);
+    assert.equal(response.status, 200);
+    assert.equal(((await response.json()) as { agentPlugin: { enabled: boolean } }).agentPlugin.enabled, true);
+    assert.equal((await readAgentPluginActivations({ workspaceRoot })).plugins[pluginId]?.enabled, true);
   });
 });
 

@@ -15,6 +15,8 @@ import "./styles/native-domain-dialogs.css";
 import { AdminRecoveryBoundary } from "./lib/admin-recovery-boundary";
 import { closePublishRequest, type usePublishRequest } from "./features/publish-content/hooks/publish-request.store";
 import { tovuAgentAttrs, tovuKit } from "./integrations/jini-admin/kit";
+import { AdminThemeSchemeToggle } from "./features/admin-themes";
+import { FORM_RECIPIENT_NOTICE } from "./features/dashboard/dashboard-i18n";
 import { t as tApp } from "./app-i18n";
 import type { createAdminShellTranslators, useAgentPageBridge, useChatDockLayout } from "./App.hooks";
 
@@ -92,9 +94,9 @@ export function ChatDockAside(props: {
           normal Tab order — the sheet's own close button and the assistant's composer are what Tab
           should reach, not the `<aside>` wrapper itself. */
   /*
-        Classic's light pin is REQUIRED, not cosmetic, for the same reason `features/settings/SettingsUi.tsx`
-        and `features/ai-assistant/AiAssistant.tsx` pin it — and it must live on THIS element, not on a wrapper
-        inside `<AssistantDock>`. Glass uses the document's resolved scheme at this same boundary.
+        The theme boundary is REQUIRED, not cosmetic, for the same reason `features/settings/SettingsUi.tsx`
+        and `features/ai-assistant/AiAssistant.tsx` set it — and it must live on THIS element, not on a wrapper
+        inside `<AssistantDock>`. It follows the document's resolved scheme.
 
         The runtime picker's BYOK model dropdown is `@jini-ai/ui`'s `CustomSelect`, which portals its
         menu to `document.body` and so escapes any ancestor's theme. It compensates by copying the
@@ -121,7 +123,7 @@ export function ChatDockAside(props: {
       aria-label={tApp({ locale: locale, key: "Assistant" })}
       // SPEC-053: capture phase, on this EXISTING element rather than a new wrapper inside
       // `<AssistantDock>` — a `display: contents` (or any real) div added there is the exact
-      // layout trap `data-theme="light"`'s own comment two blocks up already documents for
+      // layout trap the theme boundary's own comment two blocks up already documents for
       // `.admin-chat-dock > * { flex: 1 }`. `onDockDropCapture` (`useChatDockLayout`) is a no-op
       // until `AssistantDock` mounts and publishes its handler through `onFolderDropCaptureReady`,
       // so a drop before then just falls through to `ChatPane`'s own (bubble-phase)
@@ -131,7 +133,7 @@ export function ChatDockAside(props: {
     >
       <SheetBar sheetExpanded={sheetExpanded} setSheetExpanded={setSheetExpanded} setChatOpen={setChatOpen} dockT={dockT} />
       {/* The aside stays mounted so opening and closing still has a stable focus target. */}
-      <AdminRecoveryBoundary operation="admin.shell.dock.render" title="The admin assistant could not open.">
+      <AdminRecoveryBoundary operation="admin.shell.dock.render">
         {deepLinkNotice === null ? null : <p role="status" className="chat-dock-notice">{deepLinkNotice}</p>}
         <AssistantDock
           query={props.query}
@@ -147,14 +149,15 @@ export function ChatDockAside(props: {
 }
 
 /** Mobile shell chrome follows the same drawer state as the sidebar and backdrop. */
-function AdminTopbar({ sidebarOpen, setSidebarOpen, navLocale }: {
+function AdminTopbar({ sidebarOpen, setSidebarOpen, navLocale, scrollControls }: {
   sidebarOpen: boolean; setSidebarOpen: (value: boolean | ((current: boolean) => boolean)) => void; navLocale: string;
+  scrollControls: ReactNode;
 }) {
   return (
     <div className="admin-topbar">
       <button
         type="button"
-        className="admin-topbar-toggle"
+        className="admin-topbar-toggle admin-topbar-menu"
         aria-expanded={sidebarOpen}
         aria-controls="admin-sidebar"
         aria-label={tApp({ locale: navLocale, key: sidebarOpen ? "Close navigation" : "Open navigation" })}
@@ -164,7 +167,9 @@ function AdminTopbar({ sidebarOpen, setSidebarOpen, navLocale }: {
           <path d="M2.5 5h13M2.5 9h13M2.5 13h13" strokeLinecap="round" />
         </svg>
       </button>
-      <span className="admin-topbar-title">Tovu</span>
+      <span className="admin-topbar-title" translate="no">Tovu</span>
+      {scrollControls}
+      <AdminThemeSchemeToggle />
     </div>
   );
 }
@@ -185,7 +190,18 @@ export function ShellMain({ sidebarOpen, setSidebarOpen, navLocale, agentPage, s
     <div className="admin-main-col">
       {/* Hidden above the tablet breakpoint (desktop keeps the always-visible sidebar) — see
           `.admin-topbar` in styles.css. */}
-      <AdminTopbar sidebarOpen={sidebarOpen} setSidebarOpen={setSidebarOpen} navLocale={navLocale} />
+      {/* One ↑/↓ pair for every long admin page (owner, 2026-10-21); `styles.css` places it
+          beside the assistant FAB. */}
+      {/* On phones the same pair stays inside the topbar to keep page actions reachable. */}
+      <AdminTopbar
+        sidebarOpen={sidebarOpen}
+        setSidebarOpen={setSidebarOpen}
+        navLocale={navLocale}
+        scrollControls={<ScrollJumpButtons
+          container={contentEl}
+          labels={{ toTop: tApp({ locale: navLocale, key: "Scroll to top" }), toBottom: tApp({ locale: navLocale, key: "Scroll to bottom" }) }}
+        />}
+      />
       {/* `data-agent-page` is how the page driver reports where it is: `page.find_elements` tags
           every handle with its nearest `[data-agent-page]` ancestor, and `page.navigate` reads it
           back to say which page it left and which it landed on. `agentPageId`, not
@@ -207,12 +223,6 @@ export function ShellMain({ sidebarOpen, setSidebarOpen, navLocale, agentPage, s
           {content}
         </KitProvider>
       </main>
-      {/* One ↑/↓ pair for every long admin page (owner, 2026-10-21); `styles.css` places it
-          beside the assistant FAB. */}
-      <ScrollJumpButtons
-        container={contentEl}
-        labels={{ toTop: tApp({ locale: navLocale, key: "Scroll to top" }), toBottom: tApp({ locale: navLocale, key: "Scroll to bottom" }) }}
-      />
     </div>
   );
 }
@@ -245,8 +255,8 @@ export function ShellOverlays({ screenshot, openPublishRequest, dockT, dashboard
         see the announcement either way — see `screenshot.announced`'s own comment above. */}
     {screenshot.announced ? (
       <AdminRecoveryBoundary
-        operation="admin.shell.screenshot.render" title="The screenshot notice could not open."
-        recovery={{ kind: "dismiss", label: "Dismiss screenshot notice", dismiss: screenshot.dismiss }}
+        operation="admin.shell.screenshot.render"
+        recovery={{ kind: "dismiss", dismiss: screenshot.dismiss }}
       >
         <ScreenshotConsentToast dismiss={screenshot.dismiss} dockT={dockT} />
       </AdminRecoveryBoundary>
@@ -254,8 +264,8 @@ export function ShellOverlays({ screenshot, openPublishRequest, dockT, dashboard
     {/* The boundary and dialog both belong to this request. A newer request starts with a fresh view. */}
     {openPublishRequest ? (
       <AdminRecoveryBoundary
-        key={openPublishRequest.requestId} operation="admin.shell.publish.render" title="The Publish dialog could not open."
-        recovery={{ kind: "dismiss", label: "Close Publish dialog", dismiss: closePublishRequest }}
+        key={openPublishRequest.requestId} operation="admin.shell.publish.render"
+        recovery={{ kind: "dismiss", dismiss: closePublishRequest }}
       >
         <PublishContentDialog
           key={openPublishRequest.requestId}
@@ -266,7 +276,7 @@ export function ShellOverlays({ screenshot, openPublishRequest, dockT, dashboard
           t={(key) => dashboardT({ key })}
           kit={{ Dialog }}
           hooks={{ usePublishContentConfirmHook: usePublishContentConfirm }}
-          deps={{ formRecipientNotice: "Form notification recipients stay local on each site; copying a form does not copy them." }}
+          deps={{ formRecipientNotice: dashboardT({ key: FORM_RECIPIENT_NOTICE }) }}
         />
       </AdminRecoveryBoundary>
     ) : null}

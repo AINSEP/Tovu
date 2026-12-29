@@ -15,7 +15,7 @@ export function composeTaxonomyTrashRepos(required: { taxonomyDb: ContentDb; wor
   // and it can never be restored (F3469/F1868). Its writes still go through the in-memory adapter.
   const trashRegistry = new Map(
     [...buildTrashRegistry()].filter(([entityType]) =>
-      ["term", "taxonomy", "form_submission", "form", "menu", "widget"].includes(entityType)
+      ["term", "taxonomy", "form_submission", "form", "menu", "widget", "webhook_subscription", "entry"].includes(entityType)
     )
   );
   const trashRepo = new InMemoryTrashRepo({});

@@ -70,10 +70,10 @@ const settings = EXTERNAL_MCP_HOST_COPY.settingsLocation;
 const externalMcpAccessPorts = {
   externalMcpAccessSnapshot, ExternalMcpValidationError, applyExternalMcpAccess, parseArgs,
   parseAllowedToolNames, parseWriteAllowedToolNames, readExternalMcpToolGrants,
-  unverifiedAccessMessage: ({ serverId }: { serverId: string }) => `The '${serverId}' connection has no verified tool listing for this proposed access. Open ${settings}, turn on this connection there if it is off, then choose its allowed tools in Tools after it connects. Nothing was changed.`,
+  unverifiedAccessMessage: ({ serverId }: { serverId: string }) => `The '${serverId}' connection has no checked list of tools for this change. If it is a local command, test it first (external_mcp_probe_connection), then ask again with the tool names it lists. Otherwise open ${settings}, turn the connection on, then choose its allowed tools in Tools after it connects. Nothing was changed.`,
   // Jini refuses this for a new connection with grants AND for a new local (stdio) command saved ON, so the
   // copy names both ways out: the model can retry with enabled:false itself.
-  unverifiedConnectionMessage: `This new connection has no verified tool listing. Save the connection with no allowed tools, and save a new local command switched off (enabled: false), then turn it on and choose its allowed tools in ${settings} after it connects. Nothing was saved.`,
+  unverifiedConnectionMessage: `This new connection has no checked list of tools yet. Save the connection with no allowed tools, and save a new local command switched off (enabled: false). For a local command, then test it (external_mcp_probe_connection) and turn it on with the tools it lists. For any other connection, choose its allowed tools in ${settings} after it connects. Nothing was saved.`,
   staleApprovalMessage: `This connection or your access approval is no longer current. Review the connection and its allowed tools in ${settings}, then request the card again. Nothing was saved.`,
   oauthUnavailableMessage: ({ serverId }: { serverId: string }) => `external_mcp_oauth_connect: this execution context has no OAuth service wired, so an authorization cannot be started here. Ask the operator to connect '${serverId}' from ${settings} instead.`,
   accessErrorCode: 'EXTERNAL_MCP',

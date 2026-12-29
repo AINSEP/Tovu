@@ -7,9 +7,9 @@ import { readPluginIdentity } from '@jini-ai/core/plugin-directory';
 import type { PluginActivationRepoPort } from '@jini-ai/core/contracts/site/plugins-host';
 import type { PluginDiscoveryRecord } from "@jini-ai/core/contracts/site/host-node";
 import type { AgentPluginHostCapability, PluginHostPort } from '@jini-ai/core/contracts/headless/plugin-host';
-import { listInstalledPlugins, preferBundledAgentPluginDigests, readBundledAgentPluginDigests } from '#src/features/agent-plugins/lifecycle';
+import { isAgentPluginEnabled, listInstalledPlugins, preferBundledAgentPluginDigests, readBundledAgentPluginDigests } from '#src/features/agent-plugins/lifecycle';
 import { readInstalledAgentPluginIdentity } from '@jini-ai/agent-plugins/lifecycle/host-tools';
-import { agentPluginActivations, isAgentPluginEnabled } from '#src/features/agent-plugins/activation-effects';
+import { agentPluginActivations } from '#src/features/agent-plugins/activation-effects';
 import { setAgentPluginEnabled } from '#src/features/agent-plugins/set-enabled';
 import { runAgentPluginUninstall } from '@jini-ai/agent-plugins/site/uninstall-tool';
 import { agentPluginUninstallHost, type AgentPluginUninstallHostDeps } from './agent-plugin-uninstall-host.js';
@@ -23,6 +23,7 @@ import type { provisionAgentPluginMcpServers as provisionPortableMcpServers } fr
 import { createPluginHost, type PluginHostMessages } from '@jini-ai/agent-plugins/connect/plugin-host';
 import type { InstalledAgentPlugin } from "@jini-ai/core/contracts/site/agent-plugins-lifecycle";
 import { TOVU_AGENT_PLUGIN_IDENTITY_READ } from "#src/features/agent-plugins/identity-read-policy";
+import { TOVU_SITE_PLUGIN_IDENTITY_READ } from "#src/contracts/core/site-plugin-vocabulary";
 
 /** Tovu's product copy for the portable host: these texts name Tovu's enable tool. Bytes unchanged. */
 const tovuPluginHostMessages: PluginHostMessages = {
@@ -76,14 +77,15 @@ export function createTovuPluginHost(
   const warn = optional.warn ?? ((message: string) => console.warn(`[plugins] ${message}`));
   const readAgentManifest = optional.readAgentManifest;
   const readAgentIdentity = readAgentManifest
-    ? async ({ plugin }: { plugin: InstalledAgentPlugin }) => readPluginIdentity({ manifest: await readAgentManifest({ plugin }), name: plugin.pluginId, namespace: 'tovu' })
+    ? async ({ plugin }: { plugin: InstalledAgentPlugin }) => readPluginIdentity({ manifest: await readAgentManifest({ plugin }), name: plugin.pluginId, namespace: TOVU_SITE_PLUGIN_IDENTITY_READ.identityNamespace, legacyNamespace: TOVU_SITE_PLUGIN_IDENTITY_READ.legacyIdentityNamespace })
     : ({ plugin }: { plugin: InstalledAgentPlugin }) => readInstalledAgentPluginIdentity({ plugin }, TOVU_AGENT_PLUGIN_IDENTITY_READ);
 
   // Thin Tovu binder: every runtime owner, path, namespace and product text is bound here; the
   // decisions live in the portable plugin host. The projection pair is resolved once per binding:
   // preview, provisioning grant and status share it (legacy no-ports fallback stays Tovu-only).
   return createPluginHost<Parameters<AgentPluginHostCapability['uninstall']>[0], TovuPluginHostDeps['agentPluginLayout']>({ deps: {
-    workspaceId: deps.workspaceId, agentPluginLayout: deps.agentPluginLayout, clock: deps.clock, namespace: 'tovu',
+    workspaceId: deps.workspaceId, agentPluginLayout: deps.agentPluginLayout, clock: deps.clock,
+    namespace: TOVU_SITE_PLUGIN_IDENTITY_READ.identityNamespace, legacySiteIdentityNamespace: TOVU_SITE_PLUGIN_IDENTITY_READ.legacyIdentityNamespace,
     discoverPlugins: deps.discoverPlugins,
     getActivation: input => deps.pluginActivationRepo.getActivation(input),
     lifecycle: {

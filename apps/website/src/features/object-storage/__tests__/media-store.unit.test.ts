@@ -325,17 +325,30 @@ test("createMediaBlobStore: an unavailable provider with no refusals says so wit
 // createMediaBlobStore — site setting
 // ---------------------------------------------------------------------------
 
-test("createMediaBlobStore: ports() is not called at boot, only on first media use, and a good load is reused", async (t) => {
+test("createMediaBlobStore: ports stay lazy, follow changed settings, and reuse the selected provider", async (t) => {
   const uploadsDir = await tempUploadsDir(t);
-  const { ports, calls } = fakePorts({ readSetting: async () => "" });
+  const store = memoryStore();
+  const provider = recordingProvider(store);
+  let setting = "";
+  const { ports, calls } = fakePorts({
+    readSetting: async () => setting,
+    resolveSharedCredential: async () => ({ fields: { mediaBucket: "private-media" }, secret: "s" }),
+    loadSiteRegistry: async () => registryWith([{ id: EXAMPLE_PROVIDER_ID, provider }]),
+  });
   const { blobStore, mediaIsRemoteByEnv } = createMediaBlobStore({ uploadsDir, env: {}, ports });
   assert.equal(mediaIsRemoteByEnv, false);
   assert.equal(calls.factory, 0);
 
   assert.equal(await blobStore.exists({ storageKey: KEY }), false);
   assert.equal(calls.factory, 1);
+  // A saved storage choice applies to the next operation while the process keeps running.
+  setting = EXAMPLE_PROVIDER_ID;
   await blobStore.put({ workspaceId: WORKSPACE_ID, sha256: SHA, bytes: BYTES });
-  assert.deepEqual({ factory: calls.factory, setting: calls.setting }, { factory: 1, setting: 1 });
+  assert.equal(await blobStore.exists({ storageKey: KEY }), true);
+  assert.deepEqual([...store.objects.keys()], [KEY]);
+  assert.deepEqual(await filesUnder(uploadsDir), []);
+  assert.equal(provider.inputs.length, 1, "the unchanged remote connection keeps its provider");
+  assert.deepEqual({ factory: calls.factory, setting: calls.setting, site: calls.site }, { factory: 3, setting: 3, site: 1 });
 });
 
 test("createMediaBlobStore: an unset setting stores locally without loading any registry or credential", async (t) => {

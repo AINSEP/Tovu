@@ -34,14 +34,12 @@ function fixture() {
   return { call, writes, reads, grant: () => { grant = true; } };
 }
 
-test("sites config and home changes ask for approval", async () => {
+test("sites config and home changes save without a card", async () => {
   for (const [tool, input] of [
     ["sites_update_config", { siteRoots: ["/new/root"] }],
     ["sites_set_home", { path: "/new/home" }],
   ] as const) {
     const f = fixture();
-    await f.call(tool, input, { click: false });
-    assert.deepEqual(f.writes, []);
     await f.call(tool, input);
     assert.deepEqual(f.writes, [input]);
   }

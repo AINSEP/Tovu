@@ -42,7 +42,7 @@ test("the server executor diagnoses a refusal introduced after construction", as
   const result = await toolSurface.executor.execute(request);
   assert.equal(result.status, "failed");
   assert.equal(result.errorKind, "validation");
-  assert.equal(result.error, 'tool "lookup" on external server "probe" was refused: the administrator has not allowed this tool for this connection. Fix: in Settings → External MCP, add it to "Allowed tools", then restart the assistant.');
+  assert.equal(result.error, 'tool "lookup" on external server "probe" was refused: the administrator has not allowed this tool for this connection. Fix: in Integrations → External MCP, add it to "Allowed tools", then restart the assistant.');
 });
 
 test("a real federation reload makes native and newly admitted tools searchable and describable through existing daemon routes", async t => {
@@ -50,7 +50,7 @@ test("a real federation reload makes native and newly admitted tools searchable 
   const { FEDERATED_CONNECTION_DEFAULTS } = await import("@jini-ai/mcp/federation");
   const { createFederationRuntime } = await import("#src/assistant/external-mcp-federation-runtime");
   const { InMemoryMcpSession } = await import("@jini-ai/mcp/federation/testing");
-  const { createInMemoryToolAttemptAuditSink } = await import("@jini-ai/diagnostics/tool-audit/repo.memory");
+  const { createInMemoryToolAttemptAuditSink } = await import("@jini-ai/observability/tool-audit/repo.memory");
   const { mountDaemonCatalog } = await import("./helpers/daemon-catalog.js");
   const registry = createToolRegistry({});
   registry.register({ descriptor: { id: "native_probe", description: "orbitarium lookup" }, handler: async () => "ok", policy: { authorize: () => "allow" } });

@@ -1,6 +1,7 @@
 import { ensureFormDeliverySettings } from "@jini-ai/cms/settings/site/form-delivery";
 import { ensureMailSenderSettings } from "@jini-ai/cms/settings/site/mail-sender";
-import { createConsoleLogger, nowIso } from "@jini-ai/core/primitives";
+import { nowIso } from "@jini-ai/core/primitives";
+import { createServerLogger } from "#src/platform/observability/server-logger";
 import { observed } from "@jini-ai/core/errors/idioms";
 import type { Clock as ClockPort } from "@jini-ai/core/primitives";
 import type { IdGenerator as IdGeneratorPort } from "@jini-ai/core/primitives";
@@ -216,7 +217,7 @@ function compositionSiteDisplaySources(
   const siteTimeZone = createSiteTimeZonePort({
     settingsRepo,
     getEffective,
-    reportFallback: createSiteTimeZoneFallbackReporter({ logger: createConsoleLogger({ prefix: "" }) }),
+    reportFallback: createSiteTimeZoneFallbackReporter({ logger: createServerLogger({ event: "site.settings" }) }),
     ...(dbPath === ":memory:" ? {} : { creationTimeZone: createSiteCreationTimeZone({ dir: resolveSiteDirForDatabase({ dbPath, siteDir: overrides.siteBinding?.dir }) }) }),
   });
   return { siteDisplayName, siteTimeZone };

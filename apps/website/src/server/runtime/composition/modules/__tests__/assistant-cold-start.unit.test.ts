@@ -128,26 +128,46 @@ test("site restart → GET publishes the new Claude pair before the last CLI fin
 });
 
 test("availability and rescan read the API inventory, preserving models, capabilities and discoveryPending without a daemon", async () => {
-  let reads = 0; let rescans = 0;
+  const reads: (string | undefined)[] = [];
+  const rescans: (string | undefined)[] = [];
   const agents = [{ id: "codex", models: [{ id: "model-a", label: "Model A" }], supportsImages: true, discoveryPending: true }];
-  const routeDeps = { workspaceId: "site-a", assistantAgentInventory: {
-    listAssistantAgents: async () => { reads++; return agents; },
-    rescanAssistantAgents: async () => { rescans++; return agents; },
+  let choice = "codex";
+  const routeDeps = { workspaceId: "site-a", executionSettingsReady: Promise.resolve(), getEffective: async (input: unknown) => {
+    assert.deepEqual(input, { deps: { repo: undefined }, namespace: "core.execution", key: "localCli.agentId",
+      scopeContext: { workspaceId: "site-a", principalId: "owner" } });
+    return { value: choice };
+  }, assistantAgentInventory: {
+    listAssistantAgents: async ({ selectedAgentId }: { selectedAgentId?: string }) => { reads.push(selectedAgentId); return agents; },
+    rescanAssistantAgents: async ({ selectedAgentId }: { selectedAgentId?: string }) => { rescans.push(selectedAgentId); return agents; },
   } } as unknown as Parameters<typeof respondWithEnrichedAgentList>[0]["routeDeps"];
   for (const method of ["GET", "GET", "POST"]) {
     const result = response();
     await respondWithEnrichedAgentList({ req: req(method), res: result.res, routeDeps, liveModels: {} as never }, {});
     assert.deepEqual(result.body(), { agents });
+    choice = "";
   }
-  assert.equal(reads, 2); assert.equal(rescans, 1);
+  assert.deepEqual(reads, ["codex", undefined]);
+  assert.deepEqual(rescans, [undefined]);
 });
 
-test("known-failed latch still fails /api/agents without waking or reading the inventory", async () => {
+test("known daemon failure leaves inventory reads and rescans available", async () => {
   recordAssistantDaemonFailure({ reasonCode: "crash cap" });
-  const result = response();
-  await respondWithEnrichedAgentList({ req: req(), res: result.res, routeDeps: {} as never, liveModels: {} as never }, {});
-  assert.equal(result.status(), 503);
-  assert.equal((result.body() as { code: string }).code, "AGENT_DAEMON_KNOWN_FAILED");
+  const before = [{ id: "codex", discoveryPending: true }];
+  const after = [{ id: "codex", discoveryPending: false }];
+  const routeDeps = { workspaceId: "site-a", assistantAgentInventory: {
+    listAssistantAgents: async () => before,
+    rescanAssistantAgents: async () => after,
+  } } as unknown as Parameters<typeof respondWithEnrichedAgentList>[0]["routeDeps"];
+
+  const initial = response();
+  await respondWithEnrichedAgentList({ req: req(), res: initial.res, routeDeps, liveModels: {} as never }, {});
+  assert.equal(initial.status(), 200);
+  assert.deepEqual(initial.body(), { agents: before });
+
+  const rescan = response();
+  await respondWithEnrichedAgentList({ req: req("POST"), res: rescan.res, routeDeps, liveModels: {} as never }, {});
+  assert.equal(rescan.status(), 200);
+  assert.deepEqual(rescan.body(), { agents: after });
 });
 
 test("a parked page stream refuses without a session; an explicit wake reaches the real bind-token response", async (t) => {
@@ -210,7 +230,7 @@ test("admissions reads the server while the daemon stays stopped", async t => {
 
 test("activation keeps the upstream refusal status and redacted recovery details", async t => {
   t.mock.method(globalThis, 'fetch', async () => Response.json({ error: 'The page service has no credential. Restart the site.',
-    code: 'DAEMON_TOKEN_MISSING', detail: 'Authorization: Bearer secret-token-value' }, { status: 503 }));
+    code: 'DAEMON_TOKEN_MISSING', internal: 'private diagnostic', detail: 'Authorization: Bearer secret-token-value' }, { status: 503 }));
   const urlBefore = process.env.JINI_AGENT_DAEMON_URL;
   process.env.JINI_AGENT_DAEMON_URL = 'http://127.0.0.1:12345';
   t.after(() => { if (urlBefore === undefined) delete process.env.JINI_AGENT_DAEMON_URL; else process.env.JINI_AGENT_DAEMON_URL = urlBefore; });
@@ -222,9 +242,10 @@ test("activation keeps the upstream refusal status and redacted recovery details
   assert.match(JSON.stringify(result.body()), /no credential/);
   assert.match(JSON.stringify(result.body()), /DAEMON_TOKEN_MISSING/);
   assert.doesNotMatch(JSON.stringify(result.body()), /secret-token-value/);
+  assert.doesNotMatch(JSON.stringify(result.body()), /private diagnostic/);
 });
 
-test("activation reports a non-JSON upstream refusal using only its HTTP status", async t => {
+test("activation preserves a safe parse cause for a non-JSON upstream refusal", async t => {
   const previous = process.env.JINI_AGENT_DAEMON_URL;
   process.env.JINI_AGENT_DAEMON_URL = 'http://127.0.0.1:12345';
   t.after(() => { if (previous === undefined) delete process.env.JINI_AGENT_DAEMON_URL; else process.env.JINI_AGENT_DAEMON_URL = previous; });
@@ -238,9 +259,29 @@ test("activation reports a non-JSON upstream refusal using only its HTTP status"
   assert.equal(result.status(), 502);
   assert.deepEqual(result.body(), {
     error: 'The assistant could not attach to this page. Retry your message; if it keeps failing, restart the site.',
-    code: 'FRONTEND_ACTIVATION_FAILED', detail: 'GET /api/active: HTTP 502; {"status":502}',
+    code: 'FRONTEND_ACTIVATION_FAILED', detail: 'GET /api/active: HTTP 502; {"message":"The daemon returned invalid JSON."}',
   });
   assert.deepEqual(sends, [['http://127.0.0.1:12345/api/active', 'GET']]);
+});
+
+test("activation keeps why an upstream refusal body could not be read, and logs it", async t => {
+  const previous = process.env.JINI_AGENT_DAEMON_URL;
+  process.env.JINI_AGENT_DAEMON_URL = 'http://127.0.0.1:12345';
+  t.after(() => { if (previous === undefined) delete process.env.JINI_AGENT_DAEMON_URL; else process.env.JINI_AGENT_DAEMON_URL = previous; });
+  const warnings: string[] = [];
+  t.mock.method(console, 'warn', (...args: unknown[]) => { warnings.push(args.join(' ')); });
+  t.mock.method(globalThis, 'fetch', async () => new Response(new ReadableStream({ start(controller) {
+    controller.error(new TypeError('terminated', { cause: Object.assign(new Error('socket closed'), { code: 'ECONNRESET' }) }));
+  } }), { status: 502 }));
+  const result = response();
+  await assistantModule.activateFrontendDaemon({ req: req('POST', '/activate'), res: result.res }, { ensureReady: async () => {} });
+  assert.equal(result.status(), 502);
+  assert.deepEqual(result.body(), {
+    error: 'The assistant could not attach to this page. Retry your message; if it keeps failing, restart the site.',
+    code: 'FRONTEND_ACTIVATION_FAILED',
+    detail: 'GET /api/active: HTTP 502; {"message":"The daemon response could not be read."}',
+  });
+  assert.ok(warnings.some(line => line.includes('TypeError cause=Error(ECONNRESET)')), 'the read failure is logged with its class and cause code');
 });
 
 test("activation leaves the readiness refusal intact and never sends an upstream request", async t => {
@@ -252,7 +293,7 @@ test("activation leaves the readiness refusal intact and never sends an upstream
   });
   assert.equal(result.status(), 503);
   assert.deepEqual(result.body(), {
-    error: 'The assistant could not connect to its service. Retry your message; if it keeps failing, restart the site.',
+    error: 'The assistant did not start, so nothing was sent. Send your message again; if it keeps failing, restart the site.',
     code: 'AGENT_DAEMON_UNAVAILABLE', action: 'Retry your message. If it keeps failing, restart the site.', errorId: 'ERR-0000-0000-0000-0000',
   });
   assert.equal(sends, 0);

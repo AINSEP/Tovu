@@ -1,4 +1,5 @@
 import { isProviderSettingRequired } from "@jini-ai/plugins/host";
+import { PROVIDER_SETTINGS_CONFLICT, providerSettingsRevision } from "@jini-ai/cms/admin-http/routes/plugins/provider-settings";
 import { type PluginProviderSettingField } from "@jini-ai/core/contracts/plugin-sdk";
 import type { PluginDiscoveryRecord } from "@jini-ai/core/contracts/site/host-node";
 
@@ -85,17 +86,40 @@ function requiredSettingsRefusal({ fields, config }: { fields: readonly PluginPr
   return { code: "PROVIDER_SETTINGS_REQUIRED", error: `${missing.label} is required.${hint}` };
 }
 
-/**
- * Validates and writes one save through `config`. Returns the refusal instead of writing when the
- * values are malformed, a required field is missing or a kept secret would follow a changed public field, and as a refusal when the
- * project store could not open this run (`ProviderStoreUnavailableError`), so both cards show why.
- * @complexity O(f) plus one read and one write of the config row.
- */
-export async function saveProviderSettings({ config, pluginId, fields, values, reapply, telemetry }: {
-  config: ProviderConfigSource; pluginId: string; fields: readonly PluginProviderSettingField[]; values: unknown; reapply?: (input: { pluginId: string }) => Promise<import("@jini-ai/plugins/host").PluginProviderApplyResult>;
-  telemetry?: { tracker: Tracker; contracts: readonly string[]; userId: string };
-}, _optional = {}): Promise<SavedProviderSettings | { refusal: ProviderSettingsRefusal }> {
-  const next = nextProviderConfig({ values, fields, current: await currentProviderConfig({ config, pluginId }) });
+/** Saves in flight per config source and plugin. A save rewrites the whole row from what it read, so
+ *  two at once would drop one's change. */
+const savesInFlight = new WeakMap<ProviderConfigSource, Map<string, Promise<unknown>>>();
+
+/** Runs `save` after any earlier save of the same plugin has settled, whether it worked or not.
+ *  @complexity O(1) plus `save`. */
+function afterEarlierSaves<T>({ config, pluginId, save }: { config: ProviderConfigSource; pluginId: string; save: () => Promise<T> }, _optional = {}): Promise<T> {
+  const queue = savesInFlight.get(config) ?? new Map<string, Promise<unknown>>();
+  savesInFlight.set(config, queue);
+  const result = (queue.get(pluginId) ?? Promise.resolve()).then(save, save);
+  queue.set(pluginId, result);
+  return result;
+}
+
+/** Refuses a save made from a card whose public values are no longer the saved ones. The admin route
+ *  checks the same revision before it calls the save; it is checked again here, on the row this save
+ *  builds on and inside the queue, because two saves can both pass the route's check before either writes.
+ *  Callers that send no revision (the assistant's key card) are not checked.
+ *  @complexity O(f log f) in the declared fields. */
+function staleSaveRefusal({ fields, current, expectedRevision }: {
+  fields: readonly PluginProviderSettingField[]; current: SavedConfig | null; expectedRevision: string | undefined;
+}, _optional = {}): ProviderSettingsRefusal | undefined {
+  if (expectedRevision === undefined) return undefined;
+  return providerSettingsRevision({ fields, settings: current?.settings ?? {} }) === expectedRevision ? undefined : PROVIDER_SETTINGS_CONFLICT;
+}
+
+/** One read, check and write of the config row. */
+async function writeProviderSettings({ config, pluginId, fields, values, expectedRevision }: {
+  config: ProviderConfigSource; pluginId: string; fields: readonly PluginProviderSettingField[]; values: unknown; expectedRevision?: string;
+}, _optional = {}): Promise<NextConfig> {
+  const current = await currentProviderConfig({ config, pluginId });
+  const stale = staleSaveRefusal({ fields, current, expectedRevision });
+  if (stale) return { refusal: stale };
+  const next = nextProviderConfig({ values, fields, current });
   if ("refusal" in next) return next;
   const refusal = requiredSettingsRefusal({ fields, config: next.config });
   if (refusal) return { refusal };
@@ -105,6 +129,23 @@ export async function saveProviderSettings({ config, pluginId, fields, values, r
     if (error instanceof ProviderStoreUnavailableError) return { refusal: { code: error.code, error: error.message } };
     throw error;
   }
+  return next;
+}
+
+/**
+ * Validates and writes one save through `config`. Returns the refusal instead of writing when the
+ * values are malformed, a required field is missing or a kept secret would follow a changed public field, and as a refusal when the
+ * project store could not open this run (`ProviderStoreUnavailableError`), so both cards show why.
+ * With `expectedRevision` (the settings card's, see `providerSettingsRevision`) the save is refused as
+ * `PROVIDER_SETTINGS_CONFLICT` when the saved public values changed since the card was loaded.
+ * @complexity O(f) plus one read and one write of the config row.
+ */
+export async function saveProviderSettings({ config, pluginId, fields, values, expectedRevision, reapply, telemetry }: {
+  config: ProviderConfigSource; pluginId: string; fields: readonly PluginProviderSettingField[]; values: unknown; expectedRevision?: string; reapply?: (input: { pluginId: string }) => Promise<import("@jini-ai/plugins/host").PluginProviderApplyResult>;
+  telemetry?: { tracker: Tracker; contracts: readonly string[]; userId: string };
+}, _optional = {}): Promise<SavedProviderSettings | { refusal: ProviderSettingsRefusal }> {
+  const next = await afterEarlierSaves({ config, pluginId, save: () => writeProviderSettings({ config, pluginId, fields, values, ...(expectedRevision === undefined ? {} : { expectedRevision }) }) });
+  if ("refusal" in next) return next;
   return savedProviderSettingsResult({ config, pluginId, fields, saved: next.config }, { ...(reapply ? { reapply } : {}), ...(telemetry ? { telemetry } : {}) });
 }
 

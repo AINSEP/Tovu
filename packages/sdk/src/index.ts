@@ -44,7 +44,7 @@ export const RENDER_CONTRIBUTE = "render.contribute" as const;
 /** Union of every valid capability token string. ADR-024 §6: the namespace SHAPE is frozen, but
  * its CONTENTS may grow — this union widens as later hooks (hooks v2 plan) add their own tokens,
  * additive-only, per the SDK's semver rule (ADR-005). */
-export type CapabilityToken = typeof CONTENT_READ | typeof CONTENT_EXTEND | typeof HOOKS_ATTACH | typeof HTTP_ROUTE_REGISTER | typeof TOOLS_REGISTER | typeof RENDER_CONTRIBUTE;
+export type CapabilityToken = typeof CONTENT_READ | typeof CONTENT_EXTEND | typeof HOOKS_ATTACH | typeof HTTP_ROUTE_REGISTER | typeof TOOLS_REGISTER | typeof RENDER_CONTRIBUTE | typeof PLUGIN_PROVIDER_CAPABILITY;
 
 /** hooks v2 plan §3.1 — the one typed hook catalog (data) plus its companion type map, re-exported
  * here so a plugin author imports everything from `@tovu/sdk`'s package root (ADR-005 rule 1: no
@@ -107,6 +107,7 @@ import type {
   HookContext as JiniHookContext,
   PluginSdk as JiniPluginSdk,
   PluginContribution,
+  PLUGIN_PROVIDER_CAPABILITY,
 } from '@jini-ai/core/contracts/plugin-sdk';
 
 /**
@@ -124,10 +125,7 @@ export interface PluginSdk extends Pick<JiniPluginSdk, "routes" | "tools" | "wid
   /** Explicit route/tool/widget record; uses the selected surface capability, not hooks.attach. */
   addContribution(required: PluginContribution, optional?: Record<string, never>): void;
   /** Live metadata lookup supplied by the host, shared with agent plugins. No execution grant. */
-  readonly plugins?: {
-    getPlugin(required: { id: string; family?: string }, optional?: Record<string, never>): Promise<{ id: string; version: string | null; enabled: boolean } | null>;
-    findProviders(required: { capability: string }, optional?: { enabledOnly?: boolean }): Promise<readonly { id: string; version: string | null; enabled: boolean }[]>;
-  };
+  readonly plugins?: JiniPluginSdk["plugins"];
   readonly content: {
     /** Gated by `content.read` (REQ-04). Read-only accessor mirroring the filter's own `entry`
      * argument — present for API completeness so a plugin can read the current draft from any

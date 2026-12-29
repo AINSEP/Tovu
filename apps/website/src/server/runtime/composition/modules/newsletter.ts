@@ -5,7 +5,7 @@ import { registerPublicNewsletterConfirmRoute } from "#src/server/inbound/public
 import type { NewsletterPublicRouteDeps } from "#src/server/inbound/public-http/routes/site/newsletter-deps";
 import { registerPublicNewsletterUnsubscribeRoute } from "#src/server/inbound/public-http/routes/site/newsletter-unsubscribe";
 import { describeRequestFailure } from "@jini-ai/core";
-import { createConsoleLogger } from "@jini-ai/core/primitives";
+import { createServerLogger } from "#src/platform/observability/server-logger";
 import { ADMIN_FAILURE_VOCABULARY } from "@tovu/contracts/admin-failure-copy";
 import { newsletterArchiveListRoute } from "@jini-ai/cms/admin-http/routes/newsletter/archive-list";
 import { newsletterCancelCampaignRoute } from "@jini-ai/cms/admin-http/routes/newsletter/cancel-campaign";
@@ -103,7 +103,7 @@ export function createNewsletterModule(deps: {
   };
 }
 
-const consoleLogger = createConsoleLogger({ prefix: "" });
+const consoleLogger = createServerLogger({ event: "newsletter.delivery" });
 
 /**
  * K1 (RT-K1-adm-newsletter): all nineteen admin routes (campaigns, send-log, lists, subscriptions) are Jini route specs

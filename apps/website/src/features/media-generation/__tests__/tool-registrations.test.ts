@@ -11,10 +11,14 @@ import "../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import type { HttpClientPort } from "@jini-ai/core/primitives";
 import { createHttpClient } from "@jini-ai/platform/http/guarded";
 import type { HttpResponse } from "#src/platform/http/index";
-import { createContributionRegistry } from "@jini-ai/core";
+import { createContributionRegistry, createToolRegistry, type ToolExecutionOptions } from "@jini-ai/core";
+import { createToolExecutor } from "@jini-ai/daemon";
+import { createSurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
+import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
+import { createRandomUuidGenerator, createSystemClock } from "@jini-ai/platform/system";
 import type { ToolContributions } from "@jini-ai/core";
 import assert from "node:assert/strict";
-import { createNoopTracker } from "@jini-ai/diagnostics/observability";
+import { createNoopTracker } from "@jini-ai/observability";
 import type { Tracker } from "@jini-ai/core/contracts/site/diagnostics-observability";
 import test from "node:test";
 import { createHash } from "node:crypto";
@@ -288,14 +292,28 @@ function catalogEntry(toolId: string): AgentToolDefinition {
   return entry;
 }
 
-function mediaGenerationRegistrations(deps: RegistryDepsWithoutLimiter): Map<string, ToolRegistration> {
-  return new Map(buildAssistantToolRegistrations(toAssistantRegistryDeps({ routeDeps: deps }), { surfaces: undefined, options: { contributions } }).filter((r) => r.descriptor.id.startsWith("media_generate")).map((r) => [r.descriptor.id, r]));
+type Surfaces = NonNullable<Parameters<typeof buildAssistantToolRegistrations>[1]>["surfaces"];
+
+function mediaGenerationRegistrations(deps: RegistryDepsWithoutLimiter, surfaces?: Surfaces): Map<string, ToolRegistration> {
+  return new Map(buildAssistantToolRegistrations(toAssistantRegistryDeps({ routeDeps: deps }), { surfaces, options: { contributions } }).filter((r) => r.descriptor.id.startsWith("media_generate")).map((r) => [r.descriptor.id, r]));
 }
 
-function wired(toolId: string, deps: RegistryDepsWithoutLimiter): ToolRegistration {
-  const found = mediaGenerationRegistrations(deps).get(toolId);
+type CardAnswer = { decision?: "confirm" | "cancel"; cards?: string[] };
+
+/** The wired tool with the owner clicking `decision` on its approval card, as the chat does.
+ * `cards` collects the HTML of each card drawn. */
+function wired(toolId: string, deps: RegistryDepsWithoutLimiter, { decision = "confirm", cards = [] }: CardAnswer = {}): ToolRegistration {
+  const surfaceExchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
+  const found = mediaGenerationRegistrations(deps, { surfaceExchanges }).get(toolId);
   assert.ok(found, `expected '${toolId}' to be wired`);
-  return found;
+  const emitSurface: NonNullable<ToolExecutionOptions["emitSurface"]> = async (emission) => {
+    const html = (emission.payload as { resource?: { resource?: { text?: string } } }).resource?.resource?.text ?? "";
+    const exchangeId = html.match(/__exchangeId"\s*:\s*"([^"]+)"/)?.[1];
+    if (!exchangeId) return;
+    cards.push(html);
+    setImmediate(() => surfaceExchanges.deliver({ exchangeId, principalId: PRINCIPAL_ID, params: { decision } }, { toolId }));
+  };
+  return { ...found, handler: (ctx, options) => found.handler(ctx, { ...options, emitSurface }) };
 }
 
 // ---------------------------------------------------------------------------
@@ -329,9 +347,54 @@ test("media_generate_asset publishes its catalog entry's inputSchema and descrip
   assert.equal(registration.descriptor.description?.includes("Do not retry"), false);
 });
 
-test("requiresConfirmation is unset — no ceremony beyond the ordinary permission gate", () => {
-  const { deps } = fakeRouteDeps();
-  assert.equal(wired("media_generate_asset", deps).descriptor.requiresConfirmation, undefined);
+test("generation asks on the site's own card before anything reaches the provider, and a no starts nothing", async () => {
+  const fixture = fakeRouteDeps();
+  await seedOpenAiCredential(fixture);
+  const cards: string[] = [];
+  const registration = wired("media_generate_asset", fixture.deps, { decision: "cancel", cards });
+  // The executor's gate draws no card here, so the site's card must replace it.
+  assert.equal(registration.descriptor.requiresConfirmation, undefined);
+  const result = await registration.handler(executionContext({ prompt: "a logo" }));
+  assert.equal(cards.length, 1);
+  assert.match(cards[0]!, /may charge/);
+  assert.equal(fixture.generateCalls.length, 0);
+  assert.deepEqual(result, { executed: false, cancelled: true, note: "The user cancelled. Nothing was changed." });
+});
+
+test("through the real executor, one card: a yes calls the provider once and a no never does", async () => {
+  for (const [decision, calls] of [["cancel", 0], ["confirm", 1]] as const) {
+    const fixture = fakeRouteDeps();
+    await seedOpenAiCredential(fixture);
+    const surfaceExchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
+    const registry = createToolRegistry({});
+    registry.register(mediaGenerationRegistrations(fixture.deps, { surfaceExchanges }).get("media_generate_asset")!);
+    let cards = 0;
+    const emitSurface: NonNullable<ToolExecutionOptions["emitSurface"]> = async (emission) => {
+      const html = (emission.payload as { resource?: { resource?: { text?: string } } }).resource?.resource?.text ?? "";
+      const exchangeId = html.match(/__exchangeId"\s*:\s*"([^"]+)"/)?.[1];
+      if (!exchangeId) return;
+      cards += 1;
+      setImmediate(() => surfaceExchanges.deliver({ exchangeId, principalId: PRINCIPAL_ID, params: { decision } }, { toolId: "media_generate_asset" }));
+    };
+
+    const result = await createToolExecutor({ registry }).execute(
+      { toolId: "media_generate_asset", principal: { id: PRINCIPAL_ID }, run: { id: "run-1" }, input: { prompt: "a logo" } }, { emitSurface });
+
+    assert.equal(result.status, "completed", String(result.error));
+    assert.equal(cards, 1, decision);
+    assert.equal(fixture.generateCalls.length, calls, decision);
+  }
+});
+
+test("a run nobody is watching is told to use a chat, before anything reaches the provider", async () => {
+  const fixture = fakeRouteDeps();
+  await seedOpenAiCredential(fixture);
+  const registry = createToolRegistry({});
+  registry.register(wired("media_generate_asset", fixture.deps));
+  const result = await createToolExecutor({ registry }).execute({ toolId: "media_generate_asset", principal: { id: PRINCIPAL_ID }, run: { id: "run-1", unattended: true }, input: { prompt: "a logo" } });
+  assert.equal(result.status, "failed");
+  assert.match(String(result.error), /Use this tool from a chat where someone can approve the action/);
+  assert.equal(fixture.generateCalls.length, 0);
 });
 
 test("the real catalog and this wiring layer's own risk classification agree", () => {

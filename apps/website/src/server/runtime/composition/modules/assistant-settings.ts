@@ -1,3 +1,5 @@
+import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
+import { readSeparateProviderKeys, type ProviderKeyPreferenceDeps } from "#src/server/inbound/admin-http/routes/assistant/provider-key-preference";
 import type { AdminJsonRoutePortDeps } from "@jini-ai/http-kit/admin/request-ports";
 import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
 import type { Express } from "express";
@@ -95,6 +97,7 @@ export type AssistantSettingsRouteDeps = Pick<
   | "set"
   | "principalRepo"
   | "assistantSettingsReady"
+  | "executionSettingsReady"
   | "visitorToolsManagement"
   | "siteAssistantCredentialRepo"
   | "siteAssistantSecretSealer"
@@ -205,51 +208,106 @@ export const registerAdminAssistantGetSiteCredentialRoute: AssistantSettingsRout
   );
 };
 
-export const registerAdminAssistantPutSiteCredentialRoute: AssistantSettingsRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
+/** Shared write ports for the Admin route and the assistant's settings-only call. */
+export function siteCredentialWritePorts({ deps }: { deps: Pick<AssistantSettingsRouteDeps, "workspaceId" | "clock" | "siteAssistantSecretSealer" | "siteAssistantSecretKeyring" | "siteAssistantCredentialRepo"> }, _optional = {}) {
   const writeSiteCredential = (input: Parameters<typeof setSiteAssistantCredential>[1]) => setSiteAssistantCredential(
     { repo: deps.siteAssistantCredentialRepo, sealer: deps.siteAssistantSecretSealer, keyring: deps.siteAssistantSecretKeyring, clock: deps.clock },
     input,
   );
-  const putDeps = { ...adminRoutePortDeps({ deps }), managePermission: ADMIN_ASSISTANT_PERMISSION, writeSiteCredential, errorMappings: SITE_CREDENTIAL_ERRORS };
+  return { workspaceId: deps.workspaceId, managePermission: ADMIN_ASSISTANT_PERMISSION, writeSiteCredential, errorMappings: SITE_CREDENTIAL_ERRORS };
+}
+
+export const registerAdminAssistantPutSiteCredentialRoute: AssistantSettingsRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
+  const putDeps = { ...adminRoutePortDeps({ deps }), ...siteCredentialWritePorts({ deps }) };
   mountAdminJsonRoute({ errors, app, spec: assistantPutSiteCredentialRoute, deps: putDeps }, adminRouteMountOptions({ operation: "routes/assistant/put-site-credential", authorization: "direct" }));
 };
 
-export const registerAdminAssistantDeleteSiteCredentialRoute: AssistantSettingsRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
+/** The route and approved chat action share the removal service, which never opens the stored key. */
+export function siteCredentialClearPorts({ deps }: { deps: Pick<AssistantSettingsRouteDeps, "workspaceId" | "clock" | "siteAssistantCredentialRepo"> }, _optional = {}) {
   const clearSiteCredential = ({ workspaceId }: { workspaceId: string }) => deleteSiteAssistantCredential({
     deps: { repo: deps.siteAssistantCredentialRepo, clock: deps.clock }, workspaceId,
   });
+  return { workspaceId: deps.workspaceId, managePermission: ADMIN_ASSISTANT_PERMISSION, clearSiteCredential };
+}
+
+export const registerAdminAssistantDeleteSiteCredentialRoute: AssistantSettingsRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
   mountAdminJsonRoute(
-    { errors, app, spec: assistantDeleteSiteCredentialRoute, deps: { ...adminRoutePortDeps({ deps }), managePermission: ADMIN_ASSISTANT_PERMISSION, clearSiteCredential } },
+    { errors, app, spec: assistantDeleteSiteCredentialRoute, deps: { ...adminRoutePortDeps({ deps }), ...siteCredentialClearPorts({ deps }) } },
     adminRouteMountOptions({ operation: "routes/assistant/delete-site-credential", authorization: "direct" }),
   );
 };
 
+function readProviderQuery({ value }: { value: unknown }, _optional = {}): string | null | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== "string") rejectRoute({ status: 400, error: "Choose one provider.", code: EXECUTION_CREDENTIAL_VALIDATION_CODE });
+  return value === "" ? null : value;
+}
+
+function executionCredentialReader({ deps, provider }: { deps: ProviderKeyPreferenceDeps & AssistantSettingsRouteDeps; provider?: unknown }, _optional = {}) {
+  return async (input: { workspaceId: string; principalId: string }) => {
+    const requested = readProviderQuery({ value: provider });
+    const providerId = requested !== undefined && await readSeparateProviderKeys({ deps, principalId: input.principalId }) ? requested : undefined;
+    return getExecutionCredential({ repo: deps.adminExecutionCredentialRepo, sealer: deps.siteAssistantSecretSealer }, { ...input, providerId });
+  };
+}
+
 export const registerAdminAssistantGetExecutionCredentialRoute: AssistantSettingsRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
-  const readExecutionCredential = (input: { workspaceId: string; principalId: string }) => getExecutionCredential(
-    { repo: deps.adminExecutionCredentialRepo, sealer: deps.siteAssistantSecretSealer }, input,
-  );
+  const readExecutionCredential = executionCredentialReader({ deps });
   mountAdminJsonRoute(
     { errors, app, spec: assistantGetExecutionCredentialRoute, deps: { ...adminRoutePortDeps({ deps }), readExecutionCredential } },
-    adminRouteMountOptions({ operation: "routes/assistant/get-execution-credential", authorization: "direct" }),
+    {
+      ...adminRouteMountOptions({ operation: "routes/assistant/get-execution-credential", authorization: "direct" }),
+      requestDeps: ({ req, deps: mounted }) => ({
+        ...mounted, readExecutionCredential: executionCredentialReader({ deps, provider: req.query?.providerId }),
+      }),
+    },
   );
 };
 
-export const registerAdminAssistantPutExecutionCredentialRoute: AssistantSettingsRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
+/** Shared write ports for the Admin route and the assistant's settings-only call. */
+export function executionCredentialWritePorts({ deps }: { deps: Pick<AssistantSettingsRouteDeps, "workspaceId" | "clock" | "siteAssistantSecretSealer" | "siteAssistantSecretKeyring" | "adminExecutionCredentialRepo"> }, _optional = {}) {
   const writeExecutionCredential = (input: Parameters<typeof setExecutionCredential>[1]) => setExecutionCredential(
     { repo: deps.adminExecutionCredentialRepo, sealer: deps.siteAssistantSecretSealer, keyring: deps.siteAssistantSecretKeyring, clock: deps.clock },
-    input,
+    // The shared route only accepts numbers, so `0` (the settings ledger's own "unset") is how a
+    // client says "remove the limit"; an omitted field still keeps it.
+    input.maxTokens === 0 ? { ...input, maxTokens: null } : input,
   );
-  const putDeps = { ...adminRoutePortDeps({ deps }), writeExecutionCredential, errorMappings: EXECUTION_CREDENTIAL_ERRORS };
-  mountAdminJsonRoute({ errors, app, spec: assistantPutExecutionCredentialRoute, deps: putDeps }, adminRouteMountOptions({ operation: "routes/assistant/put-execution-credential", authorization: "direct" }));
+  return { workspaceId: deps.workspaceId, writeExecutionCredential, errorMappings: EXECUTION_CREDENTIAL_ERRORS };
+}
+
+export const registerAdminAssistantPutExecutionCredentialRoute: AssistantSettingsRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
+  const putDeps = { ...adminRoutePortDeps({ deps }), ...executionCredentialWritePorts({ deps }) };
+  mountAdminJsonRoute({ errors, app, spec: assistantPutExecutionCredentialRoute, deps: putDeps }, {
+    ...adminRouteMountOptions({ operation: "routes/assistant/put-execution-credential", authorization: "direct" }),
+    requestDeps: ({ req, deps: mounted }) => ({
+      ...mounted, writeExecutionCredential: input => mounted.writeExecutionCredential(
+        input.providerId === undefined ? { ...input, providerId: readProviderQuery({ value: req.query?.providerId }) } : input,
+      ),
+    }),
+  });
 };
 
-export const registerAdminAssistantDeleteExecutionCredentialRoute: AssistantSettingsRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
-  const clearExecutionCredential = (input: { workspaceId: string; principalId: string }) => deleteExecutionCredential({
+/** The browser and assistant remove the same operator-scoped envelope. */
+export function executionCredentialClearPorts({ deps }: { deps: Pick<AssistantSettingsRouteDeps, "workspaceId" | "clock" | "adminExecutionCredentialRepo"> }, _optional = {}) {
+  const clearExecutionCredential = (input: { workspaceId: string; principalId: string; providerId?: string | null }) => deleteExecutionCredential({
     deps: { repo: deps.adminExecutionCredentialRepo, clock: deps.clock }, ...input,
   });
+  return { workspaceId: deps.workspaceId, clearExecutionCredential };
+}
+
+export const registerAdminAssistantDeleteExecutionCredentialRoute: AssistantSettingsRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
+  const ports = executionCredentialClearPorts({ deps });
   mountAdminJsonRoute(
-    { errors, app, spec: assistantDeleteExecutionCredentialRoute, deps: { ...adminRoutePortDeps({ deps }), clearExecutionCredential } },
-    adminRouteMountOptions({ operation: "routes/assistant/delete-execution-credential", authorization: "direct" }),
+    { errors, app, spec: assistantDeleteExecutionCredentialRoute, deps: { ...adminRoutePortDeps({ deps }), ...ports } },
+    {
+      ...adminRouteMountOptions({ operation: "routes/assistant/delete-execution-credential", authorization: "direct" }),
+      requestDeps: ({ req, deps: mounted }) => ({
+        ...mounted, clearExecutionCredential: input => {
+          const providerId = readProviderQuery({ value: req.query?.providerId });
+          return ports.clearExecutionCredential(providerId === undefined ? input : { ...input, providerId });
+        },
+      }),
+    },
   );
 };
 

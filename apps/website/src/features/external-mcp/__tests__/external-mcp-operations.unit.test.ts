@@ -73,7 +73,7 @@ test("OAuth refresh errors never send provider credentials to the model", async 
   let connected = false;
   const externalMcpOAuth = { tokenResolver: { resolveAccessToken: async () => { throw new Error("Bearer n04-private-refresh-token"); } } } as never;
   const result = await probeExternalMcpServer({ deps: { ...deps, externalMcpOAuth, connect: async () => { connected = true; throw new Error("must not connect"); } }, serverId: "hosted" });
-  assert.deepEqual(result, { ok: false, status: 502, body: { error: "its OAuth access token could not be obtained: OAuth token resolution failed — reconnect this server in Settings → External MCP", code: "MCP_SERVER_UNREACHABLE" } });
+  assert.deepEqual(result, { ok: false, status: 502, body: { error: "its OAuth access token could not be obtained: OAuth token resolution failed — reconnect this server in Integrations → External MCP", code: "MCP_SERVER_UNREACHABLE" } });
   assert.equal(JSON.stringify(result).includes("n04-private-refresh-token"), false);
   assert.equal(connected, false);
 });
@@ -82,7 +82,7 @@ test("a credential decryption error cannot echo secret payloads", async () => {
   const deps = await fixture({ authMode: "static_env", accessToken: "stored-token" });
   const siteAssistantSecretSealer = { open: async () => { throw new Error("n04-private-decrypted-payload"); } } as never;
   const result = await probeExternalMcpServer({ deps: { ...deps, siteAssistantSecretSealer, connect: async () => { throw new Error("must not connect"); } }, serverId: "hosted" });
-  assert.deepEqual(result, { ok: false, status: 502, body: { error: "its stored access token could not be decrypted — re-enter it in Settings → External MCP", code: "MCP_SERVER_UNREACHABLE" } });
+  assert.deepEqual(result, { ok: false, status: 502, body: { error: "its stored access token could not be decrypted — re-enter it in Integrations → External MCP", code: "MCP_SERVER_UNREACHABLE" } });
   assert.equal(JSON.stringify(result).includes("n04-private-decrypted-payload"), false);
 });
 
@@ -94,7 +94,7 @@ test("typed OAuth revocation remains a safe, actionable 409", async () => {
   const result = await probeExternalMcpServer({ deps: { ...deps, externalMcpOAuth }, serverId: "hosted" });
   assert.equal(result.ok, false);
   assert.equal(result.status, 409);
-  assert.equal(result.body.error, "its authorization expired or was revoked — reconnect it in Settings → External MCP");
+  assert.equal(result.body.error, "its authorization expired or was revoked — reconnect it in Integrations → External MCP");
   assert.equal(result.body.code, "EXTERNAL_MCP_REAUTH_REQUIRED");
 });
 
@@ -102,7 +102,7 @@ test("stored environment decryption failure uses fixed copy instead of a raw par
   const deps = await fixture({ env: "API_KEY=env-secret" });
   const siteAssistantSecretSealer = { open: async () => { throw new Error("env-secret-in-crypto-error"); } } as never;
   const result = await probeExternalMcpServer({ deps: { ...deps, siteAssistantSecretSealer }, serverId: "hosted" });
-  assert.deepEqual(result, { ok: false, status: 502, body: { error: "stored credentials could not be decrypted — check the site credential store and re-enter them in Settings → External MCP", code: "MCP_SERVER_UNREACHABLE" } });
+  assert.deepEqual(result, { ok: false, status: 502, body: { error: "stored credentials could not be decrypted — check the site credential store and re-enter them in Integrations → External MCP", code: "MCP_SERVER_UNREACHABLE" } });
   assert.equal(JSON.stringify(result).includes("env-secret"), false);
 });
 

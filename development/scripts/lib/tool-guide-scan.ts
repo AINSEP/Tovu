@@ -64,6 +64,8 @@ const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\-]
 const SNAKE = "[a-z][a-z0-9]*(?:_[a-z0-9]+)+";
 const CALL_TOKEN = new RegExp(`(?<![${WORD_CHAR}$.{])(${SNAKE})(?=\\()`, "g");
 const BACKTICK_TOKEN = new RegExp(`\`(${SNAKE})\``, "g");
+// An explicit gateway field is a tool reference even if the misspelling changes its entire domain.
+const GATEWAY_TOKEN = /\btoolId["']?\s*:\s*["']([a-z][a-z0-9_.-]*)["']/g;
 /** `agent_plugin_<id>`: a tool-name template the scanner cannot check against the catalog. */
 const PLACEHOLDER_TOKEN = new RegExp(`(?<![${WORD_CHAR}$])(${SNAKE}_<[a-z][a-z-]*>)`, "g");
 
@@ -102,13 +104,17 @@ const firstSegment = (name: string): string => name.split(/[_.-]/, 1)[0] ?? name
  * first word of some tool name (`menus_list_menus` shares `menus` with `menus_list`): that is how a
  * renamed or invented tool is told apart from SQL (`json_each(`) or a helper (`some_helper(`).
  */
-function unknownCallsIn({ source, known, domains }: { source: GuideSource; known: ReadonlySet<string>; domains: ReadonlySet<string> }): UnknownCall[] {
+function unknownCallsIn({ source, known, domains, ids }: { source: GuideSource; known: ReadonlySet<string>; domains: ReadonlySet<string>; ids: ReadonlySet<string> }): UnknownCall[] {
   const tokens = new Set<string>();
   for (const pattern of [CALL_TOKEN, BACKTICK_TOKEN]) {
     for (const match of source.text.matchAll(pattern)) {
       const token = match[1] ?? "";
       if (!known.has(token) && domains.has(firstSegment(token))) tokens.add(token);
     }
+  }
+  for (const [, token] of source.text.matchAll(GATEWAY_TOKEN)) {
+    // Input property names and wire aliases cannot address a registry tool through a gateway.
+    if (token !== undefined && !ids.has(token)) tokens.add(token);
   }
   for (const match of source.text.matchAll(PLACEHOLDER_TOKEN)) tokens.add(match[1] ?? "");
   return [...tokens].map((token) => ({ token, source: source.path, kind: source.kind }));
@@ -127,9 +133,11 @@ export function scanToolGuides(
   _optional: Record<string, never> = {},
 ): GuideScan {
   const ids = [...new Set([...names.toolIds, ...names.localNames])];
+  const registeredIds = new Set(names.toolIds);
   const known = new Set([...ids, ...names.wireNames, ...names.knownProperties]);
   const domains = new Set([...ids, ...names.wireNames].map(firstSegment));
-  const named = sources.flatMap((source) => mentionsIn({ source, ids }));
-  const unknownCalls = sources.flatMap((source) => unknownCallsIn({ source, known, domains }));
+  const mentionIds = [...new Set([...ids, ...names.wireNames])];
+  const named = sources.flatMap((source) => mentionsIn({ source, ids: mentionIds }));
+  const unknownCalls = sources.flatMap((source) => unknownCallsIn({ source, known, domains, ids: registeredIds }));
   return { named, gatewayForm: named.filter((mention) => mention.form === "gateway"), unknownCalls };
 }

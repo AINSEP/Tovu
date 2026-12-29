@@ -46,3 +46,19 @@ test('a preview-switcher theme choice is not a consent preview; only the loopbac
   assert.deepEqual(await (await fetch(`${base}/switcher`)).json(), { preview: false });
   assert.deepEqual(await (await fetch(`${base}/shot`)).json(), { preview: true });
 });
+
+// Regression: publishing pins the theme it exports, so its pages come from the same loopback app a
+// screenshot uses. Counting that as a preview published every pinned-theme site without its banner.
+test('a static export of a chosen theme is a published copy, not a consent preview', async t => {
+  const host = createTovuSiteConsentHost({});
+  const app = express();
+  applyRenderThemeOverride({ app, themeId: 'studio-copy' });
+  app.get('/page', (request, response) => {
+    const { preview, exporting } = host.request({ request });
+    response.json({ preview, exporting });
+  });
+  const base = await startTestServer(app, t);
+  const exported = await fetch(`${base}/page`, { headers: { 'x-tovu-static-export': '1' } });
+  assert.deepEqual(await exported.json(), { preview: false, exporting: true });
+  assert.deepEqual(await (await fetch(`${base}/page`)).json(), { preview: true, exporting: false });
+});

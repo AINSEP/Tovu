@@ -12,6 +12,7 @@ import {
   PREVIEW_WIDTH_PX,
   type PreviewCapturePorts,
 } from "./site-preview.ts";
+import { readMainSources } from "../../test-support/main-source.test-support.ts";
 
 const target = { siteDir: '/sites/alpha', port: 8123, partition: 'persist:alpha' };
 function captureHarness(failure?: 'capture' | 'store' | 'store-null') {
@@ -136,7 +137,7 @@ test("no admitted server means nothing to capture", () => {
 });
 
 test('production preview wiring schedules only from live guests and uses the tested session predicate', () => {
-  const main = readFileSync(new URL('../index.ts', import.meta.url), 'utf8');
+  const main = readMainSources();
   const ipc = readFileSync(new URL('../../project-ipc.ts', import.meta.url), 'utf8');
   assert.match(main, /allowed: \(\{ owner, guest, target \}\) => isLivePreviewGuestAllowed\(/);
   assert.match(main, /partitionSession: desktopPartitions\.siteSession\(\{ partition: target\.partition \}\)/);

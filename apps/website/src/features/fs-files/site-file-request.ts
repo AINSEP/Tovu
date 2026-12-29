@@ -3,6 +3,7 @@ import { realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { resolveFsFilePath } from './fs-files.js';
 import { FsFilePathError } from "@jini-ai/platform/fs/guarded-reader";
+import { orFallbackSync } from "@jini-ai/core/errors/idioms";
 import { FS_ROOT_IDS, resolveFsRoots, type FsRootId } from './layout.js';
 import { FS_FOLDER_READ_RECOVERY } from "@tovu/contracts/fs-folder-recovery";
 
@@ -57,7 +58,7 @@ function resolveRootPathOrThrow({ routeDeps, root }: { routeDeps: SiteFileReques
 
 /** Whether a known root id currently resolves to a folder (only `custom` can be unset). */
 function hasRootPath({ routeDeps, root }: { routeDeps: SiteFileRequestDeps; root: string }, _optional = {}): boolean {
-  try { resolveRootPathOrThrow({ routeDeps, root }, {}); return true; } catch { return false; }
+  return orFallbackSync({ work: () => { resolveRootPathOrThrow({ routeDeps, root }, {}); return true; }, fallback: false, step: "Check a file root is set" });
 }
 
 /** Select the final read base separately from root-id lookup. Every target is checked again by
@@ -113,7 +114,7 @@ function readRequestPath({ requestedPath, scope, root, filesystemAccess }: {
 /** `auth.json` is too common a name for the shared basename deny list, but inside `.codex` it is the
  *  Codex CLI's login, which local-full reads must never reach. A symlink to it is followed first. */
 function isCodexLogin({ target }: { target: string }, _optional = {}): boolean {
-  const real = (() => { try { return realpathSync(target); } catch { return target; } })();
+  const real = orFallbackSync({ work: () => realpathSync(target), fallback: target, step: "Resolve a read target's real path" });
   return basename(real) === 'auth.json' && basename(dirname(real)) === '.codex';
 }
 
@@ -130,10 +131,7 @@ export function resolveSiteFileRequest({ routeDeps, root, relativePath }: {
     const siteRoot = resolveFsFilePath({ rootPath: routeDeps.siteBinding.dir, relativePath: '.' });
     const requestedPath = (relativePath ?? '.').replace(/^~\//, () => homeDir + sep);
     const filesystemAccess = routeDeps.filesystemAccess?.() ?? 'restricted';
-    // Owner 2026-12-16: a local owner run already reaches any absolute path, so an unpicked custom
-    // root must not stop it; the read is based on the site instead and keeps every deny rule.
-    const ownAbsolute = filesystemAccess === 'local-full' && isAbsolute(requestedPath);
-    const lookupRoot = ownAbsolute && root === 'custom' && !hasRootPath({ routeDeps, root }) ? 'site' : root;
+    const lookupRoot = readLookupRoot({ routeDeps, root, requestedPath, filesystemAccess });
     const selected = resolveRootPathOrThrow({ routeDeps, root: lookupRoot }, {});
     const scope = resolveReadScope({ siteDir: routeDeps.siteBinding.dir, siteRoot, root: lookupRoot, rootPath: selected });
     const request = readRequestPath({ requestedPath, scope, root: lookupRoot, filesystemAccess }, {});
@@ -141,8 +139,21 @@ export function resolveSiteFileRequest({ routeDeps, root, relativePath }: {
     if (isCodexLogin({ target })) throw new FsFilePathError({ message: 'path is a credential file and is never readable' });
     return { rootPath: request.ioRoot, relativePath: relative(request.ioRoot, target) || '.' };
   } catch (error) {
-    if (error instanceof FsFilePathError) throw new FsFilePathError({ message: `${error.message}. ${FS_FOLDER_READ_RECOVERY}` });
-    throw error;
+    throw withReadRecovery(error);
   }
+}
+
+/** A path refusal carries the folder-read recovery sentence; any other failure passes through unchanged. */
+function withReadRecovery(error: unknown): unknown {
+  return error instanceof FsFilePathError ? new FsFilePathError({ message: `${error.message}. ${FS_FOLDER_READ_RECOVERY}` }) : error;
+}
+
+function readLookupRoot({ routeDeps, root, requestedPath, filesystemAccess }: {
+  routeDeps: SiteFileRequestDeps; root: string; requestedPath: string; filesystemAccess: FilesystemAccess;
+}, _optional = {}): string {
+  // Owner 2026-12-16: a local owner run already reaches any absolute path, so an unpicked custom
+  // root must not stop it; the read is based on the site instead and keeps every deny rule.
+  const ownAbsolute = filesystemAccess === 'local-full' && isAbsolute(requestedPath);
+  return ownAbsolute && root === 'custom' && !hasRootPath({ routeDeps, root }) ? 'site' : root;
 }
 

@@ -9,6 +9,7 @@ import { getExportRunSnapshot, startExportRun } from "../export-run-binding.js";
 import type { ExportRunReportLike } from "@jini-ai/devops/deploy/site/export-run";
 import { deploymentsDerivedRisk } from "@jini-ai/devops/deploy/site/tool-registrations";
 import { buildDeploymentsRegistrations, type DeploymentsToolDeps } from "../tool-registrations.js";
+import { disableServerForms } from "#src/features/site-export/server-forms";
 import { capabilityCard } from "../capability-card.js";
 
 const report = (): ExportRunReportLike => ({
@@ -23,7 +24,7 @@ function deps(exportSiteBound: DeploymentsToolDeps["exportSiteBound"]): Deployme
     authorize: async () => ({ allowed: true, reason: "test-grant" }), exportSiteBound };
 }
 function tools(d: DeploymentsToolDeps) {
-  return new Map(buildDeploymentsRegistrations(d).map(tool => [tool.descriptor.id, tool]));
+  return new Map(buildDeploymentsRegistrations(d, { disableServerForms }).map(tool => [tool.descriptor.id, tool]));
 }
 const ctx = () => ({ principal: { id: "admin-1", kind: "user" as const }, signal: new AbortController().signal, input: {} });
 

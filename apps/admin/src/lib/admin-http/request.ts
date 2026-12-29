@@ -1,13 +1,14 @@
 import { shouldRetryAfterReconnect } from "@jini-ai/admin/browser/server-reconnect";
 import { decodeApiError } from "@jini-ai/protocol";
-import { redactSecretShapes } from "@tovu/contracts/secret-redaction";
+import { redactPageMessage, redactSecretShapes } from "@tovu/contracts/secret-redaction";
 import { createAdminHttp } from "@jini-ai/admin/shell/lib/admin-http/request";
 import { AdminApiError } from "@jini-ai/core/admin-runtime";
 import type { AdminHttpOptions } from "@jini-ai/core/admin-runtime";
 
-import { adminFailureChannel, isPageWideFailure, publishAdminFailure } from "../admin-failure-channel";
+import { adminFailureChannel, isPageWideFailure, publishAdminFailure, reportReadFailure } from "../admin-failure-channel";
 import { isPageUnloading } from "@jini-ai/admin/shell/lib/page-lifecycle";
 import { serverReconnect } from "../server-reconnect";
+import { errorIdOfBody, withNextAction } from "./next-action";
 import { UPSTREAM_REFUSED_HEADER, UPSTREAM_REFUSED_VALUE } from "../../../dev-proxy-delivery-proof";
 import { BASE } from "@jini-ai/admin/shell/lib/admin-http/config";
 
@@ -60,14 +61,25 @@ export const API_UNREACHABLE_CODE = "API_UNREACHABLE";
 export const REQUEST_TIMEOUT_CODE = "REQUEST_TIMEOUT";
 
 /** How long a request may go unanswered before {@link fetchOrThrowUnreachable} gives up on it.
- *  Most real calls through `request()` are CRUD round trips measured in low tens of milliseconds
- *  locally, and the few genuinely long-running operations (static export/publish) are start/poll,
- *  never a single blocking call — EXCEPT `uploadMedia`, which sends a whole file as base64 JSON
- *  through this same seam and can legitimately run long: `server/runtime/composition/app.ts` accepts request bodies up
- *  to 15mb (`express.json({ limit: "15mb" })`), which a slow/mobile upload could take the better
- *  part of a minute to send. 60s comfortably covers that worst real case while staying far short of
- *  "hangs forever" — the failure this timeout exists to convert into something visible. */
+ *  Ordinary calls are CRUD round trips of tens of milliseconds locally, and static export/publish is
+ *  start/poll, so 60s is far beyond any healthy answer while still short of "hangs forever".
+ *  Uploads are the exception: see {@link UPLOAD_BODY_BYTES}. */
 const DEFAULT_REQUEST_TIMEOUT_MS = 60_000;
+
+/** A body over this is an upload and gets no deadline: `fetch` reports no upload progress, so a
+ *  fixed one cuts off a large file on a slow link while its bytes are still moving. Sized by the
+ *  body rather than by caller so uploads bound inside `@jini-ai` screens are covered too. */
+const UPLOAD_BODY_BYTES = 1024 * 1024;
+
+/** Deadlines this client made itself: an upload drops ours, never a caller's own signal. */
+const ownDeadlines = new WeakSet<AbortSignal>();
+
+/** @complexity O(1): a Blob's size or a string's length, neither copied. */
+function withoutUploadDeadline({ init }: { init: RequestInit }, _optional: Record<string, never> = {}): RequestInit {
+  const { body, signal } = init;
+  const bytes = body instanceof Blob ? body.size : typeof body === "string" ? body.length : 0;
+  return bytes > UPLOAD_BODY_BYTES && signal && ownDeadlines.has(signal) ? { ...init, signal: null } : init;
+}
 
 function timeoutApiMessage({ ms }: { ms: number }): string {
   return `The Tovu API did not respond within ${ms / 1000}s — the browser may be out of free connections for this origin (try closing other admin tabs) or the server is unresponsive`;
@@ -169,6 +181,18 @@ type AdminApiBasePath = "/api/admin/v1" | "/api/admin/storage" | "/api/assistant
 /** Per-call options for {@link request}, {@link requestOnce} and {@link authenticatedAdminRequest}. */
 export type AuthenticatedAdminRequestOptions = AdminHttpOptions<ApiError, AdminApiBasePath, "page">;
 
+/** A host that makes no sites answers the import history read this way. The Import tab says so
+ * itself, so it is not an incident; a busy or damaged history has its own code and still reports.
+ * A plugin that cannot start returns PLUGIN_LOAD_FAILED with a reason for the row. A page
+ * failure would cover that reason with a generic notice.
+ * @complexity O(path length). */
+function isExpectedRefusal({ method, path, status, code }: { method: string; path: string; status: number; code?: string }): boolean {
+  if (method === "PATCH" && status === 500 && code === "PLUGIN_LOAD_FAILED") {
+    return /^\/workspaces\/[^/]+\/plugins\/[^/?]+$/.test(path);
+  }
+  return method === "GET" && status === 503 && code === "UNAVAILABLE" && /\/site-imports(\?|$)/.test(path);
+}
+
 /**
  * The one composed session client (`createAdminHttp`, `@jini-ai/admin`). Every behaviour rule lives
  * there; this host binds Tovu's error class, copy, reconnect policy, failure channel and session
@@ -189,13 +213,17 @@ const bindAdminHttp = (timeoutMs: number) => createAdminHttp<ApiError, AdminApiB
   timeoutMs,
   ports: {
     // Resolved at call time, so a test's stubbed global fetch/AbortSignal is the one used.
-    fetch: ({ url, init }) => fetch(url, init),
-    timeoutSignal: ({ ms }) => AbortSignal.timeout(ms),
+    fetch: ({ url, init }) => fetch(url, withoutUploadDeadline({ init })),
+    timeoutSignal: ({ ms }) => {
+      const signal = AbortSignal.timeout(ms);
+      ownDeadlines.add(signal);
+      return signal;
+    },
     isPageUnloading: () => isPageUnloading(),
     resolveBasePath: ({ basePath }) => basePath ?? BASE,
     isUpstreamRefused: ({ response }) => response.headers.get(UPSTREAM_REFUSED_HEADER) === UPSTREAM_REFUSED_VALUE,
     decodeApiError: (required, optional) => decodeApiError(required, optional),
-    createError: (required, optional) => new ApiError(required, optional),
+    createError: (required, optional) => new ApiError({ ...required, message: withNextAction({ message: required.message, body: optional?.body }) }, optional),
     isRequestError: (required): required is { error: ApiError } => required.error instanceof ApiError,
     messages: {
       timeout: timeoutApiMessage,
@@ -210,9 +238,14 @@ const bindAdminHttp = (timeoutMs: number) => createAdminHttp<ApiError, AdminApiB
     },
     getFailureGeneration: () => adminFailureChannel.getGeneration(),
     reportFailure: ({ error, path, method, generation, basePath, failureEntry }) => {
+      // Diagnostic uploads are best effort, so their delivery failures should stay in the collector.
+      if (basePath === BASE && method === "POST" && path === "/telemetry") return;
       // A 4xx is the caller's to explain; only a final 5xx or no-response failure is page-wide.
+      if (isExpectedRefusal({ method, path, status: error.status, code: error.code })) return;
       if (!isPageWideFailure({ status: error.status, method, code: error.code })) return;
-      publishAdminFailure({ body: error.body, path, method, status: error.status, generation, ...(failureEntry ? { entry: failureEntry } : {}) }, { basePath });
+      const report = () => publishAdminFailure({ body: error.body, path, method, status: error.status, generation, ...(failureEntry ? { entry: failureEntry } : {}) }, { basePath });
+      if ((method ?? "GET") === "GET") reportReadFailure({ path, report });
+      else report();
     },
   },
 });
@@ -234,6 +267,11 @@ export const request = adminHttp.request;
  *  every native screen; paths are relative to the explicitly selected local API prefix. */
 export const authenticatedAdminRequest = adminHttp.authenticatedAdminRequest;
 
+
+/** Screen diagnostics need to mask short credential values as well as host-specific keys. */
+export function redactAdminErrorText({ text }: { text: string }, _optional = {}): string {
+  return redactPageMessage({ text: redactSecretShapes({ text }).text, limit: 4096 });
+}
 
 /**
  * Shared translation from a thrown request error to operator-facing copy — the "opt-out by
@@ -268,15 +306,19 @@ export const authenticatedAdminRequest = adminHttp.authenticatedAdminRequest;
  * would be a regression, not a fix — see the audit fix's own instruction to preserve each
  * screen's existing per-code copy rather than picking one.
  *
- * @complexity O(1) — one `instanceof` check, no iteration.
- * @overallScore 100
+ * The diagnostic form includes the wire code and redacts the combined text before display.
+ * @complexity O(1) by default, O(n) in the diagnostic text length otherwise.
  */
-export function describeApiError({ e, fallback }: { e: unknown; fallback: string }, _optional: Record<string, never> = {}): string {
-  if (e instanceof ApiError) return e.message || fallback;
-  return fallback;
+export function describeApiError({ e, fallback }: { e: unknown; fallback: string }, { includeCode = false }: { includeCode?: boolean } = {}): string {
+  if (!(e instanceof ApiError)) return fallback;
+  const message = e.message || fallback;
+  if (!includeCode) return message;
+  const safeMessage = redactAdminErrorText({ text: message });
+  const safeCode = e.code && redactAdminErrorText({ text: e.code });
+  return safeCode ? `${safeMessage} (${safeCode})` : safeMessage;
 }
 
-/** The server incident reference, available only on a host API error with a string id. */
+/** The server incident reference, available only on a host API error that carries one. */
 export function apiErrorIdOf({ error }: { error: unknown }, _optional: Record<string, never> = {}): string | undefined {
-  return error instanceof ApiError && typeof error.body?.errorId === "string" ? error.body.errorId : undefined;
+  return error instanceof ApiError ? errorIdOfBody({ body: error.body }) : undefined;
 }

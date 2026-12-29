@@ -152,7 +152,7 @@ test("an expired-token connection raises the re-auth surface, naming the server"
   assert.ok(Number(resource?._meta?.[MCP_UI_EXPIRES_AT_META_KEY]) > Date.now(), "the notice must carry its countdown deadline");
   const html = resource?.text ?? "";
   assert.match(html, /Higgsfield \(test\)/, "the dialog must name the actual server, not a generic message");
-  assert.match(html, /Settings.*External MCP/, "the dialog must point at the existing Settings authorize flow");
+  assert.match(html, /Integrations → External MCP/, "the dialog must point at the existing Integrations authorize flow");
 
   // Deliver the acknowledgement so the parked call resolves and the test does not leak a timer.
   const exchangeId = exchangeIdFromEmission(emitted[0]!);
@@ -168,7 +168,7 @@ test("an expired-token connection raises the re-auth surface, naming the server"
     currentStatus: "needs_reauth",
     note:
       "The administrator acknowledged the reconnect notice for \"Higgsfield (test)\". Its status is still " +
-      "'needs_reauth' — ask them to confirm they finished in Settings → External MCP before retrying, or " +
+      "'needs_reauth' — ask them to confirm they finished in Integrations → External MCP before retrying, or " +
       "call this tool again once they say they have.",
   });
 });
@@ -217,7 +217,7 @@ test("without a dialog channel, an unlabelled OAuth server returns reconnect ins
     promptShown: false,
     serverId: SERVER_ID,
     label: SERVER_ID,
-    note: 'This execution context cannot show an interactive dialog. Tell the administrator directly: "higgsfield-test" needs to be reconnected — open Settings → External MCP and click Reconnect on higgsfield-test.',
+    note: 'This execution context cannot show an interactive dialog. Tell the administrator directly: "higgsfield-test" needs to be reconnected — open Integrations → External MCP and click Reconnect on higgsfield-test.',
   });
   assert.equal(surfaceExchanges.size(), 0);
 });
@@ -447,14 +447,70 @@ test("nullish reauth input is rejected as a validation error", async () => {
   const surfaceExchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
   const toolExecutor = buildRealReauthToolExecutor(repo, surfaceExchanges);
 
-  for (const input of [null, undefined]) {
+  // null fails at the shared object gate. A call that sends no input at all is a call with no
+  // arguments (Jini core), so it reaches validation, which names the missing id.
+  const expectedError = new Map<unknown, string>([
+    [null, `${EXTERNAL_MCP_REAUTH_PROMPT_TOOL_ID}: send one input object containing the tool's fields.`],
+    [undefined, `${EXTERNAL_MCP_REAUTH_PROMPT_TOOL_ID}: 'id' is required.`],
+  ]);
+  for (const [input, error] of expectedError) {
     const executed = await toolExecutor.execute({ principal: { id: PRINCIPAL }, run: { id: "run-nullish-input" }, toolId: EXTERNAL_MCP_REAUTH_PROMPT_TOOL_ID, input });
 
     assert.equal(executed.status, "failed");
     assert.equal(executed.errorKind, "validation");
-    // Nullish input fails at the shared object gate; {} above still exercises the domain's id check.
-    assert.equal(executed.error, `${EXTERNAL_MCP_REAUTH_PROMPT_TOOL_ID}: send one input object containing the tool's fields.`);
+    assert.equal(executed.error, error);
   }
+  assert.equal(surfaceExchanges.size(), 0);
+});
+
+// A connection id the model got wrong, or a connection with nothing to reconnect, is a refusal the
+// model can act on — not a server fault. These three used to leave the handler as `Error`s, which the
+// executor files as `internal` (an incident id and a 500) instead of `validation`.
+test("a reconnect notice for an unknown connection id is a validation refusal naming the reconnect step", async () => {
+  const repo = new InMemoryExternalMcpServerRepo();
+  const surfaceExchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
+  const toolExecutor = buildRealReauthToolExecutor(repo, surfaceExchanges);
+
+  const executed = await toolExecutor.execute({ principal: { id: PRINCIPAL }, run: { id: "run-unknown-id" }, toolId: EXTERNAL_MCP_REAUTH_PROMPT_TOOL_ID, input: { id: "no-such-server" } });
+
+  assert.equal(executed.status, "failed");
+  assert.equal(executed.errorKind, "validation", `expected 'validation', got ${JSON.stringify(executed)}`);
+  assert.match(executed.error ?? "", /"no-such-server" is disconnected/);
+  assert.match(executed.error ?? "", /Do not retry this tool/);
+  assert.equal(surfaceExchanges.size(), 0);
+});
+
+test("a reconnect notice for a connection with no OAuth client identity is a validation refusal", async () => {
+  const repo = await makeOAuthServerFixture("needs_reauth");
+  const record = await repo.findByServerId({ workspaceId: WORKSPACE, serverId: SERVER_ID });
+  assert.ok(record, "fixture setup: the row must exist");
+  await repo.upsert({ ...record, oauthProviderId: null, oauthClientId: null });
+  const surfaceExchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
+  const toolExecutor = buildRealReauthToolExecutor(repo, surfaceExchanges);
+
+  const executed = await toolExecutor.execute({ principal: { id: PRINCIPAL }, run: { id: "run-no-client-kind" }, toolId: EXTERNAL_MCP_REAUTH_PROMPT_TOOL_ID, input: { id: SERVER_ID } });
+
+  assert.equal(executed.errorKind, "validation", `expected 'validation', got ${JSON.stringify(executed)}`);
+  assert.match(executed.error ?? "", /Higgsfield \(test\)" is disconnected/);
+  assert.equal(surfaceExchanges.size(), 0);
+});
+
+test("a reconnect notice for a connection that does not use OAuth is a validation refusal naming that connection", async () => {
+  const repo = new InMemoryExternalMcpServerRepo();
+  const keyring = new InMemoryKeyring();
+  const sealer = new AesGcmSecretSealer({ keyring });
+  const clock = { nowMs() { return Date.parse(this.nowIso()); }, nowIso: () => "2026-09-02T00:00:00.000Z" };
+  await saveExternalMcpServer({ repo, sealer, keyring, clock }, {
+    workspaceId: WORKSPACE, serverId: "static-server-kind", label: "", transport: "stdio", authMode: "static_env", enabled: true,
+    command: "npx", args: "", allowedToolNames: "", writeAllowedToolNames: "", principalId: PRINCIPAL,
+  });
+  const surfaceExchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
+  const toolExecutor = buildRealReauthToolExecutor(repo, surfaceExchanges);
+
+  const executed = await toolExecutor.execute({ principal: { id: PRINCIPAL }, run: { id: "run-not-oauth-kind" }, toolId: EXTERNAL_MCP_REAUTH_PROMPT_TOOL_ID, input: { id: "static-server-kind" } });
+
+  assert.equal(executed.errorKind, "validation", `expected 'validation', got ${JSON.stringify(executed)}`);
+  assert.match(executed.error ?? "", /'static-server-kind' does not use OAuth authorization/);
   assert.equal(surfaceExchanges.size(), 0);
 });
 

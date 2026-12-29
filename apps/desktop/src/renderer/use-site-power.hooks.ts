@@ -24,6 +24,7 @@ import { reportShellTelemetry } from './product-telemetry.js';
 
 import { readDesktopIpcFailure } from '../contracts/desktop-ipc-failure.js';
 import { runnerInventoryBridge } from './runner-api.js';
+import { shellIncidentReporter } from './shell-incident-reporter.js';
 import type { SiteLifecycleStatus, SitePowerInput, SitePowerReply, SiteRecord } from '../contracts/project.js';
 import { desktopCopy, runtimeLocale } from '../desktop-i18n.js';
 import { omitKeys } from '@jini-ai/core/records';
@@ -284,8 +285,9 @@ async function runCardPower({ input, bridge }: { input: SitePowerInput; bridge: 
     if ("kind" in reply) return describePowerReply({ reply });
     applyCardPowerRecord({ action, id, record: reply }, { onSiteUpdated, onStarted });
     return null;
-  } catch {
-    return 'The desktop bridge disconnected. Reopen Projects to check whether the site changed state.';
+  } catch (error) {
+    const { errorId } = shellIncidentReporter.record({ error, step: 'Power the site from its card', operation: 'desktop.site-power' });
+    return 'The desktop bridge disconnected. Reopen Projects to check whether the site changed state. Reference ' + errorId + '.';
   }
 }
 

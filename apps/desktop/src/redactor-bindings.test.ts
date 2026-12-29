@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 
-import { redactLocalText } from "@jini-ai/diagnostics/local-text";
+import { redactLocalText } from "@jini-ai/observability/local-text";
 import { redactTovuLocalText } from "@tovu/contracts/diagnostics-redaction";
 
 /**
@@ -41,3 +41,16 @@ for (const file of BOUND_FILES) {
     assert.doesNotMatch(source, /\bredactLocalText\b/);
   });
 }
+
+test("desktop diagnostics mask complete URL segments and preserve adjacent prose", () => {
+  for (const [text, expected] of [
+    ["See (https://example.org/release(v2),stable/token/part(a),rest).", "See (https://example.org/release(v2),stable/token/[REDACTED:url_credentials])."],
+    ["https://example.org/token/part(a),/file?page=2", "https://example.org/token/[REDACTED:url_credentials]/file?page=2"],
+    ["https://example.org/token/part(a),?page=2", "https://example.org/token/[REDACTED:url_credentials]?page=2"],
+    ["docs/token/example", "docs/token/example"],
+  ] as const) {
+    const masked = redactTovuLocalText({ text });
+    assert.equal(masked, expected);
+    assert.equal(redactTovuLocalText({ text: masked }), expected);
+  }
+});

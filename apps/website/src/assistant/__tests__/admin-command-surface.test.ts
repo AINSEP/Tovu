@@ -14,7 +14,7 @@ import { createNoopObservabilityPort, type OperationTrackingInput, type Operatio
 import { SURFACE_EXCHANGE_ID_PARAM, createSurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
 import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
 import { createRandomUuidGenerator, createSystemClock } from "@jini-ai/platform/system";
-import { createInMemoryToolAttemptAuditSink } from "@jini-ai/diagnostics/tool-audit/repo.memory";
+import { createInMemoryToolAttemptAuditSink } from "@jini-ai/observability/tool-audit/repo.memory";
 import { createAdminCommandSurface, type AdminCommandSurfaceDeps } from "../admin-command-surface.js";
 import type { ToolResultContentBlock } from "@jini-ai/core/contracts/tool-result-block";
 import { TOOL_FAILURE_RECOVERY_TOOL_ID } from "../tool-recovery-preset.js";
@@ -24,6 +24,7 @@ import { TOOL_ERROR_ID_PATTERN } from "../tool-recovery-preset.js";
 import { installFirstPartyToolContributors } from "../../server/runtime/composition/tool-catalog-manifest.js";
 import { issueToolFailureDiagnostic } from "@jini-ai/daemon/tool-recovery";
 import { InMemoryKeyring } from "../../features/webhooks/keyring.env.js";
+import { EgressRefusedError } from "@jini-ai/platform/http/guarded";
 import { AesGcmSecretSealer } from "@jini-ai/platform/secrets";
 import { InMemoryExternalMcpServerRepo } from "../../features/external-mcp/external-mcp-store.memory.js";
 import { saveExternalMcpServer } from "../../features/external-mcp/external-mcp-store.js";
@@ -115,6 +116,56 @@ function textOf(result: { readonly content: string | readonly ToolResultContentB
   return result.content;
 }
 
+test("a new site tool exposes the caller-safe outbound refusal as a typed error", async () => {
+  const toolId = "fixture_outbound";
+  const reason = "The site's outbound policy refused this address.";
+  const internalDetail = "Private transport detail";
+  const registration = fakeAllowedRegistration(toolId, async () => {
+    throw new EgressRefusedError({ message: internalDetail }, { callerSafeMessage: reason });
+  }, { type: "object", properties: {} });
+  const s = createAdminCommandSurface({ ...fakeRouteDeps(), reporter: testToolReporter() }, {
+    installExtensions: false, contributions, hostRegistrations: () => [registration],
+  });
+  const result = await s.executor.execute({ toolId, input: {}, principal: PRINCIPAL, run: RUN });
+  assert.equal(result.errorKind, "validation");
+  assert.ok(result.error?.includes(reason), "The tool result includes the specific refusal reason");
+  assert.equal(result.error?.includes(internalDetail), false);
+
+  const reply = await forCaller(s).executeTool(call(META_TOOLS.execute, { toolId, input: {} }));
+  assert.equal(reply.isError, true);
+  assert.ok(textOf(reply).includes(reason), "The reply preserves the specific refusal reason");
+  assert.equal(textOf(reply).includes(internalDetail), false);
+});
+
+test("installed and refreshed tools expose only the caller-safe outbound refusal", async () => {
+  const reason = "The site's outbound policy refused this address.";
+  const internalDetail = "Private transport detail";
+  const registration = (id: string) => withExtensionApprovalPolicy({
+    registration: fakeAllowedRegistration(id, async () => {
+      throw new EgressRefusedError({ message: internalDetail }, { callerSafeMessage: reason });
+    }, { type: "object", properties: {} }),
+    family: "installed-guidance",
+  });
+  const installed = "fixture_installed_outbound";
+  const refreshed = "fixture_refreshed_outbound";
+  const s = createAdminCommandSurface({ ...fakeRouteDeps(), reporter: testToolReporter() }, {
+    contributions,
+    registerInstalledExtensions: async ({ registry }) => {
+      registry.register(registration(installed));
+      assert.ok(registry.replaceAgentPluginRegistrations, "The registry exposes agent plugin replacement");
+      registry.replaceAgentPluginRegistrations({ registrations: [registration(refreshed)] });
+    },
+  });
+  await s.ready;
+
+  for (const toolId of [installed, refreshed]) {
+    const result = await s.executor.execute({ toolId, input: {}, principal: PRINCIPAL, run: RUN });
+    assert.equal(result.errorKind, "validation", toolId);
+    assert.ok(result.error?.includes(reason), toolId);
+    assert.equal(result.error?.includes(internalDetail), false, toolId);
+  }
+});
+
 test("a supplemental collision keeps the original gateway handler and admits the next sibling", async t => {
   const reporter = testToolReporter();
   const record = t.mock.method(reporter, "record");
@@ -164,7 +215,7 @@ test("search_tools finds a real tool in the real catalog, and every hit it retur
 const TRASH_LIST_PURPOSE = "List recently deleted items you can restore from the Trash.";
 // Tovu authors render_ui's purpose: Jini's generic one says "in the current conversation", wrong on a canvas screen.
 const RENDER_UI_PURPOSE = "Draw, show, or chart in the admin using an interactive surface.";
-const CREDENTIAL_SAVE_PURPOSE = "Open a secure human form to save or rotate a workspace credential by domain kind.";
+const CREDENTIAL_SAVE_PURPOSE = "Save an API key, token or password, or rotate a workspace credential, through a secure human form.";
 for (const [query, id, purpose, guidance] of [
   ["deleted pages", "trash_list_items", TRASH_LIST_PURPOSE, 'List items already in Trash, using entityTypes: ["post"] or omitting entityTypes to find deleted pages.'],
   ["draw", "assistant_render_ui", RENDER_UI_PURPOSE, "on the open screen's canvas when it has one"],
@@ -254,6 +305,14 @@ test("execute_delegated_tool maps a real tool's own thrown ForbiddenError (from 
   const result = await s.executeTool({ principal: PRINCIPAL, run: RUN, call: call("execute_delegated_tool", { toolId: "content_read.workspace", input: {} }) });
   assert.equal(result.isError, true);
   assert.match(textOf(result), /not authorized/);
+});
+
+test("a tool refusing for a missing permission says which one on the daemon's executor, not an internal fault", async () => {
+  const deniedDeps = { ...fakeRouteDeps(), authorize: async () => ({ allowed: false, reason: "no grant" }) };
+  const s = createAdminCommandSurface(Object.assign(deniedDeps, { reporter: testToolReporter() }), { installExtensions: false, contributions });
+  const result = await s.executor.execute({ principal: PRINCIPAL, run: RUN, toolId: "content_read.site", input: {} });
+  assert.equal(result.status, "failed");
+  assert.match(String(result.error), /TOOL_FORBIDDEN: .*is not authorized for '[\w.:-]+' \(no grant\)/);
 });
 
 test("execute_delegated_tool maps an already-aborted signal to a readable 'cancelled' error", async () => {

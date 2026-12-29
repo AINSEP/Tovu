@@ -68,8 +68,8 @@ test("with dev certs present, the site child gets an https API URL and every pro
   assert.equal(spawnedEnv?.TOVU_API_URL, "https://localhost:4801");
   assert.equal(await launched.ready(), true);
   assert.deepEqual(probes, [
-    ["https://127.0.0.1:4801/readyz", { certificate: cert, servername: "localhost" }],
-    ["https://127.0.0.1:4801/admin/", { certificate: cert, servername: "localhost" }],
+    ["https://localhost:4801/readyz", { certificate: cert, servername: "localhost" }],
+    ["https://localhost:4801/admin/", { certificate: cert, servername: "localhost" }],
   ]);
 
   assert.equal(await launched.tryRetire!(), true);

@@ -11,10 +11,42 @@ import { type Page } from "../support/bug-pin-fixtures.js";
 import { IsolatedJourneySite } from "../support/isolated-journey-site.js";
 import { type Locator } from "../support/bug-pin-fixtures.js";
 import path from "node:path";
+import { test as journeyTest } from "./_fixtures.js";
 
 // Preserve the retired configs' effective Chromium viewport (Desktop Chrome or browser default).
 // Nested test.use and explicit resizes still win.
 test.use({ viewport: { width: 1280, height: 720 } });
+
+journeyTest("a button dragged to the phone edge clears the desktop navigation", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await loginAsAdmin(page);
+  const sidebar = page.locator(".cms-nav");
+  const toggle = sidebar.locator(".cms-rail-toggle");
+  await expect(sidebar).toHaveClass(/is-rail/);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  const button = page.locator("button.chat-fab");
+  const box = await button.boundingBox();
+  expect(box).toBeTruthy();
+  const y = box!.y + box!.height / 2;
+  await page.mouse.move(box!.x + box!.width / 2, y);
+  await page.mouse.down();
+  await page.mouse.move(2, y, { steps: 12 });
+  await page.mouse.up();
+  await expect.poll(async () => (await button.boundingBox())?.x).toBeLessThan(30);
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  // Use the actual sidebar edge so both navigation widths exercise the same clearance.
+  const gap = () => page.evaluate(() => document.querySelector(".chat-fab")!.getBoundingClientRect().left
+    - document.querySelector(".cms-nav")!.getBoundingClientRect().right);
+  await expect.poll(gap).toBeGreaterThanOrEqual(16);
+  await toggle.click();
+  await expect(sidebar).not.toHaveClass(/is-rail/);
+  await expect.poll(gap).toBeGreaterThanOrEqual(16);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect.poll(async () => (await button.boundingBox())?.x).toBeLessThan(30);
+});
 
 /** Select the real per-user preference for pins that exercise a visible open-state FAB.
  * The owner-approved default now hides it; reload and wait for the saved preference instead
@@ -427,7 +459,7 @@ function registerSettingsSelectionPins({ test, viewport, SETTINGS }: { test: Ret
 
     test("admin tab bar: active tab underline and text", async ({ settingsPage: page }) => {
       await page.goto("/admin/addons/plugins");
-      const active = '.tab-bar-item[aria-selected="true"]';
+      const active = '.jini-ui-tab-bar-item[aria-selected="true"]';
       await expect(page.locator(active).first()).toBeVisible();
       expectPrimary(await swatch(page, { label: "admin tab bar underline", selector: active, property: "border-bottom-color" }));
       expectPrimary(await swatch(page, { label: "admin tab bar text", selector: active, property: "color" }));

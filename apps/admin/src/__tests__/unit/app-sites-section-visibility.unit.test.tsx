@@ -4,6 +4,9 @@ import { render, renderHook } from "@/__tests__/chat-surfaces-render";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "../../App";
+// Resolve the real lazy module before rendering so the routing assertion does not time
+// Vitest's first transform of the site transfer screens.
+import "../../features/import-export/ImportExport";
 import { appShellApiBody } from "../app-shell-api.fixture";
 import {
   resolveSiteSectionRouteGate,

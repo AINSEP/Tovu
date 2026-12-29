@@ -67,7 +67,9 @@ test("the warning names the env var, the key file, and the launcher that loads .
   assert.ok(text.includes(KEY_FILE), "the operator must be told where a key file would go");
   assert.match(text, /npm run desktop/);
   assert.match(text, /repo root/i);
-  assert.match(text, /npm run dev/, "the other launcher needs its own line — it DOES load .env");
+  assert.match(text, /npm run dev/, "the other launcher loads .env too");
+  assert.match(text, /from a source checkout/i);
+  assert.doesNotMatch(text, /If this was started by the desktop app/, "an installed desktop app has no npm launcher to relaunch");
 });
 
 test("the warning says the failure will arrive far from this cause", () => {
@@ -106,6 +108,16 @@ test("a damaged environment key without probe details still names the variable a
   const lines = run({ inspect: () => status({ invalid: true, source: "env" }) });
   assert.equal(lines[2], "     the TOVU_SITE_KEY environment variable is present but not usable (unreadable).");
   assert.ok(lines.includes(`     Otherwise restore the original site key at ${KEY_FILE}, or set TOVU_SITE_KEY.`));
+});
+
+test("a missing file target gives desktop recovery steps without launcher commands", () => {
+  for (const keyFilePath of ["", " ", "."]) {
+    const text = siteKeyBootNoticeLines(status({ keyFilePath })).join("\n");
+    assert.match(text, /no configured key file/);
+    assert.match(text, /Secrets → Site key/);
+    assert.match(text, /Restore the original key/);
+    assert.doesNotMatch(text, /key file at|npm run|electron/);
+  }
 });
 
 test("production is silent — the readiness gate has already refused the boot", () => {

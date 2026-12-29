@@ -198,3 +198,69 @@ test("the agent launches only after site catalog and plugin preparation finish",
   assert.match(input.prompt, /site guidance/);
   assert.match(input.prompt, /withheld connection/);
 });
+
+test("a refused site tool catalog reports the site's code and message beside the status, with secrets masked", async () => {
+  const secret = "sk-ant-api03-" + "a".repeat(95);
+  const bodies = [
+    Response.json({ error: { code: "RUN_UNKNOWN", message: `no run for ${secret}` } }, { status: 404 }),
+    new Response("<html>bad gateway</html>", { status: 502 }),
+  ];
+  const host = createDaemonSiteTools({ baseUrl: "http://localhost:3000", token: "private", localRegistry: createToolRegistry({}), contextFor: () => ({}) },
+    { fetch: async () => bodies.shift()!, console: { warn: () => {} } });
+
+  await assert.rejects(host.start({ runId: "one", principalId: "alice" }),
+    (error: Error) => error.message.startsWith("site catalog refused (404): RUN_UNKNOWN: no run for ") && !error.message.includes(secret));
+  await assert.rejects(host.start({ runId: "two", principalId: "alice" }), { message: "site catalog refused (502)" });
+});
+
+test("catalog failure logs retain the refusal reason without exposing the site's credential", async t => {
+  const token = "opaque-site-capability-fixture";
+  const logger = { warn: (_message: string, _cause?: string) => {} };
+  const warn = t.mock.method(logger, "warn");
+  const host = createDaemonSiteTools({
+    baseUrl: "http://localhost:3000", token, localRegistry: createToolRegistry({}), contextFor: () => ({}),
+  }, {
+    fetch: async () => Response.json({ error: { code: "CATALOG_BUSY", message: `Cannot load catalog for ${token}` } }, { status: 503 }),
+    console: logger,
+  });
+
+  await assert.rejects(host.start({ runId: "run", principalId: "owner" }), (error: Error) =>
+    /503.*CATALOG_BUSY/.test(error.message) && !error.message.includes(token));
+  assert.equal(warn.mock.callCount(), 1);
+  const logged = warn.mock.calls[0]!.arguments.join(" ");
+  assert.match(logged, /503.*CATALOG_BUSY.*Cannot load catalog/);
+  assert.ok(!logged.includes(token), "the site capability stays out of the warning");
+});
+
+test("an older component refresh answering after a newer one does not overwrite the newer snapshot", { timeout: 4_000 }, async () => {
+  const held: Array<(response: Response) => void> = [];
+  const host = createDaemonSiteTools({ baseUrl: "http://localhost:3000", token: "private", localRegistry: createToolRegistry({}), contextFor: () => ({}) }, {
+    fetch: async (input) => new URL(String(input)).pathname === "/internal/component-catalog"
+      ? new Promise<Response>(resolve => { held.push(resolve); })
+      : Response.json({ tools: [] }),
+  });
+  const snapshot = (provider: string) => Response.json({ snapshot: {
+    generation: provider, siteProvider: provider, providers: [{ id: provider, kinds: ["bar"], javascript: "/chart.js" }],
+  } });
+  await host.start({ runId: "run", principalId: "alice" });
+  const older = host.refreshComponents({ runId: "run" });
+  const newer = host.refreshComponents({ runId: "run" });
+  while (held.length < 2) await new Promise(resolve => setImmediate(resolve));
+
+  held[1]!(snapshot("newer"));
+  await newer;
+  held[0]!(snapshot("older"));
+  await older;
+
+  assert.equal(host.withRun({ runId: "run", fn: () => host.components.describe({ id: "recharts.bar-chart" }) })?.provider, "newer");
+  host.finish({ runId: "run" });
+});
+
+test("a tool list over the byte limit says so in plain words", async () => {
+  const host = createDaemonSiteTools({ baseUrl: "http://localhost:3000", token: "private", localRegistry: createToolRegistry({}), contextFor: () => ({}) },
+    { fetch: async () => new Response(" ".repeat(16 * 1024 * 1024 + 1)), console: { warn: () => {} } });
+  await assert.rejects(host.start({ runId: "big", principalId: "alice" }), {
+    name: "SiteCatalogTooLargeError",
+    message: "The assistant's list of tools is over the 16 MB limit. Turn off a plugin or external tool server that adds many tools.",
+  });
+});

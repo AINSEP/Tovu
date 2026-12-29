@@ -5,6 +5,8 @@ import { computeDomainOutboxBackoffMs as computeOutboxBackoffMs } from "@jini-ai
 import { InMemoryEventBus, InMemoryOutbox } from "@jini-ai/infra/events/memory-bus";
 import { MAX_OUTBOX_ATTEMPTS } from "@jini-ai/infra/events/outbox";
 import { processOutbox } from "../outbox-worker.js";
+import { freshSqliteContentKernel } from "#src/platform/db/kernel/__tests__/dialect-matrix";
+import { SqliteOutboxAdapter } from "#src/platform/db/sqlite/outbox-repo.sqlite";
 import { DEFAULT_OUTBOX_CLAIM_LEASE_MS, DEFAULT_OUTBOX_DELIVERY_TIMEOUT_MS } from "@jini-ai/infra/events/outbox";
 
 /** Copied from `outbox-drainer.test.ts:20-37` — never import test-only helpers across test files. */
@@ -407,7 +409,8 @@ test("processOutbox gives up on a delivery whose handler never settles, records 
 // ---------------------------------------------------------------------------
 
 test("an overrunning delivery is not published again while its handler still runs, and its late success marks the row delivered", async (t) => {
-  const outbox = new InMemoryOutbox();
+  // The production SQL outbox: a late success must settle the row the timeout record left pending.
+  const outbox = new SqliteOutboxAdapter({ store: freshSqliteContentKernel() });
   const bus = new InMemoryEventBus();
   const gate = deferred();
   t.after(() => gate.resolve());
@@ -478,7 +481,8 @@ test("an overrunning delivery whose handler later rejects is recorded as a norma
 });
 
 test("a publish that settles while the timeout is being recorded is still written last, so the row ends delivered", async (t) => {
-  const outbox = new InMemoryOutbox();
+  // The production SQL outbox: a late success must settle the row the timeout record left pending.
+  const outbox = new SqliteOutboxAdapter({ store: freshSqliteContentKernel() });
   const bus = new InMemoryEventBus();
   const gate = deferred();
   t.after(() => gate.resolve());
@@ -551,10 +555,16 @@ test("a late outcome that cannot be recorded is reported, not thrown as an unhan
 
   await processOutbox({ outbox: wrapped, bus, clock: { nowMs: () => Date.parse(nowIso) } }, { deliveryTimeoutMs: 20 });
   gate.resolve();
-  assert.ok(await waitFor(() => errors.mock.callCount() === 1), "the unrecordable late outcome was never reported");
+  assert.ok(await waitFor(() => errors.mock.callCount() >= 2), "the unrecordable late outcome was never reported");
+  await sleep(20);
 
   assert.deepEqual(unhandled, []);
-  assert.equal(errors.mock.calls[0].arguments[0], '[outbox-worker] could not record the late outcome of outbox event "late.event" (evt-late)');
+  // The worker logs the failed delivery before it writes the row, so a storage failure on that
+  // write cannot leave the delivery failure unlogged; the failed write is then reported once.
+  assert.deepEqual(errors.mock.calls.map((call) => call.arguments[0]), [
+    '[outbox-worker] delivery of outbox event "late.event" failed',
+    '[outbox-worker] could not record the late outcome of outbox event "late.event" (evt-late)',
+  ]);
 });
 
 test("a handler that rejects after its delivery timed out surfaces no unhandled rejection", async (t) => {

@@ -9,7 +9,7 @@ import type { SiteBackupPlanContent } from "../plan-content.js";
 import { SiteBackupPushJobs } from "@jini-ai/devops/backup/push-jobs";
 import { createNoopObservabilityPort } from "@jini-ai/core/contracts/observability";
 import { pushSiteBackup } from "../backup-service.js";
-import type { TovuSiteBackupDeps as SiteBackupToolDeps } from "#src/features/site-backup/host-policy";
+import type { TovuSiteBackupDeps as SiteBackupToolDeps } from "#src/features/site-backup/backup-service";
 import type { PushResult } from "@jini-ai/devops/backup/site/backup-service";
 import { resolveAgentPluginLayout } from "../../agent-plugins/layout.js";
 import { InMemoryCustomCredentialSetRepo } from "../../custom-credentials/repo.memory.js";
@@ -21,6 +21,7 @@ import { githubFromSource } from "../../source-control/__tests__/fixtures/github
 import { runtimeSchemaVersion } from "#src/platform/site-dir/schema-guard";
 import { FakeGitHub } from "./fixtures/fake-github.js";
 import { importFixture } from "./import.fixture.js";
+import { TOVU_BUNDLED_PLUGIN_IDS } from "#src/server/runtime/composition/site-deps/bundled-plugin-ids";
 
 const key = { planId: "cancel-plan", principalId: "owner", workspaceId: "ws" };
 const include = { database: true, media: true, themes: true, plugins: true, settings: true };
@@ -47,6 +48,7 @@ async function fixture(required: { t: TestContext }) {
   fs.writeFileSync(path.join(root, "themes/one.txt"), "first file");
   fs.writeFileSync(path.join(root, "themes/two.txt"), "second file");
   const sources = { siteDir: root, themesDir: path.join(root, "themes"), mediaUploadsDir: null,
+    bundledPluginIds: TOVU_BUNDLED_PLUGIN_IDS,
     skillsDir: path.join(root, "skills"), agentPlugins: resolveAgentPluginLayout({ siteDir: root }, { env: {} }), tovuVersion: "test" };
   const collected = await collectSiteBackupFiles({ sources, include: { ...include, database: false } });
   assert.equal(collected.files.length, 2);
