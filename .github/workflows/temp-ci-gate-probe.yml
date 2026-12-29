@@ -22,7 +22,7 @@ jobs:
   node-gates:
     if: github.event.pull_request.draft != true
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         timeout-minutes: 5
@@ -49,14 +49,62 @@ jobs:
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
         id: root-install
         run: npm run ci
+      - name: Persisted-name comparison against the merge-base (blocking)
+        if: ${{ !cancelled() && steps.root-install.outcome == 'success' }}
+        env:
+          BASE_REF: ${{ steps.gate-base.outputs.sha || format('origin/{0}', github.event.repository.default_branch) }}
+        run: |
+          set -eu
+          base=$(git merge-base "$BASE_REF" HEAD)
+          if ! git cat-file -e "$base:development/scripts/persisted-names.json" 2>/dev/null; then
+            echo "::notice::merge-base $base has no reviewed persisted-name registry; this change is the bootstrap baseline."
+            exit 0
+          fi
+          SEMGREP_BASE="$base" node --import tsx --test development/scripts/__tests__/persisted-names.test.ts
       - name: Build packages/sdk (workspace prerequisite for typecheck)
         if: ${{ !cancelled() && steps.root-install.outcome == 'success' }}
         id: sdk-build
         run: npm run build --workspace=packages/sdk
+      - name: Check embed markers
+        if: ${{ !cancelled() && steps.root-install.outcome == 'success' }}
+        id: gate-embed-marker-drift
+        run: node --import tsx --test development/scripts/__tests__/check-embed-marker-drift.test.ts
+      - name: Check embed markers (CLI)
+        if: ${{ !cancelled() && steps.root-install.outcome == 'success' }}
+        id: gate-embed-marker-drift-cli
+        run: npm run check:embed-marker-drift -- --no-db
+      - name: Typecheck (scripts)
+        if: ${{ !cancelled() && steps.root-install.outcome == 'success' && steps.sdk-build.outcome == 'success' }}
+        id: gate-scripts-typecheck
+        run: npm run typecheck:scripts
       - name: Install site-chat dependencies
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
         id: site-chat-install
         run: npm ci --prefix apps/site-chat
+      - name: Typecheck (site-chat)
+        if: ${{ !cancelled() && steps.root-install.outcome == 'success' && steps.site-chat-install.outcome == 'success' }}
+        id: gate-site-chat-typecheck
+        run: npm run typecheck:site-chat
+      - name: Typecheck (tests)
+        if: ${{ !cancelled() && steps.root-install.outcome == 'success' && steps.sdk-build.outcome == 'success' }}
+        id: gate-tests-typecheck
+        run: npm run typecheck:tests
+      - name: Check architecture boundaries
+        if: ${{ !cancelled() && steps.root-install.outcome == 'success' }}
+        id: gate-boundaries
+        run: npm run check:boundaries
+      - name: Check architecture citations
+        if: ${{ !cancelled() && steps.root-install.outcome == 'success' }}
+        id: gate-architecture-citations
+        run: node --import tsx development/scripts/check-architecture-citations.ts
+      - name: Check architecture metrics
+        if: ${{ !cancelled() && steps.root-install.outcome == 'success' }}
+        id: gate-architecture
+        run: npm run check:architecture
+      - name: Check capability-inventory staleness
+        if: ${{ !cancelled() && steps.root-install.outcome == 'success' }}
+        id: gate-inventory
+        run: npm run check:inventory
       - name: Check production complexity ratchet
         if: ${{ !cancelled() && steps.root-install.outcome == 'success' }}
         env:
@@ -75,6 +123,18 @@ jobs:
           WHY_COMMENTS_BASE_REF: ${{ steps.gate-base.outputs.sha || format('origin/{0}', github.event.repository.default_branch) }}
         id: gate-why-comments
         run: npm run check:why-comments -- --merge-base
+      - name: Check hook-injection ratchet
+        if: ${{ !cancelled() && steps.root-install.outcome == 'success' }}
+        id: gate-hooks
+        run: npm run check:hooks
+      - name: Check env-read ratchet
+        if: ${{ !cancelled() && steps.root-install.outcome == 'success' }}
+        id: gate-env
+        run: npm run check:env
+      - name: Check error-gate rule copies
+        if: ${{ !cancelled() && steps.root-install.outcome == 'success' }}
+        id: gate-error-rule-copies
+        run: npm run check:error-rule-copies
       - name: Error gate (strict)
         if: ${{ !cancelled() && steps.root-install.outcome == 'success' }}
         id: gate-errors
@@ -89,6 +149,18 @@ jobs:
         with:
           name: error-gate-evidence
           path: ${{ runner.temp }}/error-gate.json
+      - name: Check seed-content drift
+        if: ${{ !cancelled() && steps.root-install.outcome == 'success' }}
+        id: gate-seed-content-drift
+        run: npm run check:seed-content-drift
+      - name: Check seal-aad invariant
+        if: ${{ !cancelled() && steps.root-install.outcome == 'success' }}
+        id: gate-seal-aad
+        run: npm run check:seal-aad
+      - name: Check default-credential exposure
+        if: ${{ !cancelled() && steps.root-install.outcome == 'success' }}
+        id: gate-default-credential
+        run: npm run check:default-credential
       - name: Check test assertion messages (diff ratchet)
         if: ${{ !cancelled() && steps.root-install.outcome == 'success' }}
         env:
@@ -96,6 +168,10 @@ jobs:
           ROUTE_COVERAGE_DIFF_BASE: ${{ steps.gate-base.outputs.pr-sha }}
         id: gate-test-safety
         run: npm run check:test-safety
+      - name: Lint (Oxlint)
+        if: ${{ !cancelled() && steps.root-install.outcome == 'success' }}
+        id: gate-oxlint
+        run: npm run lint -- --quiet
       - name: Architecture boundaries (ESLint)
         if: ${{ !cancelled() && steps.root-install.outcome == 'success' }}
         id: gate-eslint-boundaries
@@ -123,6 +199,11 @@ jobs:
         if: ${{ !cancelled() }}
         id: admin-install
         run: npm ci --prefix apps/admin
+      - name: Guard admin untranslated copy and dictionary parity
+        if: ${{ !cancelled() && steps.admin-install.outcome == 'success' }}
+        id: gate-admin-copy
+        working-directory: apps/admin
+        run: npx --no-install vitest run --maxWorkers=2 src/lib/__tests__/admin-literal-copy.unit.test.ts src/lib/__tests__/untranslated-copy.unit.test.ts
       - name: Require mounted admin recovery scenarios
         if: ${{ !cancelled() && steps.root-install.outcome == 'success' && steps.admin-install.outcome == 'success' }}
         id: gate-boundary-admin
