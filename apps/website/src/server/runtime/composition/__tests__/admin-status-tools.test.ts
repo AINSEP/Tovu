@@ -161,6 +161,24 @@ test("visitor provider settings require the workspace permission and preserve th
   assert.ok(stored?.sealed);
 });
 
+test("hand-send status is available to the owner and requires the route permission", async () => {
+  const { call } = await harness();
+  assert.equal((await call("publish_backstop_status")).allowed, true);
+  await assert.rejects(() => call("publish_backstop_status", "nobody"), /owner and built-in admins/);
+});
+
+for (const [toolId, input] of [
+  ["publish_backstop_get_run", { runId: "missing" }],
+  ["publish_backstop_plan", { peerId: "missing", reason: "Update the footer", files: ["assets/footer.txt"] }],
+  ["publish_backstop_send", { logId: "missing" }],
+  ["publish_backstop_undo", { runId: "missing" }],
+] as const) {
+  test(`hand-send action ${toolId} checks permission before accessing its target`, async () => {
+    const { call } = await harness();
+    await assert.rejects(() => call(toolId, "nobody", input), /owner and built-in admins/);
+  });
+}
+
 test("subagents read as on only when the owner's permission and the person's preference are both on", async () => {
   const { deps, principalId, call } = await harness();
   await deps.settingsUiTabsReady;

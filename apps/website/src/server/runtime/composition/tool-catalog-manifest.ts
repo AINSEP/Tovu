@@ -123,6 +123,7 @@ import { contributeFsCustomRootTools } from "#src/features/fs-files/custom-root-
 import { contributePublishCredentialVerifyTools } from "#src/features/deployments/tool-registrations";
 import { toPublishContentDeps } from "../../inbound/admin-http/routes/publish-content/deps.js";
 import { bindApprovalPreconditions } from "./approval-preconditions.js";
+import { contributePublishBackstopTools } from "./publish-backstop-tools.js";
 import { contributePublishContentTools } from "#src/features/publish-content/tool-registrations";
 import { installFirstPartyPublishContentTypes } from "./publish-content-manifest.js";
 import { contributePostTools } from "#src/features/post/tool-registrations";
@@ -671,6 +672,7 @@ function installPublishingAndPluginTools(contributions: AssistantToolContributio
   // Publish dialog — see that feature's `tool-registrations.ts` header.
   // Pull planning/execution also use this domain. Inject the HTTP importer's complete projection
   // so registered content types see the same ports through either entry point.
+  contributions.contributors.register({ contribution: contributePublishBackstopTools() });
   const publishContentContributor = contributePublishContentTools<AssistantToolRegistryDeps>({ buildPublishContentDeps: deps => ({ ...toPublishContentDeps(deps), findPublishCandidate: deps.findPublishCandidate ?? getFindPublishCandidate() }) });
   contributions.contributors.register({ contribution: { ...publishContentContributor, build: (deps, surfaces) => publishContentContributor.build({ ...deps, findPublishCandidate: deps.findPublishCandidate ?? getFindPublishCandidate(), publishTrustProvisioning: deps.publishTrustProvisioning ?? getPublishTrustProvisioning() }, surfaces) } });
   // Those tools count and publish whatever the publish-content TYPE registry holds, and the agent

@@ -245,3 +245,29 @@ export const assistantProviderSettingsMetadata = {
     approval: { class: "edit", confirmation: "direct" },
   },
 } as const satisfies ToolMetadataById;
+
+export const publishBackstopMetadata = {
+  publish_backstop_status: {
+    search: { keywords: "manual hand send backstop availability", queries: ["Can I send content by hand?"] },
+    approval: { class: "read", confirmation: "direct" },
+  },
+  publish_backstop_get_run: {
+    search: { keywords: "manual hand send backstop history details", queries: ["What did this hand-send change?"] },
+    approval: { class: "read", confirmation: "direct" },
+  },
+  publish_backstop_plan: {
+    search: { keywords: "stage plan manual hand send backstop files rows", queries: ["Check what this hand-send would change."] },
+    approval: { class: "publish", confirmation: "plan" },
+    mcpUi: { redeemable: true, exchangeOnly: true },
+  },
+  publish_backstop_send: {
+    search: { keywords: "publish manually send staged backstop items", queries: ["Publish the staged hand-send."] },
+    approval: { class: "publish", confirmation: "plan" },
+    mcpUi: { redeemable: true, exchangeOnly: true },
+  },
+  publish_backstop_undo: {
+    search: { keywords: "undo rollback restore manual hand send backstop", queries: ["Undo this hand-send."] },
+    approval: { class: "delete", confirmation: "plan" },
+    mcpUi: { redeemable: true, exchangeOnly: true },
+  },
+} as const satisfies ToolMetadataById;

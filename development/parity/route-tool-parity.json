@@ -1125,8 +1125,10 @@
       ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/publish-content/backstop": {
-      "gap": "no tool hand-sends an item publishing does not cover (backstop); publish_backstop_gaps only reads",
-      "issue": "TOVU-PARITY-POST-PUBLISH-CONTENT-BACKSTOP"
+      "tools": [
+        "publish_backstop_plan",
+        "publish_backstop_send"
+      ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/publish-content/backstop/gaps": {
       "tools": [
@@ -1134,8 +1136,9 @@
       ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/publish-content/backstop/status": {
-      "gap": "no tool reports whether the backstop (hand-send) is allowed here",
-      "issue": "TOVU-PARITY-GET-PUBLISH-CONTENT-BACKSTOP-STATUS"
+      "tools": [
+        "publish_backstop_status"
+      ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/publish-content/blobs/:sha": {
       "chatless": "bytes-download",
@@ -1233,12 +1236,14 @@
       "note": "The client polls the publish run. publish_content_publish and publish_content_execute_pull return the outcome inline."
     },
     "GET /api/admin/v1/workspaces/:workspaceId/publish-content/runs/:runId/backstop": {
-      "gap": "no tool reads a run's backstop log",
-      "issue": "TOVU-PARITY-GET-PUBLISH-CONTENT-RUNS-RUNID-BACKSTOP"
+      "tools": [
+        "publish_backstop_get_run"
+      ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/publish-content/runs/:runId/undo-backstop": {
-      "gap": "no tool undoes a backstop hand-send",
-      "issue": "TOVU-PARITY-POST-PUBLISH-CONTENT-RUNS-RUNID-UNDO-BACKSTOP"
+      "tools": [
+        "publish_backstop_undo"
+      ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/redirects": {
       "tools": [
