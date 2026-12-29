@@ -15,3 +15,15 @@ test('desktop checks the real archive after packaging without staging a second c
   const workflow = readFileSync(new URL('../../../.github/workflows/desktop-release.yml', import.meta.url), 'utf8');
   assert.ok(!workflow.includes('check:staged-closure'));
 });
+
+test('the packaged SQL worker and telemetry exporter have production dependencies', () => {
+  const desktop = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  const payload = JSON.parse(readFileSync(new URL('../../../package.json', import.meta.url), 'utf8'));
+  // The engine starts a TypeScript worker through Node's loader when the worker entry ships as source.
+  assert.ok(desktop.dependencies.tsx, 'desktop archive includes the SQL worker loader');
+  assert.ok(payload.dependencies.tsx, 'server payload includes the SQL worker loader');
+  // The exporter is selected at runtime, so its imports must ship even without a configured exporter.
+  for (const dependency of ['api', 'otlp-transformer', 'resources', 'sdk-metrics', 'semantic-conventions']) {
+    assert.ok(payload.dependencies[`@opentelemetry/${dependency}`], `server payload includes ${dependency}`);
+  }
+});

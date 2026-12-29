@@ -144,6 +144,7 @@
     "@jini-ai/platform": "0.7.64"
   },
   "dependencies": {
+    "tsx": "^4.19.3",
     "@ag-ui/core": "1.0.4",
     "@ag-ui/encoder": "1.0.4",
     "@cfworker/json-schema": "^4.1.1",
@@ -249,7 +250,6 @@
     "oxlint": "1.95.0",
     "ts-morph": "^28.0.0",
     "tsrs": "7.1.0-rc.2",
-    "tsx": "^4.19.3",
     "typescript": "^5.8.2",
     "typescript-eslint": "^8.73.0",
     "yazl": "^3.3.1"

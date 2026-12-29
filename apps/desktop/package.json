@@ -31,6 +31,7 @@
     "package": "npm run gates && node --test scripts/smoke-speech-helper.ts && npm run build && npm run stage && electron-builder --mac && node scripts/verify-package.ts && node scripts/smoke-native.ts --platform-dir release && node scripts/smoke-bridge.ts --platform-dir release"
   },
   "dependencies": {
+    "tsx": "^4.19.3",
     "@cfworker/json-schema": "^4.1.1",
     "@jini-ai/agent-plugins": "0.7.64",
     "@jini-ai/agent-runtime": "0.7.64",
@@ -91,7 +92,6 @@
     "npm": "11.21.2",
     "shiki": "^1.24.4",
     "tailwind-merge": "^2.6.0",
-    "tsx": "^4.19.3",
     "typescript": "^5.9.0",
     "vite": "^8.2.0"
   }
