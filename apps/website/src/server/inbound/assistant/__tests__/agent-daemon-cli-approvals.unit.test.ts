@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import type { ChildProcess } from "node:child_process";
 import { EventEmitter } from "node:events";
+import { createInterface } from "node:readline";
 import { PassThrough } from "node:stream";
 import test from "node:test";
 
@@ -26,7 +27,8 @@ const PROPOSAL = { mode: "targets" as const, targets: [{ kind: "file" as const, 
   realPath: "/site/pages/old.html", exists: true, source: { kind: "native" as const, tool: "Bash" } }] };
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 
-async function harness({ principalId = PRINCIPAL as string | undefined } = {}) {
+// `null` for no principal: an `undefined` would take the default and name the owner.
+async function harness({ principalId = PRINCIPAL as string | null } = {}) {
   const store = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(),
     idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
   const eventLog = createInMemoryEventLog({});
@@ -102,11 +104,29 @@ test("a turn that ends while the card waits refuses the delete and closes the ca
 });
 
 test("a run with no known principal is refused without a card", async () => {
-  const h = await harness({ principalId: undefined });
+  const h = await harness({ principalId: null });
   await assert.rejects(h.ask(), /no signed-in person/);
   assert.equal(h.store.size(), 0);
   assert.deepEqual(await h.agentData(), []);
 });
+
+/** Claude's side of the live session an owner run with approval ports opens: it accepts each control
+ * request, then replays the owner's message and ends the turn. Without answers the launch waits. No
+ * `pid`, so ending the session signals no real process. */
+function fakeClaudeChild() {
+  const child = Object.assign(new EventEmitter(), { pid: undefined, killed: false, stdin: new PassThrough(), stdout: new PassThrough(), stderr: new PassThrough(), kill: () => true });
+  const say = (frame: unknown) => { child.stdout.write(`${JSON.stringify(frame)}\n`); };
+  createInterface({ input: child.stdin }).on("line", (line) => {
+    const frame = JSON.parse(line) as { type: string; request_id?: string };
+    if (frame.type === "control_request") {
+      say({ type: "control_response", response: { subtype: "success", request_id: frame.request_id, response: {} } });
+    } else if (frame.type === "user") {
+      say(frame);
+      say({ type: "result", subtype: "success", is_error: false, result: "done", session_id: "fixture-session" });
+    }
+  });
+  return child;
+}
 
 /** One real executor launch of Claude with the run options the site chat's owner run states. */
 async function launchOwnerRun(approvals: ReturnType<typeof createSiteCliApprovals> | Record<string, never>) {
@@ -119,7 +139,7 @@ async function launchOwnerRun(approvals: ReturnType<typeof createSiteCliApproval
       resolve: (() => ({ selectedPath: launchPath, pathResolvedPath: launchPath, configuredOverridePath: null, launchPath, launchKind: "selected", childPathPrepend: [], diagnostic: null })) as unknown as AgentRuntimePort["launch"]["resolve"] },
     models: { ...real.models, resolveForLaunch: (async () => ({ model: "fixture-model", catalog: { models: [{ id: "fixture-model", label: "fixture-model", identityKind: "concrete" }], source: "rpc", freshness: "fresh", fetchedAt: "2026-10-06T00:00:00.000Z", expiresAt: "2026-10-06T00:15:00.000Z", coverage: "observed", launchFingerprint: "fixture", diagnostics: [], defaultSelectionId: "fixture-model" }, resolution: { status: "resolved", id: "fixture-model", source: "rpc", resolvedAt: "2026-10-06T00:00:00.000Z", launchFingerprint: "fixture" } })) as unknown as AgentRuntimePort["models"]["resolveForLaunch"] },
   };
-  const child = Object.assign(new EventEmitter(), { pid: 4242, killed: false, stdin: new PassThrough(), stdout: new PassThrough(), stderr: new PassThrough(), kill: () => true });
+  const child = fakeClaudeChild();
   let spawns = 0;
   const spawn = (() => {
     spawns += 1; queueMicrotask(() => child.emit("spawn")); return child as unknown as ChildProcess;
