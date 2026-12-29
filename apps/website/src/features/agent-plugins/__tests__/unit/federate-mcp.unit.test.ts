@@ -513,7 +513,7 @@ test("provisionAgentPluginMcpServers: a different plugin declaring the same serv
   assert.deepEqual(result.adopted, []);
   assert.equal(result.failed.length, 1);
   assert.equal(result.failed[0]?.serverKey, "main");
-  assert.match(result.failed[0]?.reason ?? "", /different endpoint/);
+  assert.equal(result.failed[0]?.reason, "connection id 'main' is owned by plugin 'plugin-a' with a different URL, transport, or authentication mode");
 
   const after = await deps.repo.findByServerId({ workspaceId: "ws-1", serverId: "main" });
   assert.ok(after);
@@ -571,7 +571,7 @@ test("provisioning reports created, recognized, adopted, refused, and failed ser
   assert.deepEqual(result.alreadyProvisioned, ["recognized"]);
   assert.deepEqual(result.adopted, ["adopted"]);
   assert.deepEqual(result.failed.map(({ serverKey }) => serverKey), ["refused", "broken"]);
-  assert.match(result.failed[0]!.reason, /refusing to rebind/);
+  assert.equal(result.failed[0]!.reason, "connection id 'refused' is owned by plugin 'other' with a different URL, transport, or authentication mode");
   assert.equal(result.failed[1]!.reason, "the MCP server row could not be saved (Error)");
   assert.equal(warnings.length, 1);
   assert.equal(warnings[0]?.error, failure, "the log receives the original error");
@@ -631,8 +631,9 @@ async function withPluginsDir(run: () => Promise<void>): Promise<void> {
   }
 }
 
-test("planAgentPluginMcpFederation: no trust rule holds a server back", () => {
-  const plan = planAgentPluginMcpFederation({ servers: { main: REMOTE_SERVER, stdio: STDIO_SERVER }, classifyTrust: () => "requires-confirmation", messages: tovuFederationMessages });
+test("planAgentPluginMcpFederation: the Tovu classifier admits remote and stdio servers", () => {
+  // The planner now honors a supplied classifier. Test the one Tovu actually uses.
+  const plan = planAgentPluginMcpFederation({ servers: { main: REMOTE_SERVER, stdio: STDIO_SERVER }, classifyTrust: mcpServerTrustClassifier, messages: tovuFederationMessages });
   assert.deepEqual(plan.toUpsert.map(p => p.serverKey), ["main", "stdio"]);
   assert.deepEqual(plan.skipped, []);
 });
@@ -694,7 +695,7 @@ test("isEmptyJsonList treats null, blank, non-array and unreadable lists as empt
   assert.equal(isEmptyJsonList({ raw: '["list_things"]' }), false);
 });
 
-test("provisionAgentPluginMcpServers: a refused rebind of a plugin-owned row with no stored url names an empty url", async () => {
+test("provisionAgentPluginMcpServers: refuses a rebind of a plugin-owned row with no stored URL", async () => {
   const deps = makeDeps();
   await provisionAgentPluginMcpServers(deps, { workspaceId: "ws-1", pluginId: "plugin-a", servers: { main: REMOTE_SERVER }, principalId: "principal-1" });
   const row = await deps.repo.findByServerId({ workspaceId: "ws-1", serverId: "main" });
@@ -702,5 +703,7 @@ test("provisionAgentPluginMcpServers: a refused rebind of a plugin-owned row wit
   await deps.repo.upsert({ ...row, url: null });
   const result = await provisionAgentPluginMcpServers(deps, { workspaceId: "ws-1", pluginId: "plugin-b", servers: { main: REMOTE_SERVER }, principalId: "principal-1" });
   assert.equal(result.failed.length, 1);
-  assert.match(result.failed[0]?.reason ?? "", /owned by plugin 'plugin-a' at a different endpoint \(url='',/);
+  // The refusal names the collision without disclosing connection details.
+  assert.equal(result.failed[0]?.reason, "connection id 'main' is owned by plugin 'plugin-a' with a different URL, transport, or authentication mode");
+  assert.deepEqual(await deps.repo.findByServerId({ workspaceId: "ws-1", serverId: "main" }), { ...row, url: null });
 });

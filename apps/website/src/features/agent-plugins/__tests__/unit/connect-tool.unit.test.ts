@@ -81,10 +81,11 @@ async function flipRowConnected(repo: InMemoryExternalMcpServerRepo, serverId: s
 }
 
 /** Puts a freshly provisioned row where the access card has something to approve: off, with no
- * tools. A new row may carry a full grant ('*'), which leaves nothing to ask the owner for. */
+ * tools. A new row may carry a full grant ('*'), which leaves nothing to ask the owner for.
+ * Jini distinguishes a deliberate empty allowlist from the legacy compact empty pair. */
 async function withdrawProvisionedGrant(repo: InMemoryExternalMcpServerRepo, serverId: string): Promise<void> {
   const row = (await repo.findByServerId({ workspaceId: WORKSPACE_ID, serverId }))!;
-  await repo.upsert({ ...row, enabled: false, allowedToolNames: "[]", writeAllowedToolNames: "[]" });
+  await repo.upsert({ ...row, enabled: false, allowedToolNames: "[ ]", writeAllowedToolNames: "[]" });
 }
 
 function fakeCtx(emissions: SurfaceEmission[], signal: AbortSignal = new AbortController().signal): ToolExecutionContext {
