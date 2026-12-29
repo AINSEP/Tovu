@@ -324,6 +324,23 @@ test("cancelDaemonRunBestEffort ignores an unknown run but reports an unexpected
   assert.deepEqual(errors.mock.calls.map(call => call.arguments), [["[assistant] Could not cancel the daemon run: HTTP 500"]]);
 });
 
+test("cancelDaemonRunBestEffort logs the daemon's redacted refusal alongside the status", { timeout: 5_000 }, async (t) => {
+  const token = "cancellation-fixture-secret";
+  const daemon = await startDaemon(t, (_seen, response) => {
+    response.statusCode = 503;
+    response.end(JSON.stringify({ error: { code: "STOP_UNAVAILABLE", message: `The worker is offline (${token})` } }));
+  });
+  withEnv(t, { JINI_AGENT_DAEMON_URL: daemon.origin, [TOKEN_ENV]: token });
+  const logged = Promise.withResolvers<string>();
+  t.mock.method(console, "error", (message: string) => logged.resolve(message));
+
+  cancelDaemonRunBestEffort({ req: fakeReq({ originalUrl: "/x", method: "GET" }), res: fakeRes().res, daemonRunId: "run-1" });
+  const message = await logged.promise;
+
+  assert.match(message, /HTTP 503.*STOP_UNAVAILABLE.*The worker is offline/);
+  assert.doesNotMatch(message, new RegExp(token));
+});
+
 test("cancelDaemonRunBestEffort traces its fire-and-forget POST without the run id", async (t) => {
   const daemon = await startDaemon(t, (_s, res) => res.end("{}"));
   withEnv(t, { JINI_AGENT_DAEMON_URL: daemon.origin, [TOKEN_ENV]: "tok-otel-123" });
