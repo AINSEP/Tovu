@@ -4,9 +4,12 @@ import { acquireOwnerLock, PgliteOwnerLockedError } from "../../drivers/pglite-o
 
 /**
  * @file One starter racing for a data dir's owner lock, for `pglite-owner.test.ts`.
- * Forked with a data directory and an IPC channel. The parent starts the race after every starter
- * is ready. A timer would add scheduling jitter between the starters and could let one release
- * the lock before a slower child even tries it. A winner holds the lock until every attempt ends.
+ * Former usage: `node --import tsx owner-lock-race-child.ts <dataDir> <startAtEpochMs>`; spins until
+ * `startAt` so every starter tries at once, holds the lock (if it got it) long enough for the others
+ * to finish trying, releases it, and prints one JSON line `{ owner }`.
+ * Such a timer adds scheduling jitter between the starters. A late contender could take the lock
+ * after the winner released it and be counted as another owner. The parent now forks the child
+ * with a data directory and IPC. It waits for every starter to be ready and for every attempt to end.
  */
 
 const [dataDir] = process.argv.slice(2);
