@@ -79,7 +79,8 @@ export function useWiredWorkspace(): WorkspaceController {
   // The server stores the name trimmed and the slug lower-cased, but the shared hook keeps the typed
   // spelling in its drafts, so a save of "  My Site " would leave the form differing from the saved
   // workspace: Save stays enabled and the saved confirmation never shows. Adopt the stored spelling
-  // once per successful submission so a background reload cannot replace an unsaved edit.
+  // when a save lands. Only a save finishing runs this (`saved` rises once per save), so an unsaved
+  // edit made while the workspace reloads in the background is never replaced.
   useEffect(() => {
     const draft = submitted.current;
     if (!saved || !workspace || !draft) return;
