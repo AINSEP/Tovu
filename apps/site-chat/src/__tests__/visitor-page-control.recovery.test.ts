@@ -92,7 +92,7 @@ function visitorPage({ log = [] as string[], html = PAGE_HTML, credentialFailure
   { beginResponse = () => Response.json({ begun: true }) }: { beginResponse?: () => Response | Promise<Response> } = {}) {
   const dom = new JSDOM(html, { url: 'https://example.test/' });
   // The shared driver dispatches input/change events; JSDOM requires events from its own realm.
-  const constructors = ['Event', 'Element', 'Text', 'HTMLElement', 'HTMLButtonElement', 'HTMLInputElement', 'HTMLTextAreaElement', 'HTMLSelectElement', 'HTMLDetailsElement'] as const;
+  const constructors = ['Event', 'Element', 'Text', 'HTMLElement', 'HTMLButtonElement', 'HTMLInputElement', 'HTMLTextAreaElement', 'HTMLSelectElement', 'HTMLOptGroupElement', 'HTMLDetailsElement'] as const;
   const previous = constructors.map(name => Object.getOwnPropertyDescriptor(globalThis, name));
   for (const name of constructors) Object.defineProperty(globalThis, name, { configurable: true, value: dom.window[name] });
   const requests: string[] = [];
@@ -272,6 +272,32 @@ test('an AG-UI fill claims the invocation and changes only the published field',
   assert.equal(page.responses[0]?.invocationId, 'fill-name');
   assert.equal(page.responses[0]?.ok, true);
   assert.deepEqual(page.log, ['begin:fill-name', 'response:fill-name']);
+});
+
+test('an AG-UI dropdown selection updates the published form without submitting it', async t => {
+  const page = visitorPage({ html: `
+    <script id="tovu-visitor-publication" type="application/json">{"revision":"reviewed","elements":[{"handle":"time","action":"select"}]}</script>
+    <main data-visitor-page-root data-agent-publication="reviewed">
+      <form><select data-agent-element="time" name="time"><option value="morning">Morning</option><option value="afternoon">Afternoon</option></select><button>Send</button></form>
+    </main>` });
+  t.after(page.restore);
+  let submissions = 0;
+  page.document.querySelector('form')?.addEventListener('submit', event => { event.preventDefault(); submissions++; });
+  const input = { handle: 'time', option: 'Afternoon', __visitorPage: { revision: 'reviewed', approved: true, pages: [] } };
+  const transport = createSiteAssistantTransport({}, { frontend: page.control, fetch: chatAnswering({ middle:
+    pageActionFrames({ toolCallId: 'choose-time', action: { runId: 'logical-run', invocationId: 'choose-time', capabilityId: 'page.select_option', input } }) }) });
+  const acknowledged = once(page.settled, 'response', { signal: AbortSignal.timeout(2_000) });
+  const { handlers, errors, finished } = quietHandlers();
+
+  await transport.startRun(visitorTurn('choose afternoon'), handlers);
+  await finished;
+  await acknowledged;
+
+  assert.deepEqual(errors, []);
+  assert.equal(page.responses[0]?.invocationId, 'choose-time');
+  assert.equal(page.responses[0]?.ok, true, JSON.stringify(page.responses[0]));
+  assert.equal(page.document.querySelector<HTMLSelectElement>('[name="time"]')?.value, 'afternoon');
+  assert.equal(submissions, 0);
 });
 
 test('navigation persists before the document is replaced and never replays', async () => {
