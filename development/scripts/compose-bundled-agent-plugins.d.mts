@@ -15,7 +15,7 @@ export function composeBundledAgentPluginRoot(
 ): { outputRoot: string; pluginIds: string[] };
 
 export function composeDevBundledAgentPlugins(
-  required: { repoRoot: string; env: NodeJS.ProcessEnv },
+  required: { repoRoot: string; env: NodeJS.ProcessEnv; scratchRoot?: string },
   optional?: ComposeOptions,
 ): string;
 

@@ -318,7 +318,7 @@ export function describeApiError({ e, fallback }: { e: unknown; fallback: string
   return safeCode ? `${safeMessage} (${safeCode})` : safeMessage;
 }
 
-/** The server incident reference, available only on a host API error with a string id. */
+/** The server incident reference, available only on a host API error that carries one. */
 export function apiErrorIdOf({ error }: { error: unknown }, _optional: Record<string, never> = {}): string | undefined {
   return error instanceof ApiError ? errorIdOfBody({ body: error.body }) : undefined;
 }

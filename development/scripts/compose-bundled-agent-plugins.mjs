@@ -25,6 +25,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { SELECTED_AGENT_PLUGIN_PACKAGES } from '../../apps/website/src/features/agent-plugins/bundled-catalog.ts';
 import { projectBundledAgentPluginPolicy } from './project-bundled-agent-plugin-policy.ts';
 import { projectBundledAgentPluginMcp } from './project-bundled-agent-plugin-mcp.ts';
+import { resolveNpmCliEntrypoint } from './npm-cli-entrypoint.mjs';
 import { stageSelectedAgentPluginAssets } from './stage-selected-agent-plugin-assets.ts';
 
 /** `cpSync` filter for runtime content: `__tests__` folders hold test fixtures that import repo
@@ -76,8 +77,8 @@ export function composeBundledAgentPluginRoot(
 const TARGET_EXISTS = new Set(['ENOTEMPTY', 'EEXIST', 'EPERM']);
 
 /**
- * Put `from` at `to`, moving any old folder into `asideRoot` rather than deleting it in place: dev and
- * test stacks share one output folder, so it must be missing for two renames, not for a whole delete.
+ * Put `from` at `to`, moving any old folder into `asideRoot` rather than deleting it in place: two dev
+ * stacks of one checkout share one output folder, so it must be missing for two renames, not for a whole delete.
  * A parallel run may put its own copy back in between; then this one moves that aside and tries again.
  * @throws The last rename failure, after putting the old folder back. @complexity O(a) renames for a attempts.
  */
@@ -109,14 +110,23 @@ function moveIfPresent({ from, to }, { rename }) {
 
 /**
  * Development entry: compose into `.generated/bundled-agent-plugins` unless the operator already
- * points `TOVU_BUNDLED_AGENT_PLUGINS_DIR` somewhere, which is then used as is.
+ * points `TOVU_BUNDLED_AGENT_PLUGINS_DIR` somewhere, which is then used as is. The scratch stack
+ * composes under its scratch root instead.
+ * Without `optional.npmCli` (or npm's own `npm_execpath`), npm is resolved from the Node
+ * installation, so a direct `node development/scripts/dev.mjs` composes like `npm run dev`.
+ * @param {{repoRoot: string, env: NodeJS.ProcessEnv, scratchRoot?: string}} input
  * @returns The folder the API should read through `TOVU_BUNDLED_AGENT_PLUGINS_DIR`.
  * @throws Whatever {@link composeBundledAgentPluginRoot} throws. @complexity As composition.
  * @example process.env.TOVU_BUNDLED_AGENT_PLUGINS_DIR = composeDevBundledAgentPlugins({ repoRoot, env: process.env });
  */
-export function composeDevBundledAgentPlugins({ repoRoot, env }, optional = {}) {
-  if (env.TOVU_BUNDLED_AGENT_PLUGINS_DIR) return env.TOVU_BUNDLED_AGENT_PLUGINS_DIR;
-  return composeBundledAgentPluginRoot({ repoRoot, outputRoot: path.join(repoRoot, DEV_COMPOSED_AGENT_PLUGINS_DIR) }, optional).outputRoot;
+export function composeDevBundledAgentPlugins({ repoRoot, env, scratchRoot }, optional = {}) {
+  if (!scratchRoot && env.TOVU_BUNDLED_AGENT_PLUGINS_DIR) return env.TOVU_BUNDLED_AGENT_PLUGINS_DIR;
+  const outputRoot = scratchRoot
+    ? path.join(scratchRoot, 'bundled-agent-plugins')
+    : path.join(repoRoot, DEV_COMPOSED_AGENT_PLUGINS_DIR);
+  const npmCli = resolveNpmCliEntrypoint({ env });
+  return composeBundledAgentPluginRoot({ repoRoot, outputRoot },
+    { npmCli: npmCli ?? '', ...optional }).outputRoot;
 }
 
 /** Stage the selected packages and move each payload beside Tovu's own plugins.

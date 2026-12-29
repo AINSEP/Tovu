@@ -1,8 +1,10 @@
 import type { PageEntityLookup, ResolvedPageEntity } from "@jini-ai/core/contracts/site/agentic";
 import { integrationsApi } from "@/features/integrations/integrations-host-ports";
+import { AdminApiError } from "@jini-ai/core/admin-runtime";
 import { postsApi } from "../features/posts/posts-host-ports";
 import { pagesApi } from "../features/pages/api/pages-api";
 import { mediaApi } from "../features/media/api/media-api";
+import { pageAdminHandle } from "../features/pages/rules";
 import { menusApi } from "../features/menus/menus-host-ports";
 import { widgetsApi } from "../features/widgets/widgets-host-ports";
 import { collectionsApi } from "../features/collections/collections-host-ports";
@@ -11,12 +13,15 @@ import { formsHostPorts } from "../integrations/jini-admin/forms-ports";
 import { widgetsHostPorts } from "../integrations/jini-admin/widgets-ports";
 import { ApiError } from "./admin-http/request";
 
-/** A single-record read answers a deleted record with 404: that is "not found", not a failure. */
+/** A read answering 404 is "no such row", which navigation reports as its own refusal; any other
+ *  failure (authorization, transport, server) still propagates. Both classes are real here: the
+ *  host's request layer throws `ApiError`, and Jini adapters translate it to `AdminApiError`. */
 async function unlessMissing<T>({ read }: { read: Promise<T> }): Promise<T | null> {
   try {
     return await read;
   } catch (error) {
-    if (error instanceof ApiError && error.status === 404) return null;
+    const status = error instanceof ApiError || error instanceof AdminApiError ? error.status : undefined;
+    if (status === 404) return null;
     throw error;
   }
 }
@@ -58,20 +63,20 @@ const lookups: Readonly<Record<string, (required: { id: string }) => Promise<Res
     return media.length ? { params: {}, query: { id } } : null;
   },
   page: async ({ id }, _options = {}) => {
-    const { post } = await pagesApi.getPage({ id });
-    return { params: { slug: post.slug } };
+    const post = (await unlessMissing({ read: pagesApi.getPage({ id }) }))?.post;
+    return post ? { params: { slug: pageAdminHandle({ page: post }) } } : null;
   },
   post: async ({ id }, _options = {}) => {
-    const { post } = await postsApi.getPost({ id });
-    return { params: { postId: post.id } };
+    const post = (await unlessMissing({ read: postsApi.getPost({ id }) }))?.post;
+    return post ? { params: { postId: post.id } } : null;
   },
   menu: async ({ id }, _options = {}) => {
-    const { menu } = await menusApi.getMenu({ id });
-    return { params: { menuId: menu.id } };
+    const menu = (await unlessMissing({ read: menusApi.getMenu({ id }) }))?.menu;
+    return menu ? { params: { menuId: menu.id } } : null;
   },
   widget: async ({ id }, _options = {}) => {
-    const { widget } = await widgetsApi.getWidget({ id });
-    return { params: { widgetId: widget.id } };
+    const widget = (await unlessMissing({ read: widgetsApi.getWidget({ id }) }))?.widget;
+    return widget ? { params: { widgetId: widget.id } } : null;
   },
   form: formRoute,
   "form-submissions": formRoute,

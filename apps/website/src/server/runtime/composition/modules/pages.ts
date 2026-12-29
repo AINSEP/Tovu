@@ -10,7 +10,8 @@ import { pageHtmlConversionRoute } from "#src/server/inbound/admin-http/routes/p
 import { renderDocBodyAsPageHtml } from "#src/server/inbound/public-http/http/site/render/content-html";
 import { CONTENT_ENTRY_MAX_BODY_BYTES } from "@jini-ai/cms/admin-http/limits";
 import { createPost } from "@jini-ai/cms/posts/post-create";
-import { getAdminPostByIdOrSlug, listAdminPages } from "#src/features/post/index";
+import { listAdminPages } from "#src/features/post/index";
+import { getAdminPageByHandle } from "#src/features/pages/admin-page-lookup";
 import { PostNotFoundError, type PostRecord } from "@jini-ai/cms/posts/post";
 import { DEFAULT_PAGE_SKELETON } from "#src/features/pages/skeleton";
 import { PAGES_EDIT_HTML_PERMISSION } from "#src/features/pages/permissions";
@@ -58,7 +59,7 @@ export const registerAdminPageListRoute: ContentRouteRegistrar = ({ errors, app,
 export const registerAdminPageGetRoute: ContentRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
   const getDeps = {
     ...adminRoutePortsWithoutEntityType({ deps }),
-    readPage: (input: { workspaceId: string; idOrSlug: string }) => getAdminPostByIdOrSlug({ deps: { repo: deps.postRepo }, input }),
+    readPage: (input: { workspaceId: string; idOrSlug: string }) => getAdminPageByHandle({ deps: { repo: deps.postRepo }, input }),
     toAdminPageResponse: ({ post }: { post: PostRecord }) => toAdminPostResponse(post),
     isPostNotFound: ({ err }: { err: unknown }) => err instanceof PostNotFoundError,
     // Read per request: fixtures (and plugin reloads) replace `deps.pluginExports` after mounting.

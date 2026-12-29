@@ -58,6 +58,8 @@ Built on [Jini](https://github.com/AINSEP/Jini). `npm run dev` runs in watch mod
 
 Open the dev admin at the localhost URL printed by `npm run dev`. To preview the public site from another device, run `TOVU_HOST=0.0.0.0 npm run dev` and open your computer's LAN address on the printed port. Restart with the default bind to use the admin.
 
+`npm run dev:scratch` starts a test stack on a disposable scratch site, on its own ports (3100 API, 5373 admin, 4419 agent daemon), without reading the repo `.env`. To seed it with the Ashgrove Coffee fixtures, start it as `TOVU_DEV_OWNER_SIGNIN=1 npm run dev:scratch` and run the printed `node development/scripts/seed-stress-ashgrove.mjs --base <printed URL>` command. The script acts only on a server that the scratch site's live record confirms; an in-memory fallback has no such record.
+
 ## License
 
 Apache-2.0 (see [LICENSE](LICENSE)).
