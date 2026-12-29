@@ -383,7 +383,8 @@ describe("saveExecutionConfig — the ADR-028 §6 boundary, and the write-only c
       status: "active" as const, aliasOfNamespace: null, aliasOfKey: null, coercionTag: null,
       createdAt: "2026-10-01T00:00:00.000Z", updatedAt: "2026-10-01T00:00:00.000Z",
     })) });
-    // Exercise these writes with the approval channel configured so a stray card fails the test.
+    // Access cards now verify the signed-in approver before disclosure and after confirmation.
+    // Exercise direct writes with that channel configured so a stray card fails the test.
     const assertAccessApprover = vi.fn(async ({ principalId, toolId }: { principalId: string; toolId: string }) => {
       expect({ principalId, toolId }).toEqual({ principalId: "caller", toolId: "settings_set_value" });
     });
@@ -414,6 +415,8 @@ describe("saveExecutionConfig — the ADR-028 §6 boundary, and the write-only c
     await act(async () => { for (let i = 0; i < 25; i++) await Promise.resolve(); });
     await act(async () => { await dock.result.current.transport.startRun(runInput, handlers); });
     const activeInput = structuredClone({ agentId: startRun.mock.calls[0]![0].agentId, context: startRun.mock.calls[0]![0].context });
+    // Former picker policy: Only the agent change opens a card; model and effort are ordinary picker choices.
+    // All three choices now save directly and take effect on the next send.
     const emitSurface = vi.fn(async () => {
       throw new Error("Composer choices must save without asking for approval.");
     });
