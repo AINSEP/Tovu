@@ -11,7 +11,7 @@ import { createPluginModuleImporter, discoverPlugins, loadPlugin, siteEntryPath 
 import { resolveRuntimeMode } from "#src/contracts/core/runtime-mode";
 import { pluginHostBinding } from "#src/features/plugin-runtime/host-binding";
 import { openSqliteStatementDriver, sqliteTableNames } from "#src/platform/db/kernel/drivers/sqlite-statement-driver";
-import { startupSecretEnvironment } from "#src/platform/secrets/startup-secrets";
+import { diagnosticEnvironmentSecrets } from "./diagnostic-environment-secrets.js";
 import { admittedDiagnosticAttributes } from "#src/server/inbound/shared/diagnostic-metadata";
 
 const PLUGIN = "observability-sqlite-trace";
@@ -119,9 +119,7 @@ export async function initializeTrace({ path, env, registry, host, warn, secrets
     }
     const snapshot = registry.list({}).find(item => item.pluginId === PLUGIN);
     const input = { path, app: "tovu", scenario: env.TOVU_AI_TRACE_SCENARIO ?? "default", commit: commit() };
-    const exactSecrets = Object.entries(startupSecretEnvironment({ env })).flatMap(([key, value]) =>
-      value && /(?:^|_)(?:KEY|SECRET|TOKEN|PASSWORD|DSN|DATABASE_URL|DESKTOP_LAUNCH_COOKIE)$/i.test(key) ? [value] : []);
-    const factoryOptions = { open, exactSecrets: [...exactSecrets, ...secrets], onFailure };
+    const factoryOptions = { open, exactSecrets: [...diagnosticEnvironmentSecrets({ env }), ...secrets], onFailure };
     const initialize = async (contract: "ai_trace" | "observability") => {
       // Host selection is by contract/id. Never lend a site-supplied factory the driver or secrets.
       const owner = registry.list({}).find(item => item.providers?.some(provider => provider.contract === contract && provider.id === ID));
