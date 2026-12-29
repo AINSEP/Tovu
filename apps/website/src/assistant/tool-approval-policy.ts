@@ -121,7 +121,7 @@ function withThemeApprovalPreference({ toolId, guarded, registration, policy, as
 
 /** Use the declared effect and the operation selected for this call. The descriptor's usage
  * notes can mention unrelated operations, so only its opening declaration describes the effect. */
-function agentPluginWriteClassFor({ descriptor, input, args }: RuleInput, _options = {}): ToolApprovalClass {
+function agentPluginWriteClassFor({ descriptor, args }: RuleInput, _options = {}): ToolApprovalClass {
   if (!descriptor || descriptor.sideEffects === 'spends-money') return 'publish';
   const name = descriptor.id.replace(/^p_.*?__/, '');
   // The opening declaration describes what runs. Usage notes can mention unrelated operations.
@@ -129,10 +129,13 @@ function agentPluginWriteClassFor({ descriptor, input, args }: RuleInput, _optio
 
   // Projected admin actions advertise the dispatch contract without describing the handler's effect.
   const selected = [args.action, args.operation, args.method].filter(value => typeof value === 'string').join(' ');
-  const actionClass = federatedApprovalClassFor({ description, name, input });
+  // A private draft's false flag declares no publication. The other effects still apply.
+  const { published, ...draftArgs } = args;
+  const effectArgs = published === false ? draftArgs : args;
+  const actionClass = federatedApprovalClassFor({ description, name, input: effectArgs });
   if (actionClass === 'delete' || actionClass === 'restore-over-existing') return 'delete';
   if (actionClass === 'publish' || actionClass === 'spend') return 'publish';
-  return pluginDeclaredRisk({ name, description, selected, input });
+  return pluginDeclaredRisk({ name, description, selected, input: effectArgs });
 }
 
 function pluginDeclaredRisk({ name, description, selected, input }: {
