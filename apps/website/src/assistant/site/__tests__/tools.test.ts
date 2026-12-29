@@ -327,7 +327,23 @@ it("caps nested document text at 4000 characters including the separators", asyn
   ] } })]).port;
   const tools = createSiteAssistantTools(makeDeps({ postRepo: port as never }));
   const result = await tools.get_published_entry({ slug: "long-doc" });
-  assert.deepEqual(result, { slug: "long-doc", title: "long-doc", updatedAt: "2026-01-01", type: "post", text: prefix + " XY" });
+  assert.deepEqual(result, { slug: "long-doc", title: "long-doc", updatedAt: "2026-01-01", type: "post", text: prefix + " XY", truncated: true });
+});
+
+it("reports omitted text in an HTML entry but leaves an exactly full response unmarked", async () => {
+  const text = "a".repeat(4000);
+  const port = fakePort([
+    row({ slug: "long-html", status: "published", kind: "page", bodyFormat: "html", bodyHtml: `<p>${text}tail</p>` }),
+    row({ slug: "exact-html", status: "published", kind: "page", bodyFormat: "html", bodyHtml: `<p>${text}</p>` }),
+  ]).port;
+  const tools = createSiteAssistantTools(makeDeps({ postRepo: port as never }));
+  const summary = { updatedAt: "2026-01-01", type: "page", text };
+  assert.deepEqual(await tools.get_published_entry({ slug: "long-html" }), {
+    ...summary, slug: "long-html", title: "long-html", truncated: true,
+  });
+  assert.deepEqual(await tools.get_published_entry({ slug: "exact-html" }), {
+    ...summary, slug: "exact-html", title: "exact-html",
+  });
 });
 
 it("does not read the document placeholder when an HTML entry has no HTML", async () => {
