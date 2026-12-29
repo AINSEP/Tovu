@@ -33,7 +33,7 @@ The context variable is `ctx` at every listed site (handler param `ctx`, approva
 - No `eslint-disable`, `as any`, `!`; do not delete or move comments.
 
 ## Verify a site
-Re-run `node development/scripts/bug-class-audit.mjs --repo tovu=<clone> --repo jini=<jini clone> --out <tmp>`: an INSERT site disappears from `abort-not-reaching-writes.tsv` (the check now reads the signal with no await between it and the write). SKIP rows stay listed until the audit learns the "no await before the first write" exemption (open item below).
+Read the site: an INSERT site checks the signal with no await between that check and the write. (The audit script that listed these sites was a one-off and has been removed.)
 
 ## Known limits (not this pattern)
 - Services that read-then-write internally (`createUser`, `importThemeFileFromUrl`: download then write) still have a window inside the service. Closing it means services take `{ signal }` in their optional argument and check before their own write — a separate, per-service change.
@@ -46,7 +46,6 @@ Re-run `node development/scripts/bug-class-audit.mjs --repo tovu=<clone> --repo 
    No Jini example was run (same one-line shape; Jini rows are listed with the same variants).
 2. Re-checked on Jini main 0.7.1 (`w3-da-main`): the executor checks `controller.signal.aborted` synchronously right before the handler (`daemon/src/tool-executor.ts:625`) and `failureResult` maps any rejection while aborted to `cancelled` (:438); the approval wrapper's `run` checks `ctx.signal.aborted` before `steps.run` (`core/src/approval.ts:162`). The mechanism above holds.
 3. Jini rows re-classified from the main audit: 12 INSERT (new vs the stale list: commerce create product/price, credential `setUsername`, plugin install, and `PLAN_TOOL_ID`, whose `handlePlan` awaits several reads before `plans.save`), 16 no-change. `abort-before-write.terra-prompt.md` is READY: 63 sites (12 jini, 51 tovu) + 35 no-change rows.
-4. Still open (optional): teach audit check 3 the "no await before the first write" exemption so the no-change rows stop showing.
 
 ## Open question for the owner
 When a handler finishes a write AFTER Stop, the executor reports `cancelled` even though the write happened. Should it instead report `completed` with a note ("finished after Stop")? This pattern shrinks the window but cannot close it for writes already in flight.

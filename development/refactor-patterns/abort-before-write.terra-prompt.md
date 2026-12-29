@@ -25,7 +25,7 @@ Already-done examples to copy: Tovu `apps/website/src/features/members/tool-regi
 - Run NO test suites and change no tests. Leave nothing running.
 
 ## Done check
-`node development/scripts/bug-class-audit.mjs --repo tovu=<tovu clone> --repo jini=<jini clone> --out /tmp/terra-abort` (script is in the Tovu clone). No row of the first table may still be in `/tmp/terra-abort/abort-not-reaching-writes.tsv`; the "No change" rows stay listed (expected). Report any first-table row still present, with the reason. Run `npx eslint <changed files>` in Tovu (no new errors); in Jini run `npx tsc -p packages/<pkg>/tsconfig.json --noEmit` for each touched package.
+Read every site in the first table: each must check the signal with no await between that check and the write. Report any site that does not, with the reason. (The audit script that listed them was a one-off and has been removed.) Run `npx eslint <changed files>` in Tovu (no new errors); in Jini run `npx tsc -p packages/<pkg>/tsconfig.json --noEmit` for each touched package.
 
 Commit once in each repo: `git add -- <paths> && git commit -F msg -- <paths>`, message "fix(tools): check the Stop signal before each tool's first write". Never push.
 
