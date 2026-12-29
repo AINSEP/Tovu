@@ -50,8 +50,9 @@ const tierPolicy: PluginTierPolicy = {
   allowLoad: ({ record, manifest }) => record.source === "built-in" || manifest.tier === "tier-3",
 };
 
-/** Product inputs composed once, shared by composition and the CLI. Hashing is the
- * established sha256-prefixed hex format; archives always pass through Jini's bounded policy. */
+/** Product inputs composed once, shared by composition, CLI, and the tier-2 worker. Hashing is the
+ * established sha256-prefixed hex format; archives always pass through Jini's bounded policy.
+ * The worker imports the SDK and invocation binding directly to keep archive loading out of startup. */
 export const pluginHostBinding = {
   pluginSdkBinding: pluginWorkerBinding.pluginSdkBinding,
   capabilityVocabulary: [...SHARED_EXTENSION_CAPABILITIES, ...PLUGIN_CONTRIBUTION_CAPABILITIES],
