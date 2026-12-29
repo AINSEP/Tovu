@@ -34,8 +34,9 @@ import { CORE_RESOLVERS } from "@jini-ai/cms/widgets/resolvers";
  * queries only when nothing decorated the kernel first.
  */
 
-async function siteDeps(t: TestContext, overrides: Partial<CreateSiteRouteDepsOverrides> = {}) {
+async function siteDeps(t: TestContext, overrides: Partial<CreateSiteRouteDepsOverrides> = {}, prepareDir?: (dir: string) => void) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tovu-deps-otel-"));
+  prepareDir?.(dir);
   const siteBinding = { dir, name: "observability-fixture", dirOverridden: true, switcherCompatible: false };
   let close = async () => {};
   let ready: Promise<unknown> | undefined;
@@ -237,7 +238,7 @@ test("an admitted admin route tracks completion and records its failing operatio
   assert.equal(reports[0]?.context.attributes?.incidentId, errorId);
 });
 
-test("a production route failure is saved with the code and the same reference returned over HTTP", async t => {
+function useProductionMode({ t }: { t: TestContext }) {
   const mode = process.env.TOVU_RUNTIME_MODE;
   const password = process.env.TOVU_ADMIN_PASSWORD;
   process.env.TOVU_RUNTIME_MODE = "production";
@@ -248,6 +249,10 @@ test("a production route failure is saved with the code and the same reference r
     if (password === undefined) delete process.env.TOVU_ADMIN_PASSWORD;
     else process.env.TOVU_ADMIN_PASSWORD = password;
   });
+}
+
+test("a production route failure is saved with the code and the same reference returned over HTTP", async t => {
+  useProductionMode({ t });
   const deps = await siteDeps(t);
   await deps.pluginRuntimeReady;
   await deps.presentationRepo.save({ workspaceId: deps.workspaceId, activeThemeId: NO_THEME_ID, updatedAt: deps.clock.nowIso() });
@@ -273,4 +278,20 @@ test("a production route failure is saved with the code and the same reference r
   assert.equal(found.row?.code, "EIO");
   assert.match(found.row?.message ?? "", /Could not render/);
   assert.doesNotMatch(found.row?.message ?? "", /fixture\.reader/);
+});
+
+test("production serves health checks when the failure record directory is read-only", async t => {
+  useProductionMode({ t });
+  const deps = await siteDeps(t, {}, dir => {
+    const folder = path.join(dir, "failure-records");
+    fs.mkdirSync(folder, { mode: 0o500 });
+    t.after(() => fs.chmodSync(folder, 0o700));
+  });
+  await deps.pluginRuntimeReady;
+  const base = await startTestServer(createApp(deps), t);
+  const health = await fetch(base + "/healthz");
+  assert.equal(health.status, 200);
+  await health.text();
+  await deps.flushTelemetry?.();
+  assert.deepEqual(fs.readdirSync(path.join(deps.siteBinding.dir, "failure-records")), []);
 });
