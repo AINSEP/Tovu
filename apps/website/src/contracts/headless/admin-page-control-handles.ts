@@ -54,7 +54,8 @@ const DIRECT_CONTROLS: readonly (string | RegExp)[] = [
   /^theme-page-row-[a-z0-9-]+-(?:edit|view-live|menu)$/,
   /^themes-held-back-[a-z0-9-]+-check$/,
   /^theme-explore-file-[a-z0-9-]+-menu$/,
-  // View-only: show the file list, open and close the full screen preview.
+  // View-only: show the file list, open and close the full screen preview. A protected entry would
+  // take precedence and make these controls ask for approval.
   'theme-explore-file-list-toggle', 'theme-explore-fullscreen-open', 'theme-explore-fullscreen-close',
   /^theme-explore-group-(?:page|partial|style|script|config|asset|other)$/,
   /^admin-themes-(?:scheme|card)-[a-z0-9-]+$/,
@@ -93,8 +94,6 @@ const PROTECTED_CONTROLS: readonly (string | RegExp)[] = [
   'themes-disable', 'themes-delete-theme', 'themes-delete-theme-confirm', 'themes-restore-held-back', 'themes-restore-held-back-confirm',
   'theme-explore-save-original', 'theme-explore-reset-file', 'theme-explore-reset-file-confirm',
   'theme-explore-rename-page', 'theme-explore-rename-page-confirm', 'theme-explore-delete-file', 'theme-explore-delete-file-confirm',
-  // View toggles with no earlier entry: listed here so they keep the approval they already needed.
-  'theme-explore-file-list-toggle', 'theme-explore-fullscreen-open', 'theme-explore-fullscreen-close',
   // Preserve the existing secret, provider, folder and restore confirmations.
   /^sites-create-token-[a-z0-9-]+$/,
   'sites-create-submit', 'sites-create-admin-password', 'sites-create-admin-password-reveal',

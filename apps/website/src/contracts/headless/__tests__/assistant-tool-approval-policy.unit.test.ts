@@ -96,6 +96,13 @@ test("post and page editor view, preview and save controls click without a card"
   }
 });
 
+test("theme explorer view toggles click without a card", () => {
+  for (const handle of ["theme-explore-file-list-toggle", "theme-explore-fullscreen-open", "theme-explore-fullscreen-close"]) {
+    assert.equal(directPageAction({ capabilityId: "page.click", input: { handle } }), true, handle);
+  }
+  assert.equal(directPageAction({ capabilityId: "page.click", input: { handle: "theme-explore-delete-file-confirm" } }), false);
+});
+
 test("post and page publication, deletion and overwrite submissions ask", () => {
   for (const handle of ["post-publish", "page-publish", "post-delete-confirm-confirm", "page-delete-confirm-confirm", "page-version-conflict-overwrite",
     "post-autosave-discard", "page-convert-to-html-confirm-confirm", "plugins-install-confirm", "agent-plugin-add-install",
