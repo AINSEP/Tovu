@@ -51,6 +51,8 @@ const addedAdminProjections = [
     'Park this draft so I can recover it later.', { class: 'edit', confirmation: 'direct' }],
   ['content_autosave_clear', 'discard clear delete recovered editor autosave',
     'Discard the recovered draft for this post.', { class: 'delete', confirmation: 'plan' }],
+  ['assistant_clear_visitor_credential', 'remove clear saved visitor chat assistant credential key',
+    'Remove the key for visitor chat.', { class: 'delete', confirmation: 'plan' }],
 ] as const;
 
 // Confirmations can only answer an existing exchange. Staging does not open one.

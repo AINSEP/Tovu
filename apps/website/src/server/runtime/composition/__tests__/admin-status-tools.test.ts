@@ -166,6 +166,28 @@ test("visitor provider settings require the workspace permission and preserve th
   assert.ok(stored?.sealed, "the settings write must retain the sealed credential");
 });
 
+test("removing the visitor key uses the same permission and only clears the key after approval", async () => {
+  const { call, deps, principalId, secrets, surfaceExchanges } = await harness();
+  const model = "saved-visitor-model";
+  await setSiteAssistantCredential({ repo: deps.siteAssistantCredentialRepo, ...secrets },
+    { workspaceId: deps.workspaceId, apiKey: VISITOR_KEY, provider: "anthropic", model });
+  const toolId = "assistant_clear_visitor_credential";
+  await assert.rejects(() => call(toolId, "nobody"), /not authorized for 'admin\.assistant\.manage'/);
+  await assert.rejects(() => call(toolId), /confirm/i);
+  const confirm = async (decision: "confirm" | "cancel") => call(toolId, principalId, {}, {
+    emitSurface: async (surface) => {
+      assertNoPartOf(surface, VISITOR_KEY);
+      surfaceExchanges.deliver({ exchangeId: "exchange-1", principalId, params: { decision } }, { toolId });
+    },
+  });
+  await confirm("cancel");
+  assert.equal((await call("assistant_get_key_status")).visitorChatKey.saved, true);
+  assert.deepEqual(await confirm("confirm"), { saved: false });
+  const { visitorChatKey } = await call("assistant_get_key_status");
+  assert.equal(visitorChatKey.saved, false);
+  assert.equal(visitorChatKey.model, model);
+});
+
 test("read tools with empty inputs decline unexpected fields", async () => {
   const { call, principalId } = await harness();
   for (const toolId of ["deployment_list_publish_destinations", "publish_backstop_status"]) {

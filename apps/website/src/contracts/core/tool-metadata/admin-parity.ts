@@ -248,6 +248,11 @@ export const adminStatusMetadata = {
 } as const satisfies ToolMetadataById;
 
 export const assistantProviderSettingsMetadata = {
+  assistant_clear_visitor_credential: {
+    search: { keywords: "remove clear saved visitor chat assistant credential key", queries: ["Remove the key for visitor chat."] },
+    approval: { class: "delete", confirmation: "plan" },
+    mcpUi: { redeemable: true, exchangeOnly: true },
+  },
   assistant_set_execution_provider_settings: {
     search: { keywords: "set choose assistant provider model my execution BYOK", queries: ["Use a different model for my assistant."] },
     approval: { class: "edit", confirmation: "direct" },

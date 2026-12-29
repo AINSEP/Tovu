@@ -404,8 +404,9 @@
       ]
     },
     "DELETE /api/admin/v1/workspaces/:workspaceId/assistant/site-credential": {
-      "gap": "No tool removes the saved credential for the workspace’s visitor assistant through the correct authorization boundary.",
-      "issue": "TOVU-PARITY-DELETE-ASSISTANT-SITE-CREDENTIAL"
+      "tools": [
+        "assistant_clear_visitor_credential"
+      ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/assistant/site-credential": {
       "tools": [
@@ -3068,8 +3069,9 @@
     "request:features/ai-assistant/api/ai-assistant-api.ts|DELETE|/workspaces/${WORKSPACE_ID}/assistant/site-credential|4f53cda18c2b": {
       "transport": "legacy",
       "action": "Remove site credential settings",
-      "gap": "No tool removes the saved credential for the workspace’s visitor assistant through the correct authorization boundary.",
-      "issue": "TOVU-PARITY-DELETE-ASSISTANT-SITE-CREDENTIAL",
+      "toolId": "assistant_clear_visitor_credential",
+      "input": {},
+      "surface": "server",
       "watch": "protected-needs-binding"
     },
     "request:features/ai-assistant/api/ai-assistant-api.ts|POST|/workspaces/${WORKSPACE_ID}/assistant/execution/detect-agents|4f53cda18c2b#cached": {
