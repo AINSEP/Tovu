@@ -18,7 +18,7 @@ test('a confirmed write tool call runs end to end through the registry, approval
   // The host shows the account and what is affected; the card names the arguments those rows left out,
   // and the closed Details element holds every argument under its field label.
   assert.deepEqual(call.rows.map(([label]) => label), ['Account', 'Affects', 'Not shown above']);
-  assert.deepEqual(call.rows, [['Account', 'alice@acme.test'], ['Affects', 'table Leads'], ['Not shown above', 'connectionRef, values']]);
+  assert.deepEqual(call.rows, [['Account', 'alice@acme.test'], ['Affects', 'table Leads'], ['Not shown above', 'Connection ref, Values']]);
   assert.deepEqual(call.disclosed, [['Connection ref', 'conn-1'], ['Table', 'Leads'], ['Values', 'a, b']]);
   assert.equal(fixture.calls.length, 0, 'nothing runs before the human answers');
 
