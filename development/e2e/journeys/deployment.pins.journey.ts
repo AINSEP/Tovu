@@ -1276,8 +1276,8 @@ function registerStaticProviderSplit() {
     }) => {
       await page.goto("/admin/deployment?tab=static-site", { waitUntil: "domcontentloaded" });
 
-      // Targets are ordered by plugin id, then by the order declared within each plugin.
-      // The Cloudflare plugin lists Workers before Pages.
+      // The original split orders providers by plugin id; the split makes Cloudflare Pages the first target
+      // only while Pages is declared first within the plugin. The plugin now lists Workers before Pages.
       await expect(page.getByRole("tab", { name: "Cloudflare Workers", exact: true })).toHaveAttribute("aria-selected", "true");
       await expect(page.getByRole("tab", { name: "GitHub Pages" })).toHaveAttribute("aria-selected", "false");
       const cloudflarePages = page.getByRole("tab", { name: "Cloudflare Pages", exact: true });
