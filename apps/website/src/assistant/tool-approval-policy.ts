@@ -119,7 +119,9 @@ function withThemeApprovalPreference({ toolId, guarded, registration, policy, as
   };
 }
 
-/** Use the declared effect and the operation selected for this call. The descriptor's usage
+/** Plugin manifests can declare metering explicitly. Keep asking for generation declarations
+ * that do not establish whether they charge, since the handler can call a metered provider.
+ * Use the declared effect and the operation selected for this call. The descriptor's usage
  * notes can mention unrelated operations, so only its opening declaration describes the effect. */
 function agentPluginWriteClassFor({ descriptor, args }: RuleInput, _options = {}): ToolApprovalClass {
   if (!descriptor || descriptor.sideEffects === 'spends-money') return 'publish';

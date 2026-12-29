@@ -55,6 +55,8 @@ test('provider tools preserve the ten tools plus the grouped moderation tool, re
   assert.equal(f.surfaceExchanges.size(), 0);
 });
 
+// Opaque scope/revision identifiers stay bound to the exchange instead of being displayed
+// for protected actions. Provider selection uses a direct write and still checks its revision.
 test('provider switches require a known provider, current revision and rechecked authorization', async () => {
   const f = fixture();
   for (const bad of [{ ...input, confirm: true }, { ...input, providerId: 'vendor' }, { ...input, expectedRevision: -1 }, { ...input, expectedRevision: .5 }, { ...input, expectedRevision: 5 }, { providerId: null }]) {

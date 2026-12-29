@@ -584,13 +584,13 @@ test("AGENT_PLUGIN_SET_ENABLED: switching on a plugin whose account is NOT signe
     await seedPluginRow(baseDeps, { signedIn: false });
     const key = { workspaceId: WORKSPACE_A, serverId: "higgsfield" };
     const before = await baseDeps.externalMcpServerRepo.findByServerId(key);
-    assert.ok(before);
+    assert.ok(before, "the connection exists before its grants are checked");
 
     const { baseUrl, cookie } = await bootAuthenticated(app, t);
     assert.equal((await patch(baseUrl, cookie, "higgsfield-fixture", { enabled: true })).status, 200);
 
     const row = await baseDeps.externalMcpServerRepo.findByServerId(key);
-    assert.ok(row);
+    assert.ok(row, "the connection remains after the activation change");
     assert.deepEqual([row.enabled, row.allowedToolNames, row.writeAllowedToolNames],
       [false, before.allowedToolNames, before.writeAllowedToolNames]);
     // Jini distinguishes deliberate empty grants from legacy rows with no explicit grant choice.

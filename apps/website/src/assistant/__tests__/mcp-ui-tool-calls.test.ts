@@ -145,9 +145,9 @@ const EXPECTED_ALLOWLIST = [
   "site_update_apply",
   "sites_delete_trashed_site",
   "media_delete_provider_credential",
-  // Publishing consent settings uses the principal-bound exchange.
+  // Consent writes now use the same principal-bound policy exchange as other publish cards.
   "consent_publish_settings",
-  // Sending a test message still requires approval.
+  // Mail provider switch and the operator's own test send have distinct policies. The test send asks.
   "mail_send_test",
   // Suppression removal (email phase 5): owner-only, a fresh plan card every time.
   "mail_remove_suppression",
@@ -155,6 +155,8 @@ const EXPECTED_ALLOWLIST = [
   "mail_clear_captured",
   // Storage cleanup (P11 ST-15c): owner-only, a fresh measured card for every live pass.
   "site_storage_cleanup",
+  // Provider switching previously used the same principal-bound plan confirmation as mail provider changes.
+  // Selection now writes directly, so this exchange list tracks actions that still open cards.
   // Owner-approved policy cards and the host-secret form, each principal-bound and parked.
   "change_sets_revert",
   "collections_content_type_tombstone",

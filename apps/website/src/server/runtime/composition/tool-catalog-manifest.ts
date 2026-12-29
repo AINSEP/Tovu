@@ -69,9 +69,8 @@ import { contributeMailStatusTools } from "#src/features/mail-status/tool-regist
 import { contributeMailProviderTools } from "#src/features/mail-status/provider-tool-registrations";
 import { contributeMailDeliveryTools } from "#src/features/mail-status/delivery-tool-registrations";
 import { planMailDeliveryCaptureClear } from "./mail-capture-clear-planner.js";
-import { createStorageToolContributor } from "#src/features/storage/tool-registrations";
 import { approvalToolHandler } from "#src/contracts/core/human-confirm";
-import { PROTECTED_CONTENT_MESSAGE, storageToolPorts, type SiteStoragePort } from "./modules/storage-routes.js";
+import { installStorageTools, type SiteStoragePort } from "./modules/storage-routes.js";
 import { buildDiagnostics, diagnosticsRisk } from "./admin-operations.js";
 import { processServerLogSource } from "#src/features/server-logs/process-source";
 import { contributeObservabilityTools } from "@jini-ai/observability/tool-registrations";
@@ -463,7 +462,6 @@ export function installFirstPartyToolContributors(
   installStorageTools(contributions, { siteStorage });
 }
 
-const STORAGE_TOOL_COPY = { protectedContent: PROTECTED_CONTENT_MESSAGE, cardTitle: "Clean up this site's storage?", confirmLabel: "Clean up" };
 
 function installSitesListTools({ contributions }: { contributions: AssistantToolContributions }, _optional = {}): void {
   const sitesList = contributeSitesListTools();
@@ -495,17 +493,6 @@ function installSiteUpdateTools({ contributions }: { contributions: AssistantToo
     reportStatusFailure: ({ error }) => deps.tracker?.error({ error: redactedTovuError({ error }) }, { context: { operation: "site-update:status" } }),
     build: processBuildRelease({}),
   }, surfaces) } });
-}
-
-/** ST-15c: the owner-only storage tools over the serving port; the owner id is read from the built deps. */
-function installStorageTools(contributions: AssistantToolContributions, { siteStorage }: { siteStorage?: SiteStoragePort }) {
-  const bind = (ownerPrincipalId: () => Promise<string>) => createStorageToolContributor({
-    ...storageToolPorts({ storage: siteStorage, ownerPrincipalId }, {}), approval: { handler: approvalToolHandler }, copy: STORAGE_TOOL_COPY,
-  }, {});
-  contributions.contributors.register({ contribution: {
-    domain: "system-storage", risk: bind(async () => "").risk,
-    build: (deps, surfaces) => bind(async () => deps.ownerPrincipalId).build(deps, surfaces),
-  } });
 }
 
 function installStatusAndAgentTools(contributions: AssistantToolContributions, getFindPublishCandidate: () => () => ReturnType<typeof findCandidateDestination>, getPublishTrustProvisioning: () => PublishTrustProvisioningPort) {

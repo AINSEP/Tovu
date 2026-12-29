@@ -454,7 +454,7 @@ test('the composed MCP port preserves store errors by identity and persists thro
   await deps.mcp.saveServer({ workspaceId: deps.workspaceId, serverId: 'bound-store', transport: 'streamable_http', authMode: 'none',
     enabled: false, command: '', url: 'https://mcp.example.test/mcp', args: '', allowedToolNames: '', writeAllowedToolNames: '', principalId: 'operator' });
   const row = await deps.mcp.repo.findByServerId({ workspaceId: deps.workspaceId, serverId: 'bound-store' });
-  assert.ok(row);
+  assert.ok(row, "the newly saved connection is readable through the composed port");
   assert.equal(row.url, 'https://mcp.example.test/mcp');
   assert.equal(row.enabled, false);
   assert.deepEqual(readExternalMcpToolGrants(row, { strict: true }), { allowedToolNames: [], writeAllowedToolNames: [] });

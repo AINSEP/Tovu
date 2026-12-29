@@ -500,6 +500,8 @@ test("execution settings save directly and saved grants do not bypass current au
   assert.equal((await f.settingsRepo.getWorkspaceValue({ workspaceId: "ws-1", settingId: "setting-1" }))?.valueJson, "third");
 });
 
+// The person said yes to a different plugin identity, so the confirmation is void on protected
+// settings. Direct execution settings use the same identity recheck before writing.
 test("a plugin identity changed during the prepared write cannot change execution settings", async () => {
   const f = fixture("core.execution", "mode");
   let reads = 0;

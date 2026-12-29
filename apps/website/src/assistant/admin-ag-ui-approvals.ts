@@ -144,16 +144,13 @@ function failedApprovalDelivery(
   return { kind: timedOut ? "timed-out" : "answer-failed", ...(errorId ? { errorId } : {}) };
 }
 
-/** Bind Jini's one-use approval registry to the owner and guarded exchange. */
-export function createAdminAgUiApprovals(
-  { nowMs, scheduler, newInterruptId, answerExchange, reportError }: {
-    nowMs: () => number; scheduler: SchedulerPort; newInterruptId: () => string; answerExchange: AnswerAdminExchange;
-    reportError?: ReportError;
-  },
-  _optional = {},
-): AdminAgUiApprovals {
-  const pending = new Map<AbortController, Promise<Delivery>>();
-  const deliver = trackApprovalDeliveries({ pending, nowMs, answerExchange, scheduler });
+/** Keep expiration and its incident reference on the same one-use registry contract. */
+function createApprovalRegistries({ nowMs, scheduler, deliver, reportError }: {
+  nowMs: () => number;
+  scheduler: SchedulerPort;
+  deliver: ReturnType<typeof trackApprovalDeliveries>;
+  reportError: ReportError | undefined;
+}) {
   const registryOptions = {
     caps: { global: MAX_PARKED, perScope: MAX_PARKED_PER_OWNER },
     nowMs,
@@ -183,6 +180,20 @@ export function createAdminAgUiApprovals(
       if (!retained) recordApprovalFault({ reportError, operation: "timeout-history-full", card });
     },
   });
+  return { registry, timeouts };
+}
+
+/** Bind Jini's one-use approval registry to the owner and guarded exchange. */
+export function createAdminAgUiApprovals(
+  { nowMs, scheduler, newInterruptId, answerExchange, reportError }: {
+    nowMs: () => number; scheduler: SchedulerPort; newInterruptId: () => string; answerExchange: AnswerAdminExchange;
+    reportError?: ReportError;
+  },
+  _optional = {},
+): AdminAgUiApprovals {
+  const pending = new Map<AbortController, Promise<Delivery>>();
+  const deliver = trackApprovalDeliveries({ pending, nowMs, answerExchange, scheduler });
+  const { registry, timeouts } = createApprovalRegistries({ nowMs, scheduler, deliver, reportError });
   return {
     parkAdminApproval({ owner, threadId, runId, daemonRunId, card, cursor }, _optional = {}): string | undefined {
       const interruptId = newInterruptId();

@@ -1,5 +1,7 @@
 import { withExtensionApprovalPolicy } from "../../../../assistant/assistant-tool-approval-policy.js";
 /** Admin actions share the screen handler and gate protected effects in chat. */
+/** Host parity: admin actions use the same handler/permission and the existing confirmation card
+ * for effects that require one. Preparing the sign-in URL calls the same handler directly. */
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createToolRegistry } from '@jini-ai/core';

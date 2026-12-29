@@ -23,10 +23,12 @@ function driftCopyFor(locale: string): Translate {
  * agent-drive suite. That module's own header names the two invariants this file is responsible
  * for pinning directly:
  *
- * - **INV-002** (the outline's two-list coupling): a name on the write list but not the allowlist
+ * - **Two-list coupling**: a name on the write list but not the allowlist
  *   is `writeAllowedButNotAllowlisted` drift and grants nothing, so the picker must make that
  *   combination unreachable from both checkboxes, in both directions.
- * - **Destructive tools**: a grant only lets the assistant ask; a `destructiveHint: true` call still
+ * - **Destructive tools**: `trust.ts` formerly refused any `destructiveHint: true` tool
+ *   regardless of both lists, so its row had to be inoperable while rendering its saved value.
+ *   Destructive grants now opt in to calls with a fresh approval. In particular, a grant only lets the assistant ask; a `destructiveHint: true` call still
  *   needs its approval card. So the row is ticked and unticked like any other, but it is never
  *   ticked by default and bulk selection skips it.
  *

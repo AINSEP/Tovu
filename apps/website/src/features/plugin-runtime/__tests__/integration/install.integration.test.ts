@@ -147,7 +147,7 @@ test("a first install through the site's composition stays off and runs no plugi
     resolvedSiteBinding: { dir: f.root }, contentTypeRepo: () => { throw new Error("unused"); },
     idGen: { newId: () => "id" }, outbox: () => { throw new Error("unused"); }, overrides: {},
   } as unknown as Parameters<typeof composeSitePluginRuntime>[0]);
-  assert.ok(pluginRuntime.pluginInstaller);
+  assert.ok(pluginRuntime.pluginInstaller, "the plugin runtime exposes its installer");
   const preview = await pluginRuntime.pluginInstaller.preview({ sourceDir: f.sourceDir });
   const installed = await pluginRuntime.pluginInstaller.install({ sourceDir: f.sourceDir, expectedDigest: preview.digest });
   assert.equal(installed.enabled, false);

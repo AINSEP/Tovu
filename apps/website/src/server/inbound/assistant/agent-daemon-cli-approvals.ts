@@ -10,7 +10,7 @@ import type { SurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
 import { createAgentPermissionApprovals } from "@jini-ai/mcp/federation/approvals";
 import type { RunAgentPayload } from "@jini-ai/protocol";
 
-import { askOnConfirmationCard } from "../../../assistant/ask-on-confirmation-card.js";
+import { askOnConfirmationCard } from "#src/assistant/index";
 
 type CardContext = ToolExecutionContext & ToolExecutionOptions;
 

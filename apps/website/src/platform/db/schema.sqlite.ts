@@ -2027,6 +2027,8 @@ export const externalMcpServers = sqliteTable(
     /** `'stdio'`, `'streamable_http'` or `'sse'` — see `@jini-ai/mcp`'s
      *  `SUPPORTED_EXTERNAL_MCP_TRANSPORTS`. All are federatable. ORTHOGONAL to `auth_mode`: a
      *  stdio server can use OAuth, and an HTTP one can use a static token. */
+    /** `'stdio'` or `'streamable_http'` — both are federatable. Orthogonal to `auth_mode`: a
+     * stdio server can use OAuth, and an HTTP one can use a static token. */
     transport: text("transport").notNull(),
     /**
      * `'none' | 'static_env' | 'oauth'` — how credentials are obtained, independent of `transport`.

@@ -183,12 +183,12 @@ test("provisionAgentPluginMcpServers: declared headers are sealed into the row a
   assert.deepEqual(result.skipped, []);
 
   const row = await deps.repo.findByServerId({ workspaceId: "ws-1", serverId: "tenant" });
-  assert.ok(row);
+  assert.ok(row, "the provisioned connection is available");
   assert.doesNotMatch(JSON.stringify(row), /acme/, "header values are not stored in the clear");
   const { configs, failures } = await readEnabledExternalMcpConfigs({ deps, workspaceId: "ws-1" });
   assert.deepEqual(failures, []);
   const target = configs[0]?.target;
-  assert.ok(target && "headers" in target);
+  assert.ok(target && "headers" in target, "the connection resolves to an HTTP target");
   assert.deepEqual({ ...target.headers }, { "x-tenant": "acme" });
 });
 

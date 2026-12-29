@@ -112,7 +112,7 @@ it("shows probe loading, an error rather than an empty list, then an empty list 
 });
 
 it("renders destructive and undeclared warnings on their own rows and saves the edited grants", async () => {
-  // Reject: pre-tick a destructive grant, drop warnings, swap per-row handles, or save old props.
+  // Reject: permit destructive writes by default, drop warnings, swap per-row handles, or save old props.
   const entries = [tool("read"), tool("write", { writeDeclared: true }), tool("erase", { destructiveDeclared: true, writeDeclared: true }), tool("silent", { hintsAbsent: true })];
   stubProbe(async () => Response.json({ tools: entries }));
   const user = userEvent.setup();

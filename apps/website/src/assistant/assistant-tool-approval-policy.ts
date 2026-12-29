@@ -4,8 +4,9 @@ import type { ToolApprovalClass } from "@jini-ai/core/contracts/site/tool-metada
 import { nativeToolMetadata, type HostToolApprovalPolicy as ToolApprovalPolicy } from "../contracts/core/tool-metadata/index.js";
 
 /** Owner rule (2026-09-24, restated 2026-10-08 after a site import asked once per page): no
- * per-item confirmation for anything the owner can undo. Spending money, posting, sending and
- * deleting ask, as do overwrites of current data, secret replacement and permission escalation.
+ * per-item confirmation for anything the owner can undo. Permanent deletes, overwrites of current
+ * data, secret replacement, permission escalation and actions that leave this site still ask when
+ * the registration's policy calls for a card. Spending money, posting, sending and deleting require approval.
  * A call that spends money is classed 'publish'. */
 const DIRECT_APPROVAL_CLASSES: ReadonlySet<string> = new Set<ToolApprovalClass>(['read', 'edit', 'trash']);
 

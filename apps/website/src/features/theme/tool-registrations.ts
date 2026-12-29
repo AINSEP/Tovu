@@ -145,6 +145,7 @@ export interface HeldBackToolDeps {
   operations: HeldBackOperations;
 }
 
+// theme_restore_held_back takes the digest and opens its own check of that exact theme revision.
 const HELD_BACK_RESTORE_ID = "theme_restore_held_back";
 const THEME_ID = { type: "string", minLength: 1, maxLength: 160 } as const;
 export const heldBackCatalog: readonly AgentToolDefinition[] = [

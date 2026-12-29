@@ -64,7 +64,8 @@ test("the contributor registers the diagnostic under its own domain", () => {
 });
 
 // ---------------------------------------------------------------------------------------------
-// Provider selection and test delivery use distinct approval policies.
+// mail_set_provider / mail_send_test: approval-gated, never rememberable, fail closed was the
+// shared policy. Selection now runs directly. Test sends still need a fresh approval.
 // ---------------------------------------------------------------------------------------------
 
 function controls(overrides: Partial<MailStatusToolDeps> = {}, grants: string[] = ["admin.forms.manage", "settings.workspace.write"]) {
@@ -136,6 +137,7 @@ test("mail_set_provider refuses an unknown or keyless provider, bad input, a mis
 
 test("mail_send_test sends one transactional, interactive message to the operator's own address after approval", async () => {
   const f = controls();
+  // Not rememberable: the next call asks again.
   await assert.rejects(f.call("mail_send_test"), /NO_CONFIRMATION_CHANNEL/);
   // `.length`, not deepEqual([]): an assertion signature would narrow `sent` to never[] below.
   assert.equal(f.sent.length, 0);
@@ -156,6 +158,7 @@ test("mail_send_test's card names the sender and the provider's label, and falls
     await f.call("mail_send_test", {}, { emitSurface: async (...args) => { surfaces.push(args); return answered.emitSurface!(...args); } });
     return JSON.stringify(surfaces);
   };
+  // The card names the resource; the exact principal and revision remain bound to the write below.
   const labelled = await card({ mailTestProvider: async () => "smtp",
     mailProviderControl: { describe: async () => ({ providers: [{ id: "smtp", label: "SMTP server" }] }) } as never });
   assert.match(labelled, /<dt>From<\/dt><dd>news@example.com<\/dd>/);
