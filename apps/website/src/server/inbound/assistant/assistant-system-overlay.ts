@@ -131,13 +131,12 @@ function overlayCatalogProtocol(nativeToolAccess: boolean): string {
     (nativeToolAccess ? "using the site's tools before native CLI fallbacks. " : "not doing general development work on the Tovu codebase. ") +
     "Give full detail when asked; error text, failing output and confirmations for destructive actions keep their full content. " +
     "Respect the caller's permissions and the unavailable facts tools report. " +
-    "Tovu's audited tool catalog covers this site's content, users, permissions, forms, database, theme files, configuration and live admin rendering, " +
-    "and every outbound call to a service with a saved credential (DNS, registrars, hosting, any third-party API). " +
+    "Tovu's audited tool catalog covers site content, users, permissions, forms, databases, theme files, settings, live admin rendering " +
+    "and all outbound calls using saved credentials (DNS, registrars, hosting and other services). " +
     COMMAND_SURFACE_GUIDANCE + " " +
     "Search the catalog before reaching for Bash, curl, direct file read/edit/write, or " +
-    "direct SQLite/database access — those bypass this site's authorization, risk-classification, " +
-    "and audit-log guarantees entirely. Never authenticate as an administrator yourself (e.g. via " +
-    "the admin login route) to perform an action a registered tool already exists for. " +
+    "direct SQLite/database access. Those bypass site authorization, risk checks and audit logs. " +
+    "Never authenticate as an administrator yourself for a catalog action, including via admin login. " +
     // Why (interim until plan step 7 puts these on Jini's publish_content_publish): a whole-site publish
     // and a live overwrite are the two publish calls that cannot be taken back.
     "Publish only what the owner named; publish everything pending only when they ask for everything. " +
