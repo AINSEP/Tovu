@@ -1,10 +1,11 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { render } from "@/__tests__/chat-surfaces-render";
 import { afterEach, expect, it, vi } from "vitest";
+import { uploadLimitForFile } from "@tovu/contracts/upload-limits";
 import { ChatPane } from "@jini-ai/chat/react";
 import type { ChatTransport } from "@jini-ai/chat/core";
 import { useRef, type DragEvent } from "react";
-import { CHAT_ATTACHMENT_MAX_BYTES, useAttachmentUploader, useFolderDropBridge } from "../hooks/composer-files.hooks";
+import { CHAT_ATTACHMENT_MAX_BATCH_BYTES, CHAT_ATTACHMENT_MAX_BYTES, useAttachmentUploader, useFolderDropBridge } from "../hooks/composer-files.hooks";
 
 const transport: ChatTransport = {
   async startRun() { throw new Error("This test only stages attachments."); },
@@ -81,5 +82,20 @@ it("refuses a folder whose file count exceeds the attachment limit", async () =>
   vi.stubGlobal("fetch", upload);
   dropFolder(Array.from({ length: 11 }, (_, index) => new File(["text"], `file-${index}.txt`)));
   expect(await screen.findByText(/at most 10 files/i)).toBeVisible();
+  expect(upload).not.toHaveBeenCalled();
+});
+
+it("refuses the whole browser folder when its total bytes exceed the message quota", async () => {
+  const upload = vi.fn();
+  vi.stubGlobal("fetch", upload);
+  const perFile = Math.floor(CHAT_ATTACHMENT_MAX_BATCH_BYTES / 2) + 1;
+  const files = ["one.mp4", "two.mp4"].map(name => {
+    const file = new File(["video fixture"], name, { type: "video/mp4" });
+    expect(perFile).toBeLessThan(uploadLimitForFile(file));
+    Object.defineProperty(file, "size", { value: perFile });
+    return file;
+  });
+  dropFolder(files);
+  expect(await screen.findByText(/attachments for one message must total .* or less/i)).toBeVisible();
   expect(upload).not.toHaveBeenCalled();
 });
