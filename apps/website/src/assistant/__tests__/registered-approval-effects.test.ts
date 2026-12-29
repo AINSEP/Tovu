@@ -7,6 +7,7 @@ import { approvalClassFor } from "../tool-approval-policy.js";
 import { realToolCatalog } from "./real-tool-catalog.fixture.js";
 
 type Descriptor = ToolRegistration["descriptor"];
+type Approval = NonNullable<NonNullable<Descriptor["metadata"]>["approval"]>;
 
 /** Registrations declare permanent deletion and spending separately from approval metadata.
  * Publishing and sending also appear as operation declarations in the catalog's purpose text. */
@@ -35,6 +36,13 @@ function checkApproval({ descriptor }: { descriptor: Descriptor }, _optional = {
     // This check still requires a policy or plan when the owning descriptor declares a protected effect.
     return declaredEffect && policy.confirmation === "direct" ? `${id}: protected effect has no approval policy` : undefined;
   }
+  return checkFixedApproval({ descriptor, policy, declaredEffect });
+}
+
+function checkFixedApproval({ descriptor, policy, declaredEffect }: {
+  descriptor: Descriptor; policy: Approval; declaredEffect: boolean;
+}, _optional = {}): string | undefined {
+  const { id } = descriptor;
   const asks = policy.confirmation === "plan" || (policy.confirmation === "policy" &&
     approvalClassAsks({ class: approvalClassFor({ toolId: id, input: {} }, { descriptor }) }));
   if (declaredEffect && !asks) return `${id}: declared protected effect has no approval card`;
