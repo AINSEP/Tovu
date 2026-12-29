@@ -193,7 +193,8 @@ function executionContext(input: Record<string, unknown>): ToolExecutionContext 
   return { executionId: "exec-1", principal: { id: PRINCIPAL_ID }, run: { id: "run-1" }, input, signal: new AbortController().signal };
 }
 
-/** Subscriber privacy and token supersession are the newsletter owner's responsibility,
+/** Before resends required approval, ordinary opt-in acknowledgement ran directly.
+ * Subscriber privacy and token supersession are the newsletter owner's responsibility,
  * independent of approval transport. These assertions exercise delivery after the operator answers. */
 async function resendAfterApproval(deps: RegistryDepsWithoutLimiter, subscriptionId: string): Promise<unknown> {
   const toolId = "newsletter_resend_confirmation";
