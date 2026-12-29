@@ -52,6 +52,13 @@ describe("held back on import: section", () => {
     expect(within(items[1]!).queryByRole("button", { name: /^Restore/ })).not.toBeInTheDocument();
   });
 
+  it("held back on import: two themes with one name get buttons that read apart", async () => {
+    await renderReady(createFakeHeldBackThemesPort({ themes: [FOO, { ...FOO, id: "declarative/foo", tier: "declarative" }] }));
+    const names = screen.getAllByRole("button", { name: /Foo Theme/ }).map((button) => button.getAttribute("aria-label"));
+    expect(names).toHaveLength(2);
+    expect(new Set(names).size).toBe(2);
+  });
+
   it("held back on import: renders nothing when the list is empty", async () => {
     const { container } = await renderReady(createFakeHeldBackThemesPort({ themes: [] }));
     expect(container).toBeEmptyDOMElement();

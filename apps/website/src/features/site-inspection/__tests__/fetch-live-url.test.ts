@@ -31,6 +31,15 @@ test("known origins are freshly read, deduplicated, and exclude superseded conne
   // Once the connected peer moves, the site's bare origin is no longer a peer; the publish history names it with its base path only.
   peer = 'https://fresh.example'; assert.deepEqual(await listKnownLiveOrigins({ ...deps, selectConnectedDestination } as never), ['https://configured.example', 'https://fresh.example', 'https://peer.example', origin + '/repo']);
 });
+test("a site published under a path is checked at that path, not at the bare domain", async () => {
+  const { deps, calls } = fake();
+  const publishHistoryStore = { listLiveUrls: async () => ['https://octo.github.io/repo/'] };
+  const listKnownOrigins = () => listKnownLiveOrigins({ workspaceId: 'w', publishHistoryStore, selectConnectedDestination } as never);
+
+  await fetchLiveUrl({ deps: { ...deps, listKnownOrigins }, input: { path: '/about' } });
+
+  assert.deepEqual(calls.map(call => call.url), ['https://octo.github.io/repo/about']);
+});
 test("registration is readOnly and permission denial prevents origin reads and fetches", async () => {
   let reads = 0;
   const registration = buildSiteInspectionRegistrations({ workspaceId: 'w', authorize: async () => ({ allowed: false, reason: 'denied' }) } as never, { listKnownOrigins: async () => { reads++; return [origin]; }, httpClient: fake().deps.httpClient }).find(r => r.descriptor.id === 'fetch_live_url')!;

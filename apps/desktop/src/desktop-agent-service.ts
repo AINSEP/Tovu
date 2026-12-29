@@ -138,6 +138,17 @@ function daemonLaunch({ repoRoot, cliMode }: { repoRoot: string; cliMode: CliMod
   ] : ["--optimize-for-size", entry];
 }
 
+/** A failed write can quote the message it carried, which holds site capabilities. */
+function redactingIpcReporter({ reporter, redact }: { reporter: NonNullable<DesktopAgentServiceOptions["reporter"]>; redact: ReturnType<typeof createSiteRedactor> }, _options = {}): NonNullable<DesktopAgentServiceOptions["reporter"]> {
+  return {
+    describe: (required, options) => reporter.describe(required, options),
+    record: ({ error, ...incident }, options) => {
+      const source = error instanceof Error ? error : new Error(String(error));
+      const safe = Object.assign(new Error(redact({ text: source.message })), { name: source.name });
+      return reporter.record({ ...incident, error: safe }, options);
+    },
+  };
+}
 /** Frame first, then use the existing redactors. Site capabilities have no recognizable
  * shape; cover their exact values too. Mask local paths before credential replacement. Work is bounded by a framed line and the registered sites; no registry I/O. */
 function createSiteRedactor({ state }: { state: ServiceState }, _options = {}) {
@@ -162,7 +173,7 @@ function createDaemonPorts(
     spawn(input) {
       const child = optional.spawn ? optional.spawn(input, {}) : nodeSpawn(input.command, input.args, input.options);
       state.channel?.dispose({});
-      state.channel = createNodeIpcChannel({ peer: child }); state.daemonPid = child.pid;
+      state.channel = createNodeIpcChannel({ peer: child }, { reporter: optional.reporter && redactingIpcReporter({ reporter: optional.reporter, redact }) }); state.daemonPid = child.pid;
       child.once("exit", () => {
         if (state.daemonPid !== child.pid) return;
         state.channel?.dispose({}); state.daemonPid = undefined;

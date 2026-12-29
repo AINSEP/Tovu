@@ -74,7 +74,22 @@ test("BYOK pins absent and empty attachments, malformed plugin picks, and missin
 });
 
 
-test("BYOK repeats pinned guidance while retaining good picks around failures (reported, not fixed)", async t => {
+test("BYOK loads the replacement for a retired pick once and does not offer it again", async t => {
+  const { send, prompts } = await bootPinTurn(t, { name: "fly" });
+  const cases = [
+    { extra: { pluginRefIds: ["deploy"], conversationId: "retired-pin", userPrompt: "Design holography" }, loads: 1 },
+    { extra: { pluginRefIds: ["deploy", "fly"] }, loads: 1 },
+    { extra: { pluginRefIds: ["deploy", "deploy"] }, loads: 2 },
+  ];
+  for (const [turn, { extra, loads }] of cases.entries()) {
+    const stream = await (await send(extra)).text();
+    assert.doesNotMatch(stream, /could not be loaded|event: error/);
+    assert.equal(prompts[turn]!.split("Preserve the unique pin guidance.").length - 1, loads, extra.pluginRefIds.join());
+  }
+});
+
+/** Boots the BYOK route over one installed, consented guidance plugin, with a stub provider that keeps every prompt. */
+async function bootPinTurn(t: import("node:test").TestContext, { name = "pin-guidance" } = {}) {
   const cwd = await mkdtemp(path.join(tmpdir(), "byok-pin-"));
   t.after(() => forceRemove(cwd));
   const layout = resolveAgentPluginLayout({ siteDir: resolveSiteRoot({ env: {}, cwd: cwd }) }, { env: {} });
@@ -84,8 +99,8 @@ test("BYOK repeats pinned guidance while retaining good picks around failures (r
   const installed = await installAgentPlugin({ archive, expectedSha256: createHash("sha256").update(archive).digest("hex"), layout, workspaceId: deps.workspaceId,
     archiveReader: { async *entries() {
       for (const [entryPath, content] of [
-        ["plugin.json", JSON.stringify({ $schema: "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json", name: "pin-guidance", version: "1.0.0", keywords: ["holography"], extensions: { tovu: { id: "test/pin-guidance", displayName: "Pin Holography", provides: ["theme-authoring"] } } })],
-        ["skills/pin-guidance/SKILL.md", "---\nname: pin-guidance\ndescription: Holography guidance\n---\nPreserve the unique pin guidance."],
+        ["plugin.json", JSON.stringify({ $schema: "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json", name, version: "1.0.0", keywords: ["holography"], extensions: { tovu: { id: `test/${name}`, displayName: "Pin Holography", provides: ["theme-authoring"] } } })],
+        [`skills/${name}/SKILL.md`, `---\nname: ${name}\ndescription: Holography guidance\n---\nPreserve the unique pin guidance.`],
       ] as const) {
         const bytes = new TextEncoder().encode(content);
         yield { entryPath, kind: "file" as const, declaredSize: bytes.length, async *openReadStream() { yield bytes; } };
@@ -117,9 +132,14 @@ test("BYOK repeats pinned guidance while retaining good picks around failures (r
   const send = (extra: Record<string, unknown>) => fetch(`${baseUrl}${BYOK_TURN_PATH}`, { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({
     messages: [{ role: "user", content: "Design holography" }], byok: { protocol: "anthropic", apiKey: "fixture-key", model: "fixture", baseUrl: providerUrl }, ...extra,
   }) });
+  return { deps, layout, installed, send, prompts, reports, rejectAutomaticRuns: () => { rejectAutomatic = true; } };
+}
+
+test("BYOK repeats pinned guidance while retaining good picks around failures (reported, not fixed)", async t => {
+  const { deps, layout, installed, send, prompts, reports, rejectAutomaticRuns } = await bootPinTurn(t);
   const response = await send({ pluginRefIds: [installed.pluginId, "missing-plugin", installed.pluginId] });
   assert.equal(response.status, 200);
-  assert.match(await response.text(), /Some selected Agent Plugins could not be loaded/);
+  assert.match(await response.text(), /Some selected Agent Plugins could not be loaded and were skipped[.] Agent Plugin 'missing-plugin' is not installed/);
   assert.equal(prompts[0]?.split("Preserve the unique pin guidance.").length, 3);
 
   const automatic = await send({ conversationId: "automatic-pin", userPrompt: "Design holography" });
@@ -129,7 +149,7 @@ test("BYOK repeats pinned guidance while retaining good picks around failures (r
   assert.match(prompts[1]!, /<<AGENT_PLUGIN pluginId="pin-guidance">>/);
   assert.match(prompts[1]!, /Preserve the unique pin guidance\./);
 
-  rejectAutomatic = true;
+  rejectAutomaticRuns();
   const pinnedFallback = await send({ conversationId: "failed-auto", pluginRefIds: [installed.pluginId] });
   assert.equal(pinnedFallback.status, 200);
   const fallbackWire = await pinnedFallback.text();
@@ -147,6 +167,12 @@ test("BYOK repeats pinned guidance while retaining good picks around failures (r
   assert.match(stream, /Some selected Agent Plugins could not be loaded/);
   assert.doesNotMatch(stream, /event: error/);
   assert.doesNotMatch(prompts[3]!, /Preserve the unique pin guidance/);
+
+  const appKey = `tovu_ak_0123456789ab.${'S'.repeat(32)}`;
+  deps.agentPluginLayout = { ...layout, forWorkspace: () => { throw new Error(`no storage for ${appKey} at /Users/someone/site`); } };
+  const masked = await (await send({ pluginRefIds: [installed.pluginId, "missing-plugin"] })).text();
+  for (const pluginId of [installed.pluginId, "missing-plugin"]) assert.ok(masked.includes(`${pluginId}: no storage for `), pluginId);
+  for (const secret of ['S'.repeat(32), '/Users/someone']) assert.equal(masked.includes(secret), false, secret);
 });
 
 /** A promise the test settles by hand: every race below is ordered by these, never by a timer. */

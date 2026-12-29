@@ -1,6 +1,7 @@
 import { useSkillFiles as useJiniSkillFiles, useSkillFilesModal as useJiniSkillFilesModal } from "@jini-ai/agentic/react/skills/use-skill-files.hooks";
 import { useSkillInstall as useJiniSkillInstall } from "@jini-ai/agentic/react/skills/use-skill-install.hooks";
 import { useSkills as useJiniSkills } from "@jini-ai/agentic/react/skills/use-skills.hooks";
+import { contentRefreshApplies, subscribeToContentRefresh } from "@jini-ai/admin/shell/lib/content-refresh-bus";
 import { useFetchQuery, useFetchMutation, useCachedLoader, useInvalidate } from "@jini-ai/ui/fetch-query";
 import { ErrorNotice } from "@jini-ai/ui/panel-kit";
 import { prepareSkillUpload } from "@jini-ai/admin/screens/skills/skill-upload";
@@ -20,7 +21,12 @@ const describeFailure: Parameters<typeof useJiniSkillInstall>[0]["describeFailur
 
 function subscribeChanged(listener: () => void) {
   window.addEventListener(SKILLS_CHANGED_EVENT, listener);
-  return () => window.removeEventListener(SKILLS_CHANGED_EVENT, listener);
+  // The event covers this window's own installs; the bus covers the assistant removing or restoring one.
+  const stopContentRefresh = subscribeToContentRefresh({ listener: (scope) => { if (contentRefreshApplies({ scope, resource: "skills" })) listener(); } });
+  return () => {
+    window.removeEventListener(SKILLS_CHANGED_EVENT, listener);
+    stopContentRefresh();
+  };
 }
 
 export function useSkillFiles(required: Pick<Parameters<typeof useJiniSkillFiles>[0], "toolId" | "read" | "t">) {

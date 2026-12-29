@@ -1,4 +1,5 @@
 import { TOVU_ERROR_REDACTION_OPTIONS } from "@tovu/contracts/secret-redaction";
+import { TOVU_ADMIN_ERROR_OPTIONS } from "@/lib/admin-error-options";
 import { formatUserFacingError, type UserFacingError } from "@jini-ai/core";
 import { decodeApiError } from "@jini-ai/protocol";
 
@@ -18,7 +19,7 @@ export function siteExportFailure({ error, t }: { error: unknown; t: Translate }
     action: saved.action ?? t("Check export history before starting another export. Copy details and report this problem."),
     step: saved.step ?? "export request",
     cause: saved.cause ?? error,
-  }, { ...saved, ...TOVU_ERROR_REDACTION_OPTIONS });
+  }, { ...TOVU_ADMIN_ERROR_OPTIONS, ...saved, ...TOVU_ERROR_REDACTION_OPTIONS });
 }
 
 /** Admit only the export envelope's string fields; ignore a wire-supplied copy block entirely. */

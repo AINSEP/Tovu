@@ -43,9 +43,8 @@ export function createAttachmentRunFieldsResolver(ports: AttachmentPorts, _optio
 /**
  * Claims `attachmentIds` against `attachmentStore` and resolves the extra `AgentExecutor.run()`
  * fields the claimed batch contributes (`imagePaths`/`imageContents`/`uploadRoot`). Returns
- * `null` when the run should be aborted instead — this function has already called
- * `runLifecycle.finish({status: "failed", ...})` and logged why in that case, mirroring the
- * severity {@link onStarted}'s malformed-`contextRef` branch already gives a failure this early.
+ * `null` when it has already failed the run because no attachment store is ready; a claim or read
+ * failure throws.
  * A no-op ({} fields) when `attachmentIds` is empty — the common case, no store round trip needed.
  */
 async function resolveAttachmentRunFields(
@@ -71,42 +70,31 @@ async function resolveAttachmentRunFields(
     return null;
   }
 
-  try {
-    // Only `.path` (the opaque capability id) is ever read by `claim()` — it looks up its own
-    // internal registry by that id and re-derives `name`/`kind`/`size` from what `register()`
-    // recorded at upload time, never from a caller-supplied value. The placeholder `name`/`kind`
-    // below satisfy `StoredAttachment`'s shape without asserting anything the store would actually
-    // trust.
-    const refs: StoredAttachment[] = attachmentIds.map((id) => ({ path: id, name: "", kind: "file" }));
-    const originalClaim = await attachmentStore.claim({ attachments: refs, runId: run.id });
-    if (originalClaim.batchDirectory === undefined) return {};
-    // Register cleanup before yielding so terminalization during the copy still reaps it.
-    const staging = stageAttachmentClaim({ claim: originalClaim, filesystemRoot: routeDeps.siteBinding.dir,
-      deps: { copyFile: (src, dst) => copyFile(src, dst, constants.COPYFILE_FICLONE) } }, {});
-    stagedAttachmentCleanupByRunId.set(run.id, async () => (await staging).cleanup());
-    const claimed = (await staging).claim;
-    const def = getAgentDef({ id: agentId });
-    const imageAccess = agentReceivesImageAttachments({ def }, {});
-    const byPath = new Map(claimed.attachments.map(attachment => [attachment.path, attachment]));
-    const prepared = await prepareMessageAttachments({ refs: [...byPath.keys()], read: ({ ref }) => {
-      return readStagedAttachment({ byPath, ref, openFile, sniffContentType, imageAccess });
-    } }, { fileAccess: true, imageAccess });
-    // Non-image uploads need an explicit prompt notice as well as site-contained staging; otherwise a
-    // readable .md/video is never named to the agent. Generic delivery now owns that distinction.
-    return { imagePaths: prepared.imagePaths, imageContents: prepared.images, attachmentNotice: prepared.notice,
-      uploadRoot: claimed.batchDirectory };
-
-  } catch (error) {
-    // Fails the run outright rather than silently continuing without the image: the same severity
-    // this handler already gives a malformed `contextRef` above. A user who attached a screenshot
-    // and gets a run that never saw it (already-claimed, expired past `retentionMs`, or an
-    // integrity check failure) would otherwise get a confusing answer about content the agent never
-    // looked at, with nothing explaining why.
-    const message = error instanceof Error ? error.message : String(error);
-    await failRunBeforeStart({ lifecycle: runLifecycle, runId: run.id, message: "The assistant could not start: an attached file could not be read." }, {});
-    console.error(`[agent-daemon] run ${run.id}: attachment claim failed`, message);
-    return null;
-  }
+  // A failed claim or read throws: the run must not start without the file, and the caller's one
+  // failure path tells the person which step failed and why.
+  // Only `.path` (the opaque capability id) is ever read by `claim()` — it looks up its own
+  // internal registry by that id and re-derives `name`/`kind`/`size` from what `register()`
+  // recorded at upload time, never from a caller-supplied value. The placeholder `name`/`kind`
+  // below satisfy `StoredAttachment`'s shape without asserting anything the store would actually
+  // trust.
+  const refs: StoredAttachment[] = attachmentIds.map((id) => ({ path: id, name: "", kind: "file" }));
+  const originalClaim = await attachmentStore.claim({ attachments: refs, runId: run.id });
+  if (originalClaim.batchDirectory === undefined) return {};
+  // Register cleanup before yielding so terminalization during the copy still reaps it.
+  const staging = stageAttachmentClaim({ claim: originalClaim, filesystemRoot: routeDeps.siteBinding.dir,
+    deps: { copyFile: (src, dst) => copyFile(src, dst, constants.COPYFILE_FICLONE) } }, {});
+  stagedAttachmentCleanupByRunId.set(run.id, async () => (await staging).cleanup());
+  const claimed = (await staging).claim;
+  const def = getAgentDef({ id: agentId });
+  const imageAccess = agentReceivesImageAttachments({ def }, {});
+  const byPath = new Map(claimed.attachments.map(attachment => [attachment.path, attachment]));
+  const prepared = await prepareMessageAttachments({ refs: [...byPath.keys()], read: ({ ref }) => {
+    return readStagedAttachment({ byPath, ref, openFile, sniffContentType, imageAccess });
+  } }, { fileAccess: true, imageAccess });
+  // Non-image uploads need an explicit prompt notice as well as site-contained staging; otherwise a
+  // readable .md/video is never named to the agent. Generic delivery now owns that distinction.
+  return { imagePaths: prepared.imagePaths, imageContents: prepared.images, attachmentNotice: prepared.notice,
+    uploadRoot: claimed.batchDirectory };
 }
 
 async function readStagedAttachment({ byPath, ref, openFile, sniffContentType, imageAccess }: {

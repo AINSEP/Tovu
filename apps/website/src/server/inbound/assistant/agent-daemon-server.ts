@@ -227,7 +227,7 @@ async function mountStandaloneScope({ url }: { url: string }, _optional = {}): P
 }
 const startup = start();
 if (process.send) {
-  const channel = sharedHost ? createNodeIpcChannel({ peer: process }, { handle: async payload => { await startup; return control(payload); } }) : undefined;
+  const channel = sharedHost ? createNodeIpcChannel({ peer: process }, { handle: async payload => { await startup; return control(payload); }, reporter: processIncidents.reporter }) : undefined;
   process.once("disconnect", () => { channel?.dispose({}); void exitDaemon({ exitCode: 0 }); });
 }
 void startup.catch(error => {

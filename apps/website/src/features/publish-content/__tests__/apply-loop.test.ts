@@ -139,6 +139,22 @@ test("reviewed file reverts use the destination version in both command and dura
   }
 });
 
+test("republishing an earlier version writes it again instead of replaying its first command", async () => {
+  const { postRepo, clock, baselineRepo, bundleRepo, runRepo, publishContentDeps, applyPort } = makeHarness();
+
+  for (const [index, title] of ["First", "Second", "First"].entries()) {
+    const entities = [packedFrom(makePost({ id: "post-again", title }))];
+    const report = await plan(publishContentDeps, baselineRepo, SOURCE_PRINCIPAL_ID, entities);
+    const bundleId = await stage(bundleRepo, clock, entities);
+    const result = await applyPort.applyReport({ report, principalId: OPERATOR_PRINCIPAL_ID, actor: OPERATOR_ACTOR, bundleId, restorePointId: `rp-${index}` });
+
+    const run = await runRepo.findById({ workspaceId: WORKSPACE_ID, id: result.runId });
+    const persisted = JSON.parse(run?.reportJson ?? "null") as PublishContentReport;
+    assert.equal(persisted.rows[0].outcome, index === 0 ? "created" : "applied", `publish ${index + 1}: ${persisted.rows[0].reason}`);
+    assert.equal((await postRepo.findById({ workspaceId: WORKSPACE_ID, id: "post-again" }))?.title, title);
+  }
+});
+
 function makeClock(iso = "2026-09-19T00:00:00.000Z") {
   return { nowIso: () => iso, nowMs() { return Date.parse(this.nowIso()); } };
 }

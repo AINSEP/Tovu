@@ -11,6 +11,8 @@ import { ensureToolExecToken } from "#src/assistant/daemon-access";
 import { publishDaemonPluginEvent } from "../../composition/modules/assistant-tool-exec.js";
 import { createHttpRunDaemonClient } from "../../composition/modules/run-daemon-http-client.js";
 import { createNoopObservabilityPort } from "@jini-ai/core/contracts/observability";
+import { createRecordingReporter } from "@jini-ai/core/errors/testing";
+import { bindProcessIncidentReporter } from "#src/platform/observability/process-incident-reporter";
 import { assistantDaemonToken, delegatedAssistantDaemonConnection, previousAssistantDaemonConnection, setAssistantDaemonConnection } from "../assistant-daemon-connection.js";
 import { ensureAssistantDaemonReady, isAssistantDaemonReady, resetAssistantDaemonSingletonForTests, registerSiteIdleStopHook, shutdownAssistantDaemon, startAssistantDaemon } from "../daemon-supervisor.js";
 import { clearAssistantDaemonFailure, recordAssistantDaemonFailure } from "../readiness-state.js";
@@ -244,3 +246,24 @@ test('unexpected readiness failures expose plain recovery steps and an incident 
   assert.match(body.errorId, /^ERR-/);
   assert.doesNotMatch(JSON.stringify(body), new RegExp(`${secret}|/Users/private|Connection failed`));
 });
+
+test("a desktop notice the site cannot handle is recorded, not just refused", async () => {
+  resetAssistantDaemonSingletonForTests();
+  const id = "ERR-0000-0000-0000-0001";
+  const { reporter, reports } = createRecordingReporter({ ids: [id], iso: "2026-11-28T00:00:00Z" });
+  const previous = bindProcessIncidentReporter({ reporter });
+  const parent = new Parent();
+  const replies: unknown[] = [];
+  parent.send = (message, callback) => { replies.push(message); callback(null); return true; };
+  try {
+    startAssistantDaemon({ workspaceId: "site", siteDir: "/site" }, { parentIpc: parent, registerProcessSignalHandlers: false });
+    parent.emit("message", { jiniIpc: 1, kind: "request", id: "odd", payload: { operation: "nonsense" } });
+    await new Promise<void>(resolve => setImmediate(resolve));
+    assert.deepEqual(replies, [{ jiniIpc: 1, kind: "reply", id: "odd", ok: false, errorId: id }]);
+    assert.equal(reports.length, 1);
+  } finally {
+    bindProcessIncidentReporter({ reporter: previous });
+    resetAssistantDaemonSingletonForTests();
+  }
+});
+

@@ -43,6 +43,27 @@ for (const configuredStore of [false, true]) {
   });
 }
 
+test("preflight says why a picked plugin cannot load and starts no optional guidance", async t => {
+  const deps = createRouteDeps();
+  await acceptToolRun({ deps, runId: "refused-pin", principalId: "member" });
+  const app = express();
+  registerAssistantToolExecRoutes({ router: app, workspaceId: deps.workspaceId, runStore: deps.chatRunLedger.durable,
+    toolSurface: { daemonCalls: { listToolsFor: async () => [], executor: {
+      execute: async () => assert.fail("unexpected execution"), cancel() {}, getAuditRecord: () => null,
+      resumeConfirmation: () => assert.fail("unexpected approval"),
+    } } },
+    plugins: {
+      controller: { start: async () => assert.fail("must not start"), forget() {} },
+      pinnedPrefix: async () => ({ refusal: "Agent Plugin 'picked' is not installed" }), refusalPrefix: () => "withheld tools",
+      emit: async () => {},
+    }, reporter: createRouteIncidentReporter().reporter }, {});
+  const baseUrl = await startTestServer(app, t);
+  const response = await fetch(`${baseUrl}/internal/agent-plugin-preflight`, { method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${ensureToolExecToken({}, {})}` }, body: JSON.stringify({ runId: "refused-pin" }) });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { prefix: null, refusalPrefix: "withheld tools", pluginIds: [], pinRefusal: "Agent Plugin 'picked' is not installed" });
+});
+
 test("preflight keeps pinned guidance and reports a controller rejection only for a live site attempt", async t => {
   const deps = createRouteDeps();
   await acceptToolRun({ deps, runId: "preflight-fault", principalId: "member" });
@@ -84,7 +105,7 @@ test("plugin preflight uses the site's live run identity and releases terminal c
   const conversationId = "plugin-chat";
   await deps.chatHistory({ kind: "user", workspaceId: deps.workspaceId, userId: "member" }).create({ id: conversationId });
   await deps.chatRunLedger.durable!.accept({ conversationId, messageId: "plugin-answer", runId: "plugin-run", principalId: "member", workspaceId: deps.workspaceId,
-    now: Date.now(), request: { contextRef: JSON.stringify({ prompt: "use the plugin", userPrompt: "the user's own words", principalId: "forged-context", conversationId: "forged-chat", pluginRefIds: ["picked"] }) } }, {});
+    now: Date.now(), request: { contextRef: JSON.stringify({ prompt: "use the plugin", userPrompt: "the user's own words", principalId: "forged-context", conversationId: "forged-chat", pluginRefIds: ["picked", "deploy", "fly"] }) } }, {});
   const contexts: AutomaticPluginRun[] = [];
   const messages: (string | undefined)[] = [];
   const forgotten: string[] = [];
@@ -93,7 +114,7 @@ test("plugin preflight uses the site's live run identity and releases terminal c
     toolSurface: { daemonCalls: { executor: { execute: async () => ({ executionId: "unused", status: "completed" }), cancel() {}, getAuditRecord: () => null, resumeConfirmation: () => { throw new Error("unused"); } }, listToolsFor: async () => [] } },
     plugins: {
       controller: { start: async ({ context, messageId }) => { contexts.push(context); messages.push(messageId); await context.publish({ conversationId: context.conversationId, state: context.state, plugins: [] }); return "automatic guidance"; }, forget: ({ runId }) => { forgotten.push(runId); } },
-      pinnedPrefix: async ({ pluginRefIds }) => { assert.deepEqual(pluginRefIds, ["picked"]); return "pinned guidance"; },
+      pinnedPrefix: async ({ pluginRefIds }) => { assert.deepEqual(pluginRefIds, ["picked", "deploy", "fly"]); return "pinned guidance"; },
       emit: async ({ principalId, runId, payload }) => { assert.equal(principalId, "member"); assert.equal(runId, "plugin-run"); assert.equal(payload.type, "agent_plugins"); },
       refusalPrefix: () => "withheld tools",
     }, reporter: createRouteIncidentReporter().reporter }, {});
@@ -111,6 +132,8 @@ test("plugin preflight uses the site's live run identity and releases terminal c
   assert.equal(contexts[0]?.principal.id, "member");
   assert.equal(contexts[0]?.conversationId, conversationId);
   assert.equal(contexts[0]?.query, "the user's own words");
+  // A retired pick counts as its replacement, so automatic use does not load that one again.
+  assert.deepEqual(contexts[0]?.pinned, ["picked", "fly"]);
   assert.deepEqual(messages, ["plugin-answer"]);
   await deps.chatRunLedger.durable!.cancel({ runId: "plugin-run", reason: "user-stop" }, {});
   assert.equal((await post({ runId: "plugin-run" })).status, 404);

@@ -41,28 +41,10 @@ import { rejectForeignWorkspace } from "#src/server/inbound/shared/route-guards"
  *
  * ## What this manages
  *
- * The generated-file half of `EnvOrFileKeyring`'s site-key resolution (`features/webhooks/
- * keyring.env.ts`) — the file at `defaultSiteKeyFilePath()` a keyring constructed with
- * `allowFileFallback: true` falls back to when `TOVU_SITE_KEY` is unset.
- *
- * ## 2026-09-09 durability fix — this now genuinely works in production, with one disclosed gap
- *
- * Until this fix, a generated file could never help production: the boot gate checked only the
- * env var, the default path resolved under the container's ephemeral rootfs (wiped every
- * redeploy), and `siteAssistantSecretKeyring` refused to read a file at all. All three are fixed:
- * `defaultSiteKeyFilePath()` is mode-aware (the durable data-volume-backed `<cwd>/sites/.tovu/
- * integrations-site-key.hex` in production), `hasMissingSiteKey`
- * (`runtime/boot/boot-readiness-gate.ts`) now accepts a valid file too, and
- * `siteAssistantSecretKeyring` (`composition/deps.ts`) now reads (but never auto-generates) one.
- *
- * The one remaining, DISCLOSED gap: `newsletterKeyring` (webhook signing, newsletter unsubscribe
- * tokens) still requires the env var in production — its `allowFileFallback: runtimeMode !==
- * "production"` construction is deliberately UNCHANGED (a committed regression test pins it, and
- * this pass's dispatch scoped the production fix to the credential-sealing keyring specifically).
- * So: generating a key here in production DOES now protect every real stored credential (BYOK,
- * publish/source-control/custom creds, media-provider secrets), but does NOT cover webhook
- * signing / newsletter tokens unless the env var is also set. `SiteKeyTab.tsx`'s scope notice
- * states this split plainly rather than claiming uniform coverage.
+ * The site key file, used when `TOVU_SITE_KEY` is unset. Who may read it is set in
+ * `composition/site-deps/site-keys-members.ts`: credential sealing reads the env var, then files, in
+ * every mode; newsletter and webhook signing read only the env var in production, so a key generated
+ * here does not cover them there (`SiteKeyTab.tsx` says so).
  *
  * ## The accepted security tradeoff — read this before "fixing" the asymmetry away
  *
@@ -70,7 +52,7 @@ import { rejectForeignWorkspace } from "#src/server/inbound/shared/route-guards"
  * volume snapshot/backup gets both the ciphertext and the key that opens it — the "leaked backup
  * alone is not enough" defense ADR-058 §9 described no longer holds once a file exists. This is an
  * OWNER-APPROVED, DOCUMENTED cost of making the install self-contained (no host `secrets set`
- * required), not an oversight. See `composition/deps.ts`'s `siteAssistantSecretKeyring`
+ * required), not an oversight. See `site-keys-members.ts`'s `siteAssistantSecretKeyring`
  * construction comment and `ADS-memory/reports/2026-09-09-security-site-key.md` for the full
  * writeup.
  *

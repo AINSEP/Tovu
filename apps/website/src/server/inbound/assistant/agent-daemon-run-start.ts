@@ -20,6 +20,7 @@ import { resolveHostSignals } from "#src/features/agent-plugins/host-signals";
 import { type AssistantCliPermissions } from "@tovu/contracts/assistant-subagents-policy";
 import { createToolGapCollector } from "@jini-ai/daemon/tool-audit";
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
+import { maskSecretsAndPaths } from "../shared/refusal-reason.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
@@ -192,8 +193,9 @@ async function terminalizePreparationFailure({ ports, error }: { ports: RunPorts
   const { errorId } = reporter.record({ error, step: "Prepare assistant execution", operation: "assistant.run.prepare" }, {
     attributes: { runId: run.id, stage: runState.startupStage.toLowerCase().replaceAll(" ", "-") },
   });
-  await failRunBeforeStart({ lifecycle: runLifecycle, runId: run.id,
-    message: `The assistant could not start this execution attempt. Send your message again. Reference ${errorId}.` }, {});
+  // Say the step and the cause, so the person can tell whether sending again can help.
+  const reason = maskSecretsAndPaths({ text: ports.startupMessage({ stage: runState.startupStage, error }, {}) });
+  await failRunBeforeStart({ lifecycle: runLifecycle, runId: run.id, message: `${reason}\nReference ${errorId}.` }, {});
 }
 
 function holdRun({ ports, run, runLifecycle }: {
@@ -378,7 +380,9 @@ toolAccessRuns.set(run.id, { ...toolAccessRun, agentId });
 ports.runState.startupStage = 'Agent Plugin preparation';
 const pluginPreparation = await prepareSitePlugins(ports, { agentId }, {});
 if (pluginPreparation.prefix === null) {
-  await failRunBeforeStart({ lifecycle: runLifecycle, runId: run.id, message: "The assistant could not start: a selected Agent Plugin could not be loaded." }, {}); return;
+  const { pinRefusal } = pluginPreparation;
+  const why = pinRefusal ? `\n${maskSecretsAndPaths({ text: pinRefusal })}` : "";
+  await failRunBeforeStart({ lifecycle: runLifecycle, runId: run.id, message: `The assistant could not start: a selected Agent Plugin could not be loaded.${why}` }, {}); return;
 }
 const pluginPromptPrefix = pluginPreparation.prefix;
 ports.runState.startupStage = 'session binding';
@@ -424,7 +428,7 @@ function assembleRunPrompt(ports: RunPorts & { sessionBinding: RunSessionBinding
 /** The server owns pinned guidance and automatic consent, including later tool-triggered
  * preparation. No controller or plugin lifecycle is constructed in this process. Transport
  * failure remains optional for automatic guidance, but an explicit pinned pick fails closed. */
-async function prepareSitePlugins(ports: RunPorts, { agentId }: { agentId: string }, _optional = {}): Promise<{ prefix: string | null; refusalPrefix: string; pluginIds: string[]; offer?: AgentPluginGuidanceOffer | null }> {
+async function prepareSitePlugins(ports: RunPorts, { agentId }: { agentId: string }, _optional = {}): Promise<{ prefix: string | null; refusalPrefix: string; pluginIds: string[]; offer?: AgentPluginGuidanceOffer | null; pinRefusal?: string }> {
   const { siteTools, run, pluginAbort, console, pluginRefIds, getAgentDef } = ports;
   // Only an argv-bound def that takes the prompt last can try variants; a missing def stops that
   // optional path and keeps one-shot preparation rather than guessing.
@@ -436,9 +440,11 @@ async function prepareSitePlugins(ports: RunPorts, { agentId }: { agentId: strin
     return { ...prepared, pluginIds: prepared.prefix === null ? [] : [...new Set([...prepared.pluginIds, ...pluginRefIds])] };
   }
   catch (err) {
+    // A picked plugin cannot be left out silently: its failure takes the shared path, cause and all.
+    if (pluginRefIds.length) throw err;
     const errorDiagnostic = describeErrorForLog({ err });
     console.warn('[agent-plugins] automatic preflight unavailable', errorDiagnostic);
-    return { prefix: pluginRefIds.length ? null : "", refusalPrefix: "", pluginIds: [] };
+    return { prefix: "", refusalPrefix: "", pluginIds: [] };
   }
 }
 /** A durable attempt must still own its answer when the agent is about to launch: a stop or a

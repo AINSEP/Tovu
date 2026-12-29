@@ -57,10 +57,10 @@ test("an unavailable explicit pick fails closed without drafting optional guidan
   const f = await guidanceFixture({ t, id: "missing-pin" });
   const picked: unknown[] = [];
   let offers = 0;
-  f.ports.pinnedPrefix = async required => { picked.push(required); return null; };
+  f.ports.pinnedPrefix = async required => { picked.push(required); return { refusal: "Agent Plugin 'notes' is not installed" }; };
   f.ports.controller.offer = async () => { offers++; throw new Error("must not draft"); };
   assert.deepEqual(await prepareGuidanceOffer({ ...f.ports, runId: f.runId }),
-    { ok: true, value: { prefix: null, refusalPrefix: "Withheld tools", pluginIds: [], offer: null } });
+    { ok: true, value: { prefix: null, refusalPrefix: "Withheld tools", pluginIds: [], offer: null, pinRefusal: "Agent Plugin 'notes' is not installed" } });
   assert.deepEqual(picked, [{ pluginRefIds: ["notes"] }]);
   assert.equal(offers, 0);
 });

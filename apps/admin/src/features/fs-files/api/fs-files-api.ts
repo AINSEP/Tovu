@@ -1,3 +1,4 @@
+import { isLoopbackHostname } from "@jini-ai/core/net/loopback";
 import { decodeApiError } from "@jini-ai/protocol";
 import { createFsFilesApi } from "@jini-ai/cms/react/fs-files/fs-files-api";
 import { folderPathsFromDataTransfer } from "@jini-ai/ui";
@@ -10,10 +11,17 @@ import { ApiError, authenticatedAdminRequest } from "../../../lib/admin-http/req
 /** The admin API calls of the fs-files feature. */
 export const fsFilesApi = createFsFilesApi({ request: authenticatedAdminRequest, workspaceId: WORKSPACE_ID }, {});
 
+/** The server offers its folder dialog only to a loopback address (the dialog opens on its own screen)
+ * and answers 404 elsewhere, so a hosted admin does not ask. A rejection hides the button. */
+async function probeFolderPicker() {
+  if (!isLoopbackHostname({ hostname: window.location.hostname })) throw new Error("No folder dialog from this address.");
+  return fsFilesApi.getFolderPicker();
+}
+
 /** Binds the composer folder button's hook (`useNativeFolderPicker`) to the calls above; a 409 means
  * another tab's dialog is already open, which is not a failure. */
 export const nativeFolderPickerDeps = {
-  probe: fsFilesApi.getFolderPicker,
+  probe: probeFolderPicker,
   pick: fsFilesApi.pickFolder,
   isDialogAlreadyOpen: (error: unknown): boolean => error instanceof ApiError && error.status === 409,
 };
