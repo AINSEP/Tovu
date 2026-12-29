@@ -275,7 +275,7 @@ test('saving a consent draft never opens a card or changes the public policy', a
   assert.equal(f.registrations.find(item => item.descriptor.id === 'consent_update_settings')?.descriptor.readOnly, false);
   await f.call('consent_update_settings', input, { emitSurface: async () => assert.fail('a private draft must save directly') });
   const state = await f.store.read({});
-  assert.ok(state.draft);
+  assert.ok(state.draft, "saving consent settings must create a draft");
   assert.equal(state.published, null);
   f.deny();
   await assert.rejects(f.call('consent_update_settings', { ...input, expectedDraftId: state.draft.id }), /not authorized/);

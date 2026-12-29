@@ -124,7 +124,10 @@ function withThemeApprovalPreference({ toolId, guarded, registration, policy, as
 function agentPluginWriteClassFor({ descriptor, input, args }: RuleInput, _options = {}): ToolApprovalClass {
   if (!descriptor || descriptor.sideEffects === 'spends-money') return 'publish';
   const name = descriptor.id.replace(/^p_.*?__/, '');
+  // The opening declaration describes what runs. Usage notes can mention unrelated operations.
   const description = (descriptor.description ?? '').split('\n', 1)[0]!;
+
+  // Projected admin actions advertise the dispatch contract without describing the handler's effect.
   const selected = [args.action, args.operation, args.method].filter(value => typeof value === 'string').join(' ');
   const actionClass = federatedApprovalClassFor({ description, name, input });
   if (actionClass === 'delete' || actionClass === 'restore-over-existing') return 'delete';

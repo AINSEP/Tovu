@@ -92,7 +92,7 @@ test('disable while confirmation is pending prevents execution; a refresh remove
   const f = await fixture();
   try {
     const call = await startConfirmingCall(f, DELETE_ACCOUNT, { payload: {} });
-    assert.ok(call.html);
+    assert.ok(call.html, "the declared deletion must wait for approval");
     f.disable(); call.answer('confirm');
     const result = await call.pending;
     assert.notEqual(result.status, 'completed'); assert.equal(f.calls(), 0);
@@ -113,7 +113,7 @@ test('a surface whose declaration changed before confirmation is refused, and it
   const f = await fixture();
   try {
     const call = await startConfirmingCall(f, DELETE_ACCOUNT, { payload: {} });
-    assert.ok(call.html);
+    assert.ok(call.html, "the declared deletion must wait for approval");
     f.relist({ ...surface, descriptor: { ...surface.descriptor, title: 'Account (changed)' } });
     call.answer('confirm');
     const result = await call.pending;
