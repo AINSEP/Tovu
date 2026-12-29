@@ -187,13 +187,13 @@ export function createAdminAgUiApprovals(
       const { threadId, parentRunId, state: { daemonRunId, card, cursor } } = claimed.entry;
       // Claim first: a transport failure must never leave a replayable right to answer.
       const outcome = await deliver({ owner, card, allow: claimed.decision === "allow" });
-      if (outcome !== "answered") {
-        const timedOut = outcome === "timed-out";
-        const errorId = recordApprovalFault({ reportError, operation: timedOut ? "timeout" : "answer", card });
-        return { kind: timedOut ? "timed-out" : "answer-failed", ...(errorId ? { errorId } : {}) };
+      if (outcome === "answered") {
+        return { kind: "resumed", runId: claimed.runId,
+          checkpoint: { owner, threadId, parentRunId, daemonRunId, ...(cursor ? { cursor } : {}) } };
       }
-      return { kind: "resumed", runId: claimed.runId,
-        checkpoint: { owner, threadId, parentRunId, daemonRunId, ...(cursor ? { cursor } : {}) } };
+      const timedOut = outcome === "timed-out";
+      const errorId = recordApprovalFault({ reportError, operation: timedOut ? "timeout" : "answer", card });
+      return { kind: timedOut ? "timed-out" : "answer-failed", ...(errorId ? { errorId } : {}) };
     },
 
     settleAdminApprovalsOnStop({ owner, daemonRunId }, _optional = {}): number {
