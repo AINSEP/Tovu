@@ -36,12 +36,11 @@ import {
   createFederatedCallConfirmer as createJiniConfirmer,
   type FederatedCardOffers,
 } from "@jini-ai/mcp/federation/approvals";
-import { approvalToolHandler } from "../contracts/core/human-confirm.js";
-import { notConfirmedResult } from "@jini-ai/daemon/surface-exchanges/human-confirm";
 import type { HumanConfirmSpec } from "@jini-ai/core/contracts/site/human-confirm";
 import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import type { ExternalMcpToolApprovalRepoPort } from "./external-mcp-tool-approval-ports.js";
 import type { ConversationToolApprovalStore } from "@jini-ai/core/contracts/site/assistant-mcp-services";
+import { askOnConfirmationCard } from "#src/contracts/core/ask-on-confirmation-card";
 import { toJiniToolApprovalRepo } from "./external-mcp-tool-approval-adapters.js";
 import type { FederatedPolicyConfirmationRequest, FederationDeps } from "./mcp-federation/registrations.js";
 import { tovuFederationMessages, TOVU_MCP_APPROVAL_FINGERPRINT_DOMAIN } from "./mcp-federation/presets.js";
@@ -85,13 +84,9 @@ export function createFederatedCallConfirmer(surfaces: AssistantSurfaceDeps,
   const confirm = createJiniConfirmer<ToolExecutionContext & ToolExecutionOptions & { approvalRequest: FederatedPolicyConfirmationRequest }, AssistantSurfaceDeps>({
     fingerprintDomain: TOVU_MCP_APPROVAL_FINGERPRINT_DOMAIN,
     errorCode: "EXTERNAL_MCP", messages: tovuFederationMessages, surfaceExchanges: surfaces,
-    humanConfirm: { ask: async ({ context, surfaceExchanges, spec }) => {
-      return approvalToolHandler({ surfaces: surfaceExchanges,
-        prepare: async () => actionConfirmSpec(spec, context.approvalRequest),
-        describe: ({ prepared }) => prepared,
-        run: async ({ choice }) => ({ confirmed: true, ...(choice === undefined ? {} : { choice }) }),
-      }, { declined: ({ reason }) => ({ confirmed: false, result: notConfirmedResult({ confirmed: false, reason }) }) })(context, { emitSurface: context.emitSurface }) as Promise<{ confirmed: true; choice?: string } | { confirmed: false; result: ReturnType<typeof notConfirmedResult> }>;
-    } },
+    humanConfirm: { ask: async ({ context, surfaceExchanges, spec }) => askOnConfirmationCard({
+      context, surfaceExchanges, spec: actionConfirmSpec(spec, context.approvalRequest),
+    }) },
   }, {
     ...(approvals ? { scope: approvals.workspaceId, approvals: {
       clock: { nowMs: () => (approvals.now?.() ?? new Date()).getTime() },

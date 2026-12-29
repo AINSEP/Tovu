@@ -10,7 +10,13 @@ import { testToolReporter } from "#src/assistant/__tests__/helpers/tool-reporter
 
 // First-party commands in the isolated site fixture, including enabled routines and no external MCP servers.
 // The published catalog and the host contributions include 393 commands, including subscriber import.
-const EXPECTED_ADMIN_COMMANDS = 393;
+// That earlier count preceded the ten admin parity commands pinned below.
+const ADMIN_PARITY_COMMANDS = [
+  "plugins_get_preview_status", "deployment_list_publish_destinations", "assistant_set_execution_provider_settings",
+  "assistant_set_visitor_provider_settings", "publish_backstop_status", "publish_backstop_get_run", "publish_backstop_plan",
+  "publish_backstop_send", "publish_backstop_undo", "theme_restore_original_release",
+] as const;
+const EXPECTED_ADMIN_COMMANDS = 403;
 
 test("full admin registry conforms to Jini's command surface without quarantined commands", async () => {
   const deps = createRouteDeps();
@@ -39,6 +45,9 @@ test("full admin registry conforms to Jini's command surface without quarantined
   assert.ok(commands.some(({ id }) => id === "routine_list"));
   const quarantined = commands.flatMap(({ id, unavailableReason }) => unavailableReason ? [{ id, reason: unavailableReason }] : []);
   assert.equal(commands.length, EXPECTED_ADMIN_COMMANDS);
+  for (const id of ADMIN_PARITY_COMMANDS) {
+    assert.ok(commands.some(command => command.id === id), `missing admin parity command: ${id}`);
+  }
   assert.deepEqual(quarantined, [], `${quarantined.length} quarantined admin commands`);
 
   for (const { id } of commands) {

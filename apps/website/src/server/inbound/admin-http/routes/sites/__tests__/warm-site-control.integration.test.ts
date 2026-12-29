@@ -5,6 +5,7 @@ import { createServer, type IncomingMessage, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { localAccess } from "@tovu/contracts/local-access";
 
 import { createApp, createRouteDeps } from "#src/server/runtime/composition/app";
 import { loginAsOwner, startTestServer } from "#src/server/__tests__/helpers/http-test-server";
@@ -33,6 +34,16 @@ async function readBody(req: IncomingMessage): Promise<string> {
 /** The original dev host: answers the Sites management API, recording what it was sent. */
 function hostServer(seen: Seen[]): Server {
   return createServer(async (req, res) => {
+    // The dev host advertises localhost even though the loopback transport dials a numeric address.
+    const admission = localAccess.check({
+      boundOrigin: `http://localhost:${req.socket.localPort}`, remoteAddress: req.socket.remoteAddress,
+      rawHeaders: req.rawHeaders, allowSameOrigin: true, expectsJson: req.method === "POST",
+    });
+    if (!admission.ok) {
+      res.writeHead(admission.status, { "content-type": "application/json" });
+      res.end(JSON.stringify({ code: admission.code }));
+      return;
+    }
     seen.push({ method: req.method, url: req.url, cookie: req.headers.cookie, body: await readBody(req) });
     res.setHeader("set-cookie", "host_session=must-not-reach-the-child; Path=/");
     if (req.url?.endsWith("/other/preview")) { res.setHeader("content-type", "image/png"); res.end(PREVIEW); return; }
@@ -105,6 +116,21 @@ test("a warm child serves the host's Sites management through its own session ga
   assert.ok(seen.every(request => request.cookie === cookie), "the caller's own cookies are what the host is shown");
   assert.equal(seen.filter(request => request.method === "GET").every(request => request.body === ""), true, "a GET carries no body to the host");
   assert.deepEqual(JSON.parse(seen[3]!.body), { name: "new-site" });
+});
+
+test("a warm child preserves the host's listing refusal body", async (t) => {
+  const refusal = { error: "The dev host is unavailable.", code: "SERVICE_UNAVAILABLE" };
+  const host = createServer((_req, res) => {
+    res.writeHead(503, { "content-type": "application/json" });
+    res.end(JSON.stringify(refusal));
+  });
+  const { childUrl, sites } = await bootWarmChild(t, await listen(t, host));
+  const cookie = await loginAsOwner(childUrl);
+
+  const response = await fetch(sites, { headers: { cookie } });
+
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), refusal);
 });
 
 test("a warm child whose host is unreachable answers with the safe failure copy and nothing from the request", async (t) => {

@@ -22,7 +22,7 @@ const TARGET: TokenAuthTarget = {
   pluginId: 'acme-crm', displayName: 'Acme Crm', connectionId: 'plugin-acme-crm',
   config: { type: 'streamable-http', url: 'https://mcp.acme.test/mcp', tokenAuth: { helpUrl: 'https://acme.test/tokens', probeUrl: 'https://acme.test/me' } },
 };
-const ROW = { serverId: 'plugin-acme-crm', label: null, enabled: true, url: 'https://mcp.acme.test/mcp', allowedToolNames: '["a"]', writeAllowedToolNames: null };
+const ROW = { serverId: 'plugin-acme-crm', label: null, enabled: true, transport: 'streamable_http', url: 'https://mcp.acme.test/mcp', allowedToolNames: '["a"]', writeAllowedToolNames: null };
 
 function acmeFixture({ probe = 'ok' as 'ok' | 'refused' | 'unavailable' } = {}) {
   const log: string[] = [];

@@ -5,7 +5,7 @@ import "../../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js
 import assert from "node:assert/strict";
 import test from "node:test";
 import express, { type Request } from "express";
-import { createCapturingResponse, extractRouteHandler } from "../../../__tests__/helpers/http-test-server.js";
+import { bootAuthenticated, createCapturingResponse, extractRouteHandler } from "../../../__tests__/helpers/http-test-server.js";
 import { createRouteDeps } from "../../../runtime/composition/app.js";
 import { registerAuthRoutes } from "../dev-auth.js";
 
@@ -113,4 +113,24 @@ test("sign-out still revokes the session when looking up who is leaving fails", 
   await extractRouteHandler(app, "post", "/api/admin/v1/auth/logout")(req, res);
   assert.equal(revoke.mock.callCount(), 1);
   assert.equal(capture.statusCode, 200);
+});
+
+test("sign-out succeeds when its cleanup hook throws before returning a promise", async t => {
+  const deps = createRouteDeps();
+  const app = express();
+  app.use(express.json());
+  const warnings = t.mock.method(console, "warn", () => {});
+  const signedOut = t.mock.fn(() => { throw new Error(privateFact); });
+  registerAuthRoutes({ app, deps, errors: createRouteIncidentReporter().errors }, { onAdminSignOut: { signedOut } });
+  const { baseUrl, cookie } = await bootAuthenticated(app, t);
+  const response = await fetch(`${baseUrl}/api/admin/v1/auth/logout`, { method: "POST", headers: { cookie } });
+
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { ok: true });
+  assert.match(response.headers.get("set-cookie") ?? "", /^tovu_session=;/);
+  assert.equal(signedOut.mock.callCount(), 1);
+  assert.match(JSON.stringify(warnings.mock.calls.map(call => call.arguments)), /post-sign-out cleanup failed/);
+  assert.doesNotMatch(JSON.stringify(warnings.mock.calls.map(call => call.arguments)), /AUTH_SECRET_CANARY/);
+  const oldSession = await fetch(`${baseUrl}/api/admin/v1/auth/me`, { headers: { cookie } });
+  assert.equal(oldSession.status, 401);
 });

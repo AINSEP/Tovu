@@ -1,5 +1,7 @@
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
+import { redactedTovuError } from "@tovu/contracts/diagnostics-redaction";
 import { markTerminalResponse } from "#src/server/inbound/shared/request-admissions";
+import { maskSecretsAndPaths } from "#src/server/inbound/shared/refusal-reason";
 import { reportAutomaticPreflightFailure } from "./assistant-plugin-preflight-diagnostics.js";
 import { abortIfAlreadyClosed, beginStream, writeStreamEvent } from "../stream-response.js";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
@@ -17,6 +19,7 @@ import { createAiTraceRecorder } from "@jini-ai/core/contracts/ai-trace";
 import { readChatAgentPluginState } from "@jini-ai/agent-plugins/lifecycle";
 import { resolveAgentPluginRefs } from "#src/features/agent-plugins/lifecycle";
 import { omitPlaybook } from "#src/assistant/playbook";
+import { translateRetiredPluginRefs } from "#src/features/agent-plugins/bundled-catalog";
 import { randomUUID } from "node:crypto";
 import { createByokRunUsage } from "./assistant-byok-run-usage.js";
 import { prepareByokTurnSetup } from "./assistant-byok-preflight.js";
@@ -140,8 +143,8 @@ function endByokResponse({ res, lowered, reason }: { res: Response; lowered: boo
   res.end();
 }
 
-function createByokFailureWriter({ res, reporter, runId, credential, abort }: {
-  res: Response; reporter: ErrorReporter; runId: string; credential: ResolvedByokCredential; abort: AbortController;
+function createByokFailureWriter({ res, reporter, runId, credential, messages, abort }: {
+  res: Response; reporter: ErrorReporter; runId: string; credential: ResolvedByokCredential; messages: readonly ProviderChatMessage[]; abort: AbortController;
 }, _optional = {}): { reported: () => boolean; write: (required: { error: unknown }) => void } {
   let errorId: string | undefined;
   return {
@@ -149,7 +152,9 @@ function createByokFailureWriter({ res, reporter, runId, credential, abort }: {
     write: ({ error }) => {
       if (errorId || abort.signal.aborted || res.destroyed || res.writableEnded) return;
       // Latch before writing so an emitted error and a subsequent throw keep one incident and frame.
-      ({ errorId } = reporter.record({ error, step: "Finish assistant reply", operation: "assistant.run" }, {
+      // A provider can echo chat text. Mask it in the thrown value so ordinary chat words cannot erase fixed incident labels.
+      const safeError = redactedTovuError({ error }, { exactSecrets: [credential.apiKey, ...messages.map(({ content }) => content)] });
+      ({ errorId } = reporter.record({ error: safeError, step: "Finish assistant reply", operation: "assistant.run" }, {
         exactSecrets: [credential.apiKey], attributes: { agent: credential.protocol, runId },
       }));
       markTerminalResponse({ res }, { errorId });
@@ -177,26 +182,40 @@ export type ByokTurnContext = {
   runProvider?: typeof runProviderToolTurn;
 };
 
+/** Retired picks load their replacement. Two different picks with one replacement load it once;
+ * the same id picked twice still repeats. O(n) in picks. */
+function currentPicks({ pinned }: { pinned: string[] }, _optional = {}): string[] {
+  const firstPick = new Map<string, string>();
+  return pinned.flatMap(picked => translateRetiredPluginRefs({ pluginRefIds: [picked] }).filter(current => {
+    if (!firstPick.has(current)) firstPick.set(current, picked);
+    return firstPick.get(current) === picked;
+  }));
+}
+
 /** Loads explicit picks independently, so one unavailable plugin cannot discard the others.
-   * Returns the ordered prompt suffix and whether any pick failed; failures never escape.
+   * Returns the ordered prompt suffix and why each skipped pick failed; failures never escape.
    * @complexity One sequential lifecycle resolution per pinned reference; O(guidance bytes) space. */
-async function loadPinnedPluginGuidance({ pinned }: { pinned: string[] }, routeDeps: RouteDeps): Promise<{ prefix: string; skippedPinned: boolean }> {
-    let skippedPinned = false;
+async function loadPinnedPluginGuidance({ pinned }: { pinned: string[] }, routeDeps: RouteDeps): Promise<{ prefix: string; skipped: string[] }> {
+    const skipped: string[] = [];
+    // Not every reason names its plugin, so the id is added where it is missing.
+    const skip = (pluginId: string, reason: string) => {
+      skipped.push(maskSecretsAndPaths({ text: reason.includes(pluginId) ? reason : `${pluginId}: ${reason}` }));
+    };
     let prefix = "";
     // The playbook is already in the system prompt (resolveByokSystemPrompt).
-    for (const pluginId of omitPlaybook({ items: pinned })) {
+    for (const pluginId of omitPlaybook({ items: currentPicks({ pinned }) })) {
       // Explicit attachments bypass relevance matching, but a failed attachment must not end a run
       // or discard guidance from the other picks. The lifecycle still enforces activation and trust.
       try {
         const resolved = await resolveAgentPluginRefs({ pluginRefIds: [pluginId], workspaceLayout: routeDeps.agentPluginLayout.forWorkspace({ workspaceId: routeDeps.workspaceId }) }, { deliveryMode: 'inject' });
         if (resolved.ok) prefix += `\n\n${resolved.promptPrefix}`;
-        else skippedPinned = true;
+        else skip(pluginId, resolved.reason);
       } catch (error) {
         console.warn("Could not prepare a pinned plugin", describeErrorForLog({ err: error }));
-        skippedPinned = true;
+        skip(pluginId, error instanceof Error ? error.message : String(error));
       }
     }
-    return { prefix, skippedPinned };
+    return { prefix, skipped };
   }
 
 /** Starts the existing automatic plugin lifecycle and appends its guidance; failure leaves the prompt intact.
@@ -210,7 +229,7 @@ async function appendAutomaticPluginGuidance({ run, principal, conversationId, p
     try {
       const guidance = await automaticPluginRuns.start({ runId: run.id, context: {
         principal, conversationId, state: readChatAgentPluginState({ value: pluginBody.agentPluginState }),
-        query: typeof pluginBody.userPrompt === 'string' ? pluginBody.userPrompt.slice(0, 16000) : messages[messages.length - 1]?.content ?? '', pinned, signal: abort.signal,
+        query: typeof pluginBody.userPrompt === 'string' ? pluginBody.userPrompt.slice(0, 16000) : messages[messages.length - 1]?.content ?? '', pinned: translateRetiredPluginRefs({ pluginRefIds: pinned }), signal: abort.signal,
         emitSurface: async emission => { writeStreamEvent({ res, event: 'agent', data: toWireSurfacePayload({ emission, toolUseId: `agent-plugins:${run.id}` }) }); },
         publish: async value => { writeStreamEvent({ res, event: 'agent', data: { type: 'agent_plugins', ...value } }); },
       } });
@@ -234,9 +253,9 @@ async function preparePluginGuidance({ req, res, run, principal, messages, abort
     const pluginBody = (req.body ?? {}) as { conversationId?: unknown; agentPluginState?: unknown; pluginRefIds?: unknown; userPrompt?: unknown };
     const conversationId = typeof pluginBody.conversationId === 'string' ? pluginBody.conversationId : undefined;
     const pinned = Array.isArray(pluginBody.pluginRefIds) ? pluginBody.pluginRefIds.filter((id): id is string => typeof id === 'string') : [];
-    const { prefix, skippedPinned } = await loadPinnedPluginGuidance({ pinned }, routeDeps);
+    const { prefix, skipped } = await loadPinnedPluginGuidance({ pinned }, routeDeps);
     system += prefix;
-    if (skippedPinned) writeStreamEvent({ res, event: 'agent', data: { type: 'status', label: 'Some selected Agent Plugins could not be loaded and were skipped.' } });
+    if (skipped.length) writeStreamEvent({ res, event: 'agent', data: { type: 'status', label: `Some selected Agent Plugins could not be loaded and were skipped. ${skipped.join('; ')}` } });
     res.on('close', () => automaticPluginRuns.forget({ runId: run.id }));
     if (!conversationId) return system;
     return appendAutomaticPluginGuidance({ run, principal, conversationId, pluginBody, messages, pinned, abort, res, system }, context);
@@ -280,7 +299,7 @@ async function runWatchedByokTurn({ req, res, context, abort }: {
     if (!setup) return;
     const { credential } = setup;
     const run = { id: randomUUID() };
-    const failure = createByokFailureWriter({ res, reporter: context.reporter, runId: run.id, credential, abort });
+    const failure = createByokFailureWriter({ res, reporter: context.reporter, runId: run.id, credential, messages: setup.messages, abort });
     try {
       beginStream({ req, res });
       await runLiveByokTurn({ req, res, context, abort, setup, run, failure });

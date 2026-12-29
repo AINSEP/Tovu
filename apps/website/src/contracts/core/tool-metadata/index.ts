@@ -1,4 +1,4 @@
-import { operationsMetadata, publishHistoryMetadata, emailTemplateRenameMetadata, mediaProviderDeleteMetadata, mediaUsageMetadata, pageVerbMetadata, sitesAdminMetadata, staticOptionsMetadata, mediaCaptionsMetadata, skillsManageMetadata, pluginPreviewMetadata, themeSaveOriginalMetadata, fsCustomRootMetadata, publishCredentialVerifyMetadata, settingsResetMetadata, newsletterImportMetadata, adminStatusMetadata } from "./admin-parity.js";
+import { operationsMetadata, publishHistoryMetadata, emailTemplateRenameMetadata, mediaProviderDeleteMetadata, mediaUsageMetadata, pageVerbMetadata, sitesAdminMetadata, staticOptionsMetadata, mediaCaptionsMetadata, skillsManageMetadata, pluginPreviewMetadata, themeSaveOriginalMetadata, themeOriginalReleaseMetadata, fsCustomRootMetadata, publishCredentialVerifyMetadata, settingsResetMetadata, newsletterImportMetadata, adminStatusMetadata, assistantProviderSettingsMetadata, publishBackstopMetadata } from "./admin-parity.js";
 import { adminLiveContentMetadata } from "./admin-live-content.js";
 import { toolMetadata as commerce } from '@jini-ai/core/tool-metadata/commerce';
 import { toolMetadata as consent } from '@jini-ai/core/tool-metadata/consent';
@@ -9,6 +9,7 @@ import { createAgentPluginsToolMetadata } from '@jini-ai/core/tool-metadata/agen
 import { toolMetadata as analytics } from '@jini-ai/core/tool-metadata/analytics';
 import { toolMetadata as assistant } from '@jini-ai/chat/core/assistant-tool-metadata';
 import { toolMetadata as assistant_tool_access } from './assistant-tool-access.js';
+import { toolMetadata as native_delete } from './native-delete.js';
 import { toolMetadata as change_sets } from '@jini-ai/core/tool-metadata/change-sets';
 import { toolMetadata as comments } from '@jini-ai/core/tool-metadata/comments';
 import { COMMENT_MODERATION_TOOL, commentsAgentToolCatalog } from '@jini-ai/cms/comments';
@@ -167,6 +168,7 @@ const publishStatusSearch = {
   queries: [...publishStatus.search.queries, "Why is my site not updating after I publish?"],
 } as const;
 const commentsSettings = comments.comments_update_settings;
+const DIRECT_SETTING_CHANGE = { class: 'edit', confirmation: 'direct' } as const;
 const listTrash = trash.trash_list_items;
 
 /** Extra phrasing from the portable catalog helps search without changing the site's reviewed
@@ -184,6 +186,11 @@ export const nativeToolMetadata = projectToolMetadata<HostToolApprovalPolicy>({ 
   { domain: 'change-sets', tools: change_sets },
   { domain: 'comments', tools: {
     ...comments,
+    comments_set_provider: {
+      ...comments.comments_set_provider,
+      approval: DIRECT_SETTING_CHANGE,
+      mcpUi: { redeemable: false, exchangeOnly: false },
+    },
     comments_update_settings: { ...commentsSettings, search: {
       ...commentsSettings.search,
       queries: commentsSettings.search.queries.filter(query => query !== "Turn off comments on the site."),
@@ -191,7 +198,10 @@ export const nativeToolMetadata = projectToolMetadata<HostToolApprovalPolicy>({ 
     [COMMENT_MODERATION_TOOL]: reversibleCmsAction({ id: COMMENT_MODERATION_TOOL, catalog: commentsAgentToolCatalog }),
   } },
   { domain: 'commerce', tools: commerce },
-  { domain: 'consent', tools: consent },
+  { domain: 'consent', tools: {
+    ...consent,
+    consent_update_settings: { ...consent.consent_update_settings, approval: DIRECT_SETTING_CHANGE },
+  } },
   { domain: 'content-duplication', tools: content_duplication },
   { domain: 'content-read', tools: content_read },
   { domain: 'content-types', tools: {
@@ -216,9 +226,17 @@ export const nativeToolMetadata = projectToolMetadata<HostToolApprovalPolicy>({ 
   { domain: 'identity', tools: identity },
   { domain: 'files-copy', tools: files_copy },
   { domain: 'image-transform', tools: image_transform },
-  { domain: 'mail-status', tools: mail_status },
+  { domain: 'mail-status', tools: {
+    ...mail_status,
+    mail_set_provider: { ...mail_status.mail_set_provider, approval: DIRECT_SETTING_CHANGE, mcpUi: { redeemable: false, exchangeOnly: false } },
+  } },
   { domain: 'media', tools: { ...media, ...mediaUsageMetadata, ...mediaCaptionsMetadata } },
-  { domain: 'media-generation', tools: media_generation },
+  { domain: 'media-generation', tools: {
+    // It spends money, and this site cards that as 'publish'. Jini's 'edit' would leave only its
+    // executor gate, which draws no card here, so the call would wait until it timed out.
+    media_generate_asset: { ...media_generation.media_generate_asset, approval: { class: 'publish', confirmation: 'policy' } },
+    media_list_providers: media_generation.media_list_providers,
+  } },
   { domain: 'media-import', tools: media_import },
   { domain: 'media-video-conversion', tools: media_video_conversion },
   { domain: 'members', tools: members },
@@ -243,14 +261,20 @@ export const nativeToolMetadata = projectToolMetadata<HostToolApprovalPolicy>({ 
   { domain: 'server-logs', tools: { ...server_logs, system_read_server_logs: { ...serverLogs, search: serverLogsSearch } } },
   { domain: "admin-operations", tools: operationsMetadata },
   { domain: "admin-status", tools: adminStatusMetadata },
+  { domain: "assistant-provider-settings", tools: assistantProviderSettingsMetadata },
+  { domain: "publish-backstop", tools: publishBackstopMetadata },
   { domain: 'observability', tools: observability },
   { domain: 'settings', tools: { ...settings, ...settingsResetMetadata } },
-  { domain: 'visitor-tools', tools: visitor_tools },
+  { domain: 'visitor-tools', tools: {
+    ...visitor_tools,
+    visitor_tool_configure: { ...visitor_tools.visitor_tool_configure, approval: DIRECT_SETTING_CHANGE, mcpUi: { redeemable: false } },
+  } },
   { domain: 'site-backup', tools: { ...siteBackupToolMetadata, ...staticOptionsMetadata } },
   { domain: 'site-evidence', tools: site_evidence },
   { domain: 'site-guide', tools: siteGuideToolMetadata },
   { domain: 'agent-pause', tools: agent_pause },
   { domain: 'assistant-tool-access', tools: assistant_tool_access },
+  { domain: 'native-delete', tools: native_delete },
   { domain: 'site-inspection', tools: site_inspection },
   { domain: 'site-update', tools: site_update },
   { domain: 'sites', tools: { ...sites, ...sitesAdminMetadata } },
@@ -261,7 +285,7 @@ export const nativeToolMetadata = projectToolMetadata<HostToolApprovalPolicy>({ 
     ...taxonomy,
     taxonomy_set_term_assignments: reversibleCmsAction({ id: 'taxonomy_set_term_assignments', catalog: taxonomyAgentToolCatalog }),
   } },
-  { domain: 'theme', tools: { ...theme, ...themeSaveOriginalMetadata } },
+  { domain: 'theme', tools: { ...theme, ...themeSaveOriginalMetadata, ...themeOriginalReleaseMetadata } },
   { domain: 'trash', tools: { ...trash, trash_list_items: { ...listTrash, search: {
     ...listTrash.search, keywords: listTrash.search.keywords.replace("what's", "whats what's"),
     queries: [...listTrash.search.queries, 'Whats in the trash?'],

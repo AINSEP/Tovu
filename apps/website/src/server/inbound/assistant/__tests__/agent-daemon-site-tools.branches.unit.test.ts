@@ -162,6 +162,16 @@ function pluginSite({ reply }: { reply: (body: Record<string, unknown>) => Respo
   return { site, sent };
 }
 
+test('both preflight replies keep the refusal reason for a picked plugin', async () => {
+  const refused = { prefix: null, refusalPrefix: '', pluginIds: [], pinRefusal: "Agent Plugin 'a' is not installed" };
+  const { site } = pluginSite({ reply: body => Response.json(body.op === 'offer' ? { ...refused, offer: null } : refused) });
+  await site.start({ runId: 'live', principalId: 'member' });
+  try {
+    assert.deepEqual(await site.preflight({ runId: 'live' }), refused);
+    assert.deepEqual(await site.offerPluginGuidance({ runId: 'live' }), { ...refused, offer: null });
+  } finally { site.finish({ runId: 'live' }); }
+});
+
 test('offered guidance preserves pins and optional sections without committing them', async () => {
   const offer = { offerId: 'offer-7', fullSections: [{ pluginId: 'optional-b', text: 'B instructions' }],
     fullPrefix: 'B instructions', catalogPrefix: 'B catalog' };

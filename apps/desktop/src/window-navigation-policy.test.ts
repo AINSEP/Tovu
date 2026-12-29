@@ -116,8 +116,17 @@ test("a same-origin popup is still allowed in the app, and nothing is handed to 
 test("a denied http(s) popup is handed to the OS browser, exactly as requested", () => {
   const fake = installOnFake();
   assert.deepEqual(fake.windowOpen("https://example.com/view?x=1"), { action: "deny" });
-  assert.deepEqual(fake.windowOpen("http://127.0.0.1:4567@evil.example/admin"), { action: "deny" });
-  assert.deepEqual(fake.opened, ["https://example.com/view?x=1", "http://127.0.0.1:4567@evil.example/admin"]);
+  assert.deepEqual(fake.opened, ["https://example.com/view?x=1"]);
+});
+
+test("a URL carrying credentials is refused and never handed to the OS browser", () => {
+  const fake = installOnFake();
+  for (const url of ["http://127.0.0.1:4567@evil.example/admin", "https://user:secret@example.com/"]) {
+    assert.deepEqual(fake.windowOpen(url), { action: "deny" }, url);
+    assert.equal(fake.navigate(url), true, url);
+    assert.equal(fake.redirect(url, true), true, url);
+  }
+  assert.deepEqual(fake.opened, []);
 });
 
 test("a popup with any non-http(s) scheme is denied and never reaches shell.openExternal", () => {
@@ -143,7 +152,7 @@ test("in-window navigation to another origin is prevented and handed to the OS b
   assert.equal(fake.navigate("http://127.0.0.1:4567@evil.example/admin"), true);
   assert.equal(fake.navigate("http://127.0.0.1:4568/admin"), true);
   assert.equal(fake.navigate("https://example.com/"), true);
-  assert.deepEqual(fake.opened, ["http://127.0.0.1:4567@evil.example/admin", "http://127.0.0.1:4568/admin", "https://example.com/"]);
+  assert.deepEqual(fake.opened, ["http://127.0.0.1:4568/admin", "https://example.com/"]);
 });
 
 test("in-window navigation to a non-http(s) scheme is prevented and never reaches shell.openExternal", () => {
@@ -170,7 +179,7 @@ test("a main-frame server redirect to another origin is prevented and handed to 
   assert.equal(fake.redirect("https://partner.example/landing", true), true);
   assert.equal(fake.redirect("http://127.0.0.1:4567@evil.example/admin", true), true);
   assert.equal(fake.redirect("smb://evil.example/share", true), true);
-  assert.deepEqual(fake.opened, ["https://partner.example/landing", "http://127.0.0.1:4567@evil.example/admin"]);
+  assert.deepEqual(fake.opened, ["https://partner.example/landing"]);
 });
 
 test("a same-origin main-frame redirect, and any subframe redirect, is left alone", () => {

@@ -70,14 +70,21 @@ const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..
 // same reason: without it, a desktop-launched site server never sees a secret like
 // `TOVU_SITE_KEY`, and a stored OAuth MCP server silently fails to decrypt instead of
 // surfacing as unset config.
-/** Turn an environment into a test stack's: no inherited site or public URL, so dev picks its
- * scratch site, and ports that do not collide with a normal `npm run dev`. Explicit ports win.
- * @complexity O(1).
+/** The `TOVU_` settings a test stack may take from the shell: how to run it, never whose site it is.
+ * Everything else is dropped, so a new site setting cannot leak in by being left off a list. */
+const SCRATCH_KEPT_ENV = new Set(["TOVU_ADMIN_DEV_PORT", "TOVU_DISABLE_DEV_TLS", "TOVU_DEV_READY_TIMEOUT_MS",
+  "TOVU_DEV_OWNER_SIGNIN", "TOVU_ENABLE_SITE_SWITCHER", "TOVU_HOST", "TOVU_PLUGIN_LOCAL_INSTALL"]);
+
+/** Turn an environment into a test stack's: no inherited site, key, data folder or public URL, so dev
+ * picks its scratch site, and ports that do not collide with a normal `npm run dev`. Explicit ports win.
+ * @complexity O(n) environment names.
  */
 export function applyScratchStackEnv({ env }) {
-  delete env.TOVU_SITE;
-  delete env.TOVU_SITE_DIR;
-  delete env.TOVU_PUBLIC_URL;
+  for (const name of Object.keys(env)) {
+    // Windows treats environment names as case-insensitive.
+    const upper = name.toUpperCase();
+    if (upper === "ANALYTICS_ROOT_KEY_SEED" || (upper.startsWith("TOVU_") && !SCRATCH_KEPT_ENV.has(upper))) delete env[name];
+  }
   env.PORT ??= "3100";
   env.TOVU_ADMIN_DEV_PORT ??= "5373";
   env.JINI_AGENT_DAEMON_PORT ??= "4419";

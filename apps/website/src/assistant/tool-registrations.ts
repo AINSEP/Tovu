@@ -12,6 +12,7 @@ import type { AssistantPermanentDeletesPolicy } from "@jini-ai/core/contracts/si
 import { readChatPermanentDeletesPolicy } from "./permanent-delete-settings.js";
 import { chatDeleteRefusal } from "../contracts/core/chat-delete-grant.js";
 import { type ChatDeleteSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
+import { approvalToolHandler } from "../contracts/core/human-confirm.js";
 import { applyToolApprovalPolicy } from "./tool-approval-policy.js";
 import { toolApprovalPolicyFor, withDeclaredToolMetadata } from "./assistant-tool-approval-policy.js";
 import { getEffective as getEffectiveSetting, LANGUAGE_NAMESPACE } from "@jini-ai/core/settings";
@@ -296,14 +297,14 @@ function enrichToolRouteDeps({ routeDeps }: { routeDeps: AssistantToolRegistryDe
   // Enriches (never mutates) the caller's own `routeDeps` with the site-switcher flag `sites` needs
   // and cannot import for itself. `routeDeps.isSiteSwitcherEnabled ??` preserves a test's own fake.
   const enrichment = {
-    ...routeDeps,
+    approvalToolHandler,
     isSiteSwitcherEnabled: routeDeps.isSiteSwitcherEnabled ?? REAL_IS_SITE_SWITCHER_ENABLED,
     devRestart: routeDeps.devRestart === undefined ? devRestartPortFromEnv() : routeDeps.devRestart,
     warmServer: routeDeps.warmServer ?? warmSiteServerForAgent({}),
   };
   // Keep peer composition's fail-closed missing-field behavior through this enrichment.
-  return new Proxy(enrichment, {
-    get: (target, key, receiver) => key === "isSiteSwitcherEnabled" || key === "devRestart" || key === "warmServer"
+  return new Proxy({ ...routeDeps, ...enrichment }, {
+    get: (target, key, receiver) => Object.hasOwn(enrichment, key)
       ? Reflect.get(target, key, receiver) : Reflect.get(routeDeps, key),
   });
 }

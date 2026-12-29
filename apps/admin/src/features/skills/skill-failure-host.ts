@@ -1,4 +1,4 @@
-import { TOVU_ERROR_REDACTION_OPTIONS } from "@tovu/contracts/secret-redaction";
+import { TOVU_ADMIN_ERROR_OPTIONS } from "@/lib/admin-error-options";
 import { ApiError, describeApiError } from "../../lib/admin-http/request";
 
 /**
@@ -6,4 +6,4 @@ import { ApiError, describeApiError } from "../../lib/admin-http/request";
  * class (for the server incident ID its body may carry), its error describer, and the product's
  * secret-redaction options. Bound once here so every Skills failure formats the same way.
  */
-export const SKILL_FAILURE_HOST = { ApiError, describeApiError, redactionOptions: TOVU_ERROR_REDACTION_OPTIONS } as const;
+export const SKILL_FAILURE_HOST = { ApiError, describeApiError, redactionOptions: TOVU_ADMIN_ERROR_OPTIONS } as const;

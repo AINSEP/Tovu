@@ -178,6 +178,15 @@ const READINESS_MESSAGES = {
   "daemon-start-failed": "The assistant could not start.",
 };
 
+const READINESS_ACTIONS: Record<keyof typeof READINESS_MESSAGES, string> = {
+  "daemon-port-conflict": "Close any other copy of Tovu. If the problem continues, report the error ID.",
+  // The service already retried a crash loop, and a failed launch can require a configuration repair.
+  "daemon-crash-loop": "Copy the error ID and report the problem.",
+  "daemon-start-failed": "Copy the error ID and report the problem.",
+  "daemon-readiness-timeout": "Restart the site. If it fails again, copy the error ID and report the problem.",
+  "previous-daemon-crash": "Restart the site. If it fails again, copy the error ID and report the problem.",
+};
+
 function publicReadinessCode({ reason }: { reason: string }, _optional = {}): keyof typeof READINESS_MESSAGES {
   if (/port conflict|trying to bind|address already in use/i.test(reason)) return "daemon-port-conflict";
   if (/^gave up after \d+ attempts in /.test(reason)) return "daemon-crash-loop";
@@ -214,9 +223,7 @@ export function respondIfDaemonKnownFailed(res: Response, { reporter = failureRe
   const errorId = latchedIncidentId({ failure, reporter, record: () => recordReadinessFailure({ res, reporter, error: error ?? new Error(reason) }) });
   markTerminalResponse({ res }, { errorId });
   const reasonCode = publicReadinessCode({ reason });
-  const action = reasonCode === "daemon-port-conflict"
-    ? "Close any other copy of Tovu. If the problem continues, report the error ID."
-    : "Restart the site. If it fails again, copy the error ID and report the problem.";
+  const action = READINESS_ACTIONS[reasonCode];
   const message = READINESS_MESSAGES[reasonCode];
   res.status(503).json({
     error: message, action,
@@ -378,11 +385,21 @@ function respondToDaemonConnectionFailure(
  * @complexity O(1) — one fire-and-forget HTTP request, not awaited by the caller.
  */
 export function cancelDaemonRunBestEffort({ req, res, daemonRunId }: { req: Request; res: Response; daemonRunId: string }, optional: DaemonCallOptions = {}): void {
+  const headers = outboundHeaders(req, res);
   daemonFetch(optional)(`${getAgentDaemonUrl()}/api/runs/${encodeURIComponent(daemonRunId)}/cancel`, {
     method: "POST",
-    headers: outboundHeaders(req, res),
-  }).then((response) => {
-    if (!response.ok && response.status !== 404) console.error(`[assistant] Could not cancel the daemon run: HTTP ${response.status}`);
+    headers,
+    signal: AbortSignal.timeout(10_000),
+  }).then(async (response) => {
+    // A finished or missing run needs no further action. Release any unused response body.
+    if (response.ok || response.status === 404) {
+      await response.body?.cancel();
+      return;
+    }
+    const reason = await responseRefusalReason({ response }, {
+      exactSecrets: [assistantDaemonToken({}, {}), headers["x-frontend-bind-token"], daemonRunId, encodeURIComponent(daemonRunId)],
+    });
+    console.error(`[assistant] Could not cancel the daemon run: HTTP ${response.status}${reason}`);
   }).catch((error: unknown) => console.error("[assistant] Could not cancel the daemon run", describeErrorForLog({ err: error })));
 }
 

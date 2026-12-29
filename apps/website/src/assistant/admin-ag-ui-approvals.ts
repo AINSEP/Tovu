@@ -159,19 +159,15 @@ function expireParkedApproval(
   if (!retained) recordApprovalFault({ reportError, operation: "timeout-history-full", card });
 }
 
-/** Bind Jini's one-use approval registry to the owner and guarded exchange. */
-export function createAdminAgUiApprovals(
-  { nowMs, scheduler, newInterruptId, answerExchange, reportError }: {
-    nowMs: () => number; scheduler: SchedulerPort; newInterruptId: () => string; answerExchange: AnswerAdminExchange;
-    reportError?: ReportError;
+/** Track deliveries so shutdown can abort each in-flight answer and await cleanup. */
+function trackApprovalDeliveries(
+  { pending, nowMs, answerExchange, scheduler }: {
+    pending: Map<AbortController, Promise<Delivery>>; nowMs: () => number;
+    answerExchange: AnswerAdminExchange; scheduler: SchedulerPort;
   },
   _optional = {},
-): AdminAgUiApprovals {
-  const pending = new Map<AbortController, Promise<Delivery>>();
-  function deliver(
-    { owner, card, allow }: { owner: string; card: AgUiApprovalCard; allow: boolean },
-    _optional = {},
-  ): Promise<Delivery> {
+) {
+  return ({ owner, card, allow }: { owner: string; card: AgUiApprovalCard; allow: boolean }): Promise<Delivery> => {
     const controller = new AbortController();
     const delayMs = Math.min(MAX_DELIVERY_MS, (card.expiresAtMs ?? Infinity) - nowMs());
     const answer = { owner, toolId: card.toolId, exchangeId: card.exchangeId, allow };
@@ -179,7 +175,16 @@ export function createAdminAgUiApprovals(
       .finally(() => { pending.delete(controller); });
     pending.set(controller, work);
     return work;
-  }
+  };
+}
+
+/** Keep expiration and its incident reference on the same one-use registry contract. */
+function createApprovalRegistries({ nowMs, scheduler, deliver, reportError }: {
+  nowMs: () => number;
+  scheduler: SchedulerPort;
+  deliver: ReturnType<typeof trackApprovalDeliveries>;
+  reportError: ReportError | undefined;
+}) {
   const registryOptions = {
     caps: { global: MAX_PARKED, perScope: MAX_PARKED_PER_OWNER },
     nowMs,
@@ -195,6 +200,20 @@ export function createAdminAgUiApprovals(
       if (reason === "expired") expireParkedApproval({ entry, deliver, timeouts, nowMs, reportError });
     },
   });
+  return { registry, timeouts };
+}
+
+/** Bind Jini's one-use approval registry to the owner and guarded exchange. */
+export function createAdminAgUiApprovals(
+  { nowMs, scheduler, newInterruptId, answerExchange, reportError }: {
+    nowMs: () => number; scheduler: SchedulerPort; newInterruptId: () => string; answerExchange: AnswerAdminExchange;
+    reportError?: ReportError;
+  },
+  _optional = {},
+): AdminAgUiApprovals {
+  const pending = new Map<AbortController, Promise<Delivery>>();
+  const deliver = trackApprovalDeliveries({ pending, nowMs, answerExchange, scheduler });
+  const { registry, timeouts } = createApprovalRegistries({ nowMs, scheduler, deliver, reportError });
   return {
     parkAdminApproval({ owner, threadId, runId, daemonRunId, card, cursor }, _optional = {}): string | undefined {
       const interruptId = newInterruptId();

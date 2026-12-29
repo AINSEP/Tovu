@@ -1,3 +1,4 @@
+import { readExternalMcpToolGrants } from "@jini-ai/mcp/federation/hosted";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
@@ -84,10 +85,12 @@ test("boot turns on a signed-in connection of an on plugin with exactly its decl
   assert.equal(log.info.length, 1);
 });
 
+// The explicit empty encoding must survive boot because a compact empty pair is a legacy wildcard grant.
+
 test("boot never switches a plugin on: the seeder's default-off and an operator's off both leave the row and the plugin alone", async () => {
   for (const activation of ["seed-off", "operator-off"] as const) {
     const { row, rosterNotifications, activationAfter } = await bootWith({ activation });
-    assert.deepEqual([row.enabled, row.allowedToolNames, row.writeAllowedToolNames], [false, "[]", "[]"], activation);
+    assert.deepEqual([row.enabled, readExternalMcpToolGrants(row, { strict: true })], [false, { allowedToolNames: [], writeAllowedToolNames: [] }], activation);
     assert.equal(activationAfter?.enabled, false, activation);
     assert.equal(rosterNotifications, 0, activation);
   }
@@ -99,19 +102,19 @@ test("boot honors an empty supplied plugin inventory even if a signed-in active 
     activation: "operator-on", listPlugins: async () => { listings += 1; return []; },
   });
   assert.equal(listings, 1);
-  assert.deepEqual([row.enabled, row.allowedToolNames, row.writeAllowedToolNames], [false, "[]", "[]"]);
+  assert.deepEqual([row.enabled, readExternalMcpToolGrants(row, { strict: true })], [false, { allowedToolNames: [], writeAllowedToolNames: [] }]);
   assert.equal(rosterNotifications, 0);
   assert.deepEqual(log, { info: [], warn: [] });
 });
 
 test("boot grants nothing to a connection that is not signed in", async () => {
   const { row, rosterNotifications } = await bootWith({ activation: "operator-on", signedIn: false });
-  assert.deepEqual([row.enabled, row.allowedToolNames, row.writeAllowedToolNames], [false, "[]", "[]"]);
+  assert.deepEqual([row.enabled, readExternalMcpToolGrants(row, { strict: true })], [false, { allowedToolNames: [], writeAllowedToolNames: [] }]);
   assert.equal(rosterNotifications, 0);
 });
 
 test("boot leaves a row whose write grants someone already set (an operator emptied it on purpose)", async () => {
   const { row, rosterNotifications } = await bootWith({ activation: "operator-on", writeGrantsBy: "operator-1" });
-  assert.deepEqual([row.enabled, row.allowedToolNames, row.writeAllowedToolNames], [false, "[]", "[]"]);
+  assert.deepEqual([row.enabled, readExternalMcpToolGrants(row, { strict: true })], [false, { allowedToolNames: [], writeAllowedToolNames: [] }]);
   assert.equal(rosterNotifications, 0);
 });

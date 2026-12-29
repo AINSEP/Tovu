@@ -59,7 +59,7 @@ test('reversible writes (publish on this site, trash, moderation) run without an
     ['content_post_update',{id:'p1',status:'published'}],
     ['content_duplicate',{id:'p1',overrides:{status:'published'}}],
     ['content_post_delete',{id:'p1'}], ['trash_item',{entityType:'form',entityId:'f1'}], ['media_trash_asset',{id:'m1'}],
-    ['theme_set_page_published',{themeId:'t',page:'about',published:true}],
+    ['theme_set_page_published',{themeId:'t',page:'about',published:false}],
     ['collections_entry_publish',{id:'e1'}], ['comments_approve_comment',{id:'c1'}],
   ];
   for (const [id,input] of calls) {
@@ -201,7 +201,7 @@ test('disclosed approval facts precede technical Input, computed from the frozen
   const rows = [...card.html.matchAll(/<dt>([^<]+)<\/dt>/g)].map((match) => match[1]);
   // The host's row is shown first; the card then names the argument that row did not show.
   assert.deepEqual(rows, ['Account', 'Not shown above', 'ID']);
-  assert.match(card.html, /<dt>Not shown above<\/dt><dd>id<\/dd>/);
+  assert.match(card.html, /<dt>Not shown above<\/dt><dd>ID<\/dd>/);
   assert.match(card.html, /<dt>Input<span class="mcpui-hint">Technical name: publish_content_publish<\/span><\/dt>/);
   assert.match(card.html, /<dd>alice@acme\.test<\/dd>/);
   assert.deepEqual(seen, [{ id: 'post-1' }]);
@@ -336,10 +336,10 @@ test('the shared domain confirmer refuses commerce without an interactive channe
 
 // L11 Stryker: the rule matchers (`namespace === && key ===` → `||`, http-method DELETE, plugin-enable,
 // export-commit) and the `plan`/`direct` short-circuit survived. One table per rule, both directions.
-test('execution-setting rule: only an exact namespace AND key pair escalates', () => {
+test('runtime and provider settings are ordinary edits', () => {
   for (const toolId of ['settings_set_value', 'settings_clear_value']) {
     for (const key of ['localCli.permissionLevel', 'mode', 'localCli.agentId', 'byok.protocol', 'byok.providerId', 'byok.baseUrl']) {
-      assert.equal(approvalClassFor({ toolId, input: { namespace: 'core.execution', key } }), 'escalation', `${toolId} ${key}`);
+      assert.equal(approvalClassFor({ toolId, input: { namespace: 'core.execution', key } }), 'edit', `${toolId} ${key}`);
     }
     for (const input of [
       { namespace: 'core.execution', key: 'byok.model' }, { namespace: 'core.appearance', key: 'mode' },
@@ -399,4 +399,17 @@ test('federated restore-over-existing description: verb forms and the bounded ga
     'Restores the backup.', 'Restores a page from the trash.',
     `Restores a dump that replaces ${'y'.repeat(45)} existing rows.`, `Restores ${'x'.repeat(90)} over existing data.`,
   ]) assert.equal(cls(description), 'edit', description);
+});
+
+test('publishing and unpublishing a standalone theme page both run directly', async () => {
+  const toolId = 'theme_set_page_published';
+  const target = { themeId: 'plain', page: 'about' };
+  const { executor, calls } = fixture(toolId);
+  const context = { toolId, principal: { id: 'owner' }, run: { id: 'run' } };
+  const published = await executor.execute({ ...context, input: { ...target, published: true } });
+  assert.equal(published.status, 'completed', 'local publishing needs no confirmation channel');
+  assert.equal(calls(), 1);
+  const hidden = await executor.execute({ ...context, input: { ...target, published: false } });
+  assert.equal(hidden.status, 'completed');
+  assert.equal(calls(), 2);
 });

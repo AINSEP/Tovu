@@ -205,7 +205,20 @@ test("GET /pricing (marketing page): a {\"type\":\"widget\",\"slug\":...} text w
   assert.equal(res.status, 200);
   const html = await res.text();
   assert.match(html, /Real widget body text/, "a widget marker directly on a theme marketing page must resolve -- marketing pages never ran resolveHtmlPageEmbeds before this fix");
-  assert.doesNotMatch(html, /fallback widget text/, "the real widget body must replace the theme's authored fallback, not sit alongside it");
+  assert.match(html, /fallback widget text[\s\S]*?Real widget body text/, "authored content inside the marker is kept, and the real widget body follows it");
+});
+
+test("GET /pricing (marketing page): a widget marker naming a missing widget is removed with its authored content", async (t) => {
+  const { server, baseUrl } = await startServer({
+    themes: [themeWithEmbedsEverywhere()],
+    postRepo: new InMemoryPostRepo({}, { initialRows: [] }),
+    entryRepo: trashAwareEntryRepo(),
+  });
+  t.after(() => closeServer(server));
+
+  const res = await fetch(`${baseUrl}/pricing`);
+  assert.equal(res.status, 200);
+  assert.doesNotMatch(await res.text(), /fallback widget text|"type":"widget"/);
 });
 
 test("a widget marker inside a theme partial (nav) resolves on BOTH the marketing page and the template-rendered post", async (t) => {
@@ -645,7 +658,7 @@ test("GET / (no Page claims `/`): the static theme's own index.html widget and p
     /Home widget body text/,
     "a widget marker authored directly in the theme's index.html must resolve -- the static-tier home route never ran resolveHtmlPageEmbeds before this fix"
   );
-  assert.doesNotMatch(html, /fallback widget text/, "the real widget body must replace the theme's authored fallback");
+  assert.match(html, /fallback widget text[\s\S]*?Home widget body text/, "authored content inside the marker is kept, and the real widget body follows it");
   assert.match(html, /Home Post A/, "a post-previews marker in index.html must resolve to real post cards");
   assert.match(html, /Home Post B/);
   assert.match(
@@ -675,8 +688,8 @@ test("themed 404: still returns 404, its menu marker still renders (regression),
     /404 widget body text/,
     "a widget marker on the themed 404 must resolve too -- the old direct renderStaticPage call never ran resolveHtmlPageEmbeds"
   );
-  assert.doesNotMatch(html, /fallback widget text/, "the real widget body must replace the theme's authored fallback on the 404 page too");
-  // The widget marker's own wrapper div (and its `data-embed-config`) is fully replaced on a hit --
+  assert.match(html, /fallback widget text[\s\S]*?404 widget body text/, "the 404 page keeps the authored content too, ahead of the real widget body");
+  // The widget marker's `data-embed-config` is stripped on a hit (its wrapper and content stay) --
   // same "hit path strips the marker" contract as every other widget test in this file. The menu
   // marker's `data-embed-config` legitimately survives (pre-existing, unrelated to E4: `renderStaticPage`'s
   // own menu substitution replaces only the marker's CONTENT, not its wrapper attributes -- see

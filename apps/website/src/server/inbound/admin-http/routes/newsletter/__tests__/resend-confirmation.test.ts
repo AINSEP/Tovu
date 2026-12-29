@@ -18,10 +18,10 @@ import type { SubscriptionRow } from "@jini-ai/user-management/newsletter/types"
  * @file Route-level tests for `RESEND_CONFIRMATION`
  * (`POST .../newsletter/subscriptions/:id/resend-confirmation`).
  *
- * `newsletter-routes.test.ts` only checks the `{ delivered: true }` body, which the route returns
- * whether or not anything was sent. This file asserts the effect itself — a fresh confirmation
+ * `newsletter-routes.test.ts` only checks the `{ delivered: true }` body, which the route previously
+ * returned whether or not anything was sent. This file asserts the effect itself — a fresh confirmation
  * token row and one confirm email to the subscriber's directory address — plus the unknown-id 404
- * and the no-contact branch (answered 200, nothing minted, nothing sent).
+ * and the no-contact branch (answered 200, `delivered: false`, nothing minted, nothing sent).
  */
 
 const WORKSPACE_ID = "workspace-local";
@@ -127,7 +127,7 @@ test("resend-confirmation: a subscriber with no directory contact gets a 200 but
 
   const res = await fetch(`${baseUrl}${PATH("sub-1")}`, { method: "POST" });
   assert.equal(res.status, 200);
-  assert.deepEqual(await res.json(), { delivered: true });
+  assert.deepEqual(await res.json(), { delivered: false }, "the operator sees that no email was sent");
   assert.deepEqual(
     await deps.newsletterConfirmationTokenRepo.findUnconsumedBySubscription({ workspaceId: WORKSPACE_ID, subscriptionId: "sub-1" }),
     []

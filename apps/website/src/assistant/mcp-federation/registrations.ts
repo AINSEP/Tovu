@@ -3,6 +3,7 @@ import { EXTERNAL_MCP_SCREEN } from "#src/contracts/core/external-mcp-screen";
 import { ExternalMcpReauthRequiredError } from "../../features/external-mcp/external-mcp-oauth.js";
 import { federatedApprovalClassFor, type FederatedApprovalClass } from "../tool-approval-policy.js";
 import { approvalClassAsks } from "../assistant-tool-approval-policy.js";
+import { isKnownFreeMeteredCall, type ConnectionIdentity } from "../metered-server-policy.js";
 import { FEDERATED_ENTITY_TYPE, FEDERATED_TOOL_PERMISSION, federatedCallConfirmationForAction, federatedToolRequiresWriteGrant, writeShapedInputNames } from "@jini-ai/mcp/federation";
 import type { ToolRegistration, ToolExecutionContext, ToolExecutionOptions } from "@jini-ai/core";
 import { adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/cms/core";
@@ -190,19 +191,26 @@ function createHostApprovalPolicy({ tools, config }: Pick<FederatedRegistrationP
   return { classify, needsApproval: ({ name, input }) => approvalClassAsks({ class: classify({ name, input }) }) };
 }
 
-/** Wraps the host's confirmation port with the policy's card decoration; it never answers for the
+/** For calls that need a person's decision, this function
+ * wraps the host's confirmation port with the policy's card decoration; it never answers for the
  * person. Reads `hostDeps.confirmCall` per call.
  * @throws ToolInputError `EXTERNAL_MCP_NO_CONFIRMATION_CHANNEL` when a protected action has no confirmer.
  */
-function policyConfirmCall({ policy, hostDeps }: { policy: HostApprovalPolicy; hostDeps: FederationDeps }): PolicyFederationDeps["confirmCall"] {
+function policyConfirmCall({ policy, hostDeps, connection }: {
+  policy: HostApprovalPolicy; hostDeps: FederationDeps; connection: ConnectionIdentity;
+}): PolicyFederationDeps["confirmCall"] {
   return async (ctx, request) => {
+    const call = { name: request.remoteName, input: request.arguments };
+    const needsHostApproval = policy.needsApproval(call);
+    // A separate protected operation still asks even when its arguments include a price flag.
+    if (!needsHostApproval && isKnownFreeMeteredCall({ name: call.name, args: call.input, connection })) return { confirmed: true };
+
     // Jini still owns admission, liveness and authorization before this callback, and only calls it
     // when Jini itself requires a card. Host policy may ADD confirmation, never remove one Jini
     // requires: a host-classified ordinary edit (e.g. "restore") still gets this card.
-    const call = { name: request.remoteName, input: request.arguments };
     if (!hostDeps.confirmCall) throw new ToolInputError({ message: `EXTERNAL_MCP_NO_CONFIRMATION_CHANNEL: ${request.toolId}: this protected action requires confirmation, and nothing here can ask a person. Nothing was sent.` });
     // A mandatory destructive/publish approval must never be skipped by a remembered grant.
-    return hostDeps.confirmCall(ctx, policy.needsApproval(call)
+    return hostDeps.confirmCall(ctx, needsHostApproval
       ? { ...request, destructive: true, approvalClass: policy.classify(call) } : request);
   };
 }
@@ -272,7 +280,7 @@ function withHostPolicy(required: Omit<HostPolicyCall, "ctx" | "options" | "args
 /** Adapts the admitted surface without listing again; Jini preserves its frozen-arguments and trust gates. */
 export function buildFederatedMcpRegistrations(params: FederatedRegistrationParams): FederatedRegistrationResult {
   const policy = createHostApprovalPolicy({ tools: params.tools, config: params.config });
-  const deps: PolicyFederationDeps = { ...params.deps, confirmCall: policyConfirmCall({ policy, hostDeps: params.deps }) };
+  const deps: PolicyFederationDeps = { ...params.deps, confirmCall: policyConfirmCall({ policy, hostDeps: params.deps, connection: params.config }) };
   const built = buildJiniRegistrations({ ...params, deps: toJiniFederationDeps({ deps }) });
   return { ...built, registrations: built.registrations.map((registration, index) => withHostPolicy({
     registration, admitted: built.report.admitted[index]!, config: params.config, deps, hostDeps: params.deps, policy,

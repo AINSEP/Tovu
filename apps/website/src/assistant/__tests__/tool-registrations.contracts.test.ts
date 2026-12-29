@@ -74,6 +74,9 @@ import { providerStatusAgentToolCatalog } from "../../features/plugin-runtime/pr
 import { catalog as credentialCopyCatalog } from "../../features/custom-credentials/credential-copy-tool.js";
 import { catalog as siteGuideCatalog } from "../../server/runtime/composition/site-guide-tools.js";
 import { catalog as agentPauseCatalog } from "../../server/runtime/composition/agent-pause-tools.js";
+import { assistantProviderSettingsCatalog } from "../../server/runtime/composition/assistant-provider-settings-tools.js";
+import { publishBackstopCatalog } from "../../server/runtime/composition/publish-backstop-tools.js";
+import { themeOriginalReleaseCatalog } from "../../features/theme/restore-original-release-tool.js";
 import { adminStatusCatalog } from "../../server/runtime/composition/admin-status-tools.js";
 import { assistantDaemonRestartCatalog, externalMcpGrantsCatalog, SERVER_LOGS_STATUS_SUFFIX } from "../../server/runtime/composition/admin-operations.js";
 import { siteUpdateCatalog } from "../../features/site-update/tools.js";
@@ -327,7 +330,8 @@ const CATALOGS_BY_DOMAIN: Record<string, readonly AgentToolDefinition[]> = {
   identity: identityAgentToolCatalog,
   comments: commentsAgentToolCatalog,
   members: membersAgentToolCatalog,
-  newsletter: newsletterAgentToolCatalog,
+  // The host's own subscriber import replaces the package's entry of the same name.
+  newsletter: newsletterAgentToolCatalog.filter((tool) => tool.name !== "newsletter_import_subscriptions"),
   "newsletter-delivery": newsletterDeliveryAgentToolCatalog,
   "newsletter-import": newsletterImportCatalog as unknown as AgentToolDefinition[],
   // `media_convert_video` is Jini-owned and wired whenever the host injects a transcoder (the manifest does).
@@ -345,6 +349,7 @@ const CATALOGS_BY_DOMAIN: Record<string, readonly AgentToolDefinition[]> = {
   "plugin-preview": pluginPreviewCatalog as unknown as AgentToolDefinition[],
   "publish-credential-verify": publishCredentialVerifyCatalog as unknown as AgentToolDefinition[],
   "theme-save-original": themeSaveOriginalCatalog as unknown as AgentToolDefinition[],
+  "theme-original-release": [...themeOriginalReleaseCatalog],
   workspace: getWorkspaceAgentToolCatalog() as unknown as AgentToolDefinition[],
   // The package still lists `settings_reset` as never wired, with no inputSchema. Tovu wires its own,
   // so the host entry goes first: `catalogEntry` takes the first match.
@@ -384,6 +389,8 @@ const CATALOGS_BY_DOMAIN: Record<string, readonly AgentToolDefinition[]> = {
   // 9ab2fbb4f (H4): `resume_agent_work`, the owner-approved release of the agent-pause hold.
   "agent-pause": [...agentPauseCatalog.values()] as unknown as AgentToolDefinition[],
   "admin-status": [...adminStatusCatalog.values()] as unknown as AgentToolDefinition[],
+  "assistant-provider-settings": [...assistantProviderSettingsCatalog],
+  "publish-backstop": [...publishBackstopCatalog],
   // bf3cea774 (bt2-todos): site-update tools (the runtime is host-composed; the catalog is fixed).
   "site-update": siteUpdateCatalog,
   // eae21fbc5 (ST-15c): `site_storage_report`/`site_storage_cleanup` over the serving storage port.
@@ -734,7 +741,7 @@ test("the returned fields array is a copy — a tool caller cannot mutate domain
 /** The gated-mutation execute tools wired through `humanConfirmedToolHandler` . */
 const HUMAN_CONFIRMED_TOOL_IDS: readonly string[] = [
   "backup_execute_restore", "database_execute_migrate_forward", "taxonomy_execute_merge_term",
-  "publish_content_execute_pull", "theme_restore_held_back",
+  "publish_content_execute_pull",
 ];
 
 test("the real catalog and this layer's independent classification agree for every wired tool", () => {

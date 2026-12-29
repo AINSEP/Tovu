@@ -286,8 +286,8 @@ test("G3 card: the displayed arguments are exactly what is sent — mutating the
   assert.deepEqual(card.details, [
     { label: "Service", value: "Supabase" },
     { label: "Tool", value: "execute_sql" },
-    { label: "project_id", value: "ppnxclfntfaoocrvipht" },
-    { label: "query", value: "drop table g3_smoke_test" },
+    { label: "Project ID", value: "ppnxclfntfaoocrvipht" },
+    { label: "Query", value: "drop table g3_smoke_test" },
   ]);
   assert.deepEqual(card.disclosed, [
     { label: "Project ID", value: "ppnxclfntfaoocrvipht" },

@@ -612,10 +612,10 @@ const ownServerMenu: OwnServerMenuWiring = { selftest: SELFTEST, payloadRoot: PA
 
 /** Report a boot failure where the user can actually see it — see `boot-failure.ts`. */
 function reportBootFailure({ error }: { error: unknown }, _optional = {}): Promise<void> {
-  return reportBootFailureIn({ error, ports: { selftest: SELFTEST,
-    isUnattended: isUnattendedSiteLaunch,
+  return reportBootFailureIn({ error, ports: { selftest: SELFTEST, isUnattended: isUnattendedSiteLaunch,
     showError: ({ title, content }) => dialog.showErrorBox(title, content), reporter: desktopReporter,
-    setExitCode: ({ code }) => { process.exitCode = code; }, openSiteCount: () => openSites.size, quit: () => app.quit(), exit: ({ code }) => app.exit(code) } });
+    setExitCode: ({ code }) => { process.exitCode = code; }, openSiteCount: () => openSites.size,
+    quit: () => app.quit(), exit: ({ code }) => app.exit(code), closeFailureRecords: desktopFailureRecords?.close } });
 }
 
 /** `selftest-tracker.ts`'s completion tracking, bound to this process's logging and exit. */

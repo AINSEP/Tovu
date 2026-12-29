@@ -537,7 +537,7 @@ test('50 relevant ids are discoverable by paging the existing search tool and al
   let pages = 0;
   do {
     assert.ok(++pages <= 50, 'pagination must advance');
-    const result = await executor.execute({ principal: f.context.principal, run: { id: 'paged' }, toolId: 'search_agent_plugin_local', input: { query: 'holography', offset, limit: 25 } });
+    const result: Awaited<ReturnType<typeof executor.execute>> = await executor.execute({ principal: f.context.principal, run: { id: 'paged' }, toolId: 'search_agent_plugin_local', input: { query: 'holography', offset, limit: 25 } });
     assert.equal(result.status, 'completed');
     const page = result.output as { matches: { pluginId: string }[]; nextOffset: number | null; totalMatches: number };
     assert.equal(page.totalMatches, 50);

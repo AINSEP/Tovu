@@ -36,8 +36,9 @@ export function registerWarmSiteControl({ app, binding, workspaceId }: { app: Ex
       // express.json() leaves `{}` on every request it skips, GET included. The loopback client sends a
       // GET body unframed, so the host would read it as the start of a second request and answer 400.
       const relaysBody = !['GET', 'HEAD'].includes(req.method) && req.body !== undefined;
+      // The transport dials numeric loopback, but the host admits only its configured authority.
       const reply = await requestLoopbackHttp({ url: target, method: req.method,
-        headers: { cookie: req.headers.cookie ?? '', 'content-type': 'application/json' },
+        headers: { host: new URL(origin).host, cookie: req.headers.cookie ?? '', 'content-type': 'application/json' },
         ...(relaysBody ? { body: JSON.stringify(req.body) } : {}),
       }, { certificate: tls.credentials?.cert, timeoutMs });
       sendHostReply({ res, reply, suffix, method: req.method, binding });
@@ -67,6 +68,7 @@ function sendHostReply(
     return;
   }
   const snapshot = JSON.parse(reply.body.toString('utf8')) as Record<string, unknown>;
-  res.status(reply.status).json(method === 'GET' && (suffix === '' || suffix.startsWith('?'))
-    ? warmSiteListing({ snapshot, binding }) : snapshot);
+  // A refusal is not a catalog snapshot and must not acquire this child's site details.
+  const isListing = reply.status === 200 && method === 'GET' && (suffix === '' || suffix.startsWith('?'));
+  res.status(reply.status).json(isListing ? warmSiteListing({ snapshot, binding }) : snapshot);
 }

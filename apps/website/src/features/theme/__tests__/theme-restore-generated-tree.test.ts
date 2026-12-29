@@ -6,6 +6,7 @@ import test from "node:test";
 
 import { restoreBuiltThemeGeneratedTree } from "../theme-generated-restore.js";
 import { ThemePathError } from "../theme-files.js";
+import { MAX_LISTED_FILES } from "../theme-file-listing.js";
 import { THEME_CATALOG_DIR } from "@jini-ai/cms/themes/layout";
 
 /**
@@ -83,6 +84,22 @@ test("a live-only generated file with no catalog counterpart is removed, not lef
   restoreBuiltThemeGeneratedTree({ themeDir: live, themesRoot, manifest: MANIFEST });
 
   assert.equal(fs.existsSync(path.join(live, "js", "stray.js")), false);
+});
+
+test("restores every generated asset when the release exceeds the file-listing response cap", t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "tovu-restore-tree-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const { themesRoot, live, catalog } = makeLayout(root);
+  fs.mkdirSync(live, { recursive: true });
+  const assets = path.join(catalog, "assets");
+  fs.mkdirSync(assets, { recursive: true });
+  const assetNames = Array.from({ length: MAX_LISTED_FILES + 1 }, (_, index) => `release-${index}.txt`);
+  for (const name of assetNames) fs.writeFileSync(path.join(assets, name), name);
+
+  const result = restoreBuiltThemeGeneratedTree({ themeDir: live, themesRoot, manifest: MANIFEST });
+
+  assert.equal(result.restoredFiles.length, assetNames.length, "the restore must include the complete release");
+  assert.deepEqual(fs.readdirSync(path.join(live, "assets")).sort(), assetNames.sort(), "every asset must be present on disk");
 });
 
 test("throws when the theme has no catalog original at all", () => {

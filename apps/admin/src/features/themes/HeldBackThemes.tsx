@@ -8,6 +8,7 @@ import type { ChosenThemeHeldBack, HeldBackTheme } from "./api/held-back-themes-
 import type { HeldBackFailure } from "./held-back-themes-failure";
 import { IDLE_ROW, type HeldBackRowState, type HeldBackThemesController } from "./hooks/use-held-back-themes.hooks";
 import { themeDisplayName } from "./rules";
+import { distinctRowNames, rowControlName } from "../../lib/distinct-row-names";
 import "./held-back-themes.css";
 
 /**
@@ -76,7 +77,7 @@ function checkButtonLabel({ row, t }: { row: HeldBackRowState; t: Translate }, _
  * approval sends), and is disabled with the reason shown when the name is taken. Names go in the
  * accessible label because every row repeats the same verbs.
  */
-function RowActions({ theme, row, handle, controller, t }: { theme: HeldBackTheme; row: HeldBackRowState; handle: string; controller: HeldBackThemesController; t: Translate }) {
+function RowActions({ theme, rowName, row, handle, controller, t }: { theme: HeldBackTheme; rowName: string; row: HeldBackRowState; handle: string; controller: HeldBackThemesController; t: Translate }) {
   const checking = row.phase === "checking";
   const restoring = row.phase === "restoring";
   const checkLabel = checkButtonLabel({ row, t });
@@ -88,7 +89,7 @@ function RowActions({ theme, row, handle, controller, t }: { theme: HeldBackThem
         className="btn-secondary"
         disabled={checking || restoring}
         aria-busy={checking}
-        aria-label={`${checkLabel} ${theme.name}`}
+        aria-label={rowControlName({ label: checkLabel, rowName })}
         onClick={() => void controller.check({ themeId: theme.id })}
         {...agentHandle({ handle: `${handle}-check` }, { role: "button", label: `Re-check the held-back "${theme.id}" theme` })}
       >
@@ -100,7 +101,7 @@ function RowActions({ theme, row, handle, controller, t }: { theme: HeldBackThem
           className="btn-primary"
           disabled={restoring || row.check.nameTaken}
           aria-busy={restoring}
-          aria-label={`${restoreLabel} ${theme.name}`}
+          aria-label={rowControlName({ label: restoreLabel, rowName })}
           onClick={() => void controller.requestRestore({ themeId: theme.id })}
           {...agentHandle({ handle: `${handle}-restore` }, { role: "button", label: `Restore the held-back "${theme.id}" theme (asks for approval)` })}
         >
@@ -118,7 +119,7 @@ function filesAndSize({ theme, t }: { theme: HeldBackTheme; t: Translate }, _opt
 }
 
 /** One held-back theme: what it is, the last check's answer, and its actions. */
-function HeldBackRow({ theme, row, handle, controller, t }: { theme: HeldBackTheme; row: HeldBackRowState; handle: string; controller: HeldBackThemesController; t: Translate }) {
+function HeldBackRow({ theme, rowName, row, handle, controller, t }: { theme: HeldBackTheme; rowName: string; row: HeldBackRowState; handle: string; controller: HeldBackThemesController; t: Translate }) {
   const meta = [t(theme.tier === "static" ? "Static" : "Declarative"), theme.original ? t("From your original themes") : null, filesAndSize({ theme, t })];
   return (
     <li className="card held-back-row">
@@ -127,7 +128,7 @@ function HeldBackRow({ theme, row, handle, controller, t }: { theme: HeldBackThe
         <p className="held-back-row__meta">{meta.filter(Boolean).join(" · ")}</p>
         <RowResultRegion result={rowResult({ row, t })} t={t} />
       </div>
-      <RowActions theme={theme} row={row} handle={handle} controller={controller} t={t} />
+      <RowActions theme={theme} rowName={rowName} row={row} handle={handle} controller={controller} t={t} />
     </li>
   );
 }
@@ -145,12 +146,14 @@ function HeldBackBody({ controller, t }: { controller: HeldBackThemesController;
     );
   }
   const handles = buildAgentListHandles({ prefix: "themes-held-back", ids: controller.themes.map((theme) => theme.id) });
+  // Two tiers can hold a theme of the same name, and their buttons must still read apart.
+  const rowNames = distinctRowNames({ rows: controller.themes });
   return (
     <>
       <p className="held-back-themes__intro">{t("These themes did not pass the safety checks when your site was imported, so they were set aside instead of going live. Nothing was deleted. Check a theme again, and restore it if you trust it.")}</p>
       <ul className="held-back-list">
         {controller.themes.map((theme, index) => (
-          <HeldBackRow key={theme.id} theme={theme} row={controller.rows[theme.id] ?? IDLE_ROW} handle={handles[index]!} controller={controller} t={t} />
+          <HeldBackRow key={theme.id} theme={theme} rowName={rowNames.get(theme.id) ?? theme.name} row={controller.rows[theme.id] ?? IDLE_ROW} handle={handles[index]!} controller={controller} t={t} />
         ))}
       </ul>
     </>

@@ -12,10 +12,12 @@ import {
 } from "@jini-ai/chat/react";
 import { AgentFailureCard } from "@jini-ai/admin/shell/components/AssistantDock/AgentFailureCard";
 import { useAgentFailureCard } from "@jini-ai/admin/shell/components/AssistantDock/AgentFailureCard.hooks";
-import { TOVU_ERROR_REDACTION_OPTIONS } from "@tovu/contracts/secret-redaction";
+import { TOVU_ADMIN_ERROR_OPTIONS } from "@/lib/admin-error-options";
 import { useT } from "@jini-ai/chat/react";
 import { AGENT_FAILURE_EVENT } from "@jini-ai/admin/shell/components/AssistantDock/agent-failure";
 import { useDockRendererRegistry } from "../hooks/use-dock-renderer-registry.hooks";
+import { render as renderWithJiniKits } from "@/__tests__/render-with-jini-kits";
+import { JINI_CORE_VERSION, TOVU_ADMIN_VERSION } from "@/lib/app-version";
 
 /** No live AG-UI interrupt: every card keeps its own route. */
 const NO_AG_UI_APPROVALS = { answersExchange: () => false, answer: async () => false };
@@ -23,6 +25,17 @@ const eventNames = [MCP_UI_EXT_EVENT_NAME, "a2ui", "slow_running", AGENT_FAILURE
 const resource = (uri: string) => ({ type: "resource", resource: { uri, mimeType: "text/html", text: "<p>choice</p>" } });
 
 describe("admin dock owned renderer lifecycle", () => {
+  it("puts the app and Jini versions in a failed answer's copy block", () => {
+    const { result } = renderHook(() => useDockRendererRegistry({ agUiApprovals: NO_AG_UI_APPROVALS }));
+    const renderer = result.current.registry.get({ name: AGENT_FAILURE_EVENT })!;
+    renderWithJiniKits(<>{renderer({ name: AGENT_FAILURE_EVENT, runStreaming: false, runSucceeded: false, runId: "failed",
+      events: [{ reason: "request failed", details: "request failed" }] })}</>);
+
+    const copied = screen.getByText("Show details").closest("details")?.querySelector("pre")?.textContent;
+    expect(copied).toContain(`App version: Tovu Admin ${TOVU_ADMIN_VERSION}`);
+    expect(copied).toContain(`Jini version: ${JINI_CORE_VERSION}`);
+  });
+
   it("preserves ordinary transcript spacing and queued state in the real mid-run renderer", () => {
     const { result } = renderHook(() => useDockRendererRegistry({ agUiApprovals: NO_AG_UI_APPROVALS }));
     const renderer = result.current.registry.get({ name: MID_RUN_USER_MESSAGE_EXT_EVENT_NAME })!;
@@ -119,7 +132,7 @@ describe("admin dock owned renderer lifecycle", () => {
     if (!isValidElement<typeof props>(failure)) throw new Error("failure renderer did not return an element");
     expect(failure.type).toBe(AgentFailureCard);
     // The host binds the Jini card's required translator hook, failure hook, error formatter and redaction copy.
-    expect(failure.props).toEqual({ ...props, useTHook: useT, useAgentFailureCardHook: useAgentFailureCard, formatUserFacingError, redactionOptions: TOVU_ERROR_REDACTION_OPTIONS });
+    expect(failure.props).toEqual({ ...props, useTHook: useT, useAgentFailureCardHook: useAgentFailureCard, formatUserFacingError, redactionOptions: TOVU_ADMIN_ERROR_OPTIONS });
   });
 });
 

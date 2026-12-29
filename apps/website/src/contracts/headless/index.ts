@@ -5,3 +5,4 @@ export { ASSISTANT_EXECUTION_APPROVAL_SETTINGS, TOOL_APPROVAL_POLICY, EXTENSION_
 export { adminControlApproval } from './admin-page-control-handles.js';
 export type { ApplyExtensionApprovalPolicy } from './assistant-tool-approval-policy.js';
 export { PLUGIN_INSTALL_SOURCE_SCHEMA } from './plugin-install-source.js';
+export { adminPageAction, isAdminPageAction, isAdminPageMutation, ADMIN_PAGE_ACTION_QUERY, ADMIN_PAGE_ACTION_CHECK, type AdminPageAction } from "./admin-page-action.js";

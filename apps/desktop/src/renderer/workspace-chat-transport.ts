@@ -13,7 +13,8 @@
  * that package's own contract, so `translateRunEvent` below is the only place the two vocabularies
  * meet. The agent-payload projection is shared with main so detached replies hash the same way.
  */
-import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
+import { formatErrorForLog } from "@jini-ai/core";
+import { TOVU_ERROR_REDACTION_OPTIONS } from "@tovu/contracts/secret-redaction";
 import { desktopIpcFailureError, readDesktopIpcFailure, unwrapDesktopIpcReply } from "../contracts/desktop-ipc-failure.js";
 import { buildTranscript, latestUserPromptFromHistory } from '@jini-ai/chat/core';
 import type { ChatRunStatus, ChatTransport, RunHandlers, StartRunInput } from '@jini-ai/chat/core';
@@ -195,7 +196,7 @@ function wireCancelSignal({ stopRun, cancelSignal, runId }: { stopRun: (runId: s
   // The awaited stop path already projects the refusal; this abort listener cannot await it.
   const stop = (): void => {
     void stopRun(runId).catch((error: unknown) => {
-      console.debug("Could not stop the canceled chat run", describeErrorForLog({ err: error }));
+      console.debug("Could not stop the canceled chat run", formatErrorForLog({ error }, TOVU_ERROR_REDACTION_OPTIONS));
     });
   };
   if (cancelSignal?.aborted === true) stop();
@@ -326,7 +327,7 @@ function releaseChatSubscription(
   void bridge.chatDetach({ subscriptionId }).catch((error: unknown) => {
     // The renderer is already done with this subscription; a failed teardown invoke (window
     // closing, main already torn down) has no remedy and nothing left to report to.
-    console.debug("Could not release the chat subscription", describeErrorForLog({ err: error }));
+    console.debug("Could not release the chat subscription", formatErrorForLog({ error }, TOVU_ERROR_REDACTION_OPTIONS));
   });
 }
 

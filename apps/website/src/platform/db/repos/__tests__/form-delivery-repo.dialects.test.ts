@@ -54,7 +54,7 @@ function plan(
 async function legacyPlan(ctx: { repo: SqlFormDeliveryRepo; kernel: ContentKernel }, workspaceId: string, bindingIds: readonly string[]) {
   const result = await plan(ctx, workspaceId, bindingIds);
   for (const job of result.jobs) {
-    if (!("submissionRef" in job.payload)) throw new Error("expected reference job from current planner");
+    if (!("form" in job.payload)) throw new Error("expected reference job from current planner");
     const { binding, form, idempotencyKey } = job.payload;
     const event = { ...job, payload: { binding, idempotencyKey, snapshot: { form,
       submission: { id: "s1", answers: { email: "a@example.com" }, submittedAt: T0 } } } };

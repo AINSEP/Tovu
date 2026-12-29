@@ -193,7 +193,13 @@ test("guard: every production pure read batches; other tools retain explicit wri
     const asks = policy.rule !== undefined || (policy.confirmation !== "direct" && approvalClassAsks({ class: policy.class }));
     return registration.descriptor.sideEffects !== "none" && asks && !optOut.has(registration.descriptor.id);
   });
-  assert.deepEqual(asking.map(registration => registration.descriptor.id), [], "a tool that asks per call would ask once per item: opt it out");
+  // These existing send tools retain their batch input. Their real handlers now ask before
+  // each delivery, and the Newsletter and Members tests exercise approval and refusal per item.
+  assert.deepEqual(asking.map(registration => registration.descriptor.id).sort(), [
+    "members_request_magic_link",
+    "newsletter_resend_confirmation",
+    "newsletter_send_test",
+  ], "only the tested email batches may ask once per item");
   const batchTools = resolveBatchableTools({ registrations: raw });
   for (const toolId of THEME_CONTENT_REPLACEMENT_TOOL_IDS) {
     const policy = toolApprovalPolicyFor({ registration: raw.find(tool => tool.descriptor.id === toolId)! });

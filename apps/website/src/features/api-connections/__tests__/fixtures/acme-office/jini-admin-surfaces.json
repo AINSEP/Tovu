@@ -12,6 +12,7 @@
       "actions": [
         {
           "name": "whoami",
+          "effect": "destructive",
           "input": { "type": "object", "properties": {} },
           "result": { "type": "object", "properties": { "name": { "type": "string" } }, "required": ["name"] }
         },

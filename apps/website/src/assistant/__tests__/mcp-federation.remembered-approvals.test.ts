@@ -331,9 +331,9 @@ test("G3 remembered: long or multi-line arguments render as a scrolling code blo
   assert.deepEqual(spec.details.map((row) => [row.label, row.format ?? "text"]), [
     ["Service", "text"],
     ["Tool", "text"],
-    ["project_id", "text"],
-    ["query", "code"],
-    ["options", "code"],
+    ["Project ID", "text"],
+    ["Query", "code"],
+    ["Options", "code"],
   ]);
 });
 

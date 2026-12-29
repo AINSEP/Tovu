@@ -81,6 +81,8 @@ export function bindExecutableToolRegistration(required: AgentPluginExecutableRe
   return { ...required, host: runtimeHost,
     contributions: { definition: toolContribution, createRegistry: createPluginContributionRegistry, buildRegistrations: buildPluginContributionToolRegistrations, toolIdFor: pluginToolIdFor },
     connectionKey: deriveApiConnectionKey,
+    // Let the host inspect the declaration and selected operation before Jini skips ordinary writes.
+    readApprovalCards: async () => ({ deletion: true, spending: true, outbound: true, access: true, toolChanges: true, browserActions: false }),
     readApproval: EXTENSION_TOOL_APPROVAL_POLICY[APPROVAL_FAMILY_BY_EFFECT.read],
     disclosureMessages: agentPluginDisclosureMessages,
   };

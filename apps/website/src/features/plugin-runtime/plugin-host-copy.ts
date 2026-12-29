@@ -19,6 +19,7 @@ export const PLUGIN_HOST_COPY: PluginHostCopy = {
   sitePluginFormat: ".tovu-plugin",
   localInstallEnv: "TOVU_PLUGIN_LOCAL_INSTALL",
   pluginListToolName: "content_read.plugin",
+  pluginSetEnabledToolName: "plugins_set_enabled",
 };
 
 // The published descriptions state the authoring contract on only some tools, and an assistant may
@@ -36,7 +37,14 @@ export const pluginAgentToolCatalog = createPluginAgentToolCatalog({ copy: PLUGI
   tool.name === "plugins_set_enabled" ? withContributionContract({ tool }) : tool);
 export const pluginSourceAgentToolCatalog = createPluginSourceAgentToolCatalog({ copy: PLUGIN_HOST_COPY }).map((tool) =>
   withContributionContract({ tool }));
-export const pluginsInstallCatalog = createInstallToolCatalog({ copy: PLUGIN_HOST_COPY, installSourceSchema: PLUGIN_INSTALL_SOURCE_SCHEMA });
+// The package text says a first install starts enabled unless the host turns that off. Install has no
+// approval card here, so both server compositions do turn it off, and the model has to be told.
+const INSTALL_STAYS_OFF =
+  "This host has turned default activation off: a first install stays OFF and runs no plugin code " +
+  "until plugins_set_enabled turns it on.";
+
+export const pluginsInstallCatalog = createInstallToolCatalog({ copy: PLUGIN_HOST_COPY, installSourceSchema: PLUGIN_INSTALL_SOURCE_SCHEMA })
+  .map((tool) => ({ ...tool, description: `${tool.description}\n${INSTALL_STAYS_OFF}` }));
 export const pluginToolMessages = createPluginToolMessages({ copy: PLUGIN_HOST_COPY });
 export const pluginInstallMessages = createPluginInstallMessages({ copy: PLUGIN_HOST_COPY });
 export const capabilityCard = createCapabilityCard({ pluginsAdminHref: "/admin/addons/plugins", pluginListToolName: PLUGIN_HOST_COPY.pluginListToolName });

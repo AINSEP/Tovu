@@ -62,6 +62,8 @@ export interface ComposePluginRuntimeRequired {
    * `createDeclaredContentTypePorts` over their content-type repo. Omitted ⇒ a plugin that declares
    * content types is refused at enable (see `declarative-enable.ts`). */
   readonly declaredContentTypes?: DeclaredContentTypePorts;
+  /** `false` keeps a first install off until someone turns it on. Omitted ⇒ the core enables it. */
+  readonly enableInstalledPlugins?: boolean;
 }
 
 /** The product-typed view composition roots consume; member names and docs are the core's. */
@@ -85,7 +87,9 @@ export function composePluginRuntime(required: ComposePluginRuntimeRequired, _op
     pluginSourcePolicy: pluginSourcePolicy ?? createSitePluginPolicy({ env: process.env, hostSignals: resolveHostSignals({ env: process.env }) }),
     tier2CallRunner: tier2CallRunner ?? createTier2WorkerRunner({}),
     pluginSdkBinding: pluginHostBinding.pluginSdkBinding,
+    // Before the worker binding split, the reason for this placement was:
     // The source service's cross-process lock is a Node effect: bound here, not in `pluginHostBinding`, which the tier-2 worker also imports.
+    // The worker now imports the shared SDK and invocation binding directly. The composition still owns the lock.
     hostBinding: { ...pluginHostBinding, fileLock: nodeFileLock },
     createModuleImporter: createPluginModuleImporter,
     text: TOVU_PLUGIN_RUNTIME_TEXT,

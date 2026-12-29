@@ -380,10 +380,10 @@ test("BASH_GUIDANCE_BLOCK: the live grant disallows Bash, so the default block i
   assert.ok(BASH_GUIDANCE_BLOCK.startsWith("Bash is unavailable because it is disabled for this assistant. "));
 });
 
-test("built-in CLI and provider policy asks for a visible approval card before deleting", () => {
+test("built-in CLI and provider prompts name the four approval categories", () => {
   const cli = buildBaseSystemOverlay({ bashProhibitionEnabled: false });
   for (const prompt of [cli, SYSTEM_PREAMBLE]) {
-    assert.match(prompt, /Use a visible approval card before deleting anything/);
-    assert.match(prompt, /Reuse existing content/);
+    assert.match(prompt, /Cards are for spending money, posting outside this site, sending, and deleting\. Publishing here needs no card\./, "approval categories");
+    assert.match(prompt, /Reuse existing content/, "content reuse guidance");
   }
 });

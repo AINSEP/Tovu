@@ -1,3 +1,5 @@
+import { orFallback } from "@jini-ai/core/errors/idioms";
+import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { SiteShareRefusal } from "@jini-ai/devops/backup/site/share-refusal";
 import { DatabaseDiskSpaceError } from "@jini-ai/db/sqlite";
 import { redactSecretShapes } from "@tovu/contracts/secret-redaction";
@@ -89,7 +91,11 @@ export function createSiteShareBackend(required: ShareBackendRequired, optional:
     ? input => siteTempRoot(siteStaticCopyRoot({ siteDir }))(input)
     : undefined;
   // On by default, and on whenever the setting cannot be read.
-  const leaveOutSecrets = async () => (await blockSecretLookingExports?.()) !== false;
+  const leaveOutSecrets = () => orFallback({
+    work: async () => (await blockSecretLookingExports?.()) !== false,
+    fallback: true,
+    step: "Read the export credential-protection setting",
+  }, { observe: ({ error, step }) => console.warn(`[site-share] ${step} failed; using the default.`, describeErrorForLog({ err: error })) });
   const host: SiteShareHost = {
     ...SITE_SHARE_HOST,
     captureStaticSite: (ports, options) => captureStaticSite(ports, { ...options, ...(staticCopyRoot ? { tempRoot: staticCopyRoot } : {}) }),

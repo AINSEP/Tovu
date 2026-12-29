@@ -46,6 +46,15 @@ describe("LoadFailed", () => {
     expect(screen.getByText("Show details").closest("details")).toHaveTextContent("disk is read-only");
   });
 
+  it("keeps the report's time and versions when it takes the report over", () => {
+    report("/workspaces/w/posts/p1");
+    render(<LoadFailed message="Couldn't load this post." detail="database is locked" requestPath="/posts/" />);
+
+    const details = screen.getByText("Show details").closest("details");
+    expect(details).toHaveTextContent(/App version: Tovu Admin /);
+    expect(details).toHaveTextContent(/Time: \d{4}-\d{2}-\d{2}T/);
+  });
+
   it("leaves another request's report on the page-wide notice", () => {
     report("/workspaces/w/media");
     render(<LoadFailed message="Couldn't load this post." detail="database is locked" requestPath="/posts/" />);

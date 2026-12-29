@@ -95,6 +95,8 @@ function executeRun(ports: LaunchPorts, _optional = {}) {
     cwd: routeDeps.siteBinding.dir,
   }, {
     liveChat: ports.liveChat,
+    // Nobody is there to click a scheduled run's card; a chat run keeps the executor's approval ports.
+    ...(ports.routine ? { approvals: 'unattended' as const } : {}),
     filesystemRoot: routeDeps.siteBinding.dir,
     filesystemAccess,
     permissionMode: policy.permissionMode ?? resolvePermissionMode(),

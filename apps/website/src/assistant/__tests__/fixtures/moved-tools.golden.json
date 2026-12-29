@@ -75,7 +75,7 @@
       }
     },
     "agent_plugin_write_note": {
-      "description": "Saves a user-requested project note directly into an installed Agent Plugin's workspace note store.\nUse when: The user explicitly asks to save or remember a project note, preference, or instruction for an installed Agent Plugin.\nDon't use when: Saving or reading facts the plugin learned about an account — use that plugin's <plugin_tool_id>__memory_write or <plugin_tool_id>__memory_read tool instead; finding installed Agent Plugin IDs — use search_agent_plugin_local instead.\nArguments: pluginId (required non-empty installed Agent Plugin ID from search_agent_plugin_local), entryPath (required package-relative path such as \"notes/project.md\"), and text (required non-empty UTF-8 text, at most 16384 bytes, no NUL characters). Extra fields are rejected.\nReturns: { saved: true, ... } with the saved note details from the plugin memory store, or { saved: false, reason: \"abandoned\" } if the run signal was aborted before writing.\nSide effects: Writes or overwrites the note directly in the workspace's plugin memory store; notes provide context only and never grant permissions.\nFails when: Input is not an object or pluginId/entryPath/text is missing (ToolInputError), extra fields are passed (Error: \"Unexpected note field\"), entryPath is not a valid relative path, text exceeds 16384 UTF-8 bytes or contains a NUL byte (Error: \"Note is not valid bounded UTF-8 text\"), caller lacks the host plugin enable permission, or pluginId is not installed (Error: \"Agent Plugin is not installed\"). Batch: to do several at once, pass items: [{...}, ...] (up to 25) in ONE call instead of one call per item. Canonical shape: {items:[{...}, ...]} only. Legacy shared top-level fields are normalized into each item; item values win. Single call requires: pluginId, entryPath, text. Returns { batch: true, outcome: completed | partial_failure | error, total, succeeded, declined, failed, results: [{ index, ok, result | error }] } in input order; one item's failure does not stop the others.",
+      "description": "Saves a user-requested project note directly into an installed Agent Plugin's workspace note store.\nUse when: The user explicitly asks to save or remember a project note, preference, or instruction for an installed Agent Plugin.\nDon't use when: Saving or reading facts the plugin learned about an account — use that plugin's <plugin_tool_id>__memory_write or <plugin_tool_id>__memory_read tool instead; finding installed Agent Plugin IDs — use search_agent_plugin_local instead.\nArguments: pluginId (required non-empty installed Agent Plugin ID from search_agent_plugin_local), entryPath (required package-relative path such as \"notes/project.md\"), and text (required non-empty UTF-8 text, at most 16384 bytes, no NUL characters). Extra fields are rejected.\nReturns: { saved: true, ... } with the saved note details from the plugin memory store, or { saved: false, reason: \"abandoned\" } if the run signal was aborted before writing.\nSide effects: Writes or overwrites the note directly in the workspace's plugin memory store; notes provide context only and never grant permissions.\nFails when: Input is not an object or pluginId/entryPath/text is missing (ToolInputError), extra fields are passed (Error: \"Unexpected note field\"), entryPath is not a valid relative path, text exceeds 16384 UTF-8 bytes or contains a NUL byte (ToolInputError: \"Note is not valid bounded UTF-8 text\"), caller lacks the host plugin enable permission, or pluginId is not installed (Error: \"Agent Plugin is not installed\"). Batch: to do several at once, pass items: [{...}, ...] (up to 25) in ONE call instead of one call per item. Canonical shape: {items:[{...}, ...]} only. Legacy shared top-level fields are normalized into each item; item values win. Single call requires: pluginId, entryPath, text. Returns { batch: true, outcome: completed | partial_failure | error, total, succeeded, declined, failed, results: [{ index, ok, result | error }] } in input order; one item's failure does not stop the others.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -651,7 +651,7 @@
   },
   "catalog": {
     "names": 375,
-    "bytes": 1061307
+    "bytes": 1060659
   },
   "staticDenied": {
     "status": "failed",
@@ -885,21 +885,30 @@
         ],
         [
           "Not shown above",
-          "connectionRef, values"
+          "Connection ref, Values"
         ]
       ],
       "card": {
         "uri": "ui://approval",
         "mimeType": "text/html",
-        "sha256": "103537d520ac4dc3fab0ae88c8ea69741873d359082eb4b4c8687ae1001b2a1f",
-        "markup": "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; form-action 'none'; base-uri 'none'\">\n<title>P acme office publish rows?</title>\n</head>\n<body>\n<main class=\"mcpui-surface\">\n<h1 class=\"mcpui-title\">P acme office publish rows?</h1>\n<dl class=\"mcpui-details\">\n  <dt>Account</dt><dd>alice@acme.test</dd>\n  <dt>Affects</dt><dd>table leads</dd>\n  <dt>Not shown above</dt><dd>connectionRef, values</dd>\n</dl>\n<details class=\"mcpui-detail-disclosure mcpui-technical-details\"><summary aria-expanded=\"false\">Details</summary><dl class=\"mcpui-details\">\n  <dt>Input<span class=\"mcpui-hint\">Technical name: p_acme_office__publish_rows</span></dt><dd><dl class=\"mcpui-detail-group\"><div class=\"mcpui-detail-row\"><dt>Connection ref</dt><dd>conn-1</dd></div><div class=\"mcpui-detail-row\"><dt>Table</dt><dd>leads</dd></div><div class=\"mcpui-detail-row\"><dt>Values</dt><dd>a</dd></div></dl><details class=\"mcpui-detail-disclosure mcpui-detail-raw\"><summary aria-expanded=\"false\">View raw</summary><pre class=\"mcpui-code\">{\n  &quot;connectionRef&quot;: &quot;conn-1&quot;,\n  &quot;table&quot;: &quot;leads&quot;,\n  &quot;values&quot;: [\n    &quot;a&quot;\n  ]\n}</pre></details></dd>\n</dl></details>\n<div class=\"mcpui-actions\">\n  <button type=\"button\" class=\"mcpui-button mcpui-button-primary\" data-mcpui-action=\"confirm\" data-agent-private disabled>Confirm</button>\n  <button type=\"button\" class=\"mcpui-button\" data-mcpui-action=\"cancel\" data-agent-private>Cancel</button>\n</div>\n<p class=\"mcpui-status\" id=\"mcpui-status\" role=\"status\" aria-live=\"polite\" data-state=\"idle\"></p>\n</main>\n</body>\n</html>"
+        "sha256": "b2d75fcdc68072fd70b5657e7983ede1802678e69df7c7874674d202fc250974",
+        "markup": "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; form-action 'none'; base-uri 'none'\">\n<title>P acme office publish rows?</title>\n</head>\n<body>\n<main class=\"mcpui-surface\">\n<div class=\"mcpui-confirmation-content\" tabindex=\"0\" data-mcpui-scroll-pane><div><h1 class=\"mcpui-title\">P acme office publish rows?</h1>\n<dl class=\"mcpui-details\">\n  <dt>Account</dt><dd>alice@acme.test</dd>\n  <dt>Affects</dt><dd>table leads</dd>\n  <dt>Not shown above</dt><dd>Connection ref, Values</dd>\n</dl>\n<details class=\"mcpui-detail-disclosure mcpui-technical-details\"><summary aria-expanded=\"false\">Details</summary><dl class=\"mcpui-details\">\n  <dt>Input<span class=\"mcpui-hint\">Technical name: p_acme_office__publish_rows</span></dt><dd><dl class=\"mcpui-detail-group\"><div class=\"mcpui-detail-row\"><dt>Connection ref</dt><dd>conn-1</dd></div><div class=\"mcpui-detail-row\"><dt>Table</dt><dd>leads</dd></div><div class=\"mcpui-detail-row\"><dt>Values</dt><dd>a</dd></div></dl><details class=\"mcpui-detail-disclosure mcpui-detail-raw\"><summary aria-expanded=\"false\">View raw</summary><pre class=\"mcpui-code\">{\n  &quot;connectionRef&quot;: &quot;conn-1&quot;,\n  &quot;table&quot;: &quot;leads&quot;,\n  &quot;values&quot;: [\n    &quot;a&quot;\n  ]\n}</pre></details></dd>\n</dl></details></div></div>\n<div class=\"mcpui-actions\">\n  <button type=\"button\" class=\"mcpui-button mcpui-button-primary\" data-mcpui-action=\"confirm\" data-agent-private disabled>Confirm</button>\n  <button type=\"button\" class=\"mcpui-button\" data-mcpui-action=\"cancel\" data-agent-private>Cancel</button>\n</div>\n<p class=\"mcpui-status\" id=\"mcpui-status\" role=\"status\" aria-live=\"polite\" data-state=\"idle\"></p>\n</main>\n</body>\n</html>"
       },
       "cancelled": {
         "status": "completed",
         "output": {
           "executed": false,
           "cancelled": true,
-          "note": "The user cancelled. Nothing was changed."
+          "note": "The user cancelled. Nothing was changed.",
+          "approvalCard": {
+            "decision": "declined",
+            "buttons": [
+              "Confirm",
+              "Cancel"
+            ],
+            "pressed": "Cancel",
+            "note": "This approval card is closed. Do not ask the person to press a button on it."
+          }
         },
         "truncated": false
       },
@@ -907,7 +916,16 @@
         "status": "completed",
         "output": {
           "appended": 1,
-          "status": 200
+          "status": 200,
+          "approvalCard": {
+            "decision": "confirmed",
+            "buttons": [
+              "Confirm",
+              "Cancel"
+            ],
+            "pressed": "Confirm",
+            "note": "This approval card is closed. Do not ask the person to press a button on it."
+          }
         },
         "truncated": false
       },

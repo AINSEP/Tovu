@@ -3398,8 +3398,8 @@
       "confirmation": "direct"
     },
     "media_generate_asset": {
-      "class": "edit",
-      "confirmation": "direct"
+      "class": "publish",
+      "confirmation": "policy"
     },
     "media_import_from_url": {
       "class": "edit",
@@ -3454,8 +3454,8 @@
       "confirmation": "direct"
     },
     "members_request_magic_link": {
-      "class": "edit",
-      "confirmation": "direct"
+      "class": "publish",
+      "confirmation": "plan"
     },
     "menus_assign_location": {
       "class": "edit",
@@ -3526,8 +3526,8 @@
       "confirmation": "direct"
     },
     "newsletter_resend_confirmation": {
-      "class": "edit",
-      "confirmation": "direct"
+      "class": "publish",
+      "confirmation": "plan"
     },
     "newsletter_resume_campaign": {
       "class": "publish",
@@ -3542,8 +3542,8 @@
       "confirmation": "plan"
     },
     "newsletter_send_test": {
-      "class": "edit",
-      "confirmation": "direct"
+      "class": "publish",
+      "confirmation": "plan"
     },
     "newsletter_update_campaign": {
       "class": "edit",
@@ -4119,8 +4119,8 @@
       "confirmation": "direct"
     },
     "consent_update_settings": {
-      "class": "escalation",
-      "confirmation": "plan"
+      "class": "edit",
+      "confirmation": "direct"
     },
     "consent_publish_settings": {
       "class": "publish",
@@ -4135,8 +4135,8 @@
       "confirmation": "direct"
     },
     "mail_set_provider": {
-      "class": "escalation",
-      "confirmation": "plan"
+      "class": "edit",
+      "confirmation": "direct"
     },
     "media_convert_video": {
       "class": "edit",
@@ -4203,16 +4203,16 @@
       "confirmation": "direct"
     },
     "comments_set_provider": {
-      "class": "escalation",
-      "confirmation": "plan"
+      "class": "edit",
+      "confirmation": "direct"
     },
     "visitor_tools_list": {
       "class": "read",
       "confirmation": "direct"
     },
     "visitor_tool_configure": {
-      "class": "escalation",
-      "confirmation": "plan"
+      "class": "edit",
+      "confirmation": "direct"
     },
     "visitor_tool_save": {
       "class": "read",
@@ -4392,8 +4392,8 @@
       "confirmation": "direct"
     },
     "theme_restore_held_back": {
-      "class": "escalation",
-      "confirmation": "plan"
+      "class": "edit",
+      "confirmation": "direct"
     },
     "agent_plugin_memory_read": {
       "class": "read",
@@ -4445,6 +4445,10 @@
     },
     "page.clear": {
       "class": "edit",
+      "confirmation": "direct"
+    },
+    "page.query": {
+      "class": "read",
       "confirmation": "direct"
     },
     "page.press_key": {
@@ -4587,11 +4591,9 @@
     "change_sets_revert",
     "collections_content_type_tombstone",
     "comments_purge_comment",
-    "comments_set_provider",
     "comments_trash_comment",
     "commerce_resolve_unknown",
     "consent_publish_settings",
-    "consent_update_settings",
     "content_post_delete",
     "custom_credential_delete",
     "custom_credential_make_request",
@@ -4612,14 +4614,17 @@
     "mail_clear_captured",
     "mail_remove_suppression",
     "mail_send_test",
-    "mail_set_provider",
     "media_delete_provider_credential",
+    "media_generate_asset",
     "media_purge_asset",
     "media_trash_asset",
     "members_delete",
     "newsletter_import_subscriptions",
     "newsletter_resume_campaign",
     "newsletter_schedule_campaign",
+    "members_request_magic_link",
+    "newsletter_resend_confirmation",
+    "newsletter_send_test",
     "newsletter_send_campaign",
     "observability_clear_trace",
     "page.click",
@@ -4643,14 +4648,12 @@
     "source_control_execute_commit",
     "taxonomy_execute_merge_term",
     "theme_duplicate",
-    "theme_restore_held_back",
     "theme_set_active",
     "theme_trash",
     "theme_trash_file",
     "trash_empty",
     "trash_item",
     "trash_purge_item",
-    "visitor_tool_configure",
     "webhooks_delete_subscription",
     "widgets_trash_instance"
   ],
@@ -4710,10 +4713,14 @@
     "identity_policy_delete",
     "identity_role_delete",
     "identity_user_delete",
+    "media_generate_asset",
     "media_purge_asset",
     "media_trash_asset",
     "newsletter_resume_campaign",
     "newsletter_schedule_campaign",
+    "members_request_magic_link",
+    "newsletter_resend_confirmation",
+    "newsletter_send_test",
     "newsletter_send_campaign",
     "observability_clear_trace",
     "agent_plugins_update",
@@ -4743,16 +4750,12 @@
     "external_mcp_reauth_prompt",
     "plugin_source_delete",
     "credential_copy_from_project",
-    "consent_update_settings",
     "consent_publish_settings",
-    "mail_set_provider",
     "mail_remove_suppression",
     "mail_clear_captured",
     "mail_send_test",
     "search_reindex",
     "search_set_provider",
-    "comments_set_provider",
-    "visitor_tool_configure",
     "site_restart",
     "fs_write_files",
     "image_transform",
@@ -4764,9 +4767,9 @@
     "routine_delete",
     "sites_delete_trashed_site",
     "media_delete_provider_credential",
-    "theme_restore_held_back",
     "markup_review_response",
-    "skills_uninstall"
+    "skills_uninstall",
+    "native__delete"
   ],
   "exchangeOnlyIds": [
     "newsletter_import_subscriptions",
@@ -4798,10 +4801,14 @@
     "identity_policy_delete",
     "identity_role_delete",
     "identity_user_delete",
+    "media_generate_asset",
     "media_purge_asset",
     "media_trash_asset",
     "newsletter_resume_campaign",
     "newsletter_schedule_campaign",
+    "members_request_magic_link",
+    "newsletter_resend_confirmation",
+    "newsletter_send_test",
     "newsletter_send_campaign",
     "observability_clear_trace",
     "agent_plugins_update",
@@ -4824,16 +4831,12 @@
     "widgets_trash_instance",
     "plugin_source_delete",
     "credential_copy_from_project",
-    "consent_update_settings",
     "consent_publish_settings",
-    "mail_set_provider",
     "mail_remove_suppression",
     "mail_clear_captured",
     "mail_send_test",
     "search_reindex",
     "search_set_provider",
-    "comments_set_provider",
-    "visitor_tool_configure",
     "site_restart",
     "fs_write_files",
     "image_transform",
@@ -4845,8 +4848,8 @@
     "routine_delete",
     "sites_delete_trashed_site",
     "media_delete_provider_credential",
-    "theme_restore_held_back",
-    "skills_uninstall"
+    "skills_uninstall",
+    "native__delete"
   ],
   "chatPermanentDeletes": {
     "defaultEnabled": false,

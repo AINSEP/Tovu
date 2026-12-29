@@ -370,8 +370,10 @@
       ]
     },
     "PUT /api/admin/v1/workspaces/:workspaceId/assistant/execution-credential": {
-      "gap": "No tool updates non-secret provider/model settings for the signed-in operator’s execution without pasting key material.",
-      "issue": "TOVU-PARITY-PUT-ASSISTANT-EXECUTION-CREDENTIAL"
+      "tools": [
+        "assistant_set_execution_provider_settings"
+      ],
+      "note": "Provider and model settings only. Enter endpoints and keys on the AI Assistant screen."
     },
     "POST /api/admin/v1/workspaces/:workspaceId/assistant/execution/detect-agents": {
       "gap": "No tool detects installed execution agents or forces the host to refresh that detection.",
@@ -409,8 +411,10 @@
       ]
     },
     "PUT /api/admin/v1/workspaces/:workspaceId/assistant/site-credential": {
-      "gap": "No tool updates non-secret provider/model settings for the workspace’s visitor assistant without pasting key material.",
-      "issue": "TOVU-PARITY-PUT-ASSISTANT-SITE-CREDENTIAL"
+      "tools": [
+        "assistant_set_visitor_provider_settings"
+      ],
+      "note": "Provider and model settings only. Enter endpoints and keys on the AI Assistant screen."
     },
     "GET /api/admin/v1/workspaces/:workspaceId/assistant/visitor-tools": {
       "tools": [
@@ -706,7 +710,8 @@
     "POST /api/admin/v1/workspaces/:workspaceId/media/:mediaId/replace": {
       "tools": [
         "media_replace_file"
-      ]
+      ],
+      "note": "Replacement exists. The published engine handler accepts a URL with credential material, so the URL input still needs an engine fix."
     },
     "POST /api/admin/v1/workspaces/:workspaceId/media/:mediaId/trash": {
       "tools": [
@@ -982,7 +987,7 @@
     },
     "GET /api/admin/v1/workspaces/:workspaceId/plugins/:pluginId/preview": {
       "tools": [
-        "plugins_preview_before_save"
+        "plugins_get_preview_status"
       ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/plugins/:pluginId/preview": {
@@ -1121,8 +1126,10 @@
       ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/publish-content/backstop": {
-      "gap": "no tool hand-sends an item publishing does not cover (backstop); publish_backstop_gaps only reads",
-      "issue": "TOVU-PARITY-POST-PUBLISH-CONTENT-BACKSTOP"
+      "tools": [
+        "publish_backstop_plan",
+        "publish_backstop_send"
+      ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/publish-content/backstop/gaps": {
       "tools": [
@@ -1130,8 +1137,9 @@
       ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/publish-content/backstop/status": {
-      "gap": "no tool reports whether the backstop (hand-send) is allowed here",
-      "issue": "TOVU-PARITY-GET-PUBLISH-CONTENT-BACKSTOP-STATUS"
+      "tools": [
+        "publish_backstop_status"
+      ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/publish-content/blobs/:sha": {
       "chatless": "bytes-download",
@@ -1229,12 +1237,14 @@
       "note": "The client polls the publish run. publish_content_publish and publish_content_execute_pull return the outcome inline."
     },
     "GET /api/admin/v1/workspaces/:workspaceId/publish-content/runs/:runId/backstop": {
-      "gap": "no tool reads a run's backstop log",
-      "issue": "TOVU-PARITY-GET-PUBLISH-CONTENT-RUNS-RUNID-BACKSTOP"
+      "tools": [
+        "publish_backstop_get_run"
+      ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/publish-content/runs/:runId/undo-backstop": {
-      "gap": "no tool undoes a backstop hand-send",
-      "issue": "TOVU-PARITY-POST-PUBLISH-CONTENT-RUNS-RUNID-UNDO-BACKSTOP"
+      "tools": [
+        "publish_backstop_undo"
+      ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/redirects": {
       "tools": [
@@ -1760,9 +1770,8 @@
     },
     "GET /api/admin/v1/workspaces/:workspaceId/system/publish/destinations": {
       "tools": [
-        "deployment_get_static_publish_capabilities"
-      ],
-      "note": "Partial coverage. Reports each provider’s last successful publish, while the picker also includes prior destinations."
+        "deployment_list_publish_destinations"
+      ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/system/credential-copy": {
       "tools": [
@@ -1820,8 +1829,10 @@
     },
     "POST /api/admin/v1/workspaces/:workspaceId/themes/:themeId/file/reset": {
       "tools": [
-        "theme_reset_file"
-      ]
+        "theme_reset_file",
+        "theme_restore_original_release"
+      ],
+      "note": "Reset a single editable file or restore the entire generated tree of a built theme."
     },
     "POST /api/admin/v1/workspaces/:workspaceId/themes/:themeId/original": {
       "tools": [
@@ -2921,6 +2932,14 @@
       "surface": "frontend",
       "watch": "ineligible"
     },
+    "frontend:page.query": {
+      "toolId": "page.query",
+      "input": {
+        "text": "Save"
+      },
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
     "frontend:page.read_text": {
       "toolId": "page.read_text",
       "input": {
@@ -3127,8 +3146,12 @@
     "request:features/ai-assistant/api/ai-assistant-api.ts|PUT|/workspaces/${WORKSPACE_ID}/assistant/execution-credential|4f53cda18c2b#settings-only": {
       "transport": "legacy",
       "action": "Save execution credential settings",
-      "gap": "No tool updates non-secret provider/model settings for the signed-in operator’s execution without pasting key material.",
-      "issue": "TOVU-PARITY-PUT-ASSISTANT-EXECUTION-CREDENTIAL",
+      "toolId": "assistant_set_execution_provider_settings",
+      "input": {
+        "providerId": "anthropic",
+        "model": "configured-model"
+      },
+      "surface": "server",
       "watch": "protected-needs-binding"
     },
     "request:features/ai-assistant/api/ai-assistant-api.ts|PUT|/workspaces/${WORKSPACE_ID}/assistant/settings|4f53cda18c2b": {
@@ -3158,15 +3181,24 @@
     "request:features/ai-assistant/api/ai-assistant-api.ts|PUT|/workspaces/${WORKSPACE_ID}/assistant/site-credential|4f53cda18c2b#settings-only": {
       "transport": "legacy",
       "action": "Save site credential settings",
-      "gap": "No tool updates non-secret provider/model settings for the workspace’s visitor assistant without pasting key material.",
-      "issue": "TOVU-PARITY-PUT-ASSISTANT-SITE-CREDENTIAL",
+      "toolId": "assistant_set_visitor_provider_settings",
+      "input": {
+        "provider": "google",
+        "model": "configured-model"
+      },
+      "surface": "server",
       "watch": "protected-needs-binding"
     },
     "request:features/content-analysis/hooks/content-analysis-dependencies.hooks.ts|POST|previewPath({ pluginId })|4f53cda18c2b": {
       "transport": "legacy",
       "action": "Preview the configured analysis",
-      "gap": "No first-party callable previews an unsaved plugin-defined analysis using this form’s selected editor input.",
-      "issue": "TOVU-PARITY-PLUGIN-ANALYSIS-PREVIEW",
+      "toolId": "plugins_preview_before_save",
+      "input": {
+        "pluginId": "content-analyzer",
+        "title": "Draft title",
+        "bodyJson": {}
+      },
+      "surface": "server",
       "watch": "needs-binding"
     },
     "request:features/import-export/hooks/git-backup-dependencies.hooks.ts|POST|${BACKUPS}/plan|4f53cda18c2b": {
@@ -3912,7 +3944,7 @@
     "apps/admin/src/features/posts/editor/header/PostEditorToolbarEnd.tsx#WiredThemePreviewReloadButton:3cb5ed1d5c85": "tool:preview_reload",
     "apps/admin/src/features/posts/hooks/use-post-editor-screen.hooks.ts#onConfirm:e9d27fbe999e": "tool:content_post_delete",
     "apps/admin/src/features/publish-content/publish-section-button-binding.tsx#JiniPublishSectionButton:dfd33e54279c": "tool:admin.publish_content",
-    "apps/admin/src/features/security/RecoveryCodesCard.tsx#JiniRecoveryCodesCard:0e9b787247ad": "chatless:signature or private credential proof belongs to the account holder.",
+    "apps/admin/src/features/security/RecoveryCodesCard.tsx#JiniRecoveryCodesCard:34c81da69932": "chatless:signature or private credential proof belongs to the account holder.",
     "apps/admin/src/features/settings/AdminAppearance.tsx#AdminAccentFields.onChange:47e443355243": "tool:page.click",
     "apps/admin/src/features/settings/AdminAppearance.tsx#AdminThemeSchemeControl:a4dacae64989": "tool:page.click",
     "apps/admin/src/features/settings/AdminAppearance.tsx#button:46c34f076ab2": "tool:page.click",
@@ -3982,8 +4014,8 @@
     "apps/admin/src/features/sites/sites-list-tabs.tsx#AllSitesTabScreen:e508018433a1": "tool:settings_set_value",
     "apps/admin/src/features/sites/sites-list-tabs.tsx#SiteTrashTabScreen:f723ff8496d1": "tool:sites_restore_site",
     "apps/admin/src/features/taxonomy/TaxonomyScreen.tsx#PublishSectionButton:8c63b2dadb7e": "tool:admin.publish_content",
-    "apps/admin/src/features/themes/HeldBackThemes.tsx#button:31375d68d669": "tool:theme_check_held_back",
-    "apps/admin/src/features/themes/HeldBackThemes.tsx#button:839d11bc8967": "tool:theme_restore_held_back",
+    "apps/admin/src/features/themes/HeldBackThemes.tsx#button:cf8874143887": "tool:theme_check_held_back",
+    "apps/admin/src/features/themes/HeldBackThemes.tsx#button:7c904fae9121": "tool:theme_restore_held_back",
     "apps/admin/src/features/themes/HeldBackThemes.tsx#button:c04a75156363": "tool:theme_list_held_back",
     "apps/admin/src/features/themes/ThemeExplore.tsx#CodeWrapToggle.onToggle:edde2422a2d9": "tool:page.click",
     "apps/admin/src/features/themes/ThemeExplore.tsx#ConfirmDialog.onConfirm:5490f3e7f18c": "tool:theme_trash_file",
@@ -4023,7 +4055,7 @@
     "apps/admin/src/integrations/jini-admin/modules.hooks.ts#createElement:1d208484b20c": "tool:admin.publish_content",
     "apps/admin/src/integrations/jini-admin/redirects-module.hooks.ts#createElement:ad707ea77fdb": "tool:admin.publish_content",
     "apps/admin/src/integrations/jini-admin/security-module.hooks.ts#createElement:04cfa3ba077a": "chatless:signature or private credential proof belongs to the account holder.",
-    "apps/admin/src/integrations/jini-admin/security-module.hooks.ts#createElement:3dc0dabe5101": "chatless:signature or private credential proof belongs to the account holder.",
+    "apps/admin/src/integrations/jini-admin/security-module.hooks.ts#createElement:e253b21899a1": "chatless:signature or private credential proof belongs to the account holder.",
     "apps/admin/src/integrations/jini-admin/security-module.hooks.ts#createElement:769397e32c5f": "chatless:signature or private credential proof belongs to the account holder.",
     "apps/admin/src/integrations/jini-admin/security-module.hooks.ts#createElement:901a465616a5": "chatless:signature or private credential proof belongs to the account holder.",
     "apps/admin/src/integrations/jini-admin/seo-module.hooks.ts#createElement:c595525e5d86": "tool:admin.publish_content",

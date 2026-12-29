@@ -1,4 +1,5 @@
-import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
+import { formatErrorForLog } from "@jini-ai/core";
+import { TOVU_ERROR_REDACTION_OPTIONS } from "@tovu/contracts/secret-redaction";
 import { useEffect, useState } from 'react';
 import { GUEST_RECOVERY_CHANNELS, readGuestRenderFailure, type GuestRenderFailure } from '../contracts/guest-recovery.js';
 
@@ -16,7 +17,7 @@ async function publishRecoveryScope(
   try { await guest.send?.(GUEST_RECOVERY_CHANNELS.scope, navigation); }
   catch (error) {
     // The guest was detached before the scope could be sent.
-    console.debug("Could not send the guest recovery scope", describeErrorForLog({ err: error }));
+    console.debug("Could not send the guest recovery scope", formatErrorForLog({ error: error }, TOVU_ERROR_REDACTION_OPTIONS));
   }
 }
 

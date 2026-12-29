@@ -1,12 +1,10 @@
-import { readDefinedPlugin } from "@jini-ai/plugins/runtime/plugin-export";
 /** Tovu's product inputs for the Jini host. The runtime owns algorithms; this binding owns the
  * SDK vocabulary, declarations, admission policy and executable import boundary. */
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { definePlugin, HOOK_POINTS, HOOK_CONTENT_ENTRY_BEFORE_SAVE, type ContentEntryDraft, type PluginSdk } from "@tovu/sdk"; // legacy alias: the bundled backing package.
-import type { ClaimMode, DeclarativeContentTypesPort, PluginSdkBinding, PluginTierPolicy, HookRegistry } from "@jini-ai/plugins/host";
+import type { ContentEntryDraft } from "@tovu/sdk";
+import type { DeclarativeContentTypesPort, PluginTierPolicy, HookRegistry } from "@jini-ai/plugins/host";
 import { PluginInstallError } from "@jini-ai/plugins/host/node";
-import type { RunTier2CallRequired } from "@jini-ai/plugins/host/worker";
 import { PLUGIN_CONTRIBUTION_CAPABILITIES, PLUGIN_MANIFEST_FILENAME } from "@jini-ai/plugins/host";
 import { TOVU_SITE_PLUGIN_IDENTITY_READ, TOVU_SITE_PLUGIN_MANIFEST_FILENAMES, TOVU_SITE_PLUGIN_MANIFEST_READ } from "../../contracts/core/site-plugin-vocabulary.js";
 import { SHARED_EXTENSION_CAPABILITIES } from "@jini-ai/core/extension-capability-vocabulary";
@@ -15,26 +13,7 @@ import type { DeclaredContentTypeDefinitionPlan, DeclaredContentTypeWritePorts, 
 import * as yauzl from "yauzl";
 import { createYauzlAgentPluginArchiveReader, type YauzlPort } from "@jini-ai/agent-plugins/lifecycle/yauzl";
 import { createPluginArchiveReader } from "@jini-ai/plugins/host/node/archive-reader";
-import { createPluginInvocationCoreDeps } from "./invocation-core-deps.js";
-
-/** How each host hook point arbitrates several plugins (see this file's header). */
-const PLUGIN_HOOK_SEMANTICS: Readonly<Record<string, ClaimMode>> = {
-  [HOOK_CONTENT_ENTRY_BEFORE_SAVE]: "shared",
-};
-
-/** The SDK's complete product payload is guaranteed by Tovu's post/preview ports. Jini carries
- * its generic envelope unchanged; these assertions bridge that narrower type without rebuilding
- * or copying the SDK. The SDK builder is identity because @tovu/sdk defines types and definePlugin. */
-const pluginSdkBinding: PluginSdkBinding = {
-  hookIds: HOOK_POINTS.map((hook) => hook.name),
-  beforeSaveHook: HOOK_CONTENT_ENTRY_BEFORE_SAVE,
-  hookSemantics: PLUGIN_HOOK_SEMANTICS,
-  // @tovu/sdk blocks package.json deep imports (ADR-005); bump with packages/sdk/package.json.
-  runtimeSdkVersion: "0.1.0",
-  readDefinedPlugin: ({ moduleValue }) => readDefinedPlugin({ moduleValue }) as unknown as ReturnType<PluginSdkBinding["readDefinedPlugin"]>,
-  buildSdk: ({ sdk }) => sdk,
-  definePlugin: (definition) => definePlugin(definition as unknown as { setup(sdk: PluginSdk): void | Promise<void> }) as unknown as ReturnType<PluginSdkBinding["definePlugin"]>,
-};
+import { pluginWorkerBinding } from "./worker-binding.js";
 
 /** Product declaration fields/plans remain opaque in Jini and return to the same Tovu owner. */
 const declarativeContentTypes: DeclarativeContentTypesPort = {
@@ -72,9 +51,10 @@ const tierPolicy: PluginTierPolicy = {
 };
 
 /** Product inputs composed once, shared by composition, CLI, and the tier-2 worker. Hashing is the
- * established sha256-prefixed hex format; archives always pass through Jini's bounded policy. */
+ * established sha256-prefixed hex format; archives always pass through Jini's bounded policy.
+ * The worker imports the SDK and invocation binding directly to keep archive loading out of startup. */
 export const pluginHostBinding = {
-  pluginSdkBinding,
+  pluginSdkBinding: pluginWorkerBinding.pluginSdkBinding,
   capabilityVocabulary: [...SHARED_EXTENSION_CAPABILITIES, ...PLUGIN_CONTRIBUTION_CAPABILITIES],
   declarativeContentTypes,
   coreOwnerName: "Tovu core",
@@ -89,7 +69,7 @@ export const pluginHostBinding = {
   }),
   verifyDigest: async ({ absoluteFilePath }: { absoluteFilePath: string }): Promise<string> =>
     `sha256-${createHash("sha256").update(await readFile(absoluteFilePath)).digest("hex")}`,
-  createInvocationCoreDeps: createPluginInvocationCoreDeps as unknown as RunTier2CallRequired["createInvocationCoreDeps"],
+  createInvocationCoreDeps: pluginWorkerBinding.createInvocationCoreDeps,
 };
 
 /** Product preview callback ABI remains positional; only the Jini registry receives objects. */

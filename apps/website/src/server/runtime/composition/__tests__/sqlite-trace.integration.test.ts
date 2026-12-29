@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
@@ -99,15 +99,19 @@ test("packaged site recording keeps masked errors only, independently of the dev
   assert.equal(ports.aiTraceSink, undefined);
   ports.observability.trackOperation({ name: "site.success" }).end({ outcome: "success", failed: false });
   await ports.observability.reportError({ error: new Error("fixture warning"), context: { operation: "site.warning", level: "warning" } });
-  reporter.record({ error: new Error(`Could not read the site using ${secret}`), operation: "site.failure", step: "Read" });
+  const principalId = "ff9d6bee-f69a-4d12-8c8a-0cdbe2a7d5c1";
+  reporter.record({ error: new Error(`Could not read the site using ${secret}`), operation: "site.failure", step: "Read" }, {
+    attributes: { principalId },
+  });
   await ports.dispose({});
   assert.equal(existsSync(path), false);
   const file = openSqliteDatabase(join(dir, "failure-records", "errors.sqlite"), { readonly: true });
   try {
-    const rows = file.prepare("SELECT operation, message FROM errors").all();
+    const rows = file.prepare("SELECT operation, message, attributes FROM errors").all();
     assert.equal(rows.length, 1);
     assert.match(JSON.stringify(rows), /Could not read the site/);
     assert.doesNotMatch(JSON.stringify(rows), /fixture-private-access-value|fixture warning/);
+    assert.ok(!JSON.stringify(rows).includes(principalId), "failure rows omit principal identifiers");
     for (const table of ["spans", "runs", "turns", "tool_calls"]) {
       assert.deepEqual(file.prepare(`SELECT COUNT(*) AS count FROM ${table}`).get(), { count: 0 });
     }
@@ -117,14 +121,16 @@ test("packaged site recording keeps masked errors only, independently of the dev
 test("switching installed recording off prevents new rows and still expires old rows on the next launch", async t => {
   const { dir, boot } = fixture(t);
   const first = await boot({ TOVU_PACKAGED_DESKTOP: "1" }, dir);
-  for (const message of ["expired fixture", "current fixture"]) {
+  for (const message of ["expired fixture", "engine-expired fixture", "current fixture"]) {
     first.reporter.record({ error: new Error(message), operation: "site.failure", step: "Read" });
   }
   await first.ports.dispose({});
   const path = join(dir, "failure-records", "errors.sqlite");
   const file = openSqliteDatabase(path);
   try {
-    file.prepare("UPDATE errors SET occurred_at = ? WHERE message = ?").run(Date.now() - 61 * 86400000, "expired fixture");
+    const age = file.prepare("UPDATE errors SET occurred_at = ? WHERE message = ?");
+    age.run(Date.now() - 61 * 86400000, "expired fixture");
+    age.run(Date.now() - 31 * 86400000, "engine-expired fixture");
   } finally { file.close(); }
   const next = await boot({ TOVU_PACKAGED_DESKTOP: "1", TOVU_DESKTOP_FAILURE_RECORDS: "0" }, dir);
   next.reporter.record({ error: new Error("disabled fixture"), operation: "site.failure", step: "Read" });
@@ -140,6 +146,7 @@ test("a production server keeps queryable masked failure records with no setting
   off.reporter.record({ error: new Error("disabled fixture"), operation: "site.failure", step: "Read" });
   await off.ports.dispose({});
   assert.deepEqual(readdirSync(dir), []);
+  assert.equal(off.ports.savedReportReader, undefined);
 
   const on = await boot({ TOVU_RUNTIME_MODE: "production" }, dir);
   const { errorId } = on.reporter.record({ error: new Error("publish fixture"), operation: "site.failure", step: "Read" });
@@ -147,4 +154,55 @@ test("a production server keeps queryable masked failure records with no setting
   const file = openSqliteDatabase(join(dir, "failure-records", "errors.sqlite"), { readonly: true });
   try { assert.deepEqual(file.prepare("SELECT error_id FROM errors").all(), [{ error_id: errorId }]); }
   finally { file.close(); }
+  const saved = await on.ports.savedReportReader?.readError?.({ errorId });
+  assert.equal(saved?.outcome, "found");
+  assert.equal(saved?.row?.operation, "site.failure");
+});
+
+test("read-only failure storage warns once while production telemetry stays usable", async t => {
+  const { dir, boot, warnings } = fixture(t);
+  const folder = join(dir, "failure-records");
+  mkdirSync(folder);
+  chmodSync(folder, 0o500);
+  const engineWarnings: string[] = [];
+  const warn = console.warn;
+  t.mock.method(console, "warn", (message: string) => {
+    if (message.includes("OBSERVABILITY_SQLITE_UNAVAILABLE")) engineWarnings.push(message);
+    else warn(message);
+  });
+  try {
+    const { ports, reporter } = await boot({ TOVU_RUNTIME_MODE: "production" }, dir);
+    for (const operation of ["http.request", "assistant.run"]) {
+      const { errorId } = reporter.record({ error: new Error("read-only fixture"), operation, step: "Read" });
+      assert.match(errorId, /^ERR-/);
+    }
+    await ports.dispose({});
+    const storageWarnings = [...warnings.filter(message => message.includes("local failure records")), ...engineWarnings];
+    assert.equal(storageWarnings.length, 1);
+    assert.deepEqual(readdirSync(folder), []);
+  } finally {
+    chmodSync(folder, 0o700);
+  }
+});
+
+test("the server binds launch identity, process data and a crash report to the local trace reader", async t => {
+  const { path, boot } = fixture(t);
+  const { ports } = await boot({ TOVU_AI_TRACE_PATH: path });
+  const trace = ports.traceDiagnostics;
+  assert.ok(trace, "an opted-in trace exposes a saved-report reader and crash hook");
+  assert.equal(trace.reportCrash({ error: new Error("trace test crash"), reason: "uncaughtException" })?.saved, true);
+  await ports.dispose({});
+
+  const { launches } = await trace.reader.readLaunches();
+  assert.equal(launches.length, 1);
+  assert.match(launches[0]?.appVersion ?? "", /^\d+\.\d+\.\d+/);
+  assert.match(launches[0]?.commit ?? "", /^(?:[a-f0-9]{7,64}|unknown)$/);
+  // The fatal writer saves synchronously to its crash file. A clean boot imports that file.
+  const restarted = await boot({ TOVU_AI_TRACE_PATH: path });
+  await restarted.ports.dispose({});
+  const { rows: crashes } = await trace.reader.readCrashes();
+  assert.equal(crashes.length, 1);
+  assert.equal(crashes[0]?.launchId, launches[0]?.launchId);
+  const { rows: samples } = await trace.reader.readResourceSamples();
+  assert.ok(samples.some(sample => sample.pid === process.pid && (sample.rss ?? 0) > 0), "a process sample records its pid and RSS");
 });

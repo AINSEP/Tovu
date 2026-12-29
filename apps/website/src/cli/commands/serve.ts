@@ -10,6 +10,7 @@ import path from "node:path";
 import { createSiteRouteDeps } from "../../server/runtime/composition/deps.js";
 import { pinSiteListenerOrigin } from "../../server/runtime/boot/site-listener-origin.js";
 import { ValidationError, type ConfigJson } from "../../platform/site-dir/index.js";
+import { readSiteConfig } from "../../platform/site-dir/read-site-dir.js";
 import { SITE_BINDING_NOT_SWITCHABLE_ENV } from "../../platform/site-dir/site-registry.js";
 import { closeSiteDirBoot, type BootSiteDirResult } from "../../platform/site-dir/boot-site-dir.js";
 import { bootSiteDir } from "#src/server/runtime/composition/site-dir";
@@ -75,22 +76,29 @@ const consoleLogger = createServerLogger({ event: "server.lifecycle" });
 const DEFAULT_PORT = 3000;
 
 /** BR-02: `--port` flag, then `config.json.port`, then `PORT` env, then 3000 — first PRESENT value wins; a present-but-invalid value at any tier is VALIDATION, never a fall-through to the next tier. */
-function resolveServePort(input: RunServeCommandInput, config: ConfigJson, envPort: number | undefined): number {
+function resolveServePort(
+  { input, configPort, envPort }: { input: RunServeCommandInput; configPort: ConfigJson["port"]; envPort: number | undefined },
+  _optional = {},
+): number {
   if (input.port !== undefined) return parsePort({ raw: input.port });
-  if (config.port !== null && config.port !== undefined) return parsePort({ raw: config.port });
+  if (configPort != null) return parsePort({ raw: configPort });
   // Already validated by `readServeBootEnv` before `bootSiteDir` opened anything.
-  if (envPort !== undefined) return envPort;
-  return DEFAULT_PORT;
+  return envPort ?? DEFAULT_PORT;
 }
 
 /**
  * Reads this process's boot env once, before `bootSiteDir` opens a store or anything listens. An
  * explicit `--port` on this invocation outranks the ambient `PORT`, so a stale `PORT` is not
  * validated when the flag is given. A bad value surfaces as VALIDATION, as a bad `--port` does.
+ * A configured site port also outranks the ambient `PORT`.
  */
-function readServeBootEnv({ input }: { input: RunServeCommandInput }, _optional = {}): TovuBootConfig<"website"> {
-  const env = input.port === undefined ? process.env : { ...process.env, PORT: undefined };
-  try { return readTovuBootEnv({ env, scope: "website" }); }
+function readServeBootEnv({ input, target }: { input: RunServeCommandInput; target: string }, _optional = {}) {
+  // Read the config early only if it decides whether to validate PORT. Retain that port selection
+  // through boot so a concurrent edit cannot split validation from the listener's choice.
+  const checkedConfig = input.port === undefined && process.env.PORT !== undefined ? readSiteConfig({ dir: target }) : undefined;
+  const useEnvPort = input.port === undefined && checkedConfig?.port == null;
+  const env = useEnvPort ? process.env : { ...process.env, PORT: undefined };
+  try { return { bootEnv: readTovuBootEnv({ env, scope: "website" }), checkedConfig }; }
   catch (error) { throw error instanceof EnvConfigError ? new ValidationError({ message: error.message }) : error; }
 }
 
@@ -171,7 +179,8 @@ export async function runServeCommand(input: RunServeCommandInput, optional: Run
   await initializeStartupSecrets({}, {});
   ensureAgentDaemonToken({}, {});
   ensureToolExecToken({}, {});
-  const bootEnv = readServeBootEnv({ input });
+  const target = resolveDirectoryTarget({ dirArg: input.dir });
+  const { bootEnv, checkedConfig } = readServeBootEnv({ input, target });
 
   // The shared gate contains unsafe defaults for production CLI boots and is inert locally.
   // See runtime/boot/boot-readiness-gate.ts for the policy.
@@ -179,7 +188,6 @@ export async function runServeCommand(input: RunServeCommandInput, optional: Run
 
   warnIfLegacyEnvVarsIgnored({ bootEnv });
 
-  const target = resolveDirectoryTarget({ dirArg: input.dir });
   // Must precede EVERY `siteDir()`-derived read below (and the daemon spawn much further down) —
   // see {@link pinServedSiteDirIntoEnv} for the divergence this closes.
   pinServedSiteDirIntoEnv({ target: target });
@@ -196,7 +204,8 @@ export async function runServeCommand(input: RunServeCommandInput, optional: Run
   // Roll back the site's workers and storage on a failed startup.
   const owned: ServeOwnership = { bootResult, composedStore: undefined, workers: [], bootWork: [], runningLease };
   try {
-    await serveBootedSite({ input: input, target: target, owned: owned, optional: optional, bootEnv, incidents });
+    const port = resolveServePort({ input, configPort: (checkedConfig ?? bootResult.config).port, envPort: bootEnv.PORT });
+    await serveBootedSite({ input, target, owned, optional, port, bootEnv, incidents });
   } catch (err) {
     optional.markStartupFailed?.();
     await closeWithinBound({ close: () => releaseServeOwnership({ owned }), label: "the refused site's resources", logger: consoleLogger });
@@ -304,9 +313,7 @@ async function runServeBootLifecycle({ deps, dbPath }: { deps: Awaited<ReturnTyp
  * {@link runServeCommand} after `bootSiteDir`: compose, run the boot lifecycle, bind the listener and
  * install the BR-07 shutdown. Records what it starts in `owned`, so a rejection can be cleaned up.
  */
-async function serveBootedSite({ input, target, owned, optional, bootEnv, incidents }: { input: RunServeCommandInput; target: string; owned: ServeOwnership; optional: RunServeCommandOptional; bootEnv: TovuBootConfig<"website">; incidents: ReturnType<typeof bindProcessIncidents> }, _options = {}): Promise<void> {
-  const { bootResult } = owned;
-  const port = resolveServePort(input, bootResult.config, bootEnv.PORT);
+async function serveBootedSite({ input, target, owned, optional, port, bootEnv, incidents }: { input: RunServeCommandInput; target: string; owned: ServeOwnership; optional: RunServeCommandOptional; port: number; bootEnv: TovuBootConfig<"website">; incidents: ReturnType<typeof bindProcessIncidents> }, _options = {}): Promise<void> {
   // LAN-bind plan (2026-09-23): loopback-only unless TOVU_HOST opts in. Resolved before the boot
   // lifecycle below, same reasoning as `port` above — a bad value fails fast as VALIDATION rather
   // than after `bootSiteDir`'s migrations/side effects have already run.

@@ -17,6 +17,23 @@ REPO_ROOT = SCRIPTS.parents[1]
 measure = metrics.metric_cognitive_complexity
 
 
+class CyclomaticComplexityTest(unittest.TestCase):
+    def test_parse_failure_prevents_publishing_partial_cyclomatic_totals(self):
+        with tempfile.TemporaryDirectory(prefix=".metrics-", dir=SCRIPTS) as directory:
+            fixture = Path(directory)
+            target = fixture.relative_to(REPO_ROOT).as_posix()
+            (fixture / "valid.ts").write_text("export function answer() { return 42; }\n", encoding="utf-8")
+            clean = metrics.metric_complexity(target, 3)
+            self.assertTrue(clean.available, clean.reason)
+            self.assertEqual(clean.summary["functions_analysed"], 1)
+
+            # Keep valid source in the same scan so a partial total would otherwise look usable.
+            (fixture / "broken.ts").write_text("export const answer = ;\n", encoding="utf-8")
+            incomplete = metrics.metric_complexity(target, 3)
+            self.assertFalse(incomplete.available)
+            self.assertIn("could not parse", incomplete.reason)
+
+
 class CognitiveComplexityTest(unittest.TestCase):
     def test_reports_zero_breaches_for_a_clean_eslint_scan(self):
         result_json = '[{"filePath": "src/clean.ts", "messages": []}]'

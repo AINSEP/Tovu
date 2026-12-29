@@ -300,8 +300,11 @@ test("security: the composition gives the assistant's tool registrar and the adm
   try {
     await composition.adminSurfaceHost.bootstrapData({ context: { workspaceId: WORKSPACE, principalId: "admin-1", pluginId: PLUGIN, surfaceId: "account" } });
     const f = { executor: createToolExecutor({ registry }), surfaces };
+    // Only calls that show a card freeze an account. Ordinary writes show none by default, so the
+    // fixture declares this action destructive.
     // Approved while the account was not connected: the card froze no account for this call.
     const call = await startConfirmingCall(f, "p_acme_office__account_whoami", { payload: {} });
+    assert.notEqual(call.html, "", "a card is waiting");
     assert.deepEqual(call.rows.filter(([label]) => label === "Account"), []);
     await connectForRef(composition);
     call.answer("confirm");
@@ -313,6 +316,7 @@ test("security: the composition gives the assistant's tool registrar and the adm
     const shown = await startConfirmingCall(f, "p_acme_office__account_whoami", { payload: {} });
     assert.deepEqual(shown.rows.filter(([label]) => label === "Account"), [["Account", "Ada"]]);
     shown.answer("confirm");
-    assert.deepEqual((await shown.pending).output, { ok: true, result: { name: "Ada" } });
+    assert.deepEqual((await shown.pending).output, { ok: true, result: { name: "Ada" },
+      approvalCard: { decision: "confirmed", buttons: ["Confirm", "Cancel"], pressed: "Confirm", note: "This approval card is closed. Do not ask the person to press a button on it." } });
   } finally { registered.dispose(); }
 });

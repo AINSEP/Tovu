@@ -61,14 +61,23 @@ async function rankBySiteSearch(
   }
 }
 
-async function rankDirectly({ workspaceId, postSearch, query }: RankerPorts & { query: string }): Promise<readonly string[]> {
+async function rankDirectly(
+  { workspaceId, postSearch, query }: RankerPorts & { query: string },
+  { reportError }: { reportError?: ReportSearchError } = {},
+): Promise<readonly string[]> {
   // Punctuation alone has nothing to look up, and the domain search refuses it.
   if (toSearchTerms({ query }).length === 0) return [];
-  const { hits } = await searchAdminPosts({
-    deps: { search: postSearch },
-    input: { workspaceId, query, status: "published", limit: MAX_CANDIDATES },
-  });
-  return hits.map((hit) => hit.id);
+  try {
+    const { hits } = await searchAdminPosts({
+      deps: { search: postSearch },
+      input: { workspaceId, query, status: "published", limit: MAX_CANDIDATES },
+    });
+    return hits.map((hit) => hit.id);
+  } catch (error) {
+    // A failed index must still allow the visitor tool's live published lookup.
+    reportError?.({ error });
+    return [];
+  }
 }
 
 /**
@@ -79,6 +88,6 @@ export function createPublishedTextRanker(ports: RankerPorts, options: RankerOpt
   return async ({ query }) => {
     const text = query.slice(0, MAX_QUERY_CHARS);
     const ids = siteSearch ? await rankBySiteSearch({ siteSearch, query: text }, { reportError }) : null;
-    return ids ?? rankDirectly({ ...ports, query: text });
+    return ids ?? rankDirectly({ ...ports, query: text }, { reportError });
   };
 }

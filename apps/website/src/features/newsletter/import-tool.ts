@@ -116,6 +116,7 @@ export function buildNewsletterImportRegistrations(
   });
 }
 
+/** Its own contributor, so this module alone claims the import's handler and risk entry. */
 /** Its own contributor: the package's newsletter builder and risk map stay exactly as shipped. */
 export function contributeNewsletterImportTools(): ToolContributor<NewsletterToolDeps, AssistantSurfaceDeps> {
   return { domain: "newsletter-import", risk: newsletterImportRisk,

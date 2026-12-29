@@ -1,5 +1,5 @@
+import { isLoopbackPeerAddress } from "@jini-ai/core/net";
 import type { Request, Response } from "express";
-import { isLoopbackAddress } from "@tovu/contracts/local-access";
 import { escapeHtml } from "@jini-ai/core/text";
 import type { SiteListener } from "../../runtime/boot/site-listener-origin.js";
 
@@ -7,7 +7,7 @@ import type { SiteListener } from "../../runtime/boot/site-listener-origin.js";
 type Copy = { title: string; body: string; button?: string };
 
 function copyFor({ bound, status }: { bound: SiteListener; status: number }): Copy {
-  if (!isLoopbackAddress({ address: bound.address })) {
+  if (!isLoopbackPeerAddress({ address: bound.address })) {
     return {
       title: "The admin only opens on this computer's own address",
       body: "This site is being served to other devices on your network, and the admin is not available there. Start the site on localhost, then open the admin from that address.",
@@ -37,7 +37,7 @@ const LOOPBACK_HOST = /^(?:localhost|127(?:\.\d{1,3}){3}|\[::1\])(?::\d+)?$/i;
  */
 export function listenerAddressFor({ req, bound }: { req: Request; bound: SiteListener }, _options = {}): string | undefined {
   const asked = req.headers.host?.toLowerCase();
-  if (!asked || !LOOPBACK_HOST.test(asked) || !isLoopbackAddress({ address: bound.address })) return undefined;
+  if (!asked || !LOOPBACK_HOST.test(asked) || !isLoopbackPeerAddress({ address: bound.address })) return undefined;
   return asked === new URL(bound.origin).host ? undefined : new URL(req.originalUrl, bound.origin).href;
 }
 

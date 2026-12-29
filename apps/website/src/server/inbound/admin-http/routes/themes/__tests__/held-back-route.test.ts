@@ -416,35 +416,24 @@ test("held-back check that throws a non-Error value answers 500 with a reference
   assert.doesNotMatch(JSON.stringify(unexpected.json), /disk exploded/);
 });
 
-test("held-back restore tool refuses stale, replayed and wrong-actor approval", async t => {
+test("held-back restore tool rejects a stale digest and restores a freshly checked theme without a card", async t => {
   const { deps, siteDir, held } = buildApp();
   t.after(() => fs.rmSync(siteDir, { recursive: true, force: true }));
   const { bindHeldBackTools } = await import("#src/server/runtime/composition/modules/theme-held-back");
   const { buildHeldBackRegistrations } = await import("#src/features/theme/tool-registrations");
-  const { createSurfaceExchangeStore } = await import("@jini-ai/daemon/surface-exchanges");
-  const { createTimeoutScheduler } = await import("@jini-ai/daemon/scheduler");
-  const { createRandomUuidGenerator, createSystemClock } = await import("@jini-ai/platform/system");
-  const exchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
-  const tools = buildHeldBackRegistrations({ deps: bindHeldBackTools({ deps }), surfaces: { surfaceExchanges: exchanges } });
+  const tools = buildHeldBackRegistrations({ deps: bindHeldBackTools({ deps }) });
   const ctx = { executionId: "e", run: { id: "r" }, principal: { id: "test-principal" }, signal: new AbortController().signal };
   const check = tools.find(tool => tool.descriptor.id === "theme_check_held_back")!;
   const restore = tools.find(tool => tool.descriptor.id === "theme_restore_held_back")!;
   const checked = await check.handler({ ...ctx, input: { themeId: GOOD } }) as { digest: string };
-  assert.equal("approval" in checked, false, "the check must not hand out an approval plan no tool can redeem");
-  const { digest } = checked;
-  let exchangeId: string | undefined;
-  const options = { toolId: restore.descriptor.id };
-  const params = { decision: "confirm" };
-  await assert.rejects(restore.handler({ ...ctx, input: { themeId: GOOD, digest } }, { emitSurface: async () => {
-    exchangeId = exchanges.findTypedAnswerTarget({ principalId: ctx.principal.id, toolId: restore.descriptor.id });
-    assert.ok(exchangeId);
-    const reply = { exchangeId, principalId: ctx.principal.id, params };
-    assert.deepEqual(exchanges.deliver({ ...reply, principalId: "different-user" }, options), { ok: false, reason: "binding-mismatch" });
-    const manifest = path.join(held, "themes", GOOD, "theme.json");
-    fs.appendFileSync(manifest, "\n");
-    assert.equal(exchanges.deliver(reply, options).ok, true);
-  } }), { code: "CHANGED_SINCE_CHECK" });
-  assert.ok(exchangeId);
-  assert.deepEqual(exchanges.deliver({ exchangeId, principalId: ctx.principal.id, params }, options), { ok: false, reason: "unknown-or-closed" });
+  assert.equal("approval" in checked, false);
+  fs.appendFileSync(path.join(held, "themes", GOOD, "theme.json"), "\n");
+  await assert.rejects(restore.handler({ ...ctx, input: { themeId: GOOD, digest: checked.digest } }), /no longer matches the passing check/);
   assert.equal(fs.existsSync(path.join(held, "themes", GOOD)), true);
+  const { digest } = await check.handler({ ...ctx, input: { themeId: GOOD } }) as { digest: string };
+  const input = { themeId: GOOD, digest };
+  const result = await restore.handler({ ...ctx, input }, { emitSurface: async () => assert.fail("restore must not request approval") });
+  assert.equal((result as { restored: boolean }).restored, true);
+  assert.equal(fs.existsSync(path.join(held, "themes", GOOD)), false);
+  await assert.rejects(restore.handler({ ...ctx, input }), /held-back theme/i);
 });

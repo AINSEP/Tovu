@@ -135,17 +135,20 @@ test("custom_credential_write_files runs normally and cannot be executed by a su
  * Brought current in the same pass that adds `external_mcp_save`, rather than left red for an
  * unrelated-looking reason.
  */
+// Each reply can only resolve a confirmation already parked for that one action.
+const ADMIN_PARITY_CONFIRMATION_IDS = [
+  "publish_backstop_send", "publish_backstop_undo", "theme_restore_original_release",
+] as const;
+
 const EXPECTED_ALLOWLIST = [
   // Site update: the apply card is the only way an update lands (its exchange-only click is redeemed on that card).
   "site_update_apply",
   "sites_delete_trashed_site",
   "media_delete_provider_credential",
-  "theme_restore_held_back",
   // Consent writes now use the same principal-bound policy exchange as other publish cards.
-  "consent_update_settings",
   "consent_publish_settings",
   // Mail provider switch and the operator's own test send (email provider contract v1, 2026-10-21).
-  "mail_set_provider",
+  // The test send still asks after provider selection became direct.
   "mail_send_test",
   // Suppression removal (email phase 5): owner-only, a fresh plan card every time.
   "mail_remove_suppression",
@@ -153,8 +156,8 @@ const EXPECTED_ALLOWLIST = [
   "mail_clear_captured",
   // Storage cleanup (P11 ST-15c): owner-only, a fresh measured card for every live pass.
   "site_storage_cleanup",
-  // Provider switching uses the same principal-bound plan confirmation as mail provider changes.
-  "comments_set_provider",
+  // Provider switching previously used the same principal-bound plan confirmation as mail provider changes.
+  // Selection now writes directly, so this exchange list tracks actions that still open cards.
   // Owner-approved policy cards and the host-secret form, each principal-bound and parked.
   "change_sets_revert",
   "collections_content_type_tombstone",
@@ -192,6 +195,9 @@ const EXPECTED_ALLOWLIST = [
   // exchange-only, so with no parked exchange this endpoint can never run it.
   "members_delete",
 
+  "members_request_magic_link",
+  "newsletter_resend_confirmation",
+  "newsletter_send_test",
   "newsletter_send_campaign",
   "newsletter_schedule_campaign",
   "newsletter_resume_campaign",
@@ -205,7 +211,6 @@ const EXPECTED_ALLOWLIST = [
   "deployment_delete_provider_credential",
   "source_control_delete_credential",
   "settings_set_value",
-  "visitor_tool_configure",
   "settings_clear_value",
   // 2026-09-27 (S-G1, 1ec285153) — the generic Agent Plugin Connect card; see the allowlist's own entry.
   "agent_plugin_connect",
@@ -262,6 +267,11 @@ const EXPECTED_ALLOWLIST = [
   "settings_reset",
   "skills_uninstall",
   "observability_clear_trace",
+  ...ADMIN_PARITY_CONFIRMATION_IDS,
+  // Jini's card before the CLI deletes files on this computer (`agent-daemon-cli-approvals.ts`).
+  "native__delete",
+  // Image generation spends money, so its card asks before the provider is called.
+  "media_generate_asset",
 ];
 
 test("SECURITY-CRITICAL: the allowlist is exactly this set — widening it cannot happen silently", () => {
@@ -269,10 +279,15 @@ test("SECURITY-CRITICAL: the allowlist is exactly this set — widening it canno
 });
 
 test("the confirmation cards added with their tools can only answer a parked exchange, never run a fresh callback", () => {
-  for (const id of ["newsletter_import_subscriptions", "settings_reset", "skills_uninstall", "observability_clear_trace"]) {
+  for (const id of ["newsletter_import_subscriptions", "settings_reset", "skills_uninstall", "observability_clear_trace", "media_generate_asset", ...ADMIN_PARITY_CONFIRMATION_IDS]) {
     assert.equal(isMcpUiToolCallPermitted({ toolName: id, answersAnExchange: true }), true, id);
     assert.equal(isMcpUiToolCallPermitted({ toolName: id, answersAnExchange: false }), false, id);
   }
+});
+
+test("the CLI's delete card can only be answered, never run from a fresh callback", () => {
+  assert.equal(isMcpUiToolCallPermitted({ toolName: "native__delete", answersAnExchange: true }), true);
+  assert.equal(isMcpUiToolCallPermitted({ toolName: "native__delete", answersAnExchange: false }), false);
 });
 
 test('revoking a saved-key grant opens no exchange and cannot execute from a card callback', () => {

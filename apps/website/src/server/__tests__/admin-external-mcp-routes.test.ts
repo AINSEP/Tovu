@@ -437,7 +437,7 @@ test("a write entry not in the allowlist is a 400 naming the writeAllowedToolNam
   assert.equal(body.details.field, "writeAllowedToolNames");
 });
 
-test("omitting writeAllowedToolNames on a later PUT clears it, exactly as allowedToolNames does — it is resent in full, not tri-state", async (t) => {
+test("omitting writeAllowedToolNames on a later PUT keeps it, and an empty value clears it", async (t) => {
   const { app } = buildTestApp();
   const { baseUrl, cookie } = await bootAuthenticated(app, t);
   await req(baseUrl, `${BASE}/github`, cookie, {
@@ -452,7 +452,15 @@ test("omitting writeAllowedToolNames on a later PUT clears it, exactly as allowe
   assert.equal(resaved.status, 200);
 
   const server = await fetchServer(baseUrl, cookie, "github");
-  assert.deepEqual(server.writeAllowedToolNames, []);
+  assert.deepEqual(server.writeAllowedToolNames, ["delete_repository"]);
+
+  // The admin form and tool picker send both lists on every edit, so switching the last one off sends "".
+  const cleared = await req(baseUrl, `${BASE}/github`, cookie, {
+    method: "PUT",
+    body: JSON.stringify({ ...validBody, allowedToolNames: "search_repositories, delete_repository", writeAllowedToolNames: "" }),
+  });
+  assert.equal(cleared.status, 200);
+  assert.deepEqual((await fetchServer(baseUrl, cookie, "github")).writeAllowedToolNames, []);
 });
 
 test("an array body value for writeAllowedToolNames is a 400 that names the field and leaves the stored grants alone", async (t) => {

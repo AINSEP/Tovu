@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { ApiError } from '@/lib/admin-http/request';
 import { siteExportFailure } from '../site-export-error';
+import { JINI_CORE_VERSION, TOVU_ADMIN_VERSION } from '@/lib/app-version';
 
 it('reformats raw export evidence with the host key policy before display or copying', () => {
   const secret = 'EXPORT_COPY_CANARY_abcdefghijklmnop';
@@ -29,4 +30,9 @@ it("uses safe host copy for missing or malformed export diagnostics", () => {
       action: "Check export history before starting another export. Copy details and report this problem.",
     });
   }
+});
+
+it("names the admin's versions when the server's refusal carries none", () => {
+  const failure = siteExportFailure({ error: new ApiError({ message: "Export access expired.", status: 403 }), t: (text) => text });
+  expect(failure).toMatchObject({ appVersion: `Tovu Admin ${TOVU_ADMIN_VERSION}`, jiniVersion: JINI_CORE_VERSION });
 });

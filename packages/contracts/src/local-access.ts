@@ -1,3 +1,5 @@
+import { isLoopbackPeerAddress } from "@jini-ai/core/net";
+
 /** Temporary structural policy shared by Tovu's loopback listeners. Callers own credentials. */
 export type LocalAccess = 'open' | 'locked';
 type Admission = {
@@ -14,13 +16,6 @@ export interface LocalAccessPort {
 
 export function launchCookieName({ port }: { port: number }, _optional = {}) {
   return `tovu_launch_${port}`;
-}
-
-export function isLoopbackAddress({ address }: { address: string | undefined }, _optional = {}) {
-  if (!address) return false;
-  if (address === '::1') return true;
-  const ip = address.replace(/^::ffff:/i, '');
-  return /^127(?:\.\d{1,3}){3}$/.test(ip) && ip.split('.').every(part => Number(part) <= 255);
 }
 
 const ADMISSION_HEADERS = ['host', 'origin', 'sec-fetch-site', 'content-type'];
@@ -61,7 +56,7 @@ function isJsonContentType({ contentType }: { contentType: string | undefined },
 export const localAccess: LocalAccessPort = {
   check({ boundOrigin, remoteAddress, rawHeaders, allowSameOrigin, expectsJson }, _optional = {}) {
     const denied = { ok: false, status: 403, code: 'LOCAL_ACCESS_REFUSED' } as const;
-    if (!isLoopbackAddress({ address: remoteAddress })) return denied;
+    if (!isLoopbackPeerAddress({ address: remoteAddress })) return denied;
     const authority = boundAuthority({ boundOrigin });
     if (!authority) return denied;
     const headers = admissionHeaders({ rawHeaders });

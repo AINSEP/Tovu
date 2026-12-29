@@ -24,6 +24,7 @@ import { useLivePreviewEmbedIds } from "./hooks/page-editor-dependencies.hooks";
 import { TemplateSourceModal } from "../../components/TemplateSource/TemplateSourceModal";
 import { useWiredTermPicker } from "../taxonomy/taxonomy-wired.hooks";
 import { PageBodyNotice } from "./PageBodyNotice";
+import { PAGE_BODY_MESSAGES } from "./page-editor-i18n";
 import {
   useOpenHtmlAfterConversion,
   usePageHtmlConversion,
@@ -55,10 +56,13 @@ function PageEditorScreen({ useOpenHtmlAfterConversionHook = useOpenHtmlAfterCon
   const readOnly = pageBodyIsReadOnly({ page: controller.page });
   const consentWarning = !readOnly && htmlConsentWarning({ html: controller.html });
   const shown = readOnly ? { ...controller, view: "preview" as const, setView: ignoreViewChange } : controller;
+  // Only the Interactive canvas draws with the theme styles.
+  const stylesFailed = shown.view === "interactive" && "failed" in controller.canvasStyling;
   return (
     <>
       <PageBodyNotice controller={controller} conversion={conversion} readOnly={readOnly} />
       {consentWarning ? <div className="notice warning" role="status">{controller.t(consentWarning)}</div> : null}
+      {stylesFailed ? <div className="notice warning" role="status">{controller.t(PAGE_BODY_MESSAGES.stylesFailed)}</div> : null}
       <BoundPageEditor {...props} usePageEditorHook={() => shown} />
     </>
   );

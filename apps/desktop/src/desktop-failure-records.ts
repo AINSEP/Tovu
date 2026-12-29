@@ -4,7 +4,7 @@ import { describeRedactedError } from "./describe-redacted-error.ts";
 import type { ObservabilityPort } from "@jini-ai/core/contracts/observability";
 
 type OpenFailureRecords = (required: {
-  dataDir: string; enabled: boolean; env: NodeJS.ProcessEnv; warn: (message: string) => void;
+  dataDir: string; enabled: boolean; env: NodeJS.ProcessEnv;
 }) => { port: ObservabilityPort; close: () => Promise<void> } | undefined;
 
 export async function bootInstalledDesktopFailureRecords({ payloadRoot, dataDir, enabled }: {
@@ -17,7 +17,7 @@ export async function bootInstalledDesktopFailureRecords({ payloadRoot, dataDir,
     // Load from the payload because its SQLite native library lives outside the app archive.
     const url = pathToFileURL(join(payloadRoot, "dist", "src", "server", "runtime", "composition", "local-failure-records.js"));
     const { openLocalFailureRecords } = await load(url.href);
-    return openLocalFailureRecords({ dataDir, enabled, env: process.env, warn });
+    return openLocalFailureRecords({ dataDir, enabled, env: process.env });
   } catch (err) {
     warn("Tovu could not start local failure recording. Check the installed application files. " + describeRedactedError({ err }));
   }

@@ -236,6 +236,7 @@ const bridgeInjection = createScopeBridge({ daemonUrl, env, registry, visibleReg
 const codexSessionStoreDir = codexSessionStoreDirectory({ contentDbPath: routeDeps.siteStoragePaths.contentDbPath });
 const { agentExecutor, agentRuntime, daemonRuntime } = createScopeAgentExecutor({
   lifecycle, assistantRuntime, codexSessionStoreDir, cleanupFailures, bridgeInjection, assistantPromptAugmenter, delegatedResultCorrelation, console: siteLog.console,
+  surfaceExchanges, principalOfRun: ({ runId }) => principalByRunId.get(runId),
   liveChats: scopeLiveChats({ env, pool: liveChatPool, hold: () => idlePark.hold(), persist: routeDeps.persistPeer,
     revoke: ({ runId }) => runCredentials.revoke({ runId }, {}) }),
 });

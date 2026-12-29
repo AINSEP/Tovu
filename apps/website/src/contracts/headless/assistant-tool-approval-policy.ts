@@ -1,5 +1,6 @@
 import { nativeToolMetadata, type HostToolApprovalPolicy as ToolApprovalPolicy } from '../core/tool-metadata/index.js';
 import type { ToolRegistration } from '@jini-ai/core';
+import { EXECUTION_PROVIDER_KEYS_KEY, EXECUTION_PROVIDER_KEYS_NAMESPACE } from '@tovu/contracts/execution-provider-keys';
 import { adminControlApproval } from './admin-page-control-handles.js';
 
 /** The assistant owns classification; composition supplies it to feature registration builders. */
@@ -9,7 +10,8 @@ export type ApplyExtensionApprovalPolicy = (
 ) => ToolRegistration;
 
 const EXECUTION_NAMESPACE = "core.execution";
-/** Owner-approved escalation settings; ordinary preferences and instructions run directly. */
+/** Owner-approved escalation settings; ordinary preferences and instructions run directly.
+ * These runtime and provider coordinates share the settings writer’s execution checks. */
 export const ASSISTANT_EXECUTION_APPROVAL_SETTINGS = [
   { namespace: EXECUTION_NAMESPACE, key: "localCli.permissionLevel", reason: "Changes the assistant's permission level" },
   { namespace: EXECUTION_NAMESPACE, key: "mode", reason: "Changes which execution service receives assistant requests" },
@@ -17,6 +19,7 @@ export const ASSISTANT_EXECUTION_APPROVAL_SETTINGS = [
   { namespace: EXECUTION_NAMESPACE, key: "byok.protocol", reason: "Changes the protocol used to send assistant requests" },
   { namespace: EXECUTION_NAMESPACE, key: "byok.providerId", reason: "Changes which provider receives assistant requests" },
   { namespace: EXECUTION_NAMESPACE, key: "byok.baseUrl", reason: "Changes the endpoint receiving assistant requests" },
+  { namespace: EXECUTION_PROVIDER_KEYS_NAMESPACE, key: EXECUTION_PROVIDER_KEYS_KEY, reason: "Changes how saved provider keys are selected" },
 ] as const;
 export const TOOL_APPROVAL_POLICY: Readonly<Record<string, ToolApprovalPolicy>> = nativeToolMetadata.approvals;
 
@@ -26,6 +29,9 @@ export const TOOL_APPROVAL_POLICY: Readonly<Record<string, ToolApprovalPolicy>> 
 export const EXTENSION_TOOL_APPROVAL_POLICY = {
   'installed-guidance': { class: 'read', confirmation: 'direct' },
   'plugin-capability-result': { class: 'read', confirmation: 'direct' },
+  'plugin-executable': { class: 'publish', confirmation: 'direct' },
+  'plugin-executable-delete': { class: 'delete', confirmation: 'policy' },
+  'plugin-executable-payment': { class: 'publish', confirmation: 'policy' },
   'plugin-memory-read': { class: 'read', confirmation: 'direct' },
   'plugin-memory-write': { class: 'edit', confirmation: 'direct' },
   // Executable Agent Plugin tools act on an external account. The plugin's declared effect may only

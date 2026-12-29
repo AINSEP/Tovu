@@ -19,9 +19,14 @@ vi.hoisted(() => {
   vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ error: "unauthenticated", code: "UNAUTHENTICATED" }), { status: 401, headers: { "content-type": "application/json" } }));
 });
 
-import "../../main";
+import { adminRoot } from "../../main";
 
-afterAll(() => { vi.unstubAllGlobals(); });
+afterAll(async () => {
+  // Let React dispose shell subscriptions before jsdom removes its window.
+  await act(() => { adminRoot.unmount(); });
+  vi.unstubAllGlobals();
+  expect(document.getElementById("root")).toBeEmptyDOMElement();
+});
 
 it("installs the icon-font override, rewrites a legacy hash URL and mounts the app into #root", async () => {
   // The marker RemixIcon checks before injecting its own (bundler-broken) stylesheet.

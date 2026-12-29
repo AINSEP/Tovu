@@ -107,7 +107,7 @@ function hostFixture({ descriptor = {}, delegate, humanApproval = false, bounded
   const executorOptions = evaluateDaemonExpression<{ mcpJsonInjection: McpJsonInjectionOptions; mcpServerName: string }>(daemonInitializer("agentExecutor", statementsFor("agent-daemon-scope-runtime.ts", "createScopeAgentExecutor")), {
     createAgentExecutor: (_required: unknown, optional: unknown) => optional,
     // The initializer reads the runtime ports and the bound agent runtime only by reference; this fixture checks the bridge handoff.
-    lifecycle: {}, daemonRuntime: {}, agentRuntime: {}, assistantRuntime: {},
+    lifecycle: {}, daemonRuntime: {}, agentRuntime: {}, assistantRuntime: {}, approvals: {},
     bridgeInjection, SITE_MCP_SERVER_NAME, assistantPromptAugmenter: {}, delegatedResultCorrelation: {}, liveChats: { allow: false },
   });
   assert.equal(executorOptions.mcpJsonInjection, bridgeInjection);

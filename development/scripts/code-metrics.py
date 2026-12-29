@@ -122,6 +122,28 @@ CCN_MESSAGE_RE = re.compile(r"has a complexity of (\d+)")
 CCN_NAME_RE = re.compile(r"'([^']+)'")
 
 
+def cyclomatic_scores(data: list[dict]) -> list[dict]:
+    rows = []
+    for f in data:
+        rel = os.path.relpath(f.get("filePath", ""), REPO_ROOT)
+        if "/node_modules/" in rel:
+            continue
+        for msg in f.get("messages", []):
+            if msg.get("ruleId") != "complexity":
+                continue
+            m = CCN_MESSAGE_RE.search(msg.get("message", ""))
+            if not m:
+                continue
+            name_m = CCN_NAME_RE.search(msg.get("message", ""))
+            rows.append({
+                "file": rel,
+                "func": name_m.group(1) if name_m else "(anonymous)",
+                "ccn": int(m.group(1)),
+                "start": msg.get("line"),
+            })
+    return rows
+
+
 def metric_complexity(target: str, top: int) -> MetricResult:
     """Cyclomatic complexity via ESLint's own CORE `complexity` rule, real TypeScript parsing.
 
@@ -155,31 +177,19 @@ def metric_complexity(target: str, top: int) -> MetricResult:
             duration_s=time.time() - started,
         )
     try:
-        data = json.loads(out)
+        data = read_complete_lint_files(out)
     except json.JSONDecodeError as exc:
         return MetricResult(
             "complexity", False, tool="eslint (core complexity rule)", command=" ".join(cmd),
             reason=f"unparseable: {exc}", duration_s=time.time() - started,
         )
+    except ValueError as exc:
+        return MetricResult(
+            "complexity", False, tool="eslint (core complexity rule)", command=" ".join(cmd),
+            reason=str(exc), duration_s=time.time() - started,
+        )
 
-    rows = []
-    for f in data:
-        rel = os.path.relpath(f.get("filePath", ""), REPO_ROOT)
-        if "/node_modules/" in rel:
-            continue
-        for msg in f.get("messages", []):
-            if msg.get("ruleId") != "complexity":
-                continue
-            m = CCN_MESSAGE_RE.search(msg.get("message", ""))
-            if not m:
-                continue
-            name_m = CCN_NAME_RE.search(msg.get("message", ""))
-            rows.append({
-                "file": rel,
-                "func": name_m.group(1) if name_m else "(anonymous)",
-                "ccn": int(m.group(1)),
-                "start": msg.get("line"),
-            })
+    rows = cyclomatic_scores(data)
 
     if not rows:
         return MetricResult(
@@ -267,10 +277,16 @@ def ran_cognitive_rule(file: dict) -> bool:
     return any(COGNITIVE_RULE in lint_pass.get("rules", {}) for lint_pass in passes)
 
 
-def read_cognitive_scan(out: str) -> tuple[list[dict], int]:
+def read_complete_lint_files(out: str) -> list[dict]:
     files = json.loads(out)
+    # A valid JSON result can contain scores for only the files ESLint could parse.
     if any(lint_parse_failed(file) for file in files):
         raise ValueError("ESLint could not parse all matching files.")
+    return files
+
+
+def read_cognitive_scan(out: str) -> tuple[list[dict], int]:
+    files = read_complete_lint_files(out)
     sources = [file for file in files if is_measurable_lint_file(file)]
     # Older reports omit timings entirely. A mixed report has lost coverage information.
     timed = sum("stats" in file for file in sources)

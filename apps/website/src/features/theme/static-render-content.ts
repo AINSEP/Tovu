@@ -163,6 +163,41 @@ export function injectPostAuthor(
   } });
 }
 
+/** The content marker that resolves to this post, by id when it names one. */
+function contentMarkerFor(
+  required: { html: string; post: { id: string; slug: string } },
+  _optional: Record<string, never> = {},
+): EmbedMarker | undefined {
+  return markersOfType({ html: required.html, type: "content" }).find(marker =>
+    marker.id !== undefined ? marker.id === required.post.id : marker.config.slug === required.post.slug);
+}
+
+/** `{{author}}` as a content marker's only content places the header byline; inside prose it is text. */
+function isBareAuthorToken({ html }: { html: string }, _optional: Record<string, never> = {}): boolean {
+  return html.trim() === "{{author}}";
+}
+
+/**
+ * Remove the byline placement (nested marker or lone `{{author}}`) from this post's content marker.
+ * The header already carries the credit, and Jini keeps a content marker's authored inner, so
+ * leaving the original in place prints the author twice. Other authored content stays. With
+ * `"header":false` no header takes the placement, so it prints where it was written.
+ * @complexity O(n) time and output space in template length; pure, with no I/O.
+ */
+export function withoutContentHeaderByline(
+  required: { html: string; post: { id: string; slug: string } },
+  _optional: Record<string, never> = {},
+): string {
+  const content = contentMarkerFor(required);
+  if (!content || content.config.header === false) return required.html;
+  return substituteMarkers({ html: required.html, resolve: marker => {
+    if (marker.type !== "content" || marker.attrs !== content.attrs || marker.inner !== content.inner) return undefined;
+    const authored = isBareAuthorToken({ html: marker.inner }) ? "" : marker.inner;
+    const inner = substituteMarkers({ html: authored, resolve: nested => nested.type === "post-author" ? "" : undefined });
+    return inner === marker.inner ? undefined : withInnerContent({ marker, inner });
+  } });
+}
+
 /**
  * Select the current content header's byline. A nested author marker explicitly places it below
  * the title/date; a byline elsewhere in the expanded template owns its own placement, so the core
@@ -180,11 +215,10 @@ export function postAuthorForContentHeader(
   required: { html: string; post: { id: string; slug: string } },
   _optional: Record<string, never> = {},
 ): string {
-  const content = markersOfType({ html: required.html, type: "content" }).find(marker =>
-    marker.id !== undefined ? marker.id === required.post.id : marker.config.slug === required.post.slug);
+  const content = contentMarkerFor(required);
   const nestedAuthor = content && markersOfType({ html: content.inner, type: "post-author" })[0];
   if (nestedAuthor) return `<span${nestedAuthor.attrs}>${nestedAuthor.inner}</span>`;
-  const tokenInHeader = content?.inner.includes("{{author}}") === true;
+  const tokenInHeader = content !== undefined && isBareAuthorToken({ html: content.inner });
   if (!tokenInHeader && (required.html.includes("{{author}}") || markersOfType({ html: required.html, type: "post-author" }).length > 0)) return "";
   return `<span class="post-author" data-embed-config='{"type":"post-author"}'></span>`;
 }

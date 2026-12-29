@@ -1,3 +1,4 @@
+import { isLoopbackPeerAddress } from "@jini-ai/core/net";
 import { formatErrorForLog } from "@jini-ai/core";
 import { TOVU_ERROR_REDACTION_OPTIONS } from "@tovu/contracts/secret-redaction";
 import { identityReposFrom } from "./routes/users/deps.js";
@@ -19,7 +20,6 @@ import { createRateLimiter, LOGIN_STRICT, resolveClientIp } from "#src/contracts
 import { createBootSessionTokenStore } from "@jini-ai/user-management/identity/boot-session-token";
 import { failureReporterOf, sendAdminFailure } from "#src/server/inbound/shared/admin-failure";
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
-import { isLoopbackAddress } from "@tovu/contracts/local-access";
 import { redactedFailureText } from "#src/platform/failure-text";
 import { siteLocalAccess } from "../../runtime/boot/local-access.js";
 import { isSignInFromAgentRun } from "../../runtime/lifecycle/agent-run-caller.js";
@@ -276,7 +276,7 @@ function authRequestFor(
     signedIn: ({ principalId }) => {
       if (!retainedSession) signalAdminSignIn({ deps, principalId, port: options.onAdminSignIn });
     },
-    get loopback() { return isLoopbackAddress({ address: req.socket.remoteAddress }) && !hasProxyMarkerHeaders({ headers: req.headers }); },
+    get loopback() { return isLoopbackPeerAddress({ address: req.socket.remoteAddress }) && !hasProxyMarkerHeaders({ headers: req.headers }); },
     localOwnerSignIn: capability,
     redeemBootSession: async ({ token }, { mintLocal } = {}) => {
       if (!mintLocal && token === undefined && openDesktop() && explicitEmptyObject(req)) {

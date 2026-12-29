@@ -572,14 +572,21 @@ for (const agUi of [false, true]) {
   test(`admitted setup failure releases the same attempt before provider start (${agUi ? "AG-UI" : "legacy"})`, async (t) => {
     const deps = createRouteDeps();
     await enablePublicAssistant(deps);
-    const stub = await bootProviderStub(t, deps, () => anthropicReply("Recovered."));
-    await storeSiteCredential(deps, { apiKey: FAKE_KEY, provider: "anthropic", baseUrl: stub.baseUrl, model: "claude-x" });
-    const newId = deps.idGen.newId.bind(deps.idGen);
-    let failOnce = true;
-    deps.idGen.newId = () => {
-      if (failOnce) { failOnce = false; throw new Error("transient setup failure"); }
-      return newId();
+    let failOnce = false;
+    // Background site work also allocates IDs. Only the mounted visitor route gets the setup fault.
+    const routeIdGen = {
+      newId() {
+        if (failOnce) {
+          failOnce = false;
+          throw new Error("transient setup failure");
+        }
+        return deps.idGen.newId();
+      },
     };
+    const stub = await bootProviderStub(t, { ...deps, idGen: routeIdGen }, () => anthropicReply("Recovered."));
+    await storeSiteCredential(deps, { apiKey: FAKE_KEY, provider: "anthropic", baseUrl: stub.baseUrl, model: "claude-x" });
+    failOnce = true;
+    assert.doesNotThrow(() => deps.idGen.newId(), "background site work keeps its normal ID generator");
     const failed = await drainedBody(await postAttempt({ siteUrl: stub.siteUrl, attemptId: "attempt-0001", agUi }));
     assert.equal(failed.status, 500);
     assert.equal(stub.requests.length, 0);

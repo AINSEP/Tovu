@@ -104,6 +104,15 @@ function serve(responses: Readonly<Record<string, unknown>>) {
 const WS = "/workspaces/workspace-local";
 const contentTypes = { "/content-types": { items: [{ key: "events" }] } };
 
+it("treats an exact Media grid 404 as a missing asset for either entity name", async () => {
+  serve({});
+
+  for (const type of ["media", "media-asset"]) {
+    await expect(lookupAdminNavigationEntity({ page: "media", type, id: "gone" })).resolves.toBeNull();
+  }
+});
+
+
 it.each([
   ["media", "media-asset", "image-17", { [`${WS}/media/grid?tab=all&orderBy=created&itemId=image-17`]: { media: [{ id: "image-17" }] } }, "/media?id=image-17"],
   ["forms", "form", "f1", { [`${WS}/forms/f1`]: { data: { id: "f1" } } }, "/forms/f1"],

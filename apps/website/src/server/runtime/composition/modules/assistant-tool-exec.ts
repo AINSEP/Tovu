@@ -23,7 +23,7 @@ import { MAX_DOCUMENT_BYTES } from "@jini-ai/cms/media";
 import { createRemoteAttachmentLookup, toolExecutionRoutes, DEFAULT_TOOL_EXEC_MAX_BODY_BYTES, agentPluginPreflightRoute, AGENT_PLUGIN_PREFLIGHT_ROUTE_PATH, type AgentPluginPreflightRouteDeps, type AttachmentLookup, type AuthorizeToolRun } from "@jini-ai/daemon/http";
 import { mountJsonRoute } from "@jini-ai/http-kit";
 import { err, ok, type Result } from "@jini-ai/core/contracts/server";
-import { commitGuidanceOffer, prepareGuidanceOffer, type PreparedGuidanceOffer } from "./assistant-agent-plugin-guidance-rpc.js";
+import { commitGuidanceOffer, prepareGuidanceOffer, type PinnedPrefix, type PreparedGuidanceOffer } from "./assistant-agent-plugin-guidance-rpc.js";
 import { jsonResponse } from "@jini-ai/core/contracts/server";
 import { requireToolExecutionCallerExpress, type InternalRouteTarget } from "./tool-execution-caller-express.js";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
@@ -55,6 +55,7 @@ import { fetchTextWithTimeout } from "@jini-ai/platform/fetch-with-timeout";
 import { DEFAULT_AGENT_ID } from "#src/server/inbound/assistant/default-agent-id";
 import { refusalReason } from "#src/server/inbound/shared/refusal-reason";
 import { respondToApiError } from "#src/server/error-mapping/respond";
+import { translateRetiredPluginRefs } from "#src/features/agent-plugins/bundled-catalog";
 /** Host binding: the installed yauzl SDK + agent-plugins streaming reader back the document archive guard. */
 const documentArchiveDeps = { yauzl: yauzl as unknown as YauzlPort, createArchiveReader: createYauzlAgentPluginArchiveReader };
 
@@ -78,7 +79,7 @@ export async function publishDaemonPluginEvent(required: { runId: string; princi
 
 type PluginPreflightPorts = {
   controller: Pick<ReturnType<typeof createAutomaticPluginRuns>, "start" | "forget"> & Partial<Pick<ReturnType<typeof createAutomaticPluginRuns>, "guidanceIds" | "offer" | "commit">>;
-  pinnedPrefix: (required: { pluginRefIds: readonly string[] }) => Promise<string | null>;
+  pinnedPrefix: (required: { pluginRefIds: readonly string[] }) => Promise<PinnedPrefix>;
   emit: typeof publishDaemonPluginEvent;
   refusalPrefix: () => string;
 };
@@ -152,7 +153,7 @@ function agentPluginPreflightDeps(deps: ComponentCatalogDeps & { reporter: Error
   };
 }
 
-type LegacyPrepared = { prefix: string | null; refusalPrefix: string; pluginIds: readonly string[] };
+type LegacyPrepared = { prefix: string | null; refusalPrefix: string; pluginIds: readonly string[]; pinRefusal?: string };
 
 /** Validate ownership across pinned and automatic preparation. The response has no executable
  * registrations and cannot retain an open event stream. O(1) lookups plus plugin-owner work. */
@@ -166,9 +167,16 @@ async function prepareSitePluginRun({ runStore, workspaceId, plugins, runId, rep
   const context = parseRunStartContextRef({ contextRef: JSON.stringify({ ...parsed, principalId: run.principalId }) });
   const pinnedPrefix = await plugins.pinnedPrefix({ pluginRefIds: context.pluginRefIds });
   if (!(await lookup())) return preflightNotLive();
+  if (typeof pinnedPrefix !== "string") return ok({ value: { prefix: null, refusalPrefix: plugins.refusalPrefix(), pluginIds: [], pinRefusal: pinnedPrefix.refusal } });
   const prefix = await prepareAutomaticSitePlugins({ run: { ...run, principalId: run.principalId }, context, pinnedPrefix, plugins, signal, lookup, reporter });
   if (!(await lookup())) return preflightNotLive();
-  return ok({ value: { prefix, refusalPrefix: plugins.refusalPrefix(), pluginIds: plugins.controller.guidanceIds?.({ runId }) ?? [] } });
+  return ok({ value: legacyPreparedGuidance({ prefix, plugins, runId }) });
+}
+
+function legacyPreparedGuidance({ prefix, plugins, runId }: { prefix: string; plugins: PluginPreflightPorts; runId: string }, _options = {}): LegacyPrepared {
+  // Older controllers can supply a prefix without exposing the IDs behind it.
+  const pluginIds = plugins.controller.guidanceIds?.({ runId }) ?? [];
+  return { prefix, refusalPrefix: plugins.refusalPrefix(), pluginIds };
 }
 
 /** The run's consent/usage emitters; every emission rechecks the live attempt before reaching the daemon log.
@@ -184,7 +192,7 @@ function sitePluginContext({ run, context, signal, plugins, lookup }: {
   };
   const pluginContext: AutomaticPluginRun = {
     principal: { id: run.principalId }, conversationId: run.conversationId, state: context.agentPluginState,
-    query: context.userPrompt ?? context.prompt, pinned: context.pluginRefIds, signal,
+    query: context.userPrompt ?? context.prompt, pinned: translateRetiredPluginRefs({ pluginRefIds: context.pluginRefIds }), signal,
     emitSurface: emission => emit({ ...emission.payload, type: emission.channel, ...(emission.channel === "mcp-ui" ? { toolUseId: `agent-plugins:${run.runId}` } : {}) }),
     publish: value => emit({ type: "agent_plugins", ...value }),
   };
@@ -197,10 +205,9 @@ function sitePluginContext({ run, context, signal, plugins, lookup }: {
  */
 async function prepareAutomaticSitePlugins({ run, context, pinnedPrefix, plugins, signal, lookup, reporter }: {
   run: DurableRunHead & { principalId: string }; context: ReturnType<typeof parseRunStartContextRef>;
-  pinnedPrefix: string | null; plugins: PluginPreflightPorts; signal?: AbortSignal | undefined;
+  pinnedPrefix: string; plugins: PluginPreflightPorts; signal?: AbortSignal | undefined;
   lookup: () => Promise<DurableRunHead | undefined>; reporter: ErrorReporter;
-}, _options = {}): Promise<string | null> {
-  if (pinnedPrefix === null) return null;
+}, _options = {}): Promise<string> {
   const runId = run.runId;
   const abort = new AbortController();
   // A dropped preparation request releases this attempt. Durable pending answers can still

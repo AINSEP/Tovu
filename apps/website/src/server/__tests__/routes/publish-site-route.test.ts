@@ -781,6 +781,56 @@ test("publish-site: branch, teamId and projectName reach the provider port and a
   ]);
 });
 
+test("publish-site: the admin publish result names broken links and forms that nothing will receive", async (t) => {
+  const deps = testRouteDeps();
+  const originalLoad = deps.loadDeployTargets;
+  deps.loadDeployTargets = async ({ workspaceId }) => {
+    const registry = await originalLoad({ workspaceId });
+    const targets = registry.list().map((target): LoadedDeployTarget => ({
+      ...target,
+      module: {
+        ...target.module,
+        create() {
+          return {
+            id: target.descriptor.id,
+            async publish() { return { targetId: target.descriptor.id, url: "https://published.example.test", status: "ready" }; },
+            async checkReachability() { return { reachable: true }; },
+          };
+        },
+      },
+    }));
+    return { get: (id) => targets.find((target) => target.descriptor.id === id), list: () => targets, refusals: registry.refusals };
+  };
+  deps.formDestination = undefined;
+  deps.exportSiteBound = async ({ outputDir }) => ({
+    outputDir,
+    routes: { succeeded: [{ path: "/contact", kind: "page", outputFile: "contact/index.html", data: '<form method="post" action="/forms/contact/submit"></form>' }], failed: [] },
+    assets: { succeeded: [], failed: [] }, skippedManifestEntries: [], unreferencedThemeFiles: [],
+    droppedReferences: [
+      { page: "/", url: "/signin", attribute: "href", reason: "not-exported" },
+      { page: "/contact", url: "/forms/contact/submit", attribute: "action", reason: "needs-server" },
+    ],
+  });
+  const previousVercel = process.env.VERCEL_TOKEN;
+  t.after(() => restoreEnvVar("VERCEL_TOKEN", previousVercel));
+  process.env.VERCEL_TOKEN = "fake-vercel-route-warnings";
+  const { baseUrl, cookie } = await bootAuthenticated(createApp(deps), t);
+  const url = `${baseUrl}/api/admin/v1/workspaces/${deps.workspaceId}/${PUBLISH_PATH}`;
+
+  const trigger = await fetch(url, { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ target: "vercel", projectName: "Warnings Project" }) });
+  assert.equal(trigger.status, 202);
+  let after: { status: string; result?: { consentWarning?: string; formsWarning?: { forms: string[]; pages: string[] } } } = { status: "running" };
+  for (let attempt = 0; attempt < 200 && after.status === "running"; attempt++) {
+    await delay(20);
+    after = await (await fetch(url, { headers: { cookie } })).json();
+  }
+
+  assert.equal(after.status, "completed", JSON.stringify(after));
+  assert.equal(after.result?.consentWarning, "These links will not work on the published static site: /signin (on /).");
+  assert.deepEqual(after.result?.formsWarning?.forms, ["contact"]);
+  assert.deepEqual(after.result?.formsWarning?.pages, ["contact/index.html"]);
+});
+
 test("publish-site: netlify, cloudflare-pages and s3-compatible TRIGGER requests (not just their preview counterparts above) parse and start a real run (202)", async (t) => {
   const deps: ReturnType<typeof createRouteDeps> = { ...testRouteDeps() };
   const app = createApp(deps);

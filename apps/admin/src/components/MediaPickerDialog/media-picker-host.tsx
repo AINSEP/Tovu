@@ -2,7 +2,7 @@ import { MediaPickerDialog as JiniMediaPickerDialog } from "@jini-ai/cms/react/m
 import { ErrorNotice } from "@jini-ai/ui/panel-kit";
 import { useCachedLoader } from "@jini-ai/ui/fetch-query";
 import { useJiniMediaPicker } from "@jini-ai/admin/shell/components/MediaPickerDialog/JiniMediaPicker.hooks";
-import { TOVU_ERROR_REDACTION_OPTIONS } from "@tovu/contracts/secret-redaction";
+import { adminFailureNow, TOVU_ADMIN_ERROR_OPTIONS } from "@/lib/admin-error-options";
 import { apiErrorIdOf } from "../../lib/admin-http/request";
 import { useHostMediaPicker } from "../../integrations/jini-admin/module-context";
 import { defaultMediaPickerPort, useWiredMediaPickerDialog } from "./media-picker-dependencies.hooks";
@@ -36,7 +36,8 @@ export interface MediaPickerDialogProps {
 /** The host side of the Jini picker bridge: the CMS media list, the host redaction policy and the API incident id. */
 export const jiniMediaPickerHostArgs = {
   port: defaultMediaPickerPort,
-  errorRedaction: TOVU_ERROR_REDACTION_OPTIONS,
+  errorRedaction: TOVU_ADMIN_ERROR_OPTIONS,
+  now: adminFailureNow,
   errorIdOf: (cause: unknown) => apiErrorIdOf({ error: cause }),
   useCachedLoader,
 };

@@ -113,6 +113,7 @@ function enqueueingPlans(outbox: ObservedOutbox, jobs: Map<string, FormDeliveryQ
       const plan = await build();
       stored.set(key, plan);
       for (const job of plan.jobs) {
+        if ("message" in job.payload) throw new Error("expected no frozen email job: this composition prepares none");
         jobs.set(job.id, job.payload);
         await outbox.enqueue({ ...job, payload: { ...job.payload } });
       }

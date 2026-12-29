@@ -358,17 +358,24 @@ function isNativeConfirmation({ req, event }: { req: Request; event: AgUiEvent }
     fallbackMessage: "Approve this action?" }));
 }
 
+type AdminApprovalRefusal = Exclude<AdminRedemption, { kind: "resumed" }>;
+
 /** A verified timeout or failed answer: the only refusals that carry an incident id. */
-function refuseUnresumedApproval(
-  { res, result }: { res: Response; result: Extract<AdminRedemption, { kind: "answer-failed" | "timed-out" }> },
+function respondToAdminApprovalRefusal(
+  { res, result }: { res: Response; result: AdminApprovalRefusal },
   _optional = {},
 ): void {
-  const timedOut = result.kind === "timed-out";
-  const code = timedOut ? "APPROVAL_TIMED_OUT" : "APPROVAL_DELIVERY_FAILED";
-  const message = timedOut ? "The approval timed out. Check the run before repeating the action."
-    : "Approval delivery could not be confirmed. Check the run before repeating the action.";
+  // Avoid a second response if headers went out while the approval answer was pending.
+  if (res.headersSent) return;
+  if (result === "expired") {
+    respondToApiError({ res, code: "BAD_REQUEST", message: ADMIN_APPROVAL_EXPIRED });
+    return;
+  }
+  const failure = result.kind === "timed-out"
+    ? { status: 504, code: "APPROVAL_TIMED_OUT", message: "The approval timed out. Check the run before repeating the action." }
+    : { status: 502, code: "APPROVAL_DELIVERY_FAILED", message: "Approval delivery could not be confirmed. Check the run before repeating the action." };
   const details = result.errorId ? { details: { errorId: result.errorId } } : {};
-  if (!res.headersSent) respondToApiError({ res, code, message }, { status: timedOut ? 504 : 502, ...details });
+  respondToApiError({ res, code: failure.code, message: failure.message }, { status: failure.status, ...details });
 }
 
 /**
@@ -386,8 +393,10 @@ async function handleAdminAgUiResume(
   res.setHeader("Cache-Control", "no-store");
   const owner = getAuthedPrincipal(res).id;
   const result = await ports.approvals.redeemAgUiApproval({ input: req.body, owner });
-  if (result === "expired") { if (!res.headersSent) respondToApiError({ res, code: "BAD_REQUEST", message: ADMIN_APPROVAL_EXPIRED }); return; }
-  if (result.kind !== "resumed") { refuseUnresumedApproval({ res, result }); return; }
+  if (result === "expired" || result.kind !== "resumed") {
+    respondToAdminApprovalRefusal({ res, result });
+    return;
+  }
   const { checkpoint, runId } = result;
   await followDaemonRun({ req, res, requestId: randomUUID(), threadId: checkpoint.threadId, runId, parentRunId: checkpoint.parentRunId,
     daemonRunId: checkpoint.daemonRunId, owner, observability: ports.observability, approvals: ports.approvals },

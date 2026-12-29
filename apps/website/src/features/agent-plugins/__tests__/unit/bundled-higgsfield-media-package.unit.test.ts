@@ -132,7 +132,14 @@ test("enabling the plugin creates the higgsfield connection and no other, whatev
   const port = mcpTestPort({ repo, keyring, sealer: new AesGcmSecretSealer({ keyring }), clock: { nowMs: () => 0 } });
   const result = await provisionAgentPluginMcpServers(port, { workspaceId: "ws", pluginId: "higgsfield-media", servers, principalId: "owner" });
 
-  assert.deepEqual(result, { provisioned: ["higgsfield"], alreadyProvisioned: [], adopted: [], skipped: [], failed: [] });
+  // A login proxy declared for other hosts is reported as skipped without creating a connection.
+  assert.deepEqual(result, {
+    provisioned: ["higgsfield"],
+    alreadyProvisioned: [],
+    adopted: [],
+    skipped: [{ serverKey: "local-proxy", reason: "this host does not use the plugin's sign-in proxy" }],
+    failed: [],
+  });
   assert.deepEqual((await repo.listByWorkspaceId("ws")).map((row) => row.serverId), ["higgsfield"]);
 });
 

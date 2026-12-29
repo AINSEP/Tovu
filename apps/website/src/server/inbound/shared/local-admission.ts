@@ -1,7 +1,8 @@
+import { isLoopbackPeerAddress } from "@jini-ai/core/net";
 /** Tovu's private route classification. Never derive a listener from Host or forwarding headers. */
 import type { IncomingMessage } from "node:http";
 import type { Express, Request, RequestHandler, Response } from "express";
-import { isLoopbackAddress, localAccess as policy } from "@tovu/contracts/local-access";
+import { localAccess as policy } from "@tovu/contracts/local-access";
 import { resolveRuntimeMode } from "#src/contracts/core/runtime-mode";
 import { siteLocalAccess } from "../../runtime/boot/local-access.js";
 import type { SiteListener } from "../../runtime/boot/site-listener-origin.js";
@@ -80,7 +81,7 @@ function allowsSameOrigin({ internal, boot }: { internal: boolean; boot: RegExpE
 }
 
 function check(req: IncomingMessage, path: string, bound: SiteListener, access: Access, upgrade = false): Refusal | undefined {
-  if (!isLoopbackAddress({ address: bound.address })) return { status: 403, code: "LOCAL_ACCESS_REFUSED" };
+  if (!isLoopbackPeerAddress({ address: bound.address })) return { status: 403, code: "LOCAL_ACCESS_REFUSED" };
   const internal = CALLBACK.test(path) || HANDOFF.test(path);
   const boot = BOOT.exec(path);
   const verdict = policy.check({
@@ -111,7 +112,7 @@ export const requireLocalAdmission: RequestHandler = (req, res, next) => {
 function usesDirectAdmission({ supervisedDev, owned, local, bound }: {
   supervisedDev: boolean; owned: boolean; local: boolean; bound: SiteListener;
 }): boolean {
-  return supervisedDev || owned || (local && isLoopbackAddress({ address: bound.address }));
+  return supervisedDev || owned || (local && isLoopbackPeerAddress({ address: bound.address }));
 }
 
 /** Admin routes on a direct listener, the proxied admin shell, and the boot and callback routes on any listener. */

@@ -63,7 +63,7 @@ if (!rootElement) throw new Error("admin app root element is missing");
 const { tovuGuestRecovery } = window as Window & {
   tovuGuestRecovery?: NonNullable<Parameters<typeof mountAdminRoot>[1]>["guestRecovery"];
 };
-mountAdminRoot({
+export const adminRoot = mountAdminRoot({
   element: rootElement,
   createRoot: ReactDOM.createRoot,
   queryProvider: FetchQueryProvider,

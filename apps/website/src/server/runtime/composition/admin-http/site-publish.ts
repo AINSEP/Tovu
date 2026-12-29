@@ -171,6 +171,18 @@ export function registerAdminPublishTriggerRoute({ app, context, errors }: { app
   });
 }
 
+type PublishDestinationDeps = Pick<RouteDeps, "workspaceId" | "loadDeployTargets" | "publishContentPeerRepo" | "publishHistoryStore">;
+
+/** Both entry points use the same history and peer projection, with the caller's own peer permission. */
+export function publishDestinationReads({ deps }: { deps: PublishDestinationDeps }, _options = {}) {
+  return {
+    loadRegistry: () => deps.loadDeployTargets({ workspaceId: deps.workspaceId }),
+    listPeers: () => listPublishContentPeers({ deps: { repo: deps.publishContentPeerRepo }, input: { workspaceId: deps.workspaceId } }),
+    listDestinations: ({ registry, peers }: Pick<Parameters<typeof listPublishDestinations>[0], "registry" | "peers">) =>
+      listPublishDestinations({ workspaceId: deps.workspaceId, historyStore: deps.publishHistoryStore, registry, peers, peerKind: PUBLISH_PEER_HISTORY_KIND }),
+  };
+}
+
 export function registerAdminPublishDestinationsRoute({ app, context, errors }: { app: Express; context: PublishSiteContext; errors: RouteErrorPorts }, _optional: Record<string, never> = {}): void {
   const { deps } = context;
   return registerPublishDestinationsRoute({
@@ -180,9 +192,7 @@ export function registerAdminPublishDestinationsRoute({ app, context, errors }: 
       }),
     }, { failureWriter: ({ res, error }) => route.failure({ error, incident: (error, options) => { sendAdminFailure({ res, error, reporter: errors.reporter }, options); } }) }),
     workspaceId: deps.workspaceId,
-    loadRegistry: () => deps.loadDeployTargets({ workspaceId: deps.workspaceId }),
-    listPeers: () => listPublishContentPeers({ deps: { repo: deps.publishContentPeerRepo }, input: { workspaceId: deps.workspaceId } }),
-    listDestinations: ({ registry, peers }) => listPublishDestinations({ workspaceId: deps.workspaceId, historyStore: deps.publishHistoryStore, registry, peers, peerKind: PUBLISH_PEER_HISTORY_KIND }),
+    ...publishDestinationReads({ deps }),
     authorize: deps.authorize,
     authorizeForTrust: publishTrustAuthorizeFor,
     operation: "routes/system/publish-site",

@@ -1335,7 +1335,8 @@ test(`${BYOK_TURN_PATH}: a run-bound confirmation survives short store TTLs and 
     const result = afterAnswer.find(frame => frame.event === "agent" && frame.payload.type === "tool_result");
     assert.ok(result, "the parked call must resolve to a truthful result");
     assert.notEqual(result.payload.isError, true);
-    assert.deepEqual(JSON.parse(String(result.payload.content)), { removed: false, cancelled: true, note: "The user cancelled. Nothing was changed." });
+    assert.deepEqual(JSON.parse(String(result.payload.content)), { removed: false, cancelled: true, note: "The user cancelled. Nothing was changed.",
+      approvalCard: { decision: "declined", buttons: ["Permanently delete", "Cancel"], pressed: "Cancel", note: "This approval card is closed. Do not ask the person to press a button on it." } });
     assert.ok(afterAnswer.some(frame => frame.event === "end"), "the turn must complete normally");
     assert.equal(shortTtlStore.size(), 0, "the answered exchange is released");
   } finally {

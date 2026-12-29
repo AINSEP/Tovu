@@ -429,10 +429,12 @@ function readRefusalText(value: unknown): string | undefined {
 }
 
 function resolveHttpRefusal({ body, message, httpCode }: { body: unknown; message: string; httpCode: string }) {
-  const refusal: Record<string, unknown> = isRecord(body) ? body : {};
-  const reference = readRefusalText(refusal.errorId);
-  const reason = readRefusalText(refusal.error) ?? message;
-  return { message: reference ? reason + ` Error ID: ${reference}` : reason, code: readRefusalText(refusal.code) ?? httpCode };
+  const decoded = decodeApiError({ body }, { fallbackMessage: message });
+  const reason = readRefusalText(decoded.message) ?? message;
+  const reference = readRefusalText(decoded.errorId);
+  // The server's canonical refusal may already include its incident reference in the message.
+  const publicMessage = reference && !reason.includes(reference) ? `${reason} Error ID: ${reference}` : reason;
+  return { message: publicMessage, code: readRefusalText(decoded.code) ?? httpCode };
 }
 
 async function settleRefusal({ response, ctx }: { response: Response; ctx: EventContext }, _options = {}) {

@@ -36,6 +36,7 @@ import { consentToolHost } from "#src/features/consent/host-bindings";
 import { createTovuPluginHost } from "./plugin-host.js";
 import { contributeSiteGuideTools } from "./site-guide-tools.js";
 import { contributeAgentPauseTools } from "./agent-pause-tools.js";
+import { contributeAssistantProviderSettingsTools } from "./assistant-provider-settings-tools.js";
 import { contributeAdminStatusTools } from "./admin-status-tools.js";
 import { contributeLocalAccessTools, type LocalAccessToolHost } from "#src/features/settings/local-access-tools";
 import { contributeRoutineTools, type RoutineToolHost } from "#src/features/routines/routine-tool-registrations";
@@ -68,9 +69,8 @@ import { contributeMailStatusTools } from "#src/features/mail-status/tool-regist
 import { contributeMailProviderTools } from "#src/features/mail-status/provider-tool-registrations";
 import { contributeMailDeliveryTools } from "#src/features/mail-status/delivery-tool-registrations";
 import { planMailDeliveryCaptureClear } from "./mail-capture-clear-planner.js";
-import { createStorageToolContributor } from "#src/features/storage/tool-registrations";
 import { approvalToolHandler } from "#src/contracts/core/human-confirm";
-import { PROTECTED_CONTENT_MESSAGE, storageToolPorts, type SiteStoragePort } from "./modules/storage-routes.js";
+import { installStorageTools, type SiteStoragePort } from "./modules/storage-routes.js";
 import { buildDiagnostics, diagnosticsRisk } from "./admin-operations.js";
 import { processServerLogSource } from "#src/features/server-logs/process-source";
 import { contributeObservabilityTools } from "@jini-ai/observability/tool-registrations";
@@ -117,11 +117,12 @@ import { contributePluginSourceTools } from "#src/features/plugin-runtime/source
 import { contributeSkillsInstallTools } from "@jini-ai/agentic/skills/site/install-tool";
 import { contributeSkillsManageTools } from "#src/features/skills/manage-tools";
 import { contributePluginPreviewTools } from "#src/features/plugin-runtime/preview-tool";
-import { contributeThemeSaveOriginalTools } from "#src/features/theme/tool-registrations";
+import { contributeThemeOriginalReleaseTools, contributeThemeSaveOriginalTools } from "#src/features/theme/tool-registrations";
 import { contributeFsCustomRootTools } from "#src/features/fs-files/custom-root-tool";
 import { contributePublishCredentialVerifyTools } from "#src/features/deployments/tool-registrations";
 import { toPublishContentDeps } from "../../inbound/admin-http/routes/publish-content/deps.js";
 import { bindApprovalPreconditions } from "./approval-preconditions.js";
+import { contributePublishBackstopTools } from "./publish-backstop-tools.js";
 import { contributePublishContentTools } from "#src/features/publish-content/tool-registrations";
 import { installFirstPartyPublishContentTypes } from "./publish-content-manifest.js";
 import { contributePostTools } from "#src/features/post/tool-registrations";
@@ -461,7 +462,6 @@ export function installFirstPartyToolContributors(
   installStorageTools(contributions, { siteStorage });
 }
 
-const STORAGE_TOOL_COPY = { protectedContent: PROTECTED_CONTENT_MESSAGE, cardTitle: "Clean up this site's storage?", confirmLabel: "Clean up" };
 
 function installSitesListTools({ contributions }: { contributions: AssistantToolContributions }, _optional = {}): void {
   const sitesList = contributeSitesListTools();
@@ -484,7 +484,8 @@ function installPostTools({ contributions }: { contributions: AssistantToolContr
 function installSiteUpdateTools({ contributions }: { contributions: AssistantToolContributions }, _optional = {}): void {
   // Site update: absent unless the host composes a platform runtime as `siteUpdateRuntime` (desktop, self-hosted).
   // Only apply is now gated on that runtime; the status read can report unavailability.
-  contributions.contributors.register({ contribution: { ...contributeSiteUpdateTools(), build: (deps: AssistantToolRegistryDeps & { siteUpdateRuntime?: SiteUpdateCheckRuntime | null; ownerPrincipalId?: Promise<string> }, surfaces) => contributeSiteUpdateTools().build({
+  const siteUpdate = contributeSiteUpdateTools();
+  contributions.contributors.register({ contribution: { ...siteUpdate, build: (deps: AssistantToolRegistryDeps & { siteUpdateRuntime?: SiteUpdateCheckRuntime | null; ownerPrincipalId?: Promise<string> }, surfaces) => siteUpdate.build({
     authorize: ({ ctx, permission }) => requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: deps.authorize }), workspaceId: deps.workspaceId, principalId: ctx.principal.id, permission }, { entityType: "site-update" }),
     // No owner id composed means no principal can match it, so every update approval is refused.
     readOwnerId: async () => { if (!deps.ownerPrincipalId) throw new Error("The installation owner is not known."); return await deps.ownerPrincipalId; },
@@ -492,17 +493,6 @@ function installSiteUpdateTools({ contributions }: { contributions: AssistantToo
     reportStatusFailure: ({ error }) => deps.tracker?.error({ error: redactedTovuError({ error }) }, { context: { operation: "site-update:status" } }),
     build: processBuildRelease({}),
   }, surfaces) } });
-}
-
-/** ST-15c: the owner-only storage tools over the serving port; the owner id is read from the built deps. */
-function installStorageTools(contributions: AssistantToolContributions, { siteStorage }: { siteStorage?: SiteStoragePort }) {
-  const bind = (ownerPrincipalId: () => Promise<string>) => createStorageToolContributor({
-    ...storageToolPorts({ storage: siteStorage, ownerPrincipalId }, {}), approval: { handler: approvalToolHandler }, copy: STORAGE_TOOL_COPY,
-  }, {});
-  contributions.contributors.register({ contribution: {
-    domain: "system-storage", risk: bind(async () => "").risk,
-    build: (deps, surfaces) => bind(async () => deps.ownerPrincipalId).build(deps, surfaces),
-  } });
 }
 
 function installStatusAndAgentTools(contributions: AssistantToolContributions, getFindPublishCandidate: () => () => ReturnType<typeof findCandidateDestination>, getPublishTrustProvisioning: () => PublishTrustProvisioningPort) {
@@ -543,15 +533,17 @@ function installStatusAndAgentTools(contributions: AssistantToolContributions, g
   // header for why the two halves use different wiring seams.
   contributions.contributors.register({ contribution: contributeIdentityPolicyListPermissionsTools({ policy: { permission: "role.manage", policyReadToolId: "content_read.identity_policy" } }) });
   installSitesListTools({ contributions });
-  contributions.contributors.register({ contribution: { ...contributePublishContentDisconnectTools(), build: (deps, surfaces) => contributePublishContentDisconnectTools().build({ ...deps, findPublishCandidate: deps.findPublishCandidate ?? getFindPublishCandidate(), publishTrustProvisioning: deps.publishTrustProvisioning ?? getPublishTrustProvisioning() }, surfaces) } });
+  const disconnect = contributePublishContentDisconnectTools();
+  contributions.contributors.register({ contribution: { ...disconnect, build: (deps, surfaces) => disconnect.build({ ...deps, findPublishCandidate: deps.findPublishCandidate ?? getFindPublishCandidate(), publishTrustProvisioning: deps.publishTrustProvisioning ?? getPublishTrustProvisioning() }, surfaces) } });
   contributions.contributors.register({ contribution: contributeThemeSetPagePublishedTools() });
   contributions.contributors.register({ contribution: contributeAgentPluginSearchTools() });
   // `agent_plugin_connect` (S-G1, 2026-09-27 Supabase-agent-plugin v2 plan) — the generic "connect
   // this plugin's account" tool any OAuth-authenticated Agent Plugin uses. Its access-token
   // fallback now uses credential_save with kind agent-plugin-token below. Static, same seam as `search_agent_plugin_local` above.
-  contributions.contributors.register({ contribution: { ...contributeAgentPluginConnectTools(), build: (deps, surfaces) => {
+  const connect = contributeAgentPluginConnectTools();
+  contributions.contributors.register({ contribution: { ...connect, build: (deps, surfaces) => {
     const loadCards = createPluginCredentialCardsLoader({ agentPluginLayout: deps.agentPluginLayout, loadMailCards: deps.loadPluginCredentialCards ?? (async () => []) }, { loginCallbackOrigin: deps.originRegistry });
-    return contributeAgentPluginConnectTools().build({ ...deps,
+    return connect.build({ ...deps,
       ...composeAgentPluginConnectServices({ loadCards, httpClient: deps.customCredentialsHttpClient,
         externalMcpOAuth: deps.externalMcpOAuth, apiConnections: deps.apiConnections }),
     }, surfaces);
@@ -569,12 +561,16 @@ function installMediaTools({ contributions, mediaVideoPorts, mediaConversionPort
     catalog: buildImageTransformAgentToolCatalog({ sourceSchema: ASSET_SOURCE_SCHEMA, fsReadPermission: FS_FILES_READ_PERMISSION }),
     approval: { approvalToolHandler, describeWriteBatch: ({ batch, toolId }) => describeWriteBatch(batch, { toolId }) },
     destinationKit: { requireAssetDestination, prepareAssetWrites, writeAssetFiles },
-    bindDeps: ({ deps }) => ({ destination: bindAssetDestinationDeps({ deps: { ...deps, resolveImportedMediaUrls: resolveMediaPublicUrls, assetHost: bindAssetHost(deps) } }),
-      source: { readAsset: input => readAssetSource({ deps: { ...deps, resolveImportedMediaUrls: resolveMediaPublicUrls, assetHost: bindAssetHost(deps) }, ...input }) },
-      imageCodec: deps.imageCodec, refuseUnexpectedKeys,
-      isFsShapeRejection: ({ error }) => error instanceof FsFilePathError || error instanceof FsWriteInputError,
-      isThemeShapeRejection: input => bindAssetHost(deps).isThemeShapeRejection(input), isImportShapeRejection,
-    }),
+    bindDeps: ({ deps }) => {
+      const assetHost = bindAssetHost(deps);
+      const assetDeps = { ...deps, resolveImportedMediaUrls: resolveMediaPublicUrls, assetHost };
+      return { destination: bindAssetDestinationDeps({ deps: assetDeps }),
+        source: { readAsset: input => readAssetSource({ deps: assetDeps, ...input }) },
+        imageCodec: deps.imageCodec, refuseUnexpectedKeys,
+        isFsShapeRejection: ({ error }) => error instanceof FsFilePathError || error instanceof FsWriteInputError,
+        isThemeShapeRejection: assetHost.isThemeShapeRejection, isImportShapeRejection,
+      };
+    },
   }) });
   contributions.contributors.register({ contribution: contributeMediaViewVideoTools({ ports: mediaVideoPorts, catalog: createMediaViewVideoCatalog({ mediaAssetReadToolId: "content_read.media_asset" }) }, {}) });
   contributions.contributors.register({ contribution: contributeMediaGenerationTools({ resolvePublicUrls: resolveMediaPublicUrls }) });
@@ -654,6 +650,7 @@ function installPublishingAndPluginTools(contributions: AssistantToolContributio
   contributions.contributors.register({ contribution: contributeSkillsManageTools() });
   contributions.contributors.register({ contribution: contributePluginPreviewTools() });
   contributions.contributors.register({ contribution: contributeThemeSaveOriginalTools() });
+  contributions.contributors.register({ contribution: contributeThemeOriginalReleaseTools() });
   contributions.contributors.register({ contribution: contributeFsCustomRootTools() });
   contributions.contributors.register({ contribution: contributePublishCredentialVerifyTools() });
   installPostTools({ contributions });
@@ -670,6 +667,7 @@ function installPublishingAndPluginTools(contributions: AssistantToolContributio
   // Publish dialog — see that feature's `tool-registrations.ts` header.
   // Pull planning/execution also use this domain. Inject the HTTP importer's complete projection
   // so registered content types see the same ports through either entry point.
+  contributions.contributors.register({ contribution: contributePublishBackstopTools() });
   const publishContentContributor = contributePublishContentTools<AssistantToolRegistryDeps>({ buildPublishContentDeps: deps => ({ ...toPublishContentDeps(deps), findPublishCandidate: deps.findPublishCandidate ?? getFindPublishCandidate() }) });
   contributions.contributors.register({ contribution: { ...publishContentContributor, build: (deps, surfaces) => publishContentContributor.build({ ...deps, findPublishCandidate: deps.findPublishCandidate ?? getFindPublishCandidate(), publishTrustProvisioning: deps.publishTrustProvisioning ?? getPublishTrustProvisioning() }, surfaces) } });
   // Those tools count and publish whatever the publish-content TYPE registry holds, and the agent
@@ -696,6 +694,7 @@ function installPublishingAndPluginTools(contributions: AssistantToolContributio
   // H4: the owner-approved resume of agent work the assistant switch paused (`agent-pause-gate.ts`).
   contributions.contributors.register({ contribution: contributeAgentPauseTools({}) });
   contributions.contributors.register({ contribution: contributeAdminStatusTools() });
+  contributions.contributors.register({ contribution: contributeAssistantProviderSettingsTools() });
   installSiteUpdateTools({ contributions });
   contributions.contributors.register({ contribution: contributeAssistantHistoryTools({}, {}) });
   contributions.contributors.register({ contribution: contributeSitesTools() });

@@ -167,7 +167,7 @@ async function pullOne(
   try {
     const pulled = await pullFromFormDestination({ module, scope, destination, kit,
       importPage: ({ items, destinationKey }) => importCounted({ forms, committed, items, importPage: () => importRemoteFormSubmissions({ deps: { definitionRepo: deps.formDefinitionRepo, submissionRepo: deps.formSubmissionRepo,
-        receipts: deps.receipts, outbox: deps.outbox, clock: deps.clock, idGen: deps.idGen }, workspaceId, destinationKey, items }) }) });
+        receipts: deps.receipts, outbox: deps.outbox, clock: deps.clock, idGen: deps.idGen }, workspaceId, destinationKey, items }) }, optional) });
     return { report: { ...base, ...sumPages({ pages: pulled.pages }), pulled: pulled.pulled, acknowledged: pulled.acknowledged, hasMore: pulled.hasMore }, forms: [...forms.values()] };
   } catch (error) {
     const reference = deps.idGen.newId();
@@ -175,9 +175,6 @@ async function pullOne(
     const message = error instanceof Error ? error.message : String(error);
     return { report: { ...emptyReport({ scope, destination }), ...sumPages({ pages: committed }),
       error: `${message} If it fails again, report reference ${reference}: the site's server log has the details.` }, forms: [...forms.values()] };
-  } finally {
-    // A failure while logging or constructing the report cannot undo committed pages.
-    if (committed.some(page => page.imported > 0)) optional.onImported?.();
   }
 }
 
@@ -187,12 +184,14 @@ async function pullOne(
  * @throws whatever the import throws. @complexity O(rows). */
 async function importCounted(
   required: { forms: Map<string, SlugPullCounts>; committed: RemoteImportResult[]; items: readonly RemoteSubmissionInput[]; importPage: () => Promise<RemoteImportResult> },
-  _optional: Record<string, never> = {},
+  { onImported }: { onImported?: () => void } = {},
 ): Promise<RemoteImportResult> {
   const { forms, items } = required;
   try {
     const page = await required.importPage();
     required.committed.push(page);
+    // A failure while logging or constructing the report cannot undo committed pages.
+    if (page.imported > 0) onImported?.();
     for (const counts of page.forms) addCounts({ forms, counts: { ...counts, failed: 0 } });
     return page;
   } catch (error) {

@@ -44,6 +44,26 @@ import { realToolCatalog } from './real-tool-catalog.fixture.js';
 
 const GOLDEN_URL = new URL('./fixtures/moved-tools.golden.json', import.meta.url);
 const STATIC_IDS = ['search_agent_plugin_local', 'agent_plugin_write_note', 'provider_status', 'credential_save', 'agent_plugin_connect'];
+// Exact wire cost for each reviewed addition, including its separator in the full catalog.
+const ADDED_COMMAND_BYTES = {
+  plugins_get_preview_status: 1397,
+  theme_restore_original_release: 391,
+  publish_backstop_status: 1149,
+  publish_backstop_get_run: 1405,
+  publish_backstop_plan: 791,
+  publish_backstop_send: 700,
+  publish_backstop_undo: 336,
+  deployment_list_publish_destinations: 1246,
+  assistant_set_execution_provider_settings: 1379,
+  assistant_set_visitor_provider_settings: 1314,
+};
+// A clean install at the upgrade's starting revision emits 135 more bytes than the original
+// receipt with the same 375 commands. The reviewed consent copy adds 19 bytes to each page
+// writer, and the held-back theme restore description adds another 16 bytes.
+// In 0.7.64 the confirmed-send descriptions add 278 bytes for member sign-in links,
+// 148 for newsletter confirmation resends and 248 for newsletter test sends.
+const EXISTING_CATALOG_BYTE_DELTA = 135 + 19 + 19 + 16 + 278 + 148 + 248;
+
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
 type Descriptor = { id: string; description?: string; inputSchema?: unknown; sideEffects?: unknown; readOnly?: unknown; timeoutMs?: unknown; metadata?: unknown };
 type Resource = { resource: { uri: string; mimeType: string; text: string } };
@@ -78,7 +98,11 @@ async function tools() {
   try { for (const d of plugin.registry.list({}) as Descriptor[]) out[d.id] = tool(d); } finally { await plugin.cleanup(); }
   const exec = await bootFixture();
   for (const d of exec.registry.list({}) as Descriptor[]) out[d.id] = tool(d);
-  const catalogBytes = Buffer.byteLength(JSON.stringify(listed.map(d => ({ id: d.id, description: d.description, inputSchema: d.inputSchema }))));
+  const entries = listed.map(({ id, description, inputSchema }) => ({ id, description, inputSchema }));
+  const catalogBytes = Buffer.byteLength(JSON.stringify(entries));
+  const added = entries.filter(entry => Object.hasOwn(ADDED_COMMAND_BYTES, entry.id));
+  const addedBytes = Object.fromEntries(added.map(entry => [entry.id, Buffer.byteLength(JSON.stringify(entry)) + 1]));
+  assert.deepEqual(addedBytes, ADDED_COMMAND_BYTES, 'exact wire contribution of every reviewed addition');
   const denied = await createToolExecutor({ registry }).execute({ toolId: 'provider_status', principal: { id: 'nobody' }, run: { id: 'run' }, input: {} }, {});
   return { tools: out, catalog: { names: listed.length, bytes: catalogBytes }, staticDenied: outcome(denied as never) };
 }
@@ -173,8 +197,15 @@ test('moved tools, cards, approvals and counters match the golden recorded befor
   const json = `${JSON.stringify({ ...(await tools()), cards: await cards(), approvals: await approvals(), counters: await counters() }, null, 2)}\n`;
   // Compared as serialized JSON: symbol-keyed batch markers on schemas are not emitted to a model.
   const actual = JSON.parse(json) as Record<string, unknown>;
-  if (process.env.MOVED_TOOLS_GOLDEN_WRITE === '1') writeFileSync(GOLDEN_URL, json);
+  const writing = process.env.MOVED_TOOLS_GOLDEN_WRITE === '1';
+  if (writing) writeFileSync(GOLDEN_URL, json);
   const golden = JSON.parse(readFileSync(GOLDEN_URL, 'utf8'));
-  for (const section of Object.keys(golden)) assert.deepEqual(actual[section], golden[section], section);
-  assert.deepEqual(Object.keys(actual).sort(), Object.keys(golden).sort());
+  const addedBytes = Object.values(ADDED_COMMAND_BYTES);
+  const catalog = writing ? golden.catalog : {
+    names: golden.catalog.names + addedBytes.length,
+    bytes: golden.catalog.bytes + EXISTING_CATALOG_BYTE_DELTA + addedBytes.reduce((sum, bytes) => sum + bytes, 0),
+  };
+  const expected = { ...golden, catalog };
+  for (const section of Object.keys(expected)) assert.deepEqual(actual[section], expected[section], section);
+  assert.deepEqual(Object.keys(actual).sort(), Object.keys(expected).sort());
 });

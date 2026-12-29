@@ -58,6 +58,8 @@ const controls = {
   runCredentials: undefined as ReturnType<typeof access.createRunScopedCredentials> | undefined,
   /** The bridge injection the scope hands its agent executor (whose launch mints each run's credential). */
   injection: undefined as NonNullable<Parameters<typeof daemon.createAgentExecutor>[1]>["mcpJsonInjection"],
+  /** The delete and personal-tool approval ports the scope hands its agent executor. */
+  approvalPorts: [] as unknown[],
   deps: undefined as core.AgentDaemonCoreDeps | undefined,
   /** The real host deps the scope hands Jini's delegated route list (the route list itself is stubbed). */
   delegatedDeps: undefined as Parameters<typeof http.delegatedToolRoutes>[0]["deps"] | undefined,
@@ -199,6 +201,7 @@ mock.module("@jini-ai/daemon", { namedExports: { ...daemon,
   createAgentExecutor: (_required: Parameters<typeof daemon.createAgentExecutor>[0], optional: Parameters<typeof daemon.createAgentExecutor>[1]) => {
     const augmenter: PromptAugmenter | undefined = optional?.promptAugmenter;
     controls.injection = optional?.mcpJsonInjection;
+    controls.approvalPorts = [optional?.personalToolApproval, optional?.nativeDeleteApproval];
     return { run: async (required: daemon.AgentExecutorRunInput, options: Partial<daemon.AgentExecutorRunInput> = {}) => {
       controls.launches.push({ ...required, ...options }); controls.note("dispatch");
       await controls.overlay?.promise;
@@ -581,7 +584,8 @@ test("dispatch failure retains its error object and CLI execution stage", async 
     assert.equal(incidents.forwarded[0]?.context?.attributes?.incidentId, id);
     assert.equal(incidents.forwarded[0]?.context?.attributes?.stage, "cli-execution");
     assert.equal(controls.failures.length, 1);
-    assert.equal(controls.failures[0]?.message, `The assistant could not start this execution attempt. Send your message again. Reference ${id}.`);
+    assert.equal(controls.failures[0]?.message,
+      `The assistant could not start. Correct the reported cause, then send again.\nStartup stage: CLI execution\nCause: dispatch sentinel\nReference ${id}.`);
   } finally { await h.close(); }
 });
 
@@ -628,8 +632,17 @@ test("a bridge credential minted for a live run admits its claim calls until the
   } finally { await h.close(); }
 });
 
+test("the executor gets both approval ports, so a full-access run is not refused for lack of a delete card", async () => {
+  const h = await harness();
+  try {
+    assert.equal(controls.approvalPorts.length, 2);
+    for (const port of controls.approvalPorts) assert.equal(typeof port, "object");
+  } finally { await h.close(); }
+});
+
 // Mutations: drop the revoked-run check from principalOfLiveRun; mint through a fixed run id instead of the launch's.
 // (Lowering revokes the run's existing token itself, so only a credential minted after it isolates the check.)
+
 test("the bridge credential the executor mints for a run is admitted until tool access is lowered, then cannot be re-minted", { timeout: 10_000 }, async () => {
   const h = await harness();
   try {
@@ -709,7 +722,8 @@ test("a run naming an attachment the opened store never registered fails before 
     assert.equal(response.status, 201);
     const runId = ((await response.json()) as { run: { id: string } }).run.id;
     await until(() => controls.failures.length === 1);
-    assert.deepEqual(controls.failures.map(failure => [failure.runId, failure.message]), [[runId, "The assistant could not start: an attached file could not be read."]]);
+    assert.deepEqual(controls.failures.map(failure => failure.runId), [runId]);
+    assert.match(controls.failures[0]!.message, /\nStartup stage: attachment preparation\nCause: .+\nReference ERR-/s);
     assert.equal(controls.launches.length, 0);
     assert.equal((await h.scope.lifecycle.get({ runId }))?.state, "failed");
   } finally { await h.close(); }

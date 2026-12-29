@@ -16,6 +16,7 @@ import { getThemesAgentToolCatalog } from "../../features/theme/agent-tools.js";
 import { type RegistryDepsWithoutLimiter, toAssistantRegistryDeps } from "#src/assistant/__tests__/fixtures/registry-deps";
 import { toolSearchKeywords } from "../tool-search-keywords.js";
 
+import { contributeThemeOriginalReleaseTools } from "#src/features/theme/restore-original-release-tool";
 import { contributeThemesTools } from "../../features/theme/tool-registrations.js";
 
 const contributions = {
@@ -26,6 +27,7 @@ const contributions = {
 
 contributions.contributors.clear({});
 contributions.contributors.register({ contribution: contributeThemesTools() });
+contributions.contributors.register({ contribution: contributeThemeOriginalReleaseTools() });
 
 /**
  * @file `theme_reset_file` and `theme_copy_file` — the last two gaps
@@ -133,7 +135,7 @@ function executionContext(input: Record<string, unknown> | undefined): ToolExecu
 }
 
 function wired(deps: RegistryDepsWithoutLimiter, toolId: string): ToolRegistration {
-  const found = buildConfirmedAssistantToolRegistrations({ routeDeps: toAssistantRegistryDeps({ routeDeps: deps }), options: { contributions } }).find((r) => r.descriptor.id === toolId);
+  const found = buildConfirmedAssistantToolRegistrations({ routeDeps: toAssistantRegistryDeps({ routeDeps: deps }), options: { contributions } }, { confirmPlanTools: ["theme_restore_original_release"] }).find((r) => r.descriptor.id === toolId);
   assert.ok(found, `expected '${toolId}' to be wired`);
   return found;
 }
@@ -345,6 +347,29 @@ test("theme_reset_file: a built theme's generated-readonly file is refused outri
     /read-only/
   );
   assert.equal(readFile(themesDir, "compiled", "pages/index.html"), before);
+});
+
+test("the assistant can restore an entire generated release without touching authored sources", async (t) => {
+  const { deps, themesDir } = fakeRouteDeps();
+  t.after(() => fs.rmSync(themesDir, { recursive: true, force: true }));
+  const original = path.join(themesDir, THEME_CATALOG_DIR, "static", "compiled");
+  fs.mkdirSync(path.join(original, "pages"), { recursive: true });
+  fs.writeFileSync(path.join(original, "theme.json"), COMPILED_MANIFEST);
+  fs.writeFileSync(path.join(original, "pages", "index.html"), "<html><body>original</body></html>");
+  const live = path.join(themesDir, "static", "compiled");
+  fs.writeFileSync(path.join(live, "pages", "new.html"), "<html><body>new</body></html>");
+  const registration = wired(deps, "theme_restore_original_release");
+  const ctx = executionContext({ themeId: "compiled" });
+  const changedPath = path.join(live, "pages", "new.html");
+  await assert.rejects(async () => registration.handler(ctx, { emitSurface: async () => {
+    fs.writeFileSync(changedPath, "<html><body>changed during approval</body></html>");
+  } }), /changed while approval was open/);
+  assert.equal(fs.readFileSync(changedPath, "utf8"), "<html><body>changed during approval</body></html>");
+  const result = await registration.handler(ctx);
+  assert.deepEqual(result, { restored: true, themeId: "compiled", restoredFiles: ["pages/index.html"] });
+  assert.equal(fs.readFileSync(path.join(live, "pages", "index.html"), "utf8"), "<html><body>original</body></html>");
+  assert.equal(fs.existsSync(path.join(live, "pages", "new.html")), false);
+  assert.equal(fs.readFileSync(path.join(live, "src", "Header.tsx"), "utf8"), "source");
 });
 
 test("theme_reset_file: a path inside .trash/ is refused — restore it first", async () => {

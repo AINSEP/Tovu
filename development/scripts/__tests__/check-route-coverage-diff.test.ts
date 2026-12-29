@@ -6,7 +6,7 @@ import path from "node:path";
 import test from "node:test";
 
 import { evaluateFileTiers, resolveBaseRef, ZERO_SHA } from "../check-route-coverage-diff.js";
-import type { FileCoverage } from "@jini-ai/devops/checks/coverage";
+import { parseLcov, type FileCoverage } from "@jini-ai/devops/checks/coverage";
 
 /**
  * @file Direct coverage for `resolveBaseRef`'s push-event fallback — the fix for a real gap found
@@ -21,6 +21,19 @@ import type { FileCoverage } from "@jini-ai/devops/checks/coverage";
 
 function fileCoverage(overrides: Partial<FileCoverage>): FileCoverage {
   return { file: "src/server/routes/site/example.ts", lf: 0, lh: 0, brf: 0, brh: 0, fnf: 0, fnh: 0, ...overrides };
+}
+
+/** Model an LCOV producer that records every branch and the executed source line. */
+function detailedCoverage({ brf, brh }: { brf: number; brh: number }): FileCoverage {
+  const branches = Array.from({ length: brf }, (_, index) => `BRDA:1,0,${index},${index < brh ? 1 : 0}`);
+  const text = [
+    "SF:src/server/routes/site/example.ts",
+    "DA:1,1", "LF:1", "LH:1", "FNF:0", "FNH:0",
+    ...branches, `BRF:${brf}`, `BRH:${brh}`, "end_of_record",
+  ].join("\n");
+  const [record] = parseLcov({ text, repoRoot: process.cwd() });
+  assert.ok(record, "the LCOV parser must load the detailed fixture");
+  return record;
 }
 
 const ARGV_NO_POSITIONAL = ["node", "check-route-coverage-diff.ts"];
@@ -108,8 +121,8 @@ test("evaluateFileTiers: neither tier has a record — fails both, no vacuous pa
   assert.equal(result.integration.pctValue, 0);
 });
 
-test("evaluateFileTiers: brf 0 in the unit record vacuously passes both tiers, even with no integration record at all", () => {
-  const unitRec = fileCoverage({ brf: 0, brh: 0 });
+test("evaluateFileTiers: a measured branchless unit record vacuously passes both tiers, even with no integration record at all", () => {
+  const unitRec = detailedCoverage({ brf: 0, brh: 0 });
   const result = evaluateFileTiers("src/server/routes/site/example.ts", unitRec, undefined);
   assert.equal(result.ok, true);
   assert.equal(result.unit.ok, true);
@@ -118,12 +131,18 @@ test("evaluateFileTiers: brf 0 in the unit record vacuously passes both tiers, e
   assert.equal(result.integration.pctValue, 100);
 });
 
-test("evaluateFileTiers: brf 0 in the integration record (unit record absent) still vacuously passes both tiers", () => {
-  const integrationRec = fileCoverage({ brf: 0, brh: 0 });
+test("evaluateFileTiers: a measured branchless integration record (unit record absent) still vacuously passes both tiers", () => {
+  const integrationRec = detailedCoverage({ brf: 0, brh: 0 });
   const result = evaluateFileTiers("src/server/routes/site/example.ts", undefined, integrationRec);
   assert.equal(result.ok, true);
   assert.equal(result.unit.ok, true);
   assert.equal(result.integration.ok, true);
+});
+
+test("evaluateFileTiers does not excuse a missing tier from an unmeasured branchless summary", () => {
+  const result = evaluateFileTiers("src/server/routes/site/example.ts", fileCoverage({ brf: 0, brh: 0 }), undefined);
+  assert.equal(result.ok, false);
+  assert.equal(result.integration.pctValue, 0);
 });
 
 test("evaluateFileTiers: real branches, unit >= 99% and integration >= 95% — passes both", () => {
@@ -216,13 +235,13 @@ test("CLI selects changed routes, loads both LCOV tiers, and returns failure or 
 
 test("evaluateFileTiers applies each threshold to that tier's own branch total", () => {
   const file = "src/server/routes/site/example.ts";
-  const unit = fileCoverage({ brf: 100, brh: 99 });
-  const passing = evaluateFileTiers(file, unit, fileCoverage({ brf: 80, brh: 76 }));
+  const unit = detailedCoverage({ brf: 100, brh: 99 });
+  const passing = evaluateFileTiers(file, unit, detailedCoverage({ brf: 80, brh: 76 }));
   assert.equal(passing.ok, true);
   assert.equal(passing.unit.pctValue, 99);
   assert.equal(passing.integration.pctValue, 95);
 
-  const failing = evaluateFileTiers(file, unit, fileCoverage({ brf: 80, brh: 75 }));
+  const failing = evaluateFileTiers(file, unit, detailedCoverage({ brf: 80, brh: 75 }));
   assert.equal(failing.ok, false);
   assert.equal(failing.unit.ok, true);
   assert.equal(failing.integration.pctValue, 93.75);

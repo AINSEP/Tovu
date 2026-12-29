@@ -1,6 +1,5 @@
 import { DISPOSABLE_RETENTION } from "@tovu/contracts/disposable-retention";
 import { AGENT_BEHAVIOR_NAMESPACE, AGENT_BEHAVIOR_SWITCHES } from "@tovu/contracts/agent-behavior";
-import { EXECUTION_PROVIDER_KEYS_KEY, EXECUTION_PROVIDER_KEYS_NAMESPACE } from "@tovu/contracts/execution-provider-keys";
 import { CREDENTIAL_MESSAGE_POLICY } from "@tovu/contracts/credential-message-policy";
 import { withVisitorAssistantSettings } from "./visitor-assistant-settings-tools.js";
 import { withSiteTitleFacts, type SiteTitleReadDeps } from "./site-title-read-tools.js";
@@ -15,7 +14,7 @@ import { ASSISTANT_SUBAGENTS_NAMESPACE, ASSISTANT_SUBAGENTS_WRITE_REASON } from 
  * @file Settings' agent-tool registrations — adapted from `@jini-ai/core/settings`.
  *
  * The package owns the catalog, validation and writes. This host adapter supplies the shared
- * human card for the six assistant execution escalations and the existing site-title validator.
+ * validation for assistant execution settings and the existing site-title validator.
  * It contributes those tools through the same registration seam used before value writes existed.
  *
  * Converted to the standard `registerToolContributor` pattern 2026-08-17, the last domain to do so —
@@ -42,7 +41,7 @@ import { ASSISTANT_SUBAGENTS_NAMESPACE, ASSISTANT_SUBAGENTS_WRITE_REASON } from 
 import type { ToolContributor } from "@jini-ai/core";
 import type { ToolRegistration } from "@jini-ai/core";
 import { buildSettingsRegistrations as buildCmsSettingsRegistrations, AGENT_WRITE_CONFIRMATION_SETTINGS, AGENT_WRITE_DENIED_SETTINGS, settingsDerivedRisk, type AgentSettingWriteRule } from "@jini-ai/core/settings";
-import { approvalToolHandler } from "#src/contracts/core/human-confirm";
+import { approvalToolHandler, settingsApprovalToolHandler } from "#src/contracts/core/human-confirm";
 import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import { validateRuntimeSelection } from "@jini-ai/agent-runtime";
 import { DEDICATED_SETTINGS_WRITERS, set } from "./settings-write-policies.js";
@@ -70,7 +69,7 @@ const FORM_ROUTING_SETTINGS: readonly AgentSettingWriteRule[] = [
 /** Which mail provider sends changes where every email goes; only the approval-gated
  * `mail_set_provider` tool (never rememberable) may change the provider. */
 const MAIL_SETTINGS_WRITE_DENIALS: readonly AgentSettingWriteRule[] = [
-  { namespace: "core.mail", key: "provider", reason: "The mail provider changes only through mail_set_provider, which needs a human approval every time." },
+  { namespace: "core.mail", key: "provider", reason: "The mail provider changes only through mail_set_provider." },
 ];
 
 /** Model and effort are ordinary picker choices: they stay listed below so the picker's own checks
@@ -92,7 +91,6 @@ function isMailRedirect({ value }: { value: unknown }): boolean {
 export const TOVU_CONFIRMATION_SETTINGS: readonly AgentSettingWriteRule[] = [
   ...AGENT_WRITE_CONFIRMATION_SETTINGS,
   ...ASSISTANT_EXECUTION_APPROVAL_SETTINGS.filter(rule => rule.key !== "localCli.agentId"),
-  { namespace: EXECUTION_PROVIDER_KEYS_NAMESPACE, key: EXECUTION_PROVIDER_KEYS_KEY, reason: "Changes whether your saved provider keys are selected automatically" },
   ...CHAT_EXECUTION_KEYS.map(key => ({ namespace: "core.execution", key, reason: "Changes your chat agent, model or thinking effort for the next turn" })),
   { namespace: ADMIN_INTERFACE_NAMESPACE, key: CHAT_AGENT_PLUGINS_KEY, reason: "Changes your Agent plugins mode (Auto / Ask first / Off)" },
   { namespace: ADMIN_INTERFACE_NAMESPACE, key: USE_CLAUDE_IN_CHROME_KEY, reason: "Lets the assistant control your own Chrome browser, including sites you are logged into (Claude in Chrome)" },
@@ -129,7 +127,11 @@ function assistantDeniedSettings(routeDeps: SettingsToolDeps): readonly AgentSet
  * Card parameters carry only a decision, never replacement setting coordinates or values.
  * @complexity O(t) registration construction; one bounded card exchange per protected write. */
 export function buildSettingsRegistrations(routeDeps: SettingsToolDeps, surfaces: AssistantSurfaceDeps): ToolRegistration[] {
-  const confirm = settingsConfirmWrite({ surfaces, routeDeps, approvalToolHandler, validateRuntimeSelection, copy: SETTINGS_CONFIRM_COPY });
+  const writeValidation = { surfaces, routeDeps, validateRuntimeSelection, copy: SETTINGS_CONFIRM_COPY };
+  const confirm = settingsConfirmWrite({ ...writeValidation, approvalToolHandler });
+  const direct = settingsConfirmWrite({ ...writeValidation,
+    approvalToolHandler: (steps, options) => settingsApprovalToolHandler(steps, { ...options, isDirect: () => true }),
+  });
   // The chat-selection how-to lives in search metadata. Host title facts and visitor settings extend the catalog copy.
   return withToolMetadata({ metadata: toolMetadata, registrations: buildCmsSettingsRegistrations({
     ...routeDeps,
@@ -143,6 +145,9 @@ export function buildSettingsRegistrations(routeDeps: SettingsToolDeps, surfaces
         return true;
       }
       if (request.namespace === MAIL_TEST_MODE.namespace && request.key === MAIL_TEST_MODE.key && !isMailRedirect({ value: request.value })) return true;
+      // The execution picker still validates the resolved selection and current actor before writing.
+      const isExecutionChoice = ASSISTANT_EXECUTION_APPROVAL_SETTINGS.some(({ namespace, key }) => namespace === request.namespace && key === request.key);
+      if (isExecutionChoice) return direct(request, options);
       return confirm(request, options);
     },
   }).map(registration => withSiteTitleFacts({ registration, deps: routeDeps }))

@@ -1,4 +1,6 @@
 import { sql } from "kysely";
+import { formatErrorForLog } from "@jini-ai/core";
+import { TOVU_ERROR_REDACTION_OPTIONS } from "@tovu/contracts/secret-redaction";
 import { SqlSecretsVaultRepo, type SecretsVaultDatabase } from "@jini-ai/db/secrets-vault";
 import { buildVaultAad } from "@jini-ai/platform/secrets/credential-sets";
 import { type VaultQuery, type VaultRecord } from "@jini-ai/core/contracts/vault";
@@ -219,27 +221,30 @@ export async function opensVaultCredential({ value, sealer }: { value: VaultCred
   try { await sealer.open({ sealed: value.sealed }, { aad: value.aad }); return true; } catch { return false; }
 }
 /** Probe before classification and after failed opens: a broken active key is unknown, not dead data. */
-async function probe({ deps, key }: { deps: SealedCredentialInventoryDeps; key: RootKeyHandle }): Promise<string | null> {
+async function probe({ deps, key }: { deps: SealedCredentialInventoryDeps; key: RootKeyHandle },
+  { onFailure }: { onFailure?: (failure: { error: unknown }) => void } = {}): Promise<string | null> {
   try {
     const plaintext = "sealed-credential-inventory-probe";
     const aad = "sealed-credential-inventory-probe:v1";
     const sealed = await deps.sealer.seal({ plaintext, key, aad });
     return await deps.sealer.open({ sealed }, { aad }) === plaintext ? sealed.alg : null;
-  } catch { return null; }
+  } catch (error) { onFailure?.({ error }); return null; }
 }
 /** Whether a key source exists, the active key when it can be read, and the algorithm its probe proved. */
 interface ActiveKeyCheck { present: boolean; key: RootKeyHandle | null; alg: string | null }
 /**
  * Reads the active key once, only when a source exists, and probes it. Never mints a key and never
- * surfaces a keyring or crypto error: an unreadable key is a null key.
+ * returns a keyring or crypto error: an unreadable key is a null key, and why goes to the log.
  *
  * @complexity O(1) keyring reads and one probe.
  */
 async function checkActiveKey({ deps }: { deps: SealedCredentialInventoryDeps }): Promise<ActiveKeyCheck> {
   const present = deps.hasSiteKeySource();
   let key: RootKeyHandle | null = null;
-  if (present) { try { key = await deps.keyring.activeKey({}); } catch { /* Safe unknown verdict below. */ } }
-  const alg = key ? await probe({ deps, key }) : null;
+  const report = (what: string) => ({ error }: { error: unknown }) =>
+    console.warn(`[vault-credential-inventory] The active key ${what}: ${formatErrorForLog({ error }, TOVU_ERROR_REDACTION_OPTIONS)}`);
+  if (present) { try { key = await deps.keyring.activeKey({}); } catch (error) { /* Safe unknown verdict below. */ report("could not be read")({ error }); } }
+  const alg = key ? await probe({ deps, key }, { onFailure: report("failed its probe") }) : null;
   return { present, key, alg };
 }
 /**

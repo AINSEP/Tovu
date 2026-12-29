@@ -6,7 +6,7 @@ import { InMemoryKeyring } from "#src/features/webhooks/keyring.env";
 import assert from "node:assert/strict";
 import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 import test from "node:test";
-import { ToolInputError, type ToolExecutionOptions, type ToolExecutionContext } from "@jini-ai/core";
+import { createContributionRegistry, ToolInputError, type ToolExecutionOptions, type ToolExecutionContext } from "@jini-ai/core";
 import { createSurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
 import { InMemoryEventBus, InMemoryOutbox } from "@jini-ai/infra/events/memory-bus";
 import { MCP_UI_REDEEMABLE_TOOL_IDS } from "#src/assistant/mcp-ui-tool-calls";
@@ -20,10 +20,23 @@ import { handleSendBatchClaimed, SEND_BATCH_CLAIMED_EVENT } from "@jini-ai/user-
 import type { SendBatchJob } from "@jini-ai/user-management/newsletter/ports";
 import { createSystemClock, createRandomUuidGenerator } from "@jini-ai/platform/system";
 import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
+import { buildAssistantToolRegistrations } from "#src/assistant/tool-registrations";
+import { installFirstPartyToolContributors } from "#src/server/runtime/composition/tool-catalog-manifest";
+import { toAssistantRegistryDeps } from "#src/assistant/__tests__/fixtures/registry-deps";
+import { executeRegisteredTool } from "#src/assistant/__tests__/fixtures/execute-registered-tool";
+import { createRouteDeps } from "#src/server/runtime/composition/app";
+import type { DerivedToolContributor, ToolContributor } from "#src/assistant/index";
 
 
 const NOW = "2026-10-01T00:00:00.000Z";
 const MAIL_OFF = "NEWSLETTER_MAIL_OFF: Email sending is not configured. Configure an SMTP credential or a mail adapter in Agent Plugins before sending newsletters. Nothing was sent or scheduled.";
+
+function confirmationExchangeId(surface: unknown): string {
+  const card = surface as { payload: { resource: { resource: { text: string } } } };
+  const id = card.payload.resource.resource.text.match(/__exchangeId"\s*:\s*"([^"]+)"/)?.[1];
+  assert.ok(id, "the rendered approval contains its exchange id");
+  return id;
+}
 
 async function fixture(driver = "smtp", status = "draft") {
   let id = 0;
@@ -63,15 +76,19 @@ async function fixture(driver = "smtp", status = "draft") {
     const tool = build().get(toolId) ?? tools.get(toolId);
     assert.ok(tool, `expected ${toolId} to be registered`);
     const { emitSurface, ...context } = extra;
-    return tool.handler({ executionId: "exec", principal: { id: "operator" }, run: { id: "run" }, input, signal: new AbortController().signal, ...context }, { emitSurface });
+    // Content and delivery assertions exercise the post-card send; explicit emitters test the decision itself.
+    const emit = emitSurface ?? (["newsletter_resend_confirmation", "newsletter_send_test"].includes(toolId)
+      ? async (surface: unknown) => { store.deliver({ exchangeId: confirmationExchangeId(surface), principalId: "operator", params: { decision: "confirm" } }, { toolId }); }
+      : undefined);
+    return tool.handler({ executionId: "exec", principal: { id: "operator" }, run: { id: "run" }, input, signal: new AbortController().signal, ...context }, { emitSurface: emit });
   };
   const raise = async (toolId: string, input: unknown = { campaignId: "campaign" }, extra: Partial<ToolExecutionContext> = {}) => {
     let emitted!: (value: unknown) => void;
     const emission = new Promise<unknown>((resolve) => { emitted = resolve; });
     const pending = call(toolId, input, { ...extra, emitSurface: async (value) => { emitted(value); } });
-    const surface = await emission as { payload: { resource: { resource: { text: string } } } };
+    const surface = await Promise.race([emission, pending.then(() => assert.fail(`${toolId} completed without its confirmation card`))]) as { payload: { resource: { resource: { text: string } } } };
     const html = surface.payload.resource.resource.text;
-    const exchangeId = html.match(/__exchangeId"\s*:\s*"([^"]+)"/)![1];
+    const exchangeId = confirmationExchangeId(surface);
     return { pending, html, answer: (params: Record<string, unknown>, principalId = "operator", callbackTool = toolId) => store.deliver({ exchangeId, principalId, params }, { toolId: callbackTool }) };
   };
   return { deps, tools, store, messages, call, raise };
@@ -88,10 +105,10 @@ test("delivery tools are registered as durable writes with independently derived
 
 test("the browser callback policy admits newsletter confirmation cards", () => {
   for (const id of ["newsletter_send_campaign", "newsletter_schedule_campaign", "newsletter_resume_campaign"]) assert.equal(MCP_UI_REDEEMABLE_TOOL_IDS.has(id), true, `${id} must accept its browser exchange callback`);
-  assert.equal(MCP_UI_REDEEMABLE_TOOL_IDS.has("newsletter_send_test"), false);
+  assert.equal(MCP_UI_REDEEMABLE_TOOL_IDS.has("newsletter_send_test"), true);
 });
 
-test("test send goes to the stored owner only without a confirmation card", async () => {
+test("approved test send goes to the stored owner only", async () => {
   const h = await fixture();
   assert.deepEqual(await h.call("newsletter_send_test"), { delivered: true, mailDeliveryAvailable: true });
   assert.deepEqual(h.messages, [{ workspaceId: "ws", to: { email: "owner@example.com" }, from: { email: "sender@example.com", name: "Editor" }, replyTo: { email: "reply@example.com" }, subject: "[TEST] October news", text: "Preview" }]);
@@ -153,21 +170,19 @@ test("the delivery contributor builds working owner-test tools with the injected
   const tool = buildNewsletterDeliveryRegistrations(h.deps, { surfaceExchanges: h.store }).find(entry => entry.descriptor.id === "newsletter_send_test")!;
   assert.equal(contributor.build, buildNewsletterDeliveryRegistrations);
   let emissions = 0;
-  assert.deepEqual(await tool.handler({ executionId: "exec", principal: { id: "operator" }, run: { id: "run" }, input: { campaignId: "campaign" }, signal: new AbortController().signal }, { emitSurface: async () => { emissions++; } }), {
+  assert.deepEqual(await tool.handler({ executionId: "exec", principal: { id: "operator" }, run: { id: "run" }, input: { campaignId: "campaign" }, signal: new AbortController().signal }, { emitSurface: async surface => { emissions++; h.store.deliver({ exchangeId: confirmationExchangeId(surface), principalId: "operator", params: { decision: "confirm" } }, { toolId: tool.descriptor.id }); } }), {
     delivered: true, mailDeliveryAvailable: true,
   });
-  assert.equal(emissions, 0);
+  assert.equal(emissions, 1);
   assert.equal(h.store.size(), 0);
   assert.deepEqual(h.messages, [{ workspaceId: "ws", to: { email: "owner@example.com" }, from: { email: "sender@example.com", name: "Editor" }, replyTo: { email: "reply@example.com" }, subject: "[TEST] October news", text: "Preview" }]);
 });
 
-test("the host delivery binding sends owner-test mail with its default surface store", async () => {
+test("the host delivery binding refuses owner-test mail without an interactive channel", async () => {
   const h = await fixture();
   const tool = buildNewsletterDeliveryRegistrations(h.deps).find(entry => entry.descriptor.id === "newsletter_send_test")!;
-  assert.deepEqual(await tool.handler({ executionId: "exec", principal: { id: "operator" }, run: { id: "run" }, input: { campaignId: "campaign" }, signal: new AbortController().signal }), {
-    delivered: true, mailDeliveryAvailable: true,
-  });
-  assert.deepEqual(h.messages, [{ workspaceId: "ws", to: { email: "owner@example.com" }, from: { email: "sender@example.com", name: "Editor" }, replyTo: { email: "reply@example.com" }, subject: "[TEST] October news", text: "Preview" }]);
+  await assert.rejects(tool.handler({ executionId: "exec", principal: { id: "operator" }, run: { id: "run" }, input: { campaignId: "campaign" }, signal: new AbortController().signal }), /NEWSLETTER_NO_CONFIRMATION_CHANNEL/);
+  assert.deepEqual(h.messages, []);
 });
 
 test("abandoning during post-confirmation authorization prevents a campaign transition", async () => {
@@ -433,26 +448,31 @@ test("approval does not survive permission revocation while the card is open", a
   }
 });
 
+const RESEND_ABANDONED = {
+  delivered: false, cancelled: false, reason: "abandoned",
+  note: "The confirmation dialog was closed because the run ended. Nothing was changed.",
+};
+
 test("an aborted resend refuses before looking up a subscriber", async () => {
   const h = await fixture();
-  const tool = buildNewsletterRegistrations(h.deps).find(entry => entry.descriptor.id === "newsletter_resend_confirmation")!;
+  const tool = buildNewsletterRegistrations(h.deps, { surfaceExchanges: h.store }).find(entry => entry.descriptor.id === "newsletter_resend_confirmation")!;
   const abort = new AbortController(); abort.abort();
   h.deps.newsletterSubscriptionRepo.findById = async () => { assert.fail("aborted resend must not look up subscriptions"); };
-  assert.deepEqual(await tool.handler({ executionId: "exec", principal: { id: "operator" }, run: { id: "run" }, input: { subscriptionId: "subscription" }, signal: abort.signal }), { confirmed: false, reason: "abandoned", delivered: false, mailDeliveryAvailable: true });
+  assert.deepEqual(await tool.handler({ executionId: "exec", principal: { id: "operator" }, run: { id: "run" }, input: { subscriptionId: "subscription" }, signal: abort.signal }), RESEND_ABANDONED);
   assert.deepEqual(h.messages, []);
 });
 
 test("resend mail-off is constant for existing and missing subscriptions without minting tokens", async () => {
   const h = await fixture("console");
   await h.deps.newsletterSubscriptionRepo.save({ id: "subscription", workspaceId: "ws", listId: "list", subscriberId: "subscriber", status: "pending", source: "admin", subscribedAt: null, unsubscribedAt: null, consentRevisionIdAtSubscribe: null, createdAt: NOW, updatedAt: NOW });
-  const tool = buildNewsletterRegistrations(h.deps).find((tool) => tool.descriptor.id === "newsletter_resend_confirmation")!;
+  const tool = buildNewsletterRegistrations(h.deps, { surfaceExchanges: h.store }).find((tool) => tool.descriptor.id === "newsletter_resend_confirmation")!;
   for (const subscriptionId of ["subscription", "missing"]) {
     assert.deepEqual(await tool.handler({ executionId: "exec", principal: { id: "operator" }, run: { id: "run" }, input: { subscriptionId }, signal: new AbortController().signal }), { delivered: false, mailDeliveryAvailable: false, note: "Email sending is not configured. Configure an SMTP credential or a mail adapter in Agent Plugins to send real email." });
     assert.deepEqual(await h.deps.newsletterConfirmationTokenRepo.findUnconsumedBySubscription({ workspaceId: "ws", subscriptionId }), []);
   }
 });
 
-test("resend runs directly and hides missing contacts and subscription status", async () => {
+test("approved resend hides missing contacts and subscription status", async () => {
   for (const scenario of [
     { exists: true, contact: true, status: "pending", sends: 1 },
     { exists: false, contact: true, status: "pending", sends: 0 },
@@ -465,7 +485,7 @@ test("resend runs directly and hides missing contacts and subscription status", 
     h.deps.newsletterSubscriberDirectory.getContact = async () => scenario.contact ? ({ workspaceId: "ws", subscriberId: "subscriber", email: "reader@example.com", emailDeliverable: true }) : null;
     const tool = buildNewsletterRegistrations(h.deps, { surfaceExchanges: h.store }).find((tool) => tool.descriptor.id === "newsletter_resend_confirmation")!;
     h.tools.set(tool.descriptor.id, tool);
-    assert.deepEqual(await h.call("newsletter_resend_confirmation", { subscriptionId: "subscription" }, { emitSurface: async () => assert.fail("ordinary resend asked") }), { delivered: true, mailDeliveryAvailable: true });
+    assert.deepEqual(await h.call("newsletter_resend_confirmation", { subscriptionId: "subscription" }), { delivered: true, mailDeliveryAvailable: true });
     assert.equal(h.store.size(), 0);
     assert.equal(h.messages.length, scenario.sends);
   }
@@ -529,9 +549,7 @@ test("resend abandoned during contact lookup creates no token or mail", async ()
   };
   const tool = buildNewsletterRegistrations(h.deps, { surfaceExchanges: h.store }).find(tool => tool.descriptor.id === "newsletter_resend_confirmation")!;
   h.tools.set(tool.descriptor.id, tool);
-  assert.deepEqual(await h.call(tool.descriptor.id, { subscriptionId: "subscription" }, { signal: abort.signal }), {
-    confirmed: false, reason: "abandoned", delivered: false, mailDeliveryAvailable: true,
-  });
+  assert.deepEqual(await h.call(tool.descriptor.id, { subscriptionId: "subscription" }, { signal: abort.signal }), RESEND_ABANDONED);
   assert.deepEqual(h.messages, []);
   assert.deepEqual(await h.deps.newsletterConfirmationTokenRepo.findUnconsumedBySubscription({ workspaceId: "ws", subscriptionId: "subscription" }), []);
   assert.deepEqual(await h.deps.newsletterSubscriptionRepo.findById({ workspaceId: "ws", id: "subscription" }), subscription);
@@ -556,9 +574,11 @@ for (const scenario of ["pending", "missing", "subscribed", "no-contact", "abort
     const tool = buildNewsletterRegistrations(h.deps, { surfaceExchanges: h.store }).find(entry => entry.descriptor.id === "newsletter_resend_confirmation")!;
     h.tools.set(tool.descriptor.id, tool);
     assert.deepEqual(await h.call(tool.descriptor.id, { subscriptionId: "subscription" }, { signal: abort.signal }), scenario === "aborted-contact"
-      ? { confirmed: false, reason: "abandoned", delivered: false, mailDeliveryAvailable: true }
+      ? RESEND_ABANDONED
       : { delivered: true, mailDeliveryAvailable: true });
-    assert.equal(contacts, scenario === "missing" || scenario === "subscribed" ? 0 : 1);
+    // The card checks the recipient, then the approved send checks the current contact again.
+    const expectedLookups = { missing: 0, subscribed: 0, pending: 2, "no-contact": 2, "aborted-contact": 1 };
+    assert.equal(contacts, expectedLookups[scenario]);
     assert.equal(h.messages.length, scenario === "pending" ? 1 : 0);
     const tokens = await h.deps.newsletterConfirmationTokenRepo.findUnconsumedBySubscription({ workspaceId: "ws", subscriptionId: "subscription" });
     assert.equal(tokens.length, scenario === "pending" ? 1 : 0);
@@ -579,35 +599,95 @@ for (const failureAt of ["subscription", "contact", "send"] as const) {
     h.deps.mailer.send = async () => { throw failure; };
     const log = t.mock.method(console, "error", () => undefined);
     const { reporter, reports } = createRouteIncidentReporter();
-    const tool = buildNewsletterRegistrations({ ...h.deps, reporter }).find(entry => entry.descriptor.id === "newsletter_resend_confirmation")!;
+    const tool = buildNewsletterRegistrations({ ...h.deps, reporter }, { surfaceExchanges: h.store }).find(entry => entry.descriptor.id === "newsletter_resend_confirmation")!;
     h.tools.set(tool.descriptor.id, tool);
     assert.deepEqual(await h.call(tool.descriptor.id, { subscriptionId: "subscription" }), { delivered: true, mailDeliveryAvailable: true });
     // The console line is fixed copy; the original failure goes to the site's incident reporter, which redacts it.
     assert.match(String(log.mock.calls[0]?.arguments[0]), /^\[newsletter\] Could not process the confirmation request\. Check mail configuration\./);
-    assert.deepEqual(reports.map(report => report.error), [failure]);
+    // A lookup can fail independently while preparing the card and again during the approved send.
+    assert.deepEqual(reports.map(report => report.error), failureAt === "send" ? [failure] : [failure, failure]);
     assert.doesNotMatch(JSON.stringify(log.mock.calls.map(call => call.arguments)), /boom|SECRETSECRETSECRETSECRET|reader@example\.com/);
     assert.deepEqual(h.messages, []);
   });
 }
 
 for (const driver of ["console", "memory"] as const) {
-  test(`L299 resend checks ${driver} before abandonment and checks driver again before lookup`, async () => {
+  test(`L299 resend honors abandonment first and rechecks ${driver} before delivery`, async () => {
     const h = await fixture(driver);
     const capabilities = h.deps.mailer.capabilities();
     let reads = 0;
     h.deps.mailer.capabilities = () => { reads++; return capabilities; };
     h.deps.newsletterSubscriptionRepo.findById = async () => assert.fail("mail-off must not look up a subscription");
-    const tool = buildNewsletterRegistrations(h.deps).find(entry => entry.descriptor.id === "newsletter_resend_confirmation")!;
+    const tool = buildNewsletterRegistrations(h.deps, { surfaceExchanges: h.store }).find(entry => entry.descriptor.id === "newsletter_resend_confirmation")!;
     h.tools.set(tool.descriptor.id, tool);
     const abort = new AbortController();
     abort.abort();
     const expected = { delivered: false, mailDeliveryAvailable: false, note: "Email sending is not configured. Configure an SMTP credential or a mail adapter in Agent Plugins to send real email." };
-    assert.deepEqual(await h.call(tool.descriptor.id, { subscriptionId: "subscription" }, { signal: abort.signal }), expected);
-    assert.equal(reads, 1);
+    assert.deepEqual(await h.call(tool.descriptor.id, { subscriptionId: "subscription" }, { signal: abort.signal }), RESEND_ABANDONED);
+    assert.equal(reads, 0);
     reads = 0;
     h.deps.mailer.capabilities = () => ({ ...capabilities, driver: ++reads === 1 ? "smtp" : driver });
     assert.deepEqual(await h.call(tool.descriptor.id, { subscriptionId: "subscription" }), expected);
     assert.equal(reads, 2);
     assert.deepEqual(h.messages, []);
+  });
+}
+
+for (const decision of ["confirm", "decline"] as const) {
+  test(`the host waits for ${decision} before sending newsletter emails`, async () => {
+    const h = await fixture();
+    await h.deps.newsletterSubscriptionRepo.save({ id: "subscription", workspaceId: "ws", listId: "list", subscriberId: "subscriber", status: "pending", source: "admin", subscribedAt: null, unsubscribedAt: null, consentRevisionIdAtSubscribe: null, createdAt: NOW, updatedAt: NOW });
+    h.deps.newsletterSubscriberDirectory.getContact = async () => ({ workspaceId: "ws", subscriberId: "subscriber", email: "reader@example.com", emailDeliverable: true });
+    for (const entry of buildNewsletterRegistrations(h.deps, { surfaceExchanges: h.store })) h.tools.set(entry.descriptor.id, entry);
+    const testEmail = await h.raise("newsletter_send_test");
+    assert.equal(h.messages.length, 0);
+    testEmail.answer({ decision });
+    await testEmail.pending;
+    assert.equal(h.messages.length, Number(decision === "confirm"));
+
+    const confirmation = await h.raise("newsletter_resend_confirmation", { subscriptionId: "subscription" });
+    assert.equal(h.messages.length, Number(decision === "confirm"));
+    confirmation.answer({ decision });
+    await confirmation.pending;
+    assert.equal(h.messages.length, 2 * Number(decision === "confirm"));
+  });
+}
+
+for (const { toolId, item } of [
+  { toolId: "newsletter_send_test", item: { campaignId: "campaign" } },
+  { toolId: "newsletter_resend_confirmation", item: { subscriptionId: "subscription" } },
+]) {
+  test(`the host confirms each ${toolId} email in a batch before sending it`, async () => {
+    const h = await fixture();
+    await h.deps.newsletterSubscriptionRepo.save({ id: "subscription", workspaceId: "ws", listId: "list", subscriberId: "subscriber", status: "pending", source: "admin", subscribedAt: null, unsubscribedAt: null, consentRevisionIdAtSubscribe: null, createdAt: NOW, updatedAt: NOW });
+    h.deps.newsletterSubscriberDirectory.getContact = async () => ({ workspaceId: "ws", subscriberId: "subscriber", email: "reader@example.com", emailDeliverable: true });
+    const contributions = {
+      contributors: createContributionRegistry({ keyOf: ({ contribution }: { contribution: ToolContributor }) => contribution.domain }),
+      derivedContributors: createContributionRegistry({ keyOf: ({ contribution }: { contribution: DerivedToolContributor }) => contribution.domain }),
+    };
+    installFirstPartyToolContributors({ contributions });
+    const base = createRouteDeps();
+    const owner = await h.deps.userRepo.findByPrincipalId({ workspaceId: h.deps.workspaceId, principalId: "owner" });
+    assert.ok(owner, "the test sender is the workspace owner");
+    await base.userRepo.save(owner);
+    const routeDeps = { ...base, ...h.deps, clock: base.clock, reporter: base.reporter, userRepo: base.userRepo };
+    const tool = buildAssistantToolRegistrations(toAssistantRegistryDeps({ routeDeps }), {
+      surfaces: { surfaceExchanges: h.store }, options: { contributions },
+    }).find(entry => entry.descriptor.id === toolId);
+    assert.ok(tool, `the host registered ${toolId} with a batch input`);
+    const decisions = ["decline", "confirm"] as const;
+    let cards = 0;
+    const result = await executeRegisteredTool({ registration: tool, input: { items: [item, item] } }, {
+      principalId: "operator",
+      async emitSurface(surface) {
+        assert.deepEqual(h.messages, [], "neither item may have sent before this approval");
+        const decision = decisions[cards++];
+        assert.ok(decision, "each batch item needs exactly one card");
+        h.store.deliver({ exchangeId: confirmationExchangeId(surface), principalId: "operator", params: { decision } }, { toolId });
+      },
+    });
+    assert.equal(result.status, "completed", JSON.stringify(result));
+    assert.equal(cards, 2);
+    assert.equal(h.messages.length, 1, JSON.stringify(result));
   });
 }

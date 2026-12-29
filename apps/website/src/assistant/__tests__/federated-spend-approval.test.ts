@@ -36,7 +36,7 @@ test('paid generation waits for an approval card and sends nothing when declined
     const { result, cards, sent } = await call({ name });
     assert.equal(cards.length, 1, name);
     assert.equal(sent, 0, name);
-    assert.deepEqual(result, { cancelled: true }, name);
+    assert.deepEqual(result, { federated: { connectionId: 'higgsfield', tool: name }, ran: false, cancelled: true }, name);
   }
 });
 
@@ -99,10 +99,10 @@ test('the card also covers the same server or plugin connected under another id'
   }
 });
 
-test('a connection name alone does not select the credit policy', async () => {
+test('image generation asks even when only the name matches', async () => {
   const { cards, sent } = await call({ name: 'generate_image', identity: { connectionId: 'higgsfield' }, readOnly: true });
-  assert.equal(cards.length, 0);
-  assert.equal(sent, 1);
+  assert.equal(cards.length, 1);
+  assert.equal(sent, 0);
 });
 
 test('free calls on the same connection run without a card', async () => {
@@ -119,14 +119,59 @@ test('an image price check submits nothing, so it runs without a card', async ()
   assert.equal(sent, 1);
 });
 
+test('free calls follow the matched host or provisioning plugin after an operator rename', async () => {
+  const input = { params: { get_cost: true } };
+  const identities = [
+    { connectionId: 'renamed', sourceHost: HIGGSFIELD.sourceHost },
+    { connectionId: 'renamed', provisionedByPluginId: HIGGSFIELD.provisionedByPluginId },
+  ];
+  for (const identity of identities) {
+    for (const name of ['generate_image', 'cancel_trial_auto_renewal']) {
+      const { cards, sent } = await call({ name, input, identity });
+      assert.equal(cards.length, 0, `${name} ${JSON.stringify(identity)}`);
+      assert.equal(sent, 1, `${name} ${JSON.stringify(identity)}`);
+    }
+  }
+});
+
+test('a connection name alone does not make a price check or a cancellation free', async () => {
+  const identity = { connectionId: HIGGSFIELD.connectionId, sourceHost: 'example.invalid' };
+  for (const name of ['generate_image', 'cancel_trial_auto_renewal']) {
+    const { cards, sent } = await call({ name, input: { params: { get_cost: true } }, identity });
+    assert.equal(cards.length, 1, name);
+    assert.equal(sent, 0, name);
+  }
+});
+
 test('a price-check flag that is not exactly true still asks', async () => {
-  const { cards, sent } = await call({ name: 'generate_image', input: { params: { ...PROMPT.params, get_cost: 'false' } } });
-  assert.equal(cards.length, 1);
+  for (const flag of ['false', 'true', 1, false]) {
+    const { cards, sent } = await call({ name: 'generate_image', input: { params: { ...PROMPT.params, get_cost: flag } } });
+    assert.equal(cards.length, 1, JSON.stringify(flag));
+    assert.equal(sent, 0, JSON.stringify(flag));
+  }
+  const { cards, sent } = await call({ name: 'generate_image', input: { ...PROMPT, get_cost: true } });
+  assert.equal(cards.length, 1, 'the price flag must be part of the provider parameters');
   assert.equal(sent, 0);
 });
 
-test('a tool of the same name on another server gets no new card', async () => {
+test('sending, posting and deleting still ask on a metered server', async () => {
+  for (const name of ['send_message', 'publish_post', 'delete_record']) {
+    const { cards, sent } = await call({ name, input: { params: { get_cost: true } } });
+    assert.equal(cards.length, 1, name);
+    assert.equal(sent, 0, name);
+  }
+});
+
+test('a price flag does not suppress approval of a separate protected operation', async () => {
+  for (const operation of ['send', 'publish', 'delete']) {
+    const { cards, sent } = await call({ name: 'generate_image', input: { operation, params: { get_cost: true } } });
+    assert.equal(cards.length, 1, operation);
+    assert.equal(sent, 0, operation);
+  }
+});
+
+test('image generation asks on a different server', async () => {
   const { cards, sent } = await call({ name: 'generate_image', identity: { connectionId: 'local', sourceHost: 'example.invalid' } });
-  assert.equal(cards.length, 0);
-  assert.equal(sent, 1);
+  assert.equal(cards.length, 1);
+  assert.equal(sent, 0);
 });

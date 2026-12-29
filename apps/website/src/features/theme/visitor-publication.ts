@@ -24,11 +24,9 @@ const CHOICE_INPUTS = new Set(['checkbox', 'radio']);
 type Declared = { node: Element; entry: PublishedPageElement };
 
 /** Only explicitly marked theme scopes are eligible; no document-wide DOM discovery. */
-function* annotated({ html }: { html: string }, _options = {}): Generator<Element> {
-  const stack: { node: Node; scoped: boolean }[] = parse(html, { sourceCodeLocationInfo: true }).childNodes.map(node => ({ node, scoped: false }));
-  while (stack.length) {
-    const item = stack.pop();
-    if (item === undefined) throw new Error('Visitor publication has no pending node');
+function* annotated(nodes: Node[]): Generator<Element> {
+  const stack = nodes.map(node => ({ node, scoped: false }));
+  for (let item = stack.pop(); item; item = stack.pop()) {
     const { node, scoped } = item;
     if (!('tagName' in node) || excluded(node)) continue;
     const inside = scoped || attr({ element: node, name: 'data-visitor-scope' }) !== undefined;
@@ -100,8 +98,8 @@ function formField({ node, prefix }: { node: Element; prefix: string }): Declare
 /** Fields of every Tovu form on the page, so the assistant can fill them without theme markup. No
  * submit action is published for them: the visitor presses Send. The same form placed twice gets
  * numbered handles. O(n) over the parsed document. */
-function tovuFormFields({ html }: { html: string }): Declared[] {
-  const root = parse(html, { sourceCodeLocationInfo: true }).childNodes.find(node => 'tagName' in node) as Element | undefined;
+function tovuFormFields(nodes: Node[]): Declared[] {
+  const root = nodes.find(node => 'tagName' in node);
   if (!root) return [];
   const placed = new Map<string, number>();
   return Array.from(formElements(root)).flatMap(form => fieldsForTovuForm({ form, placed }));
@@ -133,10 +131,11 @@ function sendsTovuForm({ node, entry }: Declared): boolean {
 
 /** A theme's own declarations, plus Tovu form fields. A theme declaration wins on the same node. */
 function declarations({ html, path }: { html: string; path?: string }): Declared[] {
-  const themed = Array.from(annotated({ html })).map(node => ({ node, entry: declaration({ node, pagePath: path }) }))
+  const { childNodes } = parse(html, { sourceCodeLocationInfo: true });
+  const themed = Array.from(annotated(childNodes)).map(node => ({ node, entry: declaration({ node, pagePath: path }) }))
     .filter((item): item is Declared => item.entry !== null && !sendsTovuForm(item as Declared));
   const taken = new Set(themed.map(item => item.node.sourceCodeLocation?.startOffset));
-  return [...themed, ...tovuFormFields({ html }).filter(item => !taken.has(item.node.sourceCodeLocation?.startOffset))];
+  return [...themed, ...tovuFormFields(childNodes).filter(item => !taken.has(item.node.sourceCodeLocation?.startOffset))];
 }
 
 /** Existing HTML response transform calls this after theme rendering. Source offsets preserve

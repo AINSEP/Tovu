@@ -147,8 +147,12 @@ Rules that apply to every marker:
 - `type` is required. It says what goes here.
 - Most types also take an `id`: which menu, which partial, which item.
 - Wrap the JSON in **single** quotes, so the JSON's own double quotes need no escaping.
-- **Fallback content:** whatever you put inside the marker shows when there is nothing to fill it
-  with, such as a menu that doesn't exist yet. Put sensible links there, not "loading…".
+- **Fallback content:** what you put inside a `menu`, `post-previews` or `collection` marker shows
+  when there is nothing to fill it with, such as a menu that doesn't exist yet. Put sensible links
+  there, not "loading…".
+- **Content that stays:** `widget`, `media`, `post` and `content` markers keep what you put inside
+  them and add the real content after it, so put only things you want to keep there. A missing or
+  deleted widget removes the whole element, contents included.
 - Markers inside `<!-- comments -->`, `<script>`, or `<style>` are ignored. Commenting a marker
   out really does turn it off.
 - A marker needs a closing tag. `<div data-embed-config='…' />` is not a marker.
