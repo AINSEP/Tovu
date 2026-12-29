@@ -146,7 +146,7 @@ test('a refused telemetry delivery is a local warning, never a run failure, and 
   const [headline, detail] = warnings[0]!;
   assert.equal(headline, '[agent-daemon] telemetry delivery failed');
   assert.match(String(detail), /refused \(503\): Telemetry receiver unavailable/);
-  assert.ok(!String(detail).includes(BASE.token));
+  assert.doesNotMatch(String(detail), /fixture-private-rpc/, 'the daemon capability stays out of the warning');
   refuse = false;
   client.tracker.capture({ name: 'second', userId: 'owner' });
   await client.flush();

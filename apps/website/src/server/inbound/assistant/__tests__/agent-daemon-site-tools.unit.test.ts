@@ -229,7 +229,7 @@ test("catalog failure logs retain the refusal reason without exposing the site's
   assert.equal(warn.mock.callCount(), 1);
   const logged = warn.mock.calls[0]!.arguments.join(" ");
   assert.match(logged, /503.*CATALOG_BUSY.*Cannot load catalog/);
-  assert.ok(!logged.includes(token));
+  assert.ok(!logged.includes(token), "the site capability stays out of the warning");
 });
 
 test("an older component refresh answering after a newer one does not overwrite the newer snapshot", { timeout: 4_000 }, async () => {
