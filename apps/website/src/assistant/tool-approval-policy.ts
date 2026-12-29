@@ -1,5 +1,5 @@
 import { spendsCredits, type ConnectionIdentity } from "./metered-server-policy.js";
-import { applyApprovalPolicy, isNonArrayRecord, requireInputRecord, ToolInputError, type ApprovalContextPort, type ApprovalPreconditionPort, type ToolRegistration, type ToolExecutionContext, type ToolExecutionOptions } from '@jini-ai/core';
+import { applyApprovalPolicy, classifyToolCallApproval, isNonArrayRecord, requireInputRecord, ToolInputError, type ApprovalContextPort, type ApprovalPreconditionPort, type ToolRegistration, type ToolExecutionContext, type ToolExecutionOptions } from '@jini-ai/core';
 import { orFallback } from '@jini-ai/core/errors/idioms';
 import { requireHumanConfirm } from '../contracts/core/human-confirm.js';
 import { toolApprovalConfirmation } from "@jini-ai/ui/mcp-ui/surfaces";
@@ -117,40 +117,28 @@ function withThemeApprovalPreference({ toolId, guarded, registration, policy, as
   };
 }
 
-/** Plugin manifests can declare metering explicitly. Keep asking for generation declarations
- * that do not establish whether they charge, since the handler can call a metered provider. */
+/** Use the declared effect and the operation selected for this call. The descriptor's usage
+ * notes can mention unrelated operations, so only its opening declaration describes the effect. */
 function agentPluginWriteClassFor({ descriptor, input, args }: RuleInput, _options = {}): ToolApprovalClass {
   if (!descriptor || descriptor.sideEffects === 'spends-money') return 'publish';
   const name = descriptor.id.replace(/^p_.*?__/, '');
-  // The opening declaration describes what runs. Usage notes can mention unrelated operations.
   const description = (descriptor.description ?? '').split('\n', 1)[0]!;
   const selected = [args.action, args.operation, args.method].filter(value => typeof value === 'string').join(' ');
-  const declaration = [name.replace(/([a-z])([A-Z])/g, '$1 $2'), description, selected].join(' ').replace(/[_-]/g, ' ');
-  if (pluginWriteMaySpend({ declaration, description })) return 'publish';
   const actionClass = federatedApprovalClassFor({ description, name, input });
-  if (actionClass === 'trash' || overwritesPluginData({ description, name, selected, args })) return 'delete';
-  return actionClass === 'spend' || postsPluginContent({ description, name, selected }) ? 'publish' : actionClass;
+  if (actionClass === 'delete' || actionClass === 'restore-over-existing') return 'delete';
+  if (actionClass === 'publish' || actionClass === 'spend') return 'publish';
+  return pluginDeclaredRisk({ name, description, selected, input });
 }
 
-function postsPluginContent({ description, name, selected }: { description: string; name: string; selected: string }): boolean {
-  return /^(?:This tool\s+)?Posts?\b/i.test(description)
-    || /^(?:post|post[_-](?:message|comment|reply)|[a-z]+[_-]post)$/i.test(name)
-    || /^(?:post|post[_ -](?:message|comment|reply))$/i.test(selected);
-}
-
-function pluginWriteMaySpend({ declaration, description }: { declaration: string; description: string }): boolean {
-  // Projected admin actions advertise the dispatch contract without describing the handler's effect.
-  return description.endsWith('Browser sign-in actions return a URL to show the user.')
-    || /\b(?:buy|purchase|charge|spend|place order|paid credits?|billable|generat(?:e|es|ion)|synthes(?:ize|izes|is)|text to speech|transcrib(?:e|es)|render (?:audio|image|video)|(?:invoke|run) (?:an? )?(?:ai )?model)\b/i.test(declaration);
-}
-
-function overwritesPluginData({ description, name, selected, args }: {
-  description: string; name: string; selected: string; args: Record<string, unknown>;
-}): boolean {
-  if (args.overwrite === true || args.replaceExisting === true) return true;
-  const action = [name, selected].join(' ').replace(/[_-]/g, ' ');
-  return /\b(?:overwrite|replace|clear|remove|trash)\b/i.test(action)
-    || /^(?:This tool\s+)?(?:overwrites?|replaces?|clears?|removes?|moves? .{0,80} to (?:the )?trash)\b/i.test(description);
+function pluginDeclaredRisk({ name, description, selected, input }: {
+  name: string; description: string; selected: string; input: unknown;
+}, _options = {}): ToolApprovalClass {
+  // Check each declaration independently so an edit verb cannot mask a selected send or delete.
+  const risks = [name, selected].map(toolName => classifyToolCallApproval({ toolName, args: input, effect: 'write' }));
+  if (risks.some(({ reason }) => reason === 'deletion')) return 'delete';
+  if (risks.some(({ reason }) => reason === 'spending' || reason === 'outbound')) return 'publish';
+  if (/^(?:This tool\s+)?(?:posts?\b|purchases?\b|charges?\b|generates? (?:a )?media\b)/i.test(description)) return 'publish';
+  return 'edit';
 }
 
 /** `spend` is a remote call that uses up the connected account's paid credits. */

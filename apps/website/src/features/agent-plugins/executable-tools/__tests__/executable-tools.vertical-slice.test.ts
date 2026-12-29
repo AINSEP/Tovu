@@ -39,11 +39,13 @@ test('an append runs without a card and still binds the connected account', asyn
   assert.equal(call.html, '');
   assert.equal((await call.pending).status, 'completed');
   assert.equal(fixture.requests[0]?.url, 'https://api.acme.test/tables/append');
-  assert.deepEqual(fixture.tokenRequests, [{ target: { workspaceId: WORKSPACE, pluginId: PLUGIN, connectionRef: 'conn-1' } }]);
+  assert.deepEqual(fixture.tokenRequests, [{ target: { workspaceId: WORKSPACE, pluginId: PLUGIN, connectionRef: 'conn-1' }, expectedAccountId: 'alice' }]);
 });
 
 // Cards are for spending, posting, sending and deleting. These change or move rows without doing any of them.
 for (const [name, description, input] of [
+  ['create_private_post_draft', 'Create a private draft post.', {}],
+  ['edit_message', 'Edit a saved draft message.', {}],
   ['replace_rows', 'Replace selected rows.', {}],
   ['table_operation', 'Run a table operation.', { overwrite: true }],
   ['trash_rows', 'Move rows to Trash.', {}],
@@ -68,6 +70,7 @@ for (const [name, description, input, sideEffects] of [
   ['generate_media', 'Generate a media file.', {}, undefined],
   ['text_to_speech', 'Produce an audio file from text.', {}, undefined],
   ['table_operation', 'Run a table operation.', { operation: 'delete' }, undefined],
+  ['update_record', 'Sends a notice.', {}, undefined],
   ['send_notice', 'Send a notice.', {}, undefined],
   ['post_comment', 'Create a comment.', {}, undefined],
 ] as const) {
