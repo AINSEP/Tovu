@@ -34,7 +34,7 @@ export function contentWriteBaseDeps({ deps }: { deps: ContentRouteDeps }, _opti
     // `authorize` is read per request: tests reassign `deps.authorize` after registration.
     commandDeps: { clock: deps.clock, idGen: deps.idGen, changeSets: deps.changeSets, outbox: deps.outbox, authorize: portDeps.authorize },
     drainOutbox: async (): Promise<void> => {
-      await processOutbox({ outbox: deps.outbox, bus: deps.bus, clock: deps.clock });
+      await processOutbox({ outbox: deps.outbox, bus: deps.bus, clock: deps.clock, tracker: deps.tracker });
     },
     toAdminPostResponse: ({ post }: { post: PostRecord }) => toAdminPostResponse(post),
     findEntry: ({ workspaceId, id }: { workspaceId: string; id: string }) => deps.postRepo.findById({ workspaceId, id }),
