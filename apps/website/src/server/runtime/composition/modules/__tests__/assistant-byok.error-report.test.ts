@@ -5,6 +5,11 @@ import { assertRecordedIncidentId, createRouteIncidentReporter } from "#src/serv
 import "#src/platform/site-dir/__tests__/helpers/isolated-catalog-home";
 import { createTracker } from "@jini-ai/observability/node";
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { openLocalFailureRecords } from "#src/server/runtime/composition/local-failure-records";
+import { readLocalFailureRecord } from "#src/cli/commands/failure-record";
 import { once } from "node:events";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -26,6 +31,8 @@ import { testToolReporter } from "#src/assistant/__tests__/helpers/tool-reporter
 // Built at runtime so no secret-shaped literal sits in the repo.
 const secret = ["sk", "ant", "T".repeat(12) + "u".repeat(12)].join("-");
 
+const prompt = "my private question";
+
 for (const throwAfterError of [false, true]) {
 test(`a failed BYOK turn reports once, including a throw after its error event (${throwAfterError})`, async (t) => {
   // A provider that drops every connection: the turn streams an error event.
@@ -34,7 +41,17 @@ test(`a failed BYOK turn reports once, including a throw after its error event (
   await once(provider, "listening");
   t.after(() => provider.close());
   const reports: ErrorReport[] = [];
-  const observability: ObservabilityPort = { ...createNoopObservabilityPort({}), reportError: (report) => { reports.push(report); } };
+  const dir = mkdtempSync(join(tmpdir(), "tovu-assistant-failures-"));
+  const record = openLocalFailureRecords({ dataDir: dir, enabled: true, env: {} });
+  assert.ok(record);
+  t.after(async () => {
+    await record.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  const observability: ObservabilityPort = { ...createNoopObservabilityPort({}), reportError: (report) => {
+    reports.push(report);
+    return record.port.reportError(report);
+  } };
   const generations: ProductAiGeneration[] = [];
   const analytics = withProductAnalyticsGuards({ inner: { capture() {}, identify() {}, captureAiGeneration: (event) => { generations.push(event); } }, consent: () => true });
   const deps = { ...createRouteDeps(), tracker: createTracker({ observability }), observability, aiTraceSink: createAiGenerationSink({ analytics, userId: "site:fixture" })! };
@@ -49,7 +66,7 @@ test(`a failed BYOK turn reports once, including a throw after its error event (
     toolSurface: createAdminCommandSurface(Object.assign(deps, { reporter }), { installExtensions: false }),
     runProvider: async (required, options) => {
       const result = await runProviderToolTurn({ ...required, onEvent: event => {
-        required.onEvent?.(event.type === "error" ? { ...event, message: `provider failure with ${secret}` } : event);
+        required.onEvent?.(event.type === "error" ? { ...event, message: `provider failure with ${secret}: ${prompt}` } : event);
       } }, options);
       if (throwAfterError) {
         thrownAfterError = true;
@@ -60,7 +77,7 @@ test(`a failed BYOK turn reports once, including a throw after its error event (
   }).registerRoutes?.({ app });
   const { baseUrl, cookie } = await bootAuthenticated(app, t);
   const response = await fetch(`${baseUrl}${BYOK_TURN_PATH}`, { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({
-    messages: [{ role: "user", content: "my private question" }],
+    messages: [{ role: "user", content: prompt }],
     byok: { protocol: "anthropic", apiKey: secret, model: "fixture", baseUrl: `http://127.0.0.1:${(provider.address() as AddressInfo).port}` },
   }) });
   const body = await response.text();
@@ -83,6 +100,13 @@ test(`a failed BYOK turn reports once, including a throw after its error event (
   assert.equal(JSON.stringify(hostRecords).includes(secret), false);
   const error = reports[0]!.error as Error;
   const sent = JSON.stringify({ context: reports[0]!.context, message: error.message, stack: error.stack });
+  await record.close();
+  const saved = await readLocalFailureRecord({ dir, errorId });
+  assert.equal(saved.outcome, "found");
+  assert.equal(saved.row?.operation, "assistant.run");
+  assert.match(saved.row?.message ?? "", /provider failure/);
+  assert.doesNotMatch(JSON.stringify(saved), /private question/);
+  assert.ok(!JSON.stringify(saved).includes(secret));
   assert.ok(!sent.includes(secret) && !sent.includes("private question"));
   assert.equal(generations.length, 1);
   assert.equal(generations[0]!.properties.isError, true);
