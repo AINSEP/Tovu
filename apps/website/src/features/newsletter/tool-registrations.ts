@@ -21,7 +21,9 @@ export function buildNewsletterRegistrations(deps: NewsletterToolDeps, _surfaces
 }
 
 export function contributeNewsletterTools(): ToolContributor<NewsletterToolDeps, AssistantSurfaceDeps> {
-  return { domain: "newsletter", build: buildNewsletterRegistrations, risk: newsletterDerivedRisk };
+  // The import's risk entry belongs to the domain that wires it; two claims on one id are refused.
+  const risk = new Map([...newsletterDerivedRisk].filter(([id]) => id !== "newsletter_import_subscriptions"));
+  return { domain: "newsletter", build: buildNewsletterRegistrations, risk };
 }
 
 export { contributeNewsletterImportTools } from "./import-tool.js";

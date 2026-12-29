@@ -107,7 +107,8 @@ test("the newsletter catalog contributor installs this module's builder and risk
   const contributor = contributeNewsletterTools();
   assert.equal(contributor.domain, "newsletter");
   assert.equal(contributor.build, buildNewsletterRegistrations);
-  assert.equal(contributor.risk, newsletterDerivedRisk);
+  const shipped = [...newsletterDerivedRisk].filter(([id]) => id !== "newsletter_import_subscriptions");
+  assert.deepEqual([...contributor.risk], shipped);
 });
 
 test("newsletter_list_send_log for an unknown campaign says so rather than 'an internal error occurred'", async () => {
