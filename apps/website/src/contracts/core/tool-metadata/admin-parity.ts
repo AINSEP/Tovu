@@ -253,11 +253,15 @@ export const chatBulkMetadata = {
     approval: { class: "read", confirmation: "direct" },
   },
   assistant_chats_cleanup: {
+    title: "Clean up older conversations",
+    summary: "Deletes reviewed conversations that still qualify at the chosen cutoff.",
     search: { keywords: "delete clean remove old chats before cutoff conversations", queries: ["Clean up old conversations."] },
     approval: { class: "delete", confirmation: "plan" },
     mcpUi: { redeemable: true, exchangeOnly: true },
   },
   assistant_chats_delete_selected: {
+    title: "Delete selected conversations",
+    summary: "Deletes the selected conversations that are eligible for removal.",
     search: { keywords: "delete selected chosen saved conversations chat history", queries: ["Delete these selected conversations."] },
     approval: { class: "delete", confirmation: "plan" },
     mcpUi: { redeemable: true, exchangeOnly: true },
@@ -274,6 +278,8 @@ export const chatConversationMetadata = {
     approval: { class: "edit", confirmation: "direct" },
   },
   assistant_chat_delete: {
+    title: "Delete saved conversation",
+    summary: "Deletes this saved conversation and its messages.",
     search: { keywords: "delete remove saved conversation messages history", queries: ["Delete this saved conversation."] },
     approval: { class: "delete", confirmation: "plan" },
     mcpUi: { redeemable: true, exchangeOnly: true },
@@ -286,6 +292,8 @@ export const namedPublishPeerMetadata = {
     approval: { class: "edit", confirmation: "direct" },
   },
   publish_content_delete_peer: {
+    title: "Remove publishing peer",
+    summary: "Removes this saved publishing destination from the site.",
     search: { keywords: "remove delete forget named publishing peer destination", queries: ["Remove the old staging peer."] },
     approval: { class: "delete", confirmation: "plan" },
     mcpUi: { redeemable: true, exchangeOnly: true },
@@ -294,11 +302,15 @@ export const namedPublishPeerMetadata = {
 
 export const assistantProviderSettingsMetadata = {
   assistant_clear_execution_credential: {
+    title: "Remove saved assistant key",
+    summary: "Removes the saved execution key for the selected provider from your assistant settings.",
     search: { keywords: "remove clear delete my saved assistant execution credential key", queries: ["Remove the saved key for my assistant."] },
     approval: { class: "delete", confirmation: "plan" },
     mcpUi: { redeemable: true, exchangeOnly: true },
   },
   assistant_clear_visitor_credential: {
+    title: "Remove visitor assistant key",
+    summary: "Removes the site’s saved key for visitor chat.",
     search: { keywords: "remove clear saved visitor chat assistant credential key", queries: ["Remove the key for visitor chat."] },
     approval: { class: "delete", confirmation: "plan" },
     mcpUi: { redeemable: true, exchangeOnly: true },

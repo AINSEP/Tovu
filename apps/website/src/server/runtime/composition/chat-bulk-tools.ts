@@ -4,7 +4,7 @@ import {
 } from "@jini-ai/core";
 import type { ChatDeleteSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import type { ChatBulkDeletion } from "#src/assistant/persistence/store-factory";
-import { requireHumanConfirm } from "#src/contracts/core/human-confirm";
+import { createToolHumanConfirmer } from "#src/assistant/tool-approval-policy";
 import { chatBulkMetadata } from "#src/contracts/core/tool-metadata/admin-parity";
 import type { RouteDeps } from "#src/server/routes/types";
 import { bulkConversationDeletionFor, type BulkChatDeletionPorts } from "./chat-conversation-deletion.js";
@@ -104,7 +104,9 @@ async function confirmCleanup({ deps, ctx, surfaces }: ConfirmedCall, options: T
   if (ids.length === 0) return { deleted: [], kept: safeKept(kept) };
   const cutoff = new Date(before);
   const cutoffLabel = Number.isNaN(cutoff.getTime()) ? String(before) : cutoff.toISOString();
-  const decision = await requireHumanConfirm({ ctx, surfaces, spec: {
+  const decision = await createToolHumanConfirmer({ surfaces })({ ctx, description: {
+    // This card has its own copy. The catalog summary is for discovery.
+    description: "",
     toolId: CLEANUP, errorCode: "CHAT_CLEANUP", title: "Remove the reviewed older conversations?",
     details: [{ label: "Conversations", value: String(ids.length) }, { label: "Before", value: cutoffLabel }],
     confirmLabel: "Delete conversations", humanOnly: true,
@@ -117,7 +119,9 @@ async function deleteSelected({ deps, ctx, surfaces }: ConfirmedCall, options: T
   const port = await cleanupPort({ deps, ctx });
   const ids = readSelection(ctx.input);
   if (ids.length === 0) return { deleted: [], kept: [] };
-  const decision = await requireHumanConfirm({ ctx, surfaces, spec: {
+  const decision = await createToolHumanConfirmer({ surfaces })({ ctx, description: {
+    // This card has its own copy. The catalog summary is for discovery.
+    description: "",
     toolId: DELETE_SELECTED, errorCode: "CHAT_DELETE_SELECTION", title: "Delete these saved conversations?",
     details: [{ label: "Conversations", value: String(ids.length) }], confirmLabel: "Delete conversations", humanOnly: true,
   } }, options);

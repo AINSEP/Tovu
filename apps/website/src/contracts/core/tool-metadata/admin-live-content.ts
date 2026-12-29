@@ -17,6 +17,8 @@ export const adminLiveContentMetadata = {
     approval: { class: "edit", confirmation: "direct" },
   },
   content_autosave_clear: {
+    title: "Discard recovered draft",
+    summary: "Discards the parked autosave for the selected post or page.",
     search: { keywords: "discard clear delete recovered editor autosave", queries: ["Discard the recovered draft for this post."] },
     approval: { class: "delete", confirmation: "plan" },
     mcpUi: { redeemable: true, exchangeOnly: true },

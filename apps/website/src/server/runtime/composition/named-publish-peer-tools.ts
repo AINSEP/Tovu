@@ -4,7 +4,7 @@ import {
 } from "@jini-ai/core";
 import { peerDeleteRoute, peerUpdateRoute } from "@jini-ai/cms/admin-http/routes/publish-content/peers";
 import type { ChatDeleteSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
-import { requireHumanConfirm } from "#src/contracts/core/human-confirm";
+import { createToolHumanConfirmer } from "#src/assistant/tool-approval-policy";
 import { namedPublishPeerMetadata } from "#src/contracts/core/tool-metadata/admin-parity";
 import { namedPeerMutationPorts } from "./modules/publish-content-transport.js";
 
@@ -51,7 +51,9 @@ async function deletePeer({ ports, ctx, surfaces }: { ports: Ports; ctx: ToolExe
   const authorize = authorizePeer({ ports, ctx });
   await authorize({ permission: PERMISSION });
   const peerId = requireString({ input: requireInputRecord({ input: ctx.input }), key: "peerId" });
-  const decision = await requireHumanConfirm({ ctx, surfaces, spec: {
+  const decision = await createToolHumanConfirmer({ surfaces })({ ctx, description: {
+    // This card has its own copy. The catalog summary is for discovery.
+    description: "",
     toolId: DELETE, errorCode: "PUBLISH_PEER_DELETE", title: "Remove this publishing peer?",
     details: [{ label: "Publishing peer ID", value: peerId }], confirmLabel: "Remove peer", humanOnly: true,
   } }, options);

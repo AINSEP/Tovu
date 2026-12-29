@@ -235,6 +235,8 @@ function scanExchangeTexts(
           if (!isNonExchangeOpen && !property(node.arguments[0], "sealed")) record(property(node.arguments[0], "binding") ?? node.arguments[0], node);
         } else if (ts.isIdentifier(callee) && callee.text === "requireHumanConfirm") {
           record(property(node.arguments[0], "spec") ?? node.arguments[2], node);
+        } else if (isSharedConfirmationCall(callee)) {
+          record(property(node.arguments[0], "description"), node);
         } else if (ts.isIdentifier(callee) && callee.text === "defineSecretCardTool") {
           // Jini opens the exchange for this spec; enumerate its binding rather than exempting it.
           record(node.arguments[0], node);
@@ -257,6 +259,11 @@ function scanExchangeTexts(
     });
   }
   return { toolIds, unresolved, packageImports: unresolvedImports };
+}
+
+/** The host factory binds a transport; its returned function receives the exchange description. */
+function isSharedConfirmationCall(callee: ts.Expression): boolean {
+  return ts.isCallExpression(callee) && ts.isIdentifier(callee.expression) && callee.expression.text === "createToolHumanConfirmer";
 }
 
 /**
@@ -308,6 +315,16 @@ test("the parser enumerates alternate opener shapes and reports unresolved bindi
   assert.match(fixture.unresolved[0]!, /unknownApprovalId$/);
   assert.match(fixture.unresolved[1]!, /binding$/);
   assert.match(fixture.unresolved[2]!, /unknownId$/);
+});
+
+test("the shared confirmation transport declares each exchange binding", () => {
+  const fixture = scanExchangeTexts([{ file: path.join(SRC_ROOT, "fixture.ts"), text: `
+    createToolHumanConfirmer({ surfaces })({ ctx, description: { toolId: "declared_deletion" } });
+    createToolHumanConfirmer({ surfaces })({ ctx, description: { toolId: unknownDeletion } });
+  ` }]);
+  assert.deepEqual([...fixture.toolIds], ["declared_deletion"]);
+  assert.equal(fixture.unresolved.length, 1);
+  assert.match(fixture.unresolved[0]!, /unknownDeletion$/);
 });
 
 test("the parser follows identity dialogs to prepared confirmation IDs and fails closed for unknown flows", () => {

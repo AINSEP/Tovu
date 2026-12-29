@@ -4,7 +4,7 @@ import {
 } from "@jini-ai/core";
 import type { ChatDeleteSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
-import { requireHumanConfirm } from "#src/contracts/core/human-confirm";
+import { createToolHumanConfirmer } from "#src/assistant/tool-approval-policy";
 import { deleteOwnedConversation, type ChatDeletionPorts } from "./chat-conversation-deletion.js";
 import { chatConversationMetadata } from "#src/contracts/core/tool-metadata/admin-parity";
 import type { RouteDeps } from "#src/server/routes/types";
@@ -105,7 +105,9 @@ async function deleteConversation(
   const store = deps.chatHistory({ kind: "user", workspaceId: deps.workspaceId, userId: principalId });
   // Refuse a missing or foreign conversation before asking the operator to approve any deletion.
   if (!await store.get({ id })) throw new ToolInputError({ message: "Conversation not found. Use assistant_chats_list to find the id." });
-  const decision = await requireHumanConfirm({ ctx, surfaces, spec: {
+  const decision = await createToolHumanConfirmer({ surfaces })({ ctx, description: {
+    // This card has its own copy. The catalog summary is for discovery.
+    description: "",
     toolId: DELETE, errorCode: "CONVERSATION_DELETE", title: "Delete this saved conversation?",
     details: [{ label: "Effect", value: "Removes the conversation and its messages" }],
     confirmLabel: "Delete conversation", humanOnly: true,

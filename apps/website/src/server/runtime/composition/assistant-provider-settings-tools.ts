@@ -11,7 +11,7 @@ import { getExecutionCredential } from "#src/assistant/execution-credential-stor
 import { ADMIN_ASSISTANT_PERMISSION } from "#src/assistant/index";
 import { assistantProviderSettingsMetadata } from "#src/contracts/core/tool-metadata/admin-parity";
 import type { RouteDeps } from "#src/server/routes/types";
-import { requireHumanConfirm } from "#src/contracts/core/human-confirm";
+import { createToolHumanConfirmer } from "#src/assistant/tool-approval-policy";
 import type { ChatDeleteSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import { executionCredentialClearPorts, executionCredentialWritePorts, siteCredentialClearPorts, siteCredentialWritePorts } from "./modules/assistant-settings.js";
 
@@ -124,7 +124,9 @@ async function clearExecution({ deps, ctx, surfaces }: { deps: Deps; ctx: ToolEx
   const selected = await getExecutionCredential({ repo: adminExecutionCredentialRepo }, { ...scope, providerId: executionProviderId(ctx.input) });
   // The route treats an already empty selection as success, with no key to remove.
   if (!selected.isSet) return { saved: false };
-  const decision = await requireHumanConfirm({ ctx, surfaces, spec: {
+  const decision = await createToolHumanConfirmer({ surfaces })({ ctx, description: {
+    // This card has its own copy. The catalog summary is for discovery.
+    description: "",
     toolId: CLEAR_EXECUTION, errorCode: "EXECUTION_CREDENTIAL_CLEAR", title: "Remove your saved assistant key?",
     details: [{ label: "Affected assistant", value: "Your assistant" }], confirmLabel: "Remove key", humanOnly: true,
   } }, options);
@@ -151,7 +153,9 @@ async function clearVisitor({ deps, ctx, surfaces }: { deps: Deps; ctx: ToolExec
   await authorize({ permission: ADMIN_ASSISTANT_PERMISSION, entityType: "assistant-settings" });
   const { siteAssistantCredentialRepo } = deps;
   if (!siteAssistantCredentialRepo) throw new ToolInputError({ message: "Visitor assistant settings are unavailable on this server." });
-  const decision = await requireHumanConfirm({ ctx, surfaces, spec: {
+  const decision = await createToolHumanConfirmer({ surfaces })({ ctx, description: {
+    // This card has its own copy. The catalog summary is for discovery.
+    description: "",
     toolId: CLEAR_VISITOR, errorCode: "VISITOR_CREDENTIAL_CLEAR", title: "Remove the visitor assistant key?",
     details: [{ label: "Affected assistant", value: "Visitor chat" }], confirmLabel: "Remove key", humanOnly: true,
   } }, options);

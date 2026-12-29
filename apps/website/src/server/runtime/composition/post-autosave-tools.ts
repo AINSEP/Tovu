@@ -7,7 +7,7 @@ import type { Result } from "@jini-ai/core/contracts/server";
 import type { ChatDeleteSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import { CONTENT_ENTRY_MAX_BODY_BYTES } from "@jini-ai/cms/admin-http/limits";
 import { postAutosaveDeleteRoute, postAutosaveGetRoute, postAutosavePutRoute } from "@jini-ai/cms/admin-http/routes/posts/autosave";
-import { requireHumanConfirm } from "#src/contracts/core/human-confirm";
+import { createToolHumanConfirmer } from "#src/assistant/tool-approval-policy";
 import { adminLiveContentMetadata } from "#src/contracts/core/tool-metadata/admin-live-content";
 import { autosavePorts } from "./modules/posts.js";
 
@@ -68,7 +68,9 @@ async function clearAutosave({ ports, ctx, surfaces }: {
   const id = requireString({ input: requireInputRecord({ input: ctx.input }), key: "postId" });
   // Resolve the editor's target before approval so renaming a slug cannot change what the click clears.
   const target = await ports.findPostId({ workspaceId: ports.workspaceId, idOrSlug: id });
-  const decision = await requireHumanConfirm({ ctx, surfaces, spec: {
+  const decision = await createToolHumanConfirmer({ surfaces })({ ctx, description: {
+    // This card has its own copy. The catalog summary is for discovery.
+    description: "",
     toolId: CLEAR, errorCode: "AUTOSAVE_CLEAR", title: "Discard this parked autosave?",
     details: [{ label: "Post or page ID", value: target }], confirmLabel: "Discard autosave", humanOnly: true,
   } }, options);
