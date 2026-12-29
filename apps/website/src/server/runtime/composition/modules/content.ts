@@ -170,7 +170,6 @@ export type ContentRouteDeps = Pick<
   | "changeSets"
   | "outbox"
   | "bus"
-  | "tracker"
   | "revertRegistry"
   | "revertTransaction"
   | "presentationRepo"

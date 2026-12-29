@@ -36,7 +36,8 @@ import type { RouteRegistration, ServerModuleHandle } from "./types.js";
  * (Lives here since the workspace route specs moved to `@jini-ai/cms/admin-http/routes/workspace/*`: these
  * registrars are its only reader; the specs' own neutral deps are that package's `deps`.)
  */
-export type WorkspaceRouteDeps = Pick<RouteDeps, "workspaceId" | "workspaceRepo" | "authorize" | "clock" | "idGen" | "outbox" | "bus" | "tracker">;
+export type WorkspaceRouteDeps = Pick<RouteDeps, "workspaceId" | "workspaceRepo" | "authorize" | "clock" | "idGen" | "outbox" | "bus">
+  & Partial<Pick<RouteDeps, "tracker">>;
 
 /** Registrar signature for the workspace route modules (mirrors `UsersRouteRegistrar`). */
 export type WorkspaceRouteRegistrar = (required: { errors: RouteErrorPorts; app: Express; deps: WorkspaceRouteDeps }, optional?: Record<string, never>) => void;

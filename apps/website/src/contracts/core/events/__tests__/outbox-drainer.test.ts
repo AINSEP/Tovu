@@ -298,7 +298,7 @@ test("an inline drain traces the delivery and strips the persisted transport met
   const outbox = new InMemoryOutbox();
   const bus = new InMemoryEventBus();
   const event = makeEvent("inline");
-  const received: DomainEvent[] = [];
+  const received: DomainEvent<unknown>[] = [];
   const { port, log } = recordingPort();
   const deps = { outbox, bus, clock, tracker: createTracker({ observability: port }) };
   await bus.subscribe({ eventName: event.name, handler: async (envelope) => { received.push(envelope); } });

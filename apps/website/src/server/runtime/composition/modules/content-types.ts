@@ -72,8 +72,8 @@ import type { RouteRegistration, ServerModuleHandle } from "./types.js";
  */
 export type ContentTypesRouteDeps = Pick<
   RouteDeps,
-  "workspaceId" | "authorize" | "clock" | "idGen" | "outbox" | "bus" | "tracker" | "contentTypeRepo" | "contentTypeIndexProvisioner" | "entryRepo"
->;
+  "workspaceId" | "authorize" | "clock" | "idGen" | "outbox" | "bus" | "contentTypeRepo" | "contentTypeIndexProvisioner" | "entryRepo"
+> & Partial<Pick<RouteDeps, "tracker">>;
 
 type ContentTypesRouteRegistrar = (required: { errors: RouteErrorPorts; app: Express; deps: ContentTypesRouteDeps }, optional?: Record<string, never>) => void;
 
