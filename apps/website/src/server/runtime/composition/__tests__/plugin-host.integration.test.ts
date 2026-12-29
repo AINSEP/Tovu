@@ -1,6 +1,6 @@
 import { notifyExternalMcpRosterChanged } from "#src/assistant/external-mcp-roster-change";
 import { saveExternalMcpServer } from "#src/features/external-mcp/external-mcp-store";
-import { ExternalMcpValidationError, ExternalMcpSecretStoreUnconfiguredError } from "@jini-ai/mcp/federation/hosted";
+import { ExternalMcpValidationError, ExternalMcpSecretStoreUnconfiguredError, readExternalMcpToolGrants } from "@jini-ai/mcp/federation/hosted";
 import { composeAgentPluginMcp, composePluginProviderFaces } from "../agent-plugin-service-ports.js";
 import { InMemoryExternalMcpServerRepo } from "#src/features/external-mcp/external-mcp-store.memory";
 import { InMemoryKeyring } from "#src/features/webhooks/keyring.env";
@@ -454,9 +454,12 @@ test('the composed MCP port preserves store errors by identity and persists thro
   await deps.mcp.saveServer({ workspaceId: deps.workspaceId, serverId: 'bound-store', transport: 'streamable_http', authMode: 'none',
     enabled: false, command: '', url: 'https://mcp.example.test/mcp', args: '', allowedToolNames: '', writeAllowedToolNames: '', principalId: 'operator' });
   const row = await deps.mcp.repo.findByServerId({ workspaceId: deps.workspaceId, serverId: 'bound-store' });
-  assert.equal(row?.url, 'https://mcp.example.test/mcp');
-  assert.equal(row?.enabled, false);
-  assert.equal(row?.allowedToolNames, "[]");
+  assert.ok(row);
+  assert.equal(row.url, 'https://mcp.example.test/mcp');
+  assert.equal(row.enabled, false);
+  // The explicit empty encoding keeps a deliberate clear distinct from legacy defaults.
+  assert.equal(row.allowedToolNames, "[ ]");
+  assert.deepEqual(readExternalMcpToolGrants(row, { strict: true }), { allowedToolNames: [], writeAllowedToolNames: [] });
 });
 
 test('an approved enable reports the failed server and redacted reason to the owner', async t => {

@@ -139,6 +139,17 @@ test("a file that is not valid JSON is removed with a warning", async () => {
   assert.match(logs.warn[0] ?? "", /is not valid JSON; removing it/);
 });
 
+test("a JSON file without a pending token map is removed with a warning", async () => {
+  fs.writeFileSync(target(), JSON.stringify({ version: 1, tokens: [] }));
+  const { logs, log } = recorder();
+  await applyPendingAgentPluginTokens({ siteDir, sealer, importToken: async () => {
+    assert.fail("a file with the wrong shape cannot supply pending tokens");
+  }, log });
+  assert.equal(fs.existsSync(target()), false);
+  assert.equal(logs.warn.length, 1);
+  assert.match(logs.warn[0] ?? "", /does not contain a pending token map; removing it/);
+});
+
 test("a file that cannot be read is kept for the next start, with a warning that says so", async () => {
   // A directory at the file's path makes the real read fail with something other than "not found".
   fs.mkdirSync(target());

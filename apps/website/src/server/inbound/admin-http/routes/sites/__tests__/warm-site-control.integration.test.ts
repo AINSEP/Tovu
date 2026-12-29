@@ -107,6 +107,21 @@ test("a warm child serves the host's Sites management through its own session ga
   assert.deepEqual(JSON.parse(seen[3]!.body), { name: "new-site" });
 });
 
+test("a warm child preserves the host's listing refusal body", async (t) => {
+  const refusal = { error: "The dev host is unavailable.", code: "SERVICE_UNAVAILABLE" };
+  const host = createServer((_req, res) => {
+    res.writeHead(503, { "content-type": "application/json" });
+    res.end(JSON.stringify(refusal));
+  });
+  const { childUrl, sites } = await bootWarmChild(t, await listen(t, host));
+  const cookie = await loginAsOwner(childUrl);
+
+  const response = await fetch(sites, { headers: { cookie } });
+
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), refusal);
+});
+
 test("a warm child whose host is unreachable answers with the safe failure copy and nothing from the request", async (t) => {
   const closed = createServer();
   const closedUrl = await listen(t, closed);

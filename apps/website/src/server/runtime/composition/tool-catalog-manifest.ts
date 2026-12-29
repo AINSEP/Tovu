@@ -484,7 +484,8 @@ function installPostTools({ contributions }: { contributions: AssistantToolContr
 function installSiteUpdateTools({ contributions }: { contributions: AssistantToolContributions }, _optional = {}): void {
   // Site update: absent unless the host composes a platform runtime as `siteUpdateRuntime` (desktop, self-hosted).
   // Only apply is now gated on that runtime; the status read can report unavailability.
-  contributions.contributors.register({ contribution: { ...contributeSiteUpdateTools(), build: (deps: AssistantToolRegistryDeps & { siteUpdateRuntime?: SiteUpdateCheckRuntime | null; ownerPrincipalId?: Promise<string> }, surfaces) => contributeSiteUpdateTools().build({
+  const siteUpdate = contributeSiteUpdateTools();
+  contributions.contributors.register({ contribution: { ...siteUpdate, build: (deps: AssistantToolRegistryDeps & { siteUpdateRuntime?: SiteUpdateCheckRuntime | null; ownerPrincipalId?: Promise<string> }, surfaces) => siteUpdate.build({
     authorize: ({ ctx, permission }) => requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: deps.authorize }), workspaceId: deps.workspaceId, principalId: ctx.principal.id, permission }, { entityType: "site-update" }),
     // No owner id composed means no principal can match it, so every update approval is refused.
     readOwnerId: async () => { if (!deps.ownerPrincipalId) throw new Error("The installation owner is not known."); return await deps.ownerPrincipalId; },
@@ -543,15 +544,17 @@ function installStatusAndAgentTools(contributions: AssistantToolContributions, g
   // header for why the two halves use different wiring seams.
   contributions.contributors.register({ contribution: contributeIdentityPolicyListPermissionsTools({ policy: { permission: "role.manage", policyReadToolId: "content_read.identity_policy" } }) });
   installSitesListTools({ contributions });
-  contributions.contributors.register({ contribution: { ...contributePublishContentDisconnectTools(), build: (deps, surfaces) => contributePublishContentDisconnectTools().build({ ...deps, findPublishCandidate: deps.findPublishCandidate ?? getFindPublishCandidate(), publishTrustProvisioning: deps.publishTrustProvisioning ?? getPublishTrustProvisioning() }, surfaces) } });
+  const disconnect = contributePublishContentDisconnectTools();
+  contributions.contributors.register({ contribution: { ...disconnect, build: (deps, surfaces) => disconnect.build({ ...deps, findPublishCandidate: deps.findPublishCandidate ?? getFindPublishCandidate(), publishTrustProvisioning: deps.publishTrustProvisioning ?? getPublishTrustProvisioning() }, surfaces) } });
   contributions.contributors.register({ contribution: contributeThemeSetPagePublishedTools() });
   contributions.contributors.register({ contribution: contributeAgentPluginSearchTools() });
   // `agent_plugin_connect` (S-G1, 2026-09-27 Supabase-agent-plugin v2 plan) — the generic "connect
   // this plugin's account" tool any OAuth-authenticated Agent Plugin uses. Its access-token
   // fallback now uses credential_save with kind agent-plugin-token below. Static, same seam as `search_agent_plugin_local` above.
-  contributions.contributors.register({ contribution: { ...contributeAgentPluginConnectTools(), build: (deps, surfaces) => {
+  const connect = contributeAgentPluginConnectTools();
+  contributions.contributors.register({ contribution: { ...connect, build: (deps, surfaces) => {
     const loadCards = createPluginCredentialCardsLoader({ agentPluginLayout: deps.agentPluginLayout, loadMailCards: deps.loadPluginCredentialCards ?? (async () => []) }, { loginCallbackOrigin: deps.originRegistry });
-    return contributeAgentPluginConnectTools().build({ ...deps,
+    return connect.build({ ...deps,
       ...composeAgentPluginConnectServices({ loadCards, httpClient: deps.customCredentialsHttpClient,
         externalMcpOAuth: deps.externalMcpOAuth, apiConnections: deps.apiConnections }),
     }, surfaces);
@@ -569,12 +572,16 @@ function installMediaTools({ contributions, mediaVideoPorts, mediaConversionPort
     catalog: buildImageTransformAgentToolCatalog({ sourceSchema: ASSET_SOURCE_SCHEMA, fsReadPermission: FS_FILES_READ_PERMISSION }),
     approval: { approvalToolHandler, describeWriteBatch: ({ batch, toolId }) => describeWriteBatch(batch, { toolId }) },
     destinationKit: { requireAssetDestination, prepareAssetWrites, writeAssetFiles },
-    bindDeps: ({ deps }) => ({ destination: bindAssetDestinationDeps({ deps: { ...deps, resolveImportedMediaUrls: resolveMediaPublicUrls, assetHost: bindAssetHost(deps) } }),
-      source: { readAsset: input => readAssetSource({ deps: { ...deps, resolveImportedMediaUrls: resolveMediaPublicUrls, assetHost: bindAssetHost(deps) }, ...input }) },
-      imageCodec: deps.imageCodec, refuseUnexpectedKeys,
-      isFsShapeRejection: ({ error }) => error instanceof FsFilePathError || error instanceof FsWriteInputError,
-      isThemeShapeRejection: input => bindAssetHost(deps).isThemeShapeRejection(input), isImportShapeRejection,
-    }),
+    bindDeps: ({ deps }) => {
+      const assetHost = bindAssetHost(deps);
+      const assetDeps = { ...deps, resolveImportedMediaUrls: resolveMediaPublicUrls, assetHost };
+      return { destination: bindAssetDestinationDeps({ deps: assetDeps }),
+        source: { readAsset: input => readAssetSource({ deps: assetDeps, ...input }) },
+        imageCodec: deps.imageCodec, refuseUnexpectedKeys,
+        isFsShapeRejection: ({ error }) => error instanceof FsFilePathError || error instanceof FsWriteInputError,
+        isThemeShapeRejection: assetHost.isThemeShapeRejection, isImportShapeRejection,
+      };
+    },
   }) });
   contributions.contributors.register({ contribution: contributeMediaViewVideoTools({ ports: mediaVideoPorts, catalog: createMediaViewVideoCatalog({ mediaAssetReadToolId: "content_read.media_asset" }) }, {}) });
   contributions.contributors.register({ contribution: contributeMediaGenerationTools({ resolvePublicUrls: resolveMediaPublicUrls }) });

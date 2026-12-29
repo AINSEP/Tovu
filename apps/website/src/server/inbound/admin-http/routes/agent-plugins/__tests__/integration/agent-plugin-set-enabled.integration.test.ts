@@ -21,6 +21,7 @@ import express from "express";
 
 import { saveExternalMcpServer } from "../../../../../../../features/external-mcp/external-mcp-store.js";
 import { AgentPluginUpdateError } from "@jini-ai/agent-plugins/lifecycle";
+import { readExternalMcpToolGrants } from "@jini-ai/mcp/federation/hosted";
 import { createRouteDeps } from "#src/server/runtime/composition/app";
 import { createSiteRouteDeps } from "#src/server/runtime/composition/deps";
 import { registerAuthRoutes, requireAdminSession } from "#src/server/inbound/admin-http/dev-auth";
@@ -581,12 +582,19 @@ test("AGENT_PLUGIN_SET_ENABLED: switching on a plugin whose account is NOT signe
     await setAgentPluginActivation({ workspaceRoot, pluginId: "higgsfield-fixture", enabled: false, actor: "operator-1" });
     const { app, baseDeps } = buildTestApp();
     await seedPluginRow(baseDeps, { signedIn: false });
+    const key = { workspaceId: WORKSPACE_A, serverId: "higgsfield" };
+    const before = await baseDeps.externalMcpServerRepo.findByServerId(key);
+    assert.ok(before);
 
     const { baseUrl, cookie } = await bootAuthenticated(app, t);
     assert.equal((await patch(baseUrl, cookie, "higgsfield-fixture", { enabled: true })).status, 200);
 
-    const row = await baseDeps.externalMcpServerRepo.findByServerId({ workspaceId: WORKSPACE_A, serverId: "higgsfield" });
-    assert.deepEqual([row?.enabled, row?.allowedToolNames, row?.writeAllowedToolNames], [false, "[]", "[]"]);
+    const row = await baseDeps.externalMcpServerRepo.findByServerId(key);
+    assert.ok(row);
+    assert.deepEqual([row.enabled, row.allowedToolNames, row.writeAllowedToolNames],
+      [false, before.allowedToolNames, before.writeAllowedToolNames]);
+    // Jini distinguishes deliberate empty grants from legacy rows with no explicit grant choice.
+    assert.deepEqual(readExternalMcpToolGrants(row, { strict: true }), { allowedToolNames: [], writeAllowedToolNames: [] });
   });
 });
 

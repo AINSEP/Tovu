@@ -6,7 +6,7 @@ import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { openDefaultLocalTrace } from "@jini-ai/provider-plugins/observability-sqlite-trace/default";
 import { resolveRuntimeMode } from "#src/contracts/core/runtime-mode";
 import { admittedDiagnosticAttributes } from "#src/server/inbound/shared/diagnostic-metadata";
-import { startupSecretEnvironment } from "#src/platform/secrets/startup-secrets";
+import { diagnosticEnvironmentSecrets } from "./diagnostic-environment-secrets.js";
 
 const LOCAL_FAILURE_RETENTION_MS = 60 * 24 * 60 * 60 * 1000;
 const MAX_BYTES = 32 * 1024 * 1024;
@@ -52,10 +52,7 @@ export function openLocalFailureRecords({ dataDir, enabled, env, warn }: Failure
   const path = join(dataDir, "failure-records", "errors.sqlite");
   if (!enabled && !existsSync(path)) return;
   const onFailure = failureRecordsWarning({ warn });
-  const startup = startupSecretEnvironment({ env });
-  const envSecrets = Object.entries(startup).flatMap(([key, value]) =>
-    value && /(?:^|_)(?:KEY|SECRET|TOKEN|PASSWORD|DSN|DATABASE_URL|DESKTOP_LAUNCH_COOKIE)$/i.test(key) ? [value] : []);
-  const exactSecrets = [...secrets, ...envSecrets];
+  const exactSecrets = [...secrets, ...diagnosticEnvironmentSecrets({ env })];
   const trace = openDefaultLocalTrace({ appName: "tovu", dataDir }, {
     path, onFailure, exactSecrets, homeDir: homedir(), capture: "metadata", errorText: "redacted",
     retention: { maxAgeMs: LOCAL_FAILURE_RETENTION_MS, maxBytes: MAX_BYTES },

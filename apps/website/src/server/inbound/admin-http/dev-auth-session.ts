@@ -183,7 +183,8 @@ export async function signOutRequestSessions({ deps, req, port }: { deps: Sessio
   }) : [];
   await revokeRequestSessions({ deps, req });
   // Not awaited: signing out never waits for, or fails with, the cleanup behind the port.
-  for (const principalId of leaving) void Promise.resolve(port?.signedOut({ principalId }))
+  // Invoke inside the promise so a synchronous failure takes the same path as a rejection.
+  for (const principalId of leaving) void Promise.resolve().then(() => port?.signedOut({ principalId }))
     .catch((err: unknown) => console.warn("[admin-auth] post-sign-out cleanup failed; sign-out is unaffected", describeErrorForLog({ err })));
 }
 

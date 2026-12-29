@@ -356,22 +356,27 @@ function isNativeConfirmation({ req, event }: { req: Request; event: AgUiEvent }
     fallbackMessage: "Approve this action?" }));
 }
 
-type AdminResumeRefusal = Exclude<Awaited<ReturnType<AdminAgUiApprovals["redeemAgUiApproval"]>>, { kind: "resumed" }>;
+type AdminApprovalRefusal = Exclude<
+  Awaited<ReturnType<AdminAgUiApprovals["redeemAgUiApproval"]>>,
+  { kind: "resumed" }
+>;
 
 /** Only a verified timeout or failed delivery carries an incident reference. */
-function answerAdminResumeRefusal({ res, result }: { res: Response; result: AdminResumeRefusal }, _optional = {}): void {
-  // A response already in progress cannot be replaced with an approval refusal.
+function respondToAdminApprovalRefusal(
+  { res, result }: { res: Response; result: AdminApprovalRefusal },
+  _optional = {},
+): void {
+  // Avoid a second response if headers went out while the approval answer was pending.
   if (res.headersSent) return;
   if (result === "expired") {
     respondToApiError({ res, code: "BAD_REQUEST", message: ADMIN_APPROVAL_EXPIRED });
     return;
   }
-  const timedOut = result.kind === "timed-out";
-  const code = timedOut ? "APPROVAL_TIMED_OUT" : "APPROVAL_DELIVERY_FAILED";
-  const message = timedOut ? "The approval timed out. Check the run before repeating the action."
-    : "Approval delivery could not be confirmed. Check the run before repeating the action.";
+  const failure = result.kind === "timed-out"
+    ? { status: 504, code: "APPROVAL_TIMED_OUT", message: "The approval timed out. Check the run before repeating the action." }
+    : { status: 502, code: "APPROVAL_DELIVERY_FAILED", message: "Approval delivery could not be confirmed. Check the run before repeating the action." };
   const details = result.errorId ? { details: { errorId: result.errorId } } : {};
-  respondToApiError({ res, code, message }, { status: timedOut ? 504 : 502, ...details });
+  respondToApiError({ res, code: failure.code, message: failure.message }, { status: failure.status, ...details });
 }
 
 /**
@@ -390,7 +395,7 @@ async function handleAdminAgUiResume(
   const owner = getAuthedPrincipal(res).id;
   const result = await ports.approvals.redeemAgUiApproval({ input: req.body, owner });
   if (result === "expired" || result.kind !== "resumed") {
-    answerAdminResumeRefusal({ res, result });
+    respondToAdminApprovalRefusal({ res, result });
     return;
   }
   const { checkpoint, runId } = result;

@@ -67,6 +67,7 @@ function sendHostReply(
     return;
   }
   const snapshot = JSON.parse(reply.body.toString('utf8')) as Record<string, unknown>;
-  res.status(reply.status).json(method === 'GET' && (suffix === '' || suffix.startsWith('?'))
-    ? warmSiteListing({ snapshot, binding }) : snapshot);
+  // A refusal is not a catalog snapshot and must not acquire this child's site details.
+  const isListing = reply.status === 200 && method === 'GET' && (suffix === '' || suffix.startsWith('?'));
+  res.status(reply.status).json(isListing ? warmSiteListing({ snapshot, binding }) : snapshot);
 }

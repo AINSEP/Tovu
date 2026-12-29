@@ -121,7 +121,7 @@ export const PAGE_HTML_CONTRACT =
   "Report notification setup separately from the ability to collect submissions. Use the form marker below.\n" +
   // The owner paste path stores authorized page HTML unchanged, so this is guidance for raw HTML only.
   // A vendor widget goes through its plugin, which owns its files, external hosts and consent.
-  "- EXTERNAL RESOURCES: When consent is required, use the plugin's embed. Add no <script src> or <iframe> directly for consent-managed resources. Hand-written script and iframe tags load without asking visitors for cookie consent. Changes that introduce these tags need explicit approval in chat. " +
+  "- EXTERNAL RESOURCES: When consent is required, use the plugin's embed. Add no <script src> or <iframe> directly for consent-managed resources. By default, the public site holds remote scripts and frames until the visitor allows marketing cookies. Changes that introduce these tags need explicit approval in chat. " +
   "For rich text video, see the Content topic in the site guide. For page HTML, discover an enabled embed that supports the exact provider, " +
   "and use the owner’s real link and a labeled fallback. If only a link is supported, say so. " +
   "Check playback or interaction where possible and keep the site’s consent settings. " +

@@ -11,6 +11,7 @@ test('page guidance sends third-party widgets to plugin embeds and names no vend
   const guidance = PAGE_HTML_CONTRACT.split('- EXTERNAL RESOURCES:')[1]!.split('\n')[0]!;
   assert.match(guidance, /no <script src>/);
   assert.match(guidance, /plugin's embed/);
+  assert.match(guidance, /By default, the public site holds remote scripts and frames until the visitor allows marketing cookies\./);
   assert.doesNotMatch(PAGE_HTML_CONTRACT, /calendly/i);
   assert.match(PAGE_HTML_CONTRACT, /\\?"type\\?":\\?"plugin\\?"/);
 });
