@@ -3,6 +3,12 @@ import { openSqliteDatabase } from "./sqlite-driver.js";
 
 type Statement = { sql: string; params?: readonly (string | number | bigint | null | Uint8Array)[] };
 
+/** The generic statement signature keeps the reader's variadic SQLite bindings available. */
+export function openReadonlySqliteStatements({ path }: { path: string }, _options = {}) {
+  const db = openSqliteDatabase(path, { readonly: true, fileMustExist: true });
+  return { exec: (sql: string) => db.exec(sql), prepare: (sql: string) => db.prepare<unknown[], unknown>(sql), close: () => db.close() };
+}
+
 /** Table names of an existing file, read without being able to change it. */
 export function sqliteTableNames({ path }: { path: string }, _options = {}): Set<string> {
   const db = openSqliteDatabase(path, { readonly: true, fileMustExist: true });
