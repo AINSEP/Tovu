@@ -153,6 +153,17 @@ function registerStorageCommands(program: Command): void {
 function registerServeExportCommands(program: Command): void {
 
   program
+    .command("failure-record")
+    .description("look up a local error reference and print its masked summary as JSON")
+    .argument("<dir>", "site data directory or desktop application profile directory")
+    .argument("<error-id>", "error reference shown by Tovu")
+    .action(async (dir: string, errorId: string) => {
+      // Load the diagnostics reader only for an explicit lookup.
+      const { readLocalFailureRecord } = await import("./commands/failure-record.js");
+      console.log(JSON.stringify(await readLocalFailureRecord({ dir, errorId })));
+    });
+
+  program
     .command("serve")
     .description(
       "validate, migrate, and boot an install dir — serves site + admin; listens on 127.0.0.1 unless TOVU_HOST is set (e.g. TOVU_HOST=0.0.0.0 for a server or container)"
