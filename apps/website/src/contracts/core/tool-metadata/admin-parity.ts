@@ -260,16 +260,22 @@ export const publishBackstopMetadata = {
     approval: { class: "read", confirmation: "direct" },
   },
   publish_backstop_plan: {
+    title: "Send items for a publishing check",
+    summary: "Transfers the selected files or rows to the destination for review before publishing.",
     search: { keywords: "stage plan manual hand send backstop files rows", queries: ["Check what this hand-send would change."] },
     approval: { class: "publish", confirmation: "plan" },
     mcpUi: { redeemable: true, exchangeOnly: true },
   },
   publish_backstop_send: {
+    title: "Publish a manual send",
+    summary: "Applies the staged files or rows to the destination site.",
     search: { keywords: "publish manually send staged backstop items", queries: ["Publish the staged hand-send."] },
     approval: { class: "publish", confirmation: "plan" },
     mcpUi: { redeemable: true, exchangeOnly: true },
   },
   publish_backstop_undo: {
+    title: "Undo a manual send",
+    summary: "Reverses the send on this site and leaves any items that changed afterward in place.",
     search: { keywords: "undo rollback restore manual hand send backstop", queries: ["Undo this hand-send."] },
     approval: { class: "delete", confirmation: "plan" },
     mcpUi: { redeemable: true, exchangeOnly: true },
@@ -279,6 +285,7 @@ export const publishBackstopMetadata = {
 export const themeOriginalReleaseMetadata = {
   theme_restore_original_release: {
     title: "Restore the original generated theme files",
+    summary: "Replaces the generated files with their stored originals and removes generated files added since then.",
     search: { keywords: "theme restore reset original compiled generated release files", queries: ["Restore the original generated files of this built theme."] },
     approval: { class: "restore-over-existing", confirmation: "plan" },
     mcpUi: { redeemable: true, exchangeOnly: true },

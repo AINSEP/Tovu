@@ -32,7 +32,7 @@ const selection = {
   rows: { type: "array", items: object({ table: text, pk: { type: "object" } }, ["table", "pk"]) },
 };
 const example = { peerId: "peer-id", reason: "Update the footer on the live site", files: ["assets/footer.txt"] };
-const catalog: readonly AgentToolDefinition[] = [
+export const publishBackstopCatalog: readonly AgentToolDefinition[] = [
   { name: STATUS, description: "Check whether you can send items by hand and whether this site has its send history installed.",
     authorization: { permission: PERMISSION }, sideEffects: "none", inputSchema: object({}), inputExample: {} },
   { name: RUN, description: "Read a hand-send recorded on this destination site, including which items it affected and whether you can undo it.",
@@ -48,7 +48,7 @@ const catalog: readonly AgentToolDefinition[] = [
     inputSchema: object({ runId: text }, ["runId"]), inputExample: { runId: "run-id" } },
 ];
 
-const risk: DerivedRiskByToolId = new Map(catalog.map(definition => [definition.name, definition.sideEffects!]));
+const risk: DerivedRiskByToolId = new Map(publishBackstopCatalog.map(definition => [definition.name, definition.sideEffects!]));
 
 function readInput({ ctx, fields }: { ctx: ToolExecutionContext; fields: object }) {
   const input = requireInputRecord({ input: ctx.input ?? {} });
@@ -69,8 +69,9 @@ async function routeValue<T>({ work }: { work: () => Result<T> | Promise<Result<
     throw new ToolInputError({ message: "The hand-send action could not complete. Check Publishing for details." });
   } catch (error) {
     if (!(error instanceof RouteRefusalError)) throw error;
-    const body = error.response.body as { error: string };
-    throw new ToolInputError({ message: redactSecretShapes({ text: body.error }).text }, { cause: error });
+    const body = error.response.body as { error?: unknown } | null;
+    const message = typeof body?.error === "string" ? redactSecretShapes({ text: body.error }).text : "The hand-send action could not complete.";
+    throw new ToolInputError({ message }, { cause: error });
   }
 }
 
@@ -194,9 +195,12 @@ export function buildPublishBackstopRegistrations({ deps, surfaces }: { deps: Ba
   const ports = backstopSendPorts({ deps, reporter: processIncidentReporter });
   return buildDomainRegistrations({
     domain: DOMAIN, catalogModule: "server/runtime/composition/publish-backstop-tools.ts",
-    catalog: indexCatalogById({ catalog }), derivedRisk: risk, metadata: publishBackstopMetadata,
+    catalog: indexCatalogById({ catalog: publishBackstopCatalog }), derivedRisk: risk, metadata: publishBackstopMetadata,
     handlers: {
-      [STATUS]: ctx => status({ reads, ctx }),
+      [STATUS]: ctx => {
+        readInput({ ctx, fields: {} });
+        return status({ reads, ctx });
+      },
       [RUN]: async ctx => {
         await status({ reads, ctx });
         const runId = requireString({ input: readInput({ ctx, fields: { runId: text } }), key: "runId" });

@@ -126,7 +126,11 @@ test("publish destinations include earlier projects and hide URL credentials", a
   }
   const answer = await call("deployment_list_publish_destinations");
   assert.deepEqual(answer.destinations.map((row: { label: string }) => row.label).sort(), ["first", "second"]);
-  assert.ok(answer.destinations.every((row: { url: string }) => row.url === "https://example.test"));
+  assert.deepEqual(answer.destinations.map((row: { url: string; target: string; status: string }) =>
+    [row.url, row.target, row.status]), [
+    ["https://example.test", "custom-server", "confirmed"],
+    ["https://example.test", "custom-server", "confirmed"],
+  ]);
   assertNoPartOf(answer, PATH_TOKEN);
   await assert.rejects(() => call("deployment_list_publish_destinations", "nobody"));
 });
@@ -159,6 +163,13 @@ test("visitor provider settings require the workspace permission and preserve th
   const stored = await deps.siteAssistantCredentialRepo.findByWorkspaceId(scope.workspaceId);
   assert.equal(stored?.model, "updated-model");
   assert.ok(stored?.sealed);
+});
+
+test("read tools with empty inputs decline unexpected fields", async () => {
+  const { call, principalId } = await harness();
+  for (const toolId of ["deployment_list_publish_destinations", "publish_backstop_status"]) {
+    await assert.rejects(() => call(toolId, principalId, { apiKey: PEER_KEY }), /fields|argument/i);
+  }
 });
 
 test("hand-send status is available to the owner and requires the route permission", async () => {

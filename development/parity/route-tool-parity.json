@@ -710,7 +710,8 @@
     "POST /api/admin/v1/workspaces/:workspaceId/media/:mediaId/replace": {
       "tools": [
         "media_replace_file"
-      ]
+      ],
+      "note": "Replacement exists. The published engine handler accepts a URL with credential material, so the URL input still needs an engine fix."
     },
     "POST /api/admin/v1/workspaces/:workspaceId/media/:mediaId/trash": {
       "tools": [

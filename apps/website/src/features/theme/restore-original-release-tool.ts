@@ -1,5 +1,5 @@
 import {
-  adaptLegacyAuthorize, buildDomainRegistrations, indexCatalogById, requireInputRecord, requireString, requireToolPermission, ToolInputError,
+  adaptLegacyAuthorize, buildDomainRegistrations, indexCatalogById, refuseUnexpectedKeys, requireInputRecord, requireString, requireToolPermission, ToolInputError,
   type AgentToolDefinition, type DerivedRiskByToolId, type ToolContributor, type ToolExecutionContext,
 } from "@jini-ai/core";
 import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
@@ -15,7 +15,7 @@ import { prepareBuiltThemeRestore, restoreBuiltThemeGeneratedTree } from "./them
 import { themeRosterPorts } from "./theme-roster-ports.js";
 
 const RESTORE = "theme_restore_original_release";
-const catalog: readonly AgentToolDefinition[] = [{
+export const themeOriginalReleaseCatalog: readonly AgentToolDefinition[] = [{
   name: RESTORE, sideEffects: "deletes-durable-state", authorization: { permission: THEME_WRITE_PERMISSION },
   description: "Restore all generated files of a built theme from its stored original. This removes generated files added since the original. Authored source files stay in place. For one editable file, use theme_reset_file.",
   inputSchema: { type: "object", additionalProperties: false, required: ["themeId"], properties: { themeId: { type: "string" } } },
@@ -53,10 +53,11 @@ async function prepareRelease({ deps, ctx, themeId }: { deps: ThemeToolDeps; ctx
 export function contributeThemeOriginalReleaseTools(_required = {}, _optional = {}): ToolContributor<ThemeToolDeps, AssistantSurfaceDeps> {
   return { domain: "theme-original-release", risk, build: (deps, surfaces) => buildDomainRegistrations({
     domain: "theme-original-release", catalogModule: "features/theme/restore-original-release-tool.ts",
-    catalog: indexCatalogById({ catalog }), derivedRisk: risk, metadata: themeOriginalReleaseMetadata,
+    catalog: indexCatalogById({ catalog: themeOriginalReleaseCatalog }), derivedRisk: risk, metadata: themeOriginalReleaseMetadata,
     handlers: { [RESTORE]: approvalToolHandler({ surfaces,
       prepare: ({ ctx }) => {
         const input = requireInputRecord({ input: ctx.input });
+        refuseUnexpectedKeys({ input, allowed: ["themeId"] });
         return prepareRelease({ deps, ctx, themeId: requireString({ input, key: "themeId" }) });
       },
       describe: ({ prepared }) => ({

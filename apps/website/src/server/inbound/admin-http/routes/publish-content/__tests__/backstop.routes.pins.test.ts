@@ -425,7 +425,7 @@ test("assistant staging and sending wait for distinct approvals and omit transpo
   await assert.rejects(async () => call(planId, input));
   assert.deepEqual(await call(planId, input, card(planId, "cancel", () => assert.deepEqual(peer.calls, []))),
     { planned: false, cancelled: true, note: "The user cancelled. Nothing was changed." });
-  assert.deepEqual(peer.calls, []);
+  assert.deepEqual([...peer.calls], []);
   const plan = await call(planId, input, card(planId, "confirm", () => assert.deepEqual(peer.calls, [])));
   assert.deepEqual(plan, { planned: true, logId: "id-2", itemCount: 1, skippedCount: 0 });
   const staged = [...peer.calls];

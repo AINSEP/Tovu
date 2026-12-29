@@ -135,6 +135,11 @@ test("custom_credential_write_files runs normally and cannot be executed by a su
  * Brought current in the same pass that adds `external_mcp_save`, rather than left red for an
  * unrelated-looking reason.
  */
+// Each reply can only resolve a confirmation already parked for that one action.
+const ADMIN_PARITY_CONFIRMATION_IDS = [
+  "publish_backstop_plan", "publish_backstop_send", "publish_backstop_undo", "theme_restore_original_release",
+] as const;
+
 const EXPECTED_ALLOWLIST = [
   // Site update: the apply card is the only way an update lands (its exchange-only click is redeemed on that card).
   "site_update_apply",
@@ -262,6 +267,7 @@ const EXPECTED_ALLOWLIST = [
   "settings_reset",
   "skills_uninstall",
   "observability_clear_trace",
+  ...ADMIN_PARITY_CONFIRMATION_IDS,
   // Jini's card before the CLI deletes files on this computer (`agent-daemon-cli-approvals.ts`).
   "native__delete",
   // Image generation spends money, so its card asks before the provider is called.
@@ -273,7 +279,7 @@ test("SECURITY-CRITICAL: the allowlist is exactly this set — widening it canno
 });
 
 test("the confirmation cards added with their tools can only answer a parked exchange, never run a fresh callback", () => {
-  for (const id of ["newsletter_import_subscriptions", "settings_reset", "skills_uninstall", "observability_clear_trace", "media_generate_asset"]) {
+  for (const id of ["newsletter_import_subscriptions", "settings_reset", "skills_uninstall", "observability_clear_trace", "media_generate_asset", ...ADMIN_PARITY_CONFIRMATION_IDS]) {
     assert.equal(isMcpUiToolCallPermitted({ toolName: id, answersAnExchange: true }), true, id);
     assert.equal(isMcpUiToolCallPermitted({ toolName: id, answersAnExchange: false }), false, id);
   }

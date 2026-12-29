@@ -17,7 +17,7 @@ const USE_ASSISTANT = "admin.assistant.use";
 const string = { type: "string" } as const;
 const executionFields = { providerId: { type: ["string", "null"] }, protocol: string, model: string } as const;
 const visitorFields = { provider: string, model: string } as const;
-const catalog: readonly AgentToolDefinition[] = [
+export const assistantProviderSettingsCatalog: readonly AgentToolDefinition[] = [
   { name: EXECUTION, sideEffects: "mutates-durable-state", authorization: { permission: USE_ASSISTANT },
     description: "Update the signed-in operator's assistant execution provider, protocol or model using saved credentials. Pass only the settings you want to change. Use AI Assistant settings to change an endpoint or enter a key.",
     inputSchema: { type: "object", additionalProperties: false, properties: executionFields },
@@ -95,7 +95,7 @@ async function saveSettings({ work }: { work: () => Promise<unknown> }) {
 export function contributeAssistantProviderSettingsTools(_required = {}, _optional = {}): ToolContributor<Deps, unknown> {
   return { domain: DOMAIN, risk, build: deps => buildDomainRegistrations({
     domain: DOMAIN, catalogModule: "server/runtime/composition/assistant-provider-settings-tools.ts",
-    catalog: indexCatalogById({ catalog }), derivedRisk: risk, metadata: assistantProviderSettingsMetadata,
+    catalog: indexCatalogById({ catalog: assistantProviderSettingsCatalog }), derivedRisk: risk, metadata: assistantProviderSettingsMetadata,
     handlers: {
       [EXECUTION]: ctx => saveSettings({ work: () => saveExecution({ deps, ctx }) }),
       [VISITOR]: ctx => saveSettings({ work: () => saveVisitor({ deps, ctx }) }),

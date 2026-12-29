@@ -1,5 +1,5 @@
 import {
-  adaptLegacyAuthorize, buildDomainRegistrations, indexCatalogById, requireToolPermission, ToolInputError,
+  adaptLegacyAuthorize, buildDomainRegistrations, indexCatalogById, requireInputRecord, requireToolPermission, ToolInputError,
   type DerivedRiskByToolId, type ToolContributor, type ToolHandler, type ToolRegistration,
 } from "@jini-ai/core";
 import { createPublishDestinationsRoute } from "@jini-ai/cms/admin-http/routes/system/publish-site/destinations";
@@ -145,6 +145,9 @@ function peersHandler(deps: AdminStatusToolDeps): ToolHandler {
 
 function destinationsHandler(deps: AdminStatusToolDeps): ToolHandler {
   return async (ctx) => {
+    if (Object.keys(requireInputRecord({ input: ctx.input ?? {} })).length > 0) {
+      throw new ToolInputError({ message: "Listing publish destinations takes no arguments." });
+    }
     const h = host(deps, ["loadDeployTargets", "publishContentPeerRepo", "publishHistoryStore"]);
     const reads = {
       ...publishDestinationReads({ deps: h }),
@@ -157,8 +160,10 @@ function destinationsHandler(deps: AdminStatusToolDeps): ToolHandler {
     });
     if (!result.ok) throw new ToolInputError({ message: "Could not read publish destinations. Open Deployment to review them." });
     // History can contain signed URLs. The picker uses a full address, but the assistant only needs its origin.
-    return { destinations: result.value.map(({ id, kind, label, url, lastPublishedAt }) =>
-      ({ id, kind, label, url: originOf(url), lastPublishedAt })) };
+    return { destinations: result.value.map(row =>
+      ({ id: row.id, kind: row.kind, label: row.label, url: originOf(row.url), lastPublishedAt: row.lastPublishedAt,
+        ...("target" in row ? { target: row.target } : { peerId: row.peerId }),
+        ...(row.kind === "deploy" ? { status: row.status } : {}) })) };
   };
 }
 
