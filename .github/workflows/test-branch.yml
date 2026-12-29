@@ -61,8 +61,11 @@ jobs:
     if: github.event.pull_request.draft != true
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # actions: read lists the earlier runs, to find the last commit that passed.
+    permissions: { contents: read, actions: read }
     outputs:
       plan: ${{ steps.tests.outputs.plan }}
+      tested-base: ${{ steps.tests.outputs.tested-base }}
     steps:
       - uses: actions/checkout@v4
         timeout-minutes: 5
@@ -74,6 +77,10 @@ jobs:
         with: { node-version: 24, check-latest: true, cache: npm }
       - uses: ./.github/actions/npm-exit-guard
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
+      - name: Resolve the comparison base
+        id: gate-base
+        if: ${{ !cancelled() }}
+        run: node development/scripts/gate-base.mjs
       - id: install
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
         run: npm run ci
@@ -82,21 +89,25 @@ jobs:
         id: tests
         env:
           FORCED: ${{ github.event.forced }}
-          BASE_REF: ${{ github.event.pull_request.base.sha || github.event.before || inputs.base }}
+          BASE_REF: ${{ steps.gate-base.outputs.sha || inputs.base }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          # An empty base means a full run, including every release and first push.
+          # An empty base means a full run, including every release and first push. A push to main
+          # compares with the newest commit that passed, not the previous push: deploys wait for this
+          # run, so it must test again whatever an earlier red or cancelled commit broke.
+          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/main ]]; then
+            BASE_REF="$(node development/scripts/last-tested-base.mjs)"
+            export BASE_REF
+            echo "tested-base=$BASE_REF" >> "$GITHUB_OUTPUT"
+          fi
           if [[ "$GITHUB_REF" == refs/tags/* || "$GITHUB_REF" == refs/heads/release/* || "$GITHUB_BASE_REF" == release/* ||
                 "$FORCED" == true || "$BASE_REF" == 0000000000000000000000000000000000000000 ]]; then
             export BASE_REF=''
           fi
           npm run test:affected:plan -- --github
-      - name: Check test selection and journey setup
+      - name: Check test selection
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: >-
-          node --import tsx --test development/scripts/__tests__/affected-tests.unit.test.ts
-          development/e2e/__tests__/journey-site-cleanup-reporter.unit.test.ts
-          development/e2e/__tests__/bug-pin-site-plan.unit.test.ts
-          development/e2e/__tests__/prebuilt-journey-frontends.unit.test.mjs
+        run: node --import tsx --test development/scripts/__tests__/affected-tests.unit.test.ts
       # Warm the exact build once before the shards start. Never cache a passing verdict.
       - uses: actions/cache@v4
         id: sdk
@@ -131,7 +142,8 @@ jobs:
     if: ${{ !cancelled() && github.event.pull_request.draft != true && needs.plan.outputs.plan != '' && fromJSON(needs.plan.outputs.plan).routeCoverage }}
     uses: ./.github/workflows/route-coverage.yml
     with:
-      diff-base: ${{ inputs.base || '' }}
+      # On main the route diff gate starts from the same commit as the plan.
+      diff-base: ${{ needs.plan.outputs.tested-base || inputs.base || '' }}
 
   # Only plans with CLI integration tests need the reusable server build.
   build-server:

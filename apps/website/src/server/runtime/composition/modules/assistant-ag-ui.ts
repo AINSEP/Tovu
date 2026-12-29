@@ -82,7 +82,9 @@ import { decodeApiError } from "@jini-ai/protocol";
 import { acceptOwnedAssistantRun, assistantRunAcceptancePorts, type AssistantRunAcceptancePorts } from "./assistant-run-acceptance.js";
 import { SURFACE_EXCHANGE_ID_PARAM } from "@jini-ai/daemon/surface-exchanges";
 import { MCP_UI_TOOL_CALLS_PATH, RUN_PRINCIPAL_HEADER } from "#src/assistant/index";
-import { ADMIN_APPROVAL_EXPIRED, type AdminAgUiApprovals, type AnswerAdminExchange } from "#src/assistant/admin-ag-ui-approvals";
+import {
+  ADMIN_APPROVAL_EXPIRED, type AdminAgUiApprovals, type AdminRedemption, type AnswerAdminExchange,
+} from "#src/assistant/admin-ag-ui-approvals";
 import { getAgentDaemonUrl } from "../../lifecycle/agent-daemon-port.js";
 
 const AG_UI_RUN_PATH = "/api/admin/v1/assistant/ag-ui-run";
@@ -356,10 +358,7 @@ function isNativeConfirmation({ req, event }: { req: Request; event: AgUiEvent }
     fallbackMessage: "Approve this action?" }));
 }
 
-type AdminApprovalRefusal = Exclude<
-  Awaited<ReturnType<AdminAgUiApprovals["redeemAgUiApproval"]>>,
-  { kind: "resumed" }
->;
+type AdminApprovalRefusal = Exclude<AdminRedemption, { kind: "resumed" }>;
 
 /** Only a verified timeout or failed delivery carries an incident reference. */
 function respondToAdminApprovalRefusal(

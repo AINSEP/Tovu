@@ -67,6 +67,10 @@ jobs:
             apps/admin/package-lock.json
       - uses: ./.github/actions/npm-exit-guard
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
+      - name: Resolve the comparison base
+        id: gate-base
+        if: ${{ !cancelled() }}
+        run: node development/scripts/gate-base.mjs
 
       # Plain `npm ci`, deliberately -- a fresh GitHub Actions runner has no sibling Jini checkout
       # to `npm link` against, so this always resolves @jini-ai/* from the registry, exactly like
@@ -161,17 +165,6 @@ jobs:
           apps/website/src/assistant/__tests__/tool-approval-catalog.test.ts
           apps/website/src/server/inbound/assistant/__tests__/agent-daemon-scope-tools.unclassified-tool.integration.test.ts
 
-      # Every tool the published @jini-ai/* hands the assistant needs a reviewed approval class. Jini
-      # 0.7.11 added six page tools without one and the agent daemon could not start (BUG-1,
-      # 2026-12-10); these tests ran only in the twice-weekly nightly, after the bump had landed.
-      - name: Assistant tool approval classifications (published @jini-ai/*)
-        if: ${{ !cancelled() && steps.root-install.outcome == 'success' }}
-        run: >-
-          node --import tsx --test --experimental-test-module-mocks --test-concurrency=1
-          apps/website/src/assistant/__tests__/page-verb-approval.test.ts
-          apps/website/src/assistant/__tests__/tool-approval-catalog.test.ts
-          apps/website/src/server/inbound/assistant/__tests__/agent-daemon-scope-tools.unclassified-tool.integration.test.ts
-
       - name: Test route and control parity rules
         if: ${{ !cancelled() && steps.root-install.outcome == 'success' }}
         run: >-
@@ -191,7 +184,7 @@ jobs:
       - name: Route, control and admin transport parity (strict)
         if: ${{ !cancelled() && steps.root-install.outcome == 'success' && steps.sdk-build.outcome == 'success' }}
         env:
-          TOVU_DEBT_BASE_REF: ${{ github.event.pull_request.base.sha || github.event.before }}
+          TOVU_DEBT_BASE_REF: ${{ steps.gate-base.outputs.sha }}
           TOVU_DEBT_DEFAULT_REF: refs/remotes/origin/${{ github.event.repository.default_branch }}
         run: |
           case "$GITHUB_EVENT_NAME" in

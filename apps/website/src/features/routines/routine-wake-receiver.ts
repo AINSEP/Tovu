@@ -13,6 +13,7 @@ import { installRoutineWakeReceiver as installJiniWakeReceiver } from "@jini-ai/
 import { isRoutineReconcileMessage } from "@tovu/contracts/routines";
 
 type JiniReceiver = Parameters<typeof installJiniWakeReceiver>;
+/** The `process`-like parent channel (`process.on('message')`/`process.off('message')`). */
 export type RoutineWakeChannel = NonNullable<JiniReceiver[0]["channel"]>;
 
 /**

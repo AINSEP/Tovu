@@ -1,12 +1,9 @@
-# Deploy-only workflow — deliberately separate from `ci.yml` (which is currently disabled; this
-# workflow does not touch it, enable it, or run any tests). It only builds and deploys whatever
-# is already on the triggering branch/commit via Fly's remote builder.
+# On a push to main, Fly's remote builder deploys the triggering commit after Test a branch,
+# Jini Published Typecheck and CI have passed for that commit. Manual dispatch skips the wait
+# and warns that tests were not checked.
 #
-# One exception, added after deploy run 34506663942 (see the `jini-published-typecheck` job
-# below): `deploy` now `needs` that one narrow, ENABLED gate — install + typecheck against the
-# @jini-ai/* versions actually on npm — so a build known to fail on registry drift never reaches
-# `flyctl deploy`. That job is a separate, independently-triggered workflow file
-# (`.github/workflows/jini-published-typecheck.yml`), not `ci.yml`.
+# The reusable published-engine gate below was added after a deployment reached the remote builder
+# and failed on registry drift. It checks the @jini-ai/* versions available from npm.
 #
 # ============================================================================
 # One-time manual setup — this workflow cannot do any of this for you
@@ -56,7 +53,7 @@
 # defaultBranchRef`), not the branch this workflow was authored on
 # (`restructure/apps-website-phased`). A push to any other branch does nothing here: no run, no
 # error, no warning. `workflow_dispatch` (the "Run workflow" button on this workflow's Actions tab
-# page) is the manual escape hatch.
+# page) lets the operator deploy a commit they verified outside GitHub Actions.
 #
 # How far that other branch is from `main` is deliberately NOT recorded here. It was written down
 # as a number once and was wrong; `git rev-list --left-right --count origin/main...HEAD` answers it

@@ -46,13 +46,16 @@ function restoreParked({ manifest, parked }, { fs }) {
  * check for leaks.
  * @returns the process exit code: npm's own on failure, 1 on a leak, else 0.
  */
-export function installWithoutDesktop({ root, npmArgs }, { fs = nodeFs, spawn = spawnSync, log = console.error } = {}) {
+export function installWithoutDesktop({ root, npmArgs }, { fs = nodeFs, spawn = spawnSync, log = console.error, env = process.env } = {}) {
   const paths = desktopManifestPaths({ root });
   restoreParked(paths, { fs });
   fs.renameSync(paths.manifest, paths.parked);
   let status;
   try {
-    status = spawn("npm", npmArgs, { cwd: root, stdio: "inherit" }).status ?? 1;
+    // npm run ci prepends this directory. A project-local npm would remove itself mid-install.
+    const projectBin = path.join(root, "node_modules", ".bin");
+    const runnerPath = env.PATH?.split(path.delimiter).filter(entry => entry !== projectBin).join(path.delimiter);
+    status = spawn("npm", npmArgs, { cwd: root, stdio: "inherit", env: { ...env, PATH: runnerPath } }).status ?? 1;
   } finally {
     fs.renameSync(paths.parked, paths.manifest);
   }

@@ -324,6 +324,133 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.sdk.outcome == 'success' && steps.admin.outcome == 'success' }}
         run: npm --prefix apps/admin test -- --maxWorkers=2 --shard=${{ matrix.shard }}/8
 
+  # The browser journeys (development/e2e/journeys). Every file is named in exactly one group below,
+  # except the four whose every test needs a real model, account or deployment target:
+  # assistant-chat.pins, assistant-live.pins, credential-card-safety.pins and deployment-live.pins.
+  # Single @live / @real-service tests also stay out in agent-page.pins, byok.pins, plugins.pins,
+  # site-import and widgets-menus.pins (the config's grepInvert).
+  # Linux runs the files that compare no screenshot. macOS runs the ones that do, because the
+  # committed baselines are -darwin.
+  journeys:
+    if: github.event.pull_request.draft != true && (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch')
+    name: Journeys (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux 1
+            os: ubuntu-latest
+            command: >-
+              npm run e2e:journeys -- byok.pins.journey.ts admin-phone-layout.pins.journey.ts
+              export-layout.journey.ts users.pins.journey.ts visitor-page-tools.journey.ts
+              redirects-tool-invoke.journey.ts
+          - name: linux 2
+            os: ubuntu-latest
+            command: >-
+              npm run e2e:journeys -- surfaces.pins.journey.ts posts.pins.journey.ts
+              site-import.journey.ts native-dialog-families.journey.ts
+          - name: linux 3
+            os: ubuntu-latest
+            command: npm run e2e:journeys -- admin-layout.pins.journey.ts deployment.pins.journey.ts
+          - name: linux 4
+            os: ubuntu-latest
+            command: >-
+              npm run e2e:journeys -- pages.pins.journey.ts auth.pins.journey.ts
+              widgets-menus.pins.journey.ts media.pins.journey.ts plugins.pins.journey.ts
+              release-0113-ui.journey.ts assistant-voice.journey.ts assistant-tool-call.journey.ts
+              agent-page.pins.journey.ts
+          - name: admin screenshots 1 of 6
+            os: macos-15
+            command: npm run e2e:journeys -- admin-visual.pins.journey.ts --fully-parallel --shard=1/6
+          - name: admin screenshots 2 of 6
+            os: macos-15
+            command: npm run e2e:journeys -- admin-visual.pins.journey.ts --fully-parallel --shard=2/6
+          - name: admin screenshots 3 of 6
+            os: macos-15
+            command: npm run e2e:journeys -- admin-visual.pins.journey.ts --fully-parallel --shard=3/6
+          - name: admin screenshots 4 of 6
+            os: macos-15
+            command: npm run e2e:journeys -- admin-visual.pins.journey.ts --fully-parallel --shard=4/6
+          - name: admin screenshots 5 of 6
+            os: macos-15
+            command: npm run e2e:journeys -- admin-visual.pins.journey.ts --fully-parallel --shard=5/6
+          - name: admin screenshots 6 of 6
+            os: macos-15
+            command: npm run e2e:journeys -- admin-visual.pins.journey.ts --fully-parallel --shard=6/6
+          - name: macos 1
+            os: macos-15
+            command: >-
+              npm run e2e:journeys -- composer.pins.journey.ts forms.journey.ts
+              settings-locale.journey.ts admin-chat-width.journey.ts smoke.journey.ts
+          - name: macos 2
+            os: macos-15
+            command: >-
+              npm run e2e:journeys -- themes.pins.journey.ts posts.journey.ts
+              site-chat.pins.journey.ts themes.journey.ts
+          - name: macos 3
+            os: macos-15
+            command: >-
+              npm run e2e:journeys -- assistant.journey.ts collections.journey.ts pages.journey.ts
+              widgets-menus.journey.ts plugins.journey.ts media.journey.ts users.journey.ts
+          - name: phone screenshots
+            os: macos-15
+            command: npx --no-install playwright test --config=development/playwright.mobile-visual.config.ts
+    env:
+      TOVU_E2E_PREBUILT_FRONTENDS: "1"
+    steps:
+      - uses: actions/checkout@v4
+        timeout-minutes: 5
+        id: checkout
+      - uses: actions/setup-node@v4
+        id: node
+        with:
+          node-version: 24
+          check-latest: true
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            apps/admin/package-lock.json
+            apps/site-chat/package-lock.json
+      - uses: ./.github/actions/npm-exit-guard
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
+      - id: install
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
+        run: npm run ci
+      - id: sdk
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run build --workspace=packages/sdk
+      - id: admin
+        if: ${{ !cancelled() }}
+        run: npm ci --prefix apps/admin
+      - id: chat
+        if: ${{ !cancelled() }}
+        run: npm ci --prefix apps/site-chat
+      # Vite builds can outlast Playwright's readiness deadline. Build both shipped bundles once.
+      - name: Build the admin frontend
+        if: ${{ !cancelled() && steps.sdk.outcome == 'success' && steps.admin.outcome == 'success' }}
+        run: npm run admin:build
+      - name: Build the site assistant frontend
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.chat.outcome == 'success' }}
+        run: npm --prefix apps/site-chat run build
+      - id: browser
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        timeout-minutes: 10
+        run: npx --no-install playwright install --only-shell chromium
+      # A runner kills a timed-out step without letting Playwright report, so Playwright stops first.
+      - name: Run the journeys
+        if: ${{ !cancelled() && steps.sdk.outcome == 'success' && steps.admin.outcome == 'success' && steps.chat.outcome == 'success' && steps.browser.outcome == 'success' }}
+        timeout-minutes: 16
+        run: ${{ matrix.command }} --global-timeout=870000
+      # Screenshot differences and traces are only readable from the files.
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: journey-results-${{ strategy.job-index }}-${{ runner.os }}
+          path: development/test-results
+          retention-days: 7
+
   root-test-report:
     needs: root-tests
     if: ${{ !cancelled() && github.event.pull_request.draft != true && github.ref == 'refs/heads/main' }}

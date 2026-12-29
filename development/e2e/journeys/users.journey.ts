@@ -3,6 +3,7 @@ import type { APIRequestContext, Browser, BrowserContext, Page } from "@playwrig
 
 import { attemptLoginAsAdmin, logoutAsAdmin } from "../auth-fixtures.js";
 import { ADMIN_URL, API, WS_API, expect, expectStatus, test, uniqSlug } from "./_fixtures.js";
+import { LOGIN_CARD_SELECTOR, LOGIN_ERROR_SELECTOR } from "../support/login-screen.js";
 
 /**
  * Users and roles journeys (SCOPE.md W8, second half): an admin creates an operator, grants the
@@ -81,7 +82,7 @@ async function browserGet(page: Page, url: string): Promise<{ status(): number; 
 async function loginAs(page: Page, username: string): Promise<void> {
   await attemptLoginAsAdmin(page, { username, password: EDITOR_PASSWORD });
   await expect(page.locator(".jini-admin-layout")).toBeVisible();
-  await expect(page.locator(".login-card")).toHaveCount(0);
+  await expect(page.locator(LOGIN_CARD_SELECTOR)).toHaveCount(0);
 }
 
 test.describe("W8 users and roles", () => {
@@ -94,7 +95,7 @@ test.describe("W8 users and roles", () => {
       const disabled = await request.post(`${WS_API}/users/${editor.principalId}/disable`);
       await expectStatus(disabled, 200, "user disable");
       await attemptLoginAsAdmin(editorSide.page, { username: editor.username, password: EDITOR_PASSWORD });
-      await expect(editorSide.page.locator(".login-error")).toBeVisible();
+      await expect(editorSide.page.locator(LOGIN_ERROR_SELECTOR)).toBeVisible();
       await expect(editorSide.page.locator(".jini-admin-layout")).toHaveCount(0);
       expect(editorSide.errors).toEqual([]);
     } finally {
@@ -127,9 +128,7 @@ function registerEditorRoleTests() {
     }
   });
 
-  // Asserts the INTENDED behaviour. The admin nav is not filtered by permission today (`panels.tsx`
-  // carries no permission per panel; `AdminModulesProvider` only scopes the media module), so this
-  // likely fails until the nav learns the session's grants.
+  // The nav drops a panel whose permissions the session lacks (`anyOfPermissions` in `panels.tsx`).
   test("an editor's nav hides Users and Roles & Permissions but keeps Posts and Media", { tag: ["@unrun"] }, async ({ browser, request }) => {
     const editor = await createEditorViaApi(request);
     const editorSide = await freshContext(browser);
@@ -183,7 +182,7 @@ async function verifyEditorPermissionsAndSession(page: Page, request: APIRequest
       // Opening the Users screen directly must not crash the shell or kick the editor out.
       await editorSide.page.goto("/admin/users");
       await expect(editorSide.page.locator(".jini-admin-layout")).toBeVisible();
-      await expect(editorSide.page.locator(".login-card")).toHaveCount(0);
+      await expect(editorSide.page.locator(LOGIN_CARD_SELECTOR)).toHaveCount(0);
 
       await logoutAsAdmin(editorSide.page);
       // The editor's logout revoked only the editor's session; the admin's still works.

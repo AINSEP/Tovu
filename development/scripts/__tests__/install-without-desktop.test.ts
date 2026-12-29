@@ -72,3 +72,17 @@ test('the leak list covers electron, its builder, the updater, node-pty and the 
   for (const name of DESKTOP_ONLY) mkdirSync(path.join(root, 'node_modules', name), { recursive: true });
   assert.deepEqual(desktopLeaks({ root }), ['electron', 'electron-builder', 'app-builder-lib', 'electron-updater', 'node-pty', 'tovu-desktop']);
 });
+
+test('npm ci uses the runner npm when npm run ci prepends a project npm to PATH', (t) => {
+  const root = checkout(t);
+  const projectBin = path.join(root, 'node_modules', '.bin');
+  const runnerPaths = [path.join(root, 'npm-guard'), path.join(root, 'runner')];
+  const seen: string[] = [];
+  const spawn = (_command: string, _args: string[], options: { env?: NodeJS.ProcessEnv }) => {
+    seen.push(options.env?.PATH ?? '');
+    return { status: 0 };
+  };
+  const env = { PATH: [projectBin, ...runnerPaths].join(path.delimiter) };
+  assert.equal(installWithoutDesktop({ root, npmArgs: ['ci'] }, { spawn, env }), 0);
+  assert.deepEqual(seen, [runnerPaths.join(path.delimiter)]);
+});
