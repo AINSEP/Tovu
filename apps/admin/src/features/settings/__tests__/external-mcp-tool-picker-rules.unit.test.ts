@@ -26,11 +26,10 @@ function driftCopyFor(locale: string): Translate {
  * - **Two-list coupling**: a name on the write list but not the allowlist
  *   is `writeAllowedButNotAllowlisted` drift and grants nothing, so the picker must make that
  *   combination unreachable from both checkboxes, in both directions.
- * - **Destructive tools**: `trust.ts` formerly refused any `destructiveHint: true` tool
- *   regardless of both lists, so its row had to be inoperable while rendering its saved value.
- *   Destructive grants now opt in to calls with a fresh approval. In particular, a grant only lets the assistant ask; a `destructiveHint: true` call still
- *   needs its approval card. So the row is ticked and unticked like any other, but it is never
- *   ticked by default and bulk selection skips it.
+ * - **Destructive tools**: previously, a `destructiveHint: true` tool is refused by
+ *   `trust.ts` regardless of both lists in this slice, so its row must be inoperable — locked,
+ *   not merely unticked — while still rendering whatever value it was already saved with.
+ *   A grant now lets the assistant ask. The row can be ticked manually, and bulk selection skips it.
  *
  * Every case here asks "what would this still pass under?" before it is written — see the setter
  * tests below, which always assert BOTH fields a coupling touches, never just the one the setter

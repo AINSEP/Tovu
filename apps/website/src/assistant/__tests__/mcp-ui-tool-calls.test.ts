@@ -147,7 +147,8 @@ const EXPECTED_ALLOWLIST = [
   "media_delete_provider_credential",
   // Consent writes now use the same principal-bound policy exchange as other publish cards.
   "consent_publish_settings",
-  // Mail provider switch and the operator's own test send have distinct policies. The test send asks.
+  // Mail provider switch and the operator's own test send (email provider contract v1, 2026-10-21).
+  // The test send still asks after provider selection became direct.
   "mail_send_test",
   // Suppression removal (email phase 5): owner-only, a fresh plan card every time.
   "mail_remove_suppression",

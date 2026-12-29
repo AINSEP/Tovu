@@ -18,9 +18,9 @@ import { ADMIN_TAB_LOST_FRONTEND_MESSAGES } from "#src/assistant/lost-frontend-b
 import { withPageNavigateErrorRewrap } from "@jini-ai/agentic";
 import { describeAdminScreenRefusal } from "#src/assistant/rewrap-page-navigate-error";
 
-/** The shared page approval context covers `page.click`. A protected `page.drag` uses the same
- * `page-control` rule and the browser bridge checks the same view revision for it. The context
- * reads the tab only when an asking call captures its scope. */
+/** The shared page approval context covers `page.click`; protected `page.drag` calls use the same
+ * `page-control` rule and the browser bridge checks the same view revision for it, so it gets the same context.
+ * @complexity O(1); the context reads the tab only when an asking call captures. */
 export function createScopeToolRegistry({ env, siteToolToken, routeDeps, surfaceExchanges, readSnapshot, contextFor, execute }: {
   env: NodeJS.ProcessEnv; siteToolToken: string; routeDeps: Pick<AgentDaemonCoreDeps, 'toolAttemptAuditSink' | 'workspaceId'>;
   surfaceExchanges: Parameters<typeof createAssistantToolExecutor>[0]['surfaceExchanges'];

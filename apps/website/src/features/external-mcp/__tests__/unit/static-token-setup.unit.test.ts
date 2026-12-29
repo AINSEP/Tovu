@@ -392,8 +392,8 @@ test("a hosted save without a probe binds routing and auth to preparation and re
   assert.equal(record.transport, "streamable_http");
   assert.equal(record.authMode, "none");
   assert.equal(record.label, "Display");
-  // Undeclared submitted grant fields cannot replace the fixed proposal. The former empty proposal
-  // for a new connection is now the engine default when no explicit grant selection was made.
+  // Earlier contract: Undeclared submitted grant fields cannot replace the fixed, empty proposal.
+  // The proposal remains fixed. Jini now fills it with the new-connection defaults.
   assert.equal(record.allowedToolNames, '["*"]');
   assert.equal(record.writeAllowedToolNames, '["*"]');
   assert.equal(f.surfaces.size(), 0);

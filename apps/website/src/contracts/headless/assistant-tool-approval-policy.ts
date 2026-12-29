@@ -10,8 +10,8 @@ export type ApplyExtensionApprovalPolicy = (
 ) => ToolRegistration;
 
 const EXECUTION_NAMESPACE = "core.execution";
-/** Owner-approved escalation settings historically formed their own group. Ordinary preferences
- * and instructions run directly. Runtime and provider coordinates that share the settings writer’s execution checks. */
+/** Owner-approved escalation settings; ordinary preferences and instructions run directly.
+ * These runtime and provider coordinates share the settings writer’s execution checks. */
 export const ASSISTANT_EXECUTION_APPROVAL_SETTINGS = [
   { namespace: EXECUTION_NAMESPACE, key: "localCli.permissionLevel", reason: "Changes the assistant's permission level" },
   { namespace: EXECUTION_NAMESPACE, key: "mode", reason: "Changes which execution service receives assistant requests" },

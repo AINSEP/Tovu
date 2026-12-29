@@ -3,7 +3,6 @@
  * entries, whose frozen callers pass none of them, bind Tovu's owners: the pair via
  * `agentPluginMcpPortsOf`, the lifecycle reads below and `@jini-ai/agent-plugins/lifecycle`'s trust rule. A
  * caller that already carries projections keeps its own pair (same function and error identity). */
-/** Tovu's skip-reason copy names Tovu's store. It stays with the host's provisioning vocabulary. */
 import { withAgentPluginMcpPorts, withOverrides } from "./mcp-host-bindings.js";
 import {
   provisionAgentPluginMcpServers as provisionWithPorts,
@@ -24,6 +23,8 @@ export const tovuInstalledMcpReads: AgentPluginInstalledMcpReads = {
   readInstalledMcpServers,
 };
 
+// Extraction originally preserved Tovu's skip-reason copy (names Tovu's store). Bytes unchanged
+// from the pre-move body. The engine now supplies the generic skip reasons.
 /** Jini's message type requires both; it provisions sse and headers, so neither is shown today. */
 export const tovuFederationMessages: AgentPluginMcpFederationMessages = {
   sseTransportUnsupported: () => "declares the legacy 'sse' transport, which could not be set up",

@@ -157,8 +157,8 @@ test("mail_set_provider switches both lanes directly and rechecks the provider a
   assert.deepEqual(await f.call("mail_set_provider", { providerId: "fakemail" }, f.confirm("mail_set_provider")), { set: true, providerId: "fakemail" });
   assert.deepEqual(f.cards, []);
   assert.deepEqual([selected, invalidated], [["fakemail"], 1]);
-  // The key used to disappear while the card was open: the switch refuses and writes nothing.
-  // Direct selection does the same check after reading the selection snapshot.
+  // Former race: The key disappears while the card is open: the switch refuses and writes nothing.
+  // Direct selection makes the same check after reading its selection snapshot.
   expireAfterRead = true;
   await assert.rejects(f.call("mail_set_provider", { providerId: "fakemail" }), /Cannot switch to 'fakemail' has no saved credential\. Nothing was changed\./);
   assert.deepEqual(selected, ["fakemail"]);
