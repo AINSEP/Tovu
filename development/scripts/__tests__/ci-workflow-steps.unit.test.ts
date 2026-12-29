@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { load } from 'js-yaml';
+import { gateBase } from '../gate-base.mjs';
 
 const workflow = (name: string) => load(readFileSync(path.resolve('.github/workflows', name), 'utf8')) as any;
 const ci = workflow('ci.yml');
@@ -24,4 +27,57 @@ test('the typechecks CI leaves to Jini Published Typecheck run there, on the sam
     assert.ok(commands('jini-published-typecheck.yml').some(runs), `${command} must run in Jini Published Typecheck`);
     assert.ok(!commands('ci.yml').some(runs), `${command} must not run a second time in CI`);
   }
+});
+
+test('no workflow takes its base from the pull request payload, which can be behind the merge commit', () => {
+  for (const name of readdirSync('.github/workflows')) {
+    assert.doesNotMatch(readFileSync(path.resolve('.github/workflows', name), 'utf8'), /pull_request\.base\.sha/, name);
+    for (const [id, job] of Object.entries<any>(workflow(name).jobs)) {
+      const steps: any[] = job.steps ?? [];
+      const first = steps.findIndex(step => JSON.stringify(step).includes('steps.gate-base.'));
+      if (first === -1) continue;
+      const resolve = steps.findIndex(step => step.id === 'gate-base' && step.run === 'node development/scripts/gate-base.mjs');
+      assert.ok(resolve !== -1 && resolve < first, `${name}: ${id} must resolve the base before using it`);
+      const checkout = steps.find(step => String(step.uses).startsWith('actions/checkout@'));
+      assert.equal(checkout?.with?.['fetch-depth'], 0, `${name}: ${id} needs full history`);
+    }
+  }
+});
+
+test('the base keeps every commit of the pull request and none of the newer target', (t) => {
+  const cwd = mkdtempSync(path.join(tmpdir(), 'gate-base-'));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args], { cwd, encoding: 'utf8' }).trim();
+  const commit = (file: string) => { writeFileSync(path.join(cwd, file), file); git('add', file); git('commit', '-qm', file); return git('rev-parse', 'HEAD'); };
+  git('init', '-q', '-b', 'main');
+  const opened = commit('start');
+  git('switch', '-qc', 'change');
+  commit('ours-1');
+  const head = commit('ours-2');
+  git('switch', '-q', 'main');
+  const target = commit('theirs');
+  git('update-ref', 'refs/remotes/origin/main', target);
+  const event = { pull_request: { base: { sha: opened, ref: 'main' }, head: { sha: head } } };
+  const resolve = () => gateBase({ eventName: 'pull_request', event, cwd });
+  const changed = () => git('diff', '--name-only', resolve().prSha, 'HEAD').split('\n');
+
+  git('switch', '-qc', 'merge-ref');
+  git('merge', '-q', '--no-ff', '-m', 'merge ref', head);
+  assert.deepEqual(resolve(), { sha: target, prSha: target });
+  assert.deepEqual(changed(), ['ours-1', 'ours-2']);
+
+  // A head checkout: HEAD^1 would be the pull request's own earlier commit and hide `ours-1`.
+  git('switch', '-q', 'change');
+  assert.deepEqual(resolve(), { sha: opened, prSha: opened });
+  assert.deepEqual(changed(), ['ours-1', 'ours-2']);
+
+  // A branch that merged the target itself is also a merge commit, but not GitHub's one.
+  git('merge', '-q', '--no-ff', '-m', 'update branch', 'main');
+  event.pull_request.head.sha = git('rev-parse', 'HEAD');
+  assert.deepEqual(resolve(), { sha: target, prSha: target });
+  assert.deepEqual(changed(), ['ours-1', 'ours-2']);
+
+  assert.deepEqual(gateBase({ eventName: 'push', event: { before: opened }, cwd }), { sha: opened, prSha: '' });
+  assert.deepEqual(gateBase({ eventName: 'push', event: { before: '0'.repeat(40) }, cwd }), { sha: '', prSha: '' });
+  assert.deepEqual(gateBase({ eventName: 'workflow_dispatch', event: {}, cwd }), { sha: '', prSha: '' });
 });

@@ -54,6 +54,10 @@ jobs:
           # depth-1 clone does not contain.
           fetch-depth: 0
 
+      - name: Resolve the comparison base
+        id: gate-base
+        if: ${{ !cancelled() }}
+        run: node development/scripts/gate-base.mjs
       - uses: actions/setup-node@v4
         id: node
         with:
@@ -87,7 +91,7 @@ jobs:
         # so the step notes it and passes; from the first target that contains the registry on,
         # evidence is required. check-immutable-migrations.mjs stays the separate historical-file guard.
         env:
-          BASE_REF: ${{ github.event.pull_request.base.sha || (github.event.before != '0000000000000000000000000000000000000000' && github.event.before) || format('origin/{0}', github.event.repository.default_branch) }}
+          BASE_REF: ${{ steps.gate-base.outputs.sha || format('origin/{0}', github.event.repository.default_branch) }}
         run: |
           set -eu
           base=$(git merge-base "$BASE_REF" HEAD)
@@ -209,7 +213,7 @@ jobs:
         # Compare the baseline with the PR base or the previous push, so new violations cannot be
         # grandfathered in the same change. New branches fall back to the default branch.
         env:
-          COMPLEXITY_BASE_REF: ${{ github.event.pull_request.base.sha || (github.event.before != '0000000000000000000000000000000000000000' && github.event.before) || format('origin/{0}', github.event.repository.default_branch) }}
+          COMPLEXITY_BASE_REF: ${{ steps.gate-base.outputs.sha || format('origin/{0}', github.event.repository.default_branch) }}
         id: gate-src-complexity
         continue-on-error: true
         run: npm run check:complexity
@@ -217,7 +221,7 @@ jobs:
       - name: Check production size ratchet
         if: ${{ !cancelled() && steps.root-install.outcome == 'success' }}
         env:
-          SIZE_BASE_REF: ${{ github.event.pull_request.base.sha || (github.event.before != '0000000000000000000000000000000000000000' && github.event.before) || format('origin/{0}', github.event.repository.default_branch) }}
+          SIZE_BASE_REF: ${{ steps.gate-base.outputs.sha || format('origin/{0}', github.event.repository.default_branch) }}
         id: gate-size
         continue-on-error: true
         run: npm run check:size
@@ -245,7 +249,7 @@ jobs:
         # comment block deleted in this push/PR survives nowhere (this repo, or ../Jini when checked out)
         # and has no reasoned entry in development/why-comments-debt.json. Non-blocking like check:size.
         env:
-          WHY_COMMENTS_BASE_REF: ${{ github.event.pull_request.base.sha || (github.event.before != '0000000000000000000000000000000000000000' && github.event.before) || format('origin/{0}', github.event.repository.default_branch) }}
+          WHY_COMMENTS_BASE_REF: ${{ steps.gate-base.outputs.sha || format('origin/{0}', github.event.repository.default_branch) }}
         id: gate-why-comments
         continue-on-error: true
         run: npm run check:why-comments -- --merge-base
@@ -263,7 +267,7 @@ jobs:
         id: gate-errors
         continue-on-error: true
         env:
-          ERROR_GATE_BASE_REF: ${{ github.event.pull_request.base.sha || github.event.before }}
+          ERROR_GATE_BASE_REF: ${{ steps.gate-base.outputs.sha }}
           ERROR_GATE_PR_HEAD: ${{ github.event.pull_request.head.sha }}
           ERROR_GATE_REPORT: ${{ runner.temp }}/error-gate.json
         run: npm run check:errors -- --strict
@@ -329,7 +333,7 @@ jobs:
         # assertions vs their merge-base copy; untouched historical ones never fail this step.
         env:
           GITHUB_EVENT_BEFORE: ${{ github.event.before }}
-          ROUTE_COVERAGE_DIFF_BASE: ${{ github.event.pull_request.base.sha }}
+          ROUTE_COVERAGE_DIFF_BASE: ${{ steps.gate-base.outputs.pr-sha }}
         id: gate-test-safety
         continue-on-error: true
         run: npm run check:test-safety
@@ -357,7 +361,7 @@ jobs:
         id: gate-boundary-source
         continue-on-error: true
         env:
-          ERROR_GATE_BASE_REF: ${{ github.event.pull_request.base.sha || github.event.before }}
+          ERROR_GATE_BASE_REF: ${{ steps.gate-base.outputs.sha }}
         run: npm run check:boundary-source
 
       - name: Require HTTP, process, provider and visitor scenarios
@@ -467,6 +471,10 @@ jobs:
         timeout-minutes: 5
         with:
           fetch-depth: 0
+      - name: Resolve the comparison base
+        id: gate-base
+        if: ${{ !cancelled() }}
+        run: node development/scripts/gate-base.mjs
       - uses: actions/setup-node@v4
         id: node
         with:
@@ -487,7 +495,7 @@ jobs:
       - name: Audit typed desktop task ownership
         if: ${{ !cancelled() && steps.desktop-install.outcome == 'success' }}
         env:
-          ERROR_GATE_BASE_REF: ${{ github.event.pull_request.base.sha || github.event.before }}
+          ERROR_GATE_BASE_REF: ${{ steps.gate-base.outputs.sha }}
         run: npm run check:boundary-source -- --desktop
       - name: Require desktop window load and renderer recovery scenarios
         if: ${{ !cancelled() && steps.desktop-install.outcome == 'success' }}

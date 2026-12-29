@@ -72,6 +72,10 @@ jobs:
         id: checkout
         # The plan compares commits and file names, so it needs no file contents from history.
         with: { fetch-depth: 0, filter: 'blob:none' }
+      - name: Resolve the comparison base
+        id: gate-base
+        if: ${{ !cancelled() }}
+        run: node development/scripts/gate-base.mjs
       - uses: actions/setup-node@v4
         id: node
         with: { node-version: 24, check-latest: true, cache: npm }
@@ -85,7 +89,7 @@ jobs:
         id: tests
         env:
           FORCED: ${{ github.event.forced }}
-          BASE_REF: ${{ github.event.pull_request.base.sha || github.event.before || inputs.base }}
+          BASE_REF: ${{ steps.gate-base.outputs.sha || inputs.base }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           # An empty base means a full run, including every release and first push. A push to main
