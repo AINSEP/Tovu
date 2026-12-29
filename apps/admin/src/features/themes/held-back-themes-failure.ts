@@ -1,5 +1,5 @@
 import { formatUserFacingError, type UserFacingError } from "@jini-ai/core";
-import { TOVU_ERROR_REDACTION_OPTIONS } from "@tovu/contracts/secret-redaction";
+import { TOVU_ADMIN_ERROR_OPTIONS } from "@/lib/admin-error-options";
 import type { Translate } from "@jini-ai/core/text";
 
 import { ApiError, apiErrorIdOf, describeApiError } from "../../lib/admin-http/request";
@@ -53,7 +53,7 @@ export function heldBackFailure(
   if (errorId === undefined) return { message, problems: [], report: null };
   const report = formatUserFacingError(
     { message, action: t("Try again, and report this reference if it keeps happening."), step: "held-back-themes", cause: error },
-    { ...TOVU_ERROR_REDACTION_OPTIONS, errorId },
+    { ...TOVU_ADMIN_ERROR_OPTIONS, errorId },
   );
   return { message, problems: [], report };
 }

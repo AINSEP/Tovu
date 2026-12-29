@@ -266,7 +266,7 @@ function byokModuleHandle({ localAccess, context, serverFederation }: {
         pinnedPrefix: async ({ pluginRefIds }) => {
           await Promise.all([routeDeps.pluginRuntimeReady, routeDeps.siteTitleReady]);
           const result = await resolveAgentPluginRefs({ pluginRefIds: omitPlaybook({ items: translateRetiredPluginRefs({ pluginRefIds }) }), workspaceLayout: routeDeps.agentPluginLayout.forWorkspace({ workspaceId: routeDeps.workspaceId }) }, { deliveryMode: 'inject' });
-          return result.ok ? result.promptPrefix : null;
+          return result.ok ? result.promptPrefix : { refusal: result.reason };
         },
         refusalPrefix: () => resolvedToolSurface.federation?.refusalPrefix() ?? "",
       },

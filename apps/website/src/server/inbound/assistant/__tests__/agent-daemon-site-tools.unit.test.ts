@@ -236,3 +236,12 @@ test("an older component refresh answering after a newer one does not overwrite 
   assert.equal(host.withRun({ runId: "run", fn: () => host.components.describe({ id: "recharts.bar-chart" }) })?.provider, "newer");
   host.finish({ runId: "run" });
 });
+
+test("a tool list over the byte limit says so in plain words", async () => {
+  const host = createDaemonSiteTools({ baseUrl: "http://localhost:3000", token: "private", localRegistry: createToolRegistry({}), contextFor: () => ({}) },
+    { fetch: async () => new Response(" ".repeat(16 * 1024 * 1024 + 1)), console: { warn: () => {} } });
+  await assert.rejects(host.start({ runId: "big", principalId: "alice" }), {
+    name: "SiteCatalogTooLargeError",
+    message: "The assistant's list of tools is over the 16 MB limit. Turn off a plugin or external tool server that adds many tools.",
+  });
+});

@@ -1,4 +1,5 @@
 import { useCallback } from "react";
+import { useContentRefreshSubscription } from "@jini-ai/admin/shell/hooks/use-content-refresh-subscription.hooks";
 import { useLocalizedUsers, useUsers as useJiniUsers, type LocalizedUsersController } from "@jini-ai/user-management/react";
 import type { UsersPort } from "@jini-ai/core/contracts/site/user-management-react";
 import { useAdminLocale } from "@/hooks/use-admin-locale.hooks";
@@ -25,5 +26,7 @@ const navigateToUserRoute = (routePath: string) => realNavigate({ routePath });
 
 /** Bind the real API and route callback for the product panel. */
 export function useWiredUsers(options: { openOwnPasswordReset?: boolean } = {}): LocalizedUsersController {
-  return useUsers({ port: defaultUsersPort, navigate: navigateToUserRoute, ...options });
+  const controller = useUsers({ port: defaultUsersPort, navigate: navigateToUserRoute, ...options });
+  useContentRefreshSubscription({ resource: "users", onRefresh: () => { void controller.listRetry?.run(); } });
+  return controller;
 }

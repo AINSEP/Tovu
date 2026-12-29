@@ -8,6 +8,8 @@ import type { ChildProcess, Serializable } from "node:child_process";
 import test from "node:test";
 
 import { currentToolExecToken, ensureToolExecToken, TOOL_EXEC_TOKEN_ENV_VAR } from "#src/assistant/daemon-access";
+import { bindProcessIncidentReporter } from "#src/platform/observability/process-incident-reporter";
+import { createRecordingReporter } from "@jini-ai/core/errors/testing";
 import { AGENT_DAEMON_EXIT_CODE } from "@tovu/contracts/daemon-exit-codes";
 import { delegatedAssistantDaemonConnection } from "../assistant-daemon-connection.js";
 import { clearAssistantDaemonFailure, getAssistantDaemonFailureReasonCode, getReadinessSnapshot, setReadinessSnapshot } from "../readiness-state.js";
@@ -151,7 +153,12 @@ test("a desktop daemon is not ready once the IPC parent disconnects", async () =
   assert.equal(isAssistantDaemonReady(), false);
 });
 
-test("an unavailable notice for a different daemon pid keeps this site ready; malformed and site-bound-only notices are refused", async () => {
+test("an unavailable notice for a different daemon pid keeps this site ready; malformed and site-bound-only notices are refused", async t => {
+  // The parent gets a reference to each refusal recorded by the process reporter.
+  const ids = ["ERR-0000-0000-0000-0001", "ERR-0000-0000-0000-0002"];
+  const { reporter, reports } = createRecordingReporter({ ids, iso: "2026-11-28T00:00:00Z" });
+  const previous = bindProcessIncidentReporter({ reporter });
+  t.after(() => { bindProcessIncidentReporter({ reporter: previous }); });
   ensureToolExecToken({ env: {} }, {});
   const parent = new FakeParent();
   startAssistantDaemon(SITE, { parentIpc: parent, registerProcessSignalHandlers: false });
@@ -163,9 +170,10 @@ test("an unavailable notice for a different daemon pid keeps this site ready; ma
   assert.equal(isAssistantDaemonReady(), true);
   assert.deepEqual(parent.replies, [
     { jiniIpc: 1, kind: "reply", id: "other-pid", ok: true, payload: {} },
-    { jiniIpc: 1, kind: "reply", id: "bogus", ok: false },
-    { jiniIpc: 1, kind: "reply", id: "wrong-way", ok: false },
+    { jiniIpc: 1, kind: "reply", id: "bogus", ok: false, errorId: ids[0] },
+    { jiniIpc: 1, kind: "reply", id: "wrong-way", ok: false, errorId: ids[1] },
   ]);
+  assert.equal(reports.length, 2);
 });
 
 test("parking in desktop mode reports the pid to the parent and drops readiness; a refused report is logged", async t => {

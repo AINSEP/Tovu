@@ -34,6 +34,7 @@ import {
   splitNodeStartupSecrets,
 } from "@jini-ai/sidecar/supervisor/node";
 import { siteLocalAccess } from "../boot/local-access.js";
+import { processIncidentReporter } from "#src/platform/observability/process-incident-reporter";
 import { daemonConnection, siteIdleStopReply, desktopControlRequest, type SiteIdleRequest } from "@tovu/contracts/daemon-connection";
 import { delegatedAssistantDaemonConnection, resetAssistantDaemonConnectionForTests, setAssistantDaemonConnection } from "./assistant-daemon-connection.js";
 import { createDaemonSupervisor as createSidecarSupervisor } from "@jini-ai/sidecar/supervisor";
@@ -550,7 +551,7 @@ function registerDelegatedDaemon({ input, parent }: {
     if (notice.operation !== "unavailable") throw new Error("unexpected desktop notice");
     if (delegatedAssistantDaemonConnection({}, {})?.pid === notice.pid) ready = false;
     return {};
-  } });
+  }, reporter: processIncidentReporter });
   const closeLocalAccess = bindParentLocalAccess({ parent, send: input => channel.request(input) });
   let pending: Promise<void> | undefined;
   const config: { siteId: string; token: string | undefined; env: NodeJS.ProcessEnv } = delegatedDaemonConfig(input);

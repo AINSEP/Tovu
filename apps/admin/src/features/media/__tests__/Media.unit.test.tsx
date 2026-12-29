@@ -286,6 +286,34 @@ describe("upload toolbar accessible names (regression: agent-driveability audit)
     expect(document.querySelector(".media-upload-dialog")).not.toHaveAttribute("open");
   });
 
+  it("takes files dropped on the library and uploads every one", async () => {
+    const user = userEvent.setup();
+    const uploadedNames: string[] = [];
+    fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = (init?.method ?? "GET").toUpperCase();
+      if (url === "/api/admin/v1/workspaces/workspace-local/media" && method === "POST") {
+        const { filename } = JSON.parse(String(init?.body)) as { filename: string };
+        uploadedNames.push(filename);
+        return Promise.resolve(jsonResponse({ media: { ...ACTIVE_ITEM, id: filename, title: filename, slug: filename } }));
+      }
+      if (isGridUrl({ url }) && method === "GET") return Promise.resolve(jsonResponse(gridResponseBody({ url, media: [ACTIVE_ITEM] as AdminMedia[] })));
+      return Promise.reject(new Error(`unexpected ${method} ${url}`));
+    });
+    const { container } = renderScreen();
+    await waitForCard(container, "Sunset Photo.png");
+    const files = [new File(["a"], "logo.png", { type: "image/png" }), new File(["b"], "mark.png", { type: "image/png" })];
+
+    // The browser only delivers the drop when the drag-over was claimed, so both are checked.
+    const card = container.querySelector(".media-card") as HTMLElement;
+    expect(fireEvent.dragOver(card, { dataTransfer: { types: ["Files"], files } })).toBe(false);
+    fireEvent.drop(card, { dataTransfer: { types: ["Files"], files } });
+    expect(screen.getByText("logo.png, mark.png")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Upload" }));
+
+    await waitFor(() => expect(uploadedNames).toEqual(["logo.png", "mark.png"]));
+  });
+
   it("the alt-text field has a real accessible name beyond its placeholder", async () => {
     fetchMock.mockImplementation(routeFetch([{ match: "/media", handler: () => Promise.resolve(jsonResponse(MEDIA_RESPONSE)) }]));
     renderScreen();

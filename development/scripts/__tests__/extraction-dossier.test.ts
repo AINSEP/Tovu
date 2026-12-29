@@ -1,4 +1,7 @@
-import { execFileSync } from "node:child_process";
+import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
@@ -20,4 +23,12 @@ test("extraction-dossier.mjs parses under plain Node, with no TypeScript-only sy
   // Throws (and fails the test) with the SyntaxError Node itself reports, if the file ever grows a
   // type annotation, interface or other TypeScript-only construct again.
   execFileSync(process.execPath, ["--check", SCRIPT], { cwd: REPO_ROOT, encoding: "utf8" });
+});
+
+test("with no --jini it looks for the Jini checkout beside the repo, and says so when it is missing", (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "dossier-no-jini-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const run = spawnSync(process.execPath, [SCRIPT, "--tovu", path.join(root, "Tovu")], { cwd: REPO_ROOT, encoding: "utf8" });
+  assert.equal(run.status, 1);
+  assert.ok(run.stderr.includes(`No Jini checkout at ${path.join(root, "Jini")}.`), run.stderr);
 });

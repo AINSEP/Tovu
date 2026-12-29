@@ -23,15 +23,15 @@ not ok 4 - install -> parse mcp.json -> read installed files through the contain
   ---
   duration_ms: 151.531691
   type: 'test'
-  location: '/Users/la/Programming/Tovu/apps/website/src/features/agent-plugins/__tests__/integration/agent-plugin-pipeline.integration.test.ts:1:909'
+  location: '/Users/dev/Tovu/apps/website/src/features/agent-plugins/__tests__/integration/agent-plugin-pipeline.integration.test.ts:1:909'
   failureType: 'testCodeFailure'
   error: 'the archive does not contain a plugin.json at its root'
   code: 'MANIFEST_MISSING'
   name: 'AgentPluginInstallError'
   stack: |-
-    indexInstalledRoot (/Users/la/Programming/Tovu/apps/website/src/features/agent-plugins/install.ts:467:13)
-    async installAgentPlugin (/Users/la/Programming/Tovu/apps/website/src/features/agent-plugins/install.ts:254:21)
-    async TestContext.<anonymous> (/Users/la/Programming/Tovu/apps/website/src/features/agent-plugins/__tests__/integration/agent-plugin-pipeline.integration.test.ts:96:27)
+    indexInstalledRoot (/Users/dev/Tovu/apps/website/src/features/agent-plugins/install.ts:467:13)
+    async installAgentPlugin (/Users/dev/Tovu/apps/website/src/features/agent-plugins/install.ts:254:21)
+    async TestContext.<anonymous> (/Users/dev/Tovu/apps/website/src/features/agent-plugins/__tests__/integration/agent-plugin-pipeline.integration.test.ts:96:27)
     async Test.run (node:internal/test_runner/test:1069:7)
     async startSubtestAfterBootstrap (node:internal/test_runner/harness:332:3)
   ...
@@ -273,7 +273,7 @@ not ok 30 - SECURITY: no absolute host path leaks into the response, even for a 
   ---
   duration_ms: 2610.231841
   type: 'test'
-  location: '/Users/la/Programming/Tovu/apps/website/src/features/agent-plugins/__tests__/integration/agent-plugin-search-tool.integration.test.ts:7:7953'
+  location: '/Users/dev/Tovu/apps/website/src/features/agent-plugins/__tests__/integration/agent-plugin-search-tool.integration.test.ts:7:7953'
   failureType: 'testCodeFailure'
   error: |-
     The expression evaluated to a falsy value:
@@ -286,9 +286,9 @@ not ok 30 - SECURITY: no absolute host path leaks into the response, even for a 
   actual: false
   operator: '=='
   stack: |-
-    <anonymous> (/Users/la/Programming/Tovu/apps/website/src/features/agent-plugins/__tests__/integration/agent-plugin-search-tool.integration.test.ts:340:12)
-    async withAgentPluginsDir (/Users/la/Programming/Tovu/apps/website/src/features/agent-plugins/__tests__/integration/agent-plugin-search-tool.integration.test.ts:75:12)
-    async TestContext.<anonymous> (/Users/la/Programming/Tovu/apps/website/src/features/agent-plugins/__tests__/integration/agent-plugin-search-tool.integration.test.ts:333:3)
+    <anonymous> (/Users/dev/Tovu/apps/website/src/features/agent-plugins/__tests__/integration/agent-plugin-search-tool.integration.test.ts:340:12)
+    async withAgentPluginsDir (/Users/dev/Tovu/apps/website/src/features/agent-plugins/__tests__/integration/agent-plugin-search-tool.integration.test.ts:75:12)
+    async TestContext.<anonymous> (/Users/dev/Tovu/apps/website/src/features/agent-plugins/__tests__/integration/agent-plugin-search-tool.integration.test.ts:333:3)
     async Test.run (node:internal/test_runner/test:1069:7)
     async Test.processPendingSubtests (node:internal/test_runner/test:752:7)
   ...
@@ -339,7 +339,7 @@ not ok 38 - the plugin tool IS present in registry.list({}) and describable by e
   ---
   duration_ms: 2322.559996
   type: 'test'
-  location: '/Users/la/Programming/Tovu/apps/website/src/features/agent-plugins/__tests__/integration/agent-plugin-tool-search-ranking.integration.test.ts:46:202'
+  location: '/Users/dev/Tovu/apps/website/src/features/agent-plugins/__tests__/integration/agent-plugin-tool-search-ranking.integration.test.ts:46:202'
   failureType: 'testCodeFailure'
   error: |-
     one installed plugin must add exactly ONE tool to the real catalog, not seven
@@ -352,9 +352,9 @@ not ok 38 - the plugin tool IS present in registry.list({}) and describable by e
   actual: 250
   operator: 'strictEqual'
   stack: |-
-    <anonymous> (/Users/la/Programming/Tovu/apps/website/src/features/agent-plugins/__tests__/integration/agent-plugin-tool-search-ranking.integration.test.ts:196:12)
-    async withAgentPluginsDir (/Users/la/Programming/Tovu/apps/website/src/features/agent-plugins/__tests__/integration/agent-plugin-tool-search-ranking.integration.test.ts:78:12)
-    async TestContext.<anonymous> (/Users/la/Programming/Tovu/apps/website/src/features/agent-plugins/__tests__/integration/agent-plugin-tool-search-ranking.integration.test.ts:191:3)
+    <anonymous> (/Users/dev/Tovu/apps/website/src/features/agent-plugins/__tests__/integration/agent-plugin-tool-search-ranking.integration.test.ts:196:12)
+    async withAgentPluginsDir (/Users/dev/Tovu/apps/website/src/features/agent-plugins/__tests__/integration/agent-plugin-tool-search-ranking.integration.test.ts:78:12)
+    async TestContext.<anonymous> (/Users/dev/Tovu/apps/website/src/features/agent-plugins/__tests__/integration/agent-plugin-tool-search-ranking.integration.test.ts:191:3)
     async Test.run (node:internal/test_runner/test:1069:7)
     async startSubtestAfterBootstrap (node:internal/test_runner/harness:332:3)
   ...
@@ -441,32 +441,32 @@ not ok 40 - t91 R2: a lock already busy before the call still raises the confirm
   ---
   duration_ms: 163.437615
   type: 'test'
-  location: '/Users/la/Programming/Tovu/apps/website/src/features/agent-plugins/__tests__/integration/agent-plugin-uninstall-tool-busy.integration.test.ts:2:3087'
+  location: '/Users/dev/Tovu/apps/website/src/features/agent-plugins/__tests__/integration/agent-plugin-uninstall-tool-busy.integration.test.ts:2:3087'
   failureType: 'testCodeFailure'
   error: 'exclusive file lock timed out after 15000ms'
   code: 'ERR_TEST_FAILURE'
   name: 'FileLockTimeoutError'
   stack: |-
-    <anonymous> (/Users/la/Programming/Tovu/apps/website/src/features/agent-plugins/__tests__/integration/agent-plugin-uninstall-tool-busy.integration.test.ts:163:11)
-    withFileLock (/Users/la/Programming/Tovu/apps/website/src/features/agent-plugins/__tests__/integration/agent-plugin-uninstall-tool-busy.integration.test.ts:40:125)
-    withLock (/Users/la/Programming/Tovu/apps/website/src/features/agent-plugins/memory.ts:15:5)
-    withPluginStateLock (file:///Users/la/Programming/Jini/packages/agent-plugins/persistent-state.js:34:10)
-    async uninstallConfirmedAgentPlugin (/Users/la/Programming/Tovu/apps/website/src/features/agent-plugins/uninstall-tool.ts:206:20)
+    <anonymous> (/Users/dev/Tovu/apps/website/src/features/agent-plugins/__tests__/integration/agent-plugin-uninstall-tool-busy.integration.test.ts:163:11)
+    withFileLock (/Users/dev/Tovu/apps/website/src/features/agent-plugins/__tests__/integration/agent-plugin-uninstall-tool-busy.integration.test.ts:40:125)
+    withLock (/Users/dev/Tovu/apps/website/src/features/agent-plugins/memory.ts:15:5)
+    withPluginStateLock (file:///Users/dev/Jini/packages/agent-plugins/persistent-state.js:34:10)
+    async uninstallConfirmedAgentPlugin (/Users/dev/Tovu/apps/website/src/features/agent-plugins/uninstall-tool.ts:206:20)
   ...
 # Subtest: t91 R2: a lock that goes busy while the dialog is open removes nothing on confirm, and the package survives
 not ok 41 - t91 R2: a lock that goes busy while the dialog is open removes nothing on confirm, and the package survives
   ---
   duration_ms: 119.05265
   type: 'test'
-  location: '/Users/la/Programming/Tovu/apps/website/src/features/agent-plugins/__tests__/integration/agent-plugin-uninstall-tool-busy.integration.test.ts:2:4243'
+  location: '/Users/dev/Tovu/apps/website/src/features/agent-plugins/__tests__/integration/agent-plugin-uninstall-tool-busy.integration.test.ts:2:4243'
   failureType: 'testCodeFailure'
   error: "ENOENT: no such file or directory, scandir '/var/folders/7_/7kj6s9m95qg_fg8klr38hg_w0000gn/T/tovu-agent-plugin-uninstall-busy-test-0De1um/ws/88888888-8888-4888-8888-888888888888/packages/sha256'"
   code: 'ENOENT'
   stack: |-
     async readdir (node:internal/fs/promises:956:18)
-    async <anonymous> (/Users/la/Programming/Tovu/apps/website/src/features/agent-plugins/__tests__/integration/agent-plugin-uninstall-tool-busy.integration.test.ts:225:22)
-    async withAgentPluginsDir (/Users/la/Programming/Tovu/apps/website/src/features/agent-plugins/__tests__/integration/agent-plugin-uninstall-tool-busy.integration.test.ts:84:12)
-    async TestContext.<anonymous> (/Users/la/Programming/Tovu/apps/website/src/features/agent-plugins/__tests__/integration/agent-plugin-uninstall-tool-busy.integration.test.ts:218:3)
+    async <anonymous> (/Users/dev/Tovu/apps/website/src/features/agent-plugins/__tests__/integration/agent-plugin-uninstall-tool-busy.integration.test.ts:225:22)
+    async withAgentPluginsDir (/Users/dev/Tovu/apps/website/src/features/agent-plugins/__tests__/integration/agent-plugin-uninstall-tool-busy.integration.test.ts:84:12)
+    async TestContext.<anonymous> (/Users/dev/Tovu/apps/website/src/features/agent-plugins/__tests__/integration/agent-plugin-uninstall-tool-busy.integration.test.ts:218:3)
     async Test.run (node:internal/test_runner/test:1069:7)
     async Test.processPendingSubtests (node:internal/test_runner/test:752:7)
   ...
@@ -1103,7 +1103,7 @@ not ok 140 - B6: a busy pre-flight fails every bundled plugin with a reason nami
   ---
   duration_ms: 40.117741
   type: 'test'
-  location: '/Users/la/Programming/Tovu/apps/website/src/features/agent-plugins/__tests__/unit/activation-lock-busy.unit.test.ts:1:6605'
+  location: '/Users/dev/Tovu/apps/website/src/features/agent-plugins/__tests__/unit/activation-lock-busy.unit.test.ts:1:6605'
   failureType: 'testCodeFailure'
   error: |-
     The input did not match the regular expression /write lock/. Input:
@@ -1116,7 +1116,7 @@ not ok 140 - B6: a busy pre-flight fails every bundled plugin with a reason nami
   actual: 'exclusive file lock timed out after 15000ms'
   operator: 'match'
   stack: |-
-    TestContext.<anonymous> (/Users/la/Programming/Tovu/apps/website/src/features/agent-plugins/__tests__/unit/activation-lock-busy.unit.test.ts:205:12)
+    TestContext.<anonymous> (/Users/dev/Tovu/apps/website/src/features/agent-plugins/__tests__/unit/activation-lock-busy.unit.test.ts:205:12)
     async Test.run (node:internal/test_runner/test:1069:7)
     async Test.processPendingSubtests (node:internal/test_runner/test:752:7)
   ...

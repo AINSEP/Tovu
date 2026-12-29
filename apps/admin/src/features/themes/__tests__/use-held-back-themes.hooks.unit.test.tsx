@@ -57,6 +57,8 @@ describe("heldBackFailure — code to plain words", () => {
     const result = heldBackFailure({ error, fallbackKey: "failed to restore theme", t: identity });
     expect(result.message).toBe("The disk is full");
     expect(result.report?.errorId).toBe("ERR-9F2");
+    expect(result.report?.copyText).toMatch(/App version: Tovu Admin /);
+    expect(result.report?.copyText).toMatch(/Jini version: /);
   });
 
   it("an unexpected failure without a reference is just the message; a non-Error uses the fallback", () => {

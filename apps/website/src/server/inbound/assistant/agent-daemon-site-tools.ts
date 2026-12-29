@@ -4,13 +4,22 @@ import { z } from "zod/v3";
 import { refusalReason } from "../shared/refusal-reason.js";
 import type { ToolDescriptor, ToolRegistry } from "@jini-ai/core";
 import { createRemoteToolExecutor } from "@jini-ai/daemon";
-import { fetchTextWithTimeout } from "@jini-ai/platform/fetch-with-timeout";
+import { fetchTextWithTimeout, ResponseLimitExceededError } from "@jini-ai/platform/fetch-with-timeout";
 import { buildToolCatalogQuery } from "#src/assistant/tool-catalog-query";
 import { createPrefixToolFamilyPort } from "@jini-ai/daemon/http";
 import { buildComponentCatalogQuery, chartCatalogManifests } from "#src/assistant/component-catalog-query";
 import type { DaemonCallContext } from "@jini-ai/daemon/daemon-call-context";
 import { withToolCatalogAudit } from "#src/assistant/tool-audit-preset";
 import type { ToolAttemptAuditSink } from "@jini-ai/core/contracts/site/daemon-tool-audit";
+
+/** The one catalog failure a user can act on, so its message is written to be shown to them.
+ * External tool servers and plugins set no bound on how many entries they add. */
+export class SiteCatalogTooLargeError extends Error {
+  override name = "SiteCatalogTooLargeError";
+  constructor({ what, limitBytes }: { what: "tools" | "components"; limitBytes: number }, _optional = {}) {
+    super(`The assistant's list of ${what} is over the ${limitBytes / (1024 * 1024)} MB limit. Turn off a plugin or external tool server that adds many ${what}.`);
+  }
+}
 
 const componentResponse = z.object({ snapshot: z.object({
   generation: z.string(), siteProvider: z.string(), providers: z.array(z.object({
@@ -22,7 +31,7 @@ const toolResponse = z.object({ tools: z.array(z.object({
   readOnly: z.boolean().optional(), requiresConfirmation: z.boolean().optional(),
   timeoutMs: z.number().optional(), maxOutputBytes: z.number().optional(),
 }).passthrough()) });
-const preflightResponse = z.object({ prefix: z.string().nullable(), refusalPrefix: z.string(), pluginIds: z.array(z.string()) }).strict();
+const preflightResponse = z.object({ prefix: z.string().nullable(), refusalPrefix: z.string(), pluginIds: z.array(z.string()), pinRefusal: z.string().optional() }).strict();
 const guidanceOffer = z.object({ offerId: z.string().min(1), fullSections: z.array(z.object({ pluginId: z.string().min(1), text: z.string() }).strict()),
   fullPrefix: z.string(), catalogPrefix: z.string() }).strict();
 const offerResponse = preflightResponse.extend({ offer: guidanceOffer.nullable() }).strict();
@@ -108,7 +117,9 @@ type DaemonSiteToolsState = ReturnType<typeof createDaemonSiteToolsState>;
       return JSON.parse(text) as unknown;
     } catch (error) {
       (state.optional.console ?? console).warn(`[agent-daemon] site catalog unavailable: ${path}`);
-      throw error;
+      if (!(error instanceof ResponseLimitExceededError)) throw error;
+      const what = path === "/internal/component-catalog" ? "components" : "tools";
+      throw new SiteCatalogTooLargeError({ what, limitBytes: error.limitBytes });
     }
   }
 

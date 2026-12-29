@@ -4,6 +4,7 @@ import { beforeAll, afterAll, describe, expect, it, vi } from "vitest";
 import { FetchQueryProvider } from "@/__tests__/fetch-query-provider.test-helper";
 import { SiteExportTab } from "../SiteExportTab";
 import { ApiError } from "@/lib/admin-http/request";
+import { JINI_CORE_VERSION } from "@/lib/app-version";
 import { formatUserFacingError } from "@jini-ai/core";
 import { useSiteExport } from "../hooks/use-site-transfer.hooks";
 import { createFakeSiteTransferPort, type SiteShare, type SiteShareCreateResult } from "../hooks/site-transfer-dependencies.hooks";
@@ -29,7 +30,9 @@ it("retains a polled job failure through transport, controller and ErrorNotice",
   fireEvent.click(screen.getByRole("button", { name: "Export Tovu site" }));
   expect(await screen.findByText(failure.message)).toBeVisible();
   expect(screen.getByText(failure.action)).toBeVisible();
-  expect(screen.getByText((_, element) => element?.tagName === "PRE" && element.textContent === failure.copyText).closest("details")).not.toHaveAttribute("open");
+  // Preserve every server field while filling in the engine version omitted by the response.
+  const copyText = failure.copyText.replace("\nTime:", `\nJini version: ${JINI_CORE_VERSION}\nTime:`);
+  expect(screen.getByText((_, element) => element?.tagName === "PRE" && element.textContent === copyText).closest("details")).not.toHaveAttribute("open");
   fireEvent.click(screen.getByText("Show details"));
   expect(screen.getByRole("button", { name: "Copy details" })).toBeTruthy();
   expect(document.body.textContent).not.toContain("CANARY_EXPORT");

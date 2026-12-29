@@ -9,6 +9,12 @@ const refusalFields = z.object({ code: z.string().optional(), message: z.string(
 const refusalResponse = refusalFields.extend({ error: z.union([z.string(), refusalFields]).optional() });
 const MAX_REFUSAL_BYTES = 4 * 1024;
 
+/** Masks key shapes and local paths, which Jini's failure formatters do not all know about.
+ * @complexity O(n) in the text length. */
+export function maskSecretsAndPaths({ text }: { text: string }, _options = {}): string {
+  return maskLocalPaths({ text: redactSecretShapes({ text }).text });
+}
+
 /** The service's own code and message for a refused request, secrets and local paths masked; empty
  * when it sent neither.
  * @complexity O(b) in the body size. */
@@ -19,7 +25,7 @@ export function refusalReason({ text }: { text: string }, _options = {}): string
   if (!data) return "";
   const nested: z.infer<typeof refusalFields> = typeof data.error === "object" ? data.error : { message: data.error };
   const said = [data.code ?? nested.code, data.message ?? nested.message].filter(Boolean).join(": ");
-  return said ? `: ${maskLocalPaths({ text: redactSecretShapes({ text: said }).text })}` : "";
+  return said ? `: ${maskSecretsAndPaths({ text: said })}` : "";
 }
 
 /** `refusalReason` for a reply whose body has not been read yet. Reads a bounded prefix; an

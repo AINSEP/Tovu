@@ -137,6 +137,7 @@ describe("?tab= deep linking", () => {
     renderScreen(<Deployment tabId="history" />);
     expect(await screen.findByText("No deploys yet")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "See how to publish today" })).toHaveAttribute("href", "/admin/deployment?tab=static-site");
+    expect(screen.getByText("This tab lists deploys started with the deploy tool.")).toBeInTheDocument();
   });
   it("shows recorded deploys as accepted when opening History", async () => {
     deploys = [{
@@ -153,6 +154,8 @@ describe("?tab= deep linking", () => {
 
     expect(await screen.findByRole("heading", { name: "Example project" })).toBeInTheDocument();
     expect(screen.getByText("example-host · Accepted")).toBeInTheDocument();
+    // A deploy made any other way is not recorded, so the list has to say what it covers.
+    expect(screen.getByText("This tab lists deploys started with the deploy tool.")).toBeInTheDocument();
     expect(screen.queryByText("No deploys yet")).not.toBeInTheDocument();
   });
 });

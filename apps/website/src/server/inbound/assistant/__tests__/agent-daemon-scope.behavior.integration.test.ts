@@ -584,7 +584,8 @@ test("dispatch failure retains its error object and CLI execution stage", async 
     assert.equal(incidents.forwarded[0]?.context?.attributes?.incidentId, id);
     assert.equal(incidents.forwarded[0]?.context?.attributes?.stage, "cli-execution");
     assert.equal(controls.failures.length, 1);
-    assert.equal(controls.failures[0]?.message, `The assistant could not start this execution attempt. Send your message again. Reference ${id}.`);
+    assert.equal(controls.failures[0]?.message,
+      `The assistant could not start. Correct the reported cause, then send again.\nStartup stage: CLI execution\nCause: dispatch sentinel\nReference ${id}.`);
   } finally { await h.close(); }
 });
 
@@ -721,7 +722,8 @@ test("a run naming an attachment the opened store never registered fails before 
     assert.equal(response.status, 201);
     const runId = ((await response.json()) as { run: { id: string } }).run.id;
     await until(() => controls.failures.length === 1);
-    assert.deepEqual(controls.failures.map(failure => [failure.runId, failure.message]), [[runId, "The assistant could not start: an attached file could not be read."]]);
+    assert.deepEqual(controls.failures.map(failure => failure.runId), [runId]);
+    assert.match(controls.failures[0]!.message, /\nStartup stage: attachment preparation\nCause: .+\nReference ERR-/s);
     assert.equal(controls.launches.length, 0);
     assert.equal((await h.scope.lifecycle.get({ runId }))?.state, "failed");
   } finally { await h.close(); }

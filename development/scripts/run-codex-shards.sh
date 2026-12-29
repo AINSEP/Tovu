@@ -26,7 +26,9 @@ SANDBOX=${2:?sandbox mode: read-only | workspace-write}
 OUT_DIR=${3:?output dir}
 MAX_JOBS=${CODEX_SHARD_CONCURRENCY:-5}
 EFFORT=${CODEX_EFFORT:-medium}
-REPO=${CODEX_REPO:-/Users/la/Programming/Tovu}
+ROOT=$(cd "$(dirname "$0")/../.." && pwd)
+JINI_HOME="$(dirname "$ROOT")/Jini"
+REPO=${CODEX_REPO:-$ROOT}
 # CODEX_ADD_DIRS: space-separated extra writable roots (e.g. the Jini repo for a job that edits both).
 ADD_DIR_ARGS=(); for d in ${CODEX_ADD_DIRS:-}; do ADD_DIR_ARGS+=(--add-dir "$d"); done
 PERSONAS=${CODEX_PERSONAS-}   # empty = Codex picks; or force names, e.g. "programmer refactor"; "none" = skip
@@ -34,17 +36,17 @@ persona_preamble() {
   [ "$PERSONAS" = none ] && return 0
   printf '%s\n' "## Persona (before any work)"
   if [ -n "$PERSONAS" ]; then
-    for p in $PERSONAS; do printf '%s\n' "- Read /Users/la/Programming/Tovu/AI-Dev-Shop/agents/$p/skills.md and work as that agent."; done
+    for p in $PERSONAS; do printf '%s\n' "- Read $ROOT/AI-Dev-Shop/agents/$p/skills.md and work as that agent."; done
   else
-    printf '%s\n' "- Read the roster /Users/la/Programming/Tovu/AI-Dev-Shop/framework/routing/agent-index.md, pick the 1-2 personas that best fit THIS task (e.g. programmer, refactor, software-architect, tdd, qa-e2e, security, database, web-design), read each one's /Users/la/Programming/Tovu/AI-Dev-Shop/agents/<name>/skills.md, and work as them. Name your pick and why in one line at the top of your report."
+    printf '%s\n' "- Read the roster $ROOT/AI-Dev-Shop/framework/routing/agent-index.md, pick the 1-2 personas that best fit THIS task (e.g. programmer, refactor, software-architect, tdd, qa-e2e, security, database, web-design), read each one's $ROOT/AI-Dev-Shop/agents/<name>/skills.md, and work as them. Name your pick and why in one line at the top of your report."
   fi
   # The reuse rule's single home is AI-Dev-Shop implementation-guardrails "## Before You Write"
   # (owner-approved 2026-10-07); render it at send time so briefs never carry a drifting copy.
-  local gr=/Users/la/Programming/Tovu/AI-Dev-Shop/skills/implementation-guardrails/SKILL.md
+  local gr=$ROOT/AI-Dev-Shop/skills/implementation-guardrails/SKILL.md
   if grep -q '^## Before You Write' "$gr" 2>/dev/null; then
     awk '/^## Before You Write/{on=1} on&&/^## /&&!/^## Before You Write/{exit} on' "$gr"; printf '\n'
   else
-    printf '%s\n\n' "- REUSE BEFORE YOU WRITE: before adding any new module, form, store, helper, wrapper or test harness, search Tovu and Jini (/Users/la/Programming/Jini) for an existing one that does the job, and extend it. Never copy a sibling feature's lifecycle code. If two places would share logic, put it in ONE shared place (generic logic belongs in Jini); a new generic path must replace the old ones, not sit beside them. Add no abstraction that has only one user. Say in your report what you reused."
+    printf '%s\n\n' "- REUSE BEFORE YOU WRITE: before adding any new module, form, store, helper, wrapper or test harness, search Tovu and Jini ($JINI_HOME) for an existing one that does the job, and extend it. Never copy a sibling feature's lifecycle code. If two places would share logic, put it in ONE shared place (generic logic belongs in Jini); a new generic path must replace the old ones, not sit beside them. Add no abstraction that has only one user. Say in your report what you reused."
   fi
 }
 
@@ -62,7 +64,7 @@ mkdir -p "$OUT_DIR"
 # Snapshot before launching any shard; Node is already required by parse_run.
 JINI_REPO=
 for d in ${CODEX_ADD_DIRS:-}; do
-  case "${d%/}" in /Users/la/Programming/Jini) JINI_REPO=${d%/} ;; esac
+  case "${d%/}" in "$JINI_HOME") JINI_REPO=${d%/} ;; esac
 done
 JINI_HELPER="$(dirname "$0")/codex-jini-rebuild.mjs"
 JINI_SNAPSHOT=
@@ -140,10 +142,10 @@ if [ -n "$JINI_REPO" ]; then
       2>> "$OUT_DIR/jini-rebuild.log" || echo 'jini-rebuild: helper-error (see jini-rebuild.log)'
     # Restart Vite once after UI dist rewrites, which can otherwise loop page reloads.
     if grep -Eq '^\[(ui|admin|chat)\] rc=[0-9]+ built=true( |$)' "$OUT_DIR/jini-rebuild.log"; then
-      if touch /Users/la/Programming/Tovu/apps/admin/vite.config.ts 2>> "$OUT_DIR/jini-rebuild.log"; then
-        echo 'jini-rebuild: touched /Users/la/Programming/Tovu/apps/admin/vite.config.ts to restart admin Vite' >> "$OUT_DIR/jini-rebuild.log"
+      if touch "$ROOT/apps/admin/vite.config.ts" 2>> "$OUT_DIR/jini-rebuild.log"; then
+        echo "jini-rebuild: touched $ROOT/apps/admin/vite.config.ts to restart admin Vite" >> "$OUT_DIR/jini-rebuild.log"
       else
-        echo 'jini-rebuild: failed to touch /Users/la/Programming/Tovu/apps/admin/vite.config.ts' >> "$OUT_DIR/jini-rebuild.log"
+        echo "jini-rebuild: failed to touch $ROOT/apps/admin/vite.config.ts" >> "$OUT_DIR/jini-rebuild.log"
       fi
     fi
     # Keep the successful baseline and its .after capture for rebuild diagnostics.

@@ -772,3 +772,15 @@ test("only identified live children can change local access, independent of daem
     assert.equal(child.exitCode, null);
   } finally { await service.shutdown({}); }
 });
+
+test("a failure to write to the agent service is reported without the site's capabilities", async () => {
+  const { reporter, reports, entries } = createRecordingReporter({ ids: ["ERR-0000-0000-0000-0001"], iso: "2026-11-28T00:00:00Z" });
+  const h = harness("compiled", { reporter });
+  await h.demand("a");
+  h.children[0]!.send = () => { throw new Error("write failed for rpc-a at /Users/someone/sites/a"); };
+  await assert.rejects(h.demand("b"), /IPC send failed/);
+  assert.equal(reports.length, 1);
+  const reported = reports[0]?.error as Error;
+  assert.match(reported.message, /^write failed/);
+  assert.doesNotMatch(`${reported.stack} ${JSON.stringify(entries)}`, /rpc-a|someone/);
+});
