@@ -35,12 +35,9 @@ export function bindContentTargetInputs(
     },
     resolvePost: async ({ selector }, { pageRead, checkPageWrite } = {}) => {
       const lookup = pageRead ? getAdminPageByHandle : getAdminPostByIdOrSlug;
+      let post: Awaited<ReturnType<typeof getAdminPostByIdOrSlug>>["post"];
       try {
-        const { post } = await lookup({ deps: { repo: routeDeps.postRepo }, input: { workspaceId: routeDeps.workspaceId, idOrSlug: selector } });
-        if (checkPageWrite && post.kind === "page" && isAdminHomeHandle({ selector })) {
-          throw new ToolInputError({ message: "Use the page id from the read result to edit this page. For the root page, you can also use '/'." });
-        }
-        return post.id;
+        ({ post } = await lookup({ deps: { repo: routeDeps.postRepo }, input: { workspaceId: routeDeps.workspaceId, idOrSlug: selector } }));
       } catch (error) {
         if (error instanceof HomePageNotFoundError) {
           const code = pageRead === "html" ? "PAGES_NOT_FOUND" : "CONTENT_POST_NOT_FOUND";
@@ -50,6 +47,11 @@ export function bindContentTargetInputs(
         if (error instanceof PostNotFoundError) return selector;
         throw error;
       }
+      // The home alias is convenient for reads; edits must use the resolved page id or root path.
+      if (checkPageWrite && post.kind === "page" && isAdminHomeHandle({ selector })) {
+        throw new ToolInputError({ message: "Use the page id from the read result to edit this page. For the root page, you can also use '/'." });
+      }
+      return post.id;
     },
   } });
 }
