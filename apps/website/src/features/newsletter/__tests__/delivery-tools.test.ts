@@ -28,7 +28,7 @@ const MAIL_OFF = "NEWSLETTER_MAIL_OFF: Email sending is not configured. Configur
 function confirmationExchangeId(surface: unknown): string {
   const card = surface as { payload: { resource: { resource: { text: string } } } };
   const id = card.payload.resource.resource.text.match(/__exchangeId"\s*:\s*"([^"]+)"/)?.[1];
-  assert.ok(id);
+  assert.ok(id, "the rendered approval contains its exchange id");
   return id;
 }
 

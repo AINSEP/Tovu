@@ -148,14 +148,14 @@ function magicLinkStore() {
 function answerMagicLink(store: ReturnType<typeof magicLinkStore>, surface: unknown, decision: "confirm" | "decline") {
   const card = surface as { payload: { resource: { resource: { text: string } } } };
   const exchangeId = card.payload.resource.resource.text.match(/__exchangeId"\s*:\s*"([^"]+)"/)?.[1];
-  assert.ok(exchangeId);
+  assert.ok(exchangeId, "the rendered approval contains its exchange id");
   store.deliver({ exchangeId, principalId: PRINCIPAL_ID, params: { decision } }, { toolId: "members_request_magic_link" });
 }
 
 function approvedMagicLink(deps: RegistryDepsWithoutLimiter, input: Record<string, unknown>) {
   const store = magicLinkStore();
   const tool = membersRegistrations(deps, { surfaceExchanges: store }).get("members_request_magic_link");
-  assert.ok(tool);
+  assert.ok(tool, "the host registered the member sign-in tool");
   return tool.handler(executionContext(input), { emitSurface: async surface => { answerMagicLink(store, surface, "confirm"); } });
 }
 
@@ -473,7 +473,7 @@ for (const decision of ["confirm", "decline"] as const) {
     const store = magicLinkStore();
     const toolId = "members_request_magic_link";
     const tool = membersRegistrations(deps, { surfaceExchanges: store }).get(toolId);
-    assert.ok(tool);
+    assert.ok(tool, "the host registered the member sign-in tool");
     let emit!: (surface: unknown) => void;
     const shown = new Promise(resolve => { emit = resolve; });
     const pending = tool.handler(executionContext({ email: "member@example.test" }), { emitSurface: async surface => { emit(surface); } });

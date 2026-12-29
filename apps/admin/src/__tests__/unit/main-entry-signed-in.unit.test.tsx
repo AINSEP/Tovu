@@ -28,6 +28,7 @@ vi.hoisted(() => {
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
 });
 
+// Imported here, after the stubs: the entry module renders into #root on import.
 import { adminRoot } from "../../main";
 
 afterAll(async () => {

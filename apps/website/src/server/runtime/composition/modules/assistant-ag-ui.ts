@@ -360,7 +360,7 @@ function isNativeConfirmation({ req, event }: { req: Request; event: AgUiEvent }
 
 type AdminApprovalRefusal = Exclude<AdminRedemption, { kind: "resumed" }>;
 
-/** Only a verified timeout or failed delivery carries an incident reference. */
+/** A verified timeout or failed answer: the only refusals that carry an incident id. */
 function respondToAdminApprovalRefusal(
   { res, result }: { res: Response; result: AdminApprovalRefusal },
   _optional = {},
