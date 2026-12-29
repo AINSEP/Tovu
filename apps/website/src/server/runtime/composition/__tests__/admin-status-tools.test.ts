@@ -319,6 +319,62 @@ test("deleting a saved conversation asks the operator and stays owner-scoped", a
   assert.ok(await other.get({ id: "other-chat-to-keep" }));
 });
 
+test("chat cleanup previews without deleting and approval uses the same owned candidate snapshot", async () => {
+  const reads: number[] = [];
+  const writes: { ids: readonly string[]; before?: number }[] = [];
+  const owners: string[] = [];
+  const { call, principalId, surfaceExchanges } = await harness(deps => {
+    deps.chatBulkDeletionFor = ({ scope }) => {
+      owners.push(scope.ownerId);
+      return {
+        preview: async ({ before }) => {
+          reads.push(before);
+          return { before, ids: ["old-conversation"], kept: [], count: 1, bytes: 12 };
+        },
+        apply: async input => {
+          writes.push({ ...input });
+          return { deleted: [...input.ids], kept: [] };
+        },
+      };
+    };
+  });
+  const before = 1_767_225_600_000;
+  const preview = await call("assistant_chats_cleanup_preview", principalId, { before });
+  assert.deepEqual(preview, { before, ids: ["old-conversation"], kept: [], count: 1, bytes: 12 });
+  assert.deepEqual(writes, []);
+  const toolId = "assistant_chats_cleanup";
+  const result = await call(toolId, principalId, { before }, { emitSurface: async () => {
+    assert.deepEqual(writes, []);
+    surfaceExchanges.deliver({ exchangeId: "exchange-1", principalId, params: { decision: "confirm" } }, { toolId });
+  } });
+  assert.deepEqual(result, { deleted: ["old-conversation"], kept: [] });
+  assert.deepEqual(reads, [before, before]);
+  assert.deepEqual(writes, [{ ids: ["old-conversation"], before }]);
+  assert.deepEqual(owners, [principalId, principalId]);
+});
+
+test("deleting selected chats uses exactly the confirmed selection", async () => {
+  const applied: (readonly string[])[] = [];
+  const { call, principalId, surfaceExchanges } = await harness(deps => {
+    deps.chatBulkDeletionFor = () => ({
+      preview: async () => { throw new Error("a selected delete does not use age to choose chats"); },
+      apply: async ({ ids }) => { applied.push(ids); return { deleted: [...ids], kept: [] }; },
+    });
+  });
+  const toolId = "assistant_chats_delete_selected";
+  const ids = ["first-conversation", "second-conversation"];
+  const click = (decision: "confirm" | "cancel") => call(toolId, principalId, { ids }, {
+    emitSurface: async () => {
+      assert.deepEqual(applied, []);
+      surfaceExchanges.deliver({ exchangeId: "exchange-1", principalId, params: { decision } }, { toolId });
+    },
+  });
+  await click("cancel");
+  assert.deepEqual(applied, []);
+  assert.deepEqual(await click("confirm"), { deleted: ids, kept: [] });
+  assert.deepEqual(applied, [ids]);
+});
+
 test("read tools with empty inputs decline unexpected fields", async () => {
   const { call, principalId } = await harness();
   for (const toolId of ["deployment_list_publish_destinations", "publish_backstop_status"]) {

@@ -3820,22 +3820,31 @@
     "request:lib/assistant-chats.ts|POST|/cleanup/apply|e593227579c5": {
       "transport": "legacy",
       "action": "Confirm cleanup",
-      "gap": "No callable deletes the exact previewed list of old chats.",
-      "issue": "TOVU-PARITY-CHAT-CLEANUP-APPLY",
+      "toolId": "assistant_chats_cleanup",
+      "input": {
+        "before": 1767225600000
+      },
+      "surface": "server",
       "watch": "protected-needs-binding"
     },
     "request:lib/assistant-chats.ts|POST|/cleanup/preview|3480493268b7": {
       "transport": "legacy",
       "action": "Preview cleanup",
-      "gap": "No callable previews which stored chats would be removed.",
-      "issue": "TOVU-PARITY-CHAT-CLEANUP-PREVIEW",
+      "toolId": "assistant_chats_cleanup_preview",
+      "input": {
+        "before": 1767225600000
+      },
+      "surface": "server",
       "watch": "needs-binding"
     },
     "request:lib/assistant-chats.ts|POST|/delete-selected|a32a5f7ad06b": {
       "transport": "legacy",
       "action": "Delete selected chats",
-      "gap": "No callable deletes an operator-selected set of durable chats.",
-      "issue": "TOVU-PARITY-CHAT-DELETE-SELECTION",
+      "toolId": "assistant_chats_delete_selected",
+      "input": {
+        "ids": ["conversation-id"]
+      },
+      "surface": "server",
       "watch": "protected-needs-binding"
     },
     "request:lib/assistant-chats.ts|POST||4f53cda18c2b": {
@@ -3920,6 +3929,8 @@
     }
   },
   "uiControls": {
+    "apps/admin/src/components/AssistantDock/AssistantDock.tsx#ChatCleanupSelectionActions:9f591cd6e850": "tool:assistant_chats_delete_selected",
+    "apps/admin/src/components/AssistantDock/AssistantDock.tsx#ChatCleanupPanel:a4e270aa3d62": "tool:assistant_chats_cleanup",
     "apps/admin/src/features/ai-assistant/AiAssistant.tsx#AdminAssistantSwitch:d84cb70034d5": "tool:page.click",
     "apps/admin/src/features/deployment/deployment-panel.tsx#DeploymentScreen.onTabChange:803863a470e6": "tool:page.click",
     "apps/admin/src/features/sites/SitesHomeSetting.tsx#button:e11a014e9800": "tool:page.click",
@@ -4278,8 +4289,6 @@
     "apps/admin/src/App.tsx#SidebarLogoutButton.onLogout:0c1926e7e09e": "A04",
     "apps/admin/src/App.tsx#button:13f3a04befa0": "A04",
     "apps/admin/src/App.tsx#div:022c42da7223": "A02",
-    "apps/admin/src/components/AssistantDock/AssistantDock.tsx#ChatCleanupPanel:a4e270aa3d62": "A09",
-    "apps/admin/src/components/AssistantDock/AssistantDock.tsx#ChatCleanupSelectionActions:9f591cd6e850": "A09",
     "apps/admin/src/components/AssistantDock/AssistantDock.tsx#DockShell:63bbc4540f61": "A08",
     "apps/admin/src/components/AssistantDock/AssistantDock.tsx#PushToTalkMicButton:eb3fc3262d2b": "A06",
     "apps/admin/src/features/voice-input/PushToTalkMicButton.tsx#JiniPushToTalkMicButton:a8b80b868104": "A06",

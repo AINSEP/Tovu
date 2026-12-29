@@ -1,15 +1,17 @@
 import { deleteCodexSession } from "@jini-ai/agent-runtime";
 import type { ChatHistoryStore } from "@jini-ai/chat/core";
+import type { ChatOwnerScope } from "@jini-ai/chat/store";
+import type { ChatBulkDeletion, OpenConversations } from "#src/assistant/persistence/store-factory";
 import { codexSessionStoreDirectory } from "#src/server/inbound/assistant/agent-daemon-scope-runtime";
 import type { RouteDeps } from "#src/server/routes/types";
-import { closeAssistantChat } from "./modules/assistant-daemon-client.js";
+import { closeAssistantChat, closeAssistantLiveChats } from "./modules/assistant-daemon-client.js";
 import type { AssistantRunFinalizer } from "./modules/run-finalizer/entry.js";
 import { assistantRunFinalizerFor } from "./modules/run-finalizer/shared.js";
 
 export type ChatDeletionPorts = Pick<RouteDeps, "workspaceId" | "chatHistory" | "chatRunLedger" | "siteStoragePaths">
   & Partial<Pick<RouteDeps, "tracker" | "observability" | "agentSessions">>;
 
-export function removeCodexHistory({ deps, threadId }: { deps: Pick<RouteDeps, "siteStoragePaths">; threadId: string }): void {
+function removeCodexHistory({ deps, threadId }: { deps: Pick<RouteDeps, "siteStoragePaths">; threadId: string }): void {
   const dir = codexSessionStoreDirectory({ contentDbPath: deps.siteStoragePaths.contentDbPath });
   deleteCodexSession({ dir, threadId });
 }
@@ -40,4 +42,33 @@ export async function deleteOwnedConversation({ deps, principalId, id }: {
   await cancelUnfinishedRuns({ context: { deps, finalizer }, store, id });
   await closeAssistantChat({ conversationId: id, principalId });
   await deleteOwnedChat({ deps, store, id });
+}
+
+export type BulkChatDeletionPorts = Pick<RouteDeps, "siteStoragePaths" | "chatBulkDeletionFor"> & Partial<Pick<RouteDeps, "agentSessions">>;
+
+/** The browser and assistant share the owner-scoped bulk operation and daemon cleanup. */
+export function bulkConversationDeletionFor({ deps, principalId, scope, openConversations }: {
+  deps: BulkChatDeletionPorts; principalId: string; scope: ChatOwnerScope; openConversations: OpenConversations;
+}, _optional = {}): ChatBulkDeletion | undefined {
+  const bulkDeletion = deps.chatBulkDeletionFor?.({ scope, openConversations });
+  return bulkDeletion && closingDeletedChats({ bulkDeletion, principalId, deps });
+}
+
+/** A bulk delete closes each deleted chat's process, as deleting one chat does. */
+function closingDeletedChats({ bulkDeletion, principalId, deps }: { bulkDeletion: ChatBulkDeletion; principalId: string; deps: BulkChatDeletionPorts }): ChatBulkDeletion {
+  return {
+    preview: (...args) => bulkDeletion.preview(...args),
+    apply: async (input, options) => {
+      // The chat database cascades its session bindings away on deletion.
+      const threads = new Map(await Promise.all(input.ids.map(async conversationId =>
+        [conversationId, await deps.agentSessions?.getSessionId({ conversationId, agentId: "codex" })] as const)));
+      const result = await bulkDeletion.apply(input, options);
+      if (result.deleted.length > 0) await closeAssistantLiveChats({ principalId, body: { conversationIds: result.deleted } });
+      for (const conversationId of result.deleted) {
+        const threadId = threads.get(conversationId);
+        if (threadId) removeCodexHistory({ deps, threadId });
+      }
+      return result;
+    },
+  };
 }

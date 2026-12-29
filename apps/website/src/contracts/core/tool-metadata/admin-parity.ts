@@ -247,6 +247,23 @@ export const adminStatusMetadata = {
   },
 } as const satisfies ToolMetadataById;
 
+export const chatBulkMetadata = {
+  assistant_chats_cleanup_preview: {
+    search: { keywords: "preview find old conversations chat cleanup", queries: ["Which chat histories can be cleaned up?"] },
+    approval: { class: "read", confirmation: "direct" },
+  },
+  assistant_chats_cleanup: {
+    search: { keywords: "delete clean remove old chats before cutoff conversations", queries: ["Clean up old conversations."] },
+    approval: { class: "delete", confirmation: "plan" },
+    mcpUi: { redeemable: true, exchangeOnly: true },
+  },
+  assistant_chats_delete_selected: {
+    search: { keywords: "delete selected chosen saved conversations chat history", queries: ["Delete these selected conversations."] },
+    approval: { class: "delete", confirmation: "plan" },
+    mcpUi: { redeemable: true, exchangeOnly: true },
+  },
+} as const satisfies ToolMetadataById;
+
 export const chatConversationMetadata = {
   assistant_chat_create: {
     search: { keywords: "create new saved conversation chat", queries: ["Start a new saved conversation."] },

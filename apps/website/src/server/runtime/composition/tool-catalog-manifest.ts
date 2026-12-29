@@ -36,6 +36,7 @@ import { consentToolHost } from "#src/features/consent/host-bindings";
 import { createTovuPluginHost } from "./plugin-host.js";
 import { contributeSiteGuideTools } from "./site-guide-tools.js";
 import { contributeAgentPauseTools } from "./agent-pause-tools.js";
+import { contributeChatBulkTools } from "./chat-bulk-tools.js";
 import { contributeChatConversationTools } from "./chat-conversation-tools.js";
 import { contributeAssistantProviderSettingsTools } from "./assistant-provider-settings-tools.js";
 import { contributeAdminStatusTools } from "./admin-status-tools.js";
@@ -694,6 +695,7 @@ function installPublishingAndPluginTools(contributions: AssistantToolContributio
   contributions.contributors.register({ contribution: contributeAdminStatusTools() });
   contributions.contributors.register({ contribution: contributeAssistantProviderSettingsTools() });
   contributions.contributors.register({ contribution: contributeChatConversationTools() });
+  contributions.contributors.register({ contribution: contributeChatBulkTools() });
   installSiteUpdateTools({ contributions });
   contributions.contributors.register({ contribution: contributeAssistantHistoryTools({}, {}) });
   contributions.contributors.register({ contribution: contributeSitesTools() });

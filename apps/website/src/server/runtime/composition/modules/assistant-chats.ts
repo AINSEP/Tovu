@@ -43,8 +43,7 @@ import type { RouteRegistration, ServerModuleHandle } from "./types.js";
 import { type AssistantRunFinalizer } from "./run-finalizer/entry.js";
 import { assistantRunFinalizerFor } from "./run-finalizer/shared.js";
 import { createHttpRunDaemonClient } from "./run-daemon-http-client.js";
-import { closeAssistantLiveChats } from "./assistant-daemon-client.js";
-import { deleteOwnedConversation, removeCodexHistory } from "../chat-conversation-deletion.js";
+import { bulkConversationDeletionFor, deleteOwnedConversation } from "../chat-conversation-deletion.js";
 import { cancelOwnedRun } from "./assistant-run-acceptance.js";
 import { createRoutineRecoveryAdmission } from "./routine-recovery-admission.js";
 import { createNoopObservabilityPort } from "@jini-ai/core/contracts/observability";
@@ -305,27 +304,8 @@ export function mountChatCleanup(required: MountChatCleanupRequired, _optional =
 function ownerStoresFrom({ deps }: { deps: RouteDeps }, _optional = {}): MountChatCleanupRequired["ownerStoreFor"] {
   return ({ principal, scope, openConversations }) => {
     const history = ownedConversationPatchStore({ deps, workspaceId: scope.scopeId, principalId: principal });
-    const bulkDeletion = deps.chatBulkDeletionFor?.({ scope, openConversations }) ?? UNAVAILABLE_BULK_DELETION;
-    return { store: history, bulkDeletion: closingDeletedChats({ bulkDeletion, principalId: principal, deps }) };
-  };
-}
-
-/** A bulk delete closes each deleted chat's process, as deleting one chat does. */
-function closingDeletedChats({ bulkDeletion, principalId, deps }: { bulkDeletion: ChatBulkDeletion; principalId: string; deps: RouteDeps }): ChatBulkDeletion {
-  return {
-    preview: (...args) => bulkDeletion.preview(...args),
-    apply: async (input, options) => {
-      // The chat database cascades its session bindings away on deletion.
-      const threads = new Map(await Promise.all(input.ids.map(async conversationId =>
-        [conversationId, await deps.agentSessions?.getSessionId({ conversationId, agentId: "codex" })] as const)));
-      const result = await bulkDeletion.apply(input, options);
-      if (result.deleted.length > 0) await closeAssistantLiveChats({ principalId, body: { conversationIds: result.deleted } });
-      for (const conversationId of result.deleted) {
-        const threadId = threads.get(conversationId);
-        if (threadId) removeCodexHistory({ deps, threadId });
-      }
-      return result;
-    },
+    const bulkDeletion = bulkConversationDeletionFor({ deps, principalId: principal, scope, openConversations }) ?? UNAVAILABLE_BULK_DELETION;
+    return { store: history, bulkDeletion };
   };
 }
 
