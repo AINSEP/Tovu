@@ -3631,7 +3631,7 @@
       "\"the Build button starts a real export and the run settles to a real, non-fabricated result\"",
       "\"the overwrite checkbox starts unchecked, matching the exporter's own clean:false default\"",
       "\"the overwrite checkbox sends clean and controls preservation of existing files\"",
-      "\"Cloudflare Pages is the default; selecting GitHub Pages shows its descriptor fields, no CLI detection, and no Vercel fields\"",
+      "\"Cloudflare Workers is the default; switching from Pages to GitHub Pages shows each host's descriptor fields\"",
       "\"switching to Vercel shows its descriptor fields, no CLI detection, and preserves the GitHub draft\"",
       "\"Preview reports a real derived base path with no credential configured — a pure read, never starts a run\"",
       "\"a real Publish click for Vercel (no token configured) settles honestly to a credential failure — this can never leave the process, see this file's own header\""
