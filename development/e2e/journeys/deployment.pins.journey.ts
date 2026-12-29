@@ -677,7 +677,7 @@ const NARROW_VIEWPORT = { width: 390, height: 844 } as const;
  *  `overflow-x: visible` never updates `scrollLeft`), which is exactly the behavior this test
  *  needs to be able to observe as a failure. */
 async function scrollTabBarToEnd(page: Page): Promise<void> {
-  await page.locator(".tab-bar").first().evaluate((el) => {
+  await page.getByRole("tablist").first().evaluate((el) => {
     el.scrollLeft = el.scrollWidth;
   });
 }
@@ -704,7 +704,7 @@ async function isFullyOnscreenHorizontally(page: Page, tab: ReturnType<Page["get
  *  checks against `.tab-bar`'s OWN rendered box instead, which is what the CSS `overflow`/`clip`
  *  actually clips against. */
 async function isFullyWithinTabBarContainer(page: Page, tab: ReturnType<Page["getByRole"]>): Promise<boolean> {
-  const containerBox = await page.locator(".tab-bar").first().boundingBox();
+  const containerBox = await page.getByRole("tablist").first().boundingBox();
   const box = await tab.boundingBox();
   if (!containerBox || !box) return false;
   const EPS = 1; // sub-pixel layout rounding tolerance
@@ -721,7 +721,7 @@ function registerDeploymentTabScrollCases() {
       await loginAsAdmin(page);
       await page.setViewportSize(NARROW_VIEWPORT);
       await page.goto("/admin/deployment", { waitUntil: "domcontentloaded" });
-      await page.locator(".tab-bar").first().waitFor({ state: "visible", timeout: 10_000 });
+      await page.getByRole("tablist").first().waitFor({ state: "visible", timeout: 10_000 });
 
       const tabs = await page.getByRole("tab").allTextContents();
       // e47adfe0b deliberately retired Full Site; keep testing reachability of every live tab.
@@ -743,7 +743,7 @@ function registerDeploymentTabScrollCases() {
       await loginAsAdmin(page);
       await page.setViewportSize(NARROW_VIEWPORT);
       await page.goto("/admin/themes", { waitUntil: "domcontentloaded" });
-      await page.locator(".tab-bar").first().waitFor({ state: "visible", timeout: 10_000 });
+      await page.getByRole("tablist").first().waitFor({ state: "visible", timeout: 10_000 });
 
       await scrollTabBarToEnd(page);
       const codeTab = page.getByRole("tab", { name: /^Code/ });
@@ -760,9 +760,9 @@ function registerDeploymentTabScrollCases() {
       await loginAsAdmin(page);
       await page.setViewportSize(NARROW_VIEWPORT);
       await page.goto("/admin/pages", { waitUntil: "domcontentloaded" });
-      await page.locator(".tab-bar").first().waitFor({ state: "visible", timeout: 10_000 });
+      await page.getByRole("tablist").first().waitFor({ state: "visible", timeout: 10_000 });
 
-      const bar = page.locator(".tab-bar").first();
+      const bar = page.getByRole("tablist").first();
       const metrics = await bar.evaluate((el) => ({ scrollWidth: el.scrollWidth, clientWidth: el.clientWidth }));
       // Confirms the premise of this test's own name — if Pages' tabs ever grow to overflow, this
       // assertion (not a silent pass) is what should catch it.
@@ -784,9 +784,9 @@ test.describe("Deployment: tab row stays fully visible with the admin chat pane 
     // a normal desktop width, not at any viewport width on its own.
     await page.setViewportSize({ width: 800, height: 768 });
     await page.goto("/admin/deployment", { waitUntil: "domcontentloaded" });
-    await page.locator(".tab-bar").first().waitFor({ state: "visible", timeout: 10_000 });
+    await page.getByRole("tablist").first().waitFor({ state: "visible", timeout: 10_000 });
 
-    const bar = page.locator(".tab-bar").first();
+    const bar = page.getByRole("tablist").first();
     const initialWidth = await bar.evaluate((el) => el.getBoundingClientRect().width);
     await page.locator("button.chat-fab").click();
     const dock = page.locator(".admin-chat-dock");
