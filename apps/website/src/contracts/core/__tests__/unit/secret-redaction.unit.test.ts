@@ -49,6 +49,22 @@ test("blanks every secret shape, and the secret substring is absent from the out
   }
 });
 
+// The shared kernel consumes complete or truncated bodies; matching only a header leaks key material.
+test("redacts the entire body of complete and truncated typed private key blocks", () => {
+  const payload = "Ym9keQ==";
+  for (const keyType of ["RSA", "EC", "ENCRYPTED"]) {
+    const header = ["-----BEGIN", keyType, "PRIVATE", "KEY-----"].join(" ");
+    const footer = ["-----END", keyType, "PRIVATE", "KEY-----"].join(" ");
+    const truncated = [header, payload].join("\n");
+    const complete = [truncated, footer].join("\n");
+    for (const secret of [complete, truncated]) {
+      const { text } = redactSecretShapes({ text: secret });
+      assert.equal(text, "[REDACTED:private_key]");
+      assert.equal(text.includes(payload), false, "no private body may survive redaction");
+    }
+  }
+});
+
 test("a Postgres URL's user:pass is blanked; the host, port, path and IP are kept exactly", () => {
   const { text, redactions } = redactSecretShapes({ text: "postgres://u:p4ss@10.0.4.7:5432/db" });
   assert.equal(text, "postgres://[REDACTED:url_credentials]@10.0.4.7:5432/db");
