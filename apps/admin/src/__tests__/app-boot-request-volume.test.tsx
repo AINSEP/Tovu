@@ -3,6 +3,8 @@ import { act, cleanup, screen } from "@testing-library/react";
 import { render } from "@/__tests__/chat-surfaces-render";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { App } from "../App";
+// Resolve Dashboard before the test times real shell boot and navigation.
+import "../features/dashboard";
 import { FetchQueryProvider } from "./fetch-query-provider.test-helper";
 import { appShellApiBody } from "./app-shell-api.fixture";
 import { publishSettingsRefresh, resetSettingsRefreshBus } from "@jini-ai/admin/shell/lib/settings-refresh-bus";
@@ -13,7 +15,7 @@ import { useHostAdminLocale } from "@/hooks/admin-locale-dependencies.hooks";
 const useAdminLocaleHook = useHostAdminLocale;
 
 // P18 exercises the real session/cache/shell/dock; routed page I/O is outside this seam.
-vi.mock("../features/ai-assistant", () => ({ AiAssistant: () => <h1>Assistant route</h1> }));
+vi.mock("../features/ai-assistant/ai-assistant-panel", () => ({ AiAssistantPanel: () => <h1>Assistant route</h1> }));
 
 /** Real App boot: record the transport, including StrictMode and the delayed settings-feed open. */
 class BootEventSource {
@@ -110,6 +112,7 @@ it("shares boot reads, retains per-pane health probes, and honors post-save sett
     act(() => navigate({ routePath: destination }));
     await act(async () => { await vi.advanceTimersByTimeAsync(100); });
     expect(window.location.pathname).toBe(destination === "/" ? "/admin/" : "/admin/ai-assistant");
+    expect(screen.queryByRole("heading", { name: "Assistant route" }) !== null).toBe(destination !== "/");
     expect(document.querySelector("#main-content")).toBe(main);
     expect(document.querySelector("#admin-sidebar")).toBe(sidebar);
     expect(document.querySelector("aside.admin-chat-dock")).toBe(dock);
