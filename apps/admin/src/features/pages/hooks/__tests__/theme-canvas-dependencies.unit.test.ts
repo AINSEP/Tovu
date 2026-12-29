@@ -66,10 +66,10 @@ describe("defaultThemeCanvasPort.fetchTemplateMarkup", () => {
 });
 
 describe("createFakeThemeCanvasPort.fetchThemeTokens — unseeded URL", () => {
-  it("rejects, naming the URL, rather than resolving with undefined", async () => {
+  it("rejects with the same typed 404 as the live port", async () => {
     const port = createFakeThemeCanvasPort();
-    await expect(port.fetchThemeTokens({ url: "/theme-assets/basic/tokens.json" })).rejects.toThrow(
-      "fake theme canvas port: nothing seeded at /theme-assets/basic/tokens.json",
-    );
+    const missing = port.fetchThemeTokens({ url: "/theme-assets/basic/tokens.json" });
+    await expect(missing).rejects.toBeInstanceOf(ThemeServerResponseError);
+    await expect(missing).rejects.toMatchObject({ status: 404, message: "the theme server responded with 404" });
   });
 });
