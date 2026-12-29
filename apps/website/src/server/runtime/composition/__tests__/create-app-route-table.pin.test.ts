@@ -15,7 +15,9 @@ import { createApp, createRouteDeps } from "../app.js";
  * last), so the extraction of `createApp`'s helpers and mounts into `http-app/*` must leave this
  * table byte-identical.
  *
- * Each row is `index | kind | method(s) path | handler names`. It pins ORDER and shape only —
+ * Each row is `kind | method(s) path | handler names`. Array position and indentation pin
+ * registration order and router nesting without renumbering later rows after insertions.
+ * It pins ORDER and shape only —
  * behaviour is pinned separately (`create-app-lifecycle.pin.test.ts`, `create-app-precedence.pin.test.ts`).
  * To regenerate after an INTENDED change: `UPDATE_ROUTE_TABLE_PIN=1` then review the diff.
  */
@@ -32,16 +34,16 @@ interface RouterLayer {
 /** Flatten one router stack into stable rows; nested routers are walked in place, indented. */
 function describeStack(stack: RouterLayer[], depth = 0): string[] {
   const rows: string[] = [];
-  stack.forEach((layer, index) => {
+  stack.forEach((layer) => {
     const pad = "  ".repeat(depth);
     if (layer.route) {
       const methods = Object.keys(layer.route.methods).sort().join(",");
       const handlers = layer.route.stack.map((entry) => entry.name || "<anonymous>").join(">");
-      rows.push(`${pad}${index} route ${methods} ${String(layer.route.path)} [${handlers}]`);
+      rows.push(`${pad}route ${methods} ${String(layer.route.path)} [${handlers}]`);
       return;
     }
     const pattern = layer.regexp.fast_slash ? "/" : layer.regexp.source;
-    rows.push(`${pad}${index} use ${layer.name || "<anonymous>"} ${pattern}`);
+    rows.push(`${pad}use ${layer.name || "<anonymous>"} ${pattern}`);
     if (layer.handle.stack) rows.push(...describeStack(layer.handle.stack, depth + 1));
   });
   return rows;
@@ -109,7 +111,7 @@ test("the site catch-all and the closing error handlers are the last registratio
   const siteRoute = rows.findIndex((row) => row.includes("route get /:slug"));
   assert.ok(siteRoute > 0, "the site /:slug catch-all is registered");
   assert.ok(siteRoute > rows.findIndex((row) => row.includes("route post /forms/:slug/submit")), "after the public visitor routes");
-  assert.deepEqual(rows.slice(siteRoute + 1).map((row) => row.replace(/^\d+ /, "")), [
+  assert.deepEqual(rows.slice(siteRoute + 1), [
     "use respondToOversizedBody /", "use captureRouteError ^\\/api\\/admin\\/?(?=\\/|$)",
     "use captureRouteError ^\\/api\\/?(?=\\/|$)", "use captureRouteError ^\\/internal\\/?(?=\\/|$)", "use captureRouteError /",
   ]);
