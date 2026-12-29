@@ -254,6 +254,8 @@ function createMemoryRuntime(options: CreateRouteDepsOptions, references: {
     browserProviderApprovals: [RECHARTS_BROWSER_APPROVAL],
     bundledEnabledIds: [RECHARTS_RUNTIME_SOURCE.manifest.id],
     coreClaims: TOVU_CORE_EXTENSION_CLAIMS,
+    // Install has no approval card, so it must not also run the package's code.
+    enableInstalledPlugins: false,
     // AW-7 Tier 1: plugins' declared content types go through core's own `registerContentType`.
     // Deferred: `contentTypeRepo`/`outbox` are declared further down, and enable never runs during
     // composition.
