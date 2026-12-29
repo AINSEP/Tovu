@@ -1209,22 +1209,26 @@ export function useThemeExplore(
    */
   const saveOriginal = useCallback(async () => {
     if (savingOriginalRef.current) return;
+    const stillEditingTheme = () => openFileRef.current.themeId === themeId;
     savingOriginalRef.current = true;
     setSavingOriginal(true);
     setError(null);
     try {
       await write.mutate({ input: () => port.saveThemeOriginal({ themeId: themeId }) }) as Awaited<ReturnType<typeof port.saveThemeOriginal>>;
+      // The save can complete after a theme switch. Its result belongs to the theme that was saved.
+      if (!stillEditingTheme()) return;
       modifiedRefreshSettlement.next();
       setNotice(tRef.current("Saved as this theme's original"));
       const refetched = await refetchAfterMutation({ themeId, port: cachedReads, t: tRef.current });
-      if (!adoptRefetchedState({ refetched })) return;
+      // The listing read is a separate round trip during which the operator can also switch themes.
+      if (stillEditingTheme()) adoptRefetchedState({ refetched });
     } catch (e) {
-      setError(e instanceof Error ? e.message : tRef.current("failed to save the original"));
+      reportCurrentThemeWriteError(themeId, () => e instanceof Error ? e.message : tRef.current("failed to save the original"));
     } finally {
       setSavingOriginal(false);
       savingOriginalRef.current = false;
     }
-  }, [themeId, port, modifiedRefreshSettlement, adoptRefetchedState]);
+  }, [themeId, port, modifiedRefreshSettlement, adoptRefetchedState, reportCurrentThemeWriteError]);
 
   /**
    * Actually perform a rename against the server and reconcile local state — the one place both the

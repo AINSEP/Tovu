@@ -4272,6 +4272,37 @@ describe("useThemeExplore — save as original (owner 2026-10-08)", () => {
     expect(result.current.error).toBeNull();
   });
 
+  it("keeps the new theme's listing when a save-original response arrives after switching themes", async () => {
+    const rose = createFakeThemeExplorePort({ detail: noOriginal });
+    const iris = createFakeThemeExplorePort({ detail: { ...noOriginal, id: "iris", name: "Iris" } });
+    let releaseSave!: () => void;
+    const waitForRelease = new Promise<void>((resolve) => { releaseSave = resolve; });
+    const port: ThemeExplorePort = {
+      ...rose,
+      getThemeDetail: (input) => (input.themeId === "rose" ? rose : iris).getThemeDetail(input),
+      saveThemeOriginal: async (input) => {
+        await waitForRelease;
+        return rose.saveThemeOriginal(input);
+      },
+    };
+    const { result, rerender } = renderHook(({ themeId }) =>
+      useThemeExplore({ themeId, dependencies: { port, t: (key) => key } }), { initialProps: { themeId: "rose" } });
+    await waitFor(() => expect(result.current.detail?.id).toBe("rose"));
+
+    let save!: Promise<void>;
+    act(() => { save = result.current.saveOriginal(); });
+    rerender({ themeId: "iris" });
+    await waitFor(() => expect(result.current.detail?.id).toBe("iris"));
+
+    await act(async () => {
+      releaseSave();
+      await save;
+    });
+
+    expect(result.current.detail).toMatchObject({ id: "iris", hasOriginal: false });
+    expect(result.current.notice).toBeNull();
+  });
+
   it("shows the server's refusal and keeps the banner state", async () => {
     const port = createFakeThemeExplorePort({ detail: noOriginal });
     port.saveThemeOriginal = async () => {
