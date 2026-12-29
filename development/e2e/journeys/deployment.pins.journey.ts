@@ -66,7 +66,7 @@ function registerAccessTokenListing() {
     await githubPagesGroup.getByRole("button", { name: "Connect" }).click();
 
     await githubPagesGroup.getByLabel("Name").fill("Production");
-    await githubPagesGroup.getByLabel("Access token").fill("ghp_e2e_test_token_123");
+    await githubPagesGroup.getByLabel("Personal access token", { exact: true }).fill("ghp_e2e_test_token_123");
     await githubPagesGroup.getByRole("button", { name: "Save" }).click();
 
     // The row now reads as connected under the typed name, not the raw "default" sentinel label.
@@ -106,7 +106,7 @@ function registerAccessTokenWriteRecovery() {
     await github.getByRole("button", { name: "Connect GitHub", exact: true }).click();
     const form = github.locator(".access-tokens-row:not(.access-tokens-row-done)");
     await form.getByLabel("Name").fill(name);
-    await form.getByLabel("Access token").fill("ghp_e2e_source_retry");
+    await form.getByLabel("Access token", { exact: true }).fill("ghp_e2e_source_retry");
     const rejectWrite = async (route: import("@playwright/test").Route) => {
       if (route.request().method() === "POST") {
         await route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: { code: "UNAVAILABLE", message: "e2e rejected write" } }) });
@@ -115,7 +115,7 @@ function registerAccessTokenWriteRecovery() {
     await page.route(`**${CREDENTIALS_PATH}/source-control/credentials`, rejectWrite);
     await form.getByRole("button", { name: /^Save/ }).click();
     await expect(form.locator(".save-error")).toBeVisible();
-    await expect(form.getByLabel("Access token")).toHaveValue("ghp_e2e_source_retry");
+    await expect(form.getByLabel("Access token", { exact: true })).toHaveValue("ghp_e2e_source_retry");
     await expect(form.getByRole("button", { name: /^Save/ })).toBeEnabled();
     await page.unroute(`**${CREDENTIALS_PATH}/source-control/credentials`, rejectWrite);
     await form.getByRole("button", { name: /^Save/ }).click();
@@ -153,7 +153,7 @@ function registerAccessTokenRenameRemoval() {
     const netlifyGroup = page.locator(".access-tokens-provider-group", { has: page.getByRole("heading", { name: /^Netlify/ }) });
     await netlifyGroup.getByRole("button", { name: "Connect" }).click();
     await netlifyGroup.getByLabel("Name").fill("30-day test token");
-    await netlifyGroup.getByLabel("Access token").fill("nfp_e2e_test_token_456");
+    await netlifyGroup.getByLabel("Personal access token", { exact: true }).fill("nfp_e2e_test_token_456");
     await netlifyGroup.getByRole("button", { name: "Save" }).click();
     // `{ exact: true }` throughout this test for the same reason `access-tokens.spec.ts`'s first
     // create test documents: the row's own (present-but-closed) Remove dialog carries the name as a
