@@ -442,6 +442,38 @@ test('aborting the pane-lifetime signal detaches the browser side WITHOUT stoppi
   assert.deepEqual(callbacks, [], 'an unmounted pane must receive no callbacks');
 });
 
+test('the renderer logs a redacted reason when canceling a chat fails', async (t) => {
+  const logs = t.mock.method(console, 'debug', () => {});
+  const fake = createFakeBridge({
+    chatStop: async () => { throw new Error('Stop failed: offline (Bearer test-credential)'); },
+  });
+  const transport = createWorkspaceChatTransport(fake.bridge);
+  const cancel = new AbortController();
+  await transport.startRun(startInput({ cancelSignal: cancel.signal }), dummyHandlers());
+
+  cancel.abort();
+  await new Promise(resolve => setImmediate(resolve));
+
+  const message = JSON.stringify(logs.mock.calls.map(call => call.arguments));
+  assert.match(message, /Stop failed: offline/);
+  assert.doesNotMatch(message, /test-credential/);
+});
+
+test('the renderer logs the reason when releasing a chat subscription fails', async (t) => {
+  const logs = t.mock.method(console, 'debug', () => {});
+  const fake = createFakeBridge({
+    chatDetach: async () => { throw new Error('IPC disconnected during detach'); },
+  });
+  const transport = createWorkspaceChatTransport(fake.bridge);
+  const pane = new AbortController();
+  await transport.startRun(startInput({ signal: pane.signal }), dummyHandlers());
+
+  pane.abort();
+  await new Promise(resolve => setImmediate(resolve));
+
+  assert.match(JSON.stringify(logs.mock.calls.map(call => call.arguments)), /IPC disconnected during detach/);
+});
+
 test('an already-aborted pane lifetime leaves no routable subscription', async () => {
   const fake = createFakeBridge();
   const transport = createWorkspaceChatTransport(fake.bridge);
