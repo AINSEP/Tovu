@@ -43,7 +43,7 @@ export function bindContentTargetInputs(
             const code = pageRead === "html" ? "PAGES_NOT_FOUND" : "CONTENT_POST_NOT_FOUND";
             throw new ToolInputError({ message: `${code}: ${error.message} Use content_read.content_post without id to list ids and slugs.` }, { cause: error });
           }
-          // Let the domain handler return its own not-found reply, including its stable code.
+          // Preserve the domain's own not-found reply, including Pages' stable error code.
           if (error instanceof PostNotFoundError) return undefined;
           throw error;
         });
