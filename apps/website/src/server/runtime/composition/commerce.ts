@@ -89,14 +89,18 @@ export function composeCommerce(required: ComposeCommerceRequired, optional: Com
   const providers = providerRegistry(required);
   // In the shared settlement worker, acknowledgement follows durable failure evidence; thrown storage/alert faults redeliver.
   // A publish acknowledgement may fail after the insert; the same message keeps one record.
-  // Commerce's operator attention list includes this site's unknown payments and unresolved quarantine,
-  // as order references, read on demand from the payments ledger.
+  /**
+   * Commerce's operator attention list: this site's unknown payments and unresolved quarantine,
+   * as order references, read on demand from the payments ledger. Previously split out of
+   * `commerce.ts`, which binds it into the commerce runtime's `needsAttention`, the reader now
+   * comes from the shared module.
+   */
   const commerce: CommerceRuntime = {
     // One request keeps origin, admission and action on one merchant binding; no shared cache.
     // Disabled storefront admission reads only plugin activation; operator status keeps drain details.
     // Current checkout admission and merchant binding, without operator attention scans. O(1) reads.
     ...engine.runtime, registerWebhooks: engine.registerWebhooks,
-    // This site's unknown-payment references page past other sites' rows so they cannot use up the ten-row budget.
+    /** This site's unknown-payment references, paging past other sites' rows so they cannot use up the ten-row budget. */
     // The former host used four bounded scans on demand, plus at most twenty quarantined-payment lookups; it never polled.
     // The module still reads on demand and pages quarantine too. Only this host's projection quarantine carries a trusted site identity.
     status: async () => {
