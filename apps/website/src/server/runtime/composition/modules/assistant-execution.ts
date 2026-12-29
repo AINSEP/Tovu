@@ -221,6 +221,12 @@ export const registerAdminAssistantListModelsRoute: AssistantExecutionRouteRegis
   );
 };
 
+/** Both transports test one local agent with a fresh discovery run. */
+export function agentProbeFor({ deps }: { deps: Pick<AssistantExecutionRouteDeps, "detectAgents" | "assistantAgentInventory"> }, _optional = {}): TestAgentFn {
+  return ({ agentId }) =>
+    (deps.detectAgents ?? deps.assistantAgentInventory?.runtime.detectAgents ?? detectAgents)({ agentIds: [agentId] }, { force: true });
+}
+
 /**
  * POST re-probes ONE detected code-agent CLI — the Local CLI counterpart of test-connection, backing
  * `ExecutionPort.testAgent`. Implemented as a fresh `detectAgents()` run scoped to the requested id
@@ -230,8 +236,7 @@ export const registerAdminAssistantListModelsRoute: AssistantExecutionRouteRegis
  * `force: true` bypasses the process detection cache; the detector is read per request.
  */
 export const registerAdminAssistantTestAgentRoute: AssistantExecutionRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
-  const testAgent: TestAgentFn = ({ agentId }) =>
-    (deps.detectAgents ?? deps.assistantAgentInventory?.runtime.detectAgents ?? detectAgents)({ agentIds: [agentId] }, { force: true });
+  const testAgent = agentProbeFor({ deps });
   mountAdminJsonRoute(
     { errors, app, spec: assistantTestAgentRoute, deps: { ...executionPortDeps({ deps }), testAgent } },
     adminRouteMountOptions({ operation: "routes/assistant/test-agent", authorization: "direct" }),

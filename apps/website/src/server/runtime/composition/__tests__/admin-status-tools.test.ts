@@ -234,6 +234,32 @@ test("installed execution agents can be rescanned through the tool with the scre
   assert.deepEqual(calls, [true]);
 });
 
+test("the local agent test uses the screen's permission and scopes a fresh probe to one agent", async () => {
+  const probed: unknown[] = [];
+  const { call, principalId } = await harness(deps => {
+    const inventory = deps.assistantAgentInventory;
+    assert.ok(inventory);
+    deps.assistantAgentInventory = {
+      ...inventory,
+      runtime: {
+        ...inventory.runtime,
+        detectAgents: async (required, optional) => {
+          probed.push({ required, optional });
+          return [];
+        },
+      },
+    };
+  });
+  await assert.rejects(() => call("assistant_test_execution_agent", "nobody", { agentId: "codex" }), /not authorized for 'admin\.assistant\.manage'/);
+  assert.deepEqual(probed, []);
+  await assert.rejects(() => call("assistant_test_execution_agent", principalId), /'agentId' is required/);
+  assert.deepEqual(probed, []);
+  assert.deepEqual(await call("assistant_test_execution_agent", principalId, { agentId: "codex", model: "example-model" }), {
+    ok: false, message: "'codex' was not found on this server's PATH.",
+  });
+  assert.deepEqual(probed, [{ required: { agentIds: ["codex"] }, optional: { force: true } }]);
+});
+
 test("the assistant can read and change all four saved chat behavior preferences", async () => {
   const { call, principalId, deps } = await harness();
   await deps.settingsUiTabsReady;

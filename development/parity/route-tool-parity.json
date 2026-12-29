@@ -385,8 +385,9 @@
       "issue": "TOVU-PARITY-POST-ASSISTANT-EXECUTION-MODELS"
     },
     "POST /api/admin/v1/workspaces/:workspaceId/assistant/execution/test-agent": {
-      "gap": "No tool tests the chosen CLI agent and model through the admin execution probe.",
-      "issue": "TOVU-PARITY-POST-ASSISTANT-EXECUTION-TEST-AGENT"
+      "tools": [
+        "assistant_test_execution_agent"
+      ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/assistant/execution/test-connection": {
       "gap": "No tool tests the selected provider using the saved credential. Pasting a new bearer key is separately human-only.",
@@ -3108,8 +3109,11 @@
     "request:features/ai-assistant/api/ai-assistant-api.ts|POST|/workspaces/${WORKSPACE_ID}/assistant/execution/test-agent|4f53cda18c2b": {
       "transport": "legacy",
       "action": "Test local CLI agent",
-      "gap": "No tool tests the chosen CLI agent and model through the admin execution probe.",
-      "issue": "TOVU-PARITY-POST-ASSISTANT-EXECUTION-TEST-AGENT",
+      "toolId": "assistant_test_execution_agent",
+      "input": {
+        "agentId": "codex"
+      },
+      "surface": "server",
       "watch": "protected-needs-binding"
     },
     "request:features/ai-assistant/api/ai-assistant-api.ts|POST|/workspaces/${WORKSPACE_ID}/assistant/execution/test-connection|4f53cda18c2b#pasted-key": {

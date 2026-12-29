@@ -237,6 +237,10 @@ export const adminStatusMetadata = {
     search: { keywords: "detect rescan execution agents installed local CLI models", queries: ["Which execution agents are installed?"] },
     approval: { class: "read", confirmation: "direct" },
   },
+  assistant_test_execution_agent: {
+    search: { keywords: "test local execution agent CLI installed authenticated model", queries: ["Is my local agent ready to use?"] },
+    approval: { class: "read", confirmation: "direct" },
+  },
   assistant_get_subagents_status: {
     search: { keywords: "subagents agent behavior delegate prefer subagents permission status", queries: ["Are subagents enabled?"] },
     approval: { class: "read", confirmation: "direct" },

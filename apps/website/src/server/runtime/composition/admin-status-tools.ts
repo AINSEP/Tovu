@@ -2,7 +2,9 @@ import {
   adaptLegacyAuthorize, buildDomainRegistrations, indexCatalogById, requireInputRecord, requireToolPermission, ToolInputError,
   type AgentToolDefinition, type DerivedRiskByToolId, type ToolContributor, type ToolHandler, type ToolRegistration,
 } from "@jini-ai/core";
+import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
 import { assistantDetectAgentsRoute } from "@jini-ai/cms/admin-http/routes/assistant/detect-agents";
+import { assistantTestAgentRoute } from "@jini-ai/cms/admin-http/routes/assistant/test-agent";
 import { createPublishDestinationsRoute } from "@jini-ai/cms/admin-http/routes/system/publish-site/destinations";
 import { deploymentOverviewRoute } from "@jini-ai/cms/admin-http/routes/system/deployment-overview";
 import { selectConnectedDestination } from "@jini-ai/cms/publish/content/peer-registry";
@@ -16,7 +18,7 @@ import { DEFAULT_OWNER_PASSWORD } from "#src/platform/site-dir/index";
 import { readSiteKeyStatus } from "#src/server/inbound/admin-http/routes/system/site-key";
 import type { RouteDeps } from "#src/server/routes/types";
 import { publishDestinationReads } from "./admin-http/site-publish.js";
-import { detectionSnapshotFor } from "./modules/assistant-execution.js";
+import { agentProbeFor, detectionSnapshotFor } from "./modules/assistant-execution.js";
 import { readDeploymentOverviewSnapshot } from "./modules/system-deploy.js";
 
 /**
@@ -34,6 +36,7 @@ const ASSISTANT_KEYS = "assistant_get_key_status";
 const DESTINATIONS = "deployment_list_publish_destinations";
 const PEERS = "publish_content_list_peers";
 const DETECT_AGENTS = "assistant_detect_execution_agents";
+const TEST_AGENT = "assistant_test_execution_agent";
 const SUBAGENTS = "assistant_get_subagents_status";
 const EMPTY_SCHEMA = { type: "object", additionalProperties: false, properties: {} } as const;
 
@@ -52,10 +55,15 @@ export const adminStatusCatalog = indexCatalogById<AgentToolDefinition>({ catalo
     inputSchema: { ...EMPTY_SCHEMA, properties: { force: { type: "boolean" } } },
     inputExample: { force: true },
   },
+  {
+    ...read(TEST_AGENT, ADMIN_ASSISTANT_PERMISSION, "Check whether a local execution agent is installed and signed in. Pass agentId from assistant_detect_execution_agents and optionally the chosen model. This runs the same probe as the execution settings."),
+    inputSchema: { ...EMPTY_SCHEMA, required: ["agentId"], properties: { agentId: { type: "string" }, model: { type: "string" } } },
+    inputExample: { agentId: "codex" },
+  },
   read(SUBAGENTS, "admin.assistant.use", "Reads whether subagents are on: true only when both the owner's subagents permission and your Prefer subagents preference are on, with each value. Only the owner changes the permission, on the AI Assistant screen; the preference is settings_set_value with namespace core.interface, key preferSubagents, scope user."),
 ] });
 
-export const adminStatusRisk: DerivedRiskByToolId = new Map([[OVERVIEW, "none"], [SITE_KEY, "none"], [ASSISTANT_KEYS, "none"], [PEERS, "none"], [DESTINATIONS, "none"], [SUBAGENTS, "none"], [DETECT_AGENTS, "none"]]);
+export const adminStatusRisk: DerivedRiskByToolId = new Map([[OVERVIEW, "none"], [SITE_KEY, "none"], [ASSISTANT_KEYS, "none"], [PEERS, "none"], [DESTINATIONS, "none"], [SUBAGENTS, "none"], [DETECT_AGENTS, "none"], [TEST_AGENT, "none"]]);
 
 type HostReads = Pick<RouteDeps, "identityReady" | "ownerPrincipalId" | "userRepo" | "passwordHasher" | "siteBinding" | "siteStoragePaths" |
   "contentKernel" | "adminExecutionCredentialRepo" | "siteAssistantCredentialRepo" | "publishContentPeerRepo" |
@@ -201,6 +209,29 @@ function detectAgentsHandler(deps: AdminStatusToolDeps): ToolHandler {
   };
 }
 
+function testAgentHandler(deps: AdminStatusToolDeps): ToolHandler {
+  const testAgent = agentProbeFor({ deps });
+  return async (ctx) => {
+    const parsed = assistantTestAgentRoute.parse({ body: ctx.input, params: {}, query: {} });
+    if (!parsed.ok) throw new ToolInputError({ message: "Provide an agentId and an optional model." });
+    try {
+      const result = await assistantTestAgentRoute.handle({
+        input: parsed.value,
+        deps: { manageAssistantPermission: ADMIN_ASSISTANT_PERMISSION, testAgent },
+        authorize: ({ permission, entityType }) => allow(deps, ctx.principal.id, permission, { entityType }),
+      }, { signal: ctx.signal });
+      if (!result.ok) throw new ToolInputError({ message: "Could not check the local execution agent." });
+      return result.value;
+    } catch (error) {
+      // The route deliberately rejects a missing id after its permission check.
+      if (error instanceof RouteRefusalError && !parsed.value.agentId) {
+        throw new ToolInputError({ message: "'agentId' is required. Use assistant_detect_execution_agents to find it." });
+      }
+      throw error;
+    }
+  };
+}
+
 /** @complexity O(1) to build; each read is bounded by the workspace's saved destinations. */
 export function buildAdminStatusRegistrations({ deps }: { deps: AdminStatusToolDeps }): ToolRegistration[] {
   return buildDomainRegistrations({
@@ -209,7 +240,7 @@ export function buildAdminStatusRegistrations({ deps }: { deps: AdminStatusToolD
     handlers: {
       [OVERVIEW]: overviewHandler(deps), [SITE_KEY]: siteKeyHandler(deps),
       [ASSISTANT_KEYS]: assistantKeysHandler(deps), [PEERS]: peersHandler(deps), [DESTINATIONS]: destinationsHandler(deps), [SUBAGENTS]: subagentsHandler(deps),
-      [DETECT_AGENTS]: detectAgentsHandler(deps),
+      [DETECT_AGENTS]: detectAgentsHandler(deps), [TEST_AGENT]: testAgentHandler(deps),
     },
   });
 }
