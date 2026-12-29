@@ -1,5 +1,5 @@
 import { respondToApiError } from "#src/server/error-mapping/respond";
-import { asyncRoute } from "#src/platform/express/async-route";
+import { asyncRoute } from "@jini-ai/http-kit";
 import { createClosingResponder } from "../shared/observability-middleware.js";
 import { recordHttpFailure } from "../shared/failure-recording.js";
 import { markTerminalResponse } from "../shared/request-admissions.js";

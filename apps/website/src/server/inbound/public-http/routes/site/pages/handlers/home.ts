@@ -1,5 +1,5 @@
 import { visitorRenderFailure } from "#src/server/inbound/shared/visitor-failure";
-import { asyncRoute } from "#src/platform/express/async-route";
+import { asyncRoute } from "@jini-ai/http-kit";
 import { ROOT_SLUG } from "@jini-ai/cms/posts/post";
 import { getPublishedPostBySlug } from "@jini-ai/cms/posts/post-read";
 import { NO_THEME_ID } from "#src/contracts/core/theme-ids";

@@ -3,9 +3,8 @@ import type { RateLimiter } from "#src/contracts/core/rate-limit/rate-limit";
 import { resolveClientIp } from "#src/contracts/core/rate-limit/rate-limit";
 import { rejectUnlessSessionCredential } from "#src/server/inbound/admin-http/dev-auth";
 import type { Express, RequestHandler } from "express";
-import type { JsonRouteSpec } from "@jini-ai/http-kit";
+import { asyncRoute, type AsyncRouteHandler, type JsonRouteSpec } from "@jini-ai/http-kit";
 import { isSameOriginBrowserWrite, type OriginContext } from "@jini-ai/core/contracts/server";
-import { asyncRoute, type AsyncRouteHandler } from "#src/platform/express/async-route";
 
 /** Header-only reads, because http-kit hands the policy the raw Node request (no Express `req.get`). */
 function headerText({ req, name }: { req: { headers?: Record<string, unknown> }; name: string }, _optional: Record<string, never> = {}): string | undefined {

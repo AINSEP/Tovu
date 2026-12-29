@@ -11,10 +11,10 @@ import type { RouteErrorPorts, RouteHostContext, ServerRoute, SseSchedulerPort }
 import { NOOP_OPERATION_TRACKER, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import type { DaemonRouteHost, FrontendSessionTimer } from "@jini-ai/daemon/http";
 import { createReporterRouteInternalError } from "@jini-ai/http-kit";
+import { asyncRoute } from "#src/platform/express/async-route";
 import { createNodeDispatcher, maxReserializedJsonBytes, nodeRequestHeaders, sendWebResponse } from "@jini-ai/http-kit/node-bridge";
 import type { Express, Request as ExpressRequest, RequestHandler, Response as ExpressResponse } from "express";
 import { requestFactsLocals } from "#src/platform/express/request-facts";
-import { asyncRoute } from "#src/platform/express/async-route";
 
 /**
  * Mounts `routes` as one layer at this position in `app`.

@@ -2,7 +2,7 @@
 import type { Express, IRouter, Request, Response } from "express";
 import type { CommerceOrderView } from "@jini-ai/commerce";
 import { createOrderRoute, payOrderRoute, readOrderRoute, commerceReturnRoute, commerceCancelRoute } from "@jini-ai/commerce/http/purchase";
-import { mountJsonRoute } from "@jini-ai/http-kit";
+import { asyncRoute, mountJsonRoute } from "@jini-ai/http-kit";
 import { escapeHtml } from "@jini-ai/core/text";
 import { activeMemberFromSession } from "@jini-ai/user-management/members/access-resolver";
 import { createRateLimiter, OUTBOUND_CALL_PER_IP, resolveClientIp, type RateLimiter } from "#src/contracts/core/rate-limit/rate-limit";
@@ -11,7 +11,6 @@ import { MEMBER_SESSION_COOKIE } from "../../http/members.js";
 import { uniqueMemberCookie } from "../members/oidc-deps.js";
 import { isSameOriginCommentPost } from "../site/comments-submit.js";
 import { resolveProtocol } from "../../../../../platform/express/public-origin.js";
-import { asyncRoute } from "../../../../../platform/express/async-route.js";
 import { failureReporterOf } from "../../../shared/failure-recording.js";
 
 /** Narrow structural port; no credential, provider or ledger mutation capability crosses HTTP. */

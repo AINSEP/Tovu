@@ -4,7 +4,8 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { parseDebt, parseDiff } from '../check-why-comments-lib.mjs';
+import { parseWhyCommentsDiff } from '@jini-ai/devops/host-checks';
+import { parseDebt } from '../check-why-comments-lib.mjs';
 import { runCli } from '../check-why-comments.mjs';
 
 const WHY = '// We retry once because the upstream drops the first connection after a deploy.';
@@ -196,9 +197,9 @@ test('an unknown flag is rejected', () => {
   assert.equal(run('/nonexistent', ['--nope']).code, 1);
 });
 
-test('parseDiff reads removed ranges and treats "+++" content lines as content', () => {
+test('the engine diff reader reads removed ranges and treats "+++" content lines as content', () => {
   const diff = 'diff --git a/x.ts b/x.ts\n--- a/x.ts\n+++ b/x.ts\n@@ -3,2 +3,1 @@\n-a\n-b\n+++ not a header\n@@ -9 +8,0 @@\n-z\n';
-  const parsed = parseDiff(diff);
+  const parsed = parseWhyCommentsDiff({ diffText: diff });
   assert.deepEqual(parsed.files, [{ oldPath: 'x.ts', ranges: [[3, 4], [9, 9]] }]);
   assert.deepEqual(parsed.addedTexts, ['++ not a header']);
 });

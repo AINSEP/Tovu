@@ -48,14 +48,13 @@ import type { AgentRunTrackingOutcome } from "@jini-ai/core/contracts/observabil
  * extension point. Jini's `resolveAgUiRunInput` (`@jini-ai/chat/server/ag-ui/run-input`) reads it.
  */
 import { randomUUID } from "node:crypto";
-import { confirmationInterrupt, createConfirmationDelivery } from "@tovu/contracts/ag-ui-confirmation";
 
 import type { Express, NextFunction, Request, Response } from "express";
 
 import { EventType, type Interrupt } from "@ag-ui/core";
 import { EventEncoder } from "@ag-ui/encoder";
 
-import { createAgUiSseWriter, type AgUiSseWriter } from "@jini-ai/chat/server/ag-ui";
+import { confirmationChoiceInterrupt, createAgUiSseWriter, createConfirmationDelivery, type AgUiSseWriter } from "@jini-ai/chat/server/ag-ui";
 import { readAgUiApprovalCard } from "@jini-ai/chat/server/ag-ui/resume";
 import { readAgUiLaunchFields, resolveAgUiRunInput, type AgUiLaunchFields, type AgUiChatMessage, type AgUiRunBody, type AgUiRunInput } from "@jini-ai/chat/server/ag-ui/run-input";
 import {
@@ -234,7 +233,9 @@ function createAdminPauseHook(
     const interruptId = approvals.parkAdminApproval({ ...segment, card, ...(cursor ? { cursor } : {}) });
     if (!interruptId) return undefined;
     // The browser uses the exchange ID to match the already-rendered card, never as authority.
-    return confirmationInterrupt({ id: interruptId, message: card.message, exchangeId: card.exchangeId });
+    // Framework-neutral approval projection. The host owns parking and redemption;
+    // this value describes a choice, never permission.
+    return confirmationChoiceInterrupt({ id: interruptId, message: card.message }, { exchangeId: card.exchangeId });
   };
 }
 
@@ -257,6 +258,9 @@ async function followDaemonRun(
   const { writeEvent } = beginAgUiStream({ req, res, requestId });
   writeEvent({ event: { type: EventType.RUN_STARTED, threadId, runId, ...(parentRunId ? { parentRunId } : {}) } });
   const pauseOn = approvals && createAdminPauseHook({ approvals, segment: { threadId, runId, daemonRunId, owner } });
+  // Buffer only the compatibility card until the park hook decides whether a standard interrupt
+  // replaces it. Supporting either hook order avoids coupling the host to a drain implementation.
+  // A full registry must retain the compatibility card; dropping it would hide the only answer UI.
   const delivery = createConfirmationDelivery({
     write: ({ event }: { event: AgUiEvent }) => { if (!detached) writeEvent({ event }); },
     isConfirmation: ({ event }: { event: AgUiEvent }) => Boolean(approvals) && isNativeConfirmation({ req, event }),

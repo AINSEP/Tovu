@@ -32,7 +32,7 @@ import { authorizeOrRespond } from "#src/server/inbound/admin-http/authorize-gua
 import { rejectUnlessSessionCredential } from "#src/server/inbound/admin-http/dev-auth";
 import { getAuthedPrincipal } from "#src/server/inbound/admin-http/admin-request-auth";
 import type { RouteDeps } from "#src/server/routes/types";
-import { asyncRoute } from "../../../../../platform/express/async-route.js";
+import { asyncRoute } from "@jini-ai/http-kit";
 import { rejectForeignWorkspace } from "#src/server/inbound/shared/route-guards";
 
 /**
