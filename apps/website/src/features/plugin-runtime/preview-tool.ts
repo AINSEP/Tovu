@@ -4,7 +4,7 @@ import {
   type AgentToolDefinition, type DerivedRiskByToolId, type ToolContributor, type ToolExecutionContext, type ToolRegistration,
 } from "@jini-ai/core";
 import type { AuthorizeFn } from "@jini-ai/core/contracts/events";
-import { toModelFacingPluginHookError } from "@jini-ai/plugins/host/hook-refusals";
+import { withPluginHookRefusals } from "@jini-ai/plugins/host/hook-refusals";
 import type { PluginBeforeSavePreview } from "./host-binding.js";
 
 /**
@@ -55,21 +55,17 @@ async function preview({ deps, ctx }: { deps: PluginPreviewToolDeps; ctx: ToolEx
     { entityType: "plugin" },
   );
   const pluginId = requireString({ input, key: "pluginId" });
-  try {
-    const fields = await deps.previewPluginBeforeSave(pluginId, readDraft(input, deps.workspaceId));
-    if (fields === null) throw new ToolInputError({ message: `Plugin '${pluginId}' is not enabled, so it has nothing to preview.` });
-    return { pluginId, fields };
-  } catch (error) {
-    // The plugin's own error text stays out of the result, as on the screen.
-    throw toModelFacingPluginHookError({ err: error });
-  }
+  const fields = await deps.previewPluginBeforeSave(pluginId, readDraft(input, deps.workspaceId));
+  if (fields === null) throw new ToolInputError({ message: `Plugin '${pluginId}' is not enabled, so it has nothing to preview.` });
+  return { pluginId, fields };
 }
 
 export function buildPluginPreviewRegistrations(deps: PluginPreviewToolDeps, _optional = {}): ToolRegistration[] {
   return buildDomainRegistrations({
     domain: "plugin-preview", catalogModule: "features/plugin-runtime/preview-tool.ts", metadata,
     catalog: indexCatalogById({ catalog: pluginPreviewCatalog }), derivedRisk: pluginPreviewRisk,
-    handlers: { [PREVIEW]: ctx => preview({ deps, ctx }) },
+    // The plugin's own error text stays out of the result, as on the screen.
+    handlers: withPluginHookRefusals({ handlers: { [PREVIEW]: ctx => preview({ deps, ctx }) } }),
   });
 }
 
