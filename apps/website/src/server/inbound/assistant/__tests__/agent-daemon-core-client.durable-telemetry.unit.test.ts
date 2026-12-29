@@ -15,7 +15,7 @@ type Sent = { operation: string; input: unknown };
 const BASE = { baseUrl: 'http://127.0.0.1:1234', token: 'fixture-private-rpc' };
 
 /** A fetch that records each envelope and answers with `reply(request)` as the RPC value. */
-function rpc(reply: (request: Sent) => { status?: number; value?: unknown; traceCapture?: string; hang?: boolean }) {
+function rpc(reply: (request: Sent) => { status?: number; value?: unknown; traceCapture?: string; hang?: boolean; error?: string }) {
   const sent: Sent[] = [];
   const fetch: typeof globalThis.fetch = async (_url, init) => {
     const request = JSON.parse(String(init?.body)) as Sent;
@@ -26,7 +26,7 @@ function rpc(reply: (request: Sent) => { status?: number; value?: unknown; trace
         init?.signal?.addEventListener('abort', () => reject(new Error('aborted by the client')));
       });
     }
-    const body = { value: answer.value ?? null, ...(answer.traceCapture ? { traceCapture: answer.traceCapture } : {}) };
+    const body = { value: answer.value ?? null, error: answer.error, ...(answer.traceCapture ? { traceCapture: answer.traceCapture } : {}) };
     return new Response(JSON.stringify(body), { status: answer.status ?? 200 });
   };
   return { sent, fetch };
@@ -135,11 +135,18 @@ test('a refused telemetry delivery is a local warning, never a run failure, and 
   const warnings: unknown[][] = [];
   t.mock.method(console, 'warn', (...args: unknown[]) => { warnings.push(args); });
   let refuse = true;
-  const { sent, fetch } = rpc(() => ({ status: refuse ? 503 : 200, value: null }));
+  const { sent, fetch } = rpc(() => refuse
+    ? { status: 503, error: `Telemetry receiver unavailable (${BASE.token})` }
+    : { value: null });
   const client = createDaemonCoreClient(BASE, { fetch });
   client.tracker.capture({ name: 'first', userId: 'owner' });
-  await assert.rejects(client.flush(), (error: unknown) => error instanceof DaemonCoreError && /refused \(503\)/.test(error.message));
-  assert.deepEqual(warnings, [['[agent-daemon] telemetry delivery failed']]);
+  await assert.rejects(client.flush(), (error: unknown) => error instanceof DaemonCoreError
+    && /refused \(503\): Telemetry receiver unavailable/.test(error.message) && !error.message.includes(BASE.token));
+  assert.equal(warnings.length, 1);
+  const [headline, detail] = warnings[0]!;
+  assert.equal(headline, '[agent-daemon] telemetry delivery failed');
+  assert.match(String(detail), /refused \(503\): Telemetry receiver unavailable/);
+  assert.ok(!String(detail).includes(BASE.token));
   refuse = false;
   client.tracker.capture({ name: 'second', userId: 'owner' });
   await client.flush();
