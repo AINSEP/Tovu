@@ -8,19 +8,21 @@ if (args[0] === "login") { console.log("Logged in"); process.exit(0); }
 const override = args.find(arg => arg.startsWith("sqlite_home="));
 const config = override ?? fs.readFileSync(path.join(process.env.CODEX_HOME, "config.toml"), "utf8");
 const [, store] = /^sqlite_home\s*=\s*(.+)$/m.exec(config);
-const id = "a7ca7b26-a6b2-48a3-abeb-736dfdcc9b66";
-const transcript = path.join(JSON.parse(store), "fixture-transcript");
+const stateDirectory = JSON.parse(store);
 function openThread(previous) {
+  const threadId = previous ?? require("node:crypto").randomUUID();
+  const transcript = path.join(stateDirectory, threadId);
   if (previous) {
-    assert.equal(previous, id);
     assert.equal(fs.readFileSync(transcript, "utf8"), "first turn");
   } else {
-    fs.mkdirSync(path.dirname(transcript), { recursive: true });
+    fs.mkdirSync(stateDirectory, { recursive: true });
     fs.writeFileSync(transcript, "first turn", { flag: "wx" });
   }
+  return threadId;
 }
 if (args.includes("app-server")) {
   let resumed = false;
+  let id;
   const send = value => console.log(JSON.stringify(value));
   const lines = require("node:readline").createInterface({ input: process.stdin });
   lines.on("line", line => {
@@ -32,7 +34,7 @@ if (args.includes("app-server")) {
     if (method === "plugin/list") return reply({ marketplaces: [] });
     if (method === "thread/start" || method === "thread/resume") {
       resumed = method === "thread/resume";
-      openThread(resumed ? params.threadId : undefined);
+      id = openThread(resumed ? params.threadId : undefined);
       return reply({ thread: { id }, approvalPolicy: "untrusted", sandbox: { type: "readOnly" } });
     }
     assert.equal(method, "turn/start");
@@ -48,9 +50,19 @@ assert.equal(args[0], "exec");
 const resume = args.includes("resume");
 const previous = resume ? args.find(arg => /^[a-f0-9-]{36}$/.test(arg)) : undefined;
 if (resume) assert.ok(previous);
-openThread(previous);
+const id = openThread(previous);
+console.log(JSON.stringify({ type: "thread.started", thread_id: id }));
+const stopMarker = path.join(path.dirname(__dirname), "stop-during-tool");
+if (fs.existsSync(stopMarker)) {
+  fs.unlinkSync(stopMarker);
+  const item = { id: "lookup", type: "mcp_tool_call", server: "fixture", tool: "lookup", arguments: {} };
+  const started = { type: "item.started", item };
+  process.stdout.write(JSON.stringify(started) + "\n", () => {
+    process.stderr.write("The engine stopped during its lookup tool.\n", () => process.exit(17));
+  });
+  return;
+}
 for (const frame of [
-  { type: "thread.started", thread_id: id },
   { type: "item.completed", item: { id: "answer", type: "agent_message", text: resume ? "Resumed answer" : "First answer" } },
   { type: "turn.completed", usage: { input_tokens: 1, cached_input_tokens: 0, output_tokens: 1 } },
 ]) console.log(JSON.stringify(frame));
