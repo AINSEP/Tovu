@@ -97,3 +97,21 @@ test('a failed lowering keeps the status and reason as the cause and logs it onc
     assert.ok(String(warn.mock.calls[0]!.arguments[1]).startsWith(reason), "the warning retains the original access refusal reason");
   }
 });
+
+test('an unreadable refusal preserves the upstream status and body read failure', async t => {
+  const warn = t.mock.method(console, 'warn', () => {});
+  const bodyFailure = new Error('connection closed during the response');
+  const body = new ReadableStream({
+    start(controller) { controller.error(bodyFailure); },
+  });
+
+  await assert.rejects(lowerAssistantToolAccess({ agentIds: ['claude'] }, {
+    isReady: () => true, token: () => 'test-capability', daemonUrl: () => 'http://daemon',
+    send: async () => new Response(body, { status: 503 }),
+  }), error => error instanceof ToolAccessLoweringError
+    && error.cause instanceof Error
+    && error.cause.message.includes('503')
+    && error.cause.cause === bodyFailure);
+  assert.equal(warn.mock.callCount(), 1);
+  assert.match(String(warn.mock.calls[0]!.arguments[1]), /503.*connection closed during the response/s);
+});
