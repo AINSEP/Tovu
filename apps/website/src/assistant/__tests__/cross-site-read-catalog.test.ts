@@ -28,6 +28,7 @@ const ACTIVE_SITE_READ_DOMAINS = {
   'fs-custom-root': 'The extra folder is stored with the active site.',
   ...CROSS_SITE_EXCLUDED,
   'site-update': 'Update status reads the serving host runtime and its journal.',
+  'publish-backstop': 'Hand-send status and run history are stored in the active site audit.',
   'media-usage': 'Media usage binds the active site reference scanner.',
   'skills-manage': 'The skill list reads the active site\'s skills folder.',
   'sites-admin': 'Sites configuration belongs to the local installation.',
