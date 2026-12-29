@@ -52,7 +52,7 @@ test("compaction leaves the database untouched during a write and when disk spac
   try {
     writer.exec("CREATE TABLE fixture (value TEXT); BEGIN IMMEDIATE; INSERT INTO fixture VALUES ('pending')");
     const { databases: [{ outcome }] } = await compact();
-    assert.ok(outcome.status === "deferred");
+    assert.ok(outcome.status === "deferred", "an active SQLite writer must defer compaction");
     assert.equal(outcome.reason, "busy");
     assert.equal(diskChecks, 0);
     writer.exec("COMMIT");
@@ -61,7 +61,7 @@ test("compaction leaves the database untouched during a write and when disk spac
   }
   const before = await fs.readFile(filePath);
   const { databases: [{ outcome }] } = await compact();
-  assert.ok(outcome.status === "deferred");
+  assert.ok(outcome.status === "deferred", "insufficient disk space must defer compaction");
   assert.equal(outcome.reason, "low-disk");
   assert.equal(diskChecks, 1);
   assert.deepEqual(await fs.readFile(filePath), before);
