@@ -383,7 +383,7 @@ jobs:
             os: macos-15
             command: >-
               npm run e2e:journeys -- composer.pins.journey.ts forms.journey.ts
-              settings-locale.journey.ts admin-chat-width.pins.journey.ts smoke.journey.ts
+              settings-locale.journey.ts admin-chat-width.journey.ts smoke.journey.ts
           - name: macos 2
             os: macos-15
             command: >-
