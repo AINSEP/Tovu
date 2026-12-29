@@ -15,9 +15,15 @@ const EXISTING_CARDS_WITH_GENERIC_EFFECTS = new Set([
   "publish_content_execute_pull", "backup_execute_restore", "change_sets_revert",
 ]);
 
+// These tools update state on this site; their publication and moderation are reversible.
+const REVERSIBLE_SITE_ACTIONS = new Set([
+  "collections_entry_publish", "comments_approve_comment", "theme_set_page_published",
+]);
+
 /** Registrations declare permanent deletion and spending separately from approval metadata.
  * Publishing and sending also appear as operation declarations in the catalog's purpose text. */
 function requiredByEffect({ descriptor }: { descriptor: Descriptor }, _optional = {}): boolean {
+  if (REVERSIBLE_SITE_ACTIONS.has(descriptor.id)) return false;
   if (descriptor.sideEffects === "spends-money") return true;
   if (descriptor.sideEffects === "none" || descriptor.readOnly) return false;
   const description = descriptor.description ?? "";
@@ -36,6 +42,7 @@ function checkApproval({ descriptor }: { descriptor: Descriptor }, _optional = {
   if (!policy) return `${id}: missing approval classification`;
   // Secret entry forms collect a value without presenting an action for approval.
   if (policy.input === "human-form") return undefined;
+  if (REVERSIBLE_SITE_ACTIONS.has(id) && policy.confirmation !== "direct") return `${id}: reversible site action must run directly`;
   const declaredEffect = requiredByEffect({ descriptor });
   if (policy.rule) {
     // Input-sensitive registrations are exercised with their actual proposals in their domain tests.
@@ -49,15 +56,17 @@ function checkFixedApproval({ descriptor, policy, declaredEffect }: {
   descriptor: Descriptor; policy: Approval; declaredEffect: boolean;
 }, _optional = {}): string | undefined {
   const { id } = descriptor;
-  const asks = policy.confirmation === "plan" || (policy.confirmation === "policy" &&
+  // This checks catalog consistency only. A plan describes who owns the card.
+  // The delivery tests exercise the registered handlers and observe the card before any effect.
+  const declaresConfirmation = policy.confirmation === "plan" || (policy.confirmation === "policy" &&
     approvalClassAsks({ class: approvalClassFor({ toolId: id, input: {} }, { descriptor }) }));
   if (EXISTING_CARDS_WITH_GENERIC_EFFECTS.has(id)) {
-    return asks ? undefined : `${id}: existing approval card is missing`;
+    return declaresConfirmation ? undefined : `${id}: existing approval card is missing`;
   }
-  if (declaredEffect && !asks) return `${id}: declared protected effect has no approval card`;
+  if (declaredEffect && !declaresConfirmation) return `${id}: declared protected effect has no approval card`;
   // Publish and delete are the catalog's classes for these effects. The previous check still tests
   // the distinct side-effect declaration, so changing either fact independently can fail here.
-  if (asks && !declaredEffect && !hasProtectedPlan({ descriptor })) {
+  if (declaresConfirmation && !declaredEffect && !hasProtectedPlan({ descriptor })) {
     return `${id}: approval card has no declared protected effect`;
   }
   return undefined;
@@ -69,7 +78,7 @@ function hasProtectedPlan({ descriptor }: { descriptor: Descriptor }, _optional 
   return actionClass === "publish" || actionClass === "delete";
 }
 
-test("every registered native tool has approval consistent with its declared effects", async () => {
+test("registered native approval declarations match their effect metadata", async () => {
   const { registry } = await realToolCatalog({}, { permanentDeletePolicy: {
     enabled: true,
     allowedToolIds: PERMANENT_DELETE_TOOLS.map(({ id }) => id),

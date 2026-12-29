@@ -195,6 +195,9 @@ const EXPECTED_ALLOWLIST = [
   // exchange-only, so with no parked exchange this endpoint can never run it.
   "members_delete",
 
+  "members_request_magic_link",
+  "newsletter_resend_confirmation",
+  "newsletter_send_test",
   "newsletter_send_campaign",
   "newsletter_schedule_campaign",
   "newsletter_resume_campaign",

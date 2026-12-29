@@ -14,6 +14,9 @@ import type { ToolContributor as OwnedToolContributor, DerivedToolContributor as
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createHash } from "node:crypto";
+import { createSurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
+import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
+import { createRandomUuidGenerator, createSystemClock } from "@jini-ai/platform/system";
 
 import { ToolInputError, type ToolExecutionContext, type ToolRegistration } from "@jini-ai/core";
 
@@ -124,9 +127,9 @@ function catalogEntry(toolId: string): AgentToolDefinition {
   return entry;
 }
 
-function membersRegistrations(deps: RegistryDepsWithoutLimiter): Map<string, ToolRegistration> {
+function membersRegistrations(deps: RegistryDepsWithoutLimiter, surfaces?: NonNullable<Parameters<typeof buildAssistantToolRegistrations>[1]>["surfaces"]): Map<string, ToolRegistration> {
   return new Map(
-    buildAssistantToolRegistrations(toAssistantRegistryDeps({ routeDeps: deps }), { surfaces: undefined, options: { contributions } })
+    buildAssistantToolRegistrations(toAssistantRegistryDeps({ routeDeps: deps }), { surfaces, options: { contributions } })
       .filter((r) => r.descriptor.id.startsWith("members_") || r.descriptor.id === "content_read.member")
       .map((r) => [r.descriptor.id, r]),
   );
@@ -136,6 +139,24 @@ function wired(toolId: string, deps: RegistryDepsWithoutLimiter): ToolRegistrati
   const found = membersRegistrations(deps).get(toolId);
   assert.ok(found, `expected '${toolId}' to be wired`);
   return found;
+}
+
+function magicLinkStore() {
+  return createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
+}
+
+function answerMagicLink(store: ReturnType<typeof magicLinkStore>, surface: unknown, decision: "confirm" | "decline") {
+  const card = surface as { payload: { resource: { resource: { text: string } } } };
+  const exchangeId = card.payload.resource.resource.text.match(/__exchangeId"\s*:\s*"([^"]+)"/)?.[1];
+  assert.ok(exchangeId);
+  store.deliver({ exchangeId, principalId: PRINCIPAL_ID, params: { decision } }, { toolId: "members_request_magic_link" });
+}
+
+function approvedMagicLink(deps: RegistryDepsWithoutLimiter, input: Record<string, unknown>) {
+  const store = magicLinkStore();
+  const tool = membersRegistrations(deps, { surfaceExchanges: store }).get("members_request_magic_link");
+  assert.ok(tool);
+  return tool.handler(executionContext(input), { emitSurface: async surface => { answerMagicLink(store, surface, "confirm"); } });
 }
 
 function signInUrl(message: unknown): URL {
@@ -348,7 +369,7 @@ test("members_request_magic_link: authorize() is checked strictly BEFORE the rat
 
 test("members_request_magic_link: delivers {delivered:true} for a valid email and sends mail", async () => {
   const { deps, sentMail, magicLinkRepo } = fakeRouteDeps({ seed: [seedMember()] });
-  const result = await wired("members_request_magic_link", deps).handler(executionContext({ email: "member@example.test" }));
+  const result = await approvedMagicLink(deps, { email: "member@example.test" });
   assert.deepEqual(result, { delivered: true, mailDeliveryAvailable: true });
   assert.equal(sentMail.length, 1);
   assert.deepEqual((sentMail[0] as { to: unknown }).to, { email: "member@example.test" });
@@ -365,7 +386,7 @@ test("members_request_magic_link: delivers {delivered:true} for a valid email an
 for (const status of ["unknown", "disabled"] as const) {
   test(`members_request_magic_link: a ${status} email reports the actual send to the operator`, async () => {
     const { deps, sentMail, memberRepo, principalRepo } = fakeRouteDeps({ seed: status === "disabled" ? [seedMember({ status: "disabled" })] : [] });
-    const result = await wired("members_request_magic_link", deps).handler(executionContext({ email: "member@example.test" }));
+    const result = await approvedMagicLink(deps, { email: "member@example.test" });
     // The privileged tool gets the real outcome; public HTTP alone hides it behind `{ accepted: true }`.
     assert.deepEqual(result, { delivered: status === "unknown", mailDeliveryAvailable: true });
     assert.equal(sentMail.length, status === "disabled" ? 0 : 1);
@@ -382,13 +403,11 @@ test("members_request_magic_link: a string redirectPath in the input is threaded
   const { deps, sentMail } = fakeRouteDeps({ seed: [seedMember()] });
   // No direct spy seam on requestSignInLink from here -- assert indirectly via the sent mail body,
   // which embeds the redirect query param when redirectPath is honored.
-  const result = await wired("members_request_magic_link", deps).handler(
-    executionContext({ email: "member@example.test", redirectPath: "/welcome" }),
-  );
+  const result = await approvedMagicLink(deps, { email: "member@example.test", redirectPath: "/welcome" });
   assert.deepEqual(result, { delivered: true, mailDeliveryAvailable: true });
   assert.equal(sentMail.length, 1);
   assert.equal(linkParams(signInUrl(sentMail[0])).get("redirect"), "/welcome");
-  const withoutRedirect = await wired("members_request_magic_link", deps).handler(executionContext({ email: "member@example.test" }));
+  const withoutRedirect = await approvedMagicLink(deps, { email: "member@example.test" });
   assert.deepEqual(withoutRedirect, { delivered: true, mailDeliveryAvailable: true });
   assert.equal(sentMail.length, 2);
   assert.equal(linkParams(signInUrl(sentMail[1])).has("redirect"), false);
@@ -398,10 +417,10 @@ test("members_request_magic_link: exceeding the per-email rate limit throws, nam
   const { deps } = fakeRouteDeps({ seed: [seedMember()] });
   // The fixture limiter allows 3 requests per window (see fakeRouteDeps) -- the 4th must throw.
   for (let i = 0; i < 3; i += 1) {
-    await wired("members_request_magic_link", deps).handler(executionContext({ email: "limited@example.test" }));
+    await approvedMagicLink(deps, { email: "limited@example.test" });
   }
   await assert.rejects(
-    () => wired("members_request_magic_link", deps).handler(executionContext({ email: "limited@example.test" })),
+    () => approvedMagicLink(deps, { email: "limited@example.test" }),
     (err: unknown) => {
       assert.ok(err instanceof Error);
       assert.match(err.message, /too many sign-in requests for 'limited@example\.test' — retry after \d+s/);
@@ -447,3 +466,21 @@ test("workflow: members_list -> members_get_by_id -> members_disable chains corr
   const stored = await memberRepo.findById({ workspaceId: WORKSPACE_ID, id: "member-b" });
   assert.equal(stored?.status, "disabled");
 });
+
+for (const decision of ["confirm", "decline"] as const) {
+  test(`the host waits for ${decision} before sending a member sign-in link`, async () => {
+    const { deps, sentMail } = fakeRouteDeps({ seed: [seedMember()] });
+    const store = magicLinkStore();
+    const toolId = "members_request_magic_link";
+    const tool = membersRegistrations(deps, { surfaceExchanges: store }).get(toolId);
+    assert.ok(tool);
+    let emit!: (surface: unknown) => void;
+    const shown = new Promise(resolve => { emit = resolve; });
+    const pending = tool.handler(executionContext({ email: "member@example.test" }), { emitSurface: async surface => { emit(surface); } });
+    const surface = await Promise.race([shown, pending.then(() => assert.fail("Magic link completed without a card"))]);
+    assert.deepEqual(sentMail, []);
+    answerMagicLink(store, surface, decision);
+    await pending;
+    assert.equal(sentMail.length, Number(decision === "confirm"));
+  });
+}

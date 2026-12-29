@@ -3454,8 +3454,8 @@
       "confirmation": "direct"
     },
     "members_request_magic_link": {
-      "class": "edit",
-      "confirmation": "direct"
+      "class": "publish",
+      "confirmation": "plan"
     },
     "menus_assign_location": {
       "class": "edit",
@@ -3526,8 +3526,8 @@
       "confirmation": "direct"
     },
     "newsletter_resend_confirmation": {
-      "class": "edit",
-      "confirmation": "direct"
+      "class": "publish",
+      "confirmation": "plan"
     },
     "newsletter_resume_campaign": {
       "class": "publish",
@@ -3542,8 +3542,8 @@
       "confirmation": "plan"
     },
     "newsletter_send_test": {
-      "class": "edit",
-      "confirmation": "direct"
+      "class": "publish",
+      "confirmation": "plan"
     },
     "newsletter_update_campaign": {
       "class": "edit",
@@ -4622,6 +4622,9 @@
     "newsletter_import_subscriptions",
     "newsletter_resume_campaign",
     "newsletter_schedule_campaign",
+    "members_request_magic_link",
+    "newsletter_resend_confirmation",
+    "newsletter_send_test",
     "newsletter_send_campaign",
     "observability_clear_trace",
     "page.click",
@@ -4715,6 +4718,9 @@
     "media_trash_asset",
     "newsletter_resume_campaign",
     "newsletter_schedule_campaign",
+    "members_request_magic_link",
+    "newsletter_resend_confirmation",
+    "newsletter_send_test",
     "newsletter_send_campaign",
     "observability_clear_trace",
     "agent_plugins_update",
@@ -4800,6 +4806,9 @@
     "media_trash_asset",
     "newsletter_resume_campaign",
     "newsletter_schedule_campaign",
+    "members_request_magic_link",
+    "newsletter_resend_confirmation",
+    "newsletter_send_test",
     "newsletter_send_campaign",
     "observability_clear_trace",
     "agent_plugins_update",
