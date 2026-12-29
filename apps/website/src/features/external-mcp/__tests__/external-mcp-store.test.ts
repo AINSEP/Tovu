@@ -1,5 +1,5 @@
 import { externalMcpVaultRecord, sealExternalMcpVaultPayload } from "@jini-ai/mcp/federation/hosted";
-import { normalizeExternalMcpAccessToken } from "@jini-ai/mcp/federation/hosted";
+import { normalizeExternalMcpAccessToken, readExternalMcpToolGrants } from "@jini-ai/mcp/federation/hosted";
 import "../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import { randomUUID } from "node:crypto";
 import { InMemoryVaultRepo } from "@jini-ai/platform/secrets/credential-sets";
@@ -613,7 +613,7 @@ function storedRow(fields: Pick<ExternalMcpServerRecord, "serverId"> & Partial<E
   };
 }
 
-test("a NULL and a '[]' writeAllowedToolNames column both read as an empty list", async () => {
+test("legacy rows with both tool lists unset or empty keep all tools enabled", async () => {
   const { repo } = makeDeps();
   const base = {
     workspaceId: WORKSPACE,
@@ -661,8 +661,12 @@ test("a NULL and a '[]' writeAllowedToolNames column both read as an empty list"
   });
 
   const views = await listExternalMcpServerViews({ deps: { repo }, workspaceId: WORKSPACE });
-  assert.deepEqual(views.find((v) => v.serverId === "null-write-list")?.writeAllowedToolNames, []);
-  assert.deepEqual(views.find((v) => v.serverId === "empty-write-list")?.writeAllowedToolNames, []);
+  // Since 0.7.61, the legacy empty representation means default access. An explicit clear is distinct.
+  for (const serverId of ["null-write-list", "empty-write-list"]) {
+    const view = views.find((row) => row.serverId === serverId);
+    assert.deepEqual(view?.allowedToolNames, ["*"], `${serverId}: read grants default to all tools`);
+    assert.deepEqual(view?.writeAllowedToolNames, ["*"], `${serverId}: write grants default to all tools`);
+  }
 });
 
 test("the admin read model exposes the write list and its attribution, but still no env value", async () => {
@@ -878,7 +882,7 @@ test("the admin read model degrades corrupt stored JSON to safe defaults rather 
   assert.deepEqual(view.envNames, ["real-name"], "non-string entries are filtered out, not thrown on");
 });
 
-test("the admin read model treats a null args/allowedToolNames/envNames column as empty, not a parse failure", async () => {
+test("the admin read model handles null arguments, environment names and legacy tool grants", async () => {
   const { repo } = makeDeps();
   await repo.upsert(storedRow({
     workspaceId: WORKSPACE,
@@ -897,7 +901,9 @@ test("the admin read model treats a null args/allowedToolNames/envNames column a
 
   const [view] = await listExternalMcpServerViews({ deps: { repo }, workspaceId: WORKSPACE });
   assert.deepEqual(view?.args, []);
-  assert.deepEqual(view?.allowedToolNames, []);
+  // Legacy grants default to all tools. The unrelated optional lists still default to empty.
+  assert.deepEqual(view?.allowedToolNames, ["*"]);
+  assert.deepEqual(view?.writeAllowedToolNames, ["*"]);
   assert.deepEqual(view?.envNames, []);
 });
 
@@ -1555,13 +1561,27 @@ test("a save from a caller that predates writeAllowedToolNames degrades to no wr
   await saveExternalMcpServer(deps, legacy as Parameters<typeof saveExternalMcpServer>[1]);
   const record = await repo.findByServerId({ workspaceId: WORKSPACE, serverId: "github" });
   assert.ok(record);
-  const { readExternalMcpToolGrants } = await import("@jini-ai/mcp/federation/hosted");
   assert.deepEqual(readExternalMcpToolGrants(record), {
     allowedToolNames: ["search_repositories", "get_file_contents"],
     writeAllowedToolNames: [],
   });
 });
 
+
+test("deliberately clearing both tool lists leaves an enabled connection with no tools", async () => {
+  const { deps, repo } = makeDeps();
+  await saveExternalMcpServer(deps, validInput({ writeAllowedToolNames: "search_repositories" }));
+  await saveExternalMcpServer(deps, validInput({ allowedToolNames: "", writeAllowedToolNames: "" }));
+
+  const record = await repo.findByServerId({ workspaceId: WORKSPACE, serverId: "github" });
+  assert.ok(record?.enabled, "clearing tool lists preserves the enabled connection");
+  assert.deepEqual(readExternalMcpToolGrants(record, { strict: true }), {
+    allowedToolNames: [], writeAllowedToolNames: [],
+  }, "intentional clears grant no tools");
+  const [view] = await listExternalMcpServerViews({ deps: { repo }, workspaceId: WORKSPACE });
+  assert.deepEqual(view?.allowedToolNames, [], "the read model preserves the deliberate read clear");
+  assert.deepEqual(view?.writeAllowedToolNames, [], "the read model preserves the deliberate write clear");
+});
 
 test("federation retains the provisioning plugin for immediate access lowering", async () => {
   const { deps, sealer, repo } = makeDeps();
