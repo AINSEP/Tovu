@@ -85,6 +85,13 @@ export const BATCH_OPT_OUT: readonly BatchOptOut[] = [
   { toolId: "change_sets_revert", reason: `overwrites current data; ${ASKS}` },
   { toolId: "taxonomy_execute_merge_term", reason: `permanently merges terms; ${ASKS}` },
   { toolId: "plugin_source_delete", reason: `permanently deletes plugin source; ${ASKS}` },
+  { toolId: "publish_content_delete_peer", reason: `removes one named peer; ${ASKS}` },
+  { toolId: "content_autosave_clear", reason: `discards one recoverable editor draft; ${ASKS}` },
+  { toolId: "assistant_clear_execution_credential", reason: `removes the selected saved execution credential; ${ASKS}` },
+  { toolId: "assistant_clear_visitor_credential", reason: `removes the visitor assistant credential; ${ASKS}` },
+  { toolId: "assistant_chat_delete", reason: `removes one conversation; ${ASKS}` },
+  { toolId: "assistant_chats_cleanup", reason: "one approval already binds the entire reviewed cleanup selection" },
+  { toolId: "assistant_chats_delete_selected", reason: "one approval already covers the submitted conversation ids" },
   // Batched through ONE combined confirmation plan in `tool-registrations.ts` instead.
   ...PERMANENT_DELETE_TOOLS.filter(tool => supportsCombinedDeletePlan({ toolId: tool.id }))
     .map(tool => ({ toolId: tool.id, reason: "batched through one combined confirmation plan, not per-item asks" })),

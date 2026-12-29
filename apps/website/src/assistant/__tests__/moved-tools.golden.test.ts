@@ -45,6 +45,7 @@ import { realToolCatalog } from './real-tool-catalog.fixture.js';
 const GOLDEN_URL = new URL('./fixtures/moved-tools.golden.json', import.meta.url);
 const STATIC_IDS = ['search_agent_plugin_local', 'agent_plugin_write_note', 'provider_status', 'credential_save', 'agent_plugin_connect'];
 // Exact wire cost for each reviewed addition, including its separator in the full catalog.
+// Confirmed deletions publish their own schemas so each request keeps its existing approval.
 const ADDED_COMMAND_BYTES = {
   plugins_get_preview_status: 1397,
   theme_restore_original_release: 391,
@@ -57,20 +58,20 @@ const ADDED_COMMAND_BYTES = {
   assistant_set_execution_provider_settings: 1379,
   assistant_set_visitor_provider_settings: 1314,
   publish_content_rename_peer: 1556,
-  publish_content_delete_peer: 1497,
+  publish_content_delete_peer: 395,
   content_autosave_read: 1404,
   content_autosave_write: 2150,
-  content_autosave_clear: 1442,
+  content_autosave_clear: 340,
   assistant_detect_execution_agents: 1210,
   assistant_test_execution_agent: 1533,
-  assistant_clear_execution_credential: 1289,
-  assistant_clear_visitor_credential: 1174,
+  assistant_clear_execution_credential: 360,
+  assistant_clear_visitor_credential: 246,
   assistant_chat_create: 1233,
   assistant_chat_update: 1458,
-  assistant_chat_delete: 1417,
+  assistant_chat_delete: 306,
   assistant_chats_cleanup_preview: 1433,
-  assistant_chats_cleanup: 1465,
-  assistant_chats_delete_selected: 1503,
+  assistant_chats_cleanup: 346,
+  assistant_chats_delete_selected: 390,
 };
 // A clean install at the upgrade's starting revision emits 135 more bytes than the original
 // receipt with the same 375 commands. The reviewed consent copy adds 19 bytes to each page

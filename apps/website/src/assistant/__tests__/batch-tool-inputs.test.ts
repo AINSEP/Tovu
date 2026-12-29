@@ -206,6 +206,23 @@ test("guard: every production pure read batches; other tools retain explicit wri
   for (const entry of BATCH_OPT_OUT) assert.ok(entry.reason.length > 0, `${entry.toolId} needs a reason`);
 });
 
+test("confirmed admin deletions publish their own inputs without per-item approval batches", () => {
+  const deps = toAssistantRegistryDeps({ routeDeps: createRouteDeps() });
+  const options = { contributions: productionContributions(), permanentDeletePolicy: ALL_CHAT_DELETE_TOOLS };
+  const tools = buildAssistantToolRegistrations(deps, { surfaces: undefined, options });
+  const ids = [
+    "publish_content_delete_peer", "content_autosave_clear", "assistant_clear_execution_credential",
+    "assistant_clear_visitor_credential", "assistant_chat_delete", "assistant_chats_cleanup", "assistant_chats_delete_selected",
+  ];
+  for (const id of ids) {
+    const registration = tools.find(tool => tool.descriptor.id === id);
+    assert.ok(registration, id);
+    const schema = registration.descriptor.inputSchema as { properties?: Record<string, { type?: string }> };
+    assert.equal(schema.properties?.items, undefined, `${id} must ask once for its own input`);
+    if (id === "assistant_chats_delete_selected") assert.equal(schema.properties?.ids?.type, "array");
+  }
+});
+
 test("the real composition: every default batchable tool publishes items with its cap", () => {
   const contributions = productionContributions();
   const deps = toAssistantRegistryDeps({ routeDeps: createRouteDeps() });
