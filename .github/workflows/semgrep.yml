@@ -34,7 +34,7 @@ jobs:
         timeout-minutes: 5
         with:
           fetch-depth: 0
-          # Scan the PR head, not GitHub's synthetic merge; compare its merge base below.
+          # Scan the PR head, not GitHub's synthetic merge; compare its merge base with the current target below.
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -46,26 +46,21 @@ jobs:
       - name: Test custom rules (blocking)
         if: ${{ !cancelled() }}
         run: node development/scripts/quality-semgrep.mjs --test --docker
-      - name: Resolve PR merge base
+      - name: Resolve the comparison base
+        id: gate-base
         if: ${{ !cancelled() && github.event_name == 'pull_request' }}
-        id: baseline
-        env:
-          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: |
-          set -eu
-          baseline=$(git merge-base "$PR_BASE_SHA" HEAD)
-          echo "sha=$baseline" >> "$GITHUB_OUTPUT"
+        run: node development/scripts/gate-base.mjs
       - name: Diff-aware application scan (report-only)
-        if: ${{ !cancelled() && github.event_name == 'pull_request' && steps.baseline.outputs.sha != '' }}
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && steps.gate-base.outputs.pr-sha != '' }}
         continue-on-error: true
         env:
-          SEMGREP_BASE: ${{ steps.baseline.outputs.sha }}
+          SEMGREP_BASE: ${{ steps.gate-base.outputs.pr-sha }}
         run: node development/scripts/quality-semgrep.mjs --docker --baseline-commit "$SEMGREP_BASE"
       - name: Historical migrations (report-only)
-        if: ${{ !cancelled() && github.event_name == 'pull_request' && steps.baseline.outputs.sha != '' }}
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && steps.gate-base.outputs.pr-sha != '' }}
         continue-on-error: true
         env:
-          SEMGREP_BASE: ${{ steps.baseline.outputs.sha }}
+          SEMGREP_BASE: ${{ steps.gate-base.outputs.pr-sha }}
         run: node development/scripts/check-immutable-migrations.mjs "$SEMGREP_BASE"
       - name: Manual full scan (report-only)
         if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' }}

@@ -82,7 +82,9 @@ import { decodeApiError } from "@jini-ai/protocol";
 import { acceptOwnedAssistantRun, assistantRunAcceptancePorts, type AssistantRunAcceptancePorts } from "./assistant-run-acceptance.js";
 import { SURFACE_EXCHANGE_ID_PARAM } from "@jini-ai/daemon/surface-exchanges";
 import { MCP_UI_TOOL_CALLS_PATH, RUN_PRINCIPAL_HEADER } from "#src/assistant/index";
-import { ADMIN_APPROVAL_EXPIRED, type AdminAgUiApprovals, type AnswerAdminExchange } from "#src/assistant/admin-ag-ui-approvals";
+import {
+  ADMIN_APPROVAL_EXPIRED, type AdminAgUiApprovals, type AdminRedemption, type AnswerAdminExchange,
+} from "#src/assistant/admin-ag-ui-approvals";
 import { getAgentDaemonUrl } from "../../lifecycle/agent-daemon-port.js";
 
 const AG_UI_RUN_PATH = "/api/admin/v1/assistant/ag-ui-run";
@@ -356,6 +358,19 @@ function isNativeConfirmation({ req, event }: { req: Request; event: AgUiEvent }
     fallbackMessage: "Approve this action?" }));
 }
 
+/** A verified timeout or failed answer: the only refusals that carry an incident id. */
+function refuseUnresumedApproval(
+  { res, result }: { res: Response; result: Extract<AdminRedemption, { kind: "answer-failed" | "timed-out" }> },
+  _optional = {},
+): void {
+  const timedOut = result.kind === "timed-out";
+  const code = timedOut ? "APPROVAL_TIMED_OUT" : "APPROVAL_DELIVERY_FAILED";
+  const message = timedOut ? "The approval timed out. Check the run before repeating the action."
+    : "Approval delivery could not be confirmed. Check the run before repeating the action.";
+  const details = result.errorId ? { details: { errorId: result.errorId } } : {};
+  if (!res.headersSent) respondToApiError({ res, code, message }, { status: timedOut ? 504 : 502, ...details });
+}
+
 /**
  * The resume branch of the AG-UI route, before any run start or acceptance. The approval owner is
  * the authenticated admin session (the route's session gate ran first; there is no ownerless
@@ -372,15 +387,7 @@ async function handleAdminAgUiResume(
   const owner = getAuthedPrincipal(res).id;
   const result = await ports.approvals.redeemAgUiApproval({ input: req.body, owner });
   if (result === "expired") { if (!res.headersSent) respondToApiError({ res, code: "BAD_REQUEST", message: ADMIN_APPROVAL_EXPIRED }); return; }
-  if (result.kind !== "resumed") {
-    const timedOut = result.kind === "timed-out";
-    const code = timedOut ? "APPROVAL_TIMED_OUT" : "APPROVAL_DELIVERY_FAILED";
-    const message = timedOut ? "The approval timed out. Check the run before repeating the action."
-      : "Approval delivery could not be confirmed. Check the run before repeating the action.";
-    const details = result.errorId ? { details: { errorId: result.errorId } } : {};
-    if (!res.headersSent) respondToApiError({ res, code, message }, { status: timedOut ? 504 : 502, ...details });
-    return;
-  }
+  if (result.kind !== "resumed") { refuseUnresumedApproval({ res, result }); return; }
   const { checkpoint, runId } = result;
   await followDaemonRun({ req, res, requestId: randomUUID(), threadId: checkpoint.threadId, runId, parentRunId: checkpoint.parentRunId,
     daemonRunId: checkpoint.daemonRunId, owner, observability: ports.observability, approvals: ports.approvals },

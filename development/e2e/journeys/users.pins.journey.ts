@@ -8,6 +8,7 @@ import { type Page } from "../support/bug-pin-fixtures.js";
 import { attemptLoginAsAdmin } from "../support/bug-pin-auth.js";
 import { loginAsAdmin } from "../support/bug-pin-auth.js";
 import { logoutAsAdmin } from "../support/bug-pin-auth.js";
+import { LOGIN_ERROR_SELECTOR } from "../support/login-screen.js";
 
 // Preserve the retired configs' effective Chromium viewport (Desktop Chrome or browser default).
 // Nested test.use and explicit resizes still win.
@@ -165,7 +166,7 @@ return async function verifyResetPasswordLogin(page: Page) {
     //    passing state above is attributable to the new password actually working, not to a stale
     //    session, a redirect that lands on the admin regardless, or a form that silently no-ops.
     await attemptLoginAsAdmin(page, { username: USERNAME, password: CREATE_PASSWORD });
-    await expect(page.locator(".login-error")).toBeVisible();
+    await expect(page.locator(LOGIN_ERROR_SELECTOR)).toBeVisible();
     await expect(page.locator(".jini-admin-layout")).toHaveCount(0);
   }
 }

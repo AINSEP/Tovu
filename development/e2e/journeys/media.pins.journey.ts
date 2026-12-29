@@ -5,6 +5,7 @@ import { JOURNEY_ADMIN_PASSWORD as PIN_PASSWORD } from "../support/bug-pin-fixtu
 import { expect } from "../support/bug-pin-fixtures.js";
 import { type Page } from "../support/bug-pin-fixtures.js";
 import { loginAsAdmin } from "../support/bug-pin-auth.js";
+import { LOGIN_CARD_SELECTOR, submitLoginForm } from "../support/login-screen.js";
 
 // Preserve the retired configs' effective Chromium viewport (Desktop Chrome or browser default).
 // Nested test.use and explicit resizes still win.
@@ -398,10 +399,8 @@ function createMediaCredentialsLogin({ ADMIN_PATH }: { ADMIN_PATH: string }) {
 
 return async function login(page: Page): Promise<void> {
   await page.goto(ADMIN_PATH, { waitUntil: "domcontentloaded" });
-  await page.waitForSelector(".login-card", { timeout: 20_000 });
-  await page.fill('.login-card label:has-text("Username") input', "admin");
-  await page.fill('.login-card label:has-text("Password") input', PIN_PASSWORD);
-  await page.click('.login-card button:has-text("Sign in")');
-  await page.waitForSelector(".login-card", { state: "detached", timeout: 20_000 });
+  await page.waitForSelector(LOGIN_CARD_SELECTOR, { timeout: 20_000 });
+  await submitLoginForm({ page, username: "admin", password: PIN_PASSWORD });
+  await page.waitForSelector(LOGIN_CARD_SELECTOR, { state: "detached", timeout: 20_000 });
 }
 }

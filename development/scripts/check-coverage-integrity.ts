@@ -315,6 +315,12 @@ function main(): void {
 
   const { contaminated, evaluated, skipped } = checkCoverageIntegrity({ lcovText: readFileSync(lcovPath, "utf8"), repoRoot: REPO_ROOT, isFirstParty }, { readSource: ({ file }) => readSourceFromDisk(file) });
 
+  // A failed test launcher can still record npm's own coverage. That cannot prove source integrity.
+  if (evaluated === 0) {
+    console.error("check:coverage-integrity — FAIL: no measurable first-party coverage in the LCOV report.");
+    process.exit(1);
+  }
+
   if (updateBaseline) {
     if (!baselinePath) {
       console.error("check:coverage-integrity — FAIL: --update-baseline requires --baseline <path> too.");

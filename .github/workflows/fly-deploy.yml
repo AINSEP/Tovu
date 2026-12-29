@@ -35,15 +35,12 @@
 # ============================================================================
 name: Deploy to Fly.io
 
-# Deploy-only workflow — deliberately separate from `ci.yml` (which is currently disabled; this
-# workflow does not touch it, enable it, or run any tests). It only builds and deploys whatever
-# is already on the triggering branch/commit via Fly's remote builder.
+# On a push to main, Fly's remote builder deploys the triggering commit after Test a branch,
+# Jini Published Typecheck and CI have passed for that commit. Manual dispatch skips the wait
+# and warns that tests were not checked.
 #
-# One exception, added after deploy run 34506663942 (see the `jini-published-typecheck` job
-# below): `deploy` now `needs` that one narrow, ENABLED gate — install + typecheck against the
-# @jini-ai/* versions actually on npm — so a build known to fail on registry drift never reaches
-# `flyctl deploy`. That job is a separate, independently-triggered workflow file
-# (`.github/workflows/jini-published-typecheck.yml`), not `ci.yml`.
+# The reusable published-engine gate below was added after a deployment reached the remote builder
+# and failed on registry drift. It checks the @jini-ai/* versions available from npm.
 #
 # ============================================================================
 # One-time manual setup — this workflow cannot do any of this for you
@@ -93,7 +90,7 @@ name: Deploy to Fly.io
 # defaultBranchRef`), not the branch this workflow was authored on
 # (`restructure/apps-website-phased`). A push to any other branch does nothing here: no run, no
 # error, no warning. `workflow_dispatch` (the "Run workflow" button on this workflow's Actions tab
-# page) is the manual escape hatch.
+# page) lets the operator deploy a commit they verified outside GitHub Actions.
 #
 # How far that other branch is from `main` is deliberately NOT recorded here. It was written down
 # as a number once and was wrong; `git rev-list --left-right --count origin/main...HEAD` answers it
@@ -188,15 +185,28 @@ jobs:
   # workflow -- it also runs standalone on push/PR, see its own file). Added after deploy run
   # 34506663942 shipped a green `main` past this workflow straight into a Docker build that died
   # 6.5 minutes in on @jini-ai/* registry drift (see that workflow's header for the full story).
-  # `ci.yml` is `disabled_manually` on GitHub and not a substitute here -- it doesn't gate this
-  # workflow at all (separate trigger, separate job graph), and re-enabling the whole thing would
-  # also block deploys on its many known-red/report-only gates, not just this one narrow check.
   jini-published-typecheck:
     uses: ./.github/workflows/jini-published-typecheck.yml
 
+  # On a push, wait for every required workflow on the exact commit. Manual dispatch warns
+  # and skips the wait.
+  wait-for-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 135
+    permissions: { contents: read, actions: read }
+    steps:
+      - uses: actions/checkout@v4
+        id: checkout
+        timeout-minutes: 5
+      - name: Wait for this commit's tests
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
+        run: node development/scripts/wait-for-tests.mjs
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
   deploy:
     defaults: { run: { shell: bash } }
-    needs: jini-published-typecheck
+    needs: [jini-published-typecheck, wait-for-tests]
     timeout-minutes: 15
     runs-on: ubuntu-latest
     steps:

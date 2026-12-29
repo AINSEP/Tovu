@@ -9,9 +9,9 @@ name: CI
 #
 # 2026-08-16: this workflow had NEVER fired for `general-work` before tonight -- triggers only
 # named `main`, and `general-work` was 38+ commits ahead with zero CI runs on any of them,
-# including everything else in this file. Fixed below: `push` now watches every branch (so no
-# future branch is silently unwatched the same way), and `pull_request` explicitly names both
-# long-lived integration branches this repo actually uses.
+# including everything else in this file. Now `push` watches `main` only, and `pull_request`
+# covers PRs into `main` and `general-work`: a branch with no PR is not checked, and a branch with
+# one is not checked twice.
 #
 # 2026-08-31 (`daa74a65`): the `@jini-ai/*` dependencies in package.json, apps/admin/package.json,
 # and apps/site-chat/package.json moved from `file:../Jini/packages/*` sibling-checkout links to
@@ -66,6 +66,10 @@ jobs:
             apps/site-chat/package-lock.json
       - uses: ./.github/actions/npm-exit-guard
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
+      - name: Resolve the comparison base
+        id: gate-base
+        if: ${{ !cancelled() }}
+        run: node development/scripts/gate-base.mjs
 
       - name: Install root dependencies
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
@@ -87,7 +91,7 @@ jobs:
         # so the step notes it and passes; from the first target that contains the registry on,
         # evidence is required. check-immutable-migrations.mjs stays the separate historical-file guard.
         env:
-          BASE_REF: ${{ github.event.pull_request.base.sha || (github.event.before != '0000000000000000000000000000000000000000' && github.event.before) || format('origin/{0}', github.event.repository.default_branch) }}
+          BASE_REF: ${{ steps.gate-base.outputs.sha || format('origin/{0}', github.event.repository.default_branch) }}
         run: |
           set -eu
           base=$(git merge-base "$BASE_REF" HEAD)
@@ -116,12 +120,6 @@ jobs:
       # gates. A failed `npm ci` should stop the job immediately rather than running six gates
       # against a broken tree and reporting six meaningless failures.
       # ---------------------------------------------------------------------------------------
-      - name: Typecheck (root)
-        if: ${{ !cancelled() && steps.root-install.outcome == 'success' && steps.sdk-build.outcome == 'success' }}
-        id: gate-typecheck
-        continue-on-error: true
-        run: npm run typecheck
-
       - name: Verify the bundled chart provider pin
         if: ${{ !cancelled() && steps.root-install.outcome == 'success' }}
         id: gate-chart-provider-pin
@@ -132,9 +130,14 @@ jobs:
         if: ${{ !cancelled() && steps.root-install.outcome == 'success' }}
         id: gate-embed-marker-drift
         continue-on-error: true
-        run: |
-          node --import tsx --test development/scripts/__tests__/check-embed-marker-drift.test.ts
-          npm run check:embed-marker-drift -- --no-db
+        run: node --import tsx --test development/scripts/__tests__/check-embed-marker-drift.test.ts
+
+      # The CLI scans shipped content independently of whether the checker unit tests passed.
+      - name: Check embed markers (CLI)
+        if: ${{ !cancelled() && steps.root-install.outcome == 'success' }}
+        id: gate-embed-marker-drift-cli
+        continue-on-error: true
+        run: npm run check:embed-marker-drift -- --no-db
 
       - name: Typecheck (scripts)
         if: ${{ !cancelled() && steps.root-install.outcome == 'success' && steps.sdk-build.outcome == 'success' }}
@@ -143,10 +146,12 @@ jobs:
         run: npm run typecheck:scripts
 
       - name: Install site-chat dependencies
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
+        id: site-chat-install
         run: npm ci --prefix apps/site-chat
 
       - name: Typecheck (site-chat)
-        if: ${{ !cancelled() && steps.root-install.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.root-install.outcome == 'success' && steps.site-chat-install.outcome == 'success' }}
         id: gate-site-chat-typecheck
         continue-on-error: true
         run: npm run typecheck:site-chat
@@ -213,7 +218,7 @@ jobs:
         # Compare the baseline with the PR base or the previous push, so new violations cannot be
         # grandfathered in the same change. New branches fall back to the default branch.
         env:
-          COMPLEXITY_BASE_REF: ${{ github.event.pull_request.base.sha || (github.event.before != '0000000000000000000000000000000000000000' && github.event.before) || format('origin/{0}', github.event.repository.default_branch) }}
+          COMPLEXITY_BASE_REF: ${{ steps.gate-base.outputs.sha || format('origin/{0}', github.event.repository.default_branch) }}
         id: gate-src-complexity
         continue-on-error: true
         run: npm run check:complexity
@@ -221,7 +226,7 @@ jobs:
       - name: Check production size ratchet
         if: ${{ !cancelled() && steps.root-install.outcome == 'success' }}
         env:
-          SIZE_BASE_REF: ${{ github.event.pull_request.base.sha || (github.event.before != '0000000000000000000000000000000000000000' && github.event.before) || format('origin/{0}', github.event.repository.default_branch) }}
+          SIZE_BASE_REF: ${{ steps.gate-base.outputs.sha || format('origin/{0}', github.event.repository.default_branch) }}
         id: gate-size
         continue-on-error: true
         run: npm run check:size
@@ -249,7 +254,7 @@ jobs:
         # comment block deleted in this push/PR survives nowhere (this repo, or ../Jini when checked out)
         # and has no reasoned entry in development/why-comments-debt.json. Non-blocking like check:size.
         env:
-          WHY_COMMENTS_BASE_REF: ${{ github.event.pull_request.base.sha || (github.event.before != '0000000000000000000000000000000000000000' && github.event.before) || format('origin/{0}', github.event.repository.default_branch) }}
+          WHY_COMMENTS_BASE_REF: ${{ steps.gate-base.outputs.sha || format('origin/{0}', github.event.repository.default_branch) }}
         id: gate-why-comments
         continue-on-error: true
         run: npm run check:why-comments -- --merge-base
@@ -267,7 +272,7 @@ jobs:
         id: gate-errors
         continue-on-error: true
         env:
-          ERROR_GATE_BASE_REF: ${{ github.event.pull_request.base.sha || github.event.before }}
+          ERROR_GATE_BASE_REF: ${{ steps.gate-base.outputs.sha }}
           ERROR_GATE_PR_HEAD: ${{ github.event.pull_request.head.sha }}
           ERROR_GATE_REPORT: ${{ runner.temp }}/error-gate.json
         run: npm run check:errors -- --strict
@@ -333,7 +338,7 @@ jobs:
         # assertions vs their merge-base copy; untouched historical ones never fail this step.
         env:
           GITHUB_EVENT_BEFORE: ${{ github.event.before }}
-          ROUTE_COVERAGE_DIFF_BASE: ${{ github.event.pull_request.base.sha }}
+          ROUTE_COVERAGE_DIFF_BASE: ${{ steps.gate-base.outputs.pr-sha }}
         id: gate-test-safety
         continue-on-error: true
         run: npm run check:test-safety
@@ -361,7 +366,7 @@ jobs:
         id: gate-boundary-source
         continue-on-error: true
         env:
-          ERROR_GATE_BASE_REF: ${{ github.event.pull_request.base.sha || github.event.before }}
+          ERROR_GATE_BASE_REF: ${{ steps.gate-base.outputs.sha }}
         run: npm run check:boundary-source
 
       - name: Require HTTP, process, provider and visitor scenarios
@@ -397,12 +402,6 @@ jobs:
         continue-on-error: true
         run: npm run check:boundary-scenarios -- admin
 
-      - name: Typecheck (admin)
-        if: ${{ !cancelled() && steps.admin-install.outcome == 'success' }}
-        id: gate-admin-typecheck
-        continue-on-error: true
-        run: npm --prefix apps/admin run typecheck
-
       # THIS is what makes this job blocking. Every gate above is `continue-on-error: true` so all
       # of them get to run; this step reads their recorded outcomes and fails the job if any of
       # them failed. `if: !cancelled()` so it still runs after a gate failure -- without it, this step
@@ -427,9 +426,9 @@ jobs:
             esac
           }
           echo "--- build-and-test gates ---"
-          check "${{ steps.gate-typecheck.outcome }}"          "typecheck (root)"
           check "${{ steps.gate-chart-provider-pin.outcome }}" "bundled chart provider pin"
-          check "${{ steps.gate-embed-marker-drift.outcome }}" "check:embed-marker-drift"
+          check "${{ steps.gate-embed-marker-drift.outcome }}" "embed marker unit tests"
+          check "${{ steps.gate-embed-marker-drift-cli.outcome }}" "check:embed-marker-drift"
           check "${{ steps.gate-scripts-typecheck.outcome }}"  "typecheck (scripts)"
           check "${{ steps.gate-site-chat-typecheck.outcome }}" "typecheck (site-chat)"
           check "${{ steps.gate-tests-typecheck.outcome }}"    "typecheck (tests)"
@@ -455,7 +454,6 @@ jobs:
           check "${{ steps.gate-boundary-website.outcome }}"   "HTTP, process, provider and visitor scenarios"
           check "${{ steps.gate-boundary-mutations.outcome }}" "targeted failure mutations"
           check "${{ steps.gate-boundary-admin.outcome }}"     "mounted admin recovery scenarios"
-          check "${{ steps.gate-admin-typecheck.outcome }}"    "typecheck (admin)"
           check "${{ steps.gate-admin-copy.outcome }}"         "admin untranslated copy and dictionary parity"
           echo "---"
           if [ "$fail" -ne 0 ]; then
@@ -487,6 +485,10 @@ jobs:
           cache: npm
       - uses: ./.github/actions/npm-exit-guard
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
+      - name: Resolve the comparison base
+        id: gate-base
+        if: ${{ !cancelled() }}
+        run: node development/scripts/gate-base.mjs
       - name: Install desktop dependencies
         id: desktop-install
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
@@ -499,7 +501,7 @@ jobs:
       - name: Audit typed desktop task ownership
         if: ${{ !cancelled() && steps.desktop-install.outcome == 'success' }}
         env:
-          ERROR_GATE_BASE_REF: ${{ github.event.pull_request.base.sha || github.event.before }}
+          ERROR_GATE_BASE_REF: ${{ steps.gate-base.outputs.sha }}
         run: npm run check:boundary-source -- --desktop
       - name: Require desktop window load and renderer recovery scenarios
         if: ${{ !cancelled() && steps.desktop-install.outcome == 'success' }}

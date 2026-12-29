@@ -3,6 +3,7 @@ import type { Page } from "@playwright/test";
 
 import { attemptLoginAsAdmin } from "../auth-fixtures.js";
 import { API, JOURNEY_ADMIN_PASSWORD, JOURNEY_ADMIN_USER, PUBLIC_URL, WS_API, expect, fetchPublic, stubPostsListForBaseline, test, uniq, uniqSlug } from "./_fixtures.js";
+import { LOGIN_CARD_SELECTOR } from "../support/login-screen.js";
 
 /**
  * Posts journeys (SCOPE.md W2) plus the stress cases from the 2026-10-04 ideas report: two-tab
@@ -275,7 +276,7 @@ test.describe("session expiry mid-edit", () => {
     // Revokes ONLY this test's own session (fresh context), never the shared storageState one.
     expect((await page.request.post(`${API}/auth/logout`)).ok()).toBe(true);
     await page.getByRole("button", { name: /^Save/ }).click();
-    await expect(page.locator(".login-card")).toBeVisible();
+    await expect(page.locator(LOGIN_CARD_SELECTOR)).toBeVisible();
 
     await attemptLoginAsAdmin(page, { username: JOURNEY_ADMIN_USER, password: JOURNEY_ADMIN_PASSWORD });
     await expect(page.locator(".jini-admin-layout")).toBeVisible();

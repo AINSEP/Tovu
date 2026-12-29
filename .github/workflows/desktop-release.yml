@@ -74,10 +74,15 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        id: checkout
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        id: node
         with: { node-version: 24, check-latest: true, cache: npm, cache-dependency-path: package-lock.json }
+      - uses: ./.github/actions/npm-exit-guard
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
       - name: Install release inputs (root and apps/desktop, one workspace install)
         id: install
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
         run: npm ci
       - name: Site identity guard and release-wiring regression tests
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
@@ -138,13 +143,18 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        id: checkout
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        id: node
         with: { node-version: 24, check-latest: true, cache: npm, cache-dependency-path: package-lock.json }
+      - uses: ./.github/actions/npm-exit-guard
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
       # `npm run build` at the root: the desktop suite's initSiteDir integration test spawns Tovu's
       # real CLI (`bin.tovu` -> dist/src/cli/main.js), which a fresh checkout does not have.
       # Vendored Jini tarballs (vendor/jini/, removed) used to be installed here to get unpublished
       # Jini APIs; the registry `@jini-ai/*` pins now cover them, so `npm ci` alone is enough.
       - id: install
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
         run: npm ci
       - id: cli
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
@@ -194,6 +204,8 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         id: node
         with: { node-version: 24, check-latest: true }
+      - uses: ./.github/actions/npm-exit-guard
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
       - if: ${{ !cancelled() && steps.node.outcome == 'success' && runner.os == 'Windows' }}
         id: npm-shell
         run: npm config set script-shell "C:\\Program Files\\Git\\bin\\bash.exe"   # npm scripts assume bash
@@ -531,6 +543,8 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         id: node
         with: { node-version: 24, check-latest: true }
+      - uses: ./.github/actions/npm-exit-guard
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
       - id: npm-shell
         run: npm config set script-shell "C:\\Program Files\\Git\\bin\\bash.exe"
         if: ${{ !cancelled() && steps.node.outcome == 'success' }}
@@ -600,8 +614,11 @@ jobs:
     permissions: { contents: write }
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        id: checkout
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with: { node-version: 24, check-latest: true, cache: npm, cache-dependency-path: package-lock.json }
+      - uses: ./.github/actions/npm-exit-guard
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
       # For js-yaml (electron-updater's manifest parser) and the Jini manifest merger, lockfile-pinned.
       # apps/desktop is a root workspace: `--workspace` limits the install to its dependencies (js-yaml
       # 4 stays nested under apps/desktop/node_modules, where merge-latest-mac.ts resolves it).

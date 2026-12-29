@@ -207,6 +207,15 @@ test("REQ-08/ADR-005 rule 1: @tovu/sdk exports nothing from @tovu/core — no im
   }
 });
 
+// A nested "type": "commonjs" made tsx compile this file and the SDK source through its CJS hook,
+// which merges wrapper helpers into their coverage records and fails the coverage-integrity check.
+test("no nested package.json turns part of the SDK source into CommonJS", () => {
+  const source = path.resolve(import.meta.dirname, "../..");
+  const manifests = fs.readdirSync(source, { recursive: true }).map(String)
+    .filter((file) => path.basename(file) === "package.json");
+  assert.deepEqual(manifests, [], "the SDK source must inherit \"type\": \"module\" from packages/sdk");
+});
+
 test("REQ-08/AC-10: package.json's exports map blocks deep imports into anything but the package root", async () => {
   const fs = await import("node:fs/promises");
   const path = await import("node:path");

@@ -1,3 +1,4 @@
+import { LOGIN_CARD_SELECTOR, submitLoginForm } from "./login-screen.js";
 import { JOURNEY_ADMIN_USER, JOURNEY_ADMIN_PASSWORD } from "./isolated-journey-site.js";
 import type { APIRequestContext, Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
@@ -89,7 +90,6 @@ export const DEFAULT_ADMIN_PASSWORD = JOURNEY_ADMIN_PASSWORD;
  *  authenticated layout (`App.tsx:360`, `if (!user) return <Login .../>` above it). Waiting on this
  *  rather than a URL change or a timeout is the real readiness signal — the SPA never navigates. */
 const ADMIN_LAYOUT_SELECTOR = ".jini-admin-layout";
-const LOGIN_CARD_SELECTOR = ".login-card";
 
 /**
  * Drives the real `Login.tsx` form to reach an authenticated admin session.
@@ -135,9 +135,7 @@ export async function attemptLoginAsAdmin(
   }
   await page.locator(LOGIN_CARD_SELECTOR).waitFor({ state: "visible", timeout: 10_000 });
 
-  await page.getByLabel("Username").fill(username);
-  await page.getByLabel("Password").fill(password);
-  await page.getByRole("button", { name: /sign in/i }).click();
+  await submitLoginForm({ page, username, password });
 }
 
 /** True once the authenticated shell is showing — polled rather than asserted, so a caller can

@@ -36,7 +36,7 @@ test('the render keeps the production deploy contract', () => {
   for (const step of ['Wait for site health', 'Snapshot and compare HTML after deploy']) {
     assert.ok(contents.includes(`- name: ${step}\n        if: \${{ !cancelled() && steps.deploy.outcome == 'success' }}\n`));
   }
-  assert.match(contents, /^    needs: jini-published-typecheck$/m);
+  assert.match(contents, /^    needs: \[jini-published-typecheck, wait-for-tests\]$/m);
   assert.match(contents, /^  group: fly-deploy-tovu-ai-cms$/m);
   assert.ok(contents.includes('  TOVU_SITE_ID: ${{ vars.TOVU_SITE_ID }}\n'));
   assert.ok(contents.includes('              TOVU_SITE_ID: env.TOVU_SITE_ID,\n'));

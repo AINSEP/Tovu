@@ -1,5 +1,5 @@
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
-import { createAgUiResumeRegistry, type AgUiApprovalCard } from "@jini-ai/chat/server/ag-ui/resume";
+import { createAgUiResumeRegistry, type AgUiApprovalCard, type AgUiResumeRecord } from "@jini-ai/chat/server/ag-ui/resume";
 import type { SchedulerPort } from "@jini-ai/daemon/scheduler";
 import { tryRecordFailureReference, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 
@@ -44,7 +44,13 @@ interface ParkedAdminApproval {
   readonly card: AgUiApprovalCard;
 }
 
-type AdminRedemption = "expired" | { kind: "answer-failed"; errorId?: string }
+/** All that is kept of an expired approval, for a late resume. */
+interface AdminTimeoutReference {
+  readonly errorId: string;
+  readonly daemonRunId: string;
+}
+
+export type AdminRedemption = "expired" | { kind: "answer-failed"; errorId?: string }
   | { kind: "timed-out"; errorId?: string }
   | { kind: "resumed"; checkpoint: AdminApprovalCheckpoint; runId: string };
 
@@ -89,6 +95,18 @@ function recordApprovalFault(
   return tryRecordFailureReference({ error, operation: step, step }, { reporter: reportError });
 }
 
+/** A verdict that did not reach its exchange: recorded, with the incident id when one was made. */
+function undeliveredRedemption(
+  { outcome, card, reportError }: {
+    outcome: Exclude<Delivery, "answered">; card: AgUiApprovalCard; reportError: ReportError | undefined;
+  },
+  _optional: Record<string, never> = {},
+): AdminRedemption {
+  const timedOut = outcome === "timed-out";
+  const errorId = recordApprovalFault({ reportError, operation: timedOut ? "timeout" : "answer", card });
+  return { kind: timedOut ? "timed-out" : "answer-failed", ...(errorId ? { errorId } : {}) };
+}
+
 /** Bound the host wait even if the transport is slow to cooperate with abort. */
 async function deliverApproval(
   { answer, answerExchange, controller, scheduler, delayMs }: {
@@ -111,6 +129,34 @@ async function deliverApproval(
   } finally {
     cancel();
   }
+}
+
+/** An approval ran out of time: deny its exchange while that is still possible, and keep only the
+ *  incident reference for a late resume. */
+function expireParkedApproval(
+  { entry, deliver, timeouts, nowMs, reportError }: {
+    entry: AgUiResumeRecord<ParkedAdminApproval>;
+    deliver: (required: { owner: string; card: AgUiApprovalCard; allow: boolean }) => Promise<Delivery>;
+    timeouts: Pick<ReturnType<typeof createAgUiResumeRegistry<AdminTimeoutReference>>, "park">;
+    nowMs: () => number;
+    reportError: ReportError | undefined;
+  },
+  _optional: Record<string, never> = {},
+): void {
+  const { card, daemonRunId } = entry.state;
+  // A delayed timer or a lazy expiry during claim can run after the store closed the exchange.
+  // Delivering then would turn a local timeout into a spurious daemon request.
+  if (card.expiresAtMs === undefined || nowMs() < card.expiresAtMs) {
+    void deliver({ owner: entry.ownerKey, card, allow: false }).then(outcome => {
+      if (outcome === "failed" || outcome === "timed-out") {
+        recordApprovalFault({ reportError, operation: "deny", card });
+      }
+    });
+  }
+  const errorId = recordApprovalFault({ reportError, operation: "timeout", card });
+  if (!errorId) return;
+  const retained = timeouts.park({ ...entry, state: { errorId, daemonRunId }, expiresAtMs: nowMs() + MAX_WAIT_MS });
+  if (!retained) recordApprovalFault({ reportError, operation: "timeout-history-full", card });
 }
 
 /** Bind Jini's one-use approval registry to the owner and guarded exchange. */
@@ -140,27 +186,13 @@ export function createAdminAgUiApprovals(
     schedule: scheduler.schedule.bind(scheduler),
   };
   // Reuse the same one-use address checks without retaining the card or occupying an approval slot.
-  const timeouts = createAgUiResumeRegistry<{ errorId: string; daemonRunId: string }>({
+  const timeouts = createAgUiResumeRegistry<AdminTimeoutReference>({
     ...registryOptions, onAbandon: () => {},
   });
   const registry = createAgUiResumeRegistry<ParkedAdminApproval>({
     ...registryOptions,
     onAbandon: ({ entry, reason }) => {
-      if (reason !== "expired") return;
-      const { card, daemonRunId } = entry.state;
-      // A delayed timer or a lazy expiry during claim can run after the store closed the exchange.
-      // Delivering then would turn a local timeout into a spurious daemon request.
-      if (card.expiresAtMs === undefined || nowMs() < card.expiresAtMs) {
-        void deliver({ owner: entry.ownerKey, card, allow: false }).then(outcome => {
-          if (outcome === "failed" || outcome === "timed-out") {
-            recordApprovalFault({ reportError, operation: "deny", card });
-          }
-        });
-      }
-      const errorId = recordApprovalFault({ reportError, operation: "timeout", card });
-      if (!errorId) return;
-      const retained = timeouts.park({ ...entry, state: { errorId, daemonRunId }, expiresAtMs: nowMs() + MAX_WAIT_MS });
-      if (!retained) recordApprovalFault({ reportError, operation: "timeout-history-full", card });
+      if (reason === "expired") expireParkedApproval({ entry, deliver, timeouts, nowMs, reportError });
     },
   });
   return {
@@ -187,11 +219,7 @@ export function createAdminAgUiApprovals(
       const { threadId, parentRunId, state: { daemonRunId, card, cursor } } = claimed.entry;
       // Claim first: a transport failure must never leave a replayable right to answer.
       const outcome = await deliver({ owner, card, allow: claimed.decision === "allow" });
-      if (outcome !== "answered") {
-        const timedOut = outcome === "timed-out";
-        const errorId = recordApprovalFault({ reportError, operation: timedOut ? "timeout" : "answer", card });
-        return { kind: timedOut ? "timed-out" : "answer-failed", ...(errorId ? { errorId } : {}) };
-      }
+      if (outcome !== "answered") return undeliveredRedemption({ outcome, card, reportError });
       return { kind: "resumed", runId: claimed.runId,
         checkpoint: { owner, threadId, parentRunId, daemonRunId, ...(cursor ? { cursor } : {}) } };
     },
