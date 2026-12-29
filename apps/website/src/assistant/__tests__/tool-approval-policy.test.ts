@@ -401,16 +401,15 @@ test('federated restore-over-existing description: verb forms and the bounded ga
   ]) assert.equal(cls(description), 'edit', description);
 });
 
-test('publishing a standalone theme page waits for approval while taking it offline runs directly', async () => {
+test('publishing and unpublishing a standalone theme page both run directly', async () => {
   const toolId = 'theme_set_page_published';
   const target = { themeId: 'plain', page: 'about' };
   const { executor, calls } = fixture(toolId);
   const context = { toolId, principal: { id: 'owner' }, run: { id: 'run' } };
   const published = await executor.execute({ ...context, input: { ...target, published: true } });
-  assert.equal(published.status, 'failed', 'publishing must wait for an interactive channel');
-  assert.match(published.error ?? '', /NO_CONFIRMATION_CHANNEL/);
-  assert.equal(calls(), 0);
+  assert.equal(published.status, 'completed', 'local publishing needs no confirmation channel');
+  assert.equal(calls(), 1);
   const hidden = await executor.execute({ ...context, input: { ...target, published: false } });
   assert.equal(hidden.status, 'completed');
-  assert.equal(calls(), 1);
+  assert.equal(calls(), 2);
 });

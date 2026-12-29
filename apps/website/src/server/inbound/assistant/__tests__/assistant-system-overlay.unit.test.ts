@@ -383,7 +383,7 @@ test("BASH_GUIDANCE_BLOCK: the live grant disallows Bash, so the default block i
 test("built-in CLI and provider prompts name the four approval categories", () => {
   const cli = buildBaseSystemOverlay({ bashProhibitionEnabled: false });
   for (const prompt of [cli, SYSTEM_PREAMBLE]) {
-    assert.match(prompt, /Only spending money, posting or publishing, sending, and deleting require an approval card\./, "approval categories");
+    assert.match(prompt, /Cards are for spending money, posting outside this site, sending, and deleting\. Publishing here needs no card\./, "approval categories");
     assert.match(prompt, /Reuse existing content/, "content reuse guidance");
   }
 });

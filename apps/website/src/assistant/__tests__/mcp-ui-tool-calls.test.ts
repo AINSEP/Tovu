@@ -175,7 +175,6 @@ const EXPECTED_ALLOWLIST = [
   "source_control_execute_commit",
   // Demo 2026-11-02: switching the live site's theme is a `publish`-class policy card.
   "theme_set_active",
-  "theme_set_page_published",
   "theme_trash",
   "theme_trash_file",
   // Reversible theme replacements run directly; duplication retains its activation policy card.
