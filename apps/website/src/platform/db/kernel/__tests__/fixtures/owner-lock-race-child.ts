@@ -1,25 +1,31 @@
+import assert from "node:assert/strict";
+import { once } from "node:events";
 import { acquireOwnerLock, PgliteOwnerLockedError } from "../../drivers/pglite-owner.js";
 
 /**
  * @file One starter racing for a data dir's owner lock, for `pglite-owner.test.ts`.
- * Usage: `node --import tsx owner-lock-race-child.ts <dataDir> <startAtEpochMs>`; spins until
- * `startAt` so every starter tries at once, holds the lock (if it got it) long enough for the others
- * to finish trying, releases it, and prints one JSON line `{ owner }`.
+ * Forked with a data directory and an IPC channel. The parent starts the race after every starter
+ * is ready. A timer would add scheduling jitter between the starters and could let one release
+ * the lock before a slower child even tries it. A winner holds the lock until every attempt ends.
  */
 
-const [dataDir, startAt] = process.argv.slice(2);
-if (dataDir === undefined || startAt === undefined) throw new Error("usage: owner-lock-race-child.ts <dataDir> <startAtEpochMs>");
-while (Date.now() < Number(startAt)) {
-  // spin: a timer would add scheduling jitter between the starters
-}
+const [dataDir] = process.argv.slice(2);
+if (dataDir === undefined || !process.send) throw new Error("owner-lock-race-child requires a data directory and IPC");
+
+const start = once(process, "message");
+process.send("ready");
+assert.equal((await start)[0], "acquire", "the parent starts the lock race");
 let release: (() => void) | undefined;
 try {
   release = acquireOwnerLock({ dataDir });
 } catch (error) {
   if (!(error instanceof PgliteOwnerLockedError)) throw error;
 }
-if (release !== undefined) {
-  await new Promise((resolve) => setTimeout(resolve, 1_500));
-  release();
+try {
+  const finish = once(process, "message");
+  process.send(release !== undefined);
+  assert.equal((await finish)[0], "release", "the parent releases the winner after every attempt");
+} finally {
+  release?.();
+  process.disconnect?.();
 }
-process.stdout.write(`${JSON.stringify({ owner: release !== undefined })}\n`);
