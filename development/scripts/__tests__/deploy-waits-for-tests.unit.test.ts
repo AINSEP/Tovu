@@ -138,6 +138,20 @@ test('a push to main has no planned CI job skips', async () => {
   assert.deepEqual(reasons, ['ci.yml: job Coverage integrity inputs (shard 1) ended skipped']);
 });
 
+test('CI success requires a complete set of job results', async () => {
+  const empty = await untestedReasons(fake({}, undefined, []));
+  assert.deepEqual(empty, ['ci.yml: no jobs reported']);
+  const api = fake({});
+  const getJson = api.getJson;
+  api.getJson = async (url) => {
+    if (url.includes('/runs/201/jobs?')) {
+      return { total_count: 2, jobs: url.endsWith('page=1') ? [job('build-and-test')] : [] };
+    }
+    return getJson(url);
+  };
+  assert.deepEqual(await untestedReasons(api), ['ci.yml: incomplete job results']);
+});
+
 test('a manual dispatch still blocks when CI failed for its commit', () => {
   const mock = `globalThis.fetch = async (url) => Response.json(
     url.includes('/jobs?')

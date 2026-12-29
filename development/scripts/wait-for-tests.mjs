@@ -32,8 +32,11 @@ async function unpassedJobs({ repo, getJson, runId, file }) {
   for (let page = 1; ; page += 1) {
     const body = await getJson(`repos/${repo}/actions/runs/${runId}/jobs?filter=latest&per_page=100&page=${page}`);
     jobs.push(...body.jobs);
-    if (!body.jobs.length || jobs.length >= body.total_count) break;
+    if (jobs.length >= body.total_count) break;
+    // An early empty page cannot prove that the remaining jobs passed.
+    if (!body.jobs.length) return [`${file}: incomplete job results`];
   }
+  if (!jobs.length) return [`${file}: no jobs reported`];
   return jobs
     .filter((job) => job.conclusion !== "success" && !(job.conclusion === "skipped" && skipAllowed({ file, job, jobs })))
     .map((job) => `${file}: job ${job.name} ended ${job.conclusion}`);
