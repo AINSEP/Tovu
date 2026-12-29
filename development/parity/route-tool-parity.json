@@ -3777,29 +3777,44 @@
     "request:lib/assistant-chats.ts|DELETE|/${encodeURIComponent(id)}|4f53cda18c2b": {
       "transport": "legacy",
       "action": "Delete conversation",
-      "gap": "No callable deletes this stored conversation. Local-view reset leaves durable messages intact.",
-      "issue": "TOVU-PARITY-CHAT-DELETE",
+      "toolId": "assistant_chat_delete",
+      "input": {
+        "id": "conversation-id"
+      },
+      "surface": "server",
       "watch": "protected-needs-binding"
     },
     "request:lib/assistant-chats.ts|PATCH|/${encodeURIComponent(id)}|db9f1b137477": {
       "transport": "legacy",
       "action": "Rename conversation",
-      "gap": "No callable renames a stored conversation.",
-      "issue": "TOVU-PARITY-CHAT-RENAME",
+      "toolId": "assistant_chat_update",
+      "input": {
+        "id": "conversation-id",
+        "title": "Planning"
+      },
+      "surface": "server",
       "watch": "needs-binding"
     },
     "request:lib/assistant-chats.ts|PATCH|/${encodeURIComponent(id)}|89297663b881#pin": {
       "transport": "legacy",
       "action": "Pin conversation",
-      "gap": "No callable pins a conversation.",
-      "issue": "TOVU-PARITY-CHAT-PIN",
+      "toolId": "assistant_chat_update",
+      "input": {
+        "id": "conversation-id",
+        "pinned": true
+      },
+      "surface": "server",
       "watch": "needs-binding"
     },
     "request:lib/assistant-chats.ts|PATCH|/${encodeURIComponent(id)}|89297663b881#unpin": {
       "transport": "legacy",
       "action": "Unpin conversation",
-      "gap": "No callable unpins a conversation.",
-      "issue": "TOVU-PARITY-CHAT-UNPIN",
+      "toolId": "assistant_chat_update",
+      "input": {
+        "id": "conversation-id",
+        "pinned": false
+      },
+      "surface": "server",
       "watch": "needs-binding"
     },
     "request:lib/assistant-chats.ts|POST|/cleanup/apply|e593227579c5": {
@@ -3826,8 +3841,9 @@
     "request:lib/assistant-chats.ts|POST||4f53cda18c2b": {
       "transport": "legacy",
       "action": "Create a durable conversation",
-      "gap": "No callable creates an empty or seeded durable conversation independently of starting a run.",
-      "issue": "TOVU-PARITY-CHAT-CREATE",
+      "toolId": "assistant_chat_create",
+      "input": {},
+      "surface": "server",
       "watch": "needs-binding"
     },
     "request:lib/assistant-chats.ts|PUT|/${encodeURIComponent(conversationId)}/messages/${encodeURIComponent(message.id)}|4f53cda18c2b": {

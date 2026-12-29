@@ -259,6 +259,66 @@ test("removing an execution key clears only the selected key after the operator 
   assert.equal(shown, 2);
 });
 
+test("the assistant can rename, pin and unpin only the operator’s own conversation", async () => {
+  const { call, deps, principalId } = await harness();
+  const own = deps.chatHistory({ kind: "user", workspaceId: deps.workspaceId, userId: principalId });
+  const other = deps.chatHistory({ kind: "user", workspaceId: deps.workspaceId, userId: "other-operator" });
+  await own.create({ id: "own-conversation" });
+  await other.create({ id: "other-conversation", title: "Other conversation" });
+  const toolId = "assistant_chat_update";
+  await assert.rejects(() => call(toolId, "nobody", { id: "own-conversation", pinned: true }), /not authorized/);
+  await assert.rejects(() => call(toolId, principalId, { id: "other-conversation", pinned: true }), /not found/);
+  assert.equal((await other.get({ id: "other-conversation" }))?.title, "Other conversation");
+  const answer = await call(toolId, principalId, { id: "own-conversation", title: "Publishing plan", pinned: true });
+  assert.deepEqual(answer, { id: "own-conversation", title: "Publishing plan", pinned: true });
+  assert.equal((await own.get({ id: "own-conversation" }))?.pinned, true);
+  assert.deepEqual(await call(toolId, principalId, { id: "own-conversation", pinned: false }),
+    { id: "own-conversation", title: "Publishing plan", pinned: false });
+  const conversation = await own.get({ id: "own-conversation" });
+  assert.ok(conversation);
+  // The stored view omits the pin field for unpinned conversations.
+  assert.equal(conversation.pinned, undefined);
+  assert.equal(conversation.title, "Publishing plan");
+});
+
+test("the assistant can create an empty durable conversation without starting a run", async () => {
+  const { call, deps, principalId } = await harness();
+  const own = deps.chatHistory({ kind: "user", workspaceId: deps.workspaceId, userId: principalId });
+  const toolId = "assistant_chat_create";
+  await assert.rejects(() => call(toolId, "nobody"), /not authorized/);
+  const { id } = await call(toolId);
+  assert.equal((await own.get({ id }))?.id, id);
+  assert.deepEqual(await own.messages({ conversationId: id }), []);
+  const { id: seededId, title } = await call(toolId, principalId, { firstMessage: "Publishing plan" });
+  assert.equal(title, "Publishing plan");
+  assert.equal((await own.get({ id: seededId }))?.title, title);
+  assert.deepEqual(await own.messages({ conversationId: seededId }), []);
+});
+
+test("deleting a saved conversation asks the operator and stays owner-scoped", async () => {
+  const { call, deps, principalId, surfaceExchanges } = await harness();
+  const own = deps.chatHistory({ kind: "user", workspaceId: deps.workspaceId, userId: principalId });
+  const other = deps.chatHistory({ kind: "user", workspaceId: deps.workspaceId, userId: "other-operator" });
+  const id = "own-chat-to-remove";
+  await own.create({ id });
+  await other.create({ id: "other-chat-to-keep" });
+  const toolId = "assistant_chat_delete";
+  await assert.rejects(() => call(toolId, "nobody", { id }), /not authorized/);
+  await assert.rejects(() => call(toolId, principalId, { id: "other-chat-to-keep" }), /not found/);
+  await assert.rejects(() => call(toolId, principalId, { id }), /confirm/i);
+  const click = async (decision: "confirm" | "cancel") => call(toolId, principalId, { id }, {
+    emitSurface: async () => {
+      assert.ok(await own.get({ id }));
+      surfaceExchanges.deliver({ exchangeId: "exchange-1", principalId, params: { decision } }, { toolId });
+    },
+  });
+  await click("cancel");
+  assert.ok(await own.get({ id }));
+  assert.deepEqual(await click("confirm"), { deleted: true });
+  assert.equal(await own.get({ id }), null);
+  assert.ok(await other.get({ id: "other-chat-to-keep" }));
+});
+
 test("read tools with empty inputs decline unexpected fields", async () => {
   const { call, principalId } = await harness();
   for (const toolId of ["deployment_list_publish_destinations", "publish_backstop_status"]) {

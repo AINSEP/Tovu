@@ -247,6 +247,22 @@ export const adminStatusMetadata = {
   },
 } as const satisfies ToolMetadataById;
 
+export const chatConversationMetadata = {
+  assistant_chat_create: {
+    search: { keywords: "create new saved conversation chat", queries: ["Start a new saved conversation."] },
+    approval: { class: "edit", confirmation: "direct" },
+  },
+  assistant_chat_update: {
+    search: { keywords: "rename title pin unpin saved chat conversation", queries: ["Pin this conversation."] },
+    approval: { class: "edit", confirmation: "direct" },
+  },
+  assistant_chat_delete: {
+    search: { keywords: "delete remove saved conversation messages history", queries: ["Delete this saved conversation."] },
+    approval: { class: "delete", confirmation: "plan" },
+    mcpUi: { redeemable: true, exchangeOnly: true },
+  },
+} as const satisfies ToolMetadataById;
+
 export const namedPublishPeerMetadata = {
   publish_content_rename_peer: {
     search: { keywords: "rename named publishing peer destination label", queries: ["Rename my staging peer."] },

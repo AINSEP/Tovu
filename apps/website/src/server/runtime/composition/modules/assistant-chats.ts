@@ -3,10 +3,7 @@ import { respondToApiError } from "#src/server/error-mapping/respond";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { createServerLogger } from "#src/platform/observability/server-logger";
 import { markTerminalResponse } from "#src/server/inbound/shared/request-admissions";
-import { isNonArrayRecord } from "@jini-ai/core";
 import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
-import { deleteCodexSession } from "@jini-ai/agent-runtime";
-import { codexSessionStoreDirectory } from "#src/server/inbound/assistant/agent-daemon-scope-runtime";
 import { readPickedFolders } from "#src/assistant/run-page-context";
 /**
  * @file Durable chat history for the admin assistant — `GET/POST/PATCH/DELETE /api/assistant/chats`.
@@ -34,8 +31,8 @@ import { Readable, pipeline } from "node:stream";
 import { randomBytes } from "node:crypto";
 import { readPreviousAssistantDaemon } from "../../lifecycle/assistant-daemon-registry.js";
 
-import { deriveContentConversationTitle } from "@tovu/contracts/content-chat-title";
-import { MAX_CONVERSATION_TITLE_LENGTH, deriveConversationTitle, redactUserMessage, redactUserText } from "@jini-ai/chat/core";
+import { redactUserMessage } from "@jini-ai/chat/core";
+import { chatPatchFields, createOwnedConversation, deriveAssistantConversationTitle, ownedConversationPatchStore, readChatPatch } from "../chat-conversation-ports.js";
 import type { ChatHistoryStore, ChatMessage } from "@jini-ai/chat/core";
 
 import { requireAdminSession } from "#src/server/inbound/admin-http/dev-auth";
@@ -46,7 +43,8 @@ import type { RouteRegistration, ServerModuleHandle } from "./types.js";
 import { type AssistantRunFinalizer } from "./run-finalizer/entry.js";
 import { assistantRunFinalizerFor } from "./run-finalizer/shared.js";
 import { createHttpRunDaemonClient } from "./run-daemon-http-client.js";
-import { closeAssistantChat, closeAssistantLiveChats } from "./assistant-daemon-client.js";
+import { closeAssistantLiveChats } from "./assistant-daemon-client.js";
+import { deleteOwnedConversation, removeCodexHistory } from "../chat-conversation-deletion.js";
 import { cancelOwnedRun } from "./assistant-run-acceptance.js";
 import { createRoutineRecoveryAdmission } from "./routine-recovery-admission.js";
 import { createNoopObservabilityPort } from "@jini-ai/core/contracts/observability";
@@ -63,12 +61,6 @@ import { type AdminJsonRoutePortDeps } from "@jini-ai/http-kit/admin/request-por
 import type { ChatBulkDeletion, OpenConversations } from "#src/assistant/persistence/store-factory";
 
 const chatLogger = createServerLogger({ event: "assistant.chats" });
-
-/** Preserve a standalone resource name (including skill slugs) verbatim. Prose still follows
- * the shared heuristic; injected guidance never enters the stored user message. */
-function deriveAssistantConversationTitle({ text }: { text: string }, _optional = {}): string {
-  return deriveContentConversationTitle({ prompt: text, deriveFallback: deriveConversationTitle });
-}
 
 /**
  * Naming happens on append, not only at create time, because the admin dock creates the
@@ -210,58 +202,11 @@ function listChatsRoute({ deps }: ChatsRouteContext): ChatRoute {
 
 function createChatRoute({ deps }: ChatsRouteContext): ChatRoute {
   return (req, res, next) => {
-    const body = chatPatchFields({ body: req.body });
-    const id = typeof body.id === "string" && body.id ? body.id : crypto.randomUUID();
-    // A title derived from the first prompt, when the client sends one. Local and synchronous
-    // — a conversation needs a name the moment it appears in the list, and a model call to
-    // produce one would put a spinner in front of every "New chat".
-    const seed = typeof body.firstMessage === "string" ? deriveAssistantConversationTitle({ text: redactUserText({ text: body.firstMessage }).text }) : "";
-    storeFor({ deps, res })
-      .create({
-        id,
-        ...(seed ? { title: seed, titleSource: "fallback" as const } : {}),
-      })
-      .then((conversation) => {
-        // Owner-action product event (consent-gated port): a chat was started; never its text.
-        void deps.tracker.capture({ name: "assistant_chat_started", userId: getAuthedPrincipal(res).id }, { properties: { chatSurface: "admin", conversationId: conversation.id, source: "admin", eventId: `assistant-chat:${conversation.id}` } });
-        res.status(201).json({ conversation });
-      })
+    const principalId = getAuthedPrincipal(res).id;
+    createOwnedConversation({ deps, principalId, body: req.body })
+      .then((conversation) => res.status(201).json({ conversation }))
       .catch(next);
   };
-}
-
-/** The validated, trimmed, redacted title, or the 400 message when it is empty or too long.
- *  B140: a typed title is user text like a message — a pasted credential must never be stored in
- *  the chat list, so it goes through the same redactor as the first-message seed above. */
-function parseRenameTitle({ body }: { body: Record<string, unknown> }): { title: string } | { error: string } {
-  const title = typeof body.title === "string" ? redactUserText({ text: body.title }).text.trim() : "";
-  if (!title) return { error: "'title' must be a non-empty string" };
-  if (title.length > MAX_CONVERSATION_TITLE_LENGTH) return { error: `'title' must be at most ${MAX_CONVERSATION_TITLE_LENGTH} characters` };
-  return { title };
-}
-
-/**
- * The PATCH body as the Jini chat patch: a rename keeps the hand-written route's validation and
- * 400 `{ error, code: "VALIDATION_ERROR" }`; a pin-only body (`{ pinned }`) needs no title.
- * @throws RouteRefusalError 400 for an empty/oversized title or a non-boolean `pinned`.
- * @complexity O(title length).
- */
-function readChatPatch({ body }: { body: unknown }, _optional = {}): { title?: string; pinned?: boolean; source?: "manual" | "generated" } {
-  const fields = chatPatchFields({ body });
-  const { pinned } = fields;
-  if (pinned !== undefined && typeof pinned !== "boolean") rejectRoute({ status: 400, error: "'pinned' must be true or false", code: "VALIDATION_ERROR" });
-  if (typeof pinned === "boolean" && fields.title === undefined) return { pinned };
-  const parsed = parseRenameTitle({ body: fields });
-  if ("error" in parsed) rejectRoute({ status: 400, error: parsed.error, code: "VALIDATION_ERROR" });
-  // `source` defaults to `manual` in the store. A caller may pass `generated` for an
-  // agent-produced title, which the store then refuses to apply over a manual rename.
-  const source = fields.source === "generated" ? ("generated" as const) : ("manual" as const);
-  return { title: parsed.title, source, ...(typeof pinned === "boolean" ? { pinned } : {}) };
-}
-
-function chatPatchFields({ body }: { body: unknown }): Record<string, unknown> {
-  const candidate = { value: body };
-  return isNonArrayRecord(candidate) ? candidate.value : {};
 }
 
 /** Who a cleanup/patch request acts for. */
@@ -359,16 +304,10 @@ export function mountChatCleanup(required: MountChatCleanupRequired, _optional =
  *  and the site's bulk deletion when this composition has a chat kernel to run it on. */
 function ownerStoresFrom({ deps }: { deps: RouteDeps }, _optional = {}): MountChatCleanupRequired["ownerStoreFor"] {
   return ({ principal, scope, openConversations }) => {
-    const history = deps.chatHistory({ kind: "user", workspaceId: scope.scopeId, userId: principal }) as Partial<ChatStore>;
-    if (typeof history.updateConversation !== "function") throw new Error("chat history store cannot update conversations");
+    const history = ownedConversationPatchStore({ deps, workspaceId: scope.scopeId, principalId: principal });
     const bulkDeletion = deps.chatBulkDeletionFor?.({ scope, openConversations }) ?? UNAVAILABLE_BULK_DELETION;
-    return { store: history as Pick<ChatStore, "updateConversation">, bulkDeletion: closingDeletedChats({ bulkDeletion, principalId: principal, deps }) };
+    return { store: history, bulkDeletion: closingDeletedChats({ bulkDeletion, principalId: principal, deps }) };
   };
-}
-
-function removeCodexHistory({ deps, threadId }: { deps: RouteDeps; threadId: string }): void {
-  const dir = codexSessionStoreDirectory({ contentDbPath: deps.siteStoragePaths.contentDbPath });
-  deleteCodexSession({ dir, threadId });
 }
 
 /** A bulk delete closes each deleted chat's process, as deleting one chat does. */
@@ -393,32 +332,11 @@ function closingDeletedChats({ bulkDeletion, principalId, deps }: { bulkDeletion
 const refuseUnavailable = (): never => rejectRoute({ status: 503, error: "Chat cleanup is not available on this site.", code: "NOT_CONFIGURED" });
 const UNAVAILABLE_BULK_DELETION: ChatBulkDeletion = { preview: async () => refuseUnavailable(), apply: async () => refuseUnavailable() };
 
-/** Cancel before deleting the binding. Once cascaded away, recovery cannot recreate it. */
-async function cancelUnfinishedRuns({ context, store, id }: { context: ChatsRouteContext; store: ReturnType<typeof storeFor>; id: string }): Promise<void> {
-  const messages = await store.messages({ conversationId: id }, { includeEvents: false });
-  for (const message of messages) {
-    if (!message.runId || !["queued", "running"].includes(message.runStatus ?? "")) continue;
-    await context.deps.chatRunLedger.durable?.cancel({ runId: message.runId, reason: "conversation-deleted" }, {});
-    await context.finalizer.recover({ messageId: message.id, trigger: "browser" }, {});
-  }
-}
-
-async function deleteOwnedChat({ deps, store, id }: { deps: RouteDeps; store: ChatHistoryStore; id: string }): Promise<void> {
-  const threadId = await deps.agentSessions?.getSessionId({ conversationId: id, agentId: "codex" });
-  // The binding lookup is site-wide. Check ownership before touching files and retain the
-  // binding if cleanup fails so the deletion can be retried.
-  if (threadId && await store.get({ id })) removeCodexHistory({ deps, threadId });
-  await store.delete({ id });
-}
-
 function deleteChatRoute(context: ChatsRouteContext): ChatRoute {
   return (req, res, next) => {
     const id = req.params.id;
     if (id === undefined) { respondToApiError({ res, code: "NOT_FOUND", message: "not found" }, { status: 404 }); return; }
-    const store = storeFor({ deps: context.deps, res });
-    cancelUnfinishedRuns({ context, store, id })
-      .then(() => closeAssistantChat({ conversationId: id, principalId: getAuthedPrincipal(res).id }))
-      .then(() => deleteOwnedChat({ deps: context.deps, store, id }))
+    deleteOwnedConversation({ deps: context.deps, principalId: getAuthedPrincipal(res).id, id }, { finalizer: context.finalizer })
       .then(() => res.status(204).end())
       .catch(next);
   };
