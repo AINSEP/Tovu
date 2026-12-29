@@ -28,7 +28,7 @@ test('H2: guidance points to plugin embeds, and owner-authorized page HTML is st
     const tool = tools.find(entry => entry.descriptor.id === name)!;
     assert.ok(tool.descriptor.description);
     assert.match(tool.descriptor.description, /no <script src>/i, 'raw external scripts stay out of the assistant page guidance');
-    assert.match(tool.descriptor.description, /load without asking visitors for cookie consent/);
+    assert.match(tool.descriptor.description, /holds remote scripts and frames until the visitor allows marketing cookies/, "the guidance names the public consent behavior");
     assert.match(tool.descriptor.description, /plugin's embed/, 'the model learns the supported path');
     assert.doesNotMatch(tool.descriptor.description, /calendly/i, 'no vendor belongs in core guidance');
     const html = name === 'pages_write_html' ? embed : embed.replace('widget.js', 'new-widget.js');
