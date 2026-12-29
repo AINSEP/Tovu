@@ -496,7 +496,7 @@ describe("useThemeCanvasStyling — content wrapper (templateChoice)", () => {
   // "bare short-circuit" describe block below for full coverage of that behavior, including the
   // zero-fetches assertion. This case is folded into it; kept here only as a cross-reference.
 
-  it("falls back to no content wrapper when the template markup fetch fails, without failing the whole canvas", async () => {
+  it("keeps the available canvas styles and marks a missing chosen template", async () => {
     // No entry seeded for the template URL — createFakeThemeCanvasPort rejects, same as a real 404.
     const port = createFakeThemeCanvasPort({ tokensByUrl: { "/theme-assets/basic/tokens.json": DARK } });
     const { result } = renderHook(() => useThemeCanvasStyling({ themeId: "basic", apiVersion: 2, port }, { templateChoice: "missing.html" }));
@@ -504,6 +504,7 @@ describe("useThemeCanvasStyling — content wrapper (templateChoice)", () => {
     await waitFor(() => expect(result.current.status).toBe("ready"));
     expect(result.current).toEqual({
       status: "ready",
+      failed: true,
       styling: { stylesheets: ["/theme-assets/basic/css/theme.css"], css: tokensToCanvasCss({ tokens: DARK, lightTokens: undefined }) },
     });
   });
