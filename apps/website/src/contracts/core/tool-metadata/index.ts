@@ -198,7 +198,10 @@ export const nativeToolMetadata = projectToolMetadata<HostToolApprovalPolicy>({ 
     [COMMENT_MODERATION_TOOL]: reversibleCmsAction({ id: COMMENT_MODERATION_TOOL, catalog: commentsAgentToolCatalog }),
   } },
   { domain: 'commerce', tools: commerce },
-  { domain: 'consent', tools: consent },
+  { domain: 'consent', tools: {
+    ...consent,
+    consent_update_settings: { ...consent.consent_update_settings, approval: DIRECT_SETTING_CHANGE },
+  } },
   { domain: 'content-duplication', tools: content_duplication },
   { domain: 'content-read', tools: content_read },
   { domain: 'content-types', tools: {

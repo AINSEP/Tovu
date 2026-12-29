@@ -140,8 +140,7 @@ const EXPECTED_ALLOWLIST = [
   "site_update_apply",
   "sites_delete_trashed_site",
   "media_delete_provider_credential",
-  // Consent writes now use the same principal-bound policy exchange as other publish cards.
-  "consent_update_settings",
+  // Publishing consent settings uses the principal-bound exchange.
   "consent_publish_settings",
   // Sending a test message still requires approval.
   "mail_send_test",

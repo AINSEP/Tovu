@@ -4120,8 +4120,8 @@
       "confirmation": "direct"
     },
     "consent_update_settings": {
-      "class": "escalation",
-      "confirmation": "plan"
+      "class": "edit",
+      "confirmation": "direct"
     },
     "consent_publish_settings": {
       "class": "publish",
@@ -4595,7 +4595,6 @@
     "comments_trash_comment",
     "commerce_resolve_unknown",
     "consent_publish_settings",
-    "consent_update_settings",
     "content_post_delete",
     "custom_credential_delete",
     "custom_credential_make_request",
@@ -4748,7 +4747,6 @@
     "external_mcp_reauth_prompt",
     "plugin_source_delete",
     "credential_copy_from_project",
-    "consent_update_settings",
     "consent_publish_settings",
     "mail_remove_suppression",
     "mail_clear_captured",
@@ -4828,7 +4826,6 @@
     "widgets_trash_instance",
     "plugin_source_delete",
     "credential_copy_from_project",
-    "consent_update_settings",
     "consent_publish_settings",
     "mail_remove_suppression",
     "mail_clear_captured",
