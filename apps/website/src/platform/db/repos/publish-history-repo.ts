@@ -136,6 +136,14 @@ export class SqlPublishHistoryStore implements PublishHistoryStore {
     return rows.map(row => row.url);
   }
 
+  /** Serialize the deploy transition across connections. Ordinary publishes still append directly. */
+  async withDeployHistoryLock<T>({ workspaceId, work }: { workspaceId: UUID; work: () => Promise<T> }, _optional = {}): Promise<T> {
+    return this.kernel.transaction(async () => {
+      await this.kernel.lockKey(`publish_history:deployment:${workspaceId}`);
+      return work();
+    });
+  }
+
   /** Append-only insert, no transaction control of its own: a single-row append has no group
    *  invariant to protect. */
   async recordSuccess(input: { workspaceId: UUID; entry: PublishHistoryEntry }): Promise<void> {
