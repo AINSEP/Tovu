@@ -63,6 +63,18 @@ jobs:
           COMPLEXITY_BASE_REF: ${{ steps.gate-base.outputs.sha || format('origin/{0}', github.event.repository.default_branch) }}
         id: gate-src-complexity
         run: npm run check:complexity
+      - name: Check production size ratchet
+        if: ${{ !cancelled() && steps.root-install.outcome == 'success' }}
+        env:
+          SIZE_BASE_REF: ${{ steps.gate-base.outputs.sha || format('origin/{0}', github.event.repository.default_branch) }}
+        id: gate-size
+        run: npm run check:size
+      - name: Check why-comments
+        if: ${{ !cancelled() && steps.root-install.outcome == 'success' }}
+        env:
+          WHY_COMMENTS_BASE_REF: ${{ steps.gate-base.outputs.sha || format('origin/{0}', github.event.repository.default_branch) }}
+        id: gate-why-comments
+        run: npm run check:why-comments -- --merge-base
       - name: Error gate (strict)
         if: ${{ !cancelled() && steps.root-install.outcome == 'success' }}
         id: gate-errors
