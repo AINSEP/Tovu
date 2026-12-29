@@ -60,7 +60,9 @@ const ADDED_COMMAND_BYTES = {
 // A clean install at the upgrade's starting revision emits 135 more bytes than the original
 // receipt with the same 375 commands. The reviewed consent copy adds 19 bytes to each page
 // writer, and the held-back theme restore description adds another 16 bytes.
-const EXISTING_CATALOG_BYTE_DELTA = 135 + 19 + 19 + 16;
+// In 0.7.64 the confirmed-send descriptions add 278 bytes for member sign-in links,
+// 148 for newsletter confirmation resends and 248 for newsletter test sends.
+const EXISTING_CATALOG_BYTE_DELTA = 135 + 19 + 19 + 16 + 278 + 148 + 248;
 
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
 type Descriptor = { id: string; description?: string; inputSchema?: unknown; sideEffects?: unknown; readOnly?: unknown; timeoutMs?: unknown; metadata?: unknown };
