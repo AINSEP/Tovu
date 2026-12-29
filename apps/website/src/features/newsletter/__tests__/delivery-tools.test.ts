@@ -668,13 +668,13 @@ for (const { toolId, item } of [
     installFirstPartyToolContributors({ contributions });
     const base = createRouteDeps();
     const owner = await h.deps.userRepo.findByPrincipalId({ workspaceId: h.deps.workspaceId, principalId: "owner" });
-    assert.ok(owner);
+    assert.ok(owner, "the test sender is the workspace owner");
     await base.userRepo.save(owner);
     const routeDeps = { ...base, ...h.deps, clock: base.clock, reporter: base.reporter, userRepo: base.userRepo };
     const tool = buildAssistantToolRegistrations(toAssistantRegistryDeps({ routeDeps }), {
       surfaces: { surfaceExchanges: h.store }, options: { contributions },
     }).find(entry => entry.descriptor.id === toolId);
-    assert.ok(tool);
+    assert.ok(tool, `the host registered ${toolId} with a batch input`);
     const decisions = ["decline", "confirm"] as const;
     let cards = 0;
     const result = await executeRegisteredTool({ registration: tool, input: { items: [item, item] } }, {

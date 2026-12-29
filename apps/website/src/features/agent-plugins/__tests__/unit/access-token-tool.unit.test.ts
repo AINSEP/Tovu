@@ -263,7 +263,7 @@ test("AC-10/EC-03/EC-04: a valid token is probed at the declared URL, sealed as 
   assert.equal(row?.authMode, "static_env", "the fallback token supersedes the unfinished OAuth attempt on the same row");
   assert.ok(row?.sealedOAuth, "the token is stored sealed");
   assert.equal(row?.enabled, false, "a connection whose tool lists an operator already edited is left as they set it");
-  assert.ok(row);
+  assert.ok(row, "saving the token keeps the existing connection row");
   assert.deepEqual(readExternalMcpToolGrants(row).allowedToolNames, ["list_tables", "execute_sql"], "operator lists carry forward unchanged");
   assert.match(String(result.next), /Add-Ons → Integrations → External MCP/, "the result names the screen that switches it on");
   for (const [what, value] of Object.entries({ result, emitted, row })) {

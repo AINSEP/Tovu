@@ -493,7 +493,7 @@ test("the host confirms each member email in a batch before sending it", async (
   ] });
   const store = magicLinkStore();
   const tool = membersRegistrations(deps, { surfaceExchanges: store }).get("members_request_magic_link");
-  assert.ok(tool);
+  assert.ok(tool, "the host registered the member sign-in tool with a batch input");
   const decisions = ["decline", "confirm"] as const;
   let cards = 0;
   const result = await executeRegisteredTool({ registration: tool, input: { items: [{ email: "a@example.test" }, { email: "b@example.test" }] } }, {
