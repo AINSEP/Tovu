@@ -29,6 +29,9 @@ export const TOOL_APPROVAL_POLICY: Readonly<Record<string, ToolApprovalPolicy>> 
 export const EXTENSION_TOOL_APPROVAL_POLICY = {
   'installed-guidance': { class: 'read', confirmation: 'direct' },
   'plugin-capability-result': { class: 'read', confirmation: 'direct' },
+  'plugin-executable': { class: 'publish', confirmation: 'direct' },
+  'plugin-executable-delete': { class: 'delete', confirmation: 'policy' },
+  'plugin-executable-payment': { class: 'publish', confirmation: 'policy' },
   'plugin-memory-read': { class: 'read', confirmation: 'direct' },
   'plugin-memory-write': { class: 'edit', confirmation: 'direct' },
   // Executable Agent Plugin tools act on an external account. The plugin's declared effect may only

@@ -59,11 +59,11 @@ export type PluginCapabilityToolDeps = JiniPluginCapabilityToolDeps<PostRecord, 
 
 // In-process arbitrary code can leave this site. Its prose cannot self-classify it as read-only.
 // The assistant decides when to invoke it; one that declares it destroys data or spends money asks.
-type CapabilityApprovalFamily = 'plugin-capability-result' | 'plugin-executable' | 'destructive' | 'spends-money';
+type CapabilityApprovalFamily = 'plugin-capability-result' | 'plugin-executable' | 'plugin-executable-delete' | 'plugin-executable-payment';
 
 const PLUGIN_OWN_TOOL_ACCESS = {
   permission: 'admin.plugins.enable', entityType: 'plugin', metadata: { approval: { class: 'publish', confirmation: 'direct' } },
-  approvalFamilies: { read: 'plugin-executable', write: 'plugin-executable', destructive: 'destructive', 'spends-money': 'spends-money' },
+  approvalFamilies: { read: 'plugin-executable', write: 'plugin-executable', destructive: 'plugin-executable-delete', 'spends-money': 'plugin-executable-payment' },
 } as const;
 
 export const pluginCapabilityTools = createPluginCapabilityTools<PostRecord, Parameters<PluginBeforeSavePreview>[1], CapabilityApprovalFamily>({
