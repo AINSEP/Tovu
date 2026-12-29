@@ -16,6 +16,11 @@ import { failureReporterOf, reportServerFailure } from "#src/server/inbound/shar
 /** Raw bytes must reach the signature verifier before the public JSON parser. O(1) mounting. */
 export function registerCommerceWebhooks({ app, deps }: { app: Express; deps: RouteDeps }, _optional = {}): void {
   if (!deps.commerce) return;
+  if (deps.commerce.registerWebhooks) {
+    deps.commerce.registerWebhooks(app, { prefix: "/api" });
+    return;
+  }
+  // Independently supplied route runtimes expose only the receiver port.
   registerPaymentsWebhookRoute({ app, deps: { resolveReceiver: () => deps.commerce?.resolveReceiver() ?? null } }, { prefix: "/api" });
 }
 
