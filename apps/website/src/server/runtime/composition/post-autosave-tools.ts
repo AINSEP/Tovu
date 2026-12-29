@@ -22,7 +22,7 @@ const identify = { type: "object", additionalProperties: false, required: ["post
 const risk: DerivedRiskByToolId = new Map([[READ, "none"], [WRITE, "mutates-durable-state"], [CLEAR, "deletes-durable-state"]]);
 
 type Deps = Parameters<typeof autosavePorts>[0]["deps"];
-const catalog = indexCatalogById<AgentToolDefinition>({ catalog: [
+export const postAutosaveCatalog = indexCatalogById<AgentToolDefinition>({ catalog: [
   { name: READ, description: "Read the editor's parked autosave for a post or page by ID or slug.", authorization: { permission: PERMISSION }, sideEffects: "none", inputSchema: identify, inputExample: { postId: "example-post" } },
   { name: WRITE, description: "Park an editor draft for recovery without saving or publishing the post. Pass its current version as baseVersion and the matching HTML or document body.", authorization: { permission: PERMISSION }, sideEffects: "mutates-durable-state", inputSchema: {
     ...identify, required: ["postId", "title", "slug", "baseVersion", "bodyFormat"], properties: {
@@ -85,7 +85,7 @@ export function contributePostAutosaveTools(_required = {}, _optional = {}): Too
   return { domain: DOMAIN, risk, build: (deps, surfaces) => {
     const ports = autosavePorts({ deps });
     return buildDomainRegistrations({
-      domain: DOMAIN, catalogModule: "server/runtime/composition/post-autosave-tools.ts", catalog, metadata: adminLiveContentMetadata, derivedRisk: risk,
+      domain: DOMAIN, catalogModule: "server/runtime/composition/post-autosave-tools.ts", catalog: postAutosaveCatalog, metadata: adminLiveContentMetadata, derivedRisk: risk,
       handlers: {
         [READ]: async (ctx) => autosaveValue({ result: await postAutosaveGetRoute.handle({
           input: { postId: requireString({ input: requireInputRecord({ input: ctx.input }), key: "postId" }) }, deps: ports,

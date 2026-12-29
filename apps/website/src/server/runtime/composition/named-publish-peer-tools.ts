@@ -14,7 +14,7 @@ const DELETE = "publish_content_delete_peer";
 const PERMISSION = "publish_content.apply";
 const selector = { peerId: { type: "string", description: "The peer ID shown by publish_content_list_peers." } } as const;
 const risk: DerivedRiskByToolId = new Map([[RENAME, "mutates-durable-state"], [DELETE, "deletes-durable-state"]]);
-const catalog = indexCatalogById<AgentToolDefinition>({ catalog: [
+export const namedPublishPeerCatalog = indexCatalogById<AgentToolDefinition>({ catalog: [
   { name: RENAME, description: "Change the label of a named publishing peer. Its saved credential and address stay in place.",
     authorization: { permission: PERMISSION }, sideEffects: "mutates-durable-state",
     inputSchema: { type: "object", additionalProperties: false, required: ["peerId", "label"], properties: { ...selector, label: { type: "string" } } },
@@ -67,7 +67,7 @@ export function contributeNamedPublishPeerTools(_required = {}, _optional = {}):
   return { domain: DOMAIN, risk, build: (deps, surfaces) => {
     const ports = namedPeerMutationPorts({ deps });
     return buildDomainRegistrations({
-      domain: DOMAIN, catalogModule: "server/runtime/composition/named-publish-peer-tools.ts", catalog, metadata: namedPublishPeerMetadata, derivedRisk: risk,
+      domain: DOMAIN, catalogModule: "server/runtime/composition/named-publish-peer-tools.ts", catalog: namedPublishPeerCatalog, metadata: namedPublishPeerMetadata, derivedRisk: risk,
       handlers: { [RENAME]: ctx => renamePeer({ ports, ctx }), [DELETE]: (ctx, options) => deletePeer({ ports, ctx, surfaces }, options) },
     });
   } };

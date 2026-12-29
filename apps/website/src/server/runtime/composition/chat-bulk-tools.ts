@@ -19,7 +19,7 @@ const APPLY_SIZE = 500;
 const authorization = { permission: USE_ASSISTANT };
 const beforeSchema = { type: "object", additionalProperties: false, required: ["before"], properties: { before: { type: "number" } } } as const;
 
-const definitions: readonly AgentToolDefinition[] = [
+export const chatBulkCatalog: readonly AgentToolDefinition[] = [
   { name: PREVIEW, authorization, sideEffects: "none",
     description: "Preview which saved conversations can be removed before a cutoff. Supply before as Unix milliseconds. No conversations are changed.",
     inputSchema: beforeSchema, inputExample: { before: 1767225600000 } },
@@ -128,7 +128,7 @@ async function deleteSelected({ deps, ctx, surfaces }: ConfirmedCall, options: T
 export function contributeChatBulkTools(_required = {}, _optional = {}): ToolContributor<Deps, ChatDeleteSurfaceDeps> {
   return { domain: DOMAIN, risk, build: (deps, surfaces) => buildDomainRegistrations({
     domain: DOMAIN, catalogModule: "server/runtime/composition/chat-bulk-tools.ts",
-    catalog: indexCatalogById({ catalog: definitions }), metadata: chatBulkMetadata, derivedRisk: risk,
+    catalog: indexCatalogById({ catalog: chatBulkCatalog }), metadata: chatBulkMetadata, derivedRisk: risk,
     handlers: {
       [PREVIEW]: ctx => previewCleanup({ deps, ctx }),
       [CLEANUP]: (ctx, options) => confirmCleanup({ deps, ctx, surfaces }, options),

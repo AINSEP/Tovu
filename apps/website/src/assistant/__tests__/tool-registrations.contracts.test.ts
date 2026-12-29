@@ -75,6 +75,10 @@ import { catalog as credentialCopyCatalog } from "../../features/custom-credenti
 import { catalog as siteGuideCatalog } from "../../server/runtime/composition/site-guide-tools.js";
 import { catalog as agentPauseCatalog } from "../../server/runtime/composition/agent-pause-tools.js";
 import { assistantProviderSettingsCatalog } from "../../server/runtime/composition/assistant-provider-settings-tools.js";
+import { chatConversationCatalog } from "../../server/runtime/composition/chat-conversation-tools.js";
+import { chatBulkCatalog } from "../../server/runtime/composition/chat-bulk-tools.js";
+import { postAutosaveCatalog } from "../../server/runtime/composition/post-autosave-tools.js";
+import { namedPublishPeerCatalog } from "../../server/runtime/composition/named-publish-peer-tools.js";
 import { publishBackstopCatalog } from "../../server/runtime/composition/publish-backstop-tools.js";
 import { themeOriginalReleaseCatalog } from "../../features/theme/restore-original-release-tool.js";
 import { adminStatusCatalog } from "../../server/runtime/composition/admin-status-tools.js";
@@ -390,6 +394,10 @@ const CATALOGS_BY_DOMAIN: Record<string, readonly AgentToolDefinition[]> = {
   "agent-pause": [...agentPauseCatalog.values()] as unknown as AgentToolDefinition[],
   "admin-status": [...adminStatusCatalog.values()] as unknown as AgentToolDefinition[],
   "assistant-provider-settings": [...assistantProviderSettingsCatalog],
+  "assistant-conversation-settings": [...chatConversationCatalog],
+  "assistant-chat-cleanup": [...chatBulkCatalog],
+  "post-autosave": [...postAutosaveCatalog.values()],
+  "publish-peer-management": [...namedPublishPeerCatalog.values()],
   "publish-backstop": [...publishBackstopCatalog],
   // bf3cea774 (bt2-todos): site-update tools (the runtime is host-composed; the catalog is fixed).
   "site-update": siteUpdateCatalog,

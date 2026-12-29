@@ -285,6 +285,8 @@ test("installFirstPartyToolContributors installs exactly the converted domains â
     // 2026-12-22: read-only deployment, site-key, saved-key and destination status.
     "admin-status",
     "assistant-provider-settings",
+    "assistant-conversation-settings",
+    "assistant-chat-cleanup",
     // bf3cea774 (bt2-todos): site-update tools; the domain registers always, the runtime is host-composed.
     "site-update",
     // 2026-10-11 (7d5f99033): `assistant_chats_list`/`assistant_chats_read`.

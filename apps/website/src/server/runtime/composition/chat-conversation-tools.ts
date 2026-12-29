@@ -17,7 +17,7 @@ const DELETE = "assistant_chat_delete";
 const USE_ASSISTANT = "admin.assistant.use";
 const authorization = { permission: USE_ASSISTANT };
 const string = { type: "string" } as const;
-const catalog: readonly AgentToolDefinition[] = [
+export const chatConversationCatalog: readonly AgentToolDefinition[] = [
   { name: CREATE, authorization, sideEffects: "mutates-durable-state",
     description: "Create a saved conversation without starting a run. Optionally pass firstMessage to derive a title. The seed is used only to name the conversation.",
     inputSchema: { type: "object", additionalProperties: false, properties: { firstMessage: string } }, inputExample: {} },
@@ -120,7 +120,7 @@ async function deleteConversation(
 export function contributeChatConversationTools(_required = {}, _optional = {}): ToolContributor<Deps, ChatDeleteSurfaceDeps> {
   return { domain: DOMAIN, risk, build: (deps, surfaces) => buildDomainRegistrations({
     domain: DOMAIN, catalogModule: "server/runtime/composition/chat-conversation-tools.ts",
-    catalog: indexCatalogById({ catalog }), metadata: chatConversationMetadata, derivedRisk: risk,
+    catalog: indexCatalogById({ catalog: chatConversationCatalog }), metadata: chatConversationMetadata, derivedRisk: risk,
     handlers: {
       [CREATE]: ctx => createConversation({ deps, ctx }),
       [UPDATE]: ctx => updateConversation({ deps, ctx }),
