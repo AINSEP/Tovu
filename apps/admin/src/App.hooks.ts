@@ -12,7 +12,7 @@ import { createAdminShellNavigation } from "@jini-ai/admin/browser/shell-navigat
 import { createDomPageDriver, createDriverPagePort } from "@jini-ai/agentic/dom";
 import { toWebMcpTool, type WebMcpRegisterToolOptions, type WebMcpToolRegistration } from "@jini-ai/agentic";
 import { registerAdminPageWebMcpTools } from "@jini-ai/agentic/dom/admin-page-tools";
-import { directPageAction } from "@tovu/headless";
+import { describeAdminPageAction, directAdminPageAction, verifyAdminPageAction } from "./features/webmcp/admin-page-action.js";
 import { browserAgentSettingsPort, useAdminBrowserAgentSettings } from "./features/webmcp/browser-agent-settings.hooks";
 import { adminFrontendTabId, publishAdminPageSurface } from "@jini-ai/admin/shell/lib/admin-frontend-session";
 import { prepareAssistantPageBinding } from "./lib/assistant-daemon-activation";
@@ -782,6 +782,7 @@ export function registerAdminWebMcpTool(
 }
 
 type AdminPageBridgePorts = {
+  root: HTMLElement;
   pageDriver: ReturnType<typeof createDomPageDriver>;
   editorSlot: ContextType<typeof AdminContentEditorContext>;
   principalId: string | null;
@@ -792,7 +793,7 @@ type AdminPageBridgePorts = {
 };
 
 function attachAdminPageBridge(
-  { pageDriver, editorSlot, principalId, executors, createBridge, openStream, setAgentBridge }: AdminPageBridgePorts,
+  { root, pageDriver, editorSlot, principalId, executors, createBridge, openStream, setAgentBridge }: AdminPageBridgePorts,
   _optional = {},
 ): () => void {
   const pageNavigation = createFrontendNavigationGuard({});
@@ -813,9 +814,9 @@ function attachAdminPageBridge(
     openStream: ({ url }) => openStream({ url: `${url}&tabId=${encodeURIComponent(adminFrontendTabId)}` }, { ports: adminBrowserStreamPorts() }),
   }, {
     page: createDriverPagePort({ driver: pageDriver }),
-    preparePageInput: pageNavigation.preparePageInput,
+    preparePageInput: ({ action }) => verifyAdminPageAction({ root, action, input: pageNavigation.preparePageInput({ action }) }),
     onBeforeResponse: ({ action, output }) => pageNavigation.onBeforeResponse({
-      action, output: completeAdminContentResponse({ capabilityId: action.capabilityId, output }),
+      action, output: describeAdminPageAction({ root, action, output: completeAdminContentResponse({ capabilityId: action.capabilityId, output }) }),
     }),
     executors: { ...executors, ...contentExecutors },
     onError: (error) => logFrontendSessionError({ error }),
@@ -836,7 +837,7 @@ function attachAdminPageBridge(
 }
 
 function registerAdminBrowserTools(
-  { pageDriver, agentBridge, executors, reportFailure }: Pick<AdminPageBridgePorts, "pageDriver" | "executors"> & {
+  { root, pageDriver, agentBridge, executors, reportFailure }: Pick<AdminPageBridgePorts, "root" | "pageDriver" | "executors"> & {
     agentBridge: FrontendSessionBridge;
     reportFailure: AdminBrowserFailureReporter;
   },
@@ -853,7 +854,7 @@ function registerAdminBrowserTools(
     bindToken: () => agentBridge.bindToken(), onSurface: emission => publishAdminPageSurface({ emission }),
   }, { headers: () => ({ "x-frontend-tab-id": adminFrontendTabId }) });
   registerAdminPageWebMcpTools({
-    driver: pageDriver, signal: webMcpController.signal, directPageAction,
+    driver: pageDriver, signal: webMcpController.signal, directPageAction: action => directAdminPageAction({ root, action }),
     isEnabled: () => browserAgentSettingsPort.getEnabled({}),
     // Jini supplies the name from its static PAGE_CAPABILITIES manifest.
     onError: ({ name, error }) => reportFailure({ error, operation: "admin.webmcp.page.register", capabilityId: name }),
@@ -885,16 +886,16 @@ export function useAgentPageBridge(
   const executors = useMemo(() => buildAdminCapabilityExecutors({ contentEl }), [contentEl]);
 
   useEffect(() => {
-    if (!pageDriver) return undefined;
+    if (!pageDriver || !contentEl) return undefined;
     return attachAdminPageBridge({
-      pageDriver, editorSlot, principalId: checking ? null : principalId, executors, createBridge, openStream, setAgentBridge,
+      root: contentEl, pageDriver, editorSlot, principalId: checking ? null : principalId, executors, createBridge, openStream, setAgentBridge,
     });
-  }, [pageDriver, executors, createBridge, openStream, editorSlot, principalId, checking]);
+  }, [contentEl, pageDriver, executors, createBridge, openStream, editorSlot, principalId, checking]);
 
   useEffect(() => {
-    if (!pageDriver || !webMcpEnabled || !agentBridge) return undefined;
-    return registerAdminBrowserTools({ pageDriver, agentBridge, executors, reportFailure });
-  }, [pageDriver, executors, webMcpEnabled, agentBridge, routeLocation, reportFailure]);
+    if (!contentEl || !pageDriver || !webMcpEnabled || !agentBridge) return undefined;
+    return registerAdminBrowserTools({ root: contentEl, pageDriver, agentBridge, executors, reportFailure });
+  }, [contentEl, pageDriver, executors, webMcpEnabled, agentBridge, routeLocation, reportFailure]);
 
   return { contentEl, setContentEl, agentBridge };
 }

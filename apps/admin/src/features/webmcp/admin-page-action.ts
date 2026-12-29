@@ -1,0 +1,72 @@
+import { AGENT_LABEL_ATTRIBUTE, AGENT_PRIVATE_ATTRIBUTE, isValidElementHandle, resolveHandleSelector } from "@jini-ai/core/agent-handles";
+import { ADMIN_PAGE_ACTION_CHECK, ADMIN_PAGE_ACTION_QUERY, adminPageAction, directPageAction, isAdminPageMutation, type AdminPageAction } from "@tovu/headless";
+
+type PageAction = { capabilityId: string; input: Record<string, unknown> };
+
+const DECLARED_DELETE = /^(?:delete|purge|erase|destroy|empty)\b/i;
+const DECLARED_OUTBOUND = /^(?:send|deliver|publish|post|deploy|buy|purchase|pay|charge|spend|place (?:an? )?order)\b/i;
+const DECLARED_EDIT = /^(?:open|show|hide|preview|inspect|expand|collapse|cancel|close|edit|save|reorder|rename|choose|select|refresh|restore)\b/i;
+
+function actionForControl({ control }: { control: Element }, _optional = {}): AdminPageAction | undefined {
+  // Explicit commands take precedence over labels. Labels are the host's own declared action text,
+  // so a title or arbitrary visible text in an editor cannot make its enclosing control direct.
+  const command = control.getAttribute("data-agent-action") ?? control.getAttribute("command");
+  if (command === "edit" || /^(?:show-modal|show-popover|hide-popover|toggle-popover)$/.test(command ?? "")) return "edit";
+  const declaration = command ?? control.getAttribute(AGENT_LABEL_ATTRIBUTE) ?? "";
+  if (DECLARED_DELETE.test(declaration) || /^confirm (?:permanent )?(?:deletion|delete|purge)\b/i.test(declaration)) return "delete";
+  if (DECLARED_OUTBOUND.test(declaration)) return "publish";
+  // A compound instruction can conceal a second effect, so leave it opaque.
+  if (DECLARED_EDIT.test(declaration) && !/\b(?:and|then)\b/i.test(declaration)) return "edit";
+  return command === null ? undefined : "delete";
+}
+
+function declarationForHandle({ root, handle }: { root: HTMLElement; handle: unknown }, _optional = {}): AdminPageAction | undefined {
+  if (typeof handle !== "string" || !isValidElementHandle({ handle })) return undefined;
+  const matches = root.querySelectorAll(resolveHandleSelector({ handle }));
+  const control = matches.item(0);
+  if (matches.length !== 1 || !control || control.closest(`[${AGENT_PRIVATE_ATTRIBUTE}]`)) return "delete";
+  return actionForControl({ control });
+}
+
+export function localAdminPageAction({ root, action }: { root: HTMLElement; action: PageAction }, _optional = {}): AdminPageAction {
+  return adminPageAction({ ...action, declarationFor: ({ handle }) => declarationForHandle({ root, handle }) });
+}
+
+export function directAdminPageAction({ root, action }: { root: HTMLElement; action: PageAction }, _optional = {}): boolean {
+  return isAdminPageMutation(action) ? localAdminPageAction({ root, action }) === "edit" : directPageAction(action);
+}
+
+export function describeAdminPageAction({ root, action, output }: {
+  root: HTMLElement; action: PageAction; output: unknown;
+}, _optional = {}): unknown {
+  const query = action.input.query;
+  if (action.capabilityId !== "page.find_elements" || typeof query !== "string" || !query.startsWith(ADMIN_PAGE_ACTION_QUERY)) return output;
+  const proposal = parseProposal({ query });
+  if (output === null || typeof output !== "object" || !isPageAction({ value: proposal })) return output;
+  return { ...output, adminPageAction: localAdminPageAction({ root, action: proposal }) };
+}
+
+function parseProposal({ query }: { query: string }, _optional = {}): unknown {
+  try {
+    return JSON.parse(query.slice(ADMIN_PAGE_ACTION_QUERY.length));
+  } catch {
+    // Public searches can contain this prefix as text; malformed queries stay ordinary reads.
+    return undefined;
+  }
+}
+
+function isPageAction({ value }: { value: unknown }, _optional = {}): value is PageAction {
+  if (value === null || typeof value !== "object" || !("capabilityId" in value) || !("input" in value)) return false;
+  return typeof value.capabilityId === "string" && isAdminPageMutation({ capabilityId: value.capabilityId })
+    && value.input !== null && typeof value.input === "object" && !Array.isArray(value.input);
+}
+
+export function verifyAdminPageAction({ root, action, input }: {
+  root: HTMLElement; action: PageAction; input: Record<string, unknown>;
+}, _optional = {}): Record<string, unknown> {
+  const { [ADMIN_PAGE_ACTION_CHECK]: expected, ...publicInput } = input;
+  if (expected !== undefined && localAdminPageAction({ root, action: { ...action, input: publicInput } }) !== expected) {
+    throw new Error("The control changed before this page action. Retry on the current view.");
+  }
+  return publicInput;
+}

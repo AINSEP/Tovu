@@ -16,7 +16,8 @@ import { createLostFrontendBindings } from "@jini-ai/daemon/http";
 import { ADMIN_TAB_LOST_FRONTEND_MESSAGES } from "#src/assistant/lost-frontend-binding";
 import { applyToolApprovalPolicy } from "#src/assistant/tool-approval-policy";
 import { withDefaultApprovalForUnclassified } from "#src/assistant/assistant-tool-approval-policy";
-import { createPageApprovalContext, pageApprovalOptions } from "@jini-ai/daemon";
+import { withAdminPageApproval } from "#src/assistant/admin-page-approval";
+import { isAdminPageMutation } from "#src/contracts/headless/index";
 import { RUN_PRINCIPAL_HEADER } from "#src/assistant/daemon-access";
 import { startTestServer } from "../../../__tests__/helpers/http-test-server.js";
 import { daemonSource, evaluateDaemonStatements } from "./helpers/daemon-source.js";
@@ -24,7 +25,7 @@ import { nodeIntervalScheduler } from "#src/platform/express/jini-routes";
 import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 
 /** Execute the production registration loop with a harmless, observable frontend effect. */
-async function fixture({ missingRevision = false } = {}) {
+async function fixture({ missingRevision = false, effect }: { missingRevision?: boolean; effect?: "edit" | "publish" | "delete" } = {}) {
   let effects = 0;
   let revision = 0;
   let reads = 0;
@@ -35,26 +36,24 @@ async function fixture({ missingRevision = false } = {}) {
     descriptor: { id: "page.click", inputSchema: { type: "object" } },
     policy: { authorize: () => "allow" },
     handler: async ctx => {
-      const { __frontendNavigationRevision, ...input } = ctx.input as Record<string, unknown>;
+      const { __frontendNavigationRevision, __tovuPageAction, ...input } = ctx.input as Record<string, unknown>;
       if (input.handle !== "plugins-install-preview" && __frontendNavigationRevision !== revision) throw new Error("The admin view changed; retry this action on the current view.");
+      if (effect !== undefined) assert.equal(__tovuPageAction, effect);
       effects++; executedInput = input; return { clicked: true };
     },
   };
   const readRegistration: ToolRegistration = {
     descriptor: { id: "page.find_elements", inputSchema: { type: "object" } },
     policy: { authorize: () => "allow" },
-    handler: async () => { reads++; return missingRevision ? { elements: [] } : { elements: [], navigationRevision: revision }; },
+    handler: async () => { reads++; return missingRevision ? { elements: [] } : { elements: [], navigationRevision: revision, ...(effect === undefined ? {} : { adminPageAction: effect }) }; },
   };
   const registry = createToolRegistry({});
   const loop = statementsFor("agent-daemon-scope-tools.ts", "createScopeToolRegistry").find(statement => ts.isForOfStatement(statement) && statement.expression.getText(statement.getSourceFile()).includes("frontendControl.toolRegistrations"));
   assert.ok(loop);
   // The loop calls this file-level helper, so its real source runs too.
-  const helpers = loop.getSourceFile().statements.filter((statement) => (ts.isFunctionDeclaration(statement) && statement.name?.text === "pageViewApprovalOptions")
-    || (ts.isVariableStatement(statement) && statement.getText().startsWith("const NAVIGATION_QUERY =")));
-  assert.equal(helpers.length, 2);
-  await evaluateDaemonStatements([...helpers, loop], {
+  await evaluateDaemonStatements([loop], {
     registry, surfaceExchanges, withReadOnlyFrontendCapabilities, withPageNavigateErrorRewrap, describeAdminScreenRefusal,
-    applyToolApprovalPolicy, createPageApprovalContext, pageApprovalOptions, withDefaultApprovalForUnclassified,
+    applyToolApprovalPolicy, withAdminPageApproval, isAdminPageMutation, withDefaultApprovalForUnclassified,
     execute: (...args: Parameters<typeof toolExecutor.execute>) => toolExecutor.execute(...args),
     lostFrontendBindings: createLostFrontendBindings({ messages: ADMIN_TAB_LOST_FRONTEND_MESSAGES }),
     frontendControl: { toolRegistrations: [registration, readRegistration] },
@@ -124,7 +123,16 @@ test("reviewed direct page clicks run without a card or confirmation channel", a
   assert.equal(result.status, "completed");
   assert.equal(f.effects(), 1);
   assert.equal(f.surfaceExchanges.size(), 0);
-  assert.equal(f.reads(), 0, "reviewed direct actions do not capture navigation context");
+  assert.equal(f.reads(), 1, "the tab resolves the action before the reviewed click executes");
+});
+
+test("a declared admin disclosure with an arbitrary handle runs directly through the daemon", async () => {
+  const f = await fixture({ effect: "edit" });
+  const input = { handle: "panel-primary" };
+  const result = await f.toolExecutor.execute({ ...request, input }, { emitSurface: async () => assert.fail("disclosures do not require approval") });
+  assert.equal(result.status, "completed");
+  assert.deepEqual(f.executedInput(), input);
+  assert.equal(f.reads(), 1);
 });
 
 for (const decision of ["cancel", "typed-yes", "abort"] as const) {
@@ -178,7 +186,7 @@ test("a navigation away and back while a card is pending invalidates its accepte
   f.surfaceExchanges.deliver({ exchangeId, principalId: "owner", params: { decision: "confirm" } }, { toolId: "page.click" });
   const result = await pending;
   assert.equal(result.status, "failed");
-  assert.match(result.error ?? "", /action target changed after approval was requested/i);
+  assert.match(result.error ?? "", /control changed while approval was pending/i);
   assert.equal(f.effects(), 0);
   assert.equal(f.reads(), 2);
 });
