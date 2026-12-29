@@ -213,7 +213,7 @@ test("a turn snapshots the tracked site and projects fresh owner grants into Cla
     assert.equal(turn.cwd, grant ? "/sites/alpha" : "/work");
     assert.equal(turn.auditLocation, "/sites/alpha");
     assert.match(turn.prompt, /^\[Desktop context\] On screen: the website "Alpha"/);
-    assert.match(opts.systemPromptOverlay!, /Use a visible approval card before deleting anything/);
+    assert.match(opts.systemPromptOverlay!, /Only spending money, posting or publishing, sending, and deleting require an approval card\./);
     assert.match(opts.systemPromptOverlay!, grant ? /Use Tovu tools first/ : /Native shell\/file tools.*unavailable/);
     assert.equal(opts.permissionMode, "bypass");
     assert.equal(opts.cliParity, grant);
