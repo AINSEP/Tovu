@@ -36,14 +36,14 @@ import { knownPeerActionRefusal } from "@jini-ai/cms/admin-http/routes/publish-c
  * stay here and reach the specs as functions; the session-only gate is the mount's `sessionCredentialOnly`.
  */
 
-/** Whether `actorId` may send by hand: the `publish.backstop` permission AND the owner or a
- *  built-in admin/owner role. @complexity O(r) role reads. */
 type BackstopActorPorts = Pick<PublishContentRouteDeps, "workspaceId" | "authorize" | "ownerPrincipalId" | "principalRoleRepo" | "roleRepo">;
 
 export type BackstopRoutePorts = Parameters<typeof toPublishContentDeps>[0] & BackstopActorPorts
   & Pick<PublishContentRouteDeps, "publishContentPeerRepo" | "publishContentPeerHttpClient" | "publishHistoryStore"
     | "siteAssistantSecretSealer" | "siteAssistantSecretKeyring">;
 
+/** Whether `actorId` may send by hand: the `publish.backstop` permission AND the owner or a
+ *  built-in admin/owner role. @complexity O(r) role reads. */
 async function mayActorUseBackstop({ deps, actorId }: { deps: BackstopActorPorts; actorId: string }, _options: Record<string, never> = {}): Promise<boolean> {
   const allowed = await deps.authorize({ principalId: actorId, permission: "publish.backstop", workspaceId: deps.workspaceId });
   return allowed.allowed && mayUseBackstop({ actorId, ownerId: await deps.ownerPrincipalId, roles: { list: async () => {

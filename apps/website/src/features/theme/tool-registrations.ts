@@ -242,3 +242,4 @@ export function buildHeldBackRegistrations(
 }
 
 export { contributeThemeSaveOriginalTools } from "./save-original-tool.js";
+export { contributeThemeOriginalReleaseTools } from "./restore-original-release-tool.js";

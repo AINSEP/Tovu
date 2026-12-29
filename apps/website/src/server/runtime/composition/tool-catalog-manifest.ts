@@ -118,8 +118,7 @@ import { contributePluginSourceTools } from "#src/features/plugin-runtime/source
 import { contributeSkillsInstallTools } from "@jini-ai/agentic/skills/site/install-tool";
 import { contributeSkillsManageTools } from "#src/features/skills/manage-tools";
 import { contributePluginPreviewTools } from "#src/features/plugin-runtime/preview-tool";
-import { contributeThemeOriginalReleaseTools } from "#src/features/theme/restore-original-release-tool";
-import { contributeThemeSaveOriginalTools } from "#src/features/theme/tool-registrations";
+import { contributeThemeOriginalReleaseTools, contributeThemeSaveOriginalTools } from "#src/features/theme/tool-registrations";
 import { contributeFsCustomRootTools } from "#src/features/fs-files/custom-root-tool";
 import { contributePublishCredentialVerifyTools } from "#src/features/deployments/tool-registrations";
 import { toPublishContentDeps } from "../../inbound/admin-http/routes/publish-content/deps.js";
