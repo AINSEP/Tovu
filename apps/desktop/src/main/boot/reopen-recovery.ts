@@ -36,16 +36,19 @@ function showWindows({ windows }: { windows: ReopenWindow[] }): void {
 /** @complexity O(n) app windows. */
 export async function reopenApp({ ports }: { ports: ReopenPorts }, _optional = {}): Promise<void> {
   // A drain in progress has its own deadline; showing windows now would offer sites that are stopping.
-  if (ports.quitPhase() === "draining") return;
-  const windows = ports.appWindows().filter((window) => !window.isDestroyed());
-  if (windows.length === 0 && ports.quitPhase() === "drained") {
+  const phase = ports.quitPhase();
+  if (phase === "draining") return;
+  const readWindows = () => ports.appWindows().filter((window) => !window.isDestroyed());
+  if (phase === "drained" && readWindows().length === 0) {
     // Everything is shut down but the process never exited: only a fresh one can open a window.
     ports.relaunch();
     return;
   }
   await ports.showDockIcon();
+  // Quit or a window close can arrive while Electron is showing the Dock icon.
+  if (ports.quitPhase() !== phase) return;
   // Shown, never reloaded: a window whose page refused to unload still holds its unsaved edits.
-  showWindows({ windows });
+  showWindows({ windows: readWindows() });
   ports.focusApp();
 }
 

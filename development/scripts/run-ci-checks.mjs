@@ -2,11 +2,11 @@ import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 
 /** Run independent checks to completion, including after a command cannot start. */
-export function runChecks({ commands }, { cwd = process.cwd() } = {}) {
+function runChecks({ commands }) {
   let failed = false;
   for (const command of commands) {
     process.stdout.write(`\n> ${command}\n`);
-    const result = spawnSync(command, { cwd, shell: true, stdio: "inherit" });
+    const result = spawnSync(command, { shell: true, stdio: "inherit" });
     if (result.status !== 0) {
       const reason = result.error?.message ?? result.signal ?? `exit ${result.status}`;
       process.stderr.write(`Check failed (${reason}): ${command}\n`);

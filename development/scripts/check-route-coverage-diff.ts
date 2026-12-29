@@ -1,4 +1,10 @@
 /**
+ * The historical design notes below predate the detailed evidence required by Jini.
+ * A single branchless tier can stand for a missing tier only when it measured the
+ * whole file. When V8 reports different branch totals, both tiers need detail
+ * records before either can be evaluated against its own total.
+ */
+/**
  * The original two-tier design is recorded below. Jini now evaluates each tier against
  * its own V8 branch total. No records still fail both tiers. If all available records
  * have zero branches, both tiers pass vacuously. Otherwise, a missing tier fails at 0%.

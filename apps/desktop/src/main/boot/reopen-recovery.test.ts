@@ -70,6 +70,45 @@ test("activate logs, shows the windows still open, and forgets one that closed",
   assert.deepEqual(log.mock.calls.at(-1)?.arguments, ["[tovu-desktop] activate: 1 window(s), quit idle"]);
 });
 
+function deferDockShow() {
+  let resolve!: () => void;
+  const promise = new Promise<void>((done) => { resolve = done; });
+  return { promise, resolve };
+}
+
+test("activate leaves windows hidden if Quit starts while showing the Dock icon", async (t) => {
+  t.mock.method(console, "log", () => {});
+  const { seen, app, emit } = host();
+  const dock = deferDockShow();
+  const state: { phase: QuitPhase } = { phase: "idle" };
+  app.dock.show = () => dock.promise;
+  const reopen = createAppReopen({ app, quitPhase: () => state.phase, windowCount: () => 1 });
+  reopen.track({ window: { ...window(seen, "a"), once: () => {} } });
+
+  await emit("activate");
+  state.phase = "draining";
+  dock.resolve();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(seen, []);
+});
+
+test("activate skips a window that closes while showing the Dock icon", async (t) => {
+  t.mock.method(console, "log", () => {});
+  const { seen, app, emit } = host();
+  const dock = deferDockShow();
+  app.dock.show = () => dock.promise;
+  const reopen = createAppReopen({ app, quitPhase: () => "idle", windowCount: () => 2 });
+  let close: () => void = () => {};
+  reopen.track({ window: { ...window(seen, "a"), once: (_event, listener) => { close = listener; } } });
+  reopen.track({ window: { ...window(seen, "b"), once: () => {} } });
+
+  await emit("activate");
+  close();
+  dock.resolve();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(seen, ["b:show", "b:focus", "focus"]);
+});
+
 test("the self-test's hidden windows stay hidden", async (t) => {
   t.mock.method(console, "log", () => {});
   const { seen, app, emit } = host();
