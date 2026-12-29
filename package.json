@@ -36,6 +36,7 @@
     "export": "tsx apps/website/src/cli/main.ts export",
     "build": "node development/scripts/check-no-linked-jini.mjs && npm run build:server",
     "build:server": "node development/scripts/build-server.mjs",
+    "build:server:emit": "tsrs -p tsconfig.json",
     "typecheck": "node development/scripts/run-ci-checks.mjs \"tsrs -p tsconfig.json --noEmit\" \"npm run typecheck:e2e\"",
     "typecheck:e2e": "tsrs -p development/tsconfig.e2e.json --noEmit",
     "typecheck:scripts": "tsrs -p development/tsconfig.scripts.json --noEmit",
