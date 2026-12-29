@@ -163,6 +163,9 @@ test("every extension family is pinned by value", async () => {
   assert.deepEqual(EXTENSION_TOOL_APPROVAL_POLICY, {
     "installed-guidance": { class: "read", confirmation: "direct" },
     "plugin-capability-result": { class: "read", confirmation: "direct" },
+    "plugin-executable": { class: "publish", confirmation: "direct" },
+    "plugin-executable-delete": { class: "delete", confirmation: "policy" },
+    "plugin-executable-payment": { class: "publish", confirmation: "policy" },
     "plugin-memory-read": { class: "read", confirmation: "direct" },
     "plugin-memory-write": { class: "edit", confirmation: "direct" },
     "agent-plugin-read": { class: "read", confirmation: "direct" },
