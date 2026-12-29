@@ -36,12 +36,11 @@ import {
   createFederatedCallConfirmer as createJiniConfirmer,
   type FederatedCardOffers,
 } from "@jini-ai/mcp/federation/approvals";
-import { approvalToolHandler } from "../contracts/core/human-confirm.js";
-import { notConfirmedResult } from "@jini-ai/daemon/surface-exchanges/human-confirm";
 import type { HumanConfirmSpec } from "@jini-ai/core/contracts/site/human-confirm";
 import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import type { ExternalMcpToolApprovalRepoPort } from "./external-mcp-tool-approval-ports.js";
 import type { ConversationToolApprovalStore } from "@jini-ai/core/contracts/site/assistant-mcp-services";
+import { askOnConfirmationCard } from "./ask-on-confirmation-card.js";
 import { toJiniToolApprovalRepo } from "./external-mcp-tool-approval-adapters.js";
 import type { FederatedPolicyConfirmationRequest, FederationDeps } from "./mcp-federation/registrations.js";
 import { tovuFederationMessages, TOVU_MCP_APPROVAL_FINGERPRINT_DOMAIN } from "./mcp-federation/presets.js";
@@ -72,20 +71,6 @@ function actionConfirmSpec(spec: HumanConfirmSpec, request: FederatedPolicyConfi
   const action = request.approvalClass;
   if (action !== 'publish' && action !== 'spend' && action !== 'trash' && action !== 'restore-over-existing') return spec;
   return { ...spec, danger: action !== 'publish' && action !== 'spend' };
-}
-
-/** Show one Confirm/Cancel card and wait for the person's answer, in the shape Jini's gates take.
- * Federated calls and the CLI's own approvals (`server/inbound/assistant`) share it.
- */
-export async function askOnConfirmationCard({ context, surfaceExchanges, spec }: {
-  context: ToolExecutionContext & ToolExecutionOptions; surfaceExchanges: AssistantSurfaceDeps; spec: HumanConfirmSpec;
-}, _optional = {}): Promise<{ confirmed: true; choice?: string } | { confirmed: false; result: ReturnType<typeof notConfirmedResult> }> {
-  return approvalToolHandler({ surfaces: surfaceExchanges,
-    prepare: async () => spec,
-    describe: ({ prepared }) => prepared,
-    run: async ({ choice }) => ({ confirmed: true, ...(choice === undefined ? {} : { choice }) }),
-  }, { declined: ({ reason }) => ({ confirmed: false, result: notConfirmedResult({ confirmed: false, reason }) }) })(context,
-    context.emitSurface ? { emitSurface: context.emitSurface } : {}) as Promise<{ confirmed: true; choice?: string } | { confirmed: false; result: ReturnType<typeof notConfirmedResult> }>;
 }
 
 /** Bind the parked MCP-UI exchange and CMS permission evaluator to Jini's approval lifecycle.

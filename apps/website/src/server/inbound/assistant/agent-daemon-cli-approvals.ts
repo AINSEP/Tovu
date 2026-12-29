@@ -10,8 +10,7 @@ import type { SurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
 import { createAgentPermissionApprovals } from "@jini-ai/mcp/federation/approvals";
 import type { RunAgentPayload } from "@jini-ai/protocol";
 
-import { askOnConfirmationCard } from "../../../assistant/external-mcp-call-confirmation.js";
-import { tovuFederationMessages, TOVU_MCP_APPROVAL_FINGERPRINT_DOMAIN } from "../../../assistant/mcp-federation/presets.js";
+import { askOnConfirmationCard } from "../../../assistant/ask-on-confirmation-card.js";
 
 type CardContext = ToolExecutionContext & ToolExecutionOptions;
 
@@ -46,5 +45,5 @@ export function createSiteCliApprovals({ surfaceExchanges, lifecycle, principalO
         await emit({ runId, data: { type: "tool_result", toolUseId: context.executionId, content: "Approval request reviewed." } });
       }
     } },
-  }, { messages: tovuFederationMessages, fingerprintDomain: TOVU_MCP_APPROVAL_FINGERPRINT_DOMAIN });
+  });
 }
