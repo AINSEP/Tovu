@@ -23,7 +23,13 @@ export async function openDesktopChatStore(
   await mkdir(userDataDir, { recursive: true, mode: 0o700 });
   const filePath = path.join(userDataDir, "chats.db");
   // Set the file mode before SQLite opens it and before any transcript or WAL bytes exist.
-  await (await open(filePath, "a", 0o600)).close();
+  const file = await open(filePath, "a", 0o600);
+  try {
+    // The creation mode does not apply to a database left by a previous build.
+    if (process.platform !== "win32") await file.chmod(0o600);
+  } finally {
+    await file.close();
+  }
   const database = openSqliteConnection({ filePath, open: ({ filePath }) => openNodeSqliteClient(filePath) });
   const close = () => database.close();
   try {
