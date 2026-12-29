@@ -11,8 +11,8 @@ import { LOGIN_CARD_SELECTOR, LOGIN_ERROR_SELECTOR } from "../support/login-scre
  * Smoke journeys (SCOPE.md W1, W11, W12): login/logout, every seeded public route, and every admin
  * panel route loading without an uncaught error, a 5xx, or a kick back to the login card.
  *
- * W12 reads the shipped panels from source (the same reader as the screenshot journey), spread groups
- * included, so a new panel becomes a new test automatically.
+ * W12 reads panel ids from `apps/admin/src/panels.tsx` with the TS parser (same approach as
+ * `admin-visual.pins.journey.ts`), spread groups included, so a new panel becomes a new test automatically.
  */
 const REPO_ROOT = path.resolve(import.meta.dirname, "../../..");
 const SEEDED_PUBLIC_ROUTES = ["/", "/welcome", "/blog"];
