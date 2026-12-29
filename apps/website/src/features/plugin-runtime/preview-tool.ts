@@ -89,7 +89,9 @@ async function previewStatus({ deps, ctx }: { deps: PluginPreviewToolDeps; ctx: 
     if (result.ok) return result.value;
   } catch (error) {
     if (!(error instanceof RouteRefusalError)) throw error;
-    if (error.response.status === 404) throw new ToolInputError({ message: "The plugin was not found." });
+    // Keep the route cause for diagnostics while returning a fixed refusal to chat.
+    const message = error.response.status === 404 ? "The plugin was not found." : "Could not read plugin preview status.";
+    throw new ToolInputError({ message }, { cause: error });
   }
   throw new ToolInputError({ message: "Could not read plugin preview status." });
 }
