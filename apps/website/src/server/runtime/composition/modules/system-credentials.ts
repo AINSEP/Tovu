@@ -313,7 +313,7 @@ function buildVerifyAfterSave({ deps }: { deps: AdminPublishCredentialsDeps }, _
     // with another key, a DB blip) must not reach the save/verify route's store-error mapping, where
     // a collision reads as 409 DUPLICATE_LABEL for a key that WAS saved. Log the error's class only:
     // its message can carry the provider account login.
-    const onHealError = (err: unknown) => console.warn(`[publish-credentials] account-label heal skipped for '${id}': ${err instanceof Error ? err.constructor.name : "unknown error"}`);
+    const onHealError = (err: unknown) => console.warn(`[publish-credentials] account-label heal skipped for '${id}': ${err instanceof Error ? err.constructor.name : "non-Error from account-label update"}`);
     const result = await verifyPublishCredentialById(
       { repo: deps.vendorCredentialSetRepo, sealer: deps.siteAssistantSecretSealer, cache: deps.publishCredentialVerificationCache, clock: deps.clock, loadDeployTargets: deps.loadDeployTargets, observability: deps.observability },
       { workspaceId: deps.workspaceId, id },

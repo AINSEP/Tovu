@@ -35,21 +35,23 @@ export function bindContentTargetInputs(
     },
     resolvePost: async ({ selector }, { pageRead, checkPageWrite } = {}) => {
       const lookup = pageRead ? getAdminPageByHandle : getAdminPostByIdOrSlug;
-      try {
-        const { post } = await lookup({ deps: { repo: routeDeps.postRepo }, input: { workspaceId: routeDeps.workspaceId, idOrSlug: selector } });
-        if (checkPageWrite && post.kind === "page" && isAdminHomeHandle({ selector })) {
-          throw new ToolInputError({ message: "Use the page id from the read result to edit this page. For the root page, you can also use '/'." });
-        }
-        return post.id;
-      } catch (error) {
-        if (error instanceof HomePageNotFoundError) {
-          const code = pageRead === "html" ? "PAGES_NOT_FOUND" : "CONTENT_POST_NOT_FOUND";
-          throw new ToolInputError({ message: `${code}: ${error.message} Use content_read.content_post without id to list ids and slugs.` });
-        }
-        // Preserve the domain's own not-found reply, including Pages' stable error code.
-        if (error instanceof PostNotFoundError) return selector;
-        throw error;
+      const { workspaceId, postRepo } = routeDeps;
+      const found = await lookup({ deps: { repo: postRepo }, input: { workspaceId, idOrSlug: selector } })
+        .catch((error: unknown) => {
+          if (error instanceof HomePageNotFoundError) {
+            // Home owns this handle, so a missing root must never fall through to a literal id.
+            const code = pageRead === "html" ? "PAGES_NOT_FOUND" : "CONTENT_POST_NOT_FOUND";
+            throw new ToolInputError({ message: `${code}: ${error.message} Use content_read.content_post without id to list ids and slugs.` }, { cause: error });
+          }
+          // Let the domain handler return its own not-found reply, including its stable code.
+          if (error instanceof PostNotFoundError) return undefined;
+          throw error;
+        });
+      if (!found) return selector;
+      if (checkPageWrite && found.post.kind === "page" && isAdminHomeHandle({ selector })) {
+        throw new ToolInputError({ message: "Use the page id from the read result to edit this page. For the root page, you can also use '/'." });
       }
+      return found.post.id;
     },
   } });
 }

@@ -356,6 +356,24 @@ function isNativeConfirmation({ req, event }: { req: Request; event: AgUiEvent }
     fallbackMessage: "Approve this action?" }));
 }
 
+type AdminResumeRefusal = Exclude<Awaited<ReturnType<AdminAgUiApprovals["redeemAgUiApproval"]>>, { kind: "resumed" }>;
+
+/** Only a verified timeout or failed delivery carries an incident reference. */
+function answerAdminResumeRefusal({ res, result }: { res: Response; result: AdminResumeRefusal }, _optional = {}): void {
+  // A response already in progress cannot be replaced with an approval refusal.
+  if (res.headersSent) return;
+  if (result === "expired") {
+    respondToApiError({ res, code: "BAD_REQUEST", message: ADMIN_APPROVAL_EXPIRED });
+    return;
+  }
+  const timedOut = result.kind === "timed-out";
+  const code = timedOut ? "APPROVAL_TIMED_OUT" : "APPROVAL_DELIVERY_FAILED";
+  const message = timedOut ? "The approval timed out. Check the run before repeating the action."
+    : "Approval delivery could not be confirmed. Check the run before repeating the action.";
+  const details = result.errorId ? { details: { errorId: result.errorId } } : {};
+  respondToApiError({ res, code, message }, { status: timedOut ? 504 : 502, ...details });
+}
+
 /**
  * The resume branch of the AG-UI route, before any run start or acceptance. The approval owner is
  * the authenticated admin session (the route's session gate ran first; there is no ownerless
@@ -371,14 +389,8 @@ async function handleAdminAgUiResume(
   res.setHeader("Cache-Control", "no-store");
   const owner = getAuthedPrincipal(res).id;
   const result = await ports.approvals.redeemAgUiApproval({ input: req.body, owner });
-  if (result === "expired") { if (!res.headersSent) respondToApiError({ res, code: "BAD_REQUEST", message: ADMIN_APPROVAL_EXPIRED }); return; }
-  if (result.kind !== "resumed") {
-    const timedOut = result.kind === "timed-out";
-    const code = timedOut ? "APPROVAL_TIMED_OUT" : "APPROVAL_DELIVERY_FAILED";
-    const message = timedOut ? "The approval timed out. Check the run before repeating the action."
-      : "Approval delivery could not be confirmed. Check the run before repeating the action.";
-    const details = result.errorId ? { details: { errorId: result.errorId } } : {};
-    if (!res.headersSent) respondToApiError({ res, code, message }, { status: timedOut ? 504 : 502, ...details });
+  if (result === "expired" || result.kind !== "resumed") {
+    answerAdminResumeRefusal({ res, result });
     return;
   }
   const { checkpoint, runId } = result;

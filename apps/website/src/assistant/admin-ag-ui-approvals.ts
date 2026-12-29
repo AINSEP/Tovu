@@ -113,6 +113,37 @@ async function deliverApproval(
   }
 }
 
+/** Track deliveries so shutdown can abort each in-flight answer and await cleanup. */
+function trackApprovalDeliveries(
+  { pending, nowMs, answerExchange, scheduler }: {
+    pending: Map<AbortController, Promise<Delivery>>; nowMs: () => number;
+    answerExchange: AnswerAdminExchange; scheduler: SchedulerPort;
+  },
+  _optional = {},
+) {
+  return ({ owner, card, allow }: { owner: string; card: AgUiApprovalCard; allow: boolean }): Promise<Delivery> => {
+    const controller = new AbortController();
+    const delayMs = Math.min(MAX_DELIVERY_MS, (card.expiresAtMs ?? Infinity) - nowMs());
+    const answer = { owner, toolId: card.toolId, exchangeId: card.exchangeId, allow };
+    const work = deliverApproval({ answer, answerExchange, controller, scheduler, delayMs })
+      .finally(() => { pending.delete(controller); });
+    pending.set(controller, work);
+    return work;
+  };
+}
+
+/** A claimed approval cannot be retried. Preserve the outcome and its incident reference. */
+function failedApprovalDelivery(
+  { outcome, card, reportError }: {
+    outcome: Exclude<Delivery, "answered">; card: AgUiApprovalCard; reportError?: ReportError;
+  },
+  _optional = {},
+): AdminRedemption {
+  const timedOut = outcome === "timed-out";
+  const errorId = recordApprovalFault({ reportError, operation: timedOut ? "timeout" : "answer", card });
+  return { kind: timedOut ? "timed-out" : "answer-failed", ...(errorId ? { errorId } : {}) };
+}
+
 /** Bind Jini's one-use approval registry to the owner and guarded exchange. */
 export function createAdminAgUiApprovals(
   { nowMs, scheduler, newInterruptId, answerExchange, reportError }: {
@@ -122,18 +153,7 @@ export function createAdminAgUiApprovals(
   _optional = {},
 ): AdminAgUiApprovals {
   const pending = new Map<AbortController, Promise<Delivery>>();
-  function deliver(
-    { owner, card, allow }: { owner: string; card: AgUiApprovalCard; allow: boolean },
-    _optional = {},
-  ): Promise<Delivery> {
-    const controller = new AbortController();
-    const delayMs = Math.min(MAX_DELIVERY_MS, (card.expiresAtMs ?? Infinity) - nowMs());
-    const answer = { owner, toolId: card.toolId, exchangeId: card.exchangeId, allow };
-    const work = deliverApproval({ answer, answerExchange, controller, scheduler, delayMs })
-      .finally(() => { pending.delete(controller); });
-    pending.set(controller, work);
-    return work;
-  }
+  const deliver = trackApprovalDeliveries({ pending, nowMs, answerExchange, scheduler });
   const registryOptions = {
     caps: { global: MAX_PARKED, perScope: MAX_PARKED_PER_OWNER },
     nowMs,
@@ -187,11 +207,7 @@ export function createAdminAgUiApprovals(
       const { threadId, parentRunId, state: { daemonRunId, card, cursor } } = claimed.entry;
       // Claim first: a transport failure must never leave a replayable right to answer.
       const outcome = await deliver({ owner, card, allow: claimed.decision === "allow" });
-      if (outcome !== "answered") {
-        const timedOut = outcome === "timed-out";
-        const errorId = recordApprovalFault({ reportError, operation: timedOut ? "timeout" : "answer", card });
-        return { kind: timedOut ? "timed-out" : "answer-failed", ...(errorId ? { errorId } : {}) };
-      }
+      if (outcome !== "answered") return failedApprovalDelivery({ outcome, card, reportError });
       return { kind: "resumed", runId: claimed.runId,
         checkpoint: { owner, threadId, parentRunId, daemonRunId, ...(cursor ? { cursor } : {}) } };
     },
