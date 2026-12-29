@@ -21,11 +21,11 @@ export const assistantProviderSettingsCatalog: readonly AgentToolDefinition[] = 
   { name: EXECUTION, sideEffects: "mutates-durable-state", authorization: { permission: USE_ASSISTANT },
     description: "Update the signed-in operator's assistant execution provider, protocol or model using saved credentials. Pass only the settings you want to change. Use AI Assistant settings to change an endpoint or enter a key.",
     inputSchema: { type: "object", additionalProperties: false, properties: executionFields },
-    inputExample: { providerId: "anthropic", model: "configured-model" } },
+    inputExample: { providerId: "saved-provider", model: "configured-model" } },
   { name: VISITOR, sideEffects: "mutates-durable-state", authorization: { permission: ADMIN_ASSISTANT_PERMISSION },
     description: "Update the site's visitor assistant provider or model using its saved credential. Pass only the settings you want to change. Use AI Assistant settings to change an endpoint or enter a key.",
     inputSchema: { type: "object", additionalProperties: false, properties: visitorFields },
-    inputExample: { provider: "google", model: "configured-model" } },
+    inputExample: { provider: "saved-provider", model: "configured-model" } },
 ];
 
 const risk: DerivedRiskByToolId = new Map([[EXECUTION, "mutates-durable-state"], [VISITOR, "mutates-durable-state"]]);
