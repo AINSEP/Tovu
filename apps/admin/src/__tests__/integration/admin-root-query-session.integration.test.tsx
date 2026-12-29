@@ -35,13 +35,14 @@ function stubSessionAndTrash({ holdFirstTrash = false } = {}) {
     }],
     nextCursor: null, retentionDays: 30,
   };
-  vi.stubGlobal("fetch", async (url: string) => {
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
     const { pathname } = new URL(String(url), window.location.origin);
     if (pathname.endsWith("/auth/logout")) {
       signedIn = null;
       return Response.json({});
     }
     if (pathname.endsWith("/auth/login")) {
+      expect(JSON.parse(String(init?.body))).toEqual({ username: second.username, password: "fixture-password" });
       signedIn = second;
       return Response.json({ user: second });
     }
@@ -86,8 +87,9 @@ async function logOut(user: ReturnType<typeof userEvent.setup>) {
 
 async function signInAsSecond(user: ReturnType<typeof userEvent.setup>) {
   await user.clear(await screen.findByLabelText("Username"));
-  await user.type(screen.getByLabelText("Username"), "second");
-  await user.type(screen.getByLabelText("Password"), "fixture-password");
+  await user.paste("second");
+  await user.click(screen.getByLabelText("Password"));
+  await user.paste("fixture-password");
   await user.click(screen.getByRole("button", { name: "Sign in" }));
   await screen.findByRole("button", { name: "Log out" });
 }
