@@ -86,7 +86,7 @@ async function readOwnedIdentities({ plugin, readFile, warn }: { plugin: Trusted
   const identities = new Set([plugin.pluginId]);
   const sources = [
     { filename: 'jini-deploy-targets.json', parse: parseDeployTargetsFile },
-    { filename: 'jini-source-control.json', parse: ({ raw }: { raw: string }, _options = {}) => parseSourceControlProvidersFile({ raw }) },
+    { filename: 'jini-source-control.json', parse: parseSourceControlProvidersFile },
     { filename: 'jini-mail-adapters.json', parse: parseMailAdaptersFile },
   ];
   for (const source of sources) {
