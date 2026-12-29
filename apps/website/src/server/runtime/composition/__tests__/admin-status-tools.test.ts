@@ -134,7 +134,7 @@ test("renaming a named publishing peer keeps its saved credential and requires t
   const { call, principalId, id, repo, selected } = await namedPeerHarness();
   const input = { peerId: id, label: "Test site" };
   const original = await repo.findById(selected);
-  assert.ok(original?.sealed);
+  assert.ok(original?.sealed, "the original provider credential has a sealed value");
   await assert.rejects(() => call("publish_content_rename_peer", "nobody", input), /not authorized for 'publish_content\.apply'/);
   const answer = await call("publish_content_rename_peer", principalId, input);
   assert.deepEqual(answer, { id, label: "Test site", hasSavedKey: true });
@@ -168,12 +168,12 @@ test("removing a named publishing peer refuses without approval and confirms onl
   await assert.rejects(() => call(toolId, "nobody", input), /not authorized for 'publish_content\.apply'/);
   await assert.rejects(() => call(toolId, principalId, input), /confirm/i);
   const click = async (decision: "confirm" | "cancel") => call(toolId, principalId, input, { emitSurface: async surface => {
-    assert.ok(await repo.findById(selected));
+    assert.ok(await repo.findById(selected), "the peer still exists before approval");
     assertNoPartOf(surface, PEER_KEY);
     surfaceExchanges.deliver({ exchangeId: "exchange-1", principalId, params: { decision } }, { toolId });
   } });
   await click("cancel");
-  assert.ok(await repo.findById(selected));
+  assert.ok(await repo.findById(selected), "the declined deletion leaves the peer stored");
   assert.deepEqual(await click("confirm"), { deleted: true });
   assert.equal(await repo.findById(selected), null);
 });
@@ -268,17 +268,17 @@ test("removing an execution key clears only the selected key after the operator 
     emitSurface: async surface => {
       shown += 1;
       assertNoPartOf(surface, OWNER_KEY);
-      assert.ok((await getExecutionCredential({ repo }, selected)).isSet);
+      assert.ok((await getExecutionCredential({ repo }, selected)).isSet, "the selected credential remains set before approval");
       surfaceExchanges.deliver({ exchangeId: "exchange-1", principalId, params: { decision } }, { toolId });
     },
   });
   await click("cancel");
-  assert.ok((await getExecutionCredential({ repo }, selected)).isSet);
+  assert.ok((await getExecutionCredential({ repo }, selected)).isSet, "declining clears no credential");
   assert.deepEqual(await click("confirm"), { saved: false });
   const view = await getExecutionCredential({ repo }, selected);
   assert.equal(view.isSet, false);
   assert.equal(view.model, "selected-model");
-  assert.ok((await getExecutionCredential({ repo }, alternate)).isSet);
+  assert.ok((await getExecutionCredential({ repo }, alternate)).isSet, "the other provider's saved credential remains set");
   assert.equal(shown, 2);
 });
 
@@ -298,7 +298,7 @@ test("the assistant can rename, pin and unpin only the operator’s own conversa
   assert.deepEqual(await call(toolId, principalId, { id: "own-conversation", pinned: false }),
     { id: "own-conversation", title: "Publishing plan", pinned: false });
   const conversation = await own.get({ id: "own-conversation" });
-  assert.ok(conversation);
+  assert.ok(conversation, "the requested conversation exists in the owner's history");
   // The stored view omits the pin field for unpinned conversations.
   assert.equal(conversation.pinned, undefined);
   assert.equal(conversation.title, "Publishing plan");
@@ -331,15 +331,15 @@ test("deleting a saved conversation asks the operator and stays owner-scoped", a
   await assert.rejects(() => call(toolId, principalId, { id }), /confirm/i);
   const click = async (decision: "confirm" | "cancel") => call(toolId, principalId, { id }, {
     emitSurface: async () => {
-      assert.ok(await own.get({ id }));
+      assert.ok(await own.get({ id }), "the selected conversation remains available before approval");
       surfaceExchanges.deliver({ exchangeId: "exchange-1", principalId, params: { decision } }, { toolId });
     },
   });
   await click("cancel");
-  assert.ok(await own.get({ id }));
+  assert.ok(await own.get({ id }), "declining keeps the selected conversation");
   assert.deepEqual(await click("confirm"), { deleted: true });
   assert.equal(await own.get({ id }), null);
-  assert.ok(await other.get({ id: "other-chat-to-keep" }));
+  assert.ok(await other.get({ id: "other-chat-to-keep" }), "the other operator's conversation remains available");
 });
 
 test("chat cleanup previews without deleting and approval uses the same owned candidate snapshot", async () => {
@@ -445,7 +445,7 @@ test("installed execution agents can be rescanned through the tool with the scre
   const calls: boolean[] = [];
   const { call, principalId } = await harness(deps => {
     const inventory = deps.assistantAgentInventory;
-    assert.ok(inventory);
+    assert.ok(inventory, "the tool inventory is returned for an authorized operator");
     deps.assistantAgentInventory = {
       ...inventory,
       listDetectedAssistantAgents: async ({ force } = {}) => {
@@ -470,7 +470,7 @@ test("the local agent test uses the screen's permission and scopes a fresh probe
   const probed: unknown[] = [];
   const { call, principalId } = await harness(deps => {
     const inventory = deps.assistantAgentInventory;
-    assert.ok(inventory);
+    assert.ok(inventory, "the refreshed inventory is returned");
     deps.assistantAgentInventory = {
       ...inventory,
       runtime: {

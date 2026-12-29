@@ -85,7 +85,7 @@ test('status says the on/off setting could not be read, not that commerce is off
     authorize: async () => ({ allowed: true, reason: 'fixture-owner' }),
     askHuman: async () => ({ confirmed: false, reason: 'declined' }),
   }).find(({ descriptor }) => descriptor.id === 'commerce_get_status');
-  assert.ok(statusTool);
+  assert.ok(statusTool, "the shared commerce runtime registers its status tool");
   const result = await statusTool.handler({
     executionId: 'status', principal: { id: 'owner' }, run: { id: 'status' },
     signal: new AbortController().signal, input: {},
