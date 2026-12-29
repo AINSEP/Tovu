@@ -99,10 +99,10 @@ test('the card also covers the same server or plugin connected under another id'
   }
 });
 
-test('a connection name alone does not select the credit policy', async () => {
+test('image generation asks even when only the name matches', async () => {
   const { cards, sent } = await call({ name: 'generate_image', identity: { connectionId: 'higgsfield' }, readOnly: true });
-  assert.equal(cards.length, 0);
-  assert.equal(sent, 1);
+  assert.equal(cards.length, 1);
+  assert.equal(sent, 0);
 });
 
 test('free calls on the same connection run without a card', async () => {
@@ -125,8 +125,8 @@ test('a price-check flag that is not exactly true still asks', async () => {
   assert.equal(sent, 0);
 });
 
-test('a tool of the same name on another server gets no new card', async () => {
+test('image generation asks on a different server', async () => {
   const { cards, sent } = await call({ name: 'generate_image', identity: { connectionId: 'local', sourceHost: 'example.invalid' } });
-  assert.equal(cards.length, 0);
-  assert.equal(sent, 1);
+  assert.equal(cards.length, 1);
+  assert.equal(sent, 0);
 });

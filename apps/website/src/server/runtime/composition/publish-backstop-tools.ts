@@ -4,7 +4,7 @@ import {
 } from "@jini-ai/core";
 import {
   backstopRunRoute, backstopSendRoute, backstopStatusRoute, backstopUndoRoute,
-  type BackstopCheckedRequest, type BackstopReadRouteDeps, type BackstopSendRouteDeps,
+  type BackstopReadRouteDeps, type BackstopSendRouteDeps,
 } from "@jini-ai/cms/admin-http/routes/publish-content/backstop";
 import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
@@ -37,7 +37,7 @@ export const publishBackstopCatalog: readonly AgentToolDefinition[] = [
     authorization: { permission: PERMISSION }, sideEffects: "none", inputSchema: object({}), inputExample: {} },
   { name: RUN, description: "Read a hand-send recorded on this destination site, including which items it affected and whether you can undo it.",
     authorization: { permission: PERMISSION }, sideEffects: "none", inputSchema: object({ runId: text }, ["runId"]), inputExample: { runId: "run-id" } },
-  { name: PLAN, description: "Stage items that regular publishing does not cover, so the destination can check what would change. Use a peer ID from publish_content_list_peers, a reason, and site-relative files or rows with their full primary-key values. Human approval is required because staging sends the selected content to the peer.",
+  { name: PLAN, description: "Stage items that regular publishing does not cover, so the destination can check what would change. Use a peer ID from publish_content_list_peers, a reason, and site-relative files or rows with their full primary-key values. The staged items are reviewed before publish_backstop_send applies them.",
     authorization: { permission: PERMISSION }, sideEffects: "mutates-durable-state",
     inputSchema: object(selection, ["peerId", "reason"]), inputExample: example },
   { name: SEND, description: "Finish a manual publish. Use the logId from publish_backstop_plan and repeat its peerId, reason and selection. A person reviews the actual staged items before they go live.",
@@ -104,13 +104,6 @@ async function prepareTransfer({ ports, ctx, action }: { ports: BackstopSendRout
   return { body, request: checked.request, address };
 }
 
-function selectionDetails({ selection: selected }: BackstopCheckedRequest) {
-  return [
-    ...(selected.files ?? []).map(value => ({ label: "File", value })),
-    ...(selected.rows ?? []).map(({ table, pk }) => ({ label: table, value: JSON.stringify(pk) })),
-  ];
-}
-
 function approvedPeer({ ports, address }: { ports: BackstopSendRouteDeps; address: URL }): BackstopSendRouteDeps {
   return { ...ports, findPeer: async input => {
     const peer = await ports.findPeer(input);
@@ -120,23 +113,13 @@ function approvedPeer({ ports, address }: { ports: BackstopSendRouteDeps; addres
   } };
 }
 
-function planTool({ ports, surfaces }: { ports: BackstopSendRouteDeps; surfaces: AssistantSurfaceDeps }) {
-  return approvalToolHandler({ surfaces,
-    prepare: ({ ctx }) => prepareTransfer({ ports, ctx, action: "plan" }),
-    describe: ({ prepared }) => ({
-      toolId: PLAN, errorCode: "BACKSTOP_PLAN", title: "Send these items for a publishing check?",
-      description: "This transfers the selection to the destination for review before it can go live.",
-      details: [{ label: "Destination", value: prepared.address.origin }, ...selectionDetails(prepared.request)],
-      confirmLabel: "Send for review",
-    }),
-    run: async ({ ctx, prepared }) => {
-      const result = await sendRoute({ ports: approvedPeer({ ports, address: prepared.address }), ctx, body: prepared.body });
-      // Plans contain staged content and transport details. Only counts and the audit ID belong in chat.
-      return { planned: typeof result.logId === "string", logId: result.logId,
-        itemCount: Array.isArray(result.entities) ? result.entities.length : 0,
-        skippedCount: Array.isArray(result.skipped) ? result.skipped.length : 0 };
-    },
-  }, { flag: "planned" });
+async function stagePlan({ ports, ctx }: { ports: BackstopSendRouteDeps; ctx: ToolExecutionContext }) {
+  const { body, address } = await prepareTransfer({ ports, ctx, action: "plan" });
+  const result = await sendRoute({ ports: approvedPeer({ ports, address }), ctx, body });
+  // Plans contain staged content and transport details. Only counts and the audit ID belong in chat.
+  return { planned: typeof result.logId === "string", logId: result.logId,
+    itemCount: Array.isArray(result.entities) ? result.entities.length : 0,
+    skippedCount: Array.isArray(result.skipped) ? result.skipped.length : 0 };
 }
 
 function sendTool({ ports, surfaces }: { ports: BackstopSendRouteDeps; surfaces: AssistantSurfaceDeps }) {
@@ -207,7 +190,7 @@ export function buildPublishBackstopRegistrations({ deps, surfaces }: { deps: Ba
         const result = await readRun({ reads, ctx, runId });
         return { ...result, reason: redactSecretShapes({ text: String(result.reason) }).text };
       },
-      [PLAN]: planTool({ ports, surfaces }), [SEND]: sendTool({ ports, surfaces }), [UNDO]: undoTool({ reads, deps, surfaces }),
+      [PLAN]: ctx => stagePlan({ ports, ctx }), [SEND]: sendTool({ ports, surfaces }), [UNDO]: undoTool({ reads, deps, surfaces }),
     },
   });
 }

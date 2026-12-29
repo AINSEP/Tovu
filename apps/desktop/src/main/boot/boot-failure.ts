@@ -71,7 +71,6 @@ export function buildSelftestTracker({ expectedCount, log, logError, setExitCode
   logError: (required: { message: string }) => void;
   setExitCode: (required: { code: number }) => void;
   quit: () => void;
-  closeFailureRecords?: (() => Promise<void>) | undefined;
 }, _optional = {}): SelftestTracker {
   return createSelftestTracker({ expectedCount, callbacks: {
     onWindowLoaded: ({ url, title }) => {

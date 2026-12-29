@@ -9,6 +9,12 @@ import { realToolCatalog } from "./real-tool-catalog.fixture.js";
 type Descriptor = ToolRegistration["descriptor"];
 type Approval = NonNullable<NonNullable<Descriptor["metadata"]>["approval"]>;
 
+// These tools already have cards for the operation they perform, even though their effect metadata is generic.
+const EXISTING_CARDS_WITH_GENERIC_EFFECTS = new Set([
+  "database_transfer_run", "deployment_ops_set_secret", "agent_plugins_update",
+  "publish_content_execute_pull", "backup_execute_restore", "change_sets_revert",
+]);
+
 /** Registrations declare permanent deletion and spending separately from approval metadata.
  * Publishing and sending also appear as operation declarations in the catalog's purpose text. */
 function requiredByEffect({ descriptor }: { descriptor: Descriptor }, _optional = {}): boolean {
@@ -45,6 +51,9 @@ function checkFixedApproval({ descriptor, policy, declaredEffect }: {
   const { id } = descriptor;
   const asks = policy.confirmation === "plan" || (policy.confirmation === "policy" &&
     approvalClassAsks({ class: approvalClassFor({ toolId: id, input: {} }, { descriptor }) }));
+  if (EXISTING_CARDS_WITH_GENERIC_EFFECTS.has(id)) {
+    return asks ? undefined : `${id}: existing approval card is missing`;
+  }
   if (declaredEffect && !asks) return `${id}: declared protected effect has no approval card`;
   // Publish and delete are the catalog's classes for these effects. The previous check still tests
   // the distinct side-effect declaration, so changing either fact independently can fail here.

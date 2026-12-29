@@ -415,24 +415,23 @@ function handSendTools({ deps }: { deps: PublishContentRouteDeps }) {
   return { call, card };
 }
 
-test("assistant staging and sending wait for distinct approvals and omit transport and staged data", async (t) => {
+test("assistant staging asks only when sending live and omits transport and staged data", async (t) => {
   const peer = fakePeer();
   const deps = await backstopDeps({ contentKernel: backstopKernel(t), publishContentPeerHttpClient: peer });
   const { call, card } = handSendTools({ deps });
   const { action: _action, ...input } = PLAN_BODY;
   const planId = "publish_backstop_plan";
   const sendId = "publish_backstop_send";
-  await assert.rejects(async () => call(planId, input));
-  assert.deepEqual(await call(planId, input, card(planId, "cancel", () => assert.deepEqual(peer.calls, []))),
-    { planned: false, cancelled: true, note: "The user cancelled. Nothing was changed." });
-  assert.deepEqual([...peer.calls], []);
-  const plan = await call(planId, input, card(planId, "confirm", () => assert.deepEqual(peer.calls, [])));
+  const plan = await call(planId, input, () => assert.fail("staging must not ask for approval"));
   assert.deepEqual(plan, { planned: true, logId: "id-2", itemCount: 1, skippedCount: 0 });
   const staged = [...peer.calls];
   assert.ok(staged.includes("/import/plan"), "staging must request the destination plan");
   assert.ok(!staged.includes("/import/confirm"), "staging must leave the destination plan unconfirmed");
   const sendInput = { ...input, logId: "id-2" };
   await assert.rejects(async () => call(sendId, sendInput));
+  assert.deepEqual(await call(sendId, sendInput, card(sendId, "cancel", () => assert.deepEqual(peer.calls, staged))),
+    { sent: false, cancelled: true, note: "The user cancelled. Nothing was changed." });
+  assert.deepEqual(peer.calls, staged, "cancelling must leave the staging plan unapplied");
   assert.deepEqual(await call(sendId, sendInput, card(sendId, "confirm", () => assert.deepEqual(peer.calls, staged))),
     { sent: true, runId: "remote-run", logId: "id-2" });
   // Staging already filled the capability cache for this peer.

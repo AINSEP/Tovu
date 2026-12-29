@@ -52,7 +52,7 @@ export const BATCH_OPT_OUT: readonly BatchOptOut[] = [
   { toolId: "deployment_trigger_export", reason: "exports the whole site in one call" },
   { toolId: "deployment_set_dockerfile", reason: SINGLETON },
   { toolId: "publish_content_publish", reason: "already takes items and pushes them live in one call" },
-  { toolId: "publish_backstop_plan", reason: `already takes a selection to stage in one call; ${ASKS}` },
+  { toolId: "publish_backstop_plan", reason: "already takes a selection to stage in one call" },
   { toolId: "publish_backstop_send", reason: `publishes one reviewed hand-send plan; ${ASKS}` },
   { toolId: "publish_backstop_undo", reason: `undoes one audited hand-send; ${ASKS}` },
   { toolId: "publish_content_execute_pull", reason: `overwrites local content from live; ${ASKS}` },

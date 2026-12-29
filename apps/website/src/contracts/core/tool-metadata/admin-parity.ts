@@ -260,11 +260,10 @@ export const publishBackstopMetadata = {
     approval: { class: "read", confirmation: "direct" },
   },
   publish_backstop_plan: {
-    title: "Send items for a publishing check",
+    title: "Stage items for a publishing check",
     summary: "Transfers the selected files or rows to the destination for review before publishing.",
     search: { keywords: "stage plan manual hand send backstop files rows", queries: ["Check what this hand-send would change."] },
-    approval: { class: "publish", confirmation: "plan" },
-    mcpUi: { redeemable: true, exchangeOnly: true },
+    approval: { class: "edit", confirmation: "direct" },
   },
   publish_backstop_send: {
     title: "Publish a manual send",
