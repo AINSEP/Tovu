@@ -344,6 +344,13 @@ describe("selectedLocalCliReasoning", () => {
 });
 
 describe("saveExecutionConfig — the ADR-028 §6 boundary, and the write-only credential boundary", () => {
+  // A save that changes an agent's pick first reads which keys the server registered. The route
+  // returns one row per registered key, and this server does not register the per-agent map keys.
+  beforeEach(() => {
+    const rows = ["mode", "byok.protocol", "byok.providerId", "byok.baseUrl", "byok.model", "byok.maxTokens", "localCli.agentId", "localCli.model", "localCli.reasoning"];
+    getSettingsEffective.mockResolvedValue({ data: rows.map((key) => ({ key, value: "", sourceLayer: "default", defVersion: 1 })) });
+  });
+
   it("saves the composer's agent/model/effort to the caller's own layer", async () => {
     const next: ExecutionConfig = { ...DEFAULT_EXECUTION_CONFIG, localCli: {
       agentId: "catalog-agent", modelByAgentId: { "catalog-agent": "catalog-model" }, reasoningByAgentId: { "catalog-agent": "catalog-effort" },
