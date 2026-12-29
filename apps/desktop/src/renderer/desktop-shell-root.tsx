@@ -1,4 +1,5 @@
-import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
+import { formatErrorForLog } from "@jini-ai/core";
+import { TOVU_ERROR_REDACTION_OPTIONS } from "@tovu/contracts/secret-redaction";
 import { useRef, useState, type ReactNode } from 'react';
 import { KitErrorBoundary } from '@jini-ai/ui';
 import { mountRenderer } from '@jini-ai/ui/browser';
@@ -18,7 +19,7 @@ async function reportShellIncident(
   }
   catch (reportError) {
     // A lost renderer bridge cannot prevent the local fallback.
-    console.debug("Could not record the desktop shell incident", describeErrorForLog({ err: reportError }));
+    console.debug("Could not record the desktop shell incident", formatErrorForLog({ error: reportError }, TOVU_ERROR_REDACTION_OPTIONS));
     return undefined;
   }
 }
