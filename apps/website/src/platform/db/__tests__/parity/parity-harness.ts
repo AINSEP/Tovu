@@ -605,7 +605,30 @@ const publishCompatibility = mapOk((value: Row | Row[]) => {
   return Array.isArray(value) ? value.map(add) : add(value);
 });
 
+type LegacyMcpGrantRow = {
+  allowedToolNames: string[];
+  writeAllowedToolNames: string[];
+  writeGrantsUpdatedAt?: string | null;
+};
+
+function withLegacyMcpDefaults(row: LegacyMcpGrantRow): LegacyMcpGrantRow {
+  // These pre-vault rows have no grant decision when both old lists are empty.
+  if (row.writeGrantsUpdatedAt != null || row.allowedToolNames.length || row.writeAllowedToolNames.length) return row;
+  return { ...row, allowedToolNames: ["*"], writeAllowedToolNames: ["*"] };
+}
+
+const legacyMcpViews = mapOk((rows: LegacyMcpGrantRow[]) => rows.map(withLegacyMcpDefaults));
+const legacyMcpConfigs = mapOk((value: { configs: LegacyMcpGrantRow[] }) => ({
+  ...value, configs: value.configs.map(withLegacyMcpDefaults),
+}));
+
 export const PARITY_DELTAS: readonly ParityDelta[] = [
+  { transcript: "read", keys: /^mcp\.list@ws2?$/, before: "unstamped empty lists", after: "wildcard grants",
+    reason: "Jini 0.7.62 reads legacy rows with no grant decision as exposing all tools", apply: legacyMcpViews },
+  { transcript: "read", keys: /^mcp\.enabled@ws2?$/, before: "unstamped empty lists", after: "wildcard grants",
+    reason: "The enabled configs project the same legacy grants as the server views", apply: legacyMcpConfigs },
+  { transcript: "cascade", keys: /^principal\.3\.mcp$/, before: "unstamped empty lists", after: "wildcard grants",
+    reason: "Deleting a principal leaves the legacy connections and their effective grants intact", apply: legacyMcpViews },
   { transcript: "read", keys: /^vendor\.hasDefault\.legacy-host@ws$/, before: "boolean availability", after: "selected credential identity",
     reason: "Jini 0.7.15 returns the selected row basis so callers can pin a later write", apply: () => ({ ok: { id: "collision" } }) },
   { transcript: "read", keys: /^vendor\.hasDefault\.tie-host@ws$/, before: "boolean availability", after: "selected credential identity",
