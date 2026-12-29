@@ -21,7 +21,7 @@ import ts from "typescript";
 import { undeclaredDistImports as check, createNodePackagingFilesystem } from "@jini-ai/devops/packaging/electron";
 import { createTypeScriptImportReader } from "@jini-ai/devops/packaging/electron/typescript";
 interface DistImportInput { distDir: string; entry: string; declared: ReadonlySet<string> }
-/** Bind filesystem, maintained AST parser and Tovu's build aliases to the shared walk. */
+/** Bind filesystem, maintained AST parser and Tovu's build alias to the shared walk. */
 export function undeclaredDistImports(input: DistImportInput): string[] {
   return check({ ...input, fs: createNodePackagingFilesystem({}), imports: createTypeScriptImportReader({ compiler: ts }), aliases: {
     // The dist manifest maps each of these aliases to a directory of the same name.

@@ -44,6 +44,7 @@ try {
   // Shared website modules address this archive by its packaged name.
   const app = path.join(resources, 'app.asar');
   extractAll(path.resolve(archive), app);
+  // Preserve the archive's sibling website imports at the same relative resource location.
   // Shared website modules can reach either the shell's dependencies or the site's. Audit both
   // inside the extracted layout so the closure guard still rejects imports outside the package.
   const packagedResources = path.dirname(path.resolve(archive));
