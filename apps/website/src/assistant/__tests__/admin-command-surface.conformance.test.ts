@@ -9,7 +9,8 @@ import { ROUTINE_TOOL_COPY, type RoutineToolHost } from "#src/features/routines/
 import { testToolReporter } from "#src/assistant/__tests__/helpers/tool-reporter";
 
 // First-party commands in the isolated site fixture, including enabled routines and no external MCP servers.
-// Admin parity added these operations to the published catalog and host contributions.
+// The published catalog and the host contributions include 393 commands, including subscriber import.
+// That earlier count preceded the ten admin parity commands pinned below.
 const ADMIN_PARITY_COMMANDS = [
   "plugins_get_preview_status", "deployment_list_publish_destinations", "assistant_set_execution_provider_settings",
   "assistant_set_visitor_provider_settings", "publish_backstop_status", "publish_backstop_get_run", "publish_backstop_plan",
