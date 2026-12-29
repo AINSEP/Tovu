@@ -5,7 +5,8 @@ export type AdminPageAction = "edit" | "publish" | "delete";
 export const ADMIN_PAGE_ACTION_QUERY = "__tovu_page_action__:";
 export const ADMIN_PAGE_ACTION_CHECK = "__tovuPageAction";
 
-export function isAdminPageAction({ value }: { value: unknown }, _optional = {}): value is AdminPageAction {
+export function isAdminPageAction(required: { value: unknown }, _optional = {}): required is { value: AdminPageAction } {
+  const { value } = required;
   return value === "edit" || value === "publish" || value === "delete";
 }
 

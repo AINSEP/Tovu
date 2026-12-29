@@ -41,9 +41,9 @@ export function describeAdminPageAction({ root, action, output }: {
 }, _optional = {}): unknown {
   const query = action.input.query;
   if (action.capabilityId !== "page.find_elements" || typeof query !== "string" || !query.startsWith(ADMIN_PAGE_ACTION_QUERY)) return output;
-  const proposal = parseProposal({ query });
-  if (output === null || typeof output !== "object" || !isPageAction({ value: proposal })) return output;
-  return { ...output, adminPageAction: localAdminPageAction({ root, action: proposal }) };
+  const proposal = { value: parseProposal({ query }) };
+  if (output === null || typeof output !== "object" || !isPageAction(proposal)) return output;
+  return { ...output, adminPageAction: localAdminPageAction({ root, action: proposal.value }) };
 }
 
 function parseProposal({ query }: { query: string }, _optional = {}): unknown {
@@ -55,7 +55,8 @@ function parseProposal({ query }: { query: string }, _optional = {}): unknown {
   }
 }
 
-function isPageAction({ value }: { value: unknown }, _optional = {}): value is PageAction {
+function isPageAction(required: { value: unknown }, _optional = {}): required is { value: PageAction } {
+  const { value } = required;
   if (value === null || typeof value !== "object" || !("capabilityId" in value) || !("input" in value)) return false;
   return typeof value.capabilityId === "string" && isAdminPageMutation({ capabilityId: value.capabilityId })
     && value.input !== null && typeof value.input === "object" && !Array.isArray(value.input);

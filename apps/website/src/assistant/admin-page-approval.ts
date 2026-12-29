@@ -21,7 +21,8 @@ async function readPageAction({ ctx, capabilityId, execute }: {
   if (result.status !== "completed" || !isNonArrayRecord(output)) throw new ToolInputError({ message: RETRY_ON_CURRENT_VIEW });
   const { navigationRevision: revision, adminPageAction: effect } = output.value;
   if (typeof revision !== "number" || !Number.isSafeInteger(revision) || revision < 0) throw new ToolInputError({ message: RETRY_ON_CURRENT_VIEW });
-  if (isAdminPageAction({ value: effect })) return { revision, effect, live: true };
+  const declared = { value: effect };
+  if (isAdminPageAction(declared)) return { revision, effect: declared.value, live: true };
   // Older attached tabs only report the navigation revision and keep their previous policy.
   return { revision, effect: directPageAction({ capabilityId, input: ctx.input }) ? "edit" : "delete", live: false };
 }
