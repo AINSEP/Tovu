@@ -1,4 +1,4 @@
-import { operationsMetadata, publishHistoryMetadata, emailTemplateRenameMetadata, mediaProviderDeleteMetadata, mediaUsageMetadata, pageVerbMetadata, sitesAdminMetadata, staticOptionsMetadata, mediaCaptionsMetadata, skillsManageMetadata, pluginPreviewMetadata, themeSaveOriginalMetadata, fsCustomRootMetadata, publishCredentialVerifyMetadata, settingsResetMetadata, newsletterImportMetadata, adminStatusMetadata, assistantProviderSettingsMetadata, publishBackstopMetadata } from "./admin-parity.js";
+import { operationsMetadata, publishHistoryMetadata, emailTemplateRenameMetadata, mediaProviderDeleteMetadata, mediaUsageMetadata, pageVerbMetadata, sitesAdminMetadata, staticOptionsMetadata, mediaCaptionsMetadata, skillsManageMetadata, pluginPreviewMetadata, themeSaveOriginalMetadata, themeOriginalReleaseMetadata, fsCustomRootMetadata, publishCredentialVerifyMetadata, settingsResetMetadata, newsletterImportMetadata, adminStatusMetadata, assistantProviderSettingsMetadata, publishBackstopMetadata } from "./admin-parity.js";
 import { adminLiveContentMetadata } from "./admin-live-content.js";
 import { toolMetadata as commerce } from '@jini-ai/core/tool-metadata/commerce';
 import { toolMetadata as consent } from '@jini-ai/core/tool-metadata/consent';
@@ -270,7 +270,7 @@ export const nativeToolMetadata = projectToolMetadata<HostToolApprovalPolicy>({ 
     ...taxonomy,
     taxonomy_set_term_assignments: reversibleCmsAction({ id: 'taxonomy_set_term_assignments', catalog: taxonomyAgentToolCatalog }),
   } },
-  { domain: 'theme', tools: { ...theme, ...themeSaveOriginalMetadata } },
+  { domain: 'theme', tools: { ...theme, ...themeSaveOriginalMetadata, ...themeOriginalReleaseMetadata } },
   { domain: 'trash', tools: { ...trash, trash_list_items: { ...listTrash, search: {
     ...listTrash.search, keywords: listTrash.search.keywords.replace("what's", "whats what's"),
     queries: [...listTrash.search.queries, 'Whats in the trash?'],

@@ -96,6 +96,7 @@ export const BATCH_OPT_OUT: readonly BatchOptOut[] = [
   { toolId: "sites_delete_trashed_site", reason: `pins one Trash entry and its storage at a time; ${ASKS}` },
   { toolId: "media_delete_provider_credential", reason: `pins one saved credential revision at a time; ${ASKS}` },
   { toolId: "skills_uninstall", reason: `removes one skill's files at a time; ${ASKS}` },
+  { toolId: "theme_restore_original_release", reason: `restores an entire generated release; ${ASKS}` },
   { toolId: "theme_restore_held_back", reason: `approves one theme digest at a time; ${ASKS}` },
   { toolId: "sites_switch_site", reason: "switches the active site; later calls run on the new site" },
   { toolId: "sites_create_site", reason: "creates and registers a whole site" },

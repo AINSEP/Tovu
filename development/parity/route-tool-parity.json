@@ -1828,8 +1828,10 @@
     },
     "POST /api/admin/v1/workspaces/:workspaceId/themes/:themeId/file/reset": {
       "tools": [
-        "theme_reset_file"
-      ]
+        "theme_reset_file",
+        "theme_restore_original_release"
+      ],
+      "note": "Reset a single editable file or restore the entire generated tree of a built theme."
     },
     "POST /api/admin/v1/workspaces/:workspaceId/themes/:themeId/original": {
       "tools": [

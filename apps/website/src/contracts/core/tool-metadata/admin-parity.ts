@@ -271,3 +271,12 @@ export const publishBackstopMetadata = {
     mcpUi: { redeemable: true, exchangeOnly: true },
   },
 } as const satisfies ToolMetadataById;
+
+export const themeOriginalReleaseMetadata = {
+  theme_restore_original_release: {
+    title: "Restore the original generated theme files",
+    search: { keywords: "theme restore reset original compiled generated release files", queries: ["Restore the original generated files of this built theme."] },
+    approval: { class: "restore-over-existing", confirmation: "plan" },
+    mcpUi: { redeemable: true, exchangeOnly: true },
+  },
+} as const satisfies ToolMetadataById;
