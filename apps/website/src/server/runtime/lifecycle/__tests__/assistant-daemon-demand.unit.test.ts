@@ -208,3 +208,17 @@ test("a slow first demand records how long preparation and the child's start eac
   await ensureAssistantDaemonReady({}, {});
   assert.ok(lines.includes("[daemon-supervisor] agent daemon ready after 13000ms: preparation 4000ms, start 9000ms"), lines.join("\n"));
 });
+
+test("a failed readiness prerequisite attributes its wait to preparation", async (t) => {
+  let clock = 0;
+  t.mock.method(performance, "now", () => clock);
+  const lines: string[] = [];
+  t.mock.method(console, "log", (line: unknown) => { lines.push(String(line)); });
+  startAssistantDaemon({ workspaceId: "site-a", siteDir: "/fake-site" }, {
+    parentIpc: false, registerProcessSignalHandlers: false,
+    beforeStart: async () => { clock += 4_000; throw new Error("preparation failed"); },
+    spawnDaemonProcess: () => assert.fail("a failed prerequisite cannot spawn a daemon"),
+  });
+  await assert.rejects(ensureAssistantDaemonReady({}, {}), { message: "preparation failed" });
+  assert.ok(lines.includes("[daemon-supervisor] agent daemon failed after 4000ms: preparation 4000ms, start 0ms"), lines.join("\n"));
+});
