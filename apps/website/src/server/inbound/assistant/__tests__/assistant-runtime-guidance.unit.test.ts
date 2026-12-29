@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { MULTIPLE_AGENTS_GUIDANCE } from "@jini-ai/agent-runtime";
 import { InMemorySettingsRepo, getEffective } from "@jini-ai/core/settings";
 
 import {
   CLAUDE_IN_CHROME_ALLOWED_TOOLS,
   CLAUDE_IN_CHROME_GUIDANCE,
-  PREFER_SUBAGENTS_GUIDANCE,
   SHORT_REPLY_GUIDANCE,
   DETAILED_REPLY_GUIDANCE,
   buildReplyLengthGuidance,
@@ -20,10 +20,8 @@ import {
 } from "../assistant-runtime-guidance.js";
 import { PLAYBOOK_POINTER } from "../../../../assistant/playbook.js";
 
-test("the delegation guidance is the owner's exact text", () => {
-  assert.equal(PREFER_SUBAGENTS_GUIDANCE,
-    "Delegate multi-step or output-heavy work (building or porting a theme, screenshot/visual checks, large reads or many-file edits) " +
-    "to a subagent and keep only its summary in the main chat. Do small single calls directly; do not spawn a subagent for a one-step task.");
+test("the delegation guidance uses the engine's exact text", () => {
+  assert.equal(buildPreferSubagentsGuidance({ effective: true }), MULTIPLE_AGENTS_GUIDANCE);
 });
 
 test("delegation is effective only when the setting, the runtime and the run's capability all allow it", () => {
@@ -34,14 +32,14 @@ test("delegation is effective only when the setting, the runtime and the run's c
 });
 
 test("guidance text: the exact sentence when effective, empty otherwise", () => {
-  assert.equal(buildPreferSubagentsGuidance({ effective: true }), PREFER_SUBAGENTS_GUIDANCE);
+  assert.equal(buildPreferSubagentsGuidance({ effective: true }), MULTIPLE_AGENTS_GUIDANCE);
   assert.equal(buildPreferSubagentsGuidance({ effective: false }), "");
 });
 
 test("the overlay block appends a trailing space per sentence and is empty when nothing applies", () => {
-  assert.equal(buildAssistantRuntimeGuidance({ input: { preferSubagents: true, claudeInChrome: false, replyLength: "normal" } }), `${PREFER_SUBAGENTS_GUIDANCE} `);
+  assert.equal(buildAssistantRuntimeGuidance({ input: { preferSubagents: true, claudeInChrome: false, replyLength: "normal" } }), `${MULTIPLE_AGENTS_GUIDANCE} `);
   assert.equal(buildAssistantRuntimeGuidance({ input: { preferSubagents: false, claudeInChrome: true, replyLength: "normal" } }), `${CLAUDE_IN_CHROME_GUIDANCE} `);
-  assert.equal(buildAssistantRuntimeGuidance({ input: { preferSubagents: true, claudeInChrome: true, replyLength: "normal" } }), `${PREFER_SUBAGENTS_GUIDANCE} ${CLAUDE_IN_CHROME_GUIDANCE} `);
+  assert.equal(buildAssistantRuntimeGuidance({ input: { preferSubagents: true, claudeInChrome: true, replyLength: "normal" } }), `${MULTIPLE_AGENTS_GUIDANCE} ${CLAUDE_IN_CHROME_GUIDANCE} `);
   assert.equal(buildAssistantRuntimeGuidance({ input: { preferSubagents: false, claudeInChrome: false, replyLength: "normal" } }), "");
   assert.equal(buildAssistantRuntimeGuidance({ input: undefined }), "");
 });
@@ -220,7 +218,7 @@ test("reply length contributes the exact instruction, or nothing for Normal and 
 
 test("reply guidance appends once alongside the existing guidance without changing Normal's bytes", () => {
   for (const preferSubagents of [true, false]) for (const claudeInChrome of [true, false]) {
-    const existing = [preferSubagents ? PREFER_SUBAGENTS_GUIDANCE : "", claudeInChrome ? CLAUDE_IN_CHROME_GUIDANCE : ""]
+    const existing = [preferSubagents ? MULTIPLE_AGENTS_GUIDANCE : "", claudeInChrome ? CLAUDE_IN_CHROME_GUIDANCE : ""]
       .filter(Boolean).map(text => `${text} `).join("");
     assert.equal(buildAssistantRuntimeGuidance({ input: { preferSubagents, claudeInChrome, replyLength: "normal" } }), existing);
     assert.equal(buildAssistantRuntimeGuidance({ input: { preferSubagents, claudeInChrome, replyLength: "short" } }), `${existing}${SHORT_REPLY_GUIDANCE} `);

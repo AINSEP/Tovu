@@ -154,6 +154,8 @@ it.each(ADMIN_LOCALES)("points toward the next sheet height and names that actio
 // `publishDropCapture` (`useFolderDropBridge`). This test covers App's two hops; the hook's own
 // forwarding is covered in `app-chat-dock-drop-capture.unit.test.tsx`.
 it("a drop on the dock <aside> reaches useChatDock's handleDockDropCapture (capture phase), and AssistantDock publishes its folder-drop handler", async () => {
+  // Outer capture takes native paths. Ordinary browsers pass the drop to the chat target.
+  vi.stubGlobal("tovuFiles", { getPathForFile: () => "" });
   const handleDockDropCapture = vi.fn((event: DragEvent<HTMLElement>) => event.preventDefault());
   const publishDropCapture = vi.fn();
   const chatDock = fakeChatDock({ handleDockDropCapture, publishDropCapture });

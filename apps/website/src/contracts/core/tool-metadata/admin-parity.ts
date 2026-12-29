@@ -233,13 +233,88 @@ export const adminStatusMetadata = {
     search: { keywords: "destinations peers saved sites connected targets", queries: ["Which other sites are connected as destinations?"] },
     approval: { class: "read", confirmation: "direct" },
   },
+  assistant_detect_execution_agents: {
+    search: { keywords: "detect rescan execution agents installed local CLI models", queries: ["Which execution agents are installed?"] },
+    approval: { class: "read", confirmation: "direct" },
+  },
+  assistant_test_execution_agent: {
+    search: { keywords: "test local execution agent CLI installed authenticated model", queries: ["Is my local agent ready to use?"] },
+    approval: { class: "read", confirmation: "direct" },
+  },
   assistant_get_subagents_status: {
     search: { keywords: "subagents agent behavior delegate prefer subagents permission status", queries: ["Are subagents enabled?"] },
     approval: { class: "read", confirmation: "direct" },
   },
 } as const satisfies ToolMetadataById;
 
+export const chatBulkMetadata = {
+  assistant_chats_cleanup_preview: {
+    search: { keywords: "preview find old conversations chat cleanup", queries: ["Which chat histories can be cleaned up?"] },
+    approval: { class: "read", confirmation: "direct" },
+  },
+  assistant_chats_cleanup: {
+    title: "Clean up older conversations",
+    summary: "Deletes reviewed conversations that still qualify at the chosen cutoff.",
+    search: { keywords: "delete clean remove old chats before cutoff conversations", queries: ["Clean up old conversations."] },
+    approval: { class: "delete", confirmation: "plan" },
+    mcpUi: { redeemable: true, exchangeOnly: true },
+  },
+  assistant_chats_delete_selected: {
+    title: "Delete selected conversations",
+    summary: "Deletes the selected conversations that are eligible for removal.",
+    search: { keywords: "delete selected chosen saved conversations chat history", queries: ["Delete these selected conversations."] },
+    approval: { class: "delete", confirmation: "plan" },
+    mcpUi: { redeemable: true, exchangeOnly: true },
+  },
+} as const satisfies ToolMetadataById;
+
+export const chatConversationMetadata = {
+  assistant_chat_create: {
+    search: { keywords: "create new saved conversation chat", queries: ["Start a new saved conversation."] },
+    approval: { class: "edit", confirmation: "direct" },
+  },
+  assistant_chat_update: {
+    search: { keywords: "rename title pin unpin saved chat conversation", queries: ["Pin this conversation."] },
+    approval: { class: "edit", confirmation: "direct" },
+  },
+  assistant_chat_delete: {
+    title: "Delete saved conversation",
+    summary: "Deletes this saved conversation and its messages.",
+    search: { keywords: "delete remove saved conversation messages history", queries: ["Delete this saved conversation."] },
+    approval: { class: "delete", confirmation: "plan" },
+    mcpUi: { redeemable: true, exchangeOnly: true },
+  },
+} as const satisfies ToolMetadataById;
+
+export const namedPublishPeerMetadata = {
+  publish_content_rename_peer: {
+    search: { keywords: "rename named publishing peer destination label", queries: ["Rename my staging peer."] },
+    approval: { class: "edit", confirmation: "direct" },
+  },
+  publish_content_delete_peer: {
+    title: "Remove publishing peer",
+    summary: "Removes this saved publishing destination from the site.",
+    search: { keywords: "remove delete forget named publishing peer destination", queries: ["Remove the old staging peer."] },
+    approval: { class: "delete", confirmation: "plan" },
+    mcpUi: { redeemable: true, exchangeOnly: true },
+  },
+} as const satisfies ToolMetadataById;
+
 export const assistantProviderSettingsMetadata = {
+  assistant_clear_execution_credential: {
+    title: "Remove saved assistant key",
+    summary: "Removes the saved execution key for the selected provider from your assistant settings.",
+    search: { keywords: "remove clear delete my saved assistant execution credential key", queries: ["Remove the saved key for my assistant."] },
+    approval: { class: "delete", confirmation: "plan" },
+    mcpUi: { redeemable: true, exchangeOnly: true },
+  },
+  assistant_clear_visitor_credential: {
+    title: "Remove visitor assistant key",
+    summary: "Removes the site’s saved key for visitor chat.",
+    search: { keywords: "remove clear saved visitor chat assistant credential key", queries: ["Remove the key for visitor chat."] },
+    approval: { class: "delete", confirmation: "plan" },
+    mcpUi: { redeemable: true, exchangeOnly: true },
+  },
   assistant_set_execution_provider_settings: {
     search: { keywords: "set choose assistant provider model my execution BYOK", queries: ["Use a different model for my assistant."] },
     approval: { class: "edit", confirmation: "direct" },

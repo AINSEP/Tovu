@@ -43,25 +43,31 @@ const PEER_ERRORS: PublishPeerErrorClasses = {
 };
 
 /** The write-side dependency bag, assembled per call so a later reassignment of a repo is honoured. */
-function peerWriteDeps({ deps }: { deps: PublishContentRouteDeps }, _optional: Record<string, never> = {}) {
+function peerWriteDeps({ deps }: { deps: Pick<PublishContentRouteDeps, "publishContentPeerRepo" | "siteAssistantSecretSealer" | "siteAssistantSecretKeyring" | "clock" | "idGen"> }, _optional: Record<string, never> = {}) {
   return { repo: deps.publishContentPeerRepo, sealer: deps.siteAssistantSecretSealer, keyring: deps.siteAssistantSecretKeyring, clock: deps.clock, idGen: deps.idGen };
+}
+
+/** Peer mutations share the route's existing identity scope and storage bindings across transports. */
+export function namedPeerMutationPorts({ deps }: { deps: Parameters<typeof peerWriteDeps>[0]["deps"] & Pick<PublishContentRouteDeps, "workspaceId" | "authorize"> }, _optional = {}) {
+  return {
+    ...adminRoutePortsWithoutEntity({ deps }), peerErrors: PEER_ERRORS,
+    updatePeer: (input: Parameters<typeof updatePublishContentPeer>[0]["input"]) => updatePublishContentPeer({ deps: peerWriteDeps({ deps }), input }),
+    deletePeer: (input: { workspaceId: string; id: string }) => deletePublishContentPeer({ deps: { repo: deps.publishContentPeerRepo }, input }),
+  };
 }
 
 /** Peer CRUD (list/create/update/delete), same order as before. An unmapped failure keeps the copy
  *  key the shared `mappedErrorResponse` used (`routes/publish-content/route-helpers`). */
 export const registerPublishContentPeerRoutes: PublishContentRouteRegistrar = ({ app, deps, errors }, _options = {}) => {
-  const base = { ...adminRoutePortsWithoutEntity({ deps }), peerErrors: PEER_ERRORS };
+  const base = namedPeerMutationPorts({ deps });
   const mount = adminRouteMountOptions({ operation: "routes/publish-content/route-helpers", authorization: "guarded" });
   const listPeers = (input: { workspaceId: string }, _o: Record<string, never> = {}) => listPublishContentPeers({ deps: { repo: deps.publishContentPeerRepo }, input });
   mountAdminJsonRoute({ app, errors, spec: peerListRoute, deps: { ...base, listPeers } }, mount);
   const createPeer = (input: Parameters<typeof createPublishContentPeer>[0]["input"], _o: Record<string, never> = {}) =>
     createPublishContentPeer({ deps: peerWriteDeps({ deps }), input });
   mountAdminJsonRoute({ app, errors, spec: peerCreateRoute, deps: { ...base, createPeer } }, mount);
-  const updatePeer = (input: Parameters<typeof updatePublishContentPeer>[0]["input"], _o: Record<string, never> = {}) =>
-    updatePublishContentPeer({ deps: peerWriteDeps({ deps }), input });
-  mountAdminJsonRoute({ app, errors, spec: peerUpdateRoute, deps: { ...base, updatePeer } }, mount);
-  const deletePeer = (input: { workspaceId: string; id: string }, _o: Record<string, never> = {}) => deletePublishContentPeer({ deps: { repo: deps.publishContentPeerRepo }, input });
-  mountAdminJsonRoute({ app, errors, spec: peerDeleteRoute, deps: { ...base, deletePeer } }, mount);
+  mountAdminJsonRoute({ app, errors, spec: peerUpdateRoute, deps: base }, mount);
+  mountAdminJsonRoute({ app, errors, spec: peerDeleteRoute, deps: base }, mount);
 };
 
 /** The destination routes' host-only collaborators: the grant file and the deploy-config candidate. */

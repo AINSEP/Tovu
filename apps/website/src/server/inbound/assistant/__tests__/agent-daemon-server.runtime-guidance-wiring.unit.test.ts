@@ -6,10 +6,10 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import test from "node:test";
 
 import { buildAssistantSubagentsOverlay, buildBaseSystemOverlay } from "../assistant-system-overlay.js";
-import { CLAUDE_IN_CHROME_ALLOWED_TOOLS, CLAUDE_IN_CHROME_GUIDANCE, PREFER_SUBAGENTS_GUIDANCE, SHORT_REPLY_GUIDANCE, DETAILED_REPLY_GUIDANCE, buildAssistantRuntimeGuidance, type AssistantRuntimeGuidanceInput } from "../assistant-runtime-guidance.js";
+import { CLAUDE_IN_CHROME_ALLOWED_TOOLS, CLAUDE_IN_CHROME_GUIDANCE, SHORT_REPLY_GUIDANCE, DETAILED_REPLY_GUIDANCE, buildAssistantRuntimeGuidance, type AssistantRuntimeGuidanceInput } from "../assistant-runtime-guidance.js";
 import { createScopeBridge, createScopePromptAugmenter } from "../agent-daemon-scope-runtime.js";
 import { createToolRegistry } from "@jini-ai/core";
-import { agentCapabilities, getAgentDef } from "@jini-ai/agent-runtime";
+import { agentCapabilities, getAgentDef, MULTIPLE_AGENTS_GUIDANCE } from "@jini-ai/agent-runtime";
 import { statementsFor, captureDaemonRun, daemonInitializer, evaluateDaemonExpression } from "./helpers/daemon-source.js";
 
 /**
@@ -132,7 +132,7 @@ test("the real overlay excludes engines without an injected MCP bridge", () => {
 
 test("ON + Claude Code + Task/Agent allowed: the run's overlay carries the delegation guidance", async () => {
   const { overlay } = await launchOverlay({ enabled: true, agentId: "claude", preferSubagents: true });
-  assert.ok(overlay.includes(PREFER_SUBAGENTS_GUIDANCE));
+  assert.ok(overlay.includes(MULTIPLE_AGENTS_GUIDANCE));
 });
 
 test("OFF, a denied Task/Agent, or a runtime without native subagents: no delegation guidance", async () => {
@@ -143,7 +143,7 @@ test("OFF, a denied Task/Agent, or a runtime without native subagents: no delega
   ]) {
     const { overlay } = await launchOverlay(input);
     assert.ok(overlay.length > 0, JSON.stringify(input));
-    assert.equal(overlay.includes(PREFER_SUBAGENTS_GUIDANCE), false, JSON.stringify(input));
+    assert.equal(overlay.includes(MULTIPLE_AGENTS_GUIDANCE), false, JSON.stringify(input));
   }
 });
 

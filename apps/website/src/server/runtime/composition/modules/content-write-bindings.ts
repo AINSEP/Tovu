@@ -69,7 +69,7 @@ export const contentWriteHostErrors = {
 };
 
 /** The id-or-slug lookup the post update and delete resolve the URL with. `deps.postRepo` is read per request. */
-export function postIdLookup({ deps }: { deps: ContentRouteDeps }, _optional: Record<string, never> = {}) {
+export function postIdLookup({ deps }: { deps: Pick<ContentRouteDeps, "postRepo"> }, _optional: Record<string, never> = {}) {
   return async (input: { workspaceId: string; idOrSlug: string }) => (await getAdminPostByIdOrSlug({ deps: { repo: deps.postRepo }, input })).post.id;
 }
 
