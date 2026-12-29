@@ -465,7 +465,7 @@ async function addLocalTrace(
   const secrets = [...state.secrets];
   const local = state.path ? tracePorts({
     path: state.path, env, registry,
-    host: state.host, warn: state.warn, secrets, role: state.required.processRole === "daemon" ? "daemon" : "site-server",
+    host: state.host, warn: state.warn, secrets, processRole: state.required.processRole,
   }, state.testProbe) : undefined;
   const failureRecords = installedSiteFailureRecords({ dataDir: state.required.localFailureDataDir, env }, { secrets });
   state.secrets.clear();

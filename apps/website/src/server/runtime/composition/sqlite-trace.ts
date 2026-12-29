@@ -101,13 +101,13 @@ async function register(registry: PluginContributionRegistry) {
   return loaded.loaded;
 }
 
-export async function initializeTrace({ path, env, registry, host, warn, secrets, role = "site-server" }: {
+export async function initializeTrace({ path, env, registry, host, warn, secrets, processRole = "server" }: {
   path: string; env: NodeJS.ProcessEnv; registry: PluginContributionRegistry; host: PluginProviderHost;
-  role?: "site-server" | "daemon";
+  processRole?: "server" | "daemon";
   warn: Warn; secrets: readonly string[];
 }, _optional = {}) {
   const leases: PluginProviderLease[] = [];
-  const traceData = createLocalTraceDiagnostics({ path, role });
+  const traceData = createLocalTraceDiagnostics({ path, role: processRole === "daemon" ? "daemon" : "site-server" });
   const dispose = async () => {
     traceData.stop();
     await Promise.all(leases.map(lease => lease.dispose({})));
