@@ -41,6 +41,15 @@ async function collectionEntryRoute({ id }: { id: string }): Promise<ResolvedPag
   return { params: { contentTypeKey: entry.type, entryId: entry.id } };
 }
 
+/** The Media screen's exact-asset read; it answers only for an asset that is not in the trash. */
+async function mediaRoute({ id }: { id: string }): Promise<ResolvedPageEntity | null> {
+  const grid = await unlessMissing({
+    read: mediaApi.listMediaGrid({ tab: "all", orderBy: "created" }, { itemId: id }),
+  });
+  const asset = grid?.media.find(row => row.id === id);
+  return asset ? { params: {}, query: { id: asset.id } } : null;
+}
+
 /** Product lookups use the same authenticated read APIs as each editor. A missing row refuses
  * navigation; an authorization or transport error propagates. No handle suffix is constructed. */
 const lookups: Readonly<Record<string, (required: { id: string }) => Promise<ResolvedPageEntity | null>>> = {
@@ -50,18 +59,8 @@ const lookups: Readonly<Record<string, (required: { id: string }) => Promise<Res
     if (!plugin) return null;
     return { params: {}, query: { tab: "installed" }, control: { query: plugin.pluginId, role: "button", intent: "details" } };
   },
-  "media-asset": async ({ id }, _options = {}) => {
-    const grid = await unlessMissing({
-      read: mediaApi.listMediaGrid({ tab: "all", orderBy: "created" }, { itemId: id }),
-    });
-    const asset = grid?.media.find(row => row.id === id);
-    return asset ? { params: {}, query: { id: asset.id } } : null;
-  },
-  // The Media screen's exact-asset read; it answers only for an asset that is not in the trash.
-  media: async ({ id }, _options = {}) => {
-    const { media } = await mediaApi.listMediaGrid({ tab: "all", orderBy: "created" }, { itemId: id });
-    return media.length ? { params: {}, query: { id } } : null;
-  },
+  "media-asset": mediaRoute,
+  media: mediaRoute,
   page: async ({ id }, _options = {}) => {
     const post = (await unlessMissing({ read: pagesApi.getPage({ id }) }))?.post;
     return post ? { params: { slug: pageAdminHandle({ page: post }) } } : null;

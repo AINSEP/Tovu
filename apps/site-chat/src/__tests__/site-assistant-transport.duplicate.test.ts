@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { getEventListeners } from "node:events";
 import { describe, it } from "node:test";
+import { createApiErrorResponse } from "@jini-ai/protocol";
 import type { RunHandlers, StartRunInput } from "@jini-ai/chat/react";
 import { createSiteAssistantTransport } from "../site-assistant-transport";
 
@@ -44,6 +45,19 @@ describe("visitor duplicate settlement", () => {
     t.mock.timers.tick(500);
     await flush();
     assert.deepEqual(f.calls, ["duplicate"], "abort, agent rejection and old idle timer stay silent");
+  });
+
+  it("settles a canonical server duplicate without a reply or an error", async () => {
+    const code = "DUPLICATE_TURN";
+    const body = createApiErrorResponse({ error: { code, message: "The site already received this message." } });
+    const f = fixture({ response: Response.json(body, { status: 409 }) });
+
+    await f.transport.startRun(f.input, f.handlers);
+    await f.settled;
+    await flush();
+
+    assert.deepEqual(f.calls, ["duplicate"]);
+    assert.deepEqual(f.duplicates, [{ outcome: "duplicate", code, turnId: "user-message-0001", attemptId: "attempt-0001" }]);
   });
 
   for (const [status, body] of [
