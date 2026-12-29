@@ -12,7 +12,8 @@ import { createRouteDeps } from "#src/server/runtime/composition/app";
 type Boot = Awaited<ReturnType<NonNullable<RunExportCommandOptional["bootSiteDir"]>>>;
 
 const PAGE = '<!doctype html><html><head></head><body><a href="/about">About</a><a href="/signin">Sign in</a>'
-  + '<form method="post" action="/forms/contact/submit"><button>Send</button></form></body></html>';
+  + '<form method="post" action="/forms/contact/submit"><button>Send</button></form>'
+  + '<form method="post" action="/api/site/comments"><button>Comment</button></form></body></html>';
 
 test("tovu export disables forms that need a server and warns about each page", async t => {
   const out = await mkdtemp(path.join(tmpdir(), "tovu-export-forms-"));
@@ -44,6 +45,7 @@ test("tovu export disables forms that need a server and warns about each page", 
   assert.doesNotMatch(html, /\baction=|method="post"/);
   assert.ok(errors.some(line => line.includes("dropped action on /about: /forms/contact/submit (needs-server)")), "The export reports the form action it dropped");
   const warnings = errors.join("");
+  assert.match(warnings, /dropped action on \/about: \/api\/site\/comments \(needs-server\)\. This route will not work on a static host\./);
   assert.match(warnings, /dropped action on \/about: \/forms\/contact\/submit \(needs-server\)\. This route will not work on a static host\./);
   assert.match(warnings, /dropped href on \/about: \/signin \(needs-server\)\. This route will not work on a static host\./);
 });
