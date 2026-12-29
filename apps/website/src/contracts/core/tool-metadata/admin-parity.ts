@@ -179,6 +179,10 @@ export const themeSaveOriginalMetadata = {
 
 /** A plugin's "Preview" on a draft; nothing is saved. */
 export const pluginPreviewMetadata = {
+  plugins_get_preview_status: {
+    search: { keywords: "plugin draft analysis preview enabled status", queries: ["Is the content analysis plugin ready to preview drafts?"] },
+    approval: { class: "read", confirmation: "direct" },
+  },
   plugins_preview_before_save: {
     search: { keywords: "preview what a plugin would add to a draft before saving", queries: ["What would that plugin add to this draft?"] },
     approval: { class: "read", confirmation: "direct" },
