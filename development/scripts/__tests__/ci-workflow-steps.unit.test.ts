@@ -34,6 +34,11 @@ test('the SDK build used by CI compiles with tsrs', () => {
   assert.match(sdk.scripts.build, /^tsrs\s/);
 });
 
+test('the contracts build invoked during CI installs compiles with tsrs', () => {
+  const contracts = JSON.parse(readFileSync('packages/contracts/package.json', 'utf8'));
+  assert.match(contracts.scripts.build, /^tsrs\s/);
+});
+
 test('no workflow takes its base from the pull request payload, which can be behind the merge commit', () => {
   for (const name of readdirSync('.github/workflows')) {
     assert.doesNotMatch(readFileSync(path.resolve('.github/workflows', name), 'utf8'), /pull_request\.base\.sha/, name);
