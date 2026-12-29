@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import "../../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
-import { createContributionRegistry, type ToolExecutionOptions, type ToolRegistration } from "@jini-ai/core";
+import { createContributionRegistry, type ToolExecutionContext, type ToolExecutionOptions, type ToolRegistration } from "@jini-ai/core";
 import { createSurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
 import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
 import { createSystemClock } from "@jini-ai/platform/system";
+import { CONTENT_ENTRY_MAX_BODY_BYTES } from "@jini-ai/cms/admin-http/limits";
 import { createPublishContentPeer, saveConnectedDestination } from "@jini-ai/cms/publish/content/peer-registry";
 import { AesGcmSecretSealer, fingerprintSiteKeyHex } from "@jini-ai/platform/secrets";
 import { set } from "@jini-ai/core/settings";
@@ -56,10 +57,13 @@ async function harness(configure?: (deps: ReturnType<typeof createRouteDeps>) =>
   const surfaceExchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: { newId: () => "exchange-1" }, defaultChannel: "mcp-ui" });
   const registrations: ToolRegistration[] = buildAssistantToolRegistrations(toAssistantRegistryDeps({ routeDeps: deps }),
     { surfaces: { surfaceExchanges }, options: { contributions } });
-  const call = async (toolId: string, as: string = principalId, input: Record<string, unknown> = {}, options: ToolExecutionOptions = {}): Promise<any> => {
+  const call = async (
+    toolId: string, as: string = principalId, input: Record<string, unknown> = {}, options: ToolExecutionOptions = {},
+    context: Pick<ToolExecutionContext, "noteDurableChange"> = {},
+  ): Promise<any> => {
     const registration = registrations.find((candidate) => candidate.descriptor.id === toolId);
     assert.ok(registration, `expected '${toolId}' to be wired`);
-    return registration.handler({ executionId: "exec-1", principal: { id: as }, run: { id: "run-1" }, signal: new AbortController().signal, input }, options);
+    return registration.handler({ executionId: "exec-1", principal: { id: as }, run: { id: "run-1" }, signal: new AbortController().signal, input, ...context }, options);
   };
   const keyring = new InMemoryKeyring();
   const secrets = { sealer: new AesGcmSecretSealer({ keyring }), keyring, clock: deps.clock };
@@ -136,6 +140,25 @@ test("renaming a named publishing peer keeps its saved credential and requires t
   assert.deepEqual(answer, { id, label: "Test site", hasSavedKey: true });
   assert.deepEqual((await repo.findById(selected))?.sealed, original.sealed);
   assertNoPartOf(answer, PEER_KEY);
+});
+
+test("peer changes record a durable change only after success", async (t) => {
+  const { call, principalId, id, surfaceExchanges } = await namedPeerHarness();
+  const noteDurableChange = t.mock.fn();
+  const toolId = "publish_content_rename_peer";
+  await assert.rejects(() => call(toolId, principalId, { peerId: "absent", label: "New name" }, {}, { noteDurableChange }));
+  assert.equal(noteDurableChange.mock.callCount(), 0);
+
+  assert.deepEqual(await call(toolId, principalId, { peerId: id, label: "New name" }, {}, { noteDurableChange }),
+    { id, label: "New name", hasSavedKey: true });
+  assert.equal(noteDurableChange.mock.callCount(), 1);
+
+  const deleteToolId = "publish_content_delete_peer";
+  const deleted = await call(deleteToolId, principalId, { peerId: id }, { emitSurface: async () => {
+    surfaceExchanges.deliver({ exchangeId: "exchange-1", principalId, params: { decision: "confirm" } }, { toolId: deleteToolId });
+  } }, { noteDurableChange });
+  assert.deepEqual(deleted, { deleted: true });
+  assert.equal(noteDurableChange.mock.callCount(), 2);
 });
 
 test("removing a named publishing peer refuses without approval and confirms only the selected peer", async () => {
@@ -512,6 +535,21 @@ test("an autosave can be parked with its original post version and read by slug"
   assert.equal((await deps.postRepo.findById({ workspaceId: deps.workspaceId, id: post.id }))?.title, "Autosave fixture");
 });
 
+test("the autosave tool observes the editor body limit and reports only applied writes", async (t) => {
+  const { call, principalId, post } = await autosaveHarness();
+  const toolId = "content_autosave_write";
+  const input = { ...AUTOSAVE, postId: post.id, baseVersion: post.version };
+  const noteDurableChange = t.mock.fn();
+  const tooLarge = { ...input, bodyHtml: "x".repeat(CONTENT_ENTRY_MAX_BODY_BYTES) };
+  await assert.rejects(() => call(toolId, principalId, tooLarge, {}, { noteDurableChange }), /Content too large to save/);
+  assert.deepEqual(await call(toolId, principalId, { ...input, baseVersion: post.version + 1 }, {}, { noteDurableChange }), { applied: false });
+  assert.deepEqual(await call("content_autosave_read", principalId, { postId: post.id }), { autosave: null });
+  assert.equal(noteDurableChange.mock.callCount(), 0);
+
+  assert.deepEqual(await call(toolId, principalId, input, {}, { noteDurableChange }), { applied: true });
+  assert.equal(noteDurableChange.mock.callCount(), 1);
+});
+
 test("discarding an autosave waits for the operator's approval", async () => {
   const { call, principalId, deps, surfaceExchanges, post, snapshot } = await autosaveHarness();
   const key = { workspaceId: deps.workspaceId, id: post.id };
@@ -528,4 +566,23 @@ test("discarding an autosave waits for the operator's approval", async () => {
     } });
     assert.deepEqual(await deps.postRepo.readAutosave(key), decision === "confirm" ? null : snapshot);
   }
+});
+
+test("only confirming the autosave discard records a durable change", async (t) => {
+  const { call, principalId, deps, surfaceExchanges, post, snapshot } = await autosaveHarness();
+  const key = { workspaceId: deps.workspaceId, id: post.id };
+  assert.deepEqual(await deps.postRepo.writeAutosave({ ...key, snapshot }), { applied: true });
+  const toolId = "content_autosave_clear";
+  const noteDurableChange = t.mock.fn();
+  const click = (decision: "cancel" | "confirm") => call(toolId, principalId, { postId: post.id }, {
+    emitSurface: async () => {
+      surfaceExchanges.deliver({ exchangeId: "exchange-1", principalId, params: { decision } }, { toolId });
+    },
+  }, { noteDurableChange });
+  await click("cancel");
+  assert.equal(noteDurableChange.mock.callCount(), 0);
+  assert.deepEqual(await deps.postRepo.readAutosave(key), snapshot);
+  assert.deepEqual(await click("confirm"), { ok: true });
+  assert.equal(noteDurableChange.mock.callCount(), 1);
+  assert.equal(await deps.postRepo.readAutosave(key), null);
 });

@@ -77,6 +77,28 @@ test('compiler failure stops the build before metadata emission and asset stagin
   } finally { rmSync(repoRoot, { recursive: true, force: true }); }
 });
 
+test('the portable build explains how to run it when npm did not provide an entrypoint', () => {
+  assert.throws(() => buildServer({ repoRoot: tmpdir() }, { npmCli: '' }), /Run this script through npm run build:server/);
+});
+
+test('a real npm child exit retains its status and stops before staging', () => {
+  const repoRoot = mkdtempSync(path.join(tmpdir(), 'tovu-build-child-exit-'));
+  try {
+    const npmCli = path.join(repoRoot, 'npm-fixture.cjs');
+    writeFileSync(npmCli, 'process.exit(7);');
+    assert.throws(() => buildServer({ repoRoot }, { npmCli }), /Build step failed \(7\)/);
+    assert.equal(existsSync(path.join(repoRoot, 'dist')), false);
+  } finally { rmSync(repoRoot, { recursive: true, force: true }); }
+});
+
+test('a process launch failure retains its filesystem error', () => {
+  const root = mkdtempSync(path.join(tmpdir(), 'tovu-build-child-launch-'));
+  try {
+    const uncreatedWorkspace = path.join(root, 'absent-workspace');
+    assert.throws(() => buildServer({ repoRoot: uncreatedWorkspace }, { npmCli: 'npm-fixture.cjs' }), { code: 'ENOENT' });
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
 /** Portable content root plus one plugin package; npm's file listing is replaced by `files`. */
 function packagedRepo(prefix) {
   const repoRoot = mkdtempSync(path.join(tmpdir(), prefix));

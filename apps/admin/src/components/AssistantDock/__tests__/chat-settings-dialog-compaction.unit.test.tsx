@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@/__tests__/fetch-query-render";
+import { act, fireEvent, render, screen, waitFor } from "@/__tests__/fetch-query-render";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { HISTORY_COMPACTION_INFO } from "@jini-ai/chat/react";
 import { assistantLiveChatsApi } from "../../../lib/admin-http/assistant-live-chats-api";
@@ -105,4 +105,74 @@ it("reads and writes Use multiple agents through the existing per-person prefere
   await waitFor(() => expect(write).toHaveBeenCalledExactlyOnceWith({
     namespace: "core.interface", key: "preferSubagents", scope: "user", valueJson: true,
   }));
+});
+
+it("shows recovery copy when the shared multiple-agents preference cannot be saved", async () => {
+  vi.spyOn(settingsApi, "getSettingsEffective").mockResolvedValue({ data: [] } as never);
+  vi.spyOn(settingsApi, "setSetting").mockRejectedValue(new Error("Private storage description"));
+  render(<ChatSettingsDialogWithCompaction {...dialogProps} />);
+  const box = await behaviorSwitch("Use multiple agents");
+  expect(box).toBeChecked();
+
+  fireEvent.click(box);
+
+  expect(await screen.findByText("Could not save the change. Try again.")).toBeInTheDocument();
+  expect(box).toBeChecked();
+  expect(screen.queryByText("Private storage description")).not.toBeInTheDocument();
+});
+
+it("keeps unavailable site switches hidden when their reads fail", async () => {
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  vi.spyOn(settingsApi, "getSettingsEffective").mockImplementation(async ({ namespace }) => {
+    if (namespace === "core.interface") return { data: [] } as never;
+    throw new Error("Private storage description");
+  });
+  vi.spyOn(assistantLiveChatsApi, "status").mockRejectedValue(new ApiError({ message: "", status: 503 }));
+  render(<ChatSettingsDialogWithCompaction {...dialogProps} />);
+
+  expect(await behaviorSwitch("Use multiple agents")).toBeInTheDocument();
+  await waitFor(() => {
+    expect(warn).toHaveBeenCalledWith("Could not load the chat setting.");
+    expect(warn).toHaveBeenCalledWith("Could not check whether the host locks live chats.");
+  });
+  expect(screen.queryByText(/Always on/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/Compact chat history/)).not.toBeInTheDocument();
+  expect(screen.queryByText("Private storage description")).not.toBeInTheDocument();
+});
+
+it.each(["responses", "errors"] as const)("ignores workspace and host %s that arrive after the dialog closed", async (completion) => {
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  // Hold both reads until the closed dialog has run its effect cleanup.
+  let releaseReads!: () => void;
+  const afterClose = new Promise<void>(resolve => { releaseReads = resolve; });
+  const read = vi.spyOn(settingsApi, "getSettingsEffective").mockImplementation(async ({ namespace }) => {
+    if (namespace === "core.interface") return { data: [] } as never;
+    await afterClose;
+    if (completion === "errors") throw new Error("Workspace response arrived after close");
+    return { data: [{ key: "always_on", value: false }] } as never;
+  });
+  const readStatus = vi.spyOn(assistantLiveChatsApi, "status").mockImplementation(async () => {
+    await afterClose;
+    if (completion === "errors") throw new Error("Host response arrived after close");
+    return { locked: true };
+  });
+  const { rerender } = render(<ChatSettingsDialogWithCompaction {...dialogProps} />);
+  expect(read).toHaveBeenCalledWith({ namespace: "core.assistant-live-chats" });
+  expect(readStatus).toHaveBeenCalled();
+  rerender(<ChatSettingsDialogWithCompaction {...dialogProps} open={false} />);
+
+  await act(async () => {
+    releaseReads();
+    await afterClose;
+  });
+  expect(warn).not.toHaveBeenCalledWith("Could not load the chat setting.");
+  expect(warn).not.toHaveBeenCalledWith("Could not check whether the host locks live chats.");
+
+  read.mockResolvedValue({ data: [] } as never);
+  readStatus.mockResolvedValue({ locked: false });
+  rerender(<ChatSettingsDialogWithCompaction {...dialogProps} open />);
+
+  const box = await alwaysOnSwitch();
+  expect(box).toBeChecked();
+  expect(box).toBeEnabled();
 });
