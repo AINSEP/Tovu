@@ -19,6 +19,7 @@ export interface BootFailurePorts {
   /** `openSites.size`. */
   openSiteCount: () => number;
   quit: () => void;
+  closeFailureRecords?: (() => Promise<void>) | undefined;
   exit: (required: { code: number }) => void;
 }
 
@@ -44,8 +45,16 @@ export async function reportBootFailure({ error, ports }: { error: unknown; port
   // multi-dir launch failing after an earlier one succeeded), `app.quit()` stays exactly as before
   // so `before-quit` still gets the chance to stop that child gracefully; that path's exit code is
   // unchanged pre-existing behavior, not something this fix touches.
-  if (ports.openSiteCount() === 0) ports.exit({ code: 1 });
-  else ports.quit();
+  if (ports.openSiteCount() !== 0) {
+    ports.quit();
+    return;
+  }
+  // A hard exit bypasses before-quit. Drain the reference while the desktop process is still alive.
+  try {
+    await ports.closeFailureRecords?.();
+  } finally {
+    ports.exit({ code: 1 });
+  }
 }
 
 /**
@@ -62,6 +71,7 @@ export function buildSelftestTracker({ expectedCount, log, logError, setExitCode
   logError: (required: { message: string }) => void;
   setExitCode: (required: { code: number }) => void;
   quit: () => void;
+  closeFailureRecords?: (() => Promise<void>) | undefined;
 }, _optional = {}): SelftestTracker {
   return createSelftestTracker({ expectedCount, callbacks: {
     onWindowLoaded: ({ url, title }) => {

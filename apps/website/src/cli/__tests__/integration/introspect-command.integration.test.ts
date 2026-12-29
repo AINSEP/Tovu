@@ -54,7 +54,8 @@ test("tovu introspect: exits 0 and prints valid JSON describing init/serve/expor
     // "owner-store status|list|put|import" (980a5fcbc, 788ba37b8; secrets only on stdin) and
     // "site rename" (9e6fca547) are registered ahead of it.
     // Owner recovery also registers delete/disconnect and reset-owner; keep both inventories exact.
-    ["owner-store status", "owner-store list", "owner-store put", "owner-store delete", "owner-store import", "owner-store disconnect", "reset-owner", "site rename", "import", "import-local", "sites move-home", "plugin install", "plugin integrity", "hooks list", "permissions list", "init", "agent-plugins token-sign-in", "storage report", "storage move", "storage clean", "storage capabilities", "adopt", "serve", "export", "theme validate", "theme migrate", "theme generate-index", "theme sync-originals", "theme normalize-build", "deploy config"],
+    // The local failure lookup is a real command with the same discovery path as the site commands.
+    ["owner-store status", "owner-store list", "owner-store put", "owner-store delete", "owner-store import", "owner-store disconnect", "reset-owner", "site rename", "import", "import-local", "sites move-home", "plugin install", "plugin integrity", "hooks list", "permissions list", "init", "agent-plugins token-sign-in", "storage report", "storage move", "storage clean", "storage capabilities", "adopt", "failure-record", "serve", "export", "theme validate", "theme migrate", "theme generate-index", "theme sync-originals", "theme normalize-build", "deploy config"],
     "introspect must list the real registered commands (nested subcommands flattened to their full invocation path), and exclude itself/help"
   );
 
@@ -92,6 +93,7 @@ test("tovu introspect --format mcp: exits 0 and prints valid MCP tool definition
     "tovu_storage_clean",
     "tovu_storage_capabilities",
     "tovu_adopt",
+    "tovu_failure-record",
     "tovu_serve",
     "tovu_export",
     "tovu_theme_validate",

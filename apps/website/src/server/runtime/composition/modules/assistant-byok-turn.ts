@@ -1,4 +1,5 @@
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
+import { redactedTovuError } from "@tovu/contracts/diagnostics-redaction";
 import { markTerminalResponse } from "#src/server/inbound/shared/request-admissions";
 import { maskSecretsAndPaths } from "#src/server/inbound/shared/refusal-reason";
 import { reportAutomaticPreflightFailure } from "./assistant-plugin-preflight-diagnostics.js";
@@ -142,8 +143,8 @@ function endByokResponse({ res, lowered, reason }: { res: Response; lowered: boo
   res.end();
 }
 
-function createByokFailureWriter({ res, reporter, runId, credential, abort }: {
-  res: Response; reporter: ErrorReporter; runId: string; credential: ResolvedByokCredential; abort: AbortController;
+function createByokFailureWriter({ res, reporter, runId, credential, messages, abort }: {
+  res: Response; reporter: ErrorReporter; runId: string; credential: ResolvedByokCredential; messages: readonly ProviderChatMessage[]; abort: AbortController;
 }, _optional = {}): { reported: () => boolean; write: (required: { error: unknown }) => void } {
   let errorId: string | undefined;
   return {
@@ -151,7 +152,9 @@ function createByokFailureWriter({ res, reporter, runId, credential, abort }: {
     write: ({ error }) => {
       if (errorId || abort.signal.aborted || res.destroyed || res.writableEnded) return;
       // Latch before writing so an emitted error and a subsequent throw keep one incident and frame.
-      ({ errorId } = reporter.record({ error, step: "Finish assistant reply", operation: "assistant.run" }, {
+      // A provider can echo chat text. Mask it in the thrown value so ordinary chat words cannot erase fixed incident labels.
+      const safeError = redactedTovuError({ error }, { exactSecrets: [credential.apiKey, ...messages.map(({ content }) => content)] });
+      ({ errorId } = reporter.record({ error: safeError, step: "Finish assistant reply", operation: "assistant.run" }, {
         exactSecrets: [credential.apiKey], attributes: { agent: credential.protocol, runId },
       }));
       markTerminalResponse({ res }, { errorId });
@@ -296,7 +299,7 @@ async function runWatchedByokTurn({ req, res, context, abort }: {
     if (!setup) return;
     const { credential } = setup;
     const run = { id: randomUUID() };
-    const failure = createByokFailureWriter({ res, reporter: context.reporter, runId: run.id, credential, abort });
+    const failure = createByokFailureWriter({ res, reporter: context.reporter, runId: run.id, credential, messages: setup.messages, abort });
     try {
       beginStream({ req, res });
       await runLiveByokTurn({ req, res, context, abort, setup, run, failure });
