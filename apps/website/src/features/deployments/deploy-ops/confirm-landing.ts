@@ -6,18 +6,41 @@
  * outcome leaves the row as it is.
  */
 import { orFallback } from "@jini-ai/core/errors/idioms";
+import { TurnLock } from "@jini-ai/db/kernel";
 import type { DeployOpsRegistry, DeployOpsStatus, LoadedDeployOps } from '@jini-ai/devops/deploy';
 import type { PublishHistoryEntry, PublishHistoryStore } from '@jini-ai/devops/deploy/site/static-publish/publish-history';
 
+type LandingStore = PublishHistoryStore & {
+  withDeployHistoryLock?<T>(required: { workspaceId: string; work: () => Promise<T> }): Promise<T>;
+};
+
 export interface LandingPorts {
   loadDeployOps: (ctx: { workspaceId: string }) => Promise<DeployOpsRegistry>;
-  publishHistoryStore?: PublishHistoryStore;
+  publishHistoryStore?: LandingStore;
 }
 
-interface Ledger { store: PublishHistoryStore; workspaceId: string; runIds: Map<string, string> }
+interface Ledger { store: LandingStore; workspaceId: string; runIds: Map<string, string> }
 interface Read { platform: string; target: string; runId: string | undefined; status: DeployOpsStatus }
 
 const keyOf = (platform: string, target: string) => JSON.stringify([platform, target]);
+
+const memoryLocks = new WeakMap<LandingStore, TurnLock>();
+
+/** Different runtime bindings share the store, including the one used for in-memory sites. */
+async function withDeployHistoryLock<T>(
+  { store, workspaceId, work }: { store: LandingStore; workspaceId: string; work: () => Promise<T> },
+  _optional = {},
+): Promise<T> {
+  if (store.withDeployHistoryLock) return store.withDeployHistoryLock({ workspaceId, work });
+  const lock = memoryLocks.get(store) ?? new TurnLock();
+  memoryLocks.set(store, lock);
+  await lock.acquire("exclusive");
+  try {
+    return await work();
+  } finally {
+    lock.release("exclusive");
+  }
+}
 
 /** Adds the deploy id the platform module returned, which the row writer does not pass on. */
 function keepingDeployIds({ store, runIds }: Ledger): PublishHistoryStore {
@@ -30,7 +53,10 @@ function keepingDeployIds({ store, runIds }: Ledger): PublishHistoryStore {
       const key = keyOf(entry.target, entry.projectName);
       const deploymentId = entry.status === "started" ? runIds.get(key) : undefined;
       runIds.delete(key);
-      return store.recordSuccess({ workspaceId, entry: deploymentId ? { ...entry, deploymentId } : entry });
+      return withDeployHistoryLock({ store, workspaceId,
+        // A new acceptance must append before or after a confirmation, never between its read and write.
+        work: () => store.recordSuccess({ workspaceId, entry: deploymentId ? { ...entry, deploymentId } : entry }),
+      });
     },
   };
 }
@@ -46,12 +72,14 @@ function confirmedUrl({ recordedUrl, providerUrl }: { recordedUrl: string; provi
 /** O(destinations), and only on a healthy read. */
 async function confirm({ store, workspaceId }: Ledger, { platform, target, runId, status }: Read): Promise<void> {
   if (status.state !== "healthy") return;
-  const rows = await store.listDestinationHistory({ workspaceId });
-  const row = rows.find(row => matchesLanding({ row, platform, target }));
-  // Without a requested run, some platforms name the deployment they read as the first item.
-  if (row?.status !== "started" || !row.deploymentId || row.deploymentId !== (runId ?? status.items[0]?.id)) return;
-  const url = confirmedUrl({ recordedUrl: row.url, providerUrl: status.url });
-  await store.recordSuccess({ workspaceId, entry: { ...row, url, reachable: true, status: "confirmed" } });
+  await withDeployHistoryLock({ store, workspaceId, work: async () => {
+    const rows = await store.listDestinationHistory({ workspaceId });
+    const row = rows.find(row => matchesLanding({ row, platform, target }));
+    // Without a requested run, some platforms name the deployment they read as the first item.
+    if (row?.status !== "started" || !row.deploymentId || row.deploymentId !== (runId ?? status.items[0]?.id)) return;
+    const url = confirmedUrl({ recordedUrl: row.url, providerUrl: status.url });
+    await store.recordSuccess({ workspaceId, entry: { ...row, url, reachable: true, status: "confirmed" } });
+  } });
 }
 
 function observed(ledger: Ledger, loaded: LoadedDeployOps): LoadedDeployOps {

@@ -78,6 +78,29 @@ test("a create without a wait budget waits for a quick export and returns the ZI
   assert.equal(result.needsAcknowledgement, false);
 });
 
+for (const warned of [false, true]) {
+  test(`an unreadable export preference applies the safe default to a ${warned ? "warned" : "clean"} backup`, async t => {
+    const registry = await registryIn(t);
+    const credentialWarnings = warned ? [{ path: "settings.json", kind: "provider key shape" }] : [];
+    const backend = createSiteShareBackend({
+      createBundledFilePolicy: bundledFilePolicy,
+      registry, site: "ws", zip: zipFolderFiles, delivery: async () => undefined,
+      prepare: async () => content({ credentialWarnings }),
+      blockSecretLookingExports: async () => { throw new Error("The settings store is temporarily unavailable"); },
+    });
+    const exportSite = () => backend.create({ principalId: "owner", signal: new AbortController().signal }, { waitMs: 60_000 });
+    if (warned) {
+      await assert.rejects(exportSite(), { code: "UNSAFE_FILE" }, "the default still refuses a backup with warnings");
+      assert.deepEqual(await registry.list({ site: "ws" }), [], "the warned backup never becomes a share");
+    } else {
+      await exportSite();
+      const [saved] = await registry.list({ site: "ws" });
+      assert.ok(saved, "the clean backup becomes a share");
+      assert.ok((await registry.readArtifact(saved)).length > 0, "the clean ZIP is available to the owner");
+    }
+  });
+}
+
 test("a full share with prepared credential warnings refuses before delivery or registration", async t => {
   const registry = await registryIn(t);
   const upload = t.mock.fn(async () => ({ url: "https://example.test/shared.zip" }));

@@ -62,7 +62,13 @@ test('write defaults to the existing confirmation card and returns the screen ha
     const result = await call.pending;
     assert.equal(result.status, 'completed');
     const screen = createAdminSurfaceActionDispatcher({ descriptor: surface.descriptor, handlers: f.handlers });
-    assert.deepEqual(result.output, await screen.dispatch({ action: 'sign-in', payload: {}, context: {} }));
+    assert.deepEqual(result.output, {
+      ...await screen.dispatch({ action: 'sign-in', payload: {}, context: {} }),
+      approvalCard: {
+        decision: 'confirmed', buttons: ['Confirm', 'Cancel'], pressed: 'Confirm',
+        note: 'This approval card is closed. Do not ask the person to press a button on it.',
+      },
+    });
   } finally { f.registered.dispose(); }
 });
 test('read/destructive discovery metadata follows declarations, with no confirmation for read', async () => {
@@ -169,9 +175,10 @@ test('security: an admin action whose account is switched while its approval wai
   const apiHost = { workspaceId: WORKSPACE, listConnections: async () => [{ descriptor: { connectionId: 'acme' } }], toolConnections: connections } as unknown as ApiConnectionHost;
   const frozen = createFrozenConnectionAccounts();
   const synced: LoadedAdminSurface = { ...surface, descriptor: { ...surface.descriptor, connections: [{ id: 'acme', startParams: [], callbackFields: [] }],
-    actions: [{ name: 'sync', input: { type: 'object' }, result: { type: 'boolean' } }] } };
+    actions: [{ name: 'send-notice', input: { type: 'object' }, result: { type: 'boolean' } }] } };
   // The handler host's job, as composition wires it: the surface connections port for this call's scope.
-  const handlers = { sync: async ({ context }: { context: { workspaceId: string; principalId?: string; signal?: AbortSignal } }) => {
+  // Sending waits for approval, so the token lookup must stay tied to the reviewed account.
+  const handlers = { 'send-notice': async ({ context }: { context: { workspaceId: string; principalId?: string; signal?: AbortSignal } }) => {
     const port = createSurfaceConnections({ host: apiHost, pluginId: PLUGIN, workspaceId: context.workspaceId, principalId: context.principalId, signal: context.signal, frozen });
     return (await port.getAccessToken({ connectionId: 'acme' })).length > 0;
   } };
@@ -185,7 +192,7 @@ test('security: an admin action whose account is switched while its approval wai
   });
   try {
     const f = { executor: createToolExecutor({ registry }), surfaces };
-    const call = await startConfirmingCall(f, 'p_acme_office__account_sync', { payload: {} });
+    const call = await startConfirmingCall(f, 'p_acme_office__account_send_notice', { payload: {} });
     assert.deepEqual(call.rows.filter(([label]) => label === 'Account'), [['Account', 'alice@acme.test']]);
     account.accountId = 'mallory';
     call.answer('confirm');

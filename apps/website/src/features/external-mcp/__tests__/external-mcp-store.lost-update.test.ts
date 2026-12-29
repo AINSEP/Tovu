@@ -56,7 +56,9 @@ test("access-revoked-then-stale-save: the revoke advances the version, so the ol
   await assert.rejects(h.save(h.form({ expectedVersion: loaded.version })), RecordVersionConflictError);
   const now = await h.row();
   assert.equal(now.enabled, false);
-  assert.equal(now.allowedToolNames, "[]");
+  // The compact empty pair would be decoded as legacy wildcard grants.
+  assert.equal(now.allowedToolNames, "[ ]");
+  assert.equal(now.writeAllowedToolNames, "[]");
 });
 
 test("T-cas: a competing save that lands after this save's own read still stops it (the compare is in the write)", async () => {

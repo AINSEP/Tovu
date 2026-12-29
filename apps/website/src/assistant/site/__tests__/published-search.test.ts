@@ -56,15 +56,22 @@ function repoOf({ rows }: { rows: readonly PostRecord[] }) {
   return { repo, lists: () => lists };
 }
 
-function toolsFor({ rows }: { rows: readonly PostRecord[] }, { siteSearch }: { siteSearch?: VisitorSiteSearch } = {}) {
+function toolsFor(
+  { rows }: { rows: readonly PostRecord[] },
+  { siteSearch, openScratch = openPostSearchScratch, reportError }: {
+    siteSearch?: VisitorSiteSearch;
+    openScratch?: typeof openPostSearchScratch;
+    reportError?: (required: { error: unknown }) => void;
+  } = {},
+) {
   const { repo, lists } = repoOf({ rows });
-  const postSearch = new InMemoryPostSearchIndex({ repo: repoOf({ rows }).repo, openScratch: openPostSearchScratch });
+  const postSearch = new InMemoryPostSearchIndex({ repo: repoOf({ rows }).repo, openScratch });
   const tools = createSiteAssistantTools({
     postRepo: repo,
     workspaceId: "ws",
     listPublishedPosts,
     memberAccess: anonymousMemberAccess(),
-    rankByText: createPublishedTextRanker({ workspaceId: "ws", postSearch }, { siteSearch }),
+    rankByText: createPublishedTextRanker({ workspaceId: "ws", postSearch }, { siteSearch, reportError }),
   });
   return { tools, lists };
 }
@@ -117,6 +124,19 @@ describe("visitor page-text search", () => {
     const { siteSearch } = siteSearchReturning({ ids: null });
     const result = await toolsFor({ rows: [OTHER, GUIDE] }, { siteSearch }).tools.search_published_entries({ query: PHRASE });
     assert.deepEqual(result.entries.map((entry) => entry.slug), ["lamp-guide"]);
+  });
+
+  it("finds a published entry by slug when the full-text index cannot open", async () => {
+    const failure = new Error("Search index is unavailable");
+    const errors: unknown[] = [];
+    const { tools } = toolsFor({ rows: [GUIDE, OTHER] }, {
+      openScratch: () => { throw failure; },
+      reportError: ({ error }) => { errors.push(error); },
+    });
+
+    const result = await tools.search_published_entries({ query: "lamp-guide" });
+    assert.deepEqual(result.entries.map(({ slug }) => slug), ["lamp-guide"], "the published slug remains searchable");
+    assert.deepEqual(errors, [failure], "the index failure still reaches diagnostics");
   });
 
   it("still matches part of a slug when no page text matches, and nothing hidden", async () => {
