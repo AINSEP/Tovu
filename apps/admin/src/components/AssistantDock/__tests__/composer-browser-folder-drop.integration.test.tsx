@@ -18,7 +18,7 @@ function BrowserDock() {
   const composer = useRef(null);
   const dropCapture = useRef<(event: DragEvent<HTMLElement>) => void>(null);
   const uploader = useAttachmentUploader({ t: translate });
-  useFolderDropBridge({ input: { composerHandle: composer, mode: "reference-only" }, onReady: handler => { dropCapture.current = handler; } });
+  useFolderDropBridge({ input: { composerHandle: composer }, onReady: handler => { dropCapture.current = handler; } });
   return (
     <aside onDropCapture={event => dropCapture.current?.(event)}>
       <ChatPane transport={transport} agents={[{ id: "codex", name: "Codex", available: true }]} uploadAttachments={uploader} />
