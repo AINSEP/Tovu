@@ -7,6 +7,7 @@ import { createRequire } from 'node:module';
 import { spawnSync } from 'node:child_process';
 
 const require = createRequire(import.meta.url);
+const compiler = path.join(path.dirname(require.resolve('tsrs/package.json')), 'bin/tsrs');
 const configUrl = new URL('../../../packages/contracts/tsconfig.json', import.meta.url);
 
 // Written before enabling incremental compilation: the second build rewrites index.js today.
@@ -21,7 +22,7 @@ test('admin predev leaves fresh contracts untouched and still emits changed sour
   const output = path.join(root, 'dist/index.js');
   await writeFile(source, 'export const revision = 1;');
   const build = () => {
-    const result = spawnSync(process.execPath, [require.resolve('typescript/bin/tsc'), '-p', root], { encoding: 'utf8' });
+    const result = spawnSync(process.execPath, [compiler, '-p', root], { encoding: 'utf8' });
     assert.equal(result.status, 0, result.stdout + result.stderr);
   };
   build();
