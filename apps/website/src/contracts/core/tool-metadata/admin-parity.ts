@@ -221,6 +221,10 @@ export const adminStatusMetadata = {
     search: { keywords: "assistant own ai key visitor chat model status", queries: ["Does the visitor chat have its AI key?"] },
     approval: { class: "read", confirmation: "direct" },
   },
+  deployment_list_publish_destinations: {
+    search: { keywords: "previous publish destination deployment history picker", queries: ["Where have I published this site before?"] },
+    approval: { class: "read", confirmation: "direct" },
+  },
   publish_content_list_peers: {
     search: { keywords: "destinations peers saved sites connected targets", queries: ["Which other sites are connected as destinations?"] },
     approval: { class: "read", confirmation: "direct" },

@@ -1760,9 +1760,8 @@
     },
     "GET /api/admin/v1/workspaces/:workspaceId/system/publish/destinations": {
       "tools": [
-        "deployment_get_static_publish_capabilities"
-      ],
-      "note": "Partial coverage. Reports each provider’s last successful publish, while the picker also includes prior destinations."
+        "deployment_list_publish_destinations"
+      ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/system/credential-copy": {
       "tools": [

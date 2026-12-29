@@ -116,6 +116,21 @@ test("publishing destinations are listed with their connection state and no key"
   await assert.rejects(() => call("publish_content_list_peers", "nobody"));
 });
 
+test("publish destinations include earlier projects and hide URL credentials", async () => {
+  const { deps, call } = await harness();
+  for (const projectName of ["first", "second"]) {
+    await deps.publishHistoryStore.recordSuccess({ workspaceId: deps.workspaceId, entry: {
+      kind: "deploy", target: "custom-server", projectName, url: `https://example.test/preview?token=${PATH_TOKEN}`,
+      reachable: true, status: "ready", publishedAt: "2026-01-01T00:00:00Z", triggeredBy: "admin_ui",
+    } });
+  }
+  const answer = await call("deployment_list_publish_destinations");
+  assert.deepEqual(answer.destinations.map((row: { label: string }) => row.label).sort(), ["first", "second"]);
+  assert.ok(answer.destinations.every((row: { url: string }) => row.url === "https://example.test"));
+  assertNoPartOf(answer, PATH_TOKEN);
+  await assert.rejects(() => call("deployment_list_publish_destinations", "nobody"));
+});
+
 test("subagents read as on only when the owner's permission and the person's preference are both on", async () => {
   const { deps, principalId, call } = await harness();
   await deps.settingsUiTabsReady;
