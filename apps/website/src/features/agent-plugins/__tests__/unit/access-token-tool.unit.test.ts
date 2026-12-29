@@ -3,6 +3,7 @@ import { createTempSiteLayoutFixture, testSiteLayoutContext } from "#src/__tests
 import { credentialSaveFixtureInput, credentialSaveFixtureRegistrations } from "../../../../__tests__/support/credential-save.js";
 import { saveAgentPluginToken, tovuTargetDeps } from "../../access-token-tool.js";
 import { requireTargetRow, resolveTarget, saveStaticAccessToken } from "@jini-ai/agent-plugins/connect";
+import { readExternalMcpToolGrants } from "@jini-ai/mcp/federation/hosted";
 import assert from "node:assert/strict";
 import test, { after } from "node:test";
 import type { SurfaceEmitter, ToolExecutionContext, ToolRegistration } from "@jini-ai/core";
@@ -115,7 +116,12 @@ async function setup(
       if (options.switchOnFails) throw new Error("activations file busy");
       connected.push(serverId);
       const row = await repo.findByServerId({ workspaceId: WORKSPACE, serverId });
-      if (row && (JSON.parse(row.allowedToolNames ?? "[]") as string[]).length === 0) await repo.upsert({ ...row, enabled: true, allowedToolNames: JSON.stringify(["list_tables"]) });
+      if (!row) return;
+      // Decode the connection's grants so a stored representation does not look like a tool name.
+      const grants = readExternalMcpToolGrants(row);
+      if (grants.allowedToolNames.length === 0 && grants.writeAllowedToolNames.length === 0) {
+        await repo.upsert({ ...row, enabled: true, allowedToolNames: JSON.stringify(["list_tables"]) });
+      }
     },
     isPluginOffByOperator: async () => options.pluginOffByOperator === true,
     // Never the real activations file (switch-on-saved-token.unit.test.ts covers that one).
@@ -257,7 +263,8 @@ test("AC-10/EC-03/EC-04: a valid token is probed at the declared URL, sealed as 
   assert.equal(row?.authMode, "static_env", "the fallback token supersedes the unfinished OAuth attempt on the same row");
   assert.ok(row?.sealedOAuth, "the token is stored sealed");
   assert.equal(row?.enabled, false, "a connection whose tool lists an operator already edited is left as they set it");
-  assert.equal(row?.allowedToolNames, JSON.stringify(["list_tables", "execute_sql"]), "operator lists carry forward unchanged");
+  assert.ok(row);
+  assert.deepEqual(readExternalMcpToolGrants(row).allowedToolNames, ["list_tables", "execute_sql"], "operator lists carry forward unchanged");
   assert.match(String(result.next), /Add-Ons → Integrations → External MCP/, "the result names the screen that switches it on");
   for (const [what, value] of Object.entries({ result, emitted, row })) {
     assert.ok(!JSON.stringify(value).includes(TOKEN), `the raw token must not appear in the ${what}`);
