@@ -43,9 +43,11 @@ export function createAttachmentRunFieldsResolver(ports: AttachmentPorts, _optio
 /**
  * Claims `attachmentIds` against `attachmentStore` and resolves the extra `AgentExecutor.run()`
  * fields the claimed batch contributes (`imagePaths`/`imageContents`/`uploadRoot`). Returns
- * `null` when it has already failed the run because no attachment store is ready; a claim or read
- * failure throws.
+ * `null` when the run should be aborted instead — this function has already called
+ * `runLifecycle.finish({status: "failed", ...})` and logged why in that case, mirroring the
+ * severity {@link onStarted}'s malformed-`contextRef` branch already gives a failure this early.
  * A no-op ({} fields) when `attachmentIds` is empty — the common case, no store round trip needed.
+ * Claim or read errors propagate to the caller, which reports them through the startup failure path.
  */
 async function resolveAttachmentRunFields(
   ports: AttachmentPorts,
