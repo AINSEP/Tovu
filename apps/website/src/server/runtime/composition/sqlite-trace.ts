@@ -11,6 +11,7 @@ import { createPluginModuleImporter, discoverPlugins, loadPlugin, siteEntryPath 
 import { resolveRuntimeMode } from "#src/contracts/core/runtime-mode";
 import { pluginHostBinding } from "#src/features/plugin-runtime/host-binding";
 import { openSqliteStatementDriver, sqliteTableNames } from "#src/platform/db/kernel/drivers/sqlite-statement-driver";
+import { createLocalTraceDiagnostics } from "./local-trace-diagnostics.js";
 import { diagnosticEnvironmentSecrets } from "./diagnostic-environment-secrets.js";
 import { admittedDiagnosticAttributes } from "#src/server/inbound/shared/diagnostic-metadata";
 
@@ -100,12 +101,17 @@ async function register(registry: PluginContributionRegistry) {
   return loaded.loaded;
 }
 
-export async function initializeTrace({ path, env, registry, host, warn, secrets }: {
+export async function initializeTrace({ path, env, registry, host, warn, secrets, role = "site-server" }: {
   path: string; env: NodeJS.ProcessEnv; registry: PluginContributionRegistry; host: PluginProviderHost;
+  role?: "site-server" | "daemon";
   warn: Warn; secrets: readonly string[];
 }, _optional = {}) {
   const leases: PluginProviderLease[] = [];
-  const dispose = async () => { await Promise.all(leases.map(lease => lease.dispose({}))); };
+  const traceData = createLocalTraceDiagnostics({ path, role });
+  const dispose = async () => {
+    traceData.stop();
+    await Promise.all(leases.map(lease => lease.dispose({})));
+  };
   let warned = false;
   const onFailure = ({ error }: { error: unknown }) => {
     if (warned) return;
@@ -118,20 +124,24 @@ export async function initializeTrace({ path, env, registry, host, warn, secrets
       return;
     }
     const snapshot = registry.list({}).find(item => item.pluginId === PLUGIN);
-    const input = { path, app: "tovu", scenario: env.TOVU_AI_TRACE_SCENARIO ?? "default", commit: commit() };
+    const input = { path, app: "tovu", scenario: env.TOVU_AI_TRACE_SCENARIO ?? "default", commit: traceData.commit ?? commit() };
     const factoryOptions = { open, exactSecrets: [...diagnosticEnvironmentSecrets({ env }), ...secrets], onFailure };
     const initialize = async (contract: "ai_trace" | "observability") => {
       // Host selection is by contract/id. Never lend a site-supplied factory the driver or secrets.
       const owner = registry.list({}).find(item => item.providers?.some(provider => provider.contract === contract && provider.id === ID));
       if (!snapshot || owner !== snapshot) throw new Error("The packaged SQLite trace provider is unavailable.");
-      const lease = await host.initialize({ contract, id: ID, input }, { factoryOptions });
+      // The AI writer samples run boundaries. Only the observability writer records the process launch.
+      const options = contract === "observability" ? { ...factoryOptions, ...traceData.factoryOptions }
+        : { ...factoryOptions, resourceSampling: traceData.resourceSampling };
+      const lease = await host.initialize({ contract, id: ID, input }, { factoryOptions: options });
       if (!lease) throw new Error("The SQLite trace provider was retired during startup.");
       leases.push(lease);
       return lease;
     };
     const ai = await initialize("ai_trace");
     const observability = await initialize("observability");
-    return { ai, observability, dispose };
+    traceData.start();
+    return { ai, observability, diagnostics: traceData.diagnostics, dispose };
   } catch (error) {
     await dispose();
     onFailure({ error });

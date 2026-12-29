@@ -36,7 +36,7 @@ export function openLocalFailureRecords({ dataDir, enabled, env }: FailureRecord
         incidentId: context.incidentId ?? (typeof incidentId === "string" ? incidentId : undefined) } });
     },
   };
-  return { port, enabled, close: record.dispose };
+  return { port, enabled, reader: enabled ? record.timings : undefined, close: record.dispose };
 }
 
 /** Installed desktop copies and production servers: a failure there is otherwise only a log line. */

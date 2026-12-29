@@ -146,6 +146,7 @@ test("a production server keeps queryable masked failure records with no setting
   off.reporter.record({ error: new Error("disabled fixture"), operation: "site.failure", step: "Read" });
   await off.ports.dispose({});
   assert.deepEqual(readdirSync(dir), []);
+  assert.equal(off.ports.savedReportReader, undefined);
 
   const on = await boot({ TOVU_RUNTIME_MODE: "production" }, dir);
   const { errorId } = on.reporter.record({ error: new Error("publish fixture"), operation: "site.failure", step: "Read" });
@@ -153,6 +154,9 @@ test("a production server keeps queryable masked failure records with no setting
   const file = openSqliteDatabase(join(dir, "failure-records", "errors.sqlite"), { readonly: true });
   try { assert.deepEqual(file.prepare("SELECT error_id FROM errors").all(), [{ error_id: errorId }]); }
   finally { file.close(); }
+  const saved = await on.ports.savedReportReader?.readError?.({ errorId });
+  assert.equal(saved?.outcome, "found");
+  assert.equal(saved?.row?.operation, "site.failure");
 });
 
 test("read-only failure storage warns once while production telemetry stays usable", async t => {
@@ -179,4 +183,26 @@ test("read-only failure storage warns once while production telemetry stays usab
   } finally {
     chmodSync(folder, 0o700);
   }
+});
+
+test("the server binds launch identity, process data and a crash report to the local trace reader", async t => {
+  const { path, boot } = fixture(t);
+  const { ports } = await boot({ TOVU_AI_TRACE_PATH: path });
+  const trace = ports.traceDiagnostics;
+  assert.ok(trace, "an opted-in trace exposes a saved-report reader and crash hook");
+  assert.equal(trace.reportCrash({ error: new Error("trace test crash"), reason: "uncaughtException" })?.saved, true);
+  await ports.dispose({});
+
+  const { launches } = await trace.reader.readLaunches();
+  assert.equal(launches.length, 1);
+  assert.match(launches[0]?.appVersion ?? "", /^\d+\.\d+\.\d+/);
+  assert.match(launches[0]?.commit ?? "", /^(?:[a-f0-9]{7,64}|unknown)$/);
+  // The fatal writer saves synchronously to its crash file. A clean boot imports that file.
+  const restarted = await boot({ TOVU_AI_TRACE_PATH: path });
+  await restarted.ports.dispose({});
+  const { rows: crashes } = await trace.reader.readCrashes();
+  assert.equal(crashes.length, 1);
+  assert.equal(crashes[0]?.launchId, launches[0]?.launchId);
+  const { rows: samples } = await trace.reader.readResourceSamples();
+  assert.ok(samples.some(sample => sample.pid === process.pid && (sample.rss ?? 0) > 0), "a process sample records its pid and RSS");
 });

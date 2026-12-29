@@ -5,6 +5,7 @@ import { createAsyncLocalSpanScope, createTracker, createTrackerWarning, createT
 import type { ConsentPluginContribution } from '@jini-ai/core/contracts/headless/site-cookie-consent';
 import { createHash } from 'node:crypto';
 import { createTelemetryDeliveryMonitor, describeTelemetryFailure, type ProviderTelemetryReport, type TelemetryTestResult } from "@jini-ai/observability";
+import type { ObservabilityReader } from "@jini-ai/core/contracts/observability-module";
 import type { Tracker } from "@jini-ai/core/contracts/site/diagnostics-observability";
 import { combineObservabilityPorts } from "@jini-ai/observability";
 import { createAiGenerationSink, createNoopProductAnalytics, fanOutProductAnalytics, withProductAnalyticsGuards, type ProductAnalyticsConsent, type ProductAnalyticsConsentRevision } from "@jini-ai/analytics/product";
@@ -144,6 +145,8 @@ export interface ProviderPluginPorts {
   sendTelemetryTest(required: { error: Error }, optional?: Record<string, never>): Promise<TelemetryTestResult>;
   /** Undefined when neither a trace nor analytics provider is declared; slots can activate live. */
   readonly aiTraceSink: AiTraceSink | undefined;
+  readonly savedReportReader?: ObservabilityReader;
+  readonly traceDiagnostics?: NonNullable<Awaited<ReturnType<typeof initializeTrace>>>["diagnostics"];
   appliesAt(required: { pluginId: string }, optional?: Record<string, never>): "now" | "restart" | "failed";
   reapply(required: { pluginId: string }, optional?: Record<string, never>): Promise<import("@jini-ai/plugins/host").PluginProviderApplyResult>;
   /** Idempotent; bounded per resource by the provider host. */
@@ -425,7 +428,8 @@ export async function bootProviderPlugins(required: BootProviderPluginsRequired,
   for (const event of state.initializations) void state.tracker.capture({ name: event.name, userId: event.userId }, { properties: event.properties });
   state.initializations.length = 0;
   let disposal: Promise<void> | undefined;
-  return { ...ports, formCollectionProviders: () => state.formCollectionRegistry,
+  return { ...ports, savedReportReader: failureRecords?.reader ?? trace?.diagnostics.reader,
+    traceDiagnostics: trace?.diagnostics, formCollectionProviders: () => state.formCollectionRegistry,
     paymentProviders: () => currentPaymentProviders(state),
     telemetryStatus: () => telemetryStatusOf(state),
     observabilityEnabled: () => failureRecords?.enabled || trace?.observability.isCurrent({}) || state.slots.some(slot => slot.contract === "observability" && slot.lease?.isCurrent({}) === true),
@@ -461,7 +465,7 @@ async function addLocalTrace(
   const secrets = [...state.secrets];
   const local = state.path ? tracePorts({
     path: state.path, env, registry,
-    host: state.host, warn: state.warn, secrets,
+    host: state.host, warn: state.warn, secrets, role: state.required.processRole === "daemon" ? "daemon" : "site-server",
   }, state.testProbe) : undefined;
   const failureRecords = installedSiteFailureRecords({ dataDir: state.required.localFailureDataDir, env }, { secrets });
   state.secrets.clear();
