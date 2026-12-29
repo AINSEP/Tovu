@@ -27,7 +27,9 @@ const FIXTURE = new URL("./extract-s6-g-plug.golden.json", import.meta.url);
 // The package documents maturity on both plugin rows, adds a disable-comments search phrase,
 // and makes required marks and partial outcomes readable on light cards. Word Count's own
 // advertised field describes the count only; Content Analyzer owns estimated reading time.
-const FIXTURE_SHA256 = "fbd8129b0ff2530c63817a675208cbb9fbc6f789ddb03f7ec668cfaf30a47ed7";
+// Jini 0.7.62 says a first install starts enabled unless the host turns that off; this host does, and
+// plugins_install's description now says so.
+const FIXTURE_SHA256 = "3979c97c17cf542ab7d780d288b2e7b3e7c3b610ce1423a6b5ec0a915e271b54";
 const frozenBytes = readFileSync(FIXTURE, "utf8");
 const frozen = JSON.parse(frozenBytes) as Record<string, unknown>;
 
