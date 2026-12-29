@@ -1,4 +1,5 @@
-import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
+import { formatErrorForLog } from "@jini-ai/core";
+import { TOVU_ERROR_REDACTION_OPTIONS } from "@tovu/contracts/secret-redaction";
 import { readDesktopIpcFailure, type DesktopIpcFailure } from "./desktop-ipc-failure.js";
 /** Preload's narrow DI adapter: Electron events and credentials never reach the listener. */
 import { SITE_THEME_PREVIEW_CHANNELS as channels, type SiteThemePreviewRefresh } from './project.js';
@@ -32,10 +33,10 @@ export function createSiteThemePreviewBridge(
       releaseListener();
       onFailure?.(failure);
     }, (error: unknown) => {
-      console.debug("Could not watch the theme preview", describeErrorForLog({ err: error }));
+      console.debug("Could not watch the theme preview", formatErrorForLog({ error }, TOVU_ERROR_REDACTION_OPTIONS));
       releaseListener();
     }).catch((error: unknown) => {
-      console.debug("Could not notify the theme preview watcher", describeErrorForLog({ err: error }));
+      console.debug("Could not notify the theme preview watcher", formatErrorForLog({ error }, TOVU_ERROR_REDACTION_OPTIONS));
     });
     return () => {
       if (closed) return;
@@ -44,7 +45,7 @@ export function createSiteThemePreviewBridge(
         const failure = readDesktopIpcFailure({ value });
         if (failure) onFailure?.(failure);
       }).catch((error: unknown) => {
-        console.debug("Could not release the theme preview watch", describeErrorForLog({ err: error }));
+        console.debug("Could not release the theme preview watch", formatErrorForLog({ error }, TOVU_ERROR_REDACTION_OPTIONS));
       });
     };
   };

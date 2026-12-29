@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@/__tests__/fetch-query-render";
+import { publishContentRefresh } from "@jini-ai/admin/shell/lib/content-refresh-bus";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
@@ -57,6 +58,19 @@ describe("held back on import: section", () => {
     const names = screen.getAllByRole("button", { name: /Foo Theme/ }).map((button) => button.getAttribute("aria-label"));
     expect(names).toHaveLength(2);
     expect(new Set(names).size).toBe(2);
+  });
+
+  it("held back on import: reflects a theme change made outside this screen", async () => {
+    const port = createFakeHeldBackThemesPort({ themes: [FOO] });
+    const list = vi.spyOn(port, "list");
+    await renderReady(port);
+    expect(screen.getByRole("button", { name: "Check Foo Theme" })).toBeInTheDocument();
+
+    list.mockResolvedValueOnce({ themes: [BAR], chosenThemeHeldBack: null });
+    act(() => publishContentRefresh({ resources: ["themes"] }));
+
+    expect(await screen.findByRole("button", { name: "Check Bar Theme" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Check Foo Theme" })).not.toBeInTheDocument();
   });
 
   it("held back on import: renders nothing when the list is empty", async () => {
