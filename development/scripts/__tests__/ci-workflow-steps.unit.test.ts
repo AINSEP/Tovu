@@ -29,6 +29,11 @@ test('the typechecks CI leaves to Jini Published Typecheck run there, on the sam
   }
 });
 
+test('the SDK build used by CI compiles with tsrs', () => {
+  const sdk = JSON.parse(readFileSync('packages/sdk/package.json', 'utf8'));
+  assert.match(sdk.scripts.build, /^tsrs\s/);
+});
+
 test('no workflow takes its base from the pull request payload, which can be behind the merge commit', () => {
   for (const name of readdirSync('.github/workflows')) {
     assert.doesNotMatch(readFileSync(path.resolve('.github/workflows', name), 'utf8'), /pull_request\.base\.sha/, name);
