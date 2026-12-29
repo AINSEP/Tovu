@@ -88,9 +88,10 @@ export function listThemeFilesWithStatus(
   const found: string[] = [];
   for (const file of walkThemeDir({ dir: base, depth: 0, walk })) {
     // Filtered here, not after the walk, so hidden files never use up the ceiling.
-    if (!keep(file)) continue;
-    found.push(file);
-    if (found.length > MAX_LISTED_FILES) break;
+    if (keep(file)) {
+      found.push(file);
+      if (found.length > MAX_LISTED_FILES) break;
+    }
   }
   return { files: found.slice(0, MAX_LISTED_FILES).sort(), truncated: walk.depthCut || found.length > MAX_LISTED_FILES };
 }
