@@ -28,6 +28,8 @@ export function resolvePreferSubagentsEffective(
   return preferSubagents && runtimeSupportsSubagents && subagentsEnabled;
 }
 
+/** Exact delegation guidance (owner decision 2026-10-21). */
+
 /** Guidance text when delegation is effective; empty otherwise. Pure, O(1). */
 export function buildPreferSubagentsGuidance({ effective }: { effective: boolean }, _options = {}): string {
   return effective ? MULTIPLE_AGENTS_GUIDANCE : "";
