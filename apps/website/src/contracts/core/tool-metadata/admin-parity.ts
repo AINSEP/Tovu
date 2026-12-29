@@ -179,6 +179,10 @@ export const themeSaveOriginalMetadata = {
 
 /** A plugin's "Preview" on a draft; nothing is saved. */
 export const pluginPreviewMetadata = {
+  plugins_get_preview_status: {
+    search: { keywords: "plugin draft analysis preview enabled status", queries: ["Is the content analysis plugin ready to preview drafts?"] },
+    approval: { class: "read", confirmation: "direct" },
+  },
   plugins_preview_before_save: {
     search: { keywords: "preview what a plugin would add to a draft before saving", queries: ["What would that plugin add to this draft?"] },
     approval: { class: "read", confirmation: "direct" },
@@ -221,6 +225,10 @@ export const adminStatusMetadata = {
     search: { keywords: "assistant own ai key visitor chat model status", queries: ["Does the visitor chat have its AI key?"] },
     approval: { class: "read", confirmation: "direct" },
   },
+  deployment_list_publish_destinations: {
+    search: { keywords: "previous publish destination deployment history picker", queries: ["Where have I published this site before?"] },
+    approval: { class: "read", confirmation: "direct" },
+  },
   publish_content_list_peers: {
     search: { keywords: "destinations peers saved sites connected targets", queries: ["Which other sites are connected as destinations?"] },
     approval: { class: "read", confirmation: "direct" },
@@ -228,5 +236,58 @@ export const adminStatusMetadata = {
   assistant_get_subagents_status: {
     search: { keywords: "subagents agent behavior delegate prefer subagents permission status", queries: ["Are subagents enabled?"] },
     approval: { class: "read", confirmation: "direct" },
+  },
+} as const satisfies ToolMetadataById;
+
+export const assistantProviderSettingsMetadata = {
+  assistant_set_execution_provider_settings: {
+    search: { keywords: "set choose assistant provider model my execution BYOK", queries: ["Use a different model for my assistant."] },
+    approval: { class: "edit", confirmation: "direct" },
+  },
+  assistant_set_visitor_provider_settings: {
+    search: { keywords: "set choose visitor public chat assistant provider model", queries: ["Change the model for my site's visitor assistant."] },
+    approval: { class: "edit", confirmation: "direct" },
+  },
+} as const satisfies ToolMetadataById;
+
+export const publishBackstopMetadata = {
+  publish_backstop_status: {
+    search: { keywords: "manual hand send backstop availability", queries: ["Can I send content by hand?"] },
+    approval: { class: "read", confirmation: "direct" },
+  },
+  publish_backstop_get_run: {
+    search: { keywords: "manual hand send backstop history details", queries: ["What did this hand-send change?"] },
+    approval: { class: "read", confirmation: "direct" },
+  },
+  publish_backstop_plan: {
+    title: "Send items for a publishing check",
+    summary: "Transfers the selected files or rows to the destination for review before publishing.",
+    search: { keywords: "stage plan manual hand send backstop files rows", queries: ["Check what this hand-send would change."] },
+    approval: { class: "publish", confirmation: "plan" },
+    mcpUi: { redeemable: true, exchangeOnly: true },
+  },
+  publish_backstop_send: {
+    title: "Publish a manual send",
+    summary: "Applies the staged files or rows to the destination site.",
+    search: { keywords: "publish manually send staged backstop items", queries: ["Publish the staged hand-send."] },
+    approval: { class: "publish", confirmation: "plan" },
+    mcpUi: { redeemable: true, exchangeOnly: true },
+  },
+  publish_backstop_undo: {
+    title: "Undo a manual send",
+    summary: "Reverses the send on this site and leaves any items that changed afterward in place.",
+    search: { keywords: "undo rollback restore manual hand send backstop", queries: ["Undo this hand-send."] },
+    approval: { class: "delete", confirmation: "plan" },
+    mcpUi: { redeemable: true, exchangeOnly: true },
+  },
+} as const satisfies ToolMetadataById;
+
+export const themeOriginalReleaseMetadata = {
+  theme_restore_original_release: {
+    title: "Restore the original generated theme files",
+    summary: "Replaces the generated files with their stored originals and removes generated files added since then.",
+    search: { keywords: "theme restore reset original compiled generated release files", queries: ["Restore the original generated files of this built theme."] },
+    approval: { class: "restore-over-existing", confirmation: "plan" },
+    mcpUi: { redeemable: true, exchangeOnly: true },
   },
 } as const satisfies ToolMetadataById;

@@ -37,6 +37,26 @@ export function restoreBuiltThemeGeneratedTree(
   required: { themeDir: string; themesRoot: string; manifest: Pick<ThemeManifest, "id" | "tier" | "build" | "apiVersion"> },
   _optional: Record<string, never> = {}
 ): { restoredFiles: string[] } {
+  const { themeDir } = required;
+  const { catalogDir, liveGenerated, catalogGenerated, manifestWrite } = prepareBuiltThemeRestore(required);
+  for (const relativePath of liveGenerated) {
+    rmSync(join(themeDir, relativePath), { force: true });
+  }
+  for (const relativePath of catalogGenerated) {
+    const dest = join(themeDir, relativePath);
+    mkdirSync(dirname(dest), { recursive: true });
+    copyFileSync(join(catalogDir, relativePath), dest);
+  }
+
+  if (manifestWrite) writeThemeFile(manifestWrite);
+  return { restoredFiles: catalogGenerated };
+}
+
+/** Resolve and check both file sets before any generated file is removed. */
+export function prepareBuiltThemeRestore(
+  required: { themeDir: string; themesRoot: string; manifest: Pick<ThemeManifest, "id" | "tier" | "build" | "apiVersion"> },
+  _optional = {},
+) {
   const { themeDir, themesRoot, manifest } = required;
   if (manifest.build?.source !== "compiled") {
     throw new ThemePathError({ message: "this theme is not a built release; there is no generated tree to restore" });
@@ -57,17 +77,7 @@ export function restoreBuiltThemeGeneratedTree(
   const catalogGenerated = listThemeFilesForRestore({ themeDir: catalogDir, themesRoot: catalogRoot }).filter((relativePath) => isGenerated({ relativePath }));
 
   const manifestWrite = prepareRestoredArtifactManifest({ ...required, catalogDir });
-  for (const relativePath of liveGenerated) {
-    rmSync(join(themeDir, relativePath), { force: true });
-  }
-  for (const relativePath of catalogGenerated) {
-    const dest = join(themeDir, relativePath);
-    mkdirSync(dirname(dest), { recursive: true });
-    copyFileSync(join(catalogDir, relativePath), dest);
-  }
-
-  if (manifestWrite) writeThemeFile(manifestWrite);
-  return { restoredFiles: catalogGenerated };
+  return { catalogDir, catalogRoot, liveGenerated, catalogGenerated, manifestWrite };
 }
 
 /** The stored original supplies the hashes and its own bytes must still pass the normal loader.

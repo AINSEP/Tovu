@@ -36,6 +36,7 @@ import { consentToolHost } from "#src/features/consent/host-bindings";
 import { createTovuPluginHost } from "./plugin-host.js";
 import { contributeSiteGuideTools } from "./site-guide-tools.js";
 import { contributeAgentPauseTools } from "./agent-pause-tools.js";
+import { contributeAssistantProviderSettingsTools } from "./assistant-provider-settings-tools.js";
 import { contributeAdminStatusTools } from "./admin-status-tools.js";
 import { contributeLocalAccessTools, type LocalAccessToolHost } from "#src/features/settings/local-access-tools";
 import { contributeRoutineTools, type RoutineToolHost } from "#src/features/routines/routine-tool-registrations";
@@ -117,11 +118,12 @@ import { contributePluginSourceTools } from "#src/features/plugin-runtime/source
 import { contributeSkillsInstallTools } from "@jini-ai/agentic/skills/site/install-tool";
 import { contributeSkillsManageTools } from "#src/features/skills/manage-tools";
 import { contributePluginPreviewTools } from "#src/features/plugin-runtime/preview-tool";
-import { contributeThemeSaveOriginalTools } from "#src/features/theme/tool-registrations";
+import { contributeThemeOriginalReleaseTools, contributeThemeSaveOriginalTools } from "#src/features/theme/tool-registrations";
 import { contributeFsCustomRootTools } from "#src/features/fs-files/custom-root-tool";
 import { contributePublishCredentialVerifyTools } from "#src/features/deployments/tool-registrations";
 import { toPublishContentDeps } from "../../inbound/admin-http/routes/publish-content/deps.js";
 import { bindApprovalPreconditions } from "./approval-preconditions.js";
+import { contributePublishBackstopTools } from "./publish-backstop-tools.js";
 import { contributePublishContentTools } from "#src/features/publish-content/tool-registrations";
 import { installFirstPartyPublishContentTypes } from "./publish-content-manifest.js";
 import { contributePostTools } from "#src/features/post/tool-registrations";
@@ -661,6 +663,7 @@ function installPublishingAndPluginTools(contributions: AssistantToolContributio
   contributions.contributors.register({ contribution: contributeSkillsManageTools() });
   contributions.contributors.register({ contribution: contributePluginPreviewTools() });
   contributions.contributors.register({ contribution: contributeThemeSaveOriginalTools() });
+  contributions.contributors.register({ contribution: contributeThemeOriginalReleaseTools() });
   contributions.contributors.register({ contribution: contributeFsCustomRootTools() });
   contributions.contributors.register({ contribution: contributePublishCredentialVerifyTools() });
   installPostTools({ contributions });
@@ -677,6 +680,7 @@ function installPublishingAndPluginTools(contributions: AssistantToolContributio
   // Publish dialog — see that feature's `tool-registrations.ts` header.
   // Pull planning/execution also use this domain. Inject the HTTP importer's complete projection
   // so registered content types see the same ports through either entry point.
+  contributions.contributors.register({ contribution: contributePublishBackstopTools() });
   const publishContentContributor = contributePublishContentTools<AssistantToolRegistryDeps>({ buildPublishContentDeps: deps => ({ ...toPublishContentDeps(deps), findPublishCandidate: deps.findPublishCandidate ?? getFindPublishCandidate() }) });
   contributions.contributors.register({ contribution: { ...publishContentContributor, build: (deps, surfaces) => publishContentContributor.build({ ...deps, findPublishCandidate: deps.findPublishCandidate ?? getFindPublishCandidate(), publishTrustProvisioning: deps.publishTrustProvisioning ?? getPublishTrustProvisioning() }, surfaces) } });
   // Those tools count and publish whatever the publish-content TYPE registry holds, and the agent
@@ -703,6 +707,7 @@ function installPublishingAndPluginTools(contributions: AssistantToolContributio
   // H4: the owner-approved resume of agent work the assistant switch paused (`agent-pause-gate.ts`).
   contributions.contributors.register({ contribution: contributeAgentPauseTools({}) });
   contributions.contributors.register({ contribution: contributeAdminStatusTools() });
+  contributions.contributors.register({ contribution: contributeAssistantProviderSettingsTools() });
   installSiteUpdateTools({ contributions });
   contributions.contributors.register({ contribution: contributeAssistantHistoryTools({}, {}) });
   contributions.contributors.register({ contribution: contributeSitesTools() });

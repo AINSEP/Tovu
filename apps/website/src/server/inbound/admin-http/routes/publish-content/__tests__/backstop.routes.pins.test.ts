@@ -6,6 +6,10 @@ import path from "node:path";
 import test, { type TestContext } from "node:test";
 import Database from "better-sqlite3";
 
+import type { SurfaceEmitter } from "@jini-ai/core";
+import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
+import { createSurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
+import { buildPublishBackstopRegistrations } from "#src/server/runtime/composition/publish-backstop-tools";
 import type { BackstopAuditRecord } from "@jini-ai/cms/publish/transfer";
 import { createPublishContentPeer, type PublishContentPeerRecord } from "@jini-ai/cms/publish/content/peer-registry";
 import { InMemoryPublishContentPeerRepo } from "#src/features/publish-content/peers";
@@ -385,4 +389,71 @@ test("plan uploads a selected file's bytes the peer is missing before staging th
   assert.equal(result.status, 200, JSON.stringify(result.body));
   assert.equal(peer.calls.filter((call) => call.startsWith("/blobs/")).length, 2, peer.calls.join(","));
   assert.deepEqual((result.body as { blobsUploaded: unknown[] }).blobsUploaded.length, 1);
+});
+
+
+function handSendTools({ deps }: { deps: PublishContentRouteDeps }) {
+  const exchangeId = "hand-send-approval";
+  const surfaceExchanges = createSurfaceExchangeStore({
+    scheduler: createTimeoutScheduler({}), clock: deps.clock, idGenerator: { newId: () => exchangeId }, defaultChannel: "mcp-ui",
+  });
+  const registrations = buildPublishBackstopRegistrations({ deps, surfaces: { surfaceExchanges } });
+  const call = (toolId: string, input: Record<string, unknown>, emitSurface?: SurfaceEmitter) => {
+    const registration = registrations.find(candidate => candidate.descriptor.id === toolId);
+    assert.ok(registration, `${toolId} must be registered for hand-send`);
+    return registration.handler(
+      { executionId: "send-test", principal: { id: "owner" }, run: { id: "run-test" }, signal: new AbortController().signal, input },
+      { emitSurface },
+    );
+  };
+  const card = (toolId: string, decision: "confirm" | "cancel", beforeClick: () => void): SurfaceEmitter => async () => {
+    beforeClick();
+    setImmediate(() => {
+      surfaceExchanges.deliver({ exchangeId, principalId: "owner", params: { decision } }, { toolId });
+    });
+  };
+  return { call, card };
+}
+
+test("assistant staging and sending wait for distinct approvals and omit transport and staged data", async (t) => {
+  const peer = fakePeer();
+  const deps = await backstopDeps({ contentKernel: backstopKernel(t), publishContentPeerHttpClient: peer });
+  const { call, card } = handSendTools({ deps });
+  const { action: _action, ...input } = PLAN_BODY;
+  const planId = "publish_backstop_plan";
+  const sendId = "publish_backstop_send";
+  await assert.rejects(async () => call(planId, input));
+  assert.deepEqual(await call(planId, input, card(planId, "cancel", () => assert.deepEqual(peer.calls, []))),
+    { planned: false, cancelled: true, note: "The user cancelled. Nothing was changed." });
+  assert.deepEqual([...peer.calls], []);
+  const plan = await call(planId, input, card(planId, "confirm", () => assert.deepEqual(peer.calls, [])));
+  assert.deepEqual(plan, { planned: true, logId: "id-2", itemCount: 1, skippedCount: 0 });
+  const staged = [...peer.calls];
+  assert.ok(staged.includes("/import/plan"), "staging must request the destination plan");
+  assert.ok(!staged.includes("/import/confirm"), "staging must leave the destination plan unconfirmed");
+  const sendInput = { ...input, logId: "id-2" };
+  await assert.rejects(async () => call(sendId, sendInput));
+  assert.deepEqual(await call(sendId, sendInput, card(sendId, "confirm", () => assert.deepEqual(peer.calls, staged))),
+    { sent: true, runId: "remote-run", logId: "id-2" });
+  // Staging already filled the capability cache for this peer.
+  assert.deepEqual(peer.calls.slice(staged.length), ["/import/confirm", "/import/execute"]);
+  await assert.rejects(async () => call(sendId, sendInput), /Check what would change again/);
+});
+
+test("assistant run details and approved undo use the same destination audit", async (t) => {
+  const kernel = backstopKernel(t);
+  const deps = await backstopDeps({ contentKernel: kernel });
+  const audit = createBackstopAuditSqlPort({ kernel, tables: PUBLISH_BACKSTOP_TABLES, tableExists });
+  const runId = "sent-run";
+  await audit.save({ record: auditRecord({
+    id: runId, runId, direction: "destination", result: "success", details: { payload: "private audit diagnostic" },
+  }) });
+  const { call, card } = handSendTools({ deps });
+  const read = await call("publish_backstop_get_run", { runId });
+  assert.deepEqual(read, { runId, reason: REASON, items: [], canUndo: true });
+  const undoId = "publish_backstop_undo";
+  await assert.rejects(async () => call(undoId, { runId }));
+  assert.equal((await audit.get({ workspaceId: "ws", id: runId }))?.result, "success");
+  assert.deepEqual(await call(undoId, { runId }, card(undoId, "confirm", () => {})), { reverted: true, restoredCount: 0, skippedCount: 0 });
+  assert.equal((await audit.get({ workspaceId: "ws", id: runId }))?.result, "undone");
 });

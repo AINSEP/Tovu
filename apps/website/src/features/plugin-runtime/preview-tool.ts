@@ -5,6 +5,9 @@ import {
 } from "@jini-ai/core";
 import type { AuthorizeFn } from "@jini-ai/core/contracts/events";
 import { withPluginHookRefusals } from "@jini-ai/plugins/host/hook-refusals";
+import { pluginPreviewStatusRoute, type PluginPreviewRouteDeps } from "@jini-ai/cms/admin-http/routes/plugins/preview";
+import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
+import { PluginHookFailedError } from "@jini-ai/plugins/host";
 import type { PluginBeforeSavePreview } from "./host-binding.js";
 
 /**
@@ -12,17 +15,22 @@ import type { PluginBeforeSavePreview } from "./host-binding.js";
  * would add. Nothing is saved.
  */
 
-export interface PluginPreviewToolDeps {
+export interface PluginPreviewToolDeps extends Pick<PluginPreviewRouteDeps, "discoverPlugins" | "pluginActivationRepo"> {
   readonly workspaceId: string;
   readonly authorize: AuthorizeFn;
   readonly previewPluginBeforeSave: PluginBeforeSavePreview;
 }
 
+const STATUS = "plugins_get_preview_status";
 const PREVIEW = "plugins_preview_before_save";
 const PERMISSION = "content.write";
 const text = { type: "string" } as const;
 
 export const pluginPreviewCatalog: readonly AgentToolDefinition[] = [
+  { name: STATUS, sideEffects: "none", authorization: { permission: PERMISSION },
+    description: "Check whether an installed plugin is enabled for draft previews, without running the plugin.",
+    inputExample: { pluginId: "content-analyzer" },
+    inputSchema: { type: "object", additionalProperties: false, required: ["pluginId"], properties: { pluginId: text } } },
   { name: PREVIEW, sideEffects: "none", authorization: { permission: PERMISSION },
     description: "Show the fields one enabled plugin would add to a draft when it is saved, without saving anything. bodyJson is the draft's document, as the content tools return it.",
     inputExample: { pluginId: "my-plugin", title: "Draft title", bodyJson: {} },
@@ -30,7 +38,7 @@ export const pluginPreviewCatalog: readonly AgentToolDefinition[] = [
       pluginId: text, title: text, bodyJson: { type: "object" }, postId: text, slug: text, metaDescription: text,
     } } },
 ];
-export const pluginPreviewRisk: DerivedRiskByToolId = new Map([[PREVIEW, "none"]]);
+export const pluginPreviewRisk: DerivedRiskByToolId = new Map([[PREVIEW, "none"], [STATUS, "none"]]);
 
 function optionalText({ input, key }: { input: Record<string, unknown>; key: string }, _optional = {}): string | undefined {
   return input[key] === undefined ? undefined : requireString({ input, key });
@@ -60,12 +68,35 @@ async function preview({ deps, ctx }: { deps: PluginPreviewToolDeps; ctx: ToolEx
   return { pluginId, fields };
 }
 
+async function previewStatus({ deps, ctx }: { deps: PluginPreviewToolDeps; ctx: ToolExecutionContext }) {
+  const input = requireInputRecord({ input: ctx.input });
+  refuseUnexpectedKeys({ input, allowed: ["pluginId"] });
+  const pluginId = requireString({ input, key: "pluginId" });
+  try {
+    const result = await pluginPreviewStatusRoute.handle({
+      input: { pluginId },
+      deps: { ...deps, hookFailedError: PluginHookFailedError, pluginHookFailedBody: () => ({ error: "Could not read plugin preview status." }) },
+      // The editor's route checks the workspace's content.write grant before listing plugins.
+      authorize: ({ permission }) => requireToolPermission({
+        authorize: adaptLegacyAuthorize({ authorize: deps.authorize }), workspaceId: deps.workspaceId, principalId: ctx.principal.id, permission,
+      }),
+    });
+    if (result.ok) return result.value;
+  } catch (error) {
+    if (!(error instanceof RouteRefusalError)) throw error;
+    // Keep the route cause for diagnostics while returning a fixed refusal to chat.
+    const message = error.response.status === 404 ? "The plugin was not found." : "Could not read plugin preview status.";
+    throw new ToolInputError({ message }, { cause: error });
+  }
+  throw new ToolInputError({ message: "Could not read plugin preview status." });
+}
+
 export function buildPluginPreviewRegistrations(deps: PluginPreviewToolDeps, _optional = {}): ToolRegistration[] {
   return buildDomainRegistrations({
     domain: "plugin-preview", catalogModule: "features/plugin-runtime/preview-tool.ts", metadata,
     catalog: indexCatalogById({ catalog: pluginPreviewCatalog }), derivedRisk: pluginPreviewRisk,
     // The plugin's own error text stays out of the result, as on the screen.
-    handlers: withPluginHookRefusals({ handlers: { [PREVIEW]: ctx => preview({ deps, ctx }) } }),
+    handlers: withPluginHookRefusals({ handlers: { [PREVIEW]: ctx => preview({ deps, ctx }), [STATUS]: ctx => previewStatus({ deps, ctx }) } }),
   });
 }
 

@@ -116,6 +116,80 @@ test("publishing destinations are listed with their connection state and no key"
   await assert.rejects(() => call("publish_content_list_peers", "nobody"));
 });
 
+test("publish destinations include earlier projects and hide URL credentials", async () => {
+  const { deps, call } = await harness();
+  for (const projectName of ["first", "second"]) {
+    await deps.publishHistoryStore.recordSuccess({ workspaceId: deps.workspaceId, entry: {
+      kind: "deploy", target: "custom-server", projectName, url: `https://example.test/preview?token=${PATH_TOKEN}`,
+      reachable: true, status: "ready", publishedAt: "2026-01-01T00:00:00Z", triggeredBy: "admin_ui",
+    } });
+  }
+  const answer = await call("deployment_list_publish_destinations");
+  assert.deepEqual(answer.destinations.map((row: { label: string }) => row.label).sort(), ["first", "second"]);
+  assert.deepEqual(answer.destinations.map((row: { url: string; target: string; status: string }) =>
+    [row.url, row.target, row.status]), [
+    ["https://example.test", "custom-server", "confirmed"],
+    ["https://example.test", "custom-server", "confirmed"],
+  ]);
+  assertNoPartOf(answer, PATH_TOKEN);
+  await assert.rejects(() => call("deployment_list_publish_destinations", "nobody"));
+});
+
+test("execution provider settings preserve the saved key and belong to the caller", async () => {
+  const { deps, principalId, call, secrets } = await harness();
+  const scope = { workspaceId: deps.workspaceId, principalId };
+  await setExecutionCredential({ repo: deps.adminExecutionCredentialRepo, ...secrets },
+    { ...scope, apiKey: OWNER_KEY, protocol: "anthropic", providerId: "anthropic", model: "previous-model" });
+  const input = { providerId: "anthropic", model: "updated-model" };
+  const answer = await call("assistant_set_execution_provider_settings", principalId, input);
+  assert.deepEqual(answer, { providerId: "anthropic", protocol: "anthropic", model: "updated-model", isSet: true });
+  await assert.rejects(() => call("assistant_set_execution_provider_settings", principalId, { ...input, apiKey: PEER_KEY }));
+  await assert.rejects(() => call("assistant_set_execution_provider_settings", "nobody", input));
+  const stored = await deps.adminExecutionCredentialRepo.findByWorkspaceAndPrincipal(scope);
+  assert.equal(stored?.model, "updated-model");
+  assert.ok(stored?.sealed, "the settings write must retain the sealed credential");
+});
+
+test("visitor provider settings require the workspace permission and preserve the saved key", async () => {
+  const { deps, principalId, call, secrets } = await harness();
+  const scope = { workspaceId: deps.workspaceId };
+  await setSiteAssistantCredential({ repo: deps.siteAssistantCredentialRepo, ...secrets },
+    { ...scope, apiKey: VISITOR_KEY, provider: "google", model: "previous-model" });
+  const input = { provider: "google", model: "updated-model" };
+  const answer = await call("assistant_set_visitor_provider_settings", principalId, input);
+  assert.deepEqual(answer, { provider: "google", model: "updated-model", isSet: true });
+  await assert.rejects(() => call("assistant_set_visitor_provider_settings", principalId, { ...input, password: PEER_KEY }));
+  await assert.rejects(() => call("assistant_set_visitor_provider_settings", "nobody", input));
+  const stored = await deps.siteAssistantCredentialRepo.findByWorkspaceId(scope.workspaceId);
+  assert.equal(stored?.model, "updated-model");
+  assert.ok(stored?.sealed, "the settings write must retain the sealed credential");
+});
+
+test("read tools with empty inputs decline unexpected fields", async () => {
+  const { call, principalId } = await harness();
+  for (const toolId of ["deployment_list_publish_destinations", "publish_backstop_status"]) {
+    await assert.rejects(() => call(toolId, principalId, { apiKey: PEER_KEY }), /fields|argument/i);
+  }
+});
+
+test("hand-send status is available to the owner and requires the route permission", async () => {
+  const { call } = await harness();
+  assert.equal((await call("publish_backstop_status")).allowed, true);
+  await assert.rejects(() => call("publish_backstop_status", "nobody"), /owner and built-in admins/);
+});
+
+for (const [toolId, input] of [
+  ["publish_backstop_get_run", { runId: "missing" }],
+  ["publish_backstop_plan", { peerId: "missing", reason: "Update the footer", files: ["assets/footer.txt"] }],
+  ["publish_backstop_send", { logId: "missing" }],
+  ["publish_backstop_undo", { runId: "missing" }],
+] as const) {
+  test(`hand-send action ${toolId} checks permission before accessing its target`, async () => {
+    const { call } = await harness();
+    await assert.rejects(() => call(toolId, "nobody", input), /owner and built-in admins/);
+  });
+}
+
 test("subagents read as on only when the owner's permission and the person's preference are both on", async () => {
   const { deps, principalId, call } = await harness();
   await deps.settingsUiTabsReady;
