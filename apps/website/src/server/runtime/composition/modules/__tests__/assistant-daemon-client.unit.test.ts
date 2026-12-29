@@ -558,11 +558,11 @@ test("daemon headers distinguish the browser cursor, a saved checkpoint, and exp
 test("known startup failures give advice for the actual reason without disclosing the diagnostic", t => {
   const { reporter } = createComposedIncidentReporter({ clock: createFixedClock({ iso: "2026-01-01T00:00:00.000Z" }) });
   t.after(() => clearAssistantDaemonFailure());
-  for (const [reasonCode, expectedCode, message] of [
-    ["gave up after 3 attempts in 5s: PRIVATE", "daemon-crash-loop", /keeps stopping/],
-    ["daemon readiness timed out: PRIVATE", "daemon-readiness-timeout", /did not start in time/],
-    ["failed to start daemon: PRIVATE", "daemon-start-failed", /could not start/],
-    ["previous-daemon-crash", "previous-daemon-crash", /stopped unexpectedly/],
+  for (const [reasonCode, expectedCode, message, action] of [
+    ["gave up after 3 attempts in 5s: PRIVATE", "daemon-crash-loop", /keeps stopping/, "Copy the error ID and report the problem."],
+    ["daemon readiness timed out: PRIVATE", "daemon-readiness-timeout", /did not start in time/, "Restart the site. If it fails again, copy the error ID and report the problem."],
+    ["failed to start daemon: PRIVATE", "daemon-start-failed", /could not start/, "Copy the error ID and report the problem."],
+    ["previous-daemon-crash", "previous-daemon-crash", /stopped unexpectedly/, "Restart the site. If it fails again, copy the error ID and report the problem."],
   ] as const) {
     recordAssistantDaemonFailure({ reasonCode });
     const { res, sent } = fakeRes();
@@ -571,6 +571,7 @@ test("known startup failures give advice for the actual reason without disclosin
     assert.equal(body.reasonCode, expectedCode);
     assert.match(body.error, message);
     assert.match(body.action, /error ID/);
+    assert.equal(body.action, action);
     assert.doesNotMatch(JSON.stringify(body), /PRIVATE|restart the site|Retry your message/);
   }
 });
