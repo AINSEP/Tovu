@@ -27,6 +27,7 @@ import {
 import { buildMembersRegistrations, type MembersToolRuntimeDeps as MembersToolDeps } from "@jini-ai/user-management/members/tool-registrations";
 import { membersAgentToolCatalog } from "@jini-ai/user-management/members/agent-tools";
 import { contentReadVocabulary } from "#src/contracts/core/tool-metadata/content-read";
+import { approvedMagicLinkFixture } from "./fixtures/approve-magic-link.js";
 import { membersMailTransport } from "../mail-transport.js";
 import { InMemoryPrincipalRepo } from "@jini-ai/user-management/server";
 import { MemberConflictError, MemberAuthError } from "@jini-ai/user-management/members/types";
@@ -66,7 +67,13 @@ function makeRouteDeps(options: { allow?: boolean; allowEveryRequest?: boolean }
 
 async function buildHarness(routeDeps: MembersToolDeps) {
   const registry = createToolRegistry({});
-  for (const registration of buildMembersRegistrations({ ...routeDeps, catalog: membersAgentToolCatalog, hostReads: contentReadVocabulary, mailTransport: membersMailTransport })) registry.register(registration);
+  const { approvalToolHandler, surfaces, confirm } = approvedMagicLinkFixture({ principalId: PRINCIPAL_ID });
+  for (const registration of buildMembersRegistrations({ ...routeDeps, approvalToolHandler, catalog: membersAgentToolCatalog, hostReads: contentReadVocabulary, mailTransport: membersMailTransport }, surfaces)) {
+    // Retain the real bridge emission before the fixture answers the parked exchange.
+    registry.register({ ...registration, handler: (ctx, options) => registration.handler(ctx, {
+      ...options, emitSurface: async surface => { await options?.emitSurface?.(surface); await confirm(surface); },
+    }) });
+  }
   const toolExecutor = createToolExecutor({ registry });
   const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
   const { run } = await lifecycle.start({ contextRef: "ctx-1" });
@@ -199,6 +206,14 @@ test("all Members tools require member.manage and accept a principal with exactl
   }
 });
 
+const APPROVED_DELIVERY = {
+  delivered: true, mailDeliveryAvailable: true,
+  approvalCard: {
+    decision: "confirmed", buttons: ["Send sign-in link", "Cancel"], pressed: "Send sign-in link",
+    note: "This approval card is closed. Do not ask the person to press a button on it.",
+  },
+};
+
 test("list, get, disable and magic-link success preserve the model-facing payloads", async () => {
   const deps = makeRouteDeps();
   await seedMember(deps);
@@ -208,7 +223,7 @@ test("list, get, disable and magic-link success preserve the model-facing payloa
   const disabled = { ...MEMBER_VIEW, status: "disabled", updatedAt: NOW, version: 4 };
   assert.deepEqual(output(await call(harness, "members_disable", { memberId: "m-1" })), { member: disabled });
   assert.equal((await deps.memberRepo.findById({ workspaceId: WORKSPACE_ID, id: "m-1" }))?.status, "disabled");
-  assert.deepEqual(output(await call(harness, "members_request_magic_link", { email: "other@example.com" })), { delivered: true, mailDeliveryAvailable: true });
+  assert.deepEqual(output(await call(harness, "members_request_magic_link", { email: "other@example.com" })), APPROVED_DELIVERY);
   assert.equal(await deps.memberRepo.findByEmail({ workspaceId: WORKSPACE_ID, email: "other@example.com" }), null, "no member before the link is used");
 });
 
@@ -228,13 +243,13 @@ test("magic-link limiter shares normalized email budget and authorization denial
   assert.equal((await call(harness, "members_request_magic_link", { email: "  ALICE@example.com  " })).ok, false);
   assert.deepEqual(keys, []);
   allowed = true;
-  assert.deepEqual(output(await call(harness, "members_request_magic_link", { email: "  ALICE@example.com  " })), { delivered: true, mailDeliveryAvailable: true });
+  assert.deepEqual(output(await call(harness, "members_request_magic_link", { email: "  ALICE@example.com  " })), APPROVED_DELIVERY);
   const limited = await call(harness, "members_request_magic_link", { email: "alice@example.com" });
   assert.equal(limited.ok, false);
   if (limited.ok) throw new Error("expected rate limit");
   assert.deepEqual(limited.error, { code: "BAD_REQUEST", message: "MEMBERS_RATE_LIMITED: too many sign-in requests for 'alice@example.com' — retry after 42s" });
   assert.deepEqual(keys, ["alice@example.com", "alice@example.com"]);
-  assert.deepEqual(output(await call(harness, "members_request_magic_link", { email: "bob@example.com" })), { delivered: true, mailDeliveryAvailable: true });
+  assert.deepEqual(output(await call(harness, "members_request_magic_link", { email: "bob@example.com" })), APPROVED_DELIVERY);
 });
 
 test("a repository conflict is model-facing while an unexpected auth error remains redacted", async () => {
