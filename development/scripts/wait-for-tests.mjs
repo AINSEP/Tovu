@@ -30,7 +30,7 @@ function skipAllowed({ file, job, jobs }) {
 async function unpassedJobs({ repo, getJson, runId, file }) {
   const jobs = [];
   for (let page = 1; ; page += 1) {
-    const body = await getJson(`repos/${repo}/actions/runs/${runId}/jobs?filter=latest&per_page=100&page=${page}`);
+    const body = await getJson(`repos/${repo}/actions/runs/${runId}/jobs?filter=latest&per_page=30&page=${page}`);
     jobs.push(...body.jobs);
     if (jobs.length >= body.total_count) break;
     // An early empty page cannot prove that the remaining jobs passed.

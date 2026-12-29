@@ -138,6 +138,23 @@ test('a push to main has no planned CI job skips', async () => {
   assert.deepEqual(reasons, ['ci.yml: job Coverage integrity inputs (shard 1) ended skipped']);
 });
 
+test('the waiter reads later jobs when the API rejects large pages', async () => {
+  const api = fake({});
+  const getJson = api.getJson;
+  const pages: number[] = [];
+  api.getJson = async (url) => {
+    if (!url.includes('/runs/201/jobs?')) return getJson(url);
+    const query = new URL(url, 'https://example.invalid').searchParams;
+    if (query.get('per_page') !== '30') throw new Error('GitHub API answered 502');
+    const page = Number(query.get('page'));
+    pages.push(page);
+    const jobs = page === 1 ? Array.from({ length: 30 }, (_, i) => job(`shard ${i + 1}`)) : [job('last gate', 'failure')];
+    return { total_count: 31, jobs };
+  };
+  assert.deepEqual(await untestedReasons(api), ['ci.yml: job last gate ended failure']);
+  assert.deepEqual(pages, [1, 2]);
+});
+
 test('CI success requires a complete set of job results', async () => {
   const empty = await untestedReasons(fake({}, undefined, []));
   assert.deepEqual(empty, ['ci.yml: no jobs reported']);
