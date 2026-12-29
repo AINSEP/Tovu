@@ -42,10 +42,14 @@ test('portable build clears stale sources, runs compilers in order, and copies h
     writeFileSync(path.join(repoRoot, 'apps/website/src/platform/db/drizzle/fixture.sql'), '-- fixture only');
     mkdirSync(path.join(repoRoot, 'dist/src'), { recursive: true });
     writeFileSync(path.join(repoRoot, 'dist/src/stale.js'), 'old');
+    const compilerPackage = path.join(repoRoot, 'node_modules', 'tsrs');
+    const compilerCli = path.join(compilerPackage, 'bin', 'tsrs');
+    mkdirSync(compilerPackage, { recursive: true });
+    writeFileSync(path.join(compilerPackage, 'package.json'), JSON.stringify({ name: 'tsrs' }));
     const calls = [];
-    buildServer({ repoRoot }, { npmCli: '/fake/npm-cli.js', tscCli: '/fake/tsc', selection: new Map(), runNode: ({ args }) => {
+    buildServer({ repoRoot }, { npmCli: '/fake/npm-cli.js', selection: new Map(), runNode: ({ args }) => {
       calls.push(args);
-      if (args[0] === '/fake/tsc') {
+      if (args[0] === compilerCli) {
         assert.equal(existsSync(path.join(repoRoot, 'dist/src/stale.js')), false);
         mkdirSync(path.join(repoRoot, 'dist/src'), { recursive: true });
         writeFileSync(path.join(repoRoot, 'dist/src/new.js'), 'new');
@@ -54,7 +58,7 @@ test('portable build clears stale sources, runs compilers in order, and copies h
     assert.deepEqual(calls, [
       ['/fake/npm-cli.js', 'run', 'build', '--workspace=@tovu/contracts'],
       ['/fake/npm-cli.js', 'run', 'build', '--workspace=@tovu/sdk'],
-      ['/fake/tsc', '-p', 'tsconfig.json'],
+      [compilerCli, '-p', 'tsconfig.json'],
       [path.join(repoRoot, 'development/scripts/emit-dist-package-json.mjs')],
     ]);
     for (const dir of ['templates', 'themes', 'agent-plugins', 'agent-plugin-overlays', 'public']) {
