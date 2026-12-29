@@ -1,7 +1,13 @@
 /**
+ * The historical design notes below predate the detailed evidence required by Jini.
+ * A single branchless tier can stand for a missing tier only when it measured the
+ * whole file. When V8 reports different branch totals, both tiers need detail
+ * records before either can be evaluated against its own total.
+ */
+/**
  * The original two-tier design is recorded below. Jini now evaluates each tier against
- * its own V8 branch total. No records still fail both tiers. A single branchless record
- * needs detailed, complete coverage evidence before it can stand for a missing tier.
+ * its own V8 branch total. No records still fail both tiers. If all available records
+ * have zero branches, both tiers pass vacuously. Otherwise, a missing tier fails at 0%.
  */
 /**
  * `src/server/routes/**` changed-file branch-coverage gate — job 2 of 2 (see
@@ -31,8 +37,10 @@
  * for `check-route-coverage-floor.ts`, which this redesign deliberately leaves alone — see that
  * script's own header).
  *
- * The original gate treated a changed file's branch total (`brf`) as a static property of the
- * source. It used whichever tier was present (unit preferred) to distinguish these cases:
+ * A changed file's branch total (`brf`) is a static property of the source file, not of which test
+ * tier happened to load it, so it should be identical in both lcov files whenever both have a record
+ * for that file. `brf` is read from whichever tier's record is present (unit preferred when both
+ * exist) to decide, once, whether the file has any branches at all:
  *   - Neither tier has ANY record for the file (never loaded by ANY src/server test at all): fail
  *     both tiers outright — the strongest possible "genuinely untested" signal.
  *   - The file genuinely has zero branches (`brf === 0` in whichever record exists): vacuously 100%
