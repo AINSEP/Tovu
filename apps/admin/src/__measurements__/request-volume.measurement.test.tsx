@@ -10,6 +10,8 @@ import { useAdminThemeBoundary } from "@/admin-themes/use-admin-theme.hooks";
 import { useMediaItemLink } from "@jini-ai/admin/screens/media/hooks/use-media-item-link.hooks";
 import { act, render, renderHook, screen, waitFor } from "@/__tests__/render-with-jini-kits";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+// Prepare the input driver before measuring which requests a media interaction sends.
+import userEvent from "@testing-library/user-event";
 
 import { FetchQueryProvider } from "@/__tests__/fetch-query-provider.test-helper";
 import { redirectCreateToolReply, useWiredHitCountCell, useWiredRedirects } from "./redirects-harness";
@@ -531,7 +533,7 @@ describe("media", () => {
       { match: "/media/grid", respond: () => jsonResponse(GRID_PAGE) },
     ]);
     vi.stubGlobal("fetch", fn);
-    const user = (await import("@testing-library/user-event")).default.setup();
+    const user = userEvent.setup();
     render(
       <FetchQueryProvider>
         <Media {...MEDIA_PROPS} hooks={requiredMediaHooks} />
@@ -741,7 +743,7 @@ describe("remount / re-navigation — same QueryClient shared across visits", ()
     };
     const { fn, calls } = createRecorder([{ match: "/media", respond: () => jsonResponse({ media: [ITEM] }) }]);
     vi.stubGlobal("fetch", fn);
-    const user = (await import("@testing-library/user-event")).default.setup();
+    const user = userEvent.setup();
     render(
       <FetchQueryProvider>
         <Media {...MEDIA_PROPS} hooks={requiredMediaHooks} />
