@@ -423,8 +423,12 @@ export const test = journeyTest.extend<{ pinApi: boolean; outboundTestOrigins: s
         if (!cold) await testInfo.attach("pin-server.log", { body: runtime.log(), contentType: "text/plain" });
       }
     };
-    if (cold) await runPinSite({ playwright, pinApi, testInfo, warm: false, outboundTestOrigins, adminPassword: pinAdminPassword, themeCaptures: pinThemeCaptures }, { use: run });
-    else {
+    if (cold) {
+      // A warm site's daemon can bind after the port probe. Stop the warm owner before the cold
+      // fixture picks a port so its API cannot race that pending bind.
+      await pinSites.close({ file: testInfo.file });
+      await runPinSite({ playwright, pinApi, testInfo, warm: false, outboundTestOrigins, adminPassword: pinAdminPassword, themeCaptures: pinThemeCaptures }, { use: run });
+    } else {
       const runtime = await pinSites.acquire({ testInfo });
       await runtime.command("reset");
       await run(runtime);
