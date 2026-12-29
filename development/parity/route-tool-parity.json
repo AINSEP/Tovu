@@ -376,8 +376,9 @@
       "note": "Provider and model settings only. Enter endpoints and keys on the AI Assistant screen."
     },
     "POST /api/admin/v1/workspaces/:workspaceId/assistant/execution/detect-agents": {
-      "gap": "No tool detects installed execution agents or forces the host to refresh that detection.",
-      "issue": "TOVU-PARITY-POST-ASSISTANT-EXECUTION-DETECT-AGENTS"
+      "tools": [
+        "assistant_detect_execution_agents"
+      ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/assistant/execution/models": {
       "gap": "No tool discovers models against the selected saved provider credential. Pasting a new bearer key is separately human-only.",
@@ -3070,15 +3071,21 @@
     "request:features/ai-assistant/api/ai-assistant-api.ts|POST|/workspaces/${WORKSPACE_ID}/assistant/execution/detect-agents|4f53cda18c2b#cached": {
       "transport": "legacy",
       "action": "Detect local agents (cached)",
-      "gap": "No tool detects installed execution agents or forces the host to refresh that detection.",
-      "issue": "TOVU-PARITY-POST-ASSISTANT-EXECUTION-DETECT-AGENTS",
+      "toolId": "assistant_detect_execution_agents",
+      "input": {
+        "force": false
+      },
+      "surface": "server",
       "watch": "needs-binding"
     },
     "request:features/ai-assistant/api/ai-assistant-api.ts|POST|/workspaces/${WORKSPACE_ID}/assistant/execution/detect-agents|4f53cda18c2b#force": {
       "transport": "legacy",
       "action": "Detect local agents (force)",
-      "gap": "No tool detects installed execution agents or forces the host to refresh that detection.",
-      "issue": "TOVU-PARITY-POST-ASSISTANT-EXECUTION-DETECT-AGENTS",
+      "toolId": "assistant_detect_execution_agents",
+      "input": {
+        "force": true
+      },
+      "surface": "server",
       "watch": "needs-binding"
     },
     "request:features/ai-assistant/api/ai-assistant-api.ts|POST|/workspaces/${WORKSPACE_ID}/assistant/execution/models|4f53cda18c2b#pasted-key": {

@@ -43,8 +43,9 @@ function assertNoPartOf(answer: unknown, secret: string, length = 4): void {
   }
 }
 
-async function harness() {
+async function harness(configure?: (deps: ReturnType<typeof createRouteDeps>) => void) {
   const deps = createRouteDeps();
+  configure?.(deps);
   await deps.identityReady;
   const principalId = await deps.ownerPrincipalId;
   const contributions = {
@@ -206,4 +207,29 @@ test("subagents read as on only when the owner's permission and the person's pre
       value: { enabled: true, capabilities: { ...assistantCliPermissions({ enabled: true, capabilities: { subagents: false } }).capabilities } } } });
   assert.deepEqual(await read(), { on: false, permissionAllowed: false, preferSubagents: true });
   await assert.rejects(() => call("assistant_get_subagents_status", "nobody"));
+});
+
+test("installed execution agents can be rescanned through the tool with the screen's permission", async () => {
+  const calls: boolean[] = [];
+  const { call, principalId } = await harness(deps => {
+    const inventory = deps.assistantAgentInventory;
+    assert.ok(inventory);
+    deps.assistantAgentInventory = {
+      ...inventory,
+      listDetectedAssistantAgents: async ({ force } = {}) => {
+        calls.push(force === true);
+        return [{
+          id: "codex", name: "Codex", bin: "codex", versionArgs: ["--version"], streamFormat: "text",
+          available: true, version: "1.2.3", models: [], modelsSource: "live",
+        }];
+      },
+      assistantAgentDiscoveryPending: () => true,
+    };
+  });
+  await assert.rejects(() => call("assistant_detect_execution_agents", "nobody", { force: true }), /not authorized for 'admin\.assistant\.manage'/);
+  assert.deepEqual(calls, []);
+  assert.deepEqual(await call("assistant_detect_execution_agents", principalId, { force: true }), {
+    data: [{ id: "codex", label: "Codex", installed: true, version: "1.2.3", modelsSource: "live", discoveryPending: true }],
+  });
+  assert.deepEqual(calls, [true]);
 });

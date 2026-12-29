@@ -114,7 +114,7 @@ function executionPortDeps({ deps }: { deps: AssistantExecutionRouteDeps }, _opt
  * The cache is created once at registration when a detector is injected, as the hand-written route did.
  * @complexity O(1) transport work; inventory discovery is delegated.
  */
-function detectionSnapshotFor({ deps }: { deps: AssistantExecutionRouteDeps }, _optional: Record<string, never> = {}): DetectAgentsFn {
+export function detectionSnapshotFor({ deps }: { deps: Pick<AssistantExecutionRouteDeps, "assistantAgentInventory" | "detectAgents"> }, _optional: Record<string, never> = {}): DetectAgentsFn {
   const inventory = deps.detectAgents ? createAssistantDetectionCache({ detector: deps.detectAgents, ...(deps.assistantAgentInventory ? { runtime: deps.assistantAgentInventory.runtime } : {}) }) : undefined;
   return async (input) => {
     const agents = await (inventory ? inventory.read(input) : (deps.assistantAgentInventory?.listDetectedAssistantAgents ?? listDetectedAssistantAgents)(input));

@@ -1,7 +1,8 @@
 import {
   adaptLegacyAuthorize, buildDomainRegistrations, indexCatalogById, requireInputRecord, requireToolPermission, ToolInputError,
-  type DerivedRiskByToolId, type ToolContributor, type ToolHandler, type ToolRegistration,
+  type AgentToolDefinition, type DerivedRiskByToolId, type ToolContributor, type ToolHandler, type ToolRegistration,
 } from "@jini-ai/core";
+import { assistantDetectAgentsRoute } from "@jini-ai/cms/admin-http/routes/assistant/detect-agents";
 import { createPublishDestinationsRoute } from "@jini-ai/cms/admin-http/routes/system/publish-site/destinations";
 import { deploymentOverviewRoute } from "@jini-ai/cms/admin-http/routes/system/deployment-overview";
 import { selectConnectedDestination } from "@jini-ai/cms/publish/content/peer-registry";
@@ -15,6 +16,7 @@ import { DEFAULT_OWNER_PASSWORD } from "#src/platform/site-dir/index";
 import { readSiteKeyStatus } from "#src/server/inbound/admin-http/routes/system/site-key";
 import type { RouteDeps } from "#src/server/routes/types";
 import { publishDestinationReads } from "./admin-http/site-publish.js";
+import { detectionSnapshotFor } from "./modules/assistant-execution.js";
 import { readDeploymentOverviewSnapshot } from "./modules/system-deploy.js";
 
 /**
@@ -31,6 +33,7 @@ const SITE_KEY = "system_get_site_key_status";
 const ASSISTANT_KEYS = "assistant_get_key_status";
 const DESTINATIONS = "deployment_list_publish_destinations";
 const PEERS = "publish_content_list_peers";
+const DETECT_AGENTS = "assistant_detect_execution_agents";
 const SUBAGENTS = "assistant_get_subagents_status";
 const EMPTY_SCHEMA = { type: "object", additionalProperties: false, properties: {} } as const;
 
@@ -38,20 +41,25 @@ function read(name: string, permission: string, description: string) {
   return { name, description, sideEffects: "none" as const, authorization: { permission }, inputSchema: EMPTY_SCHEMA };
 }
 
-export const adminStatusCatalog = indexCatalogById({ catalog: [
+export const adminStatusCatalog = indexCatalogById<AgentToolDefinition>({ catalog: [
   read(OVERVIEW, "system.read", "Reads Deployment → Overview: runtime mode, whether the owner still uses the default password, whether the assistant's background service is known to have failed, database and uploads paths, and which required environment variables are set (never their values)."),
   read(SITE_KEY, SITE_KEY_MANAGE_PERMISSION, "Reads where this site's key comes from (environment variable, key file or nowhere) and whether it is healthy. Never returns the key or any part of it; showing, pasting or creating a key stays on the Secrets screen."),
   read(ASSISTANT_KEYS, "admin.assistant.use", "Reads whether your own assistant key and the visitor chat key are saved, with provider and model. Never returns a key or any part of it; entering or testing a key stays on the settings screen."),
   { ...read(DESTINATIONS, "system.read", "List prior publish destinations from the Deployment picker, including their hosting target, origin and last publish time. Includes saved peer destinations when you can read them."), inputExample: {} },
   read(PEERS, "publish_content.read", "Lists the publishing destinations: each one's name, address, whether it is the connected site and whether a key is saved for it. Never returns a key or any part of it."),
+  {
+    ...read(DETECT_AGENTS, ADMIN_ASSISTANT_PERMISSION, "List the execution agents installed on this host and their available versions and models. Set force to true to rescan."),
+    inputSchema: { ...EMPTY_SCHEMA, properties: { force: { type: "boolean" } } },
+    inputExample: { force: true },
+  },
   read(SUBAGENTS, "admin.assistant.use", "Reads whether subagents are on: true only when both the owner's subagents permission and your Prefer subagents preference are on, with each value. Only the owner changes the permission, on the AI Assistant screen; the preference is settings_set_value with namespace core.interface, key preferSubagents, scope user."),
 ] });
 
-export const adminStatusRisk: DerivedRiskByToolId = new Map([[OVERVIEW, "none"], [SITE_KEY, "none"], [ASSISTANT_KEYS, "none"], [PEERS, "none"], [DESTINATIONS, "none"], [SUBAGENTS, "none"]]);
+export const adminStatusRisk: DerivedRiskByToolId = new Map([[OVERVIEW, "none"], [SITE_KEY, "none"], [ASSISTANT_KEYS, "none"], [PEERS, "none"], [DESTINATIONS, "none"], [SUBAGENTS, "none"], [DETECT_AGENTS, "none"]]);
 
 type HostReads = Pick<RouteDeps, "identityReady" | "ownerPrincipalId" | "userRepo" | "passwordHasher" | "siteBinding" | "siteStoragePaths" |
   "contentKernel" | "adminExecutionCredentialRepo" | "siteAssistantCredentialRepo" | "publishContentPeerRepo" |
-  "loadDeployTargets" | "publishHistoryStore" | "settingsRepo" | "settingsUiTabsReady" | "siteTitleReady">;
+  "assistantAgentInventory" | "loadDeployTargets" | "publishHistoryStore" | "settingsRepo" | "settingsUiTabsReady" | "siteTitleReady">;
 
 /** Partial because the tool registry's type does not name these reads; the server always supplies them. */
 export type AdminStatusToolDeps = Pick<RouteDeps, "workspaceId" | "authorize"> & Partial<HostReads>;
@@ -178,6 +186,21 @@ function subagentsHandler(deps: AdminStatusToolDeps): ToolHandler {
   };
 }
 
+function detectAgentsHandler(deps: AdminStatusToolDeps): ToolHandler {
+  const detectAgents = detectionSnapshotFor({ deps });
+  return async (ctx) => {
+    const input = requireInputRecord({ input: ctx.input ?? {} });
+    const result = await assistantDetectAgentsRoute.handle({
+      input: { force: input.force === true },
+      deps: { manageAssistantPermission: ADMIN_ASSISTANT_PERMISSION, detectAgents },
+      authorize: ({ permission, entityType }) => allow(deps, ctx.principal.id, permission, { entityType }),
+    });
+    // The route projects runtime inventory to the same fields the execution settings show.
+    if (!result.ok) throw new ToolInputError({ message: "Could not read the installed execution agents." });
+    return result.value;
+  };
+}
+
 /** @complexity O(1) to build; each read is bounded by the workspace's saved destinations. */
 export function buildAdminStatusRegistrations({ deps }: { deps: AdminStatusToolDeps }): ToolRegistration[] {
   return buildDomainRegistrations({
@@ -186,6 +209,7 @@ export function buildAdminStatusRegistrations({ deps }: { deps: AdminStatusToolD
     handlers: {
       [OVERVIEW]: overviewHandler(deps), [SITE_KEY]: siteKeyHandler(deps),
       [ASSISTANT_KEYS]: assistantKeysHandler(deps), [PEERS]: peersHandler(deps), [DESTINATIONS]: destinationsHandler(deps), [SUBAGENTS]: subagentsHandler(deps),
+      [DETECT_AGENTS]: detectAgentsHandler(deps),
     },
   });
 }

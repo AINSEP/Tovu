@@ -233,6 +233,10 @@ export const adminStatusMetadata = {
     search: { keywords: "destinations peers saved sites connected targets", queries: ["Which other sites are connected as destinations?"] },
     approval: { class: "read", confirmation: "direct" },
   },
+  assistant_detect_execution_agents: {
+    search: { keywords: "detect rescan execution agents installed local CLI models", queries: ["Which execution agents are installed?"] },
+    approval: { class: "read", confirmation: "direct" },
+  },
   assistant_get_subagents_status: {
     search: { keywords: "subagents agent behavior delegate prefer subagents permission status", queries: ["Are subagents enabled?"] },
     approval: { class: "read", confirmation: "direct" },
