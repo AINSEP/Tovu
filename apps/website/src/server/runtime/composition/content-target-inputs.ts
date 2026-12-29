@@ -16,6 +16,12 @@ import { mediaImportAgentToolCatalog } from "#src/features/media-import/tool-reg
 import { permanentDeleteAgentToolCatalog } from "#src/features/permanent-delete/tool-registrations";
 import { getSeoAgentToolCatalog } from "@jini-ai/cms/seo";
 
+/** A home handle with no home page, under the code the calling tool family uses. */
+function noHomePageRefusal({ error }: { error: HomePageNotFoundError }, { pageRead }: { pageRead?: "html" | "content" } = {}): ToolInputError {
+  const code = pageRead === "html" ? "PAGES_NOT_FOUND" : "CONTENT_POST_NOT_FOUND";
+  return new ToolInputError({ message: `${code}: ${error.message} Use content_read.content_post without id to list ids and slugs.` }, { cause: error });
+}
+
 /** Bind the one assistant adapter to existing CMS owners and their declared permissions.
  * Peers pass their own dependencies through this same binding, never the active site's repos.
  * @complexity O(t) catalog/registration work; at most two indexed post lookups per invocation.
@@ -42,10 +48,7 @@ export function bindContentTargetInputs(
         }
         return post.id;
       } catch (error) {
-        if (error instanceof HomePageNotFoundError) {
-          const code = pageRead === "html" ? "PAGES_NOT_FOUND" : "CONTENT_POST_NOT_FOUND";
-          throw new ToolInputError({ message: `${code}: ${error.message} Use content_read.content_post without id to list ids and slugs.` });
-        }
+        if (error instanceof HomePageNotFoundError) throw noHomePageRefusal({ error }, { pageRead });
         // Preserve the domain's own not-found reply, including Pages' stable error code.
         if (error instanceof PostNotFoundError) return selector;
         throw error;

@@ -44,7 +44,7 @@ interface ParkedAdminApproval {
   readonly card: AgUiApprovalCard;
 }
 
-type AdminRedemption = "expired" | { kind: "answer-failed"; errorId?: string }
+export type AdminRedemption = "expired" | { kind: "answer-failed"; errorId?: string }
   | { kind: "timed-out"; errorId?: string }
   | { kind: "resumed"; checkpoint: AdminApprovalCheckpoint; runId: string };
 
@@ -87,6 +87,18 @@ function recordApprovalFault(
   const error = new Error(`The parked approval for "${card.toolId}" ${APPROVAL_FAULT_MESSAGE[operation]}.`);
   const step = `assistant.approval-${operation}`;
   return tryRecordFailureReference({ error, operation: step, step }, { reporter: reportError });
+}
+
+/** A verdict that did not reach its exchange: recorded, with the incident id when one was made. */
+function undeliveredRedemption(
+  { outcome, card, reportError }: {
+    outcome: Exclude<Delivery, "answered">; card: AgUiApprovalCard; reportError: ReportError | undefined;
+  },
+  _optional: Record<string, never> = {},
+): AdminRedemption {
+  const timedOut = outcome === "timed-out";
+  const errorId = recordApprovalFault({ reportError, operation: timedOut ? "timeout" : "answer", card });
+  return { kind: timedOut ? "timed-out" : "answer-failed", ...(errorId ? { errorId } : {}) };
 }
 
 /** Bound the host wait even if the transport is slow to cooperate with abort. */
@@ -187,11 +199,7 @@ export function createAdminAgUiApprovals(
       const { threadId, parentRunId, state: { daemonRunId, card, cursor } } = claimed.entry;
       // Claim first: a transport failure must never leave a replayable right to answer.
       const outcome = await deliver({ owner, card, allow: claimed.decision === "allow" });
-      if (outcome !== "answered") {
-        const timedOut = outcome === "timed-out";
-        const errorId = recordApprovalFault({ reportError, operation: timedOut ? "timeout" : "answer", card });
-        return { kind: timedOut ? "timed-out" : "answer-failed", ...(errorId ? { errorId } : {}) };
-      }
+      if (outcome !== "answered") return undeliveredRedemption({ outcome, card, reportError });
       return { kind: "resumed", runId: claimed.runId,
         checkpoint: { owner, threadId, parentRunId, daemonRunId, ...(cursor ? { cursor } : {}) } };
     },
