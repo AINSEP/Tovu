@@ -58,6 +58,7 @@ export const BATCH_OPT_OUT: readonly BatchOptOut[] = [
   { toolId: "newsletter_schedule_campaign", reason: `schedules a list-wide email; ${ASKS}` },
   { toolId: "newsletter_resume_campaign", reason: `resumes a list-wide email; ${ASKS}` },
   { toolId: "newsletter_import_subscriptions", reason: `already takes a list of up to 500 subscribers in one call; ${ASKS}` },
+  { toolId: "media_generate_asset", reason: `spends money with the media provider; ${ASKS}` },
   { toolId: "mail_send_test", reason: `sends mail through the provider; ${ASKS}` },
   { toolId: "mail_remove_suppression", reason: `lets mail reach one address again, each with its own recorded reason; ${ASKS}` },
   { toolId: "mail_clear_captured", reason: `deletes every reviewed captured test email of this site; ${ASKS}` },
