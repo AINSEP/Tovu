@@ -87,7 +87,7 @@ export function composePluginRuntime(required: ComposePluginRuntimeRequired, _op
     pluginSourcePolicy: pluginSourcePolicy ?? createSitePluginPolicy({ env: process.env, hostSignals: resolveHostSignals({ env: process.env }) }),
     tier2CallRunner: tier2CallRunner ?? createTier2WorkerRunner({}),
     pluginSdkBinding: pluginHostBinding.pluginSdkBinding,
-    // The source service's cross-process lock is a Node effect: bound here, not in `pluginHostBinding`, which the tier-2 worker also imports.
+    // The cross-process lock belongs to the source service. Worker startup only needs the shared SDK and invocation binding.
     hostBinding: { ...pluginHostBinding, fileLock: nodeFileLock },
     createModuleImporter: createPluginModuleImporter,
     text: TOVU_PLUGIN_RUNTIME_TEXT,
