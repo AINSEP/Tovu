@@ -1,4 +1,4 @@
-import { isLoopbackHostname } from "@jini-ai/core/net/loopback";
+import { isLoopbackHostname } from "@jini-ai/core/net";
 import { decodeApiError } from "@jini-ai/protocol";
 import { createFsFilesApi } from "@jini-ai/cms/react/fs-files/fs-files-api";
 import { folderPathsFromDataTransfer } from "@jini-ai/ui";
