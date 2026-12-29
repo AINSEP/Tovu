@@ -38,6 +38,7 @@ import { contributeNewsletterImportTools, newsletterImportCatalog } from "../../
 import { TOOL_APPROVAL_POLICY } from "../../contracts/headless/index.js";
 import { createSystemClock, createRandomUuidGenerator } from "@jini-ai/platform/system";
 import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
+import { approvedToolExchange } from "./fixtures/approved-tool-exchange.js";
 import { publishedCatalogDescriptor } from "./fixtures/published-catalog-descriptor.js";
 
 
@@ -192,15 +193,16 @@ function executionContext(input: Record<string, unknown>): ToolExecutionContext 
   return { executionId: "exec-1", principal: { id: PRINCIPAL_ID }, run: { id: "run-1" }, input, signal: new AbortController().signal };
 }
 
-/** Ordinary opt-in acknowledgement runs directly; subscriber privacy and token supersession
- * are the newsletter owner's responsibility, independent of approval transport. */
-async function resendDirectly(deps: RegistryDepsWithoutLimiter, subscriptionId: string): Promise<unknown> {
-  const store = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
-  const tool = buildAssistantToolRegistrations(toAssistantRegistryDeps({ routeDeps: deps }), { surfaces: { surfaceExchanges: store }, options: { contributions } })
-    .find(r => r.descriptor.id === "newsletter_resend_confirmation");
+/** Subscriber privacy and token supersession are the newsletter owner's responsibility,
+ * independent of approval transport. These assertions exercise delivery after the operator answers. */
+async function resendAfterApproval(deps: RegistryDepsWithoutLimiter, subscriptionId: string): Promise<unknown> {
+  const toolId = "newsletter_resend_confirmation";
+  const { surfaces, confirm } = approvedToolExchange({ principalId: PRINCIPAL_ID, toolId });
+  const tool = buildAssistantToolRegistrations(toAssistantRegistryDeps({ routeDeps: deps }), { surfaces, options: { contributions } })
+    .find(r => r.descriptor.id === toolId);
   assert.ok(tool, "expected 'newsletter_resend_confirmation' to be wired");
-  const result = await tool.handler(executionContext({ subscriptionId }), { emitSurface: async () => assert.fail("ordinary resend asked") });
-  assert.equal(store.size(), 0);
+  const result = await tool.handler(executionContext({ subscriptionId }), { emitSurface: confirm });
+  assert.equal(surfaces.surfaceExchanges.size(), 0);
   return result;
 }
 
@@ -471,10 +473,10 @@ test("newsletter_resend_confirmation: sends the confirmation link, preserving th
   await newsletterSubscriptionRepo.save(seedSubscription({ id: "sub-1", subscriberId: "subscriber-1" }));
 
   const before = await newsletterSubscriptionRepo.findById({ workspaceId: WORKSPACE_ID, id: "sub-1" });
-  await resendDirectly(deps, "sub-1");
+  await resendAfterApproval(deps, "sub-1");
   const [prior] = await newsletterConfirmationTokenRepo.findUnconsumedBySubscription({ workspaceId: WORKSPACE_ID, subscriptionId: "sub-1" });
   sentMail.length = 0;
-  const result = await resendDirectly(deps, "sub-1");
+  const result = await resendAfterApproval(deps, "sub-1");
   // The acknowledgement now also says mail delivery is available; see the
   // newsletter_resend_confirmation catalog description in features/newsletter/agent-tools.ts.
   assert.deepEqual(result, { delivered: true, mailDeliveryAvailable: true });
@@ -497,7 +499,7 @@ test("newsletter_resend_confirmation: unknown subscription writes no token or ma
   // An unknown subscription gets the same constant acknowledgement as a real one, so the tool is
   // not an enumeration oracle (catalog description in features/newsletter/agent-tools.ts; pinned
   // by features/newsletter/__tests__/delivery-tools.test.ts "hides missing contacts").
-  assert.deepEqual(await resendDirectly(deps, "unknown"), { delivered: true, mailDeliveryAvailable: true });
+  assert.deepEqual(await resendAfterApproval(deps, "unknown"), { delivered: true, mailDeliveryAvailable: true });
   assert.deepEqual(await newsletterConfirmationTokenRepo.findUnconsumedBySubscription({ workspaceId: WORKSPACE_ID, subscriptionId: "unknown" }), []);
   assert.deepEqual(sentMail, []);
 });
@@ -506,7 +508,7 @@ test("newsletter_resend_confirmation: an already subscribed contact retains its 
   const { deps, newsletterSubscriptionRepo } = fakeRouteDeps();
   const before = seedSubscription({ status: "subscribed", subscribedAt: NOW, consentRevisionIdAtSubscribe: "consent-1" });
   await newsletterSubscriptionRepo.save(before);
-  assert.deepEqual(await resendDirectly(deps, before.id), { delivered: true, mailDeliveryAvailable: true });
+  assert.deepEqual(await resendAfterApproval(deps, before.id), { delivered: true, mailDeliveryAvailable: true });
   assert.deepEqual(await newsletterSubscriptionRepo.findById({ workspaceId: WORKSPACE_ID, id: before.id }), before);
 });
 

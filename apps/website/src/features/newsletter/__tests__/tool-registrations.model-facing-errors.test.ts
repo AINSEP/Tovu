@@ -29,6 +29,7 @@ import {
 } from "@jini-ai/user-management/newsletter/repo.memory";
 import { newsletterDerivedRisk } from "@jini-ai/user-management/newsletter/tool-registrations";
 import { buildNewsletterRegistrations, contributeNewsletterTools, type NewsletterToolDeps } from "../tool-registrations.js";
+import { approvedToolExchange } from "#src/assistant/__tests__/fixtures/approved-tool-exchange";
 import { createRouteIncidentReporter } from "../../../server/__tests__/helpers/route-incident-reporter.js";
 
 const WORKSPACE_ID = "ws-newsletter-errors";
@@ -62,7 +63,8 @@ function makeRouteDeps(options: { allow?: boolean; readOnly?: boolean } = {}): N
 
 async function buildHarness(routeDeps: NewsletterToolDeps) {
   const registry = createToolRegistry({});
-  for (const registration of buildNewsletterRegistrations(routeDeps)) registry.register(registration);
+  const { surfaces } = approvedToolExchange({ principalId: PRINCIPAL_ID, toolId: "newsletter_resend_confirmation" });
+  for (const registration of buildNewsletterRegistrations(routeDeps, surfaces)) registry.register(registration);
   const toolExecutor = createToolExecutor({ registry });
   const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
   const { run } = await lifecycle.start({ contextRef: "ctx-1" });

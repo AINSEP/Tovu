@@ -27,7 +27,7 @@ import {
 import { buildMembersRegistrations, type MembersToolRuntimeDeps as MembersToolDeps } from "@jini-ai/user-management/members/tool-registrations";
 import { membersAgentToolCatalog } from "@jini-ai/user-management/members/agent-tools";
 import { contentReadVocabulary } from "#src/contracts/core/tool-metadata/content-read";
-import { approvedMagicLinkFixture } from "./fixtures/approve-magic-link.js";
+import { approvedToolExchange } from "#src/assistant/__tests__/fixtures/approved-tool-exchange";
 import { membersMailTransport } from "../mail-transport.js";
 import { InMemoryPrincipalRepo } from "@jini-ai/user-management/server";
 import { MemberConflictError, MemberAuthError } from "@jini-ai/user-management/members/types";
@@ -67,7 +67,7 @@ function makeRouteDeps(options: { allow?: boolean; allowEveryRequest?: boolean }
 
 async function buildHarness(routeDeps: MembersToolDeps) {
   const registry = createToolRegistry({});
-  const { approvalToolHandler, surfaces, confirm } = approvedMagicLinkFixture({ principalId: PRINCIPAL_ID });
+  const { approvalToolHandler, surfaces, confirm } = approvedToolExchange({ principalId: PRINCIPAL_ID, toolId: "members_request_magic_link" });
   for (const registration of buildMembersRegistrations({ ...routeDeps, approvalToolHandler, catalog: membersAgentToolCatalog, hostReads: contentReadVocabulary, mailTransport: membersMailTransport }, surfaces)) {
     // Retain the real bridge emission before the fixture answers the parked exchange.
     registry.register({ ...registration, handler: (ctx, options) => registration.handler(ctx, {
