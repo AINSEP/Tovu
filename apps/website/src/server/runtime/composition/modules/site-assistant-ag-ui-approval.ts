@@ -1,6 +1,6 @@
 import { respondToApiError } from "#src/server/error-mapping/respond";
 import type { Request, Response } from "express";
-import { confirmationInterrupt } from "@tovu/contracts/ag-ui-confirmation";
+import { confirmationChoiceInterrupt } from "@jini-ai/chat/server/ag-ui";
 import type { FrontendSessionOwner } from "@jini-ai/core/contracts/site/daemon";
 import type { FrontendHookInput } from "@jini-ai/core/contracts/site/daemon-http";
 import type { ToolConfirmationDirective } from "@jini-ai/core/contracts/site/client-directives";
@@ -75,8 +75,8 @@ export function agUiApprovalChannel(
     // Normal segment close is not Stop: parked first, then the segment ends with writableEnded set,
     // so the close listener does not abort the held call and response-close cleanup is skipped.
     segments.parked = true;
-    segment.writer.interrupt?.({ interrupt: confirmationInterrupt({ id: interruptId, message: `${directive.title}: ${directive.summary}`,
-      display: { title: directive.title, summary: directive.summary } }) });
+    segment.writer.interrupt?.({ interrupt: confirmationChoiceInterrupt({ id: interruptId, message: `${directive.title}: ${directive.summary}` },
+      { display: { title: directive.title, summary: directive.summary } }) });
     segment.res.end();
   };
   return { confirmation: {

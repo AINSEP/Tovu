@@ -48,14 +48,13 @@ import type { AgentRunTrackingOutcome } from "@jini-ai/core/contracts/observabil
  * extension point. Jini's `resolveAgUiRunInput` (`@jini-ai/chat/server/ag-ui/run-input`) reads it.
  */
 import { randomUUID } from "node:crypto";
-import { confirmationInterrupt, createConfirmationDelivery } from "@tovu/contracts/ag-ui-confirmation";
 
 import type { Express, NextFunction, Request, Response } from "express";
 
 import { EventType, type Interrupt } from "@ag-ui/core";
 import { EventEncoder } from "@ag-ui/encoder";
 
-import { createAgUiSseWriter, type AgUiSseWriter } from "@jini-ai/chat/server/ag-ui";
+import { confirmationChoiceInterrupt, createAgUiSseWriter, createConfirmationDelivery, type AgUiSseWriter } from "@jini-ai/chat/server/ag-ui";
 import { readAgUiApprovalCard } from "@jini-ai/chat/server/ag-ui/resume";
 import { readAgUiLaunchFields, resolveAgUiRunInput, type AgUiLaunchFields, type AgUiChatMessage, type AgUiRunBody, type AgUiRunInput } from "@jini-ai/chat/server/ag-ui/run-input";
 import {
@@ -234,7 +233,7 @@ function createAdminPauseHook(
     const interruptId = approvals.parkAdminApproval({ ...segment, card, ...(cursor ? { cursor } : {}) });
     if (!interruptId) return undefined;
     // The browser uses the exchange ID to match the already-rendered card, never as authority.
-    return confirmationInterrupt({ id: interruptId, message: card.message, exchangeId: card.exchangeId });
+    return confirmationChoiceInterrupt({ id: interruptId, message: card.message }, { exchangeId: card.exchangeId });
   };
 }
 
