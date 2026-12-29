@@ -250,11 +250,13 @@ test("installFirstPartyToolContributors installs exactly the converted domains â
     "skills-manage",
     "plugin-preview",
     "theme-save-original",
+    "theme-original-release",
     "fs-custom-root",
     "publish-credential-verify",
     "post",
     // 2026-10-03 (landed in 5ec1a964d): post preview rendering, own key beside `post`.
     "post-preview",
+    "publish-backstop",
     // 2026-09-19: the three publishing tools â€” "is publishing set up", "set it up", "publish".
     // A NEW domain rather than an entry in the 25-domain rollout: `features/publish-content` had no
     // agent-tool surface at all until this, which is the gap that made publishing undiscoverable to
@@ -280,6 +282,7 @@ test("installFirstPartyToolContributors installs exactly the converted domains â
     "agent-pause",
     // 2026-12-22: read-only deployment, site-key, saved-key and destination status.
     "admin-status",
+    "assistant-provider-settings",
     // bf3cea774 (bt2-todos): site-update tools; the domain registers always, the runtime is host-composed.
     "site-update",
     // 2026-10-11 (7d5f99033): `assistant_chats_list`/`assistant_chats_read`.
