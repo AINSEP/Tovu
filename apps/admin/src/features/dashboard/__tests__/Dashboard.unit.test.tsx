@@ -434,6 +434,21 @@ describe("default-password banner (password-banner plan, 2026-09-24, Slice 3)", 
     localStorage.removeItem("tovu.admin.default-password-banner.dismissed");
   });
 
+  it("shows no password reminder after the owner's password status settles as non-default", async () => {
+    let settle!: (response: Response) => void;
+    const pending = new Promise<Response>((resolve) => { settle = resolve; });
+    const status = vi.fn(() => pending);
+    fetchMock.mockImplementation(routeFetch({ ...successRoutes(), "password-status": status }));
+    render(<Dashboard />);
+
+    await waitFor(() => expect(status).toHaveBeenCalledOnce());
+    await act(async () => {
+      settle(jsonResponse({ usesDefaultPassword: false }));
+      await pending;
+    });
+    expect(screen.queryByRole("link", { name: "Change password" })).not.toBeInTheDocument();
+  });
+
   it("the Change password link's href is the /admin/users/change-password deep link", async () => {
     fetchMock.mockImplementation(
       routeFetch({ ...successRoutes(), "password-status": () => Promise.resolve(jsonResponse({ usesDefaultPassword: true })) }),
