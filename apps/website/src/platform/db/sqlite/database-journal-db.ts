@@ -1,7 +1,7 @@
 import { sql } from "kysely";
 
 import { gateJournalKernel, type JournalDatabase, type JournalKernel } from "@jini-ai/db/recovery/journal-kernel";
-import { openSqliteFileKernel } from "../kernel/drivers/sqlite.js";
+import { openMemorySqliteKernel, openSqliteFileKernel, type SqliteKernel } from "../kernel/drivers/sqlite.js";
 import { applyDatabaseJournalSchema } from "@jini-ai/db/recovery/journal-schema";
 
 /**
@@ -29,13 +29,26 @@ import { applyDatabaseJournalSchema } from "@jini-ai/db/recovery/journal-schema"
  * timeout — the server and a CLI command may both have it open). Returns synchronously, so the
  * sync composition root can construct its repos at once; the WAL switch and schema are applied
  * through the kernel right after, and every call on the kernel waits for them (`ready`) and fails
- * with their error if they failed. The parent directory must exist.
+ * with their error if they failed. A file that is not a readable database fails the same way, not
+ * here. The parent directory must exist.
  */
 export function openDatabaseJournalDb({ filePath }: { filePath: string }, _optional: Record<string, never> = {}): JournalKernel {
-  const kernel = openSqliteFileKernel<JournalDatabase>({ filePath });
+  let kernel: SqliteKernel<JournalDatabase>;
+  try {
+    kernel = openSqliteFileKernel<JournalDatabase>({ filePath });
+  } catch (error) {
+    // Opening reads the file header. A damaged journal must not stop the composition root, so an
+    // empty stand-in carries the error to each caller; the gate never lets a call reach it.
+    if (!isUnreadableDatabase(error)) throw error;
+    return gateJournalKernel({ kernel: openMemorySqliteKernel<JournalDatabase>(), ready: Promise.reject(error) });
+  }
   const ready = (async () => {
     await kernel.query(sql`PRAGMA journal_mode = WAL`);
     await applyDatabaseJournalSchema({ kernel });
   })();
   return gateJournalKernel({ kernel, ready });
+}
+
+function isUnreadableDatabase(error: unknown): boolean {
+  return /^SQLITE_(NOTADB|CORRUPT)/.test((error as { code?: string } | null)?.code ?? "");
 }
