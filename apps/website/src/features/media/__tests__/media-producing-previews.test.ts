@@ -54,7 +54,9 @@ test("every registered media-producing tool returns the same inline image previe
     mediaProviderRegistry: createHostMediaProviderRegistry(), mediaProviderCredentialRepo: new InMemoryMediaProviderCredentialRepo({ vault: new InMemoryVaultRepo({}), policy: MEDIA_CREDENTIAL_POLICY, providerWrites: new TurnLock(), idGen }),
     siteAssistantSecretSealer: { seal: async () => { throw new Error("unexpected seal"); }, open: async () => { throw new Error("unexpected open"); } },
     env: { OPENAI_API_KEY: "test-preview-key" },
-    generateMedia: async () => ({ bytes, providerNote: "test fixture", providerId: "openai", usedStubFallback: false, warnings: [] }),
+    generateMedia: t.mock.fn(async () => ({
+      bytes, providerNote: "test fixture", providerId: "openai", usedStubFallback: false, warnings: [],
+    })),
     removeMedia: async () => { throw new Error("unexpected removal"); },
   };
   await registerTransform({ deps: { transformRepo: deps.transformDefinitionRepo, clock: deps.clock, idGen: deps.idGen },
@@ -99,7 +101,15 @@ test("every registered media-producing tool returns the same inline image previe
     // the known preview gap; this does not certify image omission as the desired chat behavior.
     const registration = applyBatchInputs({ registrations: [tool] })[0]!;
     const batch = await executeRegisteredTool({ registration, input: { items: [input, input] } }, { principalId: 'owner' });
-    assert.equal(batch.status, 'completed');
+    if (tool.descriptor.id === "media_generate_asset") {
+      // Paid generation stays single-call so each request keeps its own spending approval.
+      assert.equal(batch.status, 'failed');
+      assert.equal(batch.errorKind, 'validation');
+      assert.match(batch.error ?? '', /^Unknown input 'items'\./);
+      assert.equal(deps.generateMedia.mock.callCount(), 1, "only the single request reached the provider");
+      return;
+    }
+    assert.equal(batch.status, 'completed', batch.error);
     const output = batch.output as BatchResult;
     assert.equal(output.succeeded, 2);
     const itemContents = output.results.map(row => (row.result as { content: Array<Record<string, unknown>> }).content);
