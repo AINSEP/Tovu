@@ -955,7 +955,21 @@ function registerStaticSiteCredentialCases() {
 
     await row.getByLabel("Access token", { exact: true }).fill("fake-vercel-token-for-e2e");
     await expect(row.getByRole("button", { name: "Save" })).toBeEnabled();
+    // Exercise site-local replacement. A shared key requires the owner's separate replacement flow.
+    const credentialsPath = "**/system/publish/credentials";
+    const useSiteVault = async (route: import("@playwright/test").Route) => {
+      const request = route.request();
+      if (request.method() !== "POST") return route.continue();
+      return route.continue({ postData: { ...request.postDataJSON(), scope: "site" } });
+    };
+    await page.route(credentialsPath, useSiteVault);
+    const created = page.waitForResponse(response =>
+      response.request().method() === "POST" && new URL(response.url()).pathname.endsWith("/system/publish/credentials"));
     await row.getByRole("button", { name: "Save" }).click();
+    const createdResponse = await created;
+    expect(createdResponse.status()).toBe(201);
+    expect((await createdResponse.json()).credential.scope).toBe("site");
+    await page.unroute(credentialsPath, useSiteVault);
 
     await expect(row.locator("summary .deployment-step-summary-text")).toBeVisible({ timeout: 10_000 });
     await expect(row.locator("summary .deployment-step-summary-text")).toContainText("Vercel connected");
@@ -996,7 +1010,7 @@ function registerStaticSiteCredentialCases() {
     await expect(page.getByLabel("Label")).toHaveCount(0);
     await expect(page.getByLabel("Provider")).toHaveCount(0);
 
-    await row.getByLabel("Personal access token").fill("fake-gh-token-for-e2e");
+    await row.getByLabel("Personal access token", { exact: true }).fill("fake-gh-token-for-e2e");
     await expect(row.getByRole("button", { name: "Save" })).toBeEnabled();
     await row.getByRole("button", { name: "Save" }).click();
     await expect(row.locator("summary .deployment-step-summary-text")).toBeVisible({ timeout: 10_000 });
