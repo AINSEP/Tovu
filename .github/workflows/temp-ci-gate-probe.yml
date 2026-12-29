@@ -29,10 +29,6 @@ jobs:
         id: checkout
         with:
           fetch-depth: 0
-      - name: Resolve the comparison base
-        id: gate-base
-        if: ${{ !cancelled() }}
-        run: node development/scripts/gate-base.mjs
       - uses: actions/setup-node@v4
         id: node
         with:
@@ -45,6 +41,10 @@ jobs:
             apps/site-chat/package-lock.json
       - uses: ./.github/actions/npm-exit-guard
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
+      - name: Resolve the comparison base
+        id: gate-base
+        if: ${{ !cancelled() }}
+        run: node development/scripts/gate-base.mjs
       - name: Install root dependencies
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
         id: root-install
@@ -219,10 +219,6 @@ jobs:
         timeout-minutes: 5
         with:
           fetch-depth: 0
-      - name: Resolve the comparison base
-        id: gate-base
-        if: ${{ !cancelled() }}
-        run: node development/scripts/gate-base.mjs
       - uses: actions/setup-node@v4
         id: node
         with:
@@ -231,6 +227,10 @@ jobs:
           cache: npm
       - uses: ./.github/actions/npm-exit-guard
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
+      - name: Resolve the comparison base
+        id: gate-base
+        if: ${{ !cancelled() }}
+        run: node development/scripts/gate-base.mjs
       - name: Install desktop dependencies
         id: desktop-install
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}

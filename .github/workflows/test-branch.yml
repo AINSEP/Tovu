@@ -72,15 +72,15 @@ jobs:
         id: checkout
         # The plan compares commits and file names, so it needs no file contents from history.
         with: { fetch-depth: 0, filter: 'blob:none' }
-      - name: Resolve the comparison base
-        id: gate-base
-        if: ${{ !cancelled() }}
-        run: node development/scripts/gate-base.mjs
       - uses: actions/setup-node@v4
         id: node
         with: { node-version: 24, check-latest: true, cache: npm }
       - uses: ./.github/actions/npm-exit-guard
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
+      - name: Resolve the comparison base
+        id: gate-base
+        if: ${{ !cancelled() }}
+        run: node development/scripts/gate-base.mjs
       - id: install
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
         run: npm run ci
