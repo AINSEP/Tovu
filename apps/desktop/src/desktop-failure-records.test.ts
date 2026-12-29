@@ -49,7 +49,8 @@ test("reports unavailable installed recording and allows desktop launch to conti
 test("an early desktop process exit leaves the displayed failure reference on disk", async t => {
   const dir = mkdtempSync(path.join(tmpdir(), "tovu-desktop-failure-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const result = spawnSync(process.execPath, ["--import", "tsx", "--input-type=module", "-e", `
+  // Use the desktop test pass's native loader so V8 coverage sees one transform for this source.
+  const result = spawnSync(process.execPath, ["--import", "./apps/desktop/scripts/resolve-ts-ext.ts", "--input-type=module", "-e", `
     import { createTracker } from "@jini-ai/observability/node";
     import { bootInstalledDesktopFailureRecords } from "./apps/desktop/src/desktop-failure-records.ts";
     import { reportBootFailure } from "./apps/desktop/src/main/boot/boot-failure.ts";
