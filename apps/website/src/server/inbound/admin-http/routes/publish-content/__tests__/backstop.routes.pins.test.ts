@@ -400,7 +400,7 @@ function handSendTools({ deps }: { deps: PublishContentRouteDeps }) {
   const registrations = buildPublishBackstopRegistrations({ deps, surfaces: { surfaceExchanges } });
   const call = (toolId: string, input: Record<string, unknown>, emitSurface?: SurfaceEmitter) => {
     const registration = registrations.find(candidate => candidate.descriptor.id === toolId);
-    assert.ok(registration);
+    assert.ok(registration, `${toolId} must be registered for hand-send`);
     return registration.handler(
       { executionId: "send-test", principal: { id: "owner" }, run: { id: "run-test" }, signal: new AbortController().signal, input },
       { emitSurface },
@@ -429,8 +429,8 @@ test("assistant staging and sending wait for distinct approvals and omit transpo
   const plan = await call(planId, input, card(planId, "confirm", () => assert.deepEqual(peer.calls, [])));
   assert.deepEqual(plan, { planned: true, logId: "id-2", itemCount: 1, skippedCount: 0 });
   const staged = [...peer.calls];
-  assert.ok(staged.includes("/import/plan"));
-  assert.ok(!staged.includes("/import/confirm"));
+  assert.ok(staged.includes("/import/plan"), "staging must request the destination plan");
+  assert.ok(!staged.includes("/import/confirm"), "staging must leave the destination plan unconfirmed");
   const sendInput = { ...input, logId: "id-2" };
   await assert.rejects(async () => call(sendId, sendInput));
   assert.deepEqual(await call(sendId, sendInput, card(sendId, "confirm", () => assert.deepEqual(peer.calls, staged))),

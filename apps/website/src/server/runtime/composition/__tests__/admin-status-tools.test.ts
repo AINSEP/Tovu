@@ -147,7 +147,7 @@ test("execution provider settings preserve the saved key and belong to the calle
   await assert.rejects(() => call("assistant_set_execution_provider_settings", "nobody", input));
   const stored = await deps.adminExecutionCredentialRepo.findByWorkspaceAndPrincipal(scope);
   assert.equal(stored?.model, "updated-model");
-  assert.ok(stored?.sealed);
+  assert.ok(stored?.sealed, "the settings write must retain the sealed credential");
 });
 
 test("visitor provider settings require the workspace permission and preserve the saved key", async () => {
@@ -162,7 +162,7 @@ test("visitor provider settings require the workspace permission and preserve th
   await assert.rejects(() => call("assistant_set_visitor_provider_settings", "nobody", input));
   const stored = await deps.siteAssistantCredentialRepo.findByWorkspaceId(scope.workspaceId);
   assert.equal(stored?.model, "updated-model");
-  assert.ok(stored?.sealed);
+  assert.ok(stored?.sealed, "the settings write must retain the sealed credential");
 });
 
 test("read tools with empty inputs decline unexpected fields", async () => {
