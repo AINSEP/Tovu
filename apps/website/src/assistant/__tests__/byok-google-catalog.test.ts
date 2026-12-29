@@ -172,6 +172,7 @@ test("EVERY wired tool's outbound Gemini schema is structurally valid — the wh
     "themes", "trash", "web", "web-screenshot", "widgets", "workspace",
     // Contributors added with their tools; every schema above already passed the Gemini validity check.
     "fs-custom-root", "plugin-preview", "publish-credential-verify", "skills-manage", "theme-save-original",
+    "assistant-provider-settings", "publish-backstop", "theme-original-release",
   ].sort());
   assert.deepEqual(contributions.derivedContributors.list({}).map(({ domain }) => domain), ["trash-item"]);
   for (const id of ["search_query", "search_status", "search_reindex", "search_set_provider"]) assert.ok(descriptors.some(tool => tool.id === id), `${id}: built and validated`);
