@@ -1271,14 +1271,18 @@ function registerStaticExportSuite() {
 }
 function registerStaticProviderSplit() {
   test.describe("Static Site tab — provider split (GitHub Pages vs Vercel)", () => {
-    test("Cloudflare Pages is the default; selecting GitHub Pages shows its descriptor fields, no CLI detection, and no Vercel fields", async ({
+    test("Cloudflare Workers is the default; switching from Pages to GitHub Pages shows each host's descriptor fields", async ({
       page,
     }) => {
       await page.goto("/admin/deployment?tab=static-site", { waitUntil: "domcontentloaded" });
 
-      // 0030358d7 orders providers by plugin id; the split makes Cloudflare Pages the first target.
-      await expect(page.getByRole("tab", { name: "Cloudflare Pages" })).toHaveAttribute("aria-selected", "true");
+      // Targets are ordered by plugin id, then by the order declared within each plugin.
+      // The Cloudflare plugin lists Workers before Pages.
+      await expect(page.getByRole("tab", { name: "Cloudflare Workers", exact: true })).toHaveAttribute("aria-selected", "true");
       await expect(page.getByRole("tab", { name: "GitHub Pages" })).toHaveAttribute("aria-selected", "false");
+      const cloudflarePages = page.getByRole("tab", { name: "Cloudflare Pages", exact: true });
+      await cloudflarePages.click();
+      await expect(cloudflarePages).toHaveAttribute("aria-selected", "true");
       await expect(page.getByLabel("Project name", { exact: true })).toBeVisible();
       await expect(page.getByLabel("Owner")).toHaveCount(0);
       await expect(page.getByLabel("Repository")).toHaveCount(0);
