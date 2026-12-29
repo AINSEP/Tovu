@@ -1,7 +1,8 @@
 /**
  * Ratchet for the why-comment rule: refactors MOVE "why" comments with the code, never delete them.
- * Lists comment blocks deleted between --base and --head whose text survives nowhere (see
- * check-why-comments-lib.mjs) and exits 1 unless each is allow-listed with a reason in the debt file.
+ * Lists comment blocks deleted between --base and --head whose text survives nowhere (the matching is
+ * `@jini-ai/devops/host-checks`; the allow-list reader is check-why-comments-lib.mjs) and exits 1
+ * unless each is allow-listed with a reason in the debt file.
  *
  * Flags: --base <ref> (env WHY_COMMENTS_BASE_REF, default origin/main), --head <ref> (HEAD),
  *   --merge-base (diff from merge-base(base, head); use in CI), --root <dir> (this repo),
@@ -12,7 +13,8 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { findLostBlocks, parseDebt, parseDiff } from './check-why-comments-lib.mjs';
+import { findLostBlocks, parseWhyCommentsDiff } from '@jini-ai/devops/host-checks';
+import { parseDebt } from './check-why-comments-lib.mjs';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 export const PROFILE = {
@@ -77,7 +79,7 @@ function siblingRoots(root, profile) {
 function collectRange({ opts, root, git }) {
   const base = opts.mergeBase ? git(['merge-base', opts.base, opts.head], { cwd: root }).trim() : opts.base;
   const diff = git(['-c', 'core.quotepath=false', 'diff', '-U0', '--no-renames', '--no-color', base, opts.head, '--', '*.ts', '*.tsx', '*.mjs', '*.js'], { cwd: root });
-  const parsed = parseDiff(diff);
+  const parsed = parseWhyCommentsDiff({ diffText: diff });
   const files = parsed.files.map(f => ({ ...f, oldSource: git(['show', `${base}:${f.oldPath}`], { cwd: root }) }));
   return { base, head: opts.head, files, addedTexts: parsed.addedTexts };
 }
