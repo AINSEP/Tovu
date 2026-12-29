@@ -5,8 +5,6 @@
 import { pathToFileURL } from "node:url";
 
 const WORKFLOWS = ["test-branch.yml", "jini-published-typecheck.yml", "ci.yml"];
-// Skipped inside this run on main because it runs as its own workflow, which is waited for above.
-const SKIPPED_BY_DESIGN = { "test-branch.yml": ["jini-published-typecheck"] };
 // Jobs of test-branch.yml its plan may leave out when a change gives them nothing to test.
 export const PLANNED_SKIPS = [
   "route-coverage", "build-server", "Root tests", "Admin tests", "Desktop tests",
@@ -16,11 +14,13 @@ const MINUTE = 60_000;
 const APPEARS_WITHIN = 10 * MINUTE;
 const FINISHES_WITHIN = 120 * MINUTE;
 
-/** Only a plan that ran and passed may leave a job out. */
 function skipAllowed({ file, job, jobs }) {
-  if (SKIPPED_BY_DESIGN[file]?.includes(job.name)) return true;
-  // CI checks push runs here, so its draft-PR skip conditions never apply.
-  if (file !== "test-branch.yml" || !jobs.some((other) => other.name === "plan" && other.conclusion === "success")) return false;
+  // CI's draft-PR conditions never apply to the push runs checked here.
+  if (file !== "test-branch.yml") return false;
+  // The main push runs that gate as its standalone workflow, which the waiter checks separately.
+  if (job.name === "jini-published-typecheck") return true;
+  // Only a plan that ran and passed may leave a job out.
+  if (!jobs.some((other) => other.name === "plan" && other.conclusion === "success")) return false;
   // A skipped matrix job keeps its unexpanded name, such as "Root tests (shard ${{ matrix.shard }})".
   return PLANNED_SKIPS.includes(job.name.split(" (shard ")[0]);
 }
