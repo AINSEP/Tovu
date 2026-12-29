@@ -94,6 +94,7 @@ interface PublicSearchResult {
 interface PublicEntryDetail extends PublicEntrySummary {
   /** Plain text, never the raw Tiptap JSON — the model gets prose, not a document tree. */
   readonly text: string;
+  readonly truncated?: true;
 }
 
 export interface SiteAssistantToolDeps {
@@ -137,6 +138,8 @@ function toSummary(post: PostRecord): PublicEntrySummary {
   return { slug: post.slug, title: post.title, updatedAt: post.updatedAt, type: post.kind };
 }
 
+interface TextBudget { left: number; omitted: boolean }
+
 /**
  * Depth-first text extraction from a Tiptap document. Deliberately tolerant: `PostRecord.bodyJson`
  * is typed as `JsonObject` but this runs against whatever is actually in the database, including
@@ -144,26 +147,27 @@ function toSummary(post: PostRecord): PublicEntrySummary {
  * Anything unrecognized contributes nothing rather than throwing — a malformed body must degrade to
  * a thinner answer, never to a failed request.
  */
-/** True once there is no more `extractText` budget, or `node` is not a walkable object at all
+/** True once an omission is known, or `node` is not a walkable object at all
  *  (`null`, a primitive). Split out purely to keep that function's complexity under the shop
  *  ceiling. */
-function isExtractTextBudgetExhausted({ node, budget }: { node: unknown; budget: { left: number } }, _options = {}): boolean {
-  return budget.left <= 0 || node === null || typeof node !== "object";
+function shouldSkipTextNode({ node, budget }: { node: unknown; budget: TextBudget }, _options = {}): boolean {
+  return budget.omitted || node === null || typeof node !== "object";
 }
 
 /** Pushes one node's own `text` field onto `out`, capped by the remaining budget — a no-op for a
  *  node with no usable `text`. Split out of {@link extractText} purely to keep that function's
- *  complexity under the shop ceiling; behavior (including the in-place `budget.left` decrement) is
- *  unchanged. */
-function pushExtractedText({ record, out, budget }: { record: Record<string, unknown>; out: string[]; budget: { left: number } }, _options = {}): void {
+ *  complexity under the shop ceiling. Record an omission only when a node actually has text
+ *  beyond the budget, so exact-length documents are not reported as truncated. */
+function pushExtractedText({ record, out, budget }: { record: Record<string, unknown>; out: string[]; budget: TextBudget }, _options = {}): void {
   if (typeof record.text !== "string" || record.text.length === 0) return;
   const slice = record.text.slice(0, budget.left);
+  budget.omitted = slice.length < record.text.length;
   budget.left -= slice.length;
-  out.push(slice);
+  if (slice.length > 0) out.push(slice);
 }
 
-function extractText({ node }: { node: unknown }, { out = [], budget = { left: MAX_TEXT_CHARS } }: { out?: string[]; budget?: { left: number } } = {}): string[] {
-  if (isExtractTextBudgetExhausted({ node: node, budget: budget })) return out;
+function extractText({ node }: { node: unknown }, { out = [], budget = { left: MAX_TEXT_CHARS, omitted: false } }: { out?: string[]; budget?: TextBudget } = {}): string[] {
+  if (shouldSkipTextNode({ node: node, budget: budget })) return out;
 
   if (Array.isArray(node)) {
     for (const child of node) extractText({ node: child }, { out: out, budget: budget });
@@ -182,17 +186,20 @@ function extractText({ node }: { node: unknown }, { out = [], budget = { left: M
  *  ended the visitor's turn with no answer. Jini's extractor rather than `features/post`'s twin
  *  because a value import from `features/post` would close the module cycle described above.
  *  @complexity O(n) in the body's node count or HTML length. */
-function entryText({ post }: { post: PostRecord }, { maxChars = MAX_TEXT_CHARS }: { maxChars?: number } = {}): string {
-  if (post.bodyFormat === "html") return htmlToText({ html: post.bodyHtml ?? "" }).replace(/\s+/g, " ").trim().slice(0, maxChars);
+function entryText({ post }: { post: PostRecord }, { maxChars = MAX_TEXT_CHARS }: { maxChars?: number } = {}): { text: string; truncated: boolean } {
+  const budget: TextBudget = { left: maxChars, omitted: false };
+  const prose = post.bodyFormat === "html"
+    ? htmlToText({ html: post.bodyHtml ?? "" }).replace(/\s+/g, " ").trim()
+    : extractText({ node: post.bodyJson }, { budget }).join(" ").trim();
   // The per-node budget does not count the join separators, so cap the joined prose as the html branch does.
-  return extractText({ node: post.bodyJson }, { budget: { left: maxChars } }).join(" ").trim().slice(0, maxChars);
+  return { text: prose.slice(0, maxChars), truncated: budget.omitted || prose.length > maxChars };
 }
 
 /** The text around the first match of the whole query, else of one of its words, else the opening.
  *  Built from the current published row, never from an index, which may hold older text.
  *  @complexity O(n·t) in the text length and the query's word count. */
 function excerptOf({ post, query }: { post: PostRecord; query: string }): string {
-  const text = entryText({ post }, { maxChars: Number.MAX_SAFE_INTEGER });
+  const { text } = entryText({ post }, { maxChars: Number.MAX_SAFE_INTEGER });
   const haystack = text.toLowerCase();
   const found = [query.toLowerCase(), ...toSearchTerms({ query })]
     .map((needle) => haystack.indexOf(needle))
@@ -229,7 +236,7 @@ function localPublishedMatches({ entries, query, indexed }: {
   const scanBodies = indexed === null || indexed.length >= MAX_POST_SEARCH_LIMIT;
   const term = query.toLowerCase();
   return entries.filter(entry => entry.title.toLowerCase().includes(term) || entry.slug.toLowerCase().includes(term)
-    || (scanBodies && entryText({ post: entry }).toLowerCase().includes(term)));
+    || (scanBodies && entryText({ post: entry }).text.toLowerCase().includes(term)));
 }
 
 function visibleIndexedEntries<T extends { id: string }>({ entries, indexed }: { entries: readonly T[]; indexed: readonly string[] | null }): T[] {
@@ -290,7 +297,8 @@ export function createSiteAssistantTools(deps: SiteAssistantToolDeps, _options =
       // slug.
       if (!found) return { error: `no published entry with slug "${slug}"` };
 
-      return { ...toSummary(found), text: entryText({ post: found }) };
+      const { text, truncated } = entryText({ post: found });
+      return { ...toSummary(found), text, ...(truncated ? { truncated: true } : {}) };
     },
 
     /**
@@ -327,7 +335,7 @@ export const SITE_ASSISTANT_TOOL_SCHEMAS = [
   },
   {
     name: "get_published_entry",
-    description: "Read the full text of one published entry, addressed by its slug.",
+    description: "Read up to 4,000 characters of one published entry by slug. A truncated result has truncated: true.",
     parameters: {
       type: "object",
       properties: { slug: { type: "string", description: "The entry's URL slug." } },
