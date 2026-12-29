@@ -5,6 +5,7 @@ import { createServer, type IncomingMessage, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { localAccess } from "@tovu/contracts/local-access";
 
 import { createApp, createRouteDeps } from "#src/server/runtime/composition/app";
 import { loginAsOwner, startTestServer } from "#src/server/__tests__/helpers/http-test-server";
@@ -33,6 +34,16 @@ async function readBody(req: IncomingMessage): Promise<string> {
 /** The original dev host: answers the Sites management API, recording what it was sent. */
 function hostServer(seen: Seen[]): Server {
   return createServer(async (req, res) => {
+    // The dev host advertises localhost even though the loopback transport dials a numeric address.
+    const admission = localAccess.check({
+      boundOrigin: `http://localhost:${req.socket.localPort}`, remoteAddress: req.socket.remoteAddress,
+      rawHeaders: req.rawHeaders, allowSameOrigin: true, expectsJson: req.method === "POST",
+    });
+    if (!admission.ok) {
+      res.writeHead(admission.status, { "content-type": "application/json" });
+      res.end(JSON.stringify({ code: admission.code }));
+      return;
+    }
     seen.push({ method: req.method, url: req.url, cookie: req.headers.cookie, body: await readBody(req) });
     res.setHeader("set-cookie", "host_session=must-not-reach-the-child; Path=/");
     if (req.url?.endsWith("/other/preview")) { res.setHeader("content-type", "image/png"); res.end(PREVIEW); return; }
