@@ -54,14 +54,22 @@ function cachedCliSkills({ homeDir, source }: { homeDir: string; source: LocalCl
   return found;
 }
 
-/** Every skill on this computer, last of two same-id skills winning. @complexity O(directories read).
- * The cache's scan comes first. */
+/** Every skill on this computer, preferring the newer cache entry for a repeated id.
+ * The cache's scan comes first, so explicitly installed user skills still take precedence.
+ * @complexity O(directories read). */
 function scanLocalCliSkills({ homeDir }: { homeDir: string }): LocalCliSkill[] {
   const found = localCliSkillSources.flatMap(source => cachedCliSkills({ homeDir, source }));
   found.push(...localCliSkillSources.flatMap(source => source.userSkillsDirectory
     ? skillsIn({ dir: join(homeDir, source.homeDirectory, source.userSkillsDirectory), source, plugin: USER_SKILLS_PLUGIN })
     : []));
-  return [...new Map(found.map(skill => [skill.id, skill])).values()];
+  const byId = new Map<string, LocalCliSkill>();
+  for (const skill of found) {
+    const previous = byId.get(skill.id);
+    // The public id omits the marketplace, so directory order cannot decide between cached versions.
+    if (previous?.version && skill.version && compareVersions(previous.version, skill.version) > 0) continue;
+    byId.set(skill.id, skill);
+  }
+  return [...byId.values()];
 }
 
 /** `description:` from SKILL.md frontmatter, folding the `>`/`|` block forms and quotes. */
