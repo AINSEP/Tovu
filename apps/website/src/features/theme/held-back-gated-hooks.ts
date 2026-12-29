@@ -78,6 +78,7 @@ export function bindHeldBackOperations(deps: HeldBackOperationsDeps, _optional =
       return { themes: listHeldBackThemes(deps), chosenThemeHeldBack: chosenThemeHeldBack({ siteDir: deps.siteDir, activeThemeId }) };
     },
     check: ({ themeId }) => checkHeldBackTheme({ ...deps, themeId }),
+    restoreChecked: ({ themeId, digest }) => restoreHeldBackTheme({ ...deps, themeId, approvedDigest: digest }),
     plan: ({ actor, themeId, digest }) => plan({ deps: deps.gateway(), ...actor,
       hooks: buildHeldBackRestoreHooks({ scope: scope({ themeId, digest }), restore: () => {
         throw new Error("held-back plan hooks never restore");
@@ -95,6 +96,7 @@ export function bindHeldBackOperations(deps: HeldBackOperationsDeps, _optional =
 export interface HeldBackOperations {
   list(required: Record<string, never>): Promise<{ themes: ReturnType<typeof listHeldBackThemes>; chosenThemeHeldBack: ReturnType<typeof chosenThemeHeldBack> }>;
   check(required: { themeId: string }): ReturnType<typeof checkHeldBackTheme>;
+  restoreChecked(required: { themeId: string; digest: string }): ReturnType<typeof restoreHeldBackTheme>;
   plan(required: { actor: HeldBackActor; themeId: string; digest: string }): ReturnType<typeof plan>;
   confirm(required: { actor: HeldBackActor; planId: string; planHash: string }, optional?: { signal?: AbortSignal }): ReturnType<typeof confirm>;
   execute(required: { actor: HeldBackActor; themeId: string; digest: string; confirmationToken: string }, optional?: { signal?: AbortSignal }): Promise<ReturnType<typeof restoreHeldBackTheme>>;

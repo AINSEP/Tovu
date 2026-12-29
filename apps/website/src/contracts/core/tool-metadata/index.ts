@@ -168,6 +168,7 @@ const publishStatusSearch = {
   queries: [...publishStatus.search.queries, "Why is my site not updating after I publish?"],
 } as const;
 const commentsSettings = comments.comments_update_settings;
+const DIRECT_SETTING_CHANGE = { class: 'edit', confirmation: 'direct' } as const;
 const listTrash = trash.trash_list_items;
 
 /** Extra phrasing from the portable catalog helps search without changing the site's reviewed
@@ -185,6 +186,11 @@ export const nativeToolMetadata = projectToolMetadata<HostToolApprovalPolicy>({ 
   { domain: 'change-sets', tools: change_sets },
   { domain: 'comments', tools: {
     ...comments,
+    comments_set_provider: {
+      ...comments.comments_set_provider,
+      approval: DIRECT_SETTING_CHANGE,
+      mcpUi: { redeemable: false, exchangeOnly: false },
+    },
     comments_update_settings: { ...commentsSettings, search: {
       ...commentsSettings.search,
       queries: commentsSettings.search.queries.filter(query => query !== "Turn off comments on the site."),
@@ -217,7 +223,10 @@ export const nativeToolMetadata = projectToolMetadata<HostToolApprovalPolicy>({ 
   { domain: 'identity', tools: identity },
   { domain: 'files-copy', tools: files_copy },
   { domain: 'image-transform', tools: image_transform },
-  { domain: 'mail-status', tools: mail_status },
+  { domain: 'mail-status', tools: {
+    ...mail_status,
+    mail_set_provider: { ...mail_status.mail_set_provider, approval: DIRECT_SETTING_CHANGE, mcpUi: { redeemable: false, exchangeOnly: false } },
+  } },
   { domain: 'media', tools: { ...media, ...mediaUsageMetadata, ...mediaCaptionsMetadata } },
   { domain: 'media-generation', tools: {
     // It spends money, and this site cards that as 'publish'. Jini's 'edit' would leave only its
@@ -251,7 +260,10 @@ export const nativeToolMetadata = projectToolMetadata<HostToolApprovalPolicy>({ 
   { domain: "admin-status", tools: adminStatusMetadata },
   { domain: 'observability', tools: observability },
   { domain: 'settings', tools: { ...settings, ...settingsResetMetadata } },
-  { domain: 'visitor-tools', tools: visitor_tools },
+  { domain: 'visitor-tools', tools: {
+    ...visitor_tools,
+    visitor_tool_configure: { ...visitor_tools.visitor_tool_configure, approval: DIRECT_SETTING_CHANGE, mcpUi: { redeemable: false } },
+  } },
   { domain: 'site-backup', tools: { ...siteBackupToolMetadata, ...staticOptionsMetadata } },
   { domain: 'site-evidence', tools: site_evidence },
   { domain: 'site-guide', tools: siteGuideToolMetadata },

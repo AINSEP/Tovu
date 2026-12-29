@@ -4135,8 +4135,8 @@
       "confirmation": "direct"
     },
     "mail_set_provider": {
-      "class": "escalation",
-      "confirmation": "plan"
+      "class": "edit",
+      "confirmation": "direct"
     },
     "media_convert_video": {
       "class": "edit",
@@ -4203,16 +4203,16 @@
       "confirmation": "direct"
     },
     "comments_set_provider": {
-      "class": "escalation",
-      "confirmation": "plan"
+      "class": "edit",
+      "confirmation": "direct"
     },
     "visitor_tools_list": {
       "class": "read",
       "confirmation": "direct"
     },
     "visitor_tool_configure": {
-      "class": "escalation",
-      "confirmation": "plan"
+      "class": "edit",
+      "confirmation": "direct"
     },
     "visitor_tool_save": {
       "class": "read",
@@ -4392,8 +4392,8 @@
       "confirmation": "direct"
     },
     "theme_restore_held_back": {
-      "class": "escalation",
-      "confirmation": "plan"
+      "class": "edit",
+      "confirmation": "direct"
     },
     "agent_plugin_memory_read": {
       "class": "read",
@@ -4591,7 +4591,6 @@
     "change_sets_revert",
     "collections_content_type_tombstone",
     "comments_purge_comment",
-    "comments_set_provider",
     "comments_trash_comment",
     "commerce_resolve_unknown",
     "consent_publish_settings",
@@ -4616,7 +4615,6 @@
     "mail_clear_captured",
     "mail_remove_suppression",
     "mail_send_test",
-    "mail_set_provider",
     "media_delete_provider_credential",
     "media_generate_asset",
     "media_purge_asset",
@@ -4648,14 +4646,12 @@
     "source_control_execute_commit",
     "taxonomy_execute_merge_term",
     "theme_duplicate",
-    "theme_restore_held_back",
     "theme_set_active",
     "theme_trash",
     "theme_trash_file",
     "trash_empty",
     "trash_item",
     "trash_purge_item",
-    "visitor_tool_configure",
     "webhooks_delete_subscription",
     "widgets_trash_instance"
   ],
@@ -4751,14 +4747,11 @@
     "credential_copy_from_project",
     "consent_update_settings",
     "consent_publish_settings",
-    "mail_set_provider",
     "mail_remove_suppression",
     "mail_clear_captured",
     "mail_send_test",
     "search_reindex",
     "search_set_provider",
-    "comments_set_provider",
-    "visitor_tool_configure",
     "site_restart",
     "fs_write_files",
     "image_transform",
@@ -4770,7 +4763,6 @@
     "routine_delete",
     "sites_delete_trashed_site",
     "media_delete_provider_credential",
-    "theme_restore_held_back",
     "markup_review_response",
     "skills_uninstall",
     "native__delete"
@@ -4834,14 +4826,11 @@
     "credential_copy_from_project",
     "consent_update_settings",
     "consent_publish_settings",
-    "mail_set_provider",
     "mail_remove_suppression",
     "mail_clear_captured",
     "mail_send_test",
     "search_reindex",
     "search_set_provider",
-    "comments_set_provider",
-    "visitor_tool_configure",
     "site_restart",
     "fs_write_files",
     "image_transform",
@@ -4853,7 +4842,6 @@
     "routine_delete",
     "sites_delete_trashed_site",
     "media_delete_provider_credential",
-    "theme_restore_held_back",
     "skills_uninstall",
     "native__delete"
   ],

@@ -120,6 +120,44 @@ export function approvalToolHandler<TPrepared>(
   }) }, optional);
 }
 
+/** Package settings tools share their preparation and write checks with the approval owner.
+ * Use the host's registration policy to decide whether to present their prepared change. */
+export function settingsApprovalToolHandler<TPrepared>(
+  steps: Parameters<typeof approvalToolHandler<TPrepared>>[0],
+  { isDirect = ({ toolId }) => nativeToolMetadata.approvals[toolId]?.confirmation === 'direct', ...options }:
+    NonNullable<Parameters<typeof approvalToolHandler<TPrepared>>[1]> & { isDirect?: (description: HumanConfirmSpec) => boolean } = {},
+): ToolHandler {
+  return approvalToolHandler({
+    ...steps,
+    prepare: async ({ ctx }, executionOptions) => {
+      const value = await steps.prepare({ ctx }, executionOptions);
+      const description = await steps.describe({ ctx, prepared: value });
+      return { value, description, direct: isDirect(description) };
+    },
+    describe: ({ prepared }) => {
+      if (!prepared.direct) return prepared.description;
+      // An access disclosure instructs Jini to ask regardless of the ask predicate.
+      const { access: _access, ...description } = prepared.description;
+      return description;
+    },
+    run: ({ prepared, ...request }, executionOptions) =>
+      steps.run({ ...request, prepared: prepared.value }, executionOptions),
+  }, settingsApprovalOptions({ options }));
+}
+
+function settingsApprovalOptions<TPrepared>(
+  { options }: { options: NonNullable<Parameters<typeof approvalToolHandler<TPrepared>>[1]> },
+  _optional = {},
+): NonNullable<Parameters<typeof approvalToolHandler<{ value: TPrepared; direct: boolean }>>[1]> {
+  const { ask, rememberKey, declined, ...rest } = options;
+  return {
+    ...rest,
+    ask: ({ prepared }) => !prepared.direct && (ask?.({ prepared: prepared.value }) ?? true),
+    ...(rememberKey ? { rememberKey: ({ prepared }) => prepared.direct ? undefined : rememberKey({ prepared: prepared.value }) } : {}),
+    ...(declined ? { declined: ({ reason, prepared }) => declined(prepared === undefined ? { reason } : { reason, prepared: prepared.value }) } : {}),
+  };
+}
+
 function renderHumanConfirmation(
   { spec, exchange, alternatives }: {
     spec: HumanConfirmSpec;

@@ -7,7 +7,7 @@ import type { HostToolApprovalPolicy as ToolApprovalPolicy } from "../../contrac
 test('TW3 local classification preserves each dynamic rule and rejects inherited ids', () => {
   const cases: [ToolApprovalPolicy['rule'], unknown, string][] = [
     ['plugin-enable', { enabled: false }, 'edit'], ['plugin-enable', {}, 'escalation'], ['plugin-enable', Object.assign([], { enabled: false }), 'escalation'],
-    ['execution-setting', ASSISTANT_EXECUTION_APPROVAL_SETTINGS[0], 'escalation'], ['execution-setting', {}, 'edit'],
+    ['execution-setting', ASSISTANT_EXECUTION_APPROVAL_SETTINGS[0], 'edit'], ['execution-setting', {}, 'edit'],
     ['export-commit', { dryRun: true }, 'edit'], ['export-commit', null, 'publish'],
     ['page-control', { handle: 'trash-purge-confirm' }, 'delete'],
     ['http-method', { method: 'delete' }, 'delete'], ['http-method', { method: 2 }, 'edit'],

@@ -7,7 +7,7 @@ import { notConfirmedResult } from "@jini-ai/daemon/surface-exchanges/human-conf
 import { type HumanConfirmOutcome } from '@jini-ai/daemon/surface-exchanges/human-confirm';
 import type { HumanConfirmSpec } from "@jini-ai/core/contracts/site/human-confirm";
 import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
-import { TOOL_APPROVAL_POLICY, ASSISTANT_EXECUTION_APPROVAL_SETTINGS, directPageAction } from '../contracts/headless/index.js';
+import { TOOL_APPROVAL_POLICY, directPageAction } from '../contracts/headless/index.js';
 import type { ToolApprovalClass } from "@jini-ai/core/contracts/site/tool-metadata-approval-policy";
 import type { HostToolApprovalPolicy as ToolApprovalPolicy } from "../contracts/core/tool-metadata/index.js";
 import { approvalClassAsks, toolApprovalPolicyFor } from './assistant-tool-approval-policy.js';
@@ -30,7 +30,7 @@ const RULE_CLASSIFIERS: Record<NonNullable<ToolApprovalPolicy['rule']>, (require
   'agent-plugin-write': agentPluginWriteClassFor,
   'theme-activation': ({ args }, _options = {}) => args.activate === true ? 'publish' : 'edit',
   'plugin-enable': ({ args }, _options = {}) => args.enabled === false ? 'edit' : 'escalation',
-  'execution-setting': ({ args }, _options = {}) => ASSISTANT_EXECUTION_APPROVAL_SETTINGS.some(setting => setting.namespace === args.namespace && setting.key === args.key) ? 'escalation' : 'edit',
+  'execution-setting': () => 'edit',
   'export-commit': ({ args }, _options = {}) => args.dryRun === true ? 'edit' : 'publish',
   'page-control': ({ toolId, input }, _options = {}) => directPageAction({ capabilityId: toolId, input }) ? 'edit' : 'delete',
   'http-method': ({ args }, _options = {}) => typeof args.method === 'string' && args.method.toUpperCase() === 'DELETE' ? 'delete' : 'edit',

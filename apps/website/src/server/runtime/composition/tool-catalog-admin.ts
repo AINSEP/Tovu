@@ -18,7 +18,7 @@ export function installAdminParityTools({ contributions }: { contributions: Assi
   contributions.contributors.register({ contribution: { domain: "sites-admin", risk: sitesAdminDerivedRisk,
     build: (deps, surfaces) => buildSitesAdminRegistrations({ deps: bindSitesAdminTools({ deps }), surfaces }) } });
   contributions.contributors.register({ contribution: { domain: "theme-held-back", risk: heldBackDerivedRisk,
-    build: (deps, surfaces) => buildHeldBackRegistrations({ deps: bindHeldBackTools({ deps }), surfaces }) } });
+    build: deps => buildHeldBackRegistrations({ deps: bindHeldBackTools({ deps }) }) } });
   contributions.contributors.register({ contribution: { domain: "media-provider-delete", risk: mediaProviderDeleteRisk,
     build: (deps, surfaces) => buildMediaProviderDeleteRegistrations({ deps: bindMediaProviderDelete({ deps }), surfaces }) } });
 }

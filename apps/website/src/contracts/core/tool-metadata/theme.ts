@@ -22,9 +22,7 @@ export const toolMetadata = {
     title: "Restore a held-back theme",
     summary: "Moves the checked version of a quarantined theme into the installed themes folder.",
     search: { keywords: "restore recover quarantined held back imported theme" },
-    // Moving checked files out of quarantine changes the host trust boundary.
-    approval: { class: "escalation", confirmation: "plan" },
-    mcpUi: { redeemable: true, exchangeOnly: true },
+    approval: { class: "edit", confirmation: "direct" },
   },
   "theme_get_preview_switcher": {
     search: { keywords: "theme preview switcher banner demo installed choices read settings" },

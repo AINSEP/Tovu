@@ -13,7 +13,7 @@ import { buildCommentsToolRegistrations, commentsDerivedRisk, type CommentRepoPo
 import type { CommentsProviderRegistry } from "@jini-ai/core/contracts/site/comments-providers";
 import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import type { PrincipalRepoPort } from "@jini-ai/core/contracts/site/user-management";
-import { approvalToolHandler } from '#src/contracts/core/human-confirm';
+import { settingsApprovalToolHandler } from '#src/contracts/core/human-confirm';
 import { refuseUnexpectedKeysPort } from "@jini-ai/core";
 import { ForbiddenError as SettingsForbiddenError, createSettingsPrincipalLookup, type SettingsRepoPort } from "../settings/index.js";
 import { getCommentsSettings, setCommentsSettings } from "@jini-ai/cms/comments/site/settings";
@@ -67,7 +67,7 @@ function toPackageDeps({ routeDeps }: { routeDeps: CommentsToolDeps }, _optional
       ),
     },
     settingsForbiddenError: SettingsForbiddenError,
-    approvalHandler: approvalToolHandler,
+    approvalHandler: settingsApprovalToolHandler,
     refuseUnexpectedKeys: refuseUnexpectedKeysPort,
   };
 }

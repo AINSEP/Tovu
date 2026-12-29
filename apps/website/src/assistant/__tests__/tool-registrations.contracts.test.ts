@@ -735,7 +735,7 @@ test("the returned fields array is a copy — a tool caller cannot mutate domain
 /** The gated-mutation execute tools wired through `humanConfirmedToolHandler` . */
 const HUMAN_CONFIRMED_TOOL_IDS: readonly string[] = [
   "backup_execute_restore", "database_execute_migrate_forward", "taxonomy_execute_merge_term",
-  "publish_content_execute_pull", "theme_restore_held_back",
+  "publish_content_execute_pull",
 ];
 
 test("the real catalog and this layer's independent classification agree for every wired tool", () => {

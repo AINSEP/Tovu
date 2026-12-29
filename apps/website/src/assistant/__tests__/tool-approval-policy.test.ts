@@ -336,10 +336,10 @@ test('the shared domain confirmer refuses commerce without an interactive channe
 
 // L11 Stryker: the rule matchers (`namespace === && key ===` → `||`, http-method DELETE, plugin-enable,
 // export-commit) and the `plan`/`direct` short-circuit survived. One table per rule, both directions.
-test('execution-setting rule: only an exact namespace AND key pair escalates', () => {
+test('runtime and provider settings are ordinary edits', () => {
   for (const toolId of ['settings_set_value', 'settings_clear_value']) {
     for (const key of ['localCli.permissionLevel', 'mode', 'localCli.agentId', 'byok.protocol', 'byok.providerId', 'byok.baseUrl']) {
-      assert.equal(approvalClassFor({ toolId, input: { namespace: 'core.execution', key } }), 'escalation', `${toolId} ${key}`);
+      assert.equal(approvalClassFor({ toolId, input: { namespace: 'core.execution', key } }), 'edit', `${toolId} ${key}`);
     }
     for (const input of [
       { namespace: 'core.execution', key: 'byok.model' }, { namespace: 'core.appearance', key: 'mode' },
