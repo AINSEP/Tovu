@@ -84,8 +84,13 @@ function checkKeyFile({ file, uid }: { file: string; uid: (() => number) | undef
  * Reads the project key, minting it on first use through the site key's publisher
  * (`atomicCreateSiteKeyFile`: a private fsynced temp file linked into place, never overwriting), so a
  * concurrent first start (web and desktop together) converges on whichever key landed first, and an
- * opener never sees the final file before its bytes are in. The publisher also syncs the directory
- * where supported so a power cut cannot leave rows sealed with a key whose name was lost.
+ * opener never sees the final file before its bytes are in.
+ *
+ * The publisher handles directory durability as well:
+ * Makes a folder's new entry (a just-linked key file) durable, so a power cut cannot keep rows sealed
+ * with a key whose name was lost. Windows can't open a folder for fsync (EISDIR/EPERM); NTFS journals
+ * the entry itself, so that is skipped.
+ *
  * @param optional.uid This process's OS user (`process.getuid`; absent on Windows: no owner check).
  * @throws When the file exists but does not hold a 64-hex key (never silently replaced: rows sealed
  *   with the old key would become unreadable), is not a regular file, or belongs to another user.
