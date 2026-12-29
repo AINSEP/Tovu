@@ -269,7 +269,7 @@ test("a production route failure is saved with the code and the same reference r
   const response = await fetch(base);
   assert.equal(response.status, 500);
   const errorId = (await response.text()).match(/ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}/)?.[0];
-  assert.ok(errorId);
+  assert.ok(errorId, "the HTTP failure displays an incident reference");
   await deps.flushTelemetry?.();
   const found = await readLocalFailureRecord({ dir: deps.siteBinding.dir, errorId });
   assert.equal(found.outcome, "found");

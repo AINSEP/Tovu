@@ -111,7 +111,7 @@ test("packaged site recording keeps masked errors only, independently of the dev
     assert.equal(rows.length, 1);
     assert.match(JSON.stringify(rows), /Could not read the site/);
     assert.doesNotMatch(JSON.stringify(rows), /fixture-private-access-value|fixture warning/);
-    assert.ok(!JSON.stringify(rows).includes(principalId));
+    assert.ok(!JSON.stringify(rows).includes(principalId), "failure rows omit principal identifiers");
     for (const table of ["spans", "runs", "turns", "tool_calls"]) {
       assert.deepEqual(file.prepare(`SELECT COUNT(*) AS count FROM ${table}`).get(), { count: 0 });
     }

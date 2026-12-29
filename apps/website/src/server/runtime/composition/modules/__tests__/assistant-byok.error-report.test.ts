@@ -43,7 +43,7 @@ test(`a failed BYOK turn reports once, including a throw after its error event (
   const reports: ErrorReport[] = [];
   const dir = mkdtempSync(join(tmpdir(), "tovu-assistant-failures-"));
   const record = openLocalFailureRecords({ dataDir: dir, enabled: true, env: {} });
-  assert.ok(record);
+  assert.ok(record, "the fixture could open its failure record");
   t.after(async () => {
     await record.close();
     rmSync(dir, { recursive: true, force: true });
@@ -105,9 +105,9 @@ test(`a failed BYOK turn reports once, including a throw after its error event (
   assert.equal(saved.outcome, "found");
   assert.equal(saved.row?.operation, "assistant.run");
   assert.match(saved.row?.message ?? "", /provider failure/);
-  assert.ok(!saved.row?.message?.includes(`: ${prompt}`));
+  assert.ok(!saved.row?.message?.includes(`: ${prompt}`), "the stored failure masks the echoed chat");
   assert.doesNotMatch(JSON.stringify(saved), /private question/);
-  assert.ok(!JSON.stringify(saved).includes(secret));
+  assert.ok(!JSON.stringify(saved).includes(secret), "the stored failure masks the provider credential");
   assert.ok(!sent.includes(secret) && !sent.includes("private question"));
   assert.equal(generations.length, 1);
   assert.equal(generations[0]!.properties.isError, true);
