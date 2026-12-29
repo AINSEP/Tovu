@@ -22,7 +22,8 @@ function skipAllowed({ file, job, jobs }) {
   // Only a plan that ran and passed may leave a job out.
   if (!jobs.some((other) => other.name === "plan" && other.conclusion === "success")) return false;
   // A skipped matrix job keeps its unexpanded name, such as "Root tests (shard ${{ matrix.shard }})".
-  return PLANNED_SKIPS.includes(job.name.split(" (shard ")[0]);
+  // An expanded shard was selected by the plan and must run.
+  return PLANNED_SKIPS.includes(job.name.split(" (shard ${{ ")[0]);
 }
 
 /** Jobs of a run that did not pass. A run can say success while jobs in it were skipped. */

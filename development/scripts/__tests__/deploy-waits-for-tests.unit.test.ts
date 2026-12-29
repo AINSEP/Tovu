@@ -178,6 +178,12 @@ test('any other skipped job blocks even when its run says success', async () => 
   }
 });
 
+test('a skipped matrix shard that the plan selected blocks the deploy', async () => {
+  const jobs = [job('plan'), job('Root tests (shard 1/32)', 'skipped')];
+  const reasons = await untestedReasons(fake({}, jobs));
+  assert.deepEqual(reasons, ['test-branch.yml: job Root tests (shard 1/32) ended skipped']);
+});
+
 test('a job skipped beside a failed one does not hide the failure', async () => {
   const reasons = await untestedReasons(fake({}, [job('plan'), job('build-server', 'failure'), skippedRoots]));
   assert.match(reasons.join(), /build-server ended failure/);
