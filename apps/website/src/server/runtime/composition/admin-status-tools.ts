@@ -225,7 +225,7 @@ function testAgentHandler(deps: AdminStatusToolDeps): ToolHandler {
     } catch (error) {
       // The route deliberately rejects a missing id after its permission check.
       if (error instanceof RouteRefusalError && !parsed.value.agentId) {
-        throw new ToolInputError({ message: "'agentId' is required. Use assistant_detect_execution_agents to find it." });
+        throw new ToolInputError({ message: "'agentId' is required. Use assistant_detect_execution_agents to find it." }, { cause: error });
       }
       throw error;
     }
