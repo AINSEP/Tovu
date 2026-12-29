@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { openLocalFailureRecords } from "#src/server/runtime/composition/local-failure-records";
+import { childProcessCoverageEnv } from "#src/contracts/core/__tests__/helpers/child-process-coverage-env";
 import { cliLaunchArgs } from "../helpers/cli-launch-args.js";
 
 const errorId = "ERR-1A2B-3C4D-5E6F-7A8B";
@@ -12,7 +13,13 @@ const errorId = "ERR-1A2B-3C4D-5E6F-7A8B";
 function lookup({ t }: { t: TestContext }) {
   const dir = mkdtempSync(join(tmpdir(), "tovu-failure-lookup-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  return { dir, run: () => spawnSync(process.execPath, [...cliLaunchArgs(), "failure-record", dir, errorId], { encoding: "utf8" }) };
+  // Keep worker coverage outside the data directory so an unknown lookup must still leave it empty.
+  const workerCoverage = mkdtempSync(join(tmpdir(), "tovu-failure-coverage-"));
+  t.after(() => rmSync(workerCoverage, { recursive: true, force: true }));
+  return { dir, run: () => spawnSync(process.execPath, [...cliLaunchArgs(), "failure-record", dir, errorId], {
+    encoding: "utf8",
+    env: childProcessCoverageEnv(workerCoverage, { onlyWhenParentCollects: true }),
+  }) };
 }
 
 test("the owner can find a masked local failure by the displayed reference", async t => {
