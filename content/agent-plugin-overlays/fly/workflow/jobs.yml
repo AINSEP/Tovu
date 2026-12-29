@@ -2,14 +2,10 @@
   # workflow -- it also runs standalone on push/PR, see its own file). Added after deploy run
   # 34506663942 shipped a green `main` past this workflow straight into a Docker build that died
   # 6.5 minutes in on @jini-ai/* registry drift (see that workflow's header for the full story).
-  # `ci.yml` is `disabled_manually` on GitHub and not a substitute here -- it doesn't gate this
-  # workflow at all (separate trigger, separate job graph), and re-enabling the whole thing would
-  # also block deploys on its many known-red/report-only gates, not just this one narrow check.
   jini-published-typecheck:
     uses: ./.github/workflows/jini-published-typecheck.yml
 
-  # `deploy` also waits for the tests of this exact commit, from the push runs it already has.
-  # A manual dispatch skips that wait and says so.
+  # Wait for every required main push workflow on this exact commit before opening the deploy.
   wait-for-tests:
     runs-on: ubuntu-latest
     timeout-minutes: 135

@@ -4,7 +4,7 @@
  */
 import { pathToFileURL } from "node:url";
 
-const WORKFLOWS = ["test-branch.yml", "jini-published-typecheck.yml"];
+const WORKFLOWS = ["test-branch.yml", "jini-published-typecheck.yml", "ci.yml"];
 // Skipped inside this run on main because it runs as its own workflow, which is waited for above.
 const SKIPPED_BY_DESIGN = { "test-branch.yml": ["jini-published-typecheck"] };
 // Jobs of test-branch.yml its plan may leave out when a change gives them nothing to test.
@@ -19,6 +19,7 @@ const FINISHES_WITHIN = 120 * MINUTE;
 /** Only a plan that ran and passed may leave a job out. */
 function skipAllowed({ file, job, jobs }) {
   if (SKIPPED_BY_DESIGN[file]?.includes(job.name)) return true;
+  // CI checks push runs here, so its draft-PR skip conditions never apply.
   if (file !== "test-branch.yml" || !jobs.some((other) => other.name === "plan" && other.conclusion === "success")) return false;
   // A skipped matrix job keeps its unexpanded name, such as "Root tests (shard ${{ matrix.shard }})".
   return PLANNED_SKIPS.includes(job.name.split(" (shard ")[0]);
@@ -71,9 +72,9 @@ async function verdict({ repo, sha, getJson, sleep, now, file }) {
  * @returns {Promise<string[]>}
  */
 export async function untestedReasons(required, _optional = {}) {
-  const reasons = [];
-  for (const file of WORKFLOWS) reasons.push(...(await verdict({ ...required, file })));
-  return reasons;
+  // Each workflow gets its own deadline within the single Actions job timeout.
+  const results = await Promise.all(WORKFLOWS.map((file) => verdict({ ...required, file })));
+  return results.flat();
 }
 
 /** Reads the GitHub REST API with the job's token. */
@@ -89,10 +90,6 @@ export function githubGetJson({ env }, _optional = {}) {
 }
 
 async function main({ env }) {
-  if (env.GITHUB_EVENT_NAME === "workflow_dispatch") {
-    console.log("::warning title=Tests were not checked::This run was started by hand. Nothing confirmed that the tests passed for this commit.");
-    return 0;
-  }
   const getJson = githubGetJson({ env });
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   const reasons = await untestedReasons({ repo: env.GITHUB_REPOSITORY, sha: env.GITHUB_SHA, getJson, sleep, now: Date.now });

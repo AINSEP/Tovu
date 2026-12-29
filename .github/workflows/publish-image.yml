@@ -28,7 +28,7 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
-  # On a push, the image waits for the tests of this exact commit. A manual run skips that wait.
+  # Both triggers require passing main push workflows for the exact image commit.
   tests:
     runs-on: ubuntu-latest
     timeout-minutes: 135

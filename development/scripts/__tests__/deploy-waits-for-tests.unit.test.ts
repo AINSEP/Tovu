@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -83,21 +83,27 @@ const passed: Run = { id: 1, status: 'completed', conclusion: 'success' };
 const job = (name: string, conclusion = 'success') => ({ name, conclusion });
 
 /** A clock that only moves when the waiter sleeps, and an API answering from the two tables. */
-function fake(runs: Record<string, Run[][]>, testJobs = [job('plan'), job('Root tests (shard 1/32)'), job('jini-published-typecheck', 'skipped')]) {
+function fake(
+  runs: Record<string, Run[][]>,
+  testJobs = [job('plan'), job('Root tests (shard 1/32)'), job('jini-published-typecheck', 'skipped')],
+  ciJobs = [job('build-and-test'), job('desktop-error-boundaries'), job('Coverage integrity inputs (shard 1)'), job('coverage-integrity')],
+) {
   let clock = 0;
   const polls: Record<string, number> = {};
-  // Typecheck run ids sit above 100, so a jobs request says which workflow it is about.
+  // The run id range identifies the workflow when the jobs URL only has a run id.
+  const offsets: Record<string, number> = { "test-branch.yml": 0, "jini-published-typecheck.yml": 100, "ci.yml": 200 };
   const getJson = async (url: string) => {
     const file = /workflows\/([^/]+)\/runs/.exec(url)?.[1];
     if (!file) {
-      const jobs = Number(/runs\/(\d+)\/jobs/.exec(url)?.[1]) > 100 ? [job('typecheck-against-registry')] : testJobs;
+      const id = Number(/runs\/(\d+)\/jobs/.exec(url)?.[1]);
+      const jobs = id > 200 ? ciJobs : id > 100 ? [job('typecheck-against-registry')] : testJobs;
       return { total_count: jobs.length, jobs };
     }
     assert.match(url, /head_sha=abc&event=push&branch=main/);
     const answers = runs[file] ?? [[passed]];
     const poll = polls[file] ?? 0;
     polls[file] = poll + 1;
-    const offset = file === 'test-branch.yml' ? 0 : 100;
+    const offset = offsets[file]!;
     return { workflow_runs: answers[Math.min(poll, answers.length - 1)]!.map(run => ({ ...run, id: run.id + offset })) };
   };
   return { repo: 'o/r', sha: 'abc', getJson, now: () => clock, sleep: async (ms: number) => { clock += ms; } };
@@ -115,6 +121,36 @@ test('a failed, cancelled, skipped or missing run blocks the deploy', async () =
   }
   assert.match((await untestedReasons(fake({ 'test-branch.yml': [[]] }))).join(), /no run/);
   assert.match((await untestedReasons(fake({ 'jini-published-typecheck.yml': [[]] }))).join(), /jini-published-typecheck\.yml.*no run/);
+});
+
+test('CI must pass before a commit can deploy or publish', async () => {
+  for (const conclusion of ['failure', 'cancelled', 'skipped', 'timed_out']) {
+    const reasons = await untestedReasons(fake({ 'ci.yml': [[{ ...passed, conclusion }]] }));
+    assert.deepEqual(reasons, [`ci.yml: the run ended ${conclusion}`]);
+  }
+  assert.deepEqual(await untestedReasons(fake({ 'ci.yml': [[]] })), ['ci.yml: no run for this commit']);
+});
+
+test('a push to main has no planned CI job skips', async () => {
+  // The draft-PR conditions never apply to main push runs, even to the coverage shards.
+  const jobs = [job('build-and-test'), job('Coverage integrity inputs (shard 1)', 'skipped')];
+  const reasons = await untestedReasons(fake({}, undefined, jobs));
+  assert.deepEqual(reasons, ['ci.yml: job Coverage integrity inputs (shard 1) ended skipped']);
+});
+
+test('a manual dispatch still blocks when CI failed for its commit', () => {
+  const mock = `globalThis.fetch = async (url) => Response.json(
+    url.includes('/jobs?')
+      ? { total_count: 1, jobs: [{ name: 'build-and-test', conclusion: 'success' }] }
+      : { workflow_runs: [{ id: 1, status: 'completed', conclusion: url.includes('/ci.yml/') ? 'failure' : 'success' }] }
+  );`;
+  const result = spawnSync(process.execPath, ['--import', `data:text/javascript,${encodeURIComponent(mock)}`,
+    'development/scripts/wait-for-tests.mjs'], {
+    encoding: 'utf8',
+    env: { ...process.env, GITHUB_EVENT_NAME: 'workflow_dispatch', GITHUB_REPOSITORY: 'o/r', GITHUB_SHA: 'abc' },
+  });
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(result.stdout, /ci\.yml: the run ended failure/);
 });
 
 test('a run that never finishes blocks the deploy', async () => {
