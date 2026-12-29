@@ -13,6 +13,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { FetchQueryProvider } from "@/__tests__/fetch-query-provider.test-helper";
 import { redirectCreateToolReply, useWiredHitCountCell, useWiredRedirects } from "./redirects-harness";
+// Share the real entry editor across measurements without timing its first Vite transform.
+import { useWiredCollectionEntryEditor } from "../features/collections/hooks/use-collection-entry-editor.hooks";
 import { reactModuleUi } from "@jini-ai/admin/core/react";
 import { FormsControllerContext } from "@jini-ai/admin/forms/react";
 import { RedirectsControllerContext } from "@jini-ai/admin/redirects/react";
@@ -314,7 +316,6 @@ describe("collections", () => {
       { match: "/taxonomy", respond: () => jsonResponse({ items: [] }) },
     ]);
     vi.stubGlobal("fetch", fn);
-    const { useWiredCollectionEntryEditor } = await import("../features/collections/hooks/use-collection-entry-editor.hooks");
     const { result } = renderHook(() => useWiredCollectionEntryEditor({ contentTypeKey: "recipe", entryId: "e1" }), { wrapper });
     await waitFor(() => expect(result.current.loaded).toBe(true));
     await expectRequests(calls, [`GET ${ADMIN}/content-types`, `GET ${ADMIN}/entries?type=recipe`]);
@@ -336,7 +337,6 @@ describe("collections", () => {
       { match: "/taxonomy", respond: () => jsonResponse({ items: [] }) },
     ]);
     vi.stubGlobal("fetch", fn);
-    const { useWiredCollectionEntryEditor } = await import("../features/collections/hooks/use-collection-entry-editor.hooks");
     const { result } = renderHook(() => useWiredCollectionEntryEditor({ contentTypeKey: "recipe", entryId: "e1" }), { wrapper });
     await waitFor(() => expect(result.current.loaded).toBe(true));
     await waitFor(() => expect(result.current.entry).toEqual(ENTRY));
@@ -691,7 +691,6 @@ describe("remount / re-navigation — same QueryClient shared across visits", ()
       { match: "/taxonomy", respond: () => jsonResponse({ items: [] }) },
     ]);
     vi.stubGlobal("fetch", fn);
-    const { useWiredCollectionEntryEditor } = await import("../features/collections/hooks/use-collection-entry-editor.hooks");
 
     function Panel() {
       const editor = useWiredCollectionEntryEditor({ contentTypeKey: "recipe", entryId: "e1" });
