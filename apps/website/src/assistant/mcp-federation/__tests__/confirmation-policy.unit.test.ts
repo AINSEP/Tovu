@@ -21,7 +21,6 @@ async function run(name: string, input: Record<string, unknown>, annotations?: R
 
 for (const [name, args, hints] of [
   ["create_project", {}, {readOnlyHint: false}],
-  ["generate_image", {}, undefined],
   ["search", {query: "red fox"}, {readOnlyHint: true}],
   ["execute_sql", {query: "select 1"}, {readOnlyHint: true}],
   ["apply_migration", {query: "create table demo (id integer)"}, undefined],
@@ -56,6 +55,8 @@ for (const [name, args] of [
 });
 
 for (const [name, args, hints] of [
+  // Jini treats image generation as paid even when the remote only advertises the tool name.
+  ["generate_image", {}, undefined],
   ["delete_project", {}, {destructiveHint: true}],
   ["execute_sql", {query: "drop table demo"}, {readOnlyHint: true}],
   ["apply_migration", {query: "delete from subscribers"}, undefined],
