@@ -152,19 +152,24 @@ test('CI success requires a complete set of job results', async () => {
   assert.deepEqual(await untestedReasons(api), ['ci.yml: incomplete job results']);
 });
 
-test('a manual dispatch still blocks when CI failed for its commit', () => {
+test('a manual dispatch warns and a push blocks when CI failed for the commit', () => {
   const mock = `globalThis.fetch = async (url) => Response.json(
     url.includes('/jobs?')
       ? { total_count: 1, jobs: [{ name: 'build-and-test', conclusion: 'success' }] }
       : { workflow_runs: [{ id: 1, status: 'completed', conclusion: url.includes('/ci.yml/') ? 'failure' : 'success' }] }
   );`;
-  const result = spawnSync(process.execPath, ['--import', `data:text/javascript,${encodeURIComponent(mock)}`,
-    'development/scripts/wait-for-tests.mjs'], {
-    encoding: 'utf8',
-    env: { ...process.env, GITHUB_EVENT_NAME: 'workflow_dispatch', GITHUB_REPOSITORY: 'o/r', GITHUB_SHA: 'abc' },
-  });
-  assert.equal(result.status, 1, result.stdout + result.stderr);
-  assert.match(result.stdout, /ci\.yml: the run ended failure/);
+  for (const [event, status, message] of [
+    ['workflow_dispatch', 0, /::warning title=Tests were not checked::This run was started by hand/],
+    ['push', 1, /ci\.yml: the run ended failure/],
+  ] as const) {
+    const result = spawnSync(process.execPath, ['--import', `data:text/javascript,${encodeURIComponent(mock)}`,
+      'development/scripts/wait-for-tests.mjs'], {
+      encoding: 'utf8',
+      env: { ...process.env, GITHUB_EVENT_NAME: event, GITHUB_REPOSITORY: 'o/r', GITHUB_SHA: 'abc' },
+    });
+    assert.equal(result.status, status, `${event}: ${result.stdout}${result.stderr}`);
+    assert.match(result.stdout, message, event);
+  }
 });
 
 test('a run that never finishes blocks the deploy', async () => {

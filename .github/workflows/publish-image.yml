@@ -28,7 +28,8 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
-  # Both triggers require passing main push workflows for the exact image commit.
+  # On a push, wait for all three workflows on the exact image commit. Manual dispatch warns
+  # and skips the wait.
   tests:
     runs-on: ubuntu-latest
     timeout-minutes: 135

@@ -35,8 +35,9 @@
 # ============================================================================
 name: Deploy to Fly.io
 
-# Fly's remote builder deploys the triggering commit after its main push runs of Test a branch,
-# Jini Published Typecheck and CI have passed. Manual dispatch uses the same evidence.
+# On a push to main, Fly's remote builder deploys the triggering commit after Test a branch,
+# Jini Published Typecheck and CI have passed for that commit. Manual dispatch skips the wait
+# and warns that tests were not checked.
 #
 # The reusable published-engine gate below was added after a deployment reached the remote builder
 # and failed on registry drift. It checks the @jini-ai/* versions available from npm.
@@ -89,7 +90,7 @@ name: Deploy to Fly.io
 # defaultBranchRef`), not the branch this workflow was authored on
 # (`restructure/apps-website-phased`). A push to any other branch does nothing here: no run, no
 # error, no warning. `workflow_dispatch` (the "Run workflow" button on this workflow's Actions tab
-# page) can redeploy a commit with passing main push runs.
+# page) lets the operator deploy a commit they verified outside GitHub Actions.
 #
 # How far that other branch is from `main` is deliberately NOT recorded here. It was written down
 # as a number once and was wrong; `git rev-list --left-right --count origin/main...HEAD` answers it
@@ -187,7 +188,8 @@ jobs:
   jini-published-typecheck:
     uses: ./.github/workflows/jini-published-typecheck.yml
 
-  # Wait for every required main push workflow on this exact commit before opening the deploy.
+  # On a push, wait for every required workflow on the exact commit. Manual dispatch warns
+  # and skips the wait.
   wait-for-tests:
     runs-on: ubuntu-latest
     timeout-minutes: 135

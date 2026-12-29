@@ -1,6 +1,6 @@
 /**
- * Holds a deploy or image publish until the tests for its exact commit have passed. It reads the
- * push runs that commit already has, so nothing is tested twice. No dependencies (runner's Node).
+ * On a push, holds a deploy or image publish until the tests for its exact commit have passed.
+ * It reuses the push runs. Manual dispatch skips the wait with a warning. Runs on Node alone.
  */
 import { pathToFileURL } from "node:url";
 
@@ -94,6 +94,11 @@ export function githubGetJson({ env }, _optional = {}) {
 }
 
 async function main({ env }) {
+  // A manual dispatch can ship a commit already verified outside GitHub Actions.
+  if (env.GITHUB_EVENT_NAME === "workflow_dispatch") {
+    console.log("::warning title=Tests were not checked::This run was started by hand. Nothing confirmed that the tests passed for this commit.");
+    return 0;
+  }
   const getJson = githubGetJson({ env });
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   const reasons = await untestedReasons({ repo: env.GITHUB_REPOSITORY, sha: env.GITHUB_SHA, getJson, sleep, now: Date.now });

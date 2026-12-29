@@ -5,7 +5,8 @@
   jini-published-typecheck:
     uses: ./.github/workflows/jini-published-typecheck.yml
 
-  # Wait for every required main push workflow on this exact commit before opening the deploy.
+  # On a push, wait for every required workflow on the exact commit. Manual dispatch warns
+  # and skips the wait.
   wait-for-tests:
     runs-on: ubuntu-latest
     timeout-minutes: 135
