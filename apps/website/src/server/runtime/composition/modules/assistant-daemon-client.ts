@@ -378,11 +378,21 @@ function respondToDaemonConnectionFailure(
  * @complexity O(1) — one fire-and-forget HTTP request, not awaited by the caller.
  */
 export function cancelDaemonRunBestEffort({ req, res, daemonRunId }: { req: Request; res: Response; daemonRunId: string }, optional: DaemonCallOptions = {}): void {
+  const headers = outboundHeaders(req, res);
   daemonFetch(optional)(`${getAgentDaemonUrl()}/api/runs/${encodeURIComponent(daemonRunId)}/cancel`, {
     method: "POST",
-    headers: outboundHeaders(req, res),
-  }).then((response) => {
-    if (!response.ok && response.status !== 404) console.error(`[assistant] Could not cancel the daemon run: HTTP ${response.status}`);
+    headers,
+    signal: AbortSignal.timeout(10_000),
+  }).then(async (response) => {
+    // A finished or missing run needs no further action. Release any unused response body.
+    if (response.ok || response.status === 404) {
+      await response.body?.cancel();
+      return;
+    }
+    const reason = await responseRefusalReason({ response }, {
+      exactSecrets: [assistantDaemonToken({}, {}), headers["x-frontend-bind-token"], daemonRunId, encodeURIComponent(daemonRunId)],
+    });
+    console.error(`[assistant] Could not cancel the daemon run: HTTP ${response.status}${reason}`);
   }).catch((error: unknown) => console.error("[assistant] Could not cancel the daemon run", describeErrorForLog({ err: error })));
 }
 

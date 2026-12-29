@@ -61,3 +61,16 @@ test('an already loaded desktop guest shows the recorded reference and drops mes
   assert.doesNotMatch(app.text(), new RegExp(errorId));
   assert.ok(app.byText({ text: 'Open in browser' }));
 });
+
+test('a guest recovery scope failure logs the reason', async t => {
+  const project = site({ id: 'loaded' }, { fields: { status: 'running', port: 4100 } });
+  const app = await renderApp(t, { listSites: async () => [project] });
+  await openFirstSite(app);
+  const guest = app.container.querySelector('webview')!;
+  const logs = t.mock.method(console, 'debug', () => {});
+  Object.assign(guest, { send: async () => { throw new Error('Guest IPC disconnected'); } });
+
+  await act(async () => { guest.dispatchEvent(new dom.window.Event('did-finish-load')); });
+
+  assert.match(JSON.stringify(logs.mock.calls.map(call => call.arguments)), /Guest IPC disconnected/);
+});

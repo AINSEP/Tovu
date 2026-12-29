@@ -5,7 +5,7 @@ import { InMemoryKeyring } from "../../webhooks/keyring.env.js";
 import { AesGcmSecretSealer } from "@jini-ai/platform/secrets";
 import { InMemoryExternalMcpServerRepo } from "../external-mcp-store.memory.js";
 import { listExternalMcpServerViews, saveExternalMcpServer } from "../external-mcp-store.js";
-import { applyExternalMcpAccess, externalMcpAccessSnapshot } from "@jini-ai/mcp/federation/hosted";
+import { applyExternalMcpAccess, externalMcpAccessSnapshot, readExternalMcpToolGrants } from "@jini-ai/mcp/federation/hosted";
 import type { SaveExternalMcpServerInput } from "@jini-ai/core/contracts/hosted-mcp";
 
 /**
@@ -56,9 +56,10 @@ test("access-revoked-then-stale-save: the revoke advances the version, so the ol
   await assert.rejects(h.save(h.form({ expectedVersion: loaded.version })), RecordVersionConflictError);
   const now = await h.row();
   assert.equal(now.enabled, false);
-  // The compact empty pair would be decoded as legacy wildcard grants.
-  assert.equal(now.allowedToolNames, "[ ]");
-  assert.equal(now.writeAllowedToolNames, "[]");
+  // The admission decoder distinguishes explicitly revoked grants from legacy empty rows.
+  assert.deepEqual(readExternalMcpToolGrants(now, { strict: true }), {
+    allowedToolNames: [], writeAllowedToolNames: [],
+  });
 });
 
 test("T-cas: a competing save that lands after this save's own read still stops it (the compare is in the write)", async () => {
