@@ -140,7 +140,9 @@ test('grant removals and disabling remain available without a cached catalog', a
   const pending = f.invoke(); await turn();
   assert.equal(f.emissions.length, 1); f.answer({ decision: 'confirm' });
   assert.equal((await pending as { saved: boolean }).saved, true);
-  assert.deepEqual((await f.repo.findByServerId(key))!.allowedToolNames, '[]');
+  const saved = (await f.repo.findByServerId(key))!;
+  // The spaced JSON encoding records an explicit removal, distinct from the legacy wildcard pair.
+  assert.deepEqual([saved.enabled, saved.allowedToolNames, saved.writeAllowedToolNames], [false, '[ ]', '[]']);
 });
 
 test('credential setup discloses fixed grant lists without editable access fields', () => {
