@@ -12,7 +12,7 @@ import { set } from "@jini-ai/core/settings";
 import { assistantCliPermissions } from "@tovu/contracts/assistant-native-fallbacks";
 import { ASSISTANT_CLI_PERMISSIONS_KEY, ASSISTANT_SUBAGENTS_NAMESPACE } from "@tovu/contracts/assistant-subagents-policy";
 
-import { setExecutionCredential } from "#src/assistant/execution-credential-store";
+import { getExecutionCredential, setExecutionCredential } from "#src/assistant/execution-credential-store";
 import { setSiteAssistantCredential } from "#src/assistant/site-credential-store";
 import { toAssistantRegistryDeps } from "#src/assistant/__tests__/fixtures/registry-deps";
 import type { DerivedToolContributor, ToolContributor } from "#src/assistant/index";
@@ -224,6 +224,39 @@ test("removing the visitor key uses the same permission and only clears the key 
   const { visitorChatKey } = await call("assistant_get_key_status");
   assert.equal(visitorChatKey.saved, false);
   assert.equal(visitorChatKey.model, model);
+});
+
+test("removing an execution key clears only the selected key after the operator approves", async () => {
+  const { call, deps, principalId, secrets, surfaceExchanges } = await harness();
+  const repo = deps.adminExecutionCredentialRepo;
+  const scope = { workspaceId: deps.workspaceId, principalId };
+  const alternate = { ...scope, providerId: "openai" };
+  const selected = { ...scope, providerId: "anthropic" };
+  await setExecutionCredential({ repo, ...secrets },
+    { ...alternate, protocol: "openai", model: "alternate-model", apiKey: PEER_KEY });
+  await setExecutionCredential({ repo, ...secrets },
+    { ...selected, protocol: "anthropic", model: "selected-model", apiKey: OWNER_KEY });
+  const toolId = "assistant_clear_execution_credential";
+  const input = { providerId: selected.providerId };
+  await assert.rejects(() => call(toolId, "nobody", input), /not authorized for 'admin\.assistant\.use'/);
+  await assert.rejects(() => call(toolId, principalId, { ...input, principalId: "other" }), /input|fields/i);
+  let shown = 0;
+  const click = async (decision: "confirm" | "cancel") => call(toolId, principalId, input, {
+    emitSurface: async surface => {
+      shown += 1;
+      assertNoPartOf(surface, OWNER_KEY);
+      assert.ok((await getExecutionCredential({ repo }, selected)).isSet);
+      surfaceExchanges.deliver({ exchangeId: "exchange-1", principalId, params: { decision } }, { toolId });
+    },
+  });
+  await click("cancel");
+  assert.ok((await getExecutionCredential({ repo }, selected)).isSet);
+  assert.deepEqual(await click("confirm"), { saved: false });
+  const view = await getExecutionCredential({ repo }, selected);
+  assert.equal(view.isSet, false);
+  assert.equal(view.model, "selected-model");
+  assert.ok((await getExecutionCredential({ repo }, alternate)).isSet);
+  assert.equal(shown, 2);
 });
 
 test("read tools with empty inputs decline unexpected fields", async () => {

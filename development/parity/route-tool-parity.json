@@ -361,8 +361,9 @@
       "note": "owner deferred analytics, but this read tool already exists"
     },
     "DELETE /api/admin/v1/workspaces/:workspaceId/assistant/execution-credential": {
-      "gap": "No tool removes the saved credential for the signed-in operator’s execution through the correct authorization boundary.",
-      "issue": "TOVU-PARITY-DELETE-ASSISTANT-EXECUTION-CREDENTIAL"
+      "tools": [
+        "assistant_clear_execution_credential"
+      ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/assistant/execution-credential": {
       "tools": [
@@ -3064,8 +3065,9 @@
     "request:features/ai-assistant/api/ai-assistant-api.ts|DELETE|/workspaces/${WORKSPACE_ID}/assistant/execution-credential|4f53cda18c2b": {
       "transport": "legacy",
       "action": "Remove execution credential settings",
-      "gap": "No tool removes the saved credential for the signed-in operator’s execution through the correct authorization boundary.",
-      "issue": "TOVU-PARITY-DELETE-ASSISTANT-EXECUTION-CREDENTIAL",
+      "toolId": "assistant_clear_execution_credential",
+      "input": {},
+      "surface": "server",
       "watch": "protected-needs-binding"
     },
     "request:features/ai-assistant/api/ai-assistant-api.ts|DELETE|/workspaces/${WORKSPACE_ID}/assistant/site-credential|4f53cda18c2b": {

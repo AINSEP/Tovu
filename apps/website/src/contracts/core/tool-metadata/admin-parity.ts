@@ -260,6 +260,11 @@ export const namedPublishPeerMetadata = {
 } as const satisfies ToolMetadataById;
 
 export const assistantProviderSettingsMetadata = {
+  assistant_clear_execution_credential: {
+    search: { keywords: "remove clear delete my saved assistant execution credential key", queries: ["Remove the saved key for my assistant."] },
+    approval: { class: "delete", confirmation: "plan" },
+    mcpUi: { redeemable: true, exchangeOnly: true },
+  },
   assistant_clear_visitor_credential: {
     search: { keywords: "remove clear saved visitor chat assistant credential key", queries: ["Remove the key for visitor chat."] },
     approval: { class: "delete", confirmation: "plan" },
