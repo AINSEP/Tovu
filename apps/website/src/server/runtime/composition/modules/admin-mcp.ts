@@ -9,7 +9,7 @@ import {
 import type { AdminCommandSurface } from "#src/assistant/index";
 import { readAuthorizationCredential } from "#src/server/inbound/admin-http/authorization-header";
 import { currentCredential } from "#src/server/inbound/admin-http/dev-auth";
-import { asyncRoute } from "#src/platform/express/async-route";
+import { asyncRoute } from "@jini-ai/http-kit";
 import { servingOriginFor } from "#src/server/inbound/shared/serving-origin";
 import type { RouteDeps } from "#src/server/routes/types";
 

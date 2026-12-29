@@ -14,7 +14,7 @@ import { getAuthedPrincipal } from "#src/server/inbound/admin-http/admin-request
 import { rejectForeignWorkspace } from "#src/server/inbound/shared/route-guards";
 import { authorizeDirectOrRespond } from "#src/server/inbound/admin-http/authorize-guard";
 import { sendAdminFailure } from "#src/server/inbound/shared/admin-failure";
-import { asyncRoute } from "#src/platform/express/async-route";
+import { asyncRoute } from "@jini-ai/http-kit";
 import { PublishCredentialValidationError } from "@jini-ai/devops/deploy/site/publish-credentials/store-validation";
 import { PublishCredentialDuplicateLabelError, PublishCredentialNotFoundError, PublishCredentialSecretStoreUnconfiguredError } from "@jini-ai/devops/deploy/site/publish-credentials/store";
 import { registerAdminPublishCredentialsRoutes } from "#src/server/runtime/composition/modules/system-credentials";

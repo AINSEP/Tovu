@@ -46,7 +46,7 @@ import { getAuthedPrincipal } from "#src/server/inbound/admin-http/admin-request
 import { rejectForeignWorkspace } from "#src/server/inbound/shared/route-guards";
 import { authorizeDirectOrRespond } from "#src/server/inbound/admin-http/authorize-guard";
 import { sendAdminFailure } from "#src/server/inbound/shared/admin-failure";
-import { asyncRoute } from "#src/platform/express/async-route";
+import { asyncRoute } from "@jini-ai/http-kit";
 
 /**
  * @file The saved-credential admin routes (K1, RT-K1-adm-system-1/-10/-11): source-control, custom
