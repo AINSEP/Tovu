@@ -33,6 +33,7 @@ const ACTIVE_SITE_READ_DOMAINS = {
   'skills-manage': 'The skill list reads the active site\'s skills folder.',
   'sites-admin': 'Sites configuration belongs to the local installation.',
   'theme-held-back': 'Held-back themes use the active quarantine and restore-plan gateway.',
+  'post-autosave': 'Editor recovery reads belong to the active site, like the autosave endpoint.',
 };
 
 /** Required fields only, using each schema's vocabulary; explicit inputs below cover runtime XOR selectors. */
