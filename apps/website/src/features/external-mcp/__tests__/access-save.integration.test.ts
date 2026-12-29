@@ -7,7 +7,7 @@ import { ToolInputError, type SurfaceEmission, type ToolExecutionContext } from 
 import { buildExternalMcpRegistrations } from '../tool-registrations.js';
 import { InMemoryExternalMcpServerRepo } from '../external-mcp-store.memory.js';
 import { buildExternalMcpSaveForm, mergeExternalMcpSavePrefill } from '@jini-ai/mcp/external/save-form';
-import { externalMcpAccessSnapshot } from '@jini-ai/mcp/federation/hosted';
+import { externalMcpAccessSnapshot, readExternalMcpToolGrants } from '@jini-ai/mcp/federation/hosted';
 import type { ExternalMcpServerRecord } from '@jini-ai/core/contracts/hosted-mcp';
 import type { ExternalMcpServerView } from '../contracts.js';
 import type { ExternalMcpToolDeps } from '@jini-ai/core/contracts/site/external-mcp-tool-ports';
@@ -141,8 +141,8 @@ test('grant removals and disabling remain available without a cached catalog', a
   assert.equal(f.emissions.length, 1); f.answer({ decision: 'confirm' });
   assert.equal((await pending as { saved: boolean }).saved, true);
   const saved = (await f.repo.findByServerId(key))!;
-  // The spaced JSON encoding records an explicit removal, distinct from the legacy wildcard pair.
-  assert.deepEqual([saved.enabled, saved.allowedToolNames, saved.writeAllowedToolNames], [false, '[ ]', '[]']);
+  assert.equal(saved.enabled, false);
+  assert.deepEqual(readExternalMcpToolGrants(saved, { strict: true }), { allowedToolNames: [], writeAllowedToolNames: [] });
 });
 
 test('credential setup discloses fixed grant lists without editable access fields', () => {

@@ -457,8 +457,6 @@ test('the composed MCP port preserves store errors by identity and persists thro
   assert.ok(row);
   assert.equal(row.url, 'https://mcp.example.test/mcp');
   assert.equal(row.enabled, false);
-  // The explicit empty encoding keeps a deliberate clear distinct from legacy defaults.
-  assert.equal(row.allowedToolNames, "[ ]");
   assert.deepEqual(readExternalMcpToolGrants(row, { strict: true }), { allowedToolNames: [], writeAllowedToolNames: [] });
 });
 

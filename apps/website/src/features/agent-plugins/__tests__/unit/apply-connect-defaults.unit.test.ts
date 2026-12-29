@@ -1,3 +1,4 @@
+import { readExternalMcpToolGrants } from "@jini-ai/mcp/federation/hosted";
 import { resolveSiteRoot } from "#src/platform/site-dir/index";
 // openid-client validates token_type; successful provider fixtures include the required wire field.
 import { createTempSiteLayoutFixture, testSiteLayoutContext } from "#src/__tests__/fixtures/site-layout-context";
@@ -37,7 +38,6 @@ const SERVER = "supabase";
 const PLUGIN = "supabase";
 // Jini uses a distinct JSON encoding for an explicit empty grant list. The legacy pair
 // of compact empty arrays means the connection should use wildcard grants.
-const EMPTY_ALLOWED_TOOLS = "[ ]";
 const URL_ = "https://mcp.example.com/mcp";
 const REDIRECT_URI = "https://tovu.example.com/api/mcp-servers/oauth/callback/supabase";
 
@@ -173,8 +173,7 @@ test("T21: OAuth sign-in respects an operator's explicit plugin-off decision", a
   assert.equal(row.oauthStatus, "connected", "sign-in still completes and stores the credentials");
   assert.equal(row.enabled, false, "sign-in must not activate a connection whose plugin the operator turned off");
   assert.deepEqual(h.enabledPlugins, []);
-  assert.equal(row.allowedToolNames, EMPTY_ALLOWED_TOOLS);
-  assert.equal(row.writeAllowedToolNames, "[]");
+  assert.deepEqual(readExternalMcpToolGrants(row, { strict: true }), { allowedToolNames: [], writeAllowedToolNames: [] });
   assert.equal((await agentPluginActivations.readAgentPluginActivations({ workspaceRoot })).plugins[PLUGIN]?.enabled, false);
   assert.equal(h.rosterNotifications(), 0);
 });
@@ -239,7 +238,7 @@ test("an operator turning the plugin OFF after the off-check but before the enab
     assert.deepEqual([activation?.enabled, activation?.updatedBy], [false, "operator-1"], "the operator's off must not be overwritten");
     const row = await h.readRow();
     assert.equal(row.oauthStatus, "connected");
-    assert.deepEqual([row.enabled, row.allowedToolNames, row.writeAllowedToolNames], [false, EMPTY_ALLOWED_TOOLS, "[]"]);
+    assert.deepEqual([row.enabled, readExternalMcpToolGrants(row, { strict: true })], [false, { allowedToolNames: [], writeAllowedToolNames: [] }]);
     assert.equal(h.rosterNotifications(), 0);
   } finally {
     if (previous === undefined) delete process.env.TOVU_AGENT_PLUGINS_DIR;
@@ -286,7 +285,7 @@ for (const [name, tovuExtension] of [
     const { activation, row, rosterNotifications } = await signInWith(tovuExtension);
     assert.deepEqual([activation?.enabled, activation?.updatedBy], [false, "system:seed"]);
     assert.equal(row.oauthStatus, "connected");
-    assert.deepEqual([row.enabled, row.allowedToolNames, row.writeAllowedToolNames], [false, EMPTY_ALLOWED_TOOLS, "[]"]);
+    assert.deepEqual([row.enabled, readExternalMcpToolGrants(row, { strict: true })], [false, { allowedToolNames: [], writeAllowedToolNames: [] }]);
     assert.equal(rosterNotifications, 0);
   });
 }
@@ -298,7 +297,7 @@ for (const before of ["absent", "operator-on"] as const) {
     const { activation, row, rosterNotifications } = await signInWith({ hostRange: ">=999.0.0" }, before);
     assert.deepEqual(activation === undefined ? "absent" : [activation.enabled, activation.updatedBy], before === "absent" ? "absent" : [true, "operator-1"]);
     assert.equal(row.oauthStatus, "connected");
-    assert.deepEqual([row.enabled, row.allowedToolNames, row.writeAllowedToolNames], [false, EMPTY_ALLOWED_TOOLS, "[]"]);
+    assert.deepEqual([row.enabled, readExternalMcpToolGrants(row, { strict: true })], [false, { allowedToolNames: [], writeAllowedToolNames: [] }]);
     assert.equal(rosterNotifications, 0);
   });
   test(`a compatible plugin whose activation is ${before} gets its grants, and its record is not rewritten`, async () => {
@@ -357,5 +356,5 @@ test("a failing post-connect step never fails the sign-in, and leaves the row fo
   const row = await h.readRow();
   assert.equal(row.oauthStatus, "connected");
   assert.equal(row.enabled, false);
-  assert.equal(row.allowedToolNames, EMPTY_ALLOWED_TOOLS);
+  assert.deepEqual(readExternalMcpToolGrants(row, { strict: true }).allowedToolNames, []);
 });

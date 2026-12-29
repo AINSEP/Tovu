@@ -19,7 +19,7 @@ import type { SurfaceEmission, ToolExecutionContext } from "@jini-ai/core";
 
 import { InMemoryExternalMcpServerRepo } from "../../../external-mcp/external-mcp-store.memory.js";
 import { saveExternalMcpServer } from "../../../external-mcp/external-mcp-store.js";
-import { ExternalMcpValidationError } from "@jini-ai/mcp/federation/hosted";
+import { applyExternalMcpAccess, externalMcpAccessSnapshot, ExternalMcpValidationError, readExternalMcpToolGrants } from "@jini-ai/mcp/federation/hosted";
 import type { ExternalMcpServerRecord } from "@jini-ai/core/contracts/hosted-mcp";
 import { createSurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
 import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
@@ -81,11 +81,15 @@ async function flipRowConnected(repo: InMemoryExternalMcpServerRepo, serverId: s
 }
 
 /** Puts a freshly provisioned row where the access card has something to approve: off, with no
- * tools. A new row may carry a full grant ('*'), which leaves nothing to ask the owner for.
- * Jini distinguishes a deliberate empty allowlist from the legacy compact empty pair. */
+ * tools. A new row may carry a full grant ('*'), which leaves nothing to ask the owner for. */
 async function withdrawProvisionedGrant(repo: InMemoryExternalMcpServerRepo, serverId: string): Promise<void> {
   const row = (await repo.findByServerId({ workspaceId: WORKSPACE_ID, serverId }))!;
-  await repo.upsert({ ...row, enabled: false, allowedToolNames: "[ ]", writeAllowedToolNames: "[]" });
+  await applyExternalMcpAccess({
+    repo, clock: createSystemClock(), workspaceId: WORKSPACE_ID, serverId,
+    expected: externalMcpAccessSnapshot({ record: row }),
+    access: { enabled: false, allowedToolNames: [], writeAllowedToolNames: [] },
+    principalId: PRINCIPAL_ID,
+  });
 }
 
 function fakeCtx(emissions: SurfaceEmission[], signal: AbortSignal = new AbortController().signal): ToolExecutionContext {
@@ -289,8 +293,8 @@ for (const decision of ['confirm', 'cancel'] as const) {
     assert.equal(cards, 1); assert.equal(result.status, decision === 'confirm' ? 'connected' : 'not-connected');
     const after = (await store.repo.findByServerId({ workspaceId: WORKSPACE_ID, serverId: 'widget' }))!;
     assert.deepEqual(after.sealedOAuth, before.sealedOAuth); assert.equal(after.enabled, decision === 'confirm');
-    assert.deepEqual(JSON.parse(after.allowedToolNames!), decision === 'confirm' ? ['list_items', 'write_item'] : []);
-    assert.deepEqual(JSON.parse(after.writeAllowedToolNames!), decision === 'confirm' ? ['write_item'] : []);
+    assert.deepEqual(readExternalMcpToolGrants(after, { strict: true }).allowedToolNames, decision === 'confirm' ? ['list_items', 'write_item'] : []);
+    assert.deepEqual(readExternalMcpToolGrants(after, { strict: true }).writeAllowedToolNames, decision === 'confirm' ? ['write_item'] : []);
   });
 }
 
@@ -670,7 +674,7 @@ test("agent_plugin_connect: signed-in servers recover their tools while another 
     const widget = (await store.repo.findByServerId({ workspaceId: WORKSPACE_ID, serverId: 'widget' }))!;
     const other = (await store.repo.findByServerId({ workspaceId: WORKSPACE_ID, serverId: 'other' }))!;
     assert.equal(widget.enabled, true); assert.deepEqual(JSON.parse(widget.allowedToolNames!), ['list_things']);
-    assert.equal(other.enabled, false); assert.deepEqual(JSON.parse(other.allowedToolNames!), []);
+    assert.equal(other.enabled, false); assert.deepEqual(readExternalMcpToolGrants(other, { strict: true }).allowedToolNames, []);
   } finally {
     controller.abort();
     await pending;
