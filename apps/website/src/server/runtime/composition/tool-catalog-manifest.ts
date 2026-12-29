@@ -62,9 +62,7 @@ import type { AssistantToolContributions, AssistantToolRegistryDeps } from "#src
 import { createToolHumanConfirmer } from "#src/assistant/tool-approval-policy";
 import { ToolInputError, withToolMetadata } from "@jini-ai/core";
 import { contributeAnalyticsTools } from "@jini-ai/analytics/site/tool-registrations";
-import { toolMetadata as commerceToolMetadata } from "@jini-ai/core/tool-metadata/commerce";
-import { toMajorString } from "@jini-ai/commerce/money";
-import { commerceCatalogDerivedRisk, derivedRisk as commerceStatusRisk } from "@jini-ai/commerce/tools";
+import { commerceToolContribution, describeResolutionApproval } from "@jini-ai/commerce/host";
 import { contributeMailStatusTools } from "#src/features/mail-status/tool-registrations";
 import { contributeMailProviderTools } from "#src/features/mail-status/provider-tool-registrations";
 import { contributeMailDeliveryTools } from "#src/features/mail-status/delivery-tool-registrations";
@@ -504,19 +502,14 @@ function installStatusAndAgentTools(contributions: AssistantToolContributions, g
   contributions.contributors.register({ contribution: contributeAnalyticsTools() });
   // Readiness remains discoverable while disabled; setup handlers recheck the activation reader.
   contributions.contributors.register({ contribution: {
-    domain: "commerce", risk: new Map([...commerceStatusRisk, ...commerceCatalogDerivedRisk, ['commerce_resolve_unknown', 'mutates-durable-state']]),
+    domain: "commerce", risk: commerceToolContribution.risk,
     build: (deps, surfaces) => {
       const confirm = createToolHumanConfirmer({ surfaces });
-      return withToolMetadata({ metadata: commerceToolMetadata, registrations: deps.commerce?.toolRegistrations({ authorize: deps.authorize,
-      askHuman: ({ ctx, description }, options) => confirm({ ctx, description: {
-        toolId: 'commerce_resolve_unknown', errorCode: 'COMMERCE', title: 'Record this verified payment outcome?',
-        details: [{ label: 'Order', value: description.orderId }, { label: 'Payment', value: description.paymentId },
-          { label: 'Amount', value: `${description.amount.currency} ${toMajorString({ money: description.amount })}` }, { label: 'Mode', value: description.mode },
-          { label: 'Outcome', value: description.outcome }, { label: 'Verification reason', value: description.reason }],
-        warning: 'Approve only after verifying this exact payment in the provider dashboard or with provider support. A succeeded outcome can fulfill the order.',
-        confirmLabel: 'Record verified outcome',
-      } }, options),
-    }) ?? [] });
+      const registrations = deps.commerce?.toolRegistrations({
+        authorize: deps.authorize,
+        askHuman: ({ ctx, description }, options) => confirm({ ctx, description: describeResolutionApproval(description) }, options),
+      }) ?? [];
+      return withToolMetadata({ metadata: commerceToolContribution.metadata, registrations });
     },
   } });
   contributions.contributors.register({ contribution: contributeMailStatusTools() });
