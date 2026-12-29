@@ -201,7 +201,7 @@ test('disclosed approval facts precede technical Input, computed from the frozen
   const rows = [...card.html.matchAll(/<dt>([^<]+)<\/dt>/g)].map((match) => match[1]);
   // The host's row is shown first; the card then names the argument that row did not show.
   assert.deepEqual(rows, ['Account', 'Not shown above', 'ID']);
-  assert.match(card.html, /<dt>Not shown above<\/dt><dd>id<\/dd>/);
+  assert.match(card.html, /<dt>Not shown above<\/dt><dd>ID<\/dd>/);
   assert.match(card.html, /<dt>Input<span class="mcpui-hint">Technical name: publish_content_publish<\/span><\/dt>/);
   assert.match(card.html, /<dd>alice@acme\.test<\/dd>/);
   assert.deepEqual(seen, [{ id: 'post-1' }]);
