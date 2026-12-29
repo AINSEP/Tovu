@@ -36,7 +36,7 @@ test('paid generation waits for an approval card and sends nothing when declined
     const { result, cards, sent } = await call({ name });
     assert.equal(cards.length, 1, name);
     assert.equal(sent, 0, name);
-    assert.deepEqual(result, { cancelled: true }, name);
+    assert.deepEqual(result, { federated: { connectionId: 'higgsfield', tool: name }, ran: false, cancelled: true }, name);
   }
 });
 
