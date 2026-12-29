@@ -3,7 +3,7 @@ import { createOwnerMfaPort } from '@jini-ai/user-management/react/auth/owner-mf
 import { createOwnerPasskeyPorts } from '@jini-ai/user-management/react/auth/owner-passkey-api';
 import { createOwnerRecoveryClient } from '@jini-ai/user-management/react/auth/owner-recovery-api';
 import { readInitialSession } from '@jini-ai/user-management/session-bootstrap';
-import { TOVU_ADMIN_ERROR_OPTIONS } from "./admin-error-options";
+import { adminFailureNow, TOVU_ADMIN_ERROR_OPTIONS } from "./admin-error-options";
 
 import { ApiError, describeApiError, requestOnce } from './admin-http/request';
 
@@ -19,7 +19,7 @@ export const ownerMfaPort = createOwnerMfaPort({ requestOnce });
 export const { settings: ownerPasskeySettingsPort, signIn: ownerPasskeySignInPort } = createOwnerPasskeyPorts({ requestOnce });
 export const { port: ownerRecoveryPort, failure: ownerRecoveryFailure } = createOwnerRecoveryClient({
   requestOnce, describeApiError, redactionOptions: TOVU_ADMIN_ERROR_OPTIONS,
-});
+}, { now: adminFailureNow });
 export function isLocalAccessLocked({ error }: { error: unknown }, _optional = {}): boolean {
   return error instanceof ApiError && error.status === 403 && error.code === 'LOCAL_ACCESS_LOCKED';
 }

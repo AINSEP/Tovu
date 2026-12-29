@@ -1,7 +1,7 @@
 import { useLayoutEffect, useState } from "react";
 import { bindStaticPublish } from "@jini-ai/devops/deploy/react/hooks/use-static-publish.hooks";
 import type { StaticSiteTabBinding } from "@jini-ai/devops/deploy/react/StaticSiteTab";
-import { TOVU_ADMIN_ERROR_OPTIONS } from "@/lib/admin-error-options";
+import { adminFailureNow, TOVU_ADMIN_ERROR_OPTIONS } from "@/lib/admin-error-options";
 import { translateCredentialMessage } from "@tovu/contracts/credential-copy";
 import { useFetchQuery } from "@jini-ai/ui/fetch-query";
 import { useContentRefreshSubscription } from "@jini-ai/admin/shell/hooks/use-content-refresh-subscription.hooks";
@@ -37,7 +37,7 @@ export const STATIC_SITE_CONTROLLER_BINDINGS = {
     deps: {
       port: defaultStaticPublishPort, translate: translateForStaticSiteTab, localizePublishTargets, describeApiError,
       publishLoadErrorMessage, publishPollErrorMessage, publishPreviewErrorMessage, publishTriggerErrorMessage,
-      errorRedactionOptions: TOVU_ADMIN_ERROR_OPTIONS, setTimeout, clearTimeout,
+      errorRedactionOptions: TOVU_ADMIN_ERROR_OPTIONS, now: adminFailureNow, setTimeout, clearTimeout,
     },
   },
   publishCredentials: {

@@ -1,3 +1,5 @@
+import { useAgentFailureSurface } from "@jini-ai/admin/shell/components/AssistantDock/AgentFailureCard.hooks";
+import { adminFailureNow } from "@/lib/admin-error-options";
 import "@jini-ai/chat/react/styles/chat-settings.css";
 // Before the shell binding: its dock.css only adjusts these base rules.
 import "@jini-ai/chat/react/styles/conversation-list.css";
@@ -53,6 +55,9 @@ const useDockComposerVoiceInput: typeof useComposerVoiceInput<ChatPaneComposerHa
   return voiceInput;
 };
 
+const useHostAgentFailureSurface: typeof useAgentFailureSurface = (required, optional = {}) =>
+  useAgentFailureSurface(required, { now: adminFailureNow, ...optional });
+
 const DockShell = bindAssistantDockShell({
   state: {
     kit: { ChatPane }, hooks: {
@@ -75,7 +80,7 @@ const DockShell = bindAssistantDockShell({
       translateAiAssistant, voiceInputEnabled: VOICE_INPUT_ENABLED, skillInstallConfirmationHost: SKILL_INSTALL_CONFIRMATION_HOST, isDesktopAdmin,
       assistantTitleKey: "Tovu assistant", folderWindowNoteKey: "Folder window opened on the computer running Tovu", localCliDataAttribute: "data-tovu-local-cli" },
   },
-});
+}, { state: { hooks: { useAgentFailureSurface: useHostAgentFailureSurface } } });
 
 // Share one controller with the picker, deep links and transport. The shell forwards the fork prop in 0.7.16.
 export function AssistantDock({ useChatsSeamHook = useChatsSeam, useForkFromMessageHook = useForkFromMessage, ...props }: Parameters<typeof DockShell>[0] & { useChatsSeamHook?: typeof useChatsSeam; useForkFromMessageHook?: typeof useForkFromMessage }) {

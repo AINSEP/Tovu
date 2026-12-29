@@ -1,8 +1,8 @@
+import { isLoopbackPeerAddress } from "@jini-ai/core/net";
 import { createServer, type RequestListener } from 'node:http';
 import { reserveBootListener } from '@jini-ai/devops/local-dev';
 import { stopServingWithinGrace } from '@jini-ai/server/shutdown';
 
-import { isLoopbackAddress } from '@tovu/contracts/local-access';
 import { checkLocalSocket, isDaemonCallback } from '../../inbound/shared/local-admission.js';
 
 /** Give a LAN-bound site a reachable private callback without changing its public origin.
@@ -18,7 +18,7 @@ export async function startSiteDaemonListener(
   { publicOrigin, handler, address }: { publicOrigin: string; handler: RequestListener; address?: string },
   _options: Record<string, never> = {},
 ): Promise<{ origin: string; close(): Promise<void> }> {
-  if (isLoopbackAddress({ address })) return { origin: publicOrigin, close: async () => {} };
+  if (isLoopbackPeerAddress({ address })) return { origin: publicOrigin, close: async () => {} };
   const server = createServer((request, response) => {
     // This callback socket serves native daemon requests only, before any route body parser.
     const path = request.url?.split('?', 1)[0];

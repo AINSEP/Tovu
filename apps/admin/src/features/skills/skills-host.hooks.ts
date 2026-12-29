@@ -1,3 +1,4 @@
+import { adminFailureNow } from "@/lib/admin-error-options";
 import { useSkillFiles as useJiniSkillFiles, useSkillFilesModal as useJiniSkillFilesModal } from "@jini-ai/agentic/react/skills/use-skill-files.hooks";
 import { useSkillInstall as useJiniSkillInstall } from "@jini-ai/agentic/react/skills/use-skill-install.hooks";
 import { useSkills as useJiniSkills } from "@jini-ai/agentic/react/skills/use-skills.hooks";
@@ -29,8 +30,8 @@ function subscribeChanged(listener: () => void) {
   };
 }
 
-export function useSkillFiles(required: Pick<Parameters<typeof useJiniSkillFiles>[0], "toolId" | "read" | "t">) {
-  return useJiniSkillFiles({ ...required, useFetchQueryHook: useFetchQuery, packageFilesRead: skillFileRead, packageFilesViewState, describeFailure });
+export function useSkillFiles(required: Pick<Parameters<typeof useJiniSkillFiles>[0], "toolId" | "read" | "t">, optional: Parameters<typeof useJiniSkillFiles>[1] = {}) {
+  return useJiniSkillFiles({ ...required, useFetchQueryHook: useFetchQuery, packageFilesRead: skillFileRead, packageFilesViewState, describeFailure }, { now: adminFailureNow, ...optional });
 }
 
 export function useSkillFilesModal(required: Pick<Parameters<typeof useJiniSkillFilesModal>[0], "skill" | "onClose">, optional: Parameters<typeof useJiniSkillFilesModal>[1] = {}) {
@@ -38,9 +39,9 @@ export function useSkillFilesModal(required: Pick<Parameters<typeof useJiniSkill
 }
 
 export function useSkillInstall(_required = {}, optional: Parameters<typeof useJiniSkillInstall>[1] = {}) {
-  return useJiniSkillInstall({ installSkill, prepareSkillUpload, describeFailure }, optional);
+  return useJiniSkillInstall({ installSkill, prepareSkillUpload, describeFailure }, { now: adminFailureNow, ...optional });
 }
 
-export function useSkills({ port = defaultSkillsPort, t = key => key }: { port?: typeof defaultSkillsPort; t?: Parameters<typeof useJiniSkills>[0]["t"] } = {}, _optional?: Record<string, never>) {
-  return useJiniSkills({ port, t, queryHooks, subscribeChanged, useSkillInstallHook: useSkillInstall, useSkillConfirmationHook: useSkillConfirmation, useSkillsTabsHook: useSkillsTabs, describeFailure });
+export function useSkills({ port = defaultSkillsPort, t = key => key }: { port?: typeof defaultSkillsPort; t?: Parameters<typeof useJiniSkills>[0]["t"] } = {}, optional: Parameters<typeof useJiniSkills>[1] = {}) {
+  return useJiniSkills({ port, t, queryHooks, subscribeChanged, useSkillInstallHook: useSkillInstall, useSkillConfirmationHook: useSkillConfirmation, useSkillsTabsHook: useSkillsTabs, describeFailure }, { now: adminFailureNow, ...optional });
 }

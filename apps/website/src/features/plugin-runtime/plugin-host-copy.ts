@@ -19,6 +19,7 @@ export const PLUGIN_HOST_COPY: PluginHostCopy = {
   sitePluginFormat: ".tovu-plugin",
   localInstallEnv: "TOVU_PLUGIN_LOCAL_INSTALL",
   pluginListToolName: "content_read.plugin",
+  pluginSetEnabledToolName: "plugins_set_enabled",
 };
 
 // The published descriptions state the authoring contract on only some tools, and an assistant may
