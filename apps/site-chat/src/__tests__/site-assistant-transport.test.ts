@@ -1,5 +1,6 @@
 import { React, act, createRoot, installDom, nodeEvents } from "./react-dom-harness";
 import { JSDOM } from "jsdom";
+import { createApiErrorResponse } from "@jini-ai/protocol";
 import assert from "node:assert/strict";
 import { getEventListeners } from "node:events";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -463,6 +464,21 @@ describe("createSiteAssistantTransport", () => {
       assert.equal(errors[0]?.message, "Couldn't get an answer: rate limited. Try again.");
       assert.equal((errors[0] as { code?: string }).code, "RATE_LIMITED");
       assert.equal(doneCount(), 1, "a non-ok response still finishes the run");
+    });
+
+    it("keeps the server's canonical refusal code, wording and incident reference", async () => {
+      const code = "RATE_LIMIT_EXCEEDED";
+      const message = "Too many messages. Please wait before trying again. (error visitor-incident-7)";
+      const body = createApiErrorResponse({ error: { code, message, details: { errorId: "visitor-incident-7" } } });
+      const injected = createSiteAssistantTransport({}, { fetch: async () => Response.json(body, { status: 429 }) });
+      const { handlers, errors, doneCount, donePromise } = makeHandlers();
+
+      await injected.startRun(baseInput([userMessage("hi")]), handlers);
+      await donePromise;
+
+      assert.deepEqual(errors.map(error => error.message), [`Couldn't get an answer: ${message}. Try again.`]);
+      assert.equal((errors[0] as { code?: string }).code, code);
+      assert.equal(doneCount(), 1);
     });
 
     it("falls back to a status-coded message when a non-ok response body is not JSON", async () => {
