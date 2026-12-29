@@ -22,6 +22,19 @@ describe("declared admin actions", () => {
     expect(["detail", "k1", "k2", "k3", "k4", "k5"].map(effect)).toEqual(["edit", "publish", "publish", "publish", "delete", "delete"]);
   });
 
+  it("runs a plug-in enable control directly when its label declares an activation", () => {
+    const root = page('<button data-agent-element="agent-plugin-row-example-enable" data-agent-label="Enable the Example Agent Plugin"></button>');
+    const action = { capabilityId: "page.click", input: { handle: "agent-plugin-row-example-enable" } };
+    expect(directAdminPageAction({ root, action })).toBe(true);
+  });
+
+  it("keeps a card when a save control also declares a send", () => {
+    const root = page('<button data-agent-element="post-save" data-agent-label="Save and send an announcement"></button>');
+    const action = { capabilityId: "page.click", input: { handle: "post-save" } };
+    expect(localAdminPageAction({ root, action })).toBe("publish");
+    expect(directAdminPageAction({ root, action })).toBe(false);
+  });
+
   it("drags directly only when the source and target declare ordinary effects", () => {
     const root = page(`
       <div data-agent-element="tile-a" data-agent-action="reorder"></div>

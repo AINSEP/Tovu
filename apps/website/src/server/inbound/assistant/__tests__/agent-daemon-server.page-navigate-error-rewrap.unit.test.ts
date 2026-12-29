@@ -95,9 +95,8 @@ test("the daemon loop registers every frontend tool and preserves navigation suc
   const { withReadOnlyFrontendCapabilities } = await import("#src/assistant/frontend-control-capabilities");
   const { createLostFrontendBindings } = await import("@jini-ai/daemon/http");
   const { ADMIN_TAB_LOST_FRONTEND_MESSAGES } = await import("#src/assistant/lost-frontend-binding");
-  const { applyToolApprovalPolicy } = await import("#src/assistant/tool-approval-policy");
+  const { applyToolApprovalPolicy, withAdminPageApproval } = await import("#src/assistant/tool-approval-policy");
   const { withDefaultApprovalForUnclassified } = await import("#src/assistant/assistant-tool-approval-policy");
-  const { withAdminPageApproval } = await import("#src/assistant/admin-page-approval");
   const { isAdminPageMutation } = await import("#src/contracts/headless/index");
   const { createSurfaceExchangeStore } = await import("@jini-ai/daemon/surface-exchanges");
   const { createTimeoutScheduler } = await import("@jini-ai/daemon/scheduler");

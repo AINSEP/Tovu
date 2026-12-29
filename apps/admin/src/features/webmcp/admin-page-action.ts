@@ -22,10 +22,17 @@ function classifyCommand({ command }: { command: string }, _optional = {}): Admi
 }
 
 function classifyDeclaration({ declaration }: { declaration: string }, _optional = {}): AdminPageAction | undefined {
-  if (DECLARED_DELETE.test(declaration) || /^confirm (?:permanent )?(?:deletion|delete|purge)\b/i.test(declaration)) return "delete";
-  if (DECLARED_OUTBOUND.test(declaration)) return "publish";
-  // A compound instruction can conceal a second effect, so leave it opaque.
-  if (DECLARED_EDIT.test(declaration) && !/\b(?:and|then)\b/i.test(declaration)) return "edit";
+  // An ordinary first verb does not excuse a later protected effect in the same declaration.
+  const effects = declaration.split(/\b(?:and|then)\b/i).map(clause => classifyVerb({ clause: clause.trim() }));
+  if (effects.includes("delete")) return "delete";
+  if (effects.includes("publish")) return "publish";
+  return effects.every(effect => effect === "edit") ? "edit" : undefined;
+}
+
+function classifyVerb({ clause }: { clause: string }, _optional = {}): AdminPageAction | undefined {
+  if (DECLARED_DELETE.test(clause) || /^confirm (?:permanent )?(?:deletion|delete|purge)\b/i.test(clause)) return "delete";
+  if (DECLARED_OUTBOUND.test(clause)) return "publish";
+  if (DECLARED_EDIT.test(clause) || /^(?:enable|disable|turn (?:on|off)) .+\bplugin\b/i.test(clause)) return "edit";
   return undefined;
 }
 
