@@ -146,7 +146,7 @@ const CATALOG_BY_ID = new Map(adminScreenLinkAgentToolCatalog.map((entry) => [en
 
 const screensById = new Map(ADMIN_SCREENS.map((screen) => [screen.id, screen]));
 const screenSearchSource = ADMIN_SCREENS.map(({ id, label, description }) => ({
-  id, description: `${label}. ${description ?? ""}`, readOnly: true,
+  id, description: `${label}. ${description ?? ""}`,
 }));
 
 /** Rank the generated panel descriptions, including tab names, using the same FTS ranking as tool
