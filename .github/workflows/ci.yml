@@ -130,9 +130,14 @@ jobs:
         if: ${{ !cancelled() && steps.root-install.outcome == 'success' }}
         id: gate-embed-marker-drift
         continue-on-error: true
-        run: |
-          node --import tsx --test development/scripts/__tests__/check-embed-marker-drift.test.ts
-          npm run check:embed-marker-drift -- --no-db
+        run: node --import tsx --test development/scripts/__tests__/check-embed-marker-drift.test.ts
+
+      # The CLI scans shipped content independently of whether the checker unit tests passed.
+      - name: Check embed markers (CLI)
+        if: ${{ !cancelled() && steps.root-install.outcome == 'success' }}
+        id: gate-embed-marker-drift-cli
+        continue-on-error: true
+        run: npm run check:embed-marker-drift -- --no-db
 
       - name: Typecheck (scripts)
         if: ${{ !cancelled() && steps.root-install.outcome == 'success' && steps.sdk-build.outcome == 'success' }}
@@ -422,7 +427,8 @@ jobs:
           }
           echo "--- build-and-test gates ---"
           check "${{ steps.gate-chart-provider-pin.outcome }}" "bundled chart provider pin"
-          check "${{ steps.gate-embed-marker-drift.outcome }}" "check:embed-marker-drift"
+          check "${{ steps.gate-embed-marker-drift.outcome }}" "embed marker unit tests"
+          check "${{ steps.gate-embed-marker-drift-cli.outcome }}" "check:embed-marker-drift"
           check "${{ steps.gate-scripts-typecheck.outcome }}"  "typecheck (scripts)"
           check "${{ steps.gate-site-chat-typecheck.outcome }}" "typecheck (site-chat)"
           check "${{ steps.gate-tests-typecheck.outcome }}"    "typecheck (tests)"

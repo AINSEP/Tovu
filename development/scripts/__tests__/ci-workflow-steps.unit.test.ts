@@ -19,6 +19,18 @@ test('every command step in CI still runs after an earlier step fails', () => {
   }
 });
 
+test('the embed marker unit and CLI checks each report an outcome', () => {
+  const steps: any[] = ci.jobs['build-and-test'].steps;
+  for (const command of [
+    'node --import tsx --test development/scripts/__tests__/check-embed-marker-drift.test.ts',
+    'npm run check:embed-marker-drift -- --no-db',
+  ]) {
+    const step = steps.find(entry => entry.run?.trim() === command);
+    assert.ok(step, `embed marker check needs an independent step: ${command}`);
+    assert.equal(step['continue-on-error'], true);
+  }
+});
+
 test('the typechecks CI leaves to Jini Published Typecheck run there, on the same events', () => {
   const other = workflow('jini-published-typecheck.yml');
   for (const event of ['push', 'pull_request']) assert.deepEqual(other.on[event], ci.on[event], event);
