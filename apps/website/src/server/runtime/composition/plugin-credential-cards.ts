@@ -90,13 +90,7 @@ async function readOwnedIdentities({ plugin, readFile, warn }: { plugin: Trusted
     { filename: 'jini-mail-adapters.json', parse: parseMailAdaptersFile },
   ];
   for (const source of sources) {
-    let parsed: ReturnType<typeof source.parse> | undefined;
-    try { parsed = source.parse({ raw: await readFile({ plugin, filename: source.filename }) }); }
-    catch (error) {
-      // Most plugins ship only some of these files.
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') warnIgnored({ plugin, filename: source.filename, cause: formatErrorForLog({ error }, TOVU_ERROR_REDACTION_OPTIONS), warn });
-    }
-    if (parsed && !parsed.ok) warnIgnored({ plugin, filename: source.filename, cause: parsed.reason, warn });
+    const parsed = await readIdentityDescriptor({ plugin, readFile, warn, ...source });
     if (!parsed?.ok) continue;
     for (const entry of parsed.descriptors) {
       identities.add(entry.id);
@@ -104,4 +98,22 @@ async function readOwnedIdentities({ plugin, readFile, warn }: { plugin: Trusted
     }
   }
   return identities;
+}
+
+type ParseIdentityDescriptor = typeof parseDeployTargetsFile | typeof parseSourceControlProvidersFile | typeof parseMailAdaptersFile;
+
+async function readIdentityDescriptor({ plugin, filename, parse, readFile, warn }: {
+  plugin: TrustedPluginPackage; filename: string; parse: ParseIdentityDescriptor; readFile: ReadFile; warn: Warn;
+}, _options = {}): Promise<ReturnType<ParseIdentityDescriptor> | undefined> {
+  let result: ReturnType<ParseIdentityDescriptor>;
+  try {
+    result = parse({ raw: await readFile({ plugin, filename }) });
+  } catch (error) {
+    // Missing or broken descriptors grant no ownership.
+    // Most plugins ship only some of these files.
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') warnIgnored({ plugin, filename, cause: formatErrorForLog({ error }, TOVU_ERROR_REDACTION_OPTIONS), warn });
+    return undefined;
+  }
+  if (!result.ok) warnIgnored({ plugin, filename, cause: result.reason, warn });
+  return result;
 }

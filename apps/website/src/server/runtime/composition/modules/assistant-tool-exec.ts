@@ -170,7 +170,13 @@ async function prepareSitePluginRun({ runStore, workspaceId, plugins, runId, rep
   if (typeof pinnedPrefix !== "string") return ok({ value: { prefix: null, refusalPrefix: plugins.refusalPrefix(), pluginIds: [], pinRefusal: pinnedPrefix.refusal } });
   const prefix = await prepareAutomaticSitePlugins({ run: { ...run, principalId: run.principalId }, context, pinnedPrefix, plugins, signal, lookup, reporter });
   if (!(await lookup())) return preflightNotLive();
-  return ok({ value: { prefix, refusalPrefix: plugins.refusalPrefix(), pluginIds: plugins.controller.guidanceIds?.({ runId }) ?? [] } });
+  return ok({ value: legacyPreparedGuidance({ prefix, plugins, runId }) });
+}
+
+function legacyPreparedGuidance({ prefix, plugins, runId }: { prefix: string; plugins: PluginPreflightPorts; runId: string }, _options = {}): LegacyPrepared {
+  // Older controllers can supply a prefix without exposing the IDs behind it.
+  const pluginIds = plugins.controller.guidanceIds?.({ runId }) ?? [];
+  return { prefix, refusalPrefix: plugins.refusalPrefix(), pluginIds };
 }
 
 /** The run's consent/usage emitters; every emission rechecks the live attempt before reaching the daemon log.
