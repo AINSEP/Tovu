@@ -233,8 +233,8 @@ function createAdminPauseHook(
     const interruptId = approvals.parkAdminApproval({ ...segment, card, ...(cursor ? { cursor } : {}) });
     if (!interruptId) return undefined;
     // The browser uses the exchange ID to match the already-rendered card, never as authority.
-    // Framework-neutral approval projection. The host owns parking and redemption;
-    // this value describes a choice, never permission.
+    // The temporary extraction seam for @jini-ai/chat is now the engine's framework-neutral approval
+    // projection. The host owns parking and redemption; this value describes a choice, never permission.
     return confirmationChoiceInterrupt({ id: interruptId, message: card.message }, { exchangeId: card.exchangeId });
   };
 }
