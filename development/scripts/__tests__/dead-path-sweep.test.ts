@@ -709,7 +709,7 @@ test("classifyRepoRelativeString names the rule for every string it declines", (
     ["find src/server -type f", "contains-whitespace"],
     ["#src/platform/db/schema.sqlite.js", "package-imports-specifier"],
     ["@jini-ai/cms/dist/index.js", "scoped-package-specifier"],
-    ["/Users/la/Programming/Tovu/src", "absolute-or-home-path"],
+    ["/Users/dev/Tovu/src", "absolute-or-home-path"],
     ["~/src/thing.ts", "absolute-or-home-path"],
     ["node:fs/promises", "colon-bearing-specifier"],
     ["application/json", "not-a-known-repo-segment"],

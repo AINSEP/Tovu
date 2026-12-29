@@ -1,3 +1,5 @@
+import { formatErrorForLog } from "@jini-ai/core";
+import { TOVU_ERROR_REDACTION_OPTIONS } from "@tovu/contracts/secret-redaction";
 import { SiteShareRefusal } from "@jini-ai/devops/backup/site/share-refusal";
 import { SHARED_PLUGIN_MEMORY } from "@jini-ai/devops/backup/site/share-file-policy";
 import { validateSharePath } from "./share-file-policy.js";
@@ -36,6 +38,17 @@ function pluginArchivePath({ path: file }: { path: string }, _optional = {}): st
   return file;
 }
 
+// Every file of a theme asks for its tier; say why only once per archive.
+const quarantineReported = new WeakMap<ReadonlyMap<string, Buffer>, Set<string>>();
+
+function reportQuarantine({ files, theme, error }: { files: ReadonlyMap<string, Buffer>; theme: string; error: unknown }, _optional = {}): void {
+  const reported = quarantineReported.get(files) ?? new Set<string>();
+  quarantineReported.set(files, reported);
+  if (reported.has(theme)) return;
+  reported.add(theme);
+  console.warn(`[site-backup] Theme '${theme.split("/").at(-1)}' goes to quarantine: ${formatErrorForLog({ error }, TOVU_ERROR_REDACTION_OPTIONS)}`);
+}
+
 /** Restore a theme's tier from its own manifest; unknown/executable trees remain quarantine candidates. */
 export function archiveToRuntimePath(required: { path: string; files: ReadonlyMap<string, Buffer> }, _optional = {}): string {
   const file = required.path;
@@ -48,8 +61,12 @@ export function archiveToRuntimePath(required: { path: string; files: ReadonlyMa
     const bytes = required.files.get(`${prefix}${theme[2]}/theme.json`);
     if (bytes === undefined) throw new Error("Archived theme has no manifest");
     const manifest = JSON.parse(bytes.toString("utf8"));
-    if (["static", "declarative", "code"].includes(manifest.tier)) tier = manifest.tier;
-  } catch { /* A malformed/missing manifest preserves the whole theme in quarantine. */ }
+    if (!["static", "declarative", "code"].includes(manifest.tier)) throw new Error("Archived theme manifest names no known tier");
+    tier = manifest.tier;
+  } catch (error) {
+    // The whole theme stays in quarantine.
+    reportQuarantine({ files: required.files, theme: prefix + theme[2], error });
+  }
   const result = `themes/${theme[1] ? "__original-themes__/" : ""}${tier}/${theme[2]}/${theme[3]}`;
   validateSharePath({ path: result });
   return result;

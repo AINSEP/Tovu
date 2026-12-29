@@ -45,6 +45,49 @@ it("treats only a typed light-token 404 as an expected missing variant", async (
   }
 });
 
+describe("a theme asset that cannot be loaded", () => {
+  const tokensByUrl = { "/theme-assets/basic/tokens.json": DARK };
+
+  async function settle({ port, templateChoice = null }: { port: ReturnType<typeof createFakeThemeCanvasPort>; templateChoice?: string | null }) {
+    const hook = renderHook(() => useThemeCanvasStyling({ themeId: "basic", apiVersion: 2, port }, { templateChoice }));
+    await waitFor(() => expect(hook.result.current.status).toBe("ready"));
+    return hook.result.current;
+  }
+
+  it("marks and logs a failed token file", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      expect(await settle({ port: createFakeThemeCanvasPort() })).toMatchObject({ failed: true });
+      expect(log).toHaveBeenCalledWith("[theme-canvas] Could not load the theme styles", expect.any(String));
+    } finally {
+      log.mockRestore();
+    }
+  });
+
+  it("marks and logs a chosen template that no request can read", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const state = await settle({ port: createFakeThemeCanvasPort({ tokensByUrl }), templateChoice: "blog-post.html" });
+      expect(state).toMatchObject({ failed: true });
+      expect(log).toHaveBeenCalledWith("[theme-canvas] Could not load the page template", expect.any(String));
+    } finally {
+      log.mockRestore();
+    }
+  });
+
+  it("stays quiet when the theme simply ships no page shell", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const templateChoice = resolveCanvasTemplateChoice({ templateChoice: null, bodyFormat: "html" });
+      const state = await settle({ port: createFakeThemeCanvasPort({ tokensByUrl }), templateChoice });
+      expect(state).not.toHaveProperty("failed");
+      expect(log).not.toHaveBeenCalled();
+    } finally {
+      log.mockRestore();
+    }
+  });
+});
+
 describe("themeStylesheetUrl", () => {
   it("points at the v2 stylesheet for an apiVersion: 2 theme", () => {
     expect(themeStylesheetUrl({ themeId: "basic", apiVersion: 2 })).toBe("/theme-assets/basic/css/theme.css");
@@ -200,7 +243,7 @@ describe("useThemeCanvasStyling", () => {
     const { result } = renderHook(() => useThemeCanvasStyling({ themeId: "basic", apiVersion: 2, port }));
 
     await waitFor(() => expect(result.current.status).toBe("ready"));
-    expect(result.current).toEqual({ status: "ready", styling: {} });
+    expect(result.current).toEqual({ status: "ready", styling: {}, failed: true });
   });
 
   it("reads the tokens through the injected port, never through fetch", async () => {
@@ -264,7 +307,7 @@ describe("useThemeCanvasStyling — bounded pending state (Bug B, Slice B2)", ()
       const port = { ...createFakeThemeCanvasPort(), fetchThemeTokens: () => pending };
       const { result, unmount } = renderHook(() => useThemeCanvasStyling({ themeId: "basic", apiVersion: 2, port }));
       await act(async () => { await vi.advanceTimersByTimeAsync(8000); });
-      expect(result.current).toEqual({ status: "ready", styling: {} });
+      expect(result.current).toEqual({ status: "ready", styling: {}, failed: true });
       const timedOut = result.current;
       await act(async () => { rejectTokens(new Error("late network failure")); });
       expect(result.current).toBe(timedOut);
@@ -296,7 +339,7 @@ describe("useThemeCanvasStyling — bounded pending state (Bug B, Slice B2)", ()
       await act(async () => {
         await vi.advanceTimersByTimeAsync(1);
       });
-      expect(result.current).toEqual({ status: "ready", styling: {} });
+      expect(result.current).toEqual({ status: "ready", styling: {}, failed: true });
     } finally {
       vi.useRealTimers();
     }
@@ -316,13 +359,13 @@ describe("useThemeCanvasStyling — bounded pending state (Bug B, Slice B2)", ()
       await act(async () => {
         await vi.advanceTimersByTimeAsync(8000);
       });
-      expect(result.current).toEqual({ status: "ready", styling: {} });
+      expect(result.current).toEqual({ status: "ready", styling: {}, failed: true });
 
       await act(async () => {
         resolveTokens(DARK);
         await Promise.resolve();
       });
-      expect(result.current).toEqual({ status: "ready", styling: {} });
+      expect(result.current).toEqual({ status: "ready", styling: {}, failed: true });
     } finally {
       vi.useRealTimers();
     }

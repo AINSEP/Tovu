@@ -274,6 +274,20 @@ describe("View Template button and modal", () => {
   });
 });
 
+describe("theme styles that did not load", () => {
+  const failed = { status: "ready" as const, styling: {}, failed: true };
+
+  it("says so above the Interactive editor", () => {
+    renderEditor({ view: "interactive", canvasStyling: failed });
+    expect(screen.getByText(/theme's styles could not be loaded/)).toBeInTheDocument();
+  });
+
+  it("says nothing on the Preview tab, which does not use them", () => {
+    renderEditor({ view: "preview", canvasStyling: failed });
+    expect(screen.queryByText(/theme's styles could not be loaded/)).not.toBeInTheDocument();
+  });
+});
+
 describe("loading and error states", () => {
   it("shows a loading notice while page is null and there is no error", () => {
     renderEditor({ page: null });
