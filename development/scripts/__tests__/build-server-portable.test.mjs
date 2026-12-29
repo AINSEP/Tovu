@@ -43,9 +43,9 @@ test('portable build clears stale sources, runs compilers in order, and copies h
     mkdirSync(path.join(repoRoot, 'dist/src'), { recursive: true });
     writeFileSync(path.join(repoRoot, 'dist/src/stale.js'), 'old');
     const calls = [];
-    buildServer({ repoRoot }, { npmCli: '/fake/npm-cli.js', tscCli: '/fake/tsc', selection: new Map(), runNode: ({ args }) => {
+    buildServer({ repoRoot }, { npmCli: '/fake/npm-cli.js', selection: new Map(), runNode: ({ args }) => {
       calls.push(args);
-      if (args[0] === '/fake/tsc') {
+      if (args[1] === 'exec') {
         assert.equal(existsSync(path.join(repoRoot, 'dist/src/stale.js')), false);
         mkdirSync(path.join(repoRoot, 'dist/src'), { recursive: true });
         writeFileSync(path.join(repoRoot, 'dist/src/new.js'), 'new');
@@ -54,7 +54,7 @@ test('portable build clears stale sources, runs compilers in order, and copies h
     assert.deepEqual(calls, [
       ['/fake/npm-cli.js', 'run', 'build', '--workspace=@tovu/contracts'],
       ['/fake/npm-cli.js', 'run', 'build', '--workspace=@tovu/sdk'],
-      ['/fake/tsc', '-p', 'tsconfig.json'],
+      ['/fake/npm-cli.js', 'exec', '--no', '--', 'tsrs', '-p', 'tsconfig.json'],
       [path.join(repoRoot, 'development/scripts/emit-dist-package-json.mjs')],
     ]);
     for (const dir of ['templates', 'themes', 'agent-plugins', 'agent-plugin-overlays', 'public']) {
@@ -65,12 +65,27 @@ test('portable build clears stale sources, runs compilers in order, and copies h
   } finally { rmSync(repoRoot, { recursive: true, force: true }); }
 });
 
+test('the server build uses the workspace TypeScript compiler command', () => {
+  const { repoRoot } = packagedRepo('tovu-build-compiler-');
+  const calls = [];
+  try {
+    buildServer({ repoRoot }, {
+      npmCli: '/fake/npm-cli.js',
+      selection: new Map(),
+      runNode: ({ args }) => calls.push(args),
+    });
+    assert.deepEqual(calls[2], ['/fake/npm-cli.js', 'exec', '--no', '--', 'tsrs', '-p', 'tsconfig.json']);
+  } finally {
+    rmSync(repoRoot, { recursive: true, force: true });
+  }
+});
+
 test('compiler failure stops the build before metadata emission and asset staging', () => {
   const repoRoot = mkdtempSync(path.join(tmpdir(), 'tovu-build-fail-'));
   const calls = [];
   try {
-    assert.throws(() => buildServer({ repoRoot }, { npmCli: '/fake/npm-cli.js', tscCli: '/fake/tsc', runNode: ({ args }) => {
-      calls.push(args); if (args[0] === '/fake/tsc') throw new Error('compiler failed');
+    assert.throws(() => buildServer({ repoRoot }, { npmCli: '/fake/npm-cli.js', runNode: ({ args }) => {
+      calls.push(args); if (args[1] === 'exec') throw new Error('compiler failed');
     } }), /compiler failed/);
     assert.equal(calls.length, 3);
     assert.equal(existsSync(path.join(repoRoot, 'dist/content')), false);
