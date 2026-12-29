@@ -1,40 +1,34 @@
-import { runResetOwnerCommand } from "./commands/reset-owner.js";
 import { Command } from "commander";
 import { TOVU_SITE_PLUGIN_MANIFEST_READ } from "#src/contracts/core/site-plugin-vocabulary";
-import { runPluginInstallCommand } from "./commands/plugin/install.js";
 import { runPluginIntegrityCommand } from "@jini-ai/plugins/host/node";
 
-import { runAdoptCommand } from "./commands/adopt.js";
-import { runTokenSignInPluginsCommand } from "./commands/agent-plugin-tokens.js";
 import { deployConfigTargetOptionHelp, runDeployConfigCommand } from "./commands/deploy-config.js";
-import { runImportSiteCommand } from "./commands/import-site.js";
 import { OWNER_STORE_ACTIONS, runOwnerStoreCommand } from "./commands/owner-store.js";
 import { registerStorageCommands as registerStorageGroup } from "./commands/storage-program.js";
-import { runSiteRenameCommand } from "./commands/site-rename.js";
 import { runIntrospectCommand } from "./commands/introspect.js";
-import { runThemeGenerateIndexCommand } from "./commands/theme/generate-index.js";
-import { runThemeMigrateCommand } from "./commands/theme/migrate.js";
-import { runThemeNormalizeBuildCommand } from "./commands/theme/normalize-build.js";
-import { runThemeSyncOriginalsCommand } from "./commands/theme/sync-originals.js";
-import { runThemeValidateCommand } from "./commands/theme/validate.js";
 import { introspectProgram } from "@jini-ai/cli/introspection";
 
 const JSON_SUMMARY_DESCRIPTION = "print the full machine-readable result instead of a human-readable summary";
 function registerSiteCommands(program: Command): void {
   program.command("reset-owner").description("recover the stored site owner using hidden password input or TOVU_ADMIN_RESET_PASSWORD; never accepts a password argument")
     .argument("<dir>", "site directory with an already-migrated identity database")
-    .action(async (dir: string) => { await runResetOwnerCommand({ dir }); });
+    .action(async (dir: string) => {
+      const { runResetOwnerCommand } = await import("./commands/reset-owner.js");
+      await runResetOwnerCommand({ dir });
+    });
   program.command("site").description("manage local site folders")
     .command("rename").description("rename a stopped site's folder in the sites home; preserve its display name")
     .argument("<old-name>", "current folder name")
     .argument("<new-name>", "new folder name")
     .action(async (oldName: string, newName: string) => {
+      const { runSiteRenameCommand } = await import("./commands/site-rename.js");
       await runSiteRenameCommand({ oldName, newName });
     });
   program.command("import").description("install a Tovu share into a NEW site via a running admin server; reads {authorization,url|uploadId,displayName?,requestId?} JSON from stdin; owner password setup stays private in the browser")
     .requiredOption("--server <origin>", "running admin server origin")
     .requiredOption("--workspace <id>", "workspace authorizing local site creation")
     .action(async (options: { server: string; workspace: string }) => {
+      const { runImportSiteCommand } = await import("./commands/import-site.js");
       console.log(JSON.stringify(await runImportSiteCommand({ server: options.server, workspaceId: options.workspace })));
     });
   program.command("import-local").description("make a NEW site from a .tovu.zip or share link with no running server; reads one {file|url} JSON line from stdin and stops if stdin then closes; prints {dir,name,siteId,warnings}")
@@ -66,6 +60,7 @@ function registerPluginCommands(program: Command): void {
     .option("--replace", "replace the same version, only while disabled everywhere")
     .option("--yes", "acknowledge the full-machine-access consent warning")
     .action(async (dir: string, options: { site?: string; replace?: boolean; yes?: boolean }) => {
+      const { runPluginInstallCommand } = await import("./commands/plugin/install.js");
       await runPluginInstallCommand({ dir, ...options });
     });
   pluginProgram.command("integrity").argument("<dir>", "plugin package folder")
@@ -129,6 +124,7 @@ function registerStorageCommands(program: Command): void {
     .description("list the bundled Agent Plugins a new site can connect with a pasted access token")
     .option("--json", "print JSON (the only format)")
     .action(async () => {
+      const { runTokenSignInPluginsCommand } = await import("./commands/agent-plugin-tokens.js");
       await runTokenSignInPluginsCommand({});
     });
 
@@ -146,6 +142,7 @@ function registerStorageCommands(program: Command): void {
     .option("--name <name>", "site display name (defaults to the directory's basename)")
     .option("--dry-run", "print exactly what would be written, and write nothing")
     .action(async (dir: string, options: { name?: string; dryRun?: boolean }) => {
+      const { runAdoptCommand } = await import("./commands/adopt.js");
       await runAdoptCommand({ dir, name: options.name, dryRun: options.dryRun === true });
     });
 }
@@ -208,6 +205,7 @@ function registerThemeValidationCommands(themeProgram: Command): void {
     .option("--profile <profile>", "validation strictness: author (default), publish, or install", "author")
     .option("--json", JSON_SUMMARY_DESCRIPTION)
     .action(async (dir: string, options: { profile?: string; json?: boolean }) => {
+      const { runThemeValidateCommand } = await import("./commands/theme/validate.js");
       await runThemeValidateCommand({ dir, profile: options.profile, json: options.json });
     });
   themeProgram
@@ -217,6 +215,7 @@ function registerThemeValidationCommands(themeProgram: Command): void {
     .option("--dry-run", "stage the v2 output and verify it, but never touch the real theme directory")
     .option("--json", JSON_SUMMARY_DESCRIPTION)
     .action(async (dir: string, options: { dryRun?: boolean; json?: boolean }) => {
+      const { runThemeMigrateCommand } = await import("./commands/theme/migrate.js");
       await runThemeMigrateCommand({ dir, dryRun: options.dryRun, json: options.json });
     });
 }
@@ -228,6 +227,7 @@ function registerThemeBuildCommands(themeProgram: Command): void {
     .argument("<dir>", "theme package directory to generate into")
     .option("--json", JSON_SUMMARY_DESCRIPTION)
     .action(async (dir: string, options: { json?: boolean }) => {
+      const { runThemeGenerateIndexCommand } = await import("./commands/theme/generate-index.js");
       await runThemeGenerateIndexCommand({ dir, json: options.json });
     });
   themeProgram
@@ -238,6 +238,7 @@ function registerThemeBuildCommands(themeProgram: Command): void {
     .argument("<themesRoot>", "themes root directory (e.g. content/themes) — NOT a single theme's own folder")
     .option("--json", JSON_SUMMARY_DESCRIPTION)
     .action(async (themesRoot: string, options: { json?: boolean }) => {
+      const { runThemeSyncOriginalsCommand } = await import("./commands/theme/sync-originals.js");
       await runThemeSyncOriginalsCommand({ themesRoot, json: options.json });
     });
   themeProgram
@@ -248,6 +249,7 @@ function registerThemeBuildCommands(themeProgram: Command): void {
     .option("--pages <files>", "comma-separated top-level HTML page files to rewrite", "index.html")
     .option("--json", JSON_SUMMARY_DESCRIPTION)
     .action(async (dir: string, options: { primaryStylesheet?: string; pages?: string; json?: boolean }) => {
+      const { runThemeNormalizeBuildCommand } = await import("./commands/theme/normalize-build.js");
       await runThemeNormalizeBuildCommand({ dir, primaryStylesheet: options.primaryStylesheet, pages: options.pages, json: options.json });
     });
 }
