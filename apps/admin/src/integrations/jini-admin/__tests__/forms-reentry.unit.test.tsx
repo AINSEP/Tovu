@@ -1,5 +1,5 @@
-import { cleanup, render, screen } from "@/__tests__/render-with-jini-kits";
-import { afterEach, describe, expect, it } from 'vitest';
+import { act, cleanup, render, screen } from "@/__tests__/render-with-jini-kits";
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FetchQueryProvider } from '@/__tests__/fetch-query-provider.test-helper';
 import { createMemoryFormsApi } from '@jini-ai/admin/forms/adapters/memory';
 import { FormEditor } from '@jini-ai/admin/screens/forms';
@@ -42,6 +42,8 @@ describe('Forms editor re-entry', () => {
   it('shows the form again when the editor is closed and opened a second time with the same scope', async () => {
     const { editor } = fixture();
     const view = render(editor('contact'));
+    // The first render lazy-loads the editor bundle. Measure form loading after imports settle.
+    await act(() => vi.dynamicImportSettled());
     expect(await screen.findByLabelText('Name')).toHaveValue('Contact');
     view.rerender(editor(null));
     expect(screen.getByText('Another screen')).toBeInTheDocument();

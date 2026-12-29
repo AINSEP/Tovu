@@ -1,5 +1,6 @@
 import { validatePageLink } from "@jini-ai/agentic";
 import { ADMIN_SCREENS } from "../features/site-inspection/admin-screens.generated.js";
+import { buildToolCatalogQuery } from "./tool-catalog-query.js";
 import { toolMetadata } from '@jini-ai/chat/core/assistant-tool-metadata';
 // The core catalog contract avoids a dependency on another feature’s declarations.
 import { buildDomainRegistrations, optionalString, requireInputRecord, requireString, type AgentToolDefinition, type AgentToolSideEffect, type DerivedRiskByToolId, type ToolHandler, type ToolRegistration } from "@jini-ai/core";
@@ -25,7 +26,7 @@ import { httpOriginOf, ToolInputError } from "@jini-ai/core";
  * fallback for those: not "how to do the thing" (that is a domain tool's job, when one exists), but
  * "where the human can go do it themselves."
  *
- * ## Why this does not enumerate admin screens, and does not drive navigation itself
+ * ## Why this reads the generated screen map
  *
  * Two designs were considered and rejected during the survey that shaped this file, both worth
  * recording so a future reader does not re-propose them without re-reading the reason first:
@@ -36,7 +37,7 @@ import { httpOriginOf, ToolInputError } from "@jini-ai/core";
  *    projection, `features/site-inspection/admin-screens.generated.ts`, lets this server validate
  *    destinations without importing the React/TSX render thunks. The drift test guards both maps.
  *    A second hand-maintained enum in this tool would still go stale when a panel changes.
- *    This tool accepts a string and validates it against that generated map instead.
+ *    This tool uses the generated map for validation and search.
  *
  * 2. **Driving the human's browser instead of returning a link.** `@jini-ai/agentic`'s
  *    `page.navigate` genuinely exists and is already wired end to end for the SAME agent loop that
@@ -92,8 +93,14 @@ const ADMIN_BASE_PATH = "/admin";
 const INPUT_SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["path"],
+  oneOf: [{ required: ["path"] }, { required: ["query"], not: { required: ["tab"] } }],
   properties: {
+    query: {
+      type: "string",
+      minLength: 1,
+      maxLength: 200,
+      description: "Search for an admin panel by title, purpose or tab name. Use this by itself to return matching screen IDs and paths.",
+    },
     path: {
       type: "string",
       description:
@@ -113,7 +120,7 @@ export const adminScreenLinkAgentToolCatalog: AgentToolDefinition[] = [
     // Index the URL-building action, not navigation/inspection instructions for sibling tools.
     // FTS already weights "screen" in this id; page.find_elements owns reading the current UI.
     description:
-      "Build a verified link to an admin page for the human to follow. Accepts a published destination and optional tab; returns 'path', a site-relative URL, plus 'url', an absolute address when a public origin is configured. Use only for an explicit link request or when no admin tab is attached. The human follows the link; the tool only formats and validates URLs against the generated route map. Unknown destinations and unsupported query keys are refused.",
+      "Build a verified link to an admin page for the human to follow. Pass query by itself to find admin panels by title, purpose or tab name. Accepts a published destination and optional tab; returns 'path', a site-relative URL, plus 'url', an absolute address when a public origin is configured. Use only for an explicit link request or when no admin tab is attached. The human follows the link; the tool only formats and validates URLs against the generated route map. Unknown destinations and unsupported query keys are refused.",
     sideEffects: "none",
     authorization: { permission: "admin.assistant.use" },
     inputExample: { path: "agent-plugins" },
@@ -136,6 +143,28 @@ interface AdminScreenLinkToolDeps {
 }
 
 const CATALOG_BY_ID = new Map(adminScreenLinkAgentToolCatalog.map((entry) => [entry.name, entry]));
+
+const screensById = new Map(ADMIN_SCREENS.map((screen) => [screen.id, screen]));
+const screenSearchSource = ADMIN_SCREENS.map(({ id, label, description }) => ({
+  id, description: `${label}. ${description ?? ""}`, readOnly: true,
+}));
+
+/** Rank the generated panel descriptions, including tab names, using the same FTS ranking as tool
+ * discovery. @complexity O(n) to index the fixed screen roster; returns at most five destinations. */
+function searchAdminScreens({ query }: { query: string }, _optional = {}) {
+  if (!query.trim() || query.length > 200) throw new ToolInputError({ message: "Enter a screen search of 1 to 200 characters." });
+  const catalog = buildToolCatalogQuery({ list: () => screenSearchSource }, { includeSearchKeywords: false });
+  try {
+    const screens = catalog.search({ query }, { limit: 5 }).flatMap(({ id }) => {
+      const screen = screensById.get(id);
+      return screen ? [{ id, label: screen.label, description: screen.description, path: ADMIN_BASE_PATH + screen.path }] : [];
+    });
+    return { screens };
+  } finally {
+    catalog.dispose();
+  }
+}
+
 
 /** Format only destinations present in the generated map; invalid routes/query keys are input
  * errors rather than links an operator would discover are broken. @complexity O(s + q). */
@@ -192,6 +221,10 @@ export function buildAdminScreenLinkRegistrations(routeDeps: AdminScreenLinkTool
   const handlers: Record<string, ToolHandler> = {
     [ADMIN_SCREEN_LINK_TOOL_ID]: async (ctx) => {
       const input = requireInputRecord({ input: ctx.input });
+      if (input.query !== undefined) {
+        if (input.path !== undefined || input.tab !== undefined) throw new ToolInputError({ message: "Search by query, or supply a path with an optional tab." });
+        return searchAdminScreens({ query: requireString({ input, key: "query" }) });
+      }
       const path = requireString({ input: input, key: "path" });
       const tab = optionalString({ input: input, key: "tab" });
       const relativePath = buildAdminScreenPath(tab === undefined ? { path } : { path, tab });
