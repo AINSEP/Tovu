@@ -2,115 +2,140 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 
 import { attachServerLogFile, getServerLogBuffer, installServerLogCapture, readProcessServerLogs, serverLogFilePaths, setServerLogTraceReader } from "../../index.js";
 import type { ServerLogEntry } from "@jini-ai/core/contracts/site/platform-server-logs";
-import { createLogBuffer } from '../../log-buffer.js';
-import { createRotatingLogFileSink, nodeLogFileFs, readLogFileTail, type LogFileFsPort } from "../../log-file.js";
+import { createServerLogBuffer } from "../../log-buffer.js";
+import { createServerLogFileSink, readServerLogFile } from "../../log-file.js";
 
-/** In-memory files; `failAppend` simulates a full disk. */
-function memoryFs(options: { failAppend?: boolean } = {}) {
-  const files = new Map<string, string>();
-  const dirs: string[] = [];
-  const port: LogFileFsPort = {
-    appendFile: ({ filePath: p, data }) => {
-      if (options.failAppend) throw new Error("ENOSPC");
-      files.set(p, (files.get(p) ?? "") + data);
-    },
-    size: ({ filePath: p }) => (files.has(p) ? Buffer.byteLength(files.get(p)!) : null),
-    rename: ({ from, to }) => { files.set(to, files.get(from)!); files.delete(from); },
-    mkdirp: ({ dir }) => { dirs.push(dir); },
-    readTail: ({ filePath: p, maxBytes }) => {
-      const text = files.get(p);
-      if (text === undefined) return null;
-      const bytes = Buffer.from(text);
-      return bytes.subarray(Math.max(0, bytes.length - maxBytes)).toString("utf8");
-    },
-  };
-  return { files, dirs, port };
+/** A fresh folder per test, removed afterwards. The engine does the file work, so these run on the real disk. */
+function tempDir(t: TestContext): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tovu-server-logs-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  return dir;
 }
 
 const entry = (seq: number, message = `line ${seq}`): ServerLogEntry => ({ seq, at: "2026-10-05T12:00:00.000Z", level: "error", source: "server", message });
 const lineBytes = Buffer.byteLength(`${JSON.stringify(entry(1))}\n`);
+const seqsOf = (filePath: string) => fs.readFileSync(filePath, "utf8").trimEnd().split("\n").map(line => JSON.parse(line).seq);
 
-test('each rotated record retains release/environment and its own active trace IDs', () => {
-  const mem = memoryFs();
-  const filePath = '/site/daemon.log';
+test('each persisted record retains release/environment and its own active trace IDs', t => {
+  const filePath = path.join(tempDir(t), 'daemon.log');
   let trace: { traceId: string; spanId: string } | undefined;
-  const logs = createLogBuffer({ redact: ({ text }) => text }, { metadata: () => ({ release: 'tovu@1.2.3+abcdef0', environment: 'desktop', ...trace }) });
-  const sink = createRotatingLogFileSink({ filePath }, { fs: mem.port, maxBytes: 1 });
+  const logs = createServerLogBuffer({ metadata: () => ({ release: 'tovu@1.2.3+abcdef0', environment: 'desktop', ...trace }) });
+  const sink = createServerLogFileSink({ filePath });
   logs.subscribe({ listener: value => sink.write({ entry: value }) });
   logs.append({ level: 'info', source: 'daemon', message: 'boot' });
   trace = { traceId: 'a'.repeat(32), spanId: 'b'.repeat(16) };
   logs.append({ level: 'error', source: 'daemon', message: 'active' });
   trace = undefined;
   logs.append({ level: 'info', source: 'daemon', message: 'outside' });
-  const records = readLogFileTail({ filePath }, { fs: mem.port })!;
-  assert.deepEqual(records.map(value => value.message), ['active', 'outside']);
+  const records = readServerLogFile({ filePath })!;
+  assert.deepEqual(records.map(value => value.message), ['boot', 'active', 'outside']);
   assert.deepEqual(records.map(value => [value.release, value.environment]), [
-    ['tovu@1.2.3+abcdef0', 'desktop'], ['tovu@1.2.3+abcdef0', 'desktop'],
+    ['tovu@1.2.3+abcdef0', 'desktop'], ['tovu@1.2.3+abcdef0', 'desktop'], ['tovu@1.2.3+abcdef0', 'desktop'],
   ]);
-  assert.equal(records[0]!.traceId, 'a'.repeat(32));
-  assert.equal(records[0]!.spanId, 'b'.repeat(16));
-  assert.equal(records[1]!.traceId, undefined);
-  assert.equal(records[1]!.spanId, undefined);
+  assert.equal(records[0]!.traceId, undefined);
+  assert.equal(records[1]!.traceId, 'a'.repeat(32));
+  assert.equal(records[1]!.spanId, 'b'.repeat(16));
+  assert.equal(records[2]!.traceId, undefined);
+  assert.equal(records[2]!.spanId, undefined);
 });
 
-test("the sink writes JSON lines and creates the log directory first", () => {
-  const mem = memoryFs();
-  const sink = createRotatingLogFileSink({ filePath: "/site/ops/logs/server.log" }, { fs: mem.port });
-  sink.write({ entry: entry(1) });
+test("the sink writes JSON lines, creates the log directory first, and keeps both owner-only", t => {
+  const filePath = path.join(tempDir(t), "ops", "logs", "server.log");
+  const sink = createServerLogFileSink({ filePath });
+  assert.equal(sink.write({ entry: entry(1) }), true);
   sink.write({ entry: entry(2) });
-  assert.deepEqual(mem.dirs, ["/site/ops/logs"]);
-  assert.deepEqual(mem.files.get("/site/ops/logs/server.log")!.trimEnd().split("\n").map(l => JSON.parse(l).seq), [1, 2]);
+  assert.deepEqual(seqsOf(filePath), [1, 2]);
+  assert.equal((fs.statSync(path.dirname(filePath)).mode & 0o777).toString(8), "700");
+  assert.equal((fs.statSync(filePath).mode & 0o777).toString(8), "600");
 });
 
-test("rotation moves the full file to .1 (replacing the older .1) before exceeding the cap", () => {
-  const mem = memoryFs();
-  const file = "/l/server.log";
-  const sink = createRotatingLogFileSink({ filePath: file }, { fs: mem.port, maxBytes: lineBytes * 2 });
+test("the sink masks secrets in what it writes, even for an entry that was not redacted", t => {
+  const filePath = path.join(tempDir(t), "server.log");
+  const secret = "ghp_" + "a1".repeat(18);
+  createServerLogFileSink({ filePath }).write({ entry: entry(1, `token ${secret}`) });
+  const text = fs.readFileSync(filePath, "utf8");
+  assert.ok(!text.includes(secret), text);
+  assert.match(text, /\[REDACTED:[a-z_]+\]/);
+});
+
+test("rotation moves the full file to .1 (replacing the older .1) before exceeding the cap, and keeps no .2", t => {
+  const file = path.join(tempDir(t), "server.log");
+  const sink = createServerLogFileSink({ filePath: file }, { maxBytes: lineBytes * 2 });
   for (let seq = 1; seq <= 5; seq += 1) sink.write({ entry: entry(seq) });
-  const seqs = (p: string) => mem.files.get(p)!.trimEnd().split("\n").map(l => JSON.parse(l).seq);
-  assert.deepEqual(seqs(`${file}.1`), [3, 4]);
-  assert.deepEqual(seqs(file), [5]);
+  assert.deepEqual(seqsOf(`${file}.1`), [3, 4]);
+  assert.deepEqual(seqsOf(file), [5]);
+  for (let seq = 6; seq <= 9; seq += 1) sink.write({ entry: entry(seq) });
+  assert.deepEqual({ rotated: seqsOf(`${file}.1`), current: seqsOf(file) }, { rotated: [7, 8], current: [9] });
+  assert.equal(fs.existsSync(`${file}.2`), false, "two files are kept: the current one and .1");
 });
 
-test("rotation counts an existing file's size from before this process started", () => {
-  const mem = memoryFs();
-  mem.files.set("/l/server.log", `${JSON.stringify(entry(1))}\n`);
-  const sink = createRotatingLogFileSink({ filePath: "/l/server.log" }, { fs: mem.port, maxBytes: lineBytes * 1 });
-  sink.write({ entry: entry(2) });
-  assert.equal(JSON.parse(mem.files.get("/l/server.log.1")!).seq, 1);
-  assert.equal(JSON.parse(mem.files.get("/l/server.log")!).seq, 2);
+test("rotation counts an existing file's size from before this process started", t => {
+  const file = path.join(tempDir(t), "server.log");
+  fs.writeFileSync(file, `${JSON.stringify(entry(1))}\n`);
+  createServerLogFileSink({ filePath: file }, { maxBytes: lineBytes }).write({ entry: entry(2) });
+  assert.equal(JSON.parse(fs.readFileSync(`${file}.1`, "utf8")).seq, 1);
+  assert.equal(JSON.parse(fs.readFileSync(file, "utf8")).seq, 2);
 });
 
-test("a failed write disables the sink silently instead of throwing", () => {
-  const mem = memoryFs({ failAppend: true });
-  const sink = createRotatingLogFileSink({ filePath: "/l/server.log" }, { fs: mem.port });
+/** A log folder that cannot be created: its parent is a plain file. */
+function unwritableLogPath(dir: string): { blocker: string; filePath: string } {
+  const blocker = path.join(dir, "blocker");
+  fs.writeFileSync(blocker, "not a folder");
+  return { blocker, filePath: path.join(blocker, "server.log") };
+}
+
+test("a failed write disables the sink silently instead of throwing", t => {
+  const sink = createServerLogFileSink({ filePath: unwritableLogPath(tempDir(t)).filePath });
   assert.doesNotThrow(() => sink.write({ entry: entry(1) }));
+  assert.equal(sink.write({ entry: entry(2) }), false);
   assert.equal(sink.isHealthy(), false);
 });
 
-test("the tail reader joins .1 then the current file, oldest first, and skips torn lines", () => {
-  const mem = memoryFs();
-  mem.files.set("/l/server.log.1", `${JSON.stringify(entry(1))}\n${JSON.stringify(entry(2))}\n`);
-  mem.files.set("/l/server.log", `${JSON.stringify(entry(3))}\n{"seq":4,"at":"2026`);
-  assert.deepEqual(readLogFileTail({ filePath: "/l/server.log" }, { fs: mem.port })!.map(e => e.seq), [1, 2, 3]);
-  assert.deepEqual(readLogFileTail({ filePath: "/l/server.log" }, { fs: mem.port, maxEntries: 2 })!.map(e => e.seq), [2, 3]);
+test("a disabled sink drops later entries even if the filesystem recovers", t => {
+  const { blocker, filePath } = unwritableLogPath(tempDir(t));
+  const sink = createServerLogFileSink({ filePath });
+  sink.write({ entry: entry(1) });
+  fs.rmSync(blocker);
+  sink.write({ entry: entry(2) });
+  assert.equal(sink.isHealthy(), false);
+  assert.equal(fs.existsSync(blocker), false, "the recovered path was not written to");
 });
 
-test("the tail reader honors the byte budget and drops the partial first line", () => {
-  const mem = memoryFs();
-  mem.files.set("/l/server.log.1", [1, 2, 3].map(s => `${JSON.stringify(entry(s))}\n`).join(""));
-  mem.files.set("/l/server.log", [4, 5].map(s => `${JSON.stringify(entry(s))}\n`).join(""));
-  // Budget covers the 2 current lines plus 1.5 rotated lines: the half line is dropped.
-  const result = readLogFileTail({ filePath: "/l/server.log" }, { fs: mem.port, maxBytes: Math.floor(lineBytes * 3.5) });
-  assert.deepEqual(result!.map(e => e.seq), [3, 4, 5]);
+test("the reader joins .1 then the current file, oldest first, and skips a torn last line", t => {
+  const file = path.join(tempDir(t), "server.log");
+  fs.writeFileSync(`${file}.1`, `${JSON.stringify(entry(1))}\n${JSON.stringify(entry(2))}\n`);
+  fs.writeFileSync(file, `${JSON.stringify(entry(3))}\n{"seq":4,"at":"2026`);
+  assert.deepEqual(readServerLogFile({ filePath: file })!.map(e => e.seq), [1, 2, 3]);
 });
 
-test("the tail reader returns null when no log file exists", () => {
-  assert.equal(readLogFileTail({ filePath: "/none/server.log" }, { fs: memoryFs().port }), null);
+test("the reader uses the writer's retention: a stray .2 file is never read", t => {
+  const file = path.join(tempDir(t), "server.log");
+  fs.writeFileSync(`${file}.2`, `${JSON.stringify(entry(1))}\n`);
+  fs.writeFileSync(`${file}.1`, `${JSON.stringify(entry(2))}\n`);
+  fs.writeFileSync(file, `${JSON.stringify(entry(3))}\n`);
+  assert.deepEqual(readServerLogFile({ filePath: file })!.map(e => e.seq), [2, 3]);
+});
+
+test("the reader ignores non-entries without losing valid adjacent entries", t => {
+  const file = path.join(tempDir(t), "server.log");
+  const invalid = [null, 7, { ...entry(2), seq: "2" }, { ...entry(3), at: 3 },
+    { ...entry(4), level: false }, { ...entry(5), source: null }, { ...entry(6), message: [] }];
+  fs.writeFileSync(file, [entry(1), ...invalid, entry(7)].map(value => JSON.stringify(value)).join("\n"));
+  assert.deepEqual(readServerLogFile({ filePath: file }), [entry(1), entry(7)]);
+});
+
+test("the reader can recover a rotated file when the current file is absent", t => {
+  const file = path.join(tempDir(t), "server.log");
+  fs.writeFileSync(`${file}.1`, `${JSON.stringify(entry(1))}\n`);
+  assert.deepEqual(readServerLogFile({ filePath: file }), [entry(1)]);
+});
+
+test("the reader returns null when no log file exists", t => {
+  assert.equal(readServerLogFile({ filePath: path.join(tempDir(t), "missing.log") }), null);
 });
 
 test("serverLogFilePaths puts both processes' logs under <site>/ops/logs", () => {
@@ -120,17 +145,19 @@ test("serverLogFilePaths puts both processes' logs under <site>/ops/logs", () =>
   });
 });
 
-test("attach flushes already-buffered lines, then persists new ones; reads merge both processes' files by time", () => {
-  const mem = memoryFs();
+test("attach flushes already-buffered lines, then persists new ones; reads merge both processes' files by time", t => {
+  const files = serverLogFilePaths({ siteDir: tempDir(t) });
   const marker = `attach-${process.pid}`;
   getServerLogBuffer().append({ level: "warn", source: "server", message: `${marker} before attach` });
-  mem.files.set("/site/daemon.log", `${JSON.stringify({ seq: 1, at: "2000-01-01T00:00:00.000Z", level: "error", source: "daemon", message: `${marker} from the daemon` })}\n`);
-  const detach = attachServerLogFile({ filePath: "/site/server.log" }, { alsoRead: ["/site/daemon.log"], fs: mem.port });
+  createServerLogFileSink({ filePath: files.daemon }).write({
+    entry: { seq: 1, at: "2000-01-01T00:00:00.000Z", level: "error", source: "daemon", message: `${marker} from the daemon` },
+  });
+  const detach = attachServerLogFile({ filePath: files.server }, { alsoRead: [files.daemon] });
   try {
     getServerLogBuffer().append({ level: "error", source: "server", message: `${marker} after attach` });
-    const written = mem.files.get("/site/server.log")!;
+    const written = fs.readFileSync(files.server, "utf8");
     assert.ok(written.includes(`${marker} before attach`) && written.includes(`${marker} after attach`));
-    const read = readProcessServerLogs({ fs: mem.port });
+    const read = readProcessServerLogs();
     assert.equal(read.capturing, true);
     assert.deepEqual(read.entries.filter(e => e.message.startsWith(marker)).map(e => [e.source, e.message]), [
       ["daemon", `${marker} from the daemon`],
@@ -140,22 +167,22 @@ test("attach flushes already-buffered lines, then persists new ones; reads merge
   } finally {
     detach();
   }
-  assert.deepEqual(readProcessServerLogs({ fs: mem.port }).entries, getServerLogBuffer().entries());
+  assert.deepEqual(readProcessServerLogs().entries, getServerLogBuffer().entries());
 });
 
-test("through the real filesystem: files are owner-only, and a missing pair of files reads as not capturing", (t) => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tovu-server-logs-"));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+test("through the real filesystem: files are owner-only, and a pair of files that cannot exist reads as not capturing", t => {
+  const dir = tempDir(t);
   const files = serverLogFilePaths({ siteDir: dir });
-  createRotatingLogFileSink({ filePath: files.daemon }).write({ entry: entry(7, "written by the daemon") });
-  const detach = attachServerLogFile({ filePath: files.server }, { alsoRead: [files.daemon], fs: nodeLogFileFs });
+  createServerLogFileSink({ filePath: files.daemon }).write({ entry: entry(7, "written by the daemon") });
+  const detach = attachServerLogFile({ filePath: files.server }, { alsoRead: [files.daemon] });
   try {
     assert.ok(readProcessServerLogs().entries.some(e => e.message === "written by the daemon"));
     assert.equal((fs.statSync(files.daemon).mode & 0o777).toString(8), "600");
   } finally {
     detach();
   }
-  const missing = attachServerLogFile({ filePath: path.join(dir, "none", "server.log") }, { alsoRead: [path.join(dir, "none", "daemon.log")], fs: { ...nodeLogFileFs, mkdirp: () => {} } });
+  const { blocker } = unwritableLogPath(dir);
+  const missing = attachServerLogFile({ filePath: path.join(blocker, "server.log") }, { alsoRead: [path.join(blocker, "daemon.log")] });
   try {
     assert.deepEqual(readProcessServerLogs(), { entries: [], capturing: false });
   } finally {
@@ -188,75 +215,4 @@ test("capture records a fatal uncaught exception without handling it, tagged wit
   assert.equal(outside.message, "outside the completed trace");
   assert.equal(outside.traceId, undefined, "a later entry must not inherit the completed trace");
   assert.equal(outside.spanId, undefined);
-});
-
-test("a disabled sink drops later entries even if the filesystem recovers", () => {
-  const options = { failAppend: true };
-  const mem = memoryFs(options);
-  const sink = createRotatingLogFileSink({ filePath: "/l/server.log" }, { fs: mem.port });
-  sink.write({ entry: entry(1) });
-  options.failAppend = false;
-  sink.write({ entry: entry(2) });
-  assert.equal(sink.isHealthy(), false);
-  assert.deepEqual([...mem.files], []);
-  assert.deepEqual(mem.dirs, ["/l"]);
-});
-
-test("the tail reader ignores non-entries without losing valid adjacent entries", () => {
-  const mem = memoryFs();
-  const invalid = [null, 7, { ...entry(2), seq: "2" }, { ...entry(3), at: 3 },
-    { ...entry(4), level: false }, { ...entry(5), source: null }, { ...entry(6), message: [] }];
-  mem.files.set("/l/server.log", [entry(1), ...invalid, entry(7)].map(value => JSON.stringify(value)).join("\n"));
-  assert.deepEqual(readLogFileTail({ filePath: "/l/server.log" }, { fs: mem.port }), [entry(1), entry(7)]);
-});
-
-test("the tail reader can recover a rotated file when the current file is absent", () => {
-  const mem = memoryFs();
-  mem.files.set("/l/server.log.1", `${JSON.stringify(entry(1))}\n`);
-  assert.deepEqual(readLogFileTail({ filePath: "/l/server.log" }, { fs: mem.port }), [entry(1)]);
-});
-
-test("a current file that fills the byte budget excludes the rotated file and its own first fragment", () => {
-  const mem = memoryFs();
-  mem.files.set("/l/server.log.1", `${JSON.stringify(entry(1))}\n`);
-  mem.files.set("/l/server.log", [2, 3, 4].map(seq => `${JSON.stringify(entry(seq))}\n`).join(""));
-  assert.deepEqual(readLogFileTail({ filePath: "/l/server.log" }, { fs: mem.port, maxBytes: Math.floor(lineBytes * 1.5) }), [entry(4)]);
-});
-
-test("files disappearing between stat and read are treated as empty tails", () => {
-  const mem = memoryFs();
-  mem.files.set("/l/server.log", `${JSON.stringify(entry(2))}\n`);
-  mem.files.set("/l/server.log.1", `${JSON.stringify(entry(1))}\n`);
-  const disappearing: LogFileFsPort = { ...mem.port, readTail: () => null };
-  assert.deepEqual(readLogFileTail({ filePath: "/l/server.log" }, { fs: disappearing }), []);
-});
-
-test("the default filesystem reader returns null for an absent log pair", (t) => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tovu-missing-logs-"));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  assert.equal(readLogFileTail({ filePath: path.join(dir, "missing.log") }), null);
-  assert.equal(nodeLogFileFs.readTail({ filePath: path.join(dir, "missing.log"), maxBytes: 100 }), null);
-});
-
-test("through the real filesystem: rotation renames the full file to .1 and starts a fresh current file", (t) => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tovu-rotate-logs-"));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  const file = path.join(dir, "logs", "server.log");
-  const sink = createRotatingLogFileSink({ filePath: file }, { maxBytes: lineBytes * 2 });
-  for (let seq = 1; seq <= 3; seq += 1) sink.write({ entry: entry(seq) });
-  const seqs = (p: string) => fs.readFileSync(p, "utf8").trimEnd().split("\n").map(l => JSON.parse(l).seq);
-  assert.deepEqual({ rotated: seqs(`${file}.1`), current: seqs(file) }, { rotated: [1, 2], current: [3] });
-});
-
-test("an empty current file contributes nothing and leaves the whole byte budget to the rotated file", () => {
-  const mem = memoryFs();
-  mem.files.set("/l/server.log.1", [1, 2].map(seq => `${JSON.stringify(entry(seq))}\n`).join(""));
-  mem.files.set("/l/server.log", "");
-  assert.deepEqual(readLogFileTail({ filePath: "/l/server.log" }, { fs: mem.port, maxBytes: lineBytes * 2 }), [entry(1), entry(2)]);
-});
-
-test("a byte budget that starts exactly on a line boundary retains that whole first line", () => {
-  const mem = memoryFs();
-  mem.files.set("/l/server.log", [1, 2, 3].map(seq => `${JSON.stringify(entry(seq))}\n`).join(""));
-  assert.deepEqual(readLogFileTail({ filePath: "/l/server.log" }, { fs: mem.port, maxBytes: lineBytes * 2 }), [entry(2), entry(3)]);
 });

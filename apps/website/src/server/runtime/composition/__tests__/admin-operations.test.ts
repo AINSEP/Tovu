@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
-import { createLogBuffer } from "#src/platform/server-logs/log-buffer";
-import { redactSecretShapes } from "@tovu/contracts/secret-redaction";
+import { createServerLogBuffer } from "#src/platform/server-logs/log-buffer";
 import { EventEmitter } from "node:events";
 import test from "node:test";
 import type { ToolRegistration } from "@jini-ai/core";
@@ -120,7 +119,7 @@ test("telemetry failures and unrecognized OAuth status strings cannot disclose r
 });
 
 test("combined diagnostics retain log filters and only report safe delivery fields", async () => {
-  const buffer = createLogBuffer({ redact: input => redactSecretShapes(input).text });
+  const buffer = createServerLogBuffer();
   buffer.append({ source: "server", level: "info", message: "noise" });
   buffer.append({ source: "daemon", level: "error", message: "export failed password=PrivateValue1234" });
   const tools = buildDiagnostics({ ...base, serverLogs: { read: () => ({ entries: buffer.entries(), capturing: true }) },

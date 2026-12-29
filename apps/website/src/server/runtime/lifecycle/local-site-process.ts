@@ -27,7 +27,8 @@ import { readSiteDir } from "#src/platform/site-dir/read-site-dir";
 import { resolveCheckoutRoot } from "#src/platform/site-dir/product-root";
 import { resolveDevTls, resolveDevTlsCertPaths } from "../../../platform/dev-host/dev-tls.js";
 import { resolveLocalOwnerSignIn } from "../boot/local-owner-signin.js";
-import { createLogBuffer, createRotatingLogFileSink } from "#src/platform/server-logs/index";
+import { createServerLogBuffer } from "#src/platform/server-logs/log-buffer";
+import { createServerLogFileSink } from "#src/platform/server-logs/log-file";
 import { redactSecretShapes, TOVU_ERROR_REDACTION_OPTIONS } from "@tovu/contracts/secret-redaction";
 import { readPreviousAssistantDaemon } from "./assistant-daemon-registry.js";
 import { waitForLocalAdminBuild } from "#src/platform/site-dir/index";
@@ -44,8 +45,8 @@ const nodeProcessControl = createProcessControlPort({ functions: { listProcessSn
  */
 export function localSiteProcessLog({ name, siteDir }: { name: string; siteDir: string }, _options = {}) {
   const redact = ({ text }: { text: string }) => redactTovuLocalText({ text: redactSecretShapes({ text }).text });
-  const buffer = createLogBuffer({ redact });
-  const sink = createRotatingLogFileSink({ filePath: path.join(siteDir, "ops/logs/local-site.log") });
+  const buffer = createServerLogBuffer({ redact });
+  const sink = createServerLogFileSink({ filePath: path.join(siteDir, "ops/logs/local-site.log") });
   let stderrText = "";
   // A rolling window, never a latch: a native crash's tail comes last, after any verbose startup.
   const retain = ({ text }: { text: string }, _optional = {}) => { stderrText = (stderrText + text).slice(-65_536); };

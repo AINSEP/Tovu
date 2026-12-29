@@ -2,15 +2,11 @@ import path from "node:path";
 import { format } from "node:util";
 
 import { installConsoleTee } from "@jini-ai/observability/console-tee";
-import { redactSecretShapes } from "@tovu/contracts/secret-redaction";
 
 import type { ServerLogEntry, ServerLogSource } from "@jini-ai/core/contracts/site/platform-server-logs";
 
-import { createLogBuffer, DEFAULT_MAX_ENTRIES, type ServerLogBuffer } from "./log-buffer.js";
-import { createRotatingLogFileSink, readLogFileTail, type LogFileFsPort } from "./log-file.js";
-
-export { createLogBuffer } from "./log-buffer.js";
-export { createRotatingLogFileSink, readLogFileTail } from "./log-file.js";
+import { createServerLogBuffer, DEFAULT_MAX_ENTRIES, redactServerLogText, type ServerLogBuffer } from "./log-buffer.js";
+import { createServerLogFileSink, readServerLogFile } from "./log-file.js";
 
 /**
  * @file The ONE process-wide server log buffer. Console is process-global, so its capture is too:
@@ -44,7 +40,7 @@ export function setServerLogTraceReader(required: { traceIds: () => { traceId: s
 
 /** Created lazily so a test or tool that only reads gets an empty buffer, never a crash. */
 export function getServerLogBuffer(): ServerLogBuffer {
-  processBuffer ??= createLogBuffer({ redact: ({ text }) => redactSecretShapes({ text }).text }, { metadata: () => ({ ...identity, ...traceIds() }) });
+  processBuffer ??= createServerLogBuffer({ metadata: () => ({ ...identity, ...traceIds() }) });
   return processBuffer;
 }
 
@@ -66,7 +62,7 @@ export function installServerLogCapture(optional: { source?: ServerLogSource; re
     identity = { release: optional.release ?? identity.release, environment: optional.environment ?? identity.environment };
     const source = optional.source ?? "server";
     const buffer = getServerLogBuffer();
-    const untee = installConsoleTee({ buffer }, { source, redact: ({ text }) => redactSecretShapes({ text }).text });
+    const untee = installConsoleTee({ buffer }, { source, redact: redactServerLogText });
     const onFatal = (err: unknown) => {
       try { buffer.append({ level: "error", source, message: `[uncaughtException] ${format(err)}` }); } catch { /* never mask the crash */ }
     };
@@ -90,13 +86,13 @@ export function serverLogFilePaths(required: { siteDir: string }): Record<Server
  * buffered before the site directory was known; reads then merge `filePath` with `alsoRead` (the
  * other process's file). Idempotent: a second call is ignored.
  * @param required This process's own log file (from `serverLogFilePaths`).
- * @param optional The other process's log file(s) and a filesystem port (tests).
+ * @param optional The other process's log file(s).
  * @returns Detach (tests only).
  * @complexity O(buffered lines) once, then O(1) per line.
  */
-export function attachServerLogFile(required: { filePath: string }, optional: { alsoRead?: readonly string[]; fs?: LogFileFsPort } = {}): () => void {
+export function attachServerLogFile(required: { filePath: string }, optional: { alsoRead?: readonly string[] } = {}): () => void {
   if (detachFile === null) {
-    const sink = createRotatingLogFileSink({ filePath: required.filePath }, { fs: optional.fs });
+    const sink = createServerLogFileSink({ filePath: required.filePath });
     const buffer = getServerLogBuffer();
     for (const entry of buffer.entries()) sink.write({ entry });
     const unsubscribe = buffer.subscribe({ listener: entry => sink.write({ entry }) });
@@ -109,13 +105,12 @@ export function attachServerLogFile(required: { filePath: string }, optional: { 
 /**
  * Reads this process's view of the server log: the attached log files merged by time when attached,
  * otherwise the in-memory buffer.
- * @param optional Filesystem port (tests).
  * @returns Entries oldest first (at most the buffer cap), and whether anything is recording them.
  * @complexity O(tail bytes x files) plus an O(n log n) merge.
  */
-export function readProcessServerLogs(optional: { fs?: LogFileFsPort } = {}): { entries: readonly ServerLogEntry[]; capturing: boolean } {
+export function readProcessServerLogs(): { entries: readonly ServerLogEntry[]; capturing: boolean } {
   if (readFilePaths.length > 0) {
-    const perFile = readFilePaths.map(filePath => readLogFileTail({ filePath }, { maxEntries: DEFAULT_MAX_ENTRIES, fs: optional.fs }));
+    const perFile = readFilePaths.map(filePath => readServerLogFile({ filePath }));
     // ISO-8601 UTC strings sort lexically; the stable sort keeps each file's own order for ties.
     const merged = perFile.flatMap(entries => entries ?? []).sort((a, b) => {
       if (a.at < b.at) return -1;

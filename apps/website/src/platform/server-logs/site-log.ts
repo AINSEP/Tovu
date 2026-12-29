@@ -9,11 +9,10 @@ import { orFallbackSync } from "@jini-ai/core/errors/idioms";
 import type { LogDiagnosticsSink } from "@jini-ai/core/primitives";
 import { formatServerLogRecord } from "#src/platform/observability/server-logger";
 import type { ServerLogLevel } from "@jini-ai/core/contracts/site/platform-server-logs";
-import { redactSecretShapes } from "@tovu/contracts/secret-redaction";
 
 import { serverLogFilePaths } from "./index.js";
-import { createLogBuffer } from "./log-buffer.js";
-import { createRotatingLogFileSink } from "./log-file.js";
+import { createServerLogBuffer } from "./log-buffer.js";
+import { createServerLogFileSink } from "./log-file.js";
 
 export type SiteConsole = Pick<Console, "error" | "warn" | "info" | "log">;
 
@@ -31,9 +30,9 @@ export interface SiteLog {
  * @complexity O(line length) per line.
  */
 export function createSiteLog(required: { siteDir: string }, optional: { console?: SiteConsole } = {}): SiteLog {
-  const sink = createRotatingLogFileSink({ filePath: serverLogFilePaths({ siteDir: required.siteDir }).daemon });
+  const sink = createServerLogFileSink({ filePath: serverLogFilePaths({ siteDir: required.siteDir }).daemon });
   // The buffer is only the existing redact-and-cap step in front of the file; it retains one line.
-  const buffer = createLogBuffer({ redact: ({ text }) => redactSecretShapes({ text }).text }, { maxEntries: 1 });
+  const buffer = createServerLogBuffer({ maxEntries: 1 });
   buffer.subscribe({ listener: entry => sink.write({ entry }) });
   const file = (level: ServerLogLevel, args: unknown[]) => {
     // A log line must never fail a run.

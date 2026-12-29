@@ -26,7 +26,7 @@ test("default capture is installed once, records server errors and can be uninst
   again();
   uninstall();
   assert.equal(isServerLogCaptureInstalled(), false);
-  assert.equal(readProcessServerLogs({}).capturing, false);
+  assert.equal(readProcessServerLogs().capturing, false);
   assert.equal(process.listenerCount("uncaughtExceptionMonitor"), before);
 });
 
