@@ -29,4 +29,3 @@ it("does not ask for the folder dialog from a hosted address", async () => {
     vi.unstubAllGlobals();
   }
 });
-

@@ -266,4 +266,3 @@ test("a desktop notice the site cannot handle is recorded, not just refused", as
     resetAssistantDaemonSingletonForTests();
   }
 });
-
