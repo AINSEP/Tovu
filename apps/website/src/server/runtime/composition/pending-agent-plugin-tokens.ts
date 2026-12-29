@@ -114,7 +114,7 @@ export async function resealPendingAgentPluginTokens(
 export async function checkPendingAgentPluginTokens({ siteDir, sealer }: { siteDir: string; sealer: SecretSealerPort }, _optional = {}): Promise<{ opens: number } | undefined> {
   const found = orFallbackSync({
     work: () => readPendingTokens({ target: path.join(siteDir, PENDING_AGENT_PLUGIN_TOKENS_FILENAME) }),
-    fallback: "invalid-shape",
+    fallback: "invalid",
     step: "read pending credential inventory",
   });
   if (typeof found === "string") return undefined;
@@ -126,9 +126,10 @@ export async function checkPendingAgentPluginTokens({ siteDir, sealer }: { siteD
   return entries.length === 0 ? undefined : { opens };
 }
 
-/** The file's sealed tokens by plugin id, or the reason it contains no readable token map.
+// JSON syntax failures have a separate status so boot can describe the cause accurately.
+/** The file's sealed tokens by plugin id; `invalid` when its text is not a pending-tokens file.
  *  @throws The file is there but could not be read. */
-function readPendingTokens({ target }: { target: string }, _optional = {}): PendingTokensFile["tokens"] | "absent" | "invalid-json" | "invalid-shape" {
+function readPendingTokens({ target }: { target: string }, _optional = {}): PendingTokensFile["tokens"] | "absent" | "invalid-json" | "invalid" {
   let raw: string;
   try {
     raw = fs.readFileSync(target, "utf8");
@@ -138,7 +139,7 @@ function readPendingTokens({ target }: { target: string }, _optional = {}): Pend
   }
   try {
     const tokens = (JSON.parse(raw) as Partial<PendingTokensFile> | null)?.tokens;
-    return tokens && typeof tokens === "object" && !Array.isArray(tokens) ? tokens : "invalid-shape";
+    return tokens && typeof tokens === "object" && !Array.isArray(tokens) ? tokens : "invalid";
   } catch {
     return "invalid-json";
   }
