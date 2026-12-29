@@ -131,6 +131,36 @@ test("publish destinations include earlier projects and hide URL credentials", a
   await assert.rejects(() => call("deployment_list_publish_destinations", "nobody"));
 });
 
+test("execution provider settings preserve the saved key and belong to the caller", async () => {
+  const { deps, principalId, call, secrets } = await harness();
+  const scope = { workspaceId: deps.workspaceId, principalId };
+  await setExecutionCredential({ repo: deps.adminExecutionCredentialRepo, ...secrets },
+    { ...scope, apiKey: OWNER_KEY, protocol: "anthropic", providerId: "anthropic", model: "previous-model" });
+  const input = { providerId: "anthropic", model: "updated-model" };
+  const answer = await call("assistant_set_execution_provider_settings", principalId, input);
+  assert.deepEqual(answer, { providerId: "anthropic", protocol: "anthropic", model: "updated-model", isSet: true });
+  await assert.rejects(() => call("assistant_set_execution_provider_settings", principalId, { ...input, apiKey: PEER_KEY }));
+  await assert.rejects(() => call("assistant_set_execution_provider_settings", "nobody", input));
+  const stored = await deps.adminExecutionCredentialRepo.findByWorkspaceAndPrincipal(scope);
+  assert.equal(stored?.model, "updated-model");
+  assert.ok(stored?.sealed);
+});
+
+test("visitor provider settings require the workspace permission and preserve the saved key", async () => {
+  const { deps, principalId, call, secrets } = await harness();
+  const scope = { workspaceId: deps.workspaceId };
+  await setSiteAssistantCredential({ repo: deps.siteAssistantCredentialRepo, ...secrets },
+    { ...scope, apiKey: VISITOR_KEY, provider: "google", model: "previous-model" });
+  const input = { provider: "google", model: "updated-model" };
+  const answer = await call("assistant_set_visitor_provider_settings", principalId, input);
+  assert.deepEqual(answer, { provider: "google", model: "updated-model", isSet: true });
+  await assert.rejects(() => call("assistant_set_visitor_provider_settings", principalId, { ...input, password: PEER_KEY }));
+  await assert.rejects(() => call("assistant_set_visitor_provider_settings", "nobody", input));
+  const stored = await deps.siteAssistantCredentialRepo.findByWorkspaceId(scope.workspaceId);
+  assert.equal(stored?.model, "updated-model");
+  assert.ok(stored?.sealed);
+});
+
 test("subagents read as on only when the owner's permission and the person's preference are both on", async () => {
   const { deps, principalId, call } = await harness();
   await deps.settingsUiTabsReady;

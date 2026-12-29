@@ -208,12 +208,17 @@ export const registerAdminAssistantGetSiteCredentialRoute: AssistantSettingsRout
   );
 };
 
-export const registerAdminAssistantPutSiteCredentialRoute: AssistantSettingsRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
+/** Shared write ports for the Admin route and the assistant's settings-only call. */
+export function siteCredentialWritePorts({ deps }: { deps: Pick<AssistantSettingsRouteDeps, "workspaceId" | "clock" | "siteAssistantSecretSealer" | "siteAssistantSecretKeyring" | "siteAssistantCredentialRepo"> }, _optional = {}) {
   const writeSiteCredential = (input: Parameters<typeof setSiteAssistantCredential>[1]) => setSiteAssistantCredential(
     { repo: deps.siteAssistantCredentialRepo, sealer: deps.siteAssistantSecretSealer, keyring: deps.siteAssistantSecretKeyring, clock: deps.clock },
     input,
   );
-  const putDeps = { ...adminRoutePortDeps({ deps }), managePermission: ADMIN_ASSISTANT_PERMISSION, writeSiteCredential, errorMappings: SITE_CREDENTIAL_ERRORS };
+  return { workspaceId: deps.workspaceId, managePermission: ADMIN_ASSISTANT_PERMISSION, writeSiteCredential, errorMappings: SITE_CREDENTIAL_ERRORS };
+}
+
+export const registerAdminAssistantPutSiteCredentialRoute: AssistantSettingsRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
+  const putDeps = { ...adminRoutePortDeps({ deps }), ...siteCredentialWritePorts({ deps }) };
   mountAdminJsonRoute({ errors, app, spec: assistantPutSiteCredentialRoute, deps: putDeps }, adminRouteMountOptions({ operation: "routes/assistant/put-site-credential", authorization: "direct" }));
 };
 
@@ -254,18 +259,23 @@ export const registerAdminAssistantGetExecutionCredentialRoute: AssistantSetting
   );
 };
 
-export const registerAdminAssistantPutExecutionCredentialRoute: AssistantSettingsRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
+/** Shared write ports for the Admin route and the assistant's settings-only call. */
+export function executionCredentialWritePorts({ deps }: { deps: Pick<AssistantSettingsRouteDeps, "workspaceId" | "clock" | "siteAssistantSecretSealer" | "siteAssistantSecretKeyring" | "adminExecutionCredentialRepo"> }, _optional = {}) {
   const writeExecutionCredential = (input: Parameters<typeof setExecutionCredential>[1]) => setExecutionCredential(
     { repo: deps.adminExecutionCredentialRepo, sealer: deps.siteAssistantSecretSealer, keyring: deps.siteAssistantSecretKeyring, clock: deps.clock },
     // The shared route only accepts numbers, so `0` (the settings ledger's own "unset") is how a
     // client says "remove the limit"; an omitted field still keeps it.
     input.maxTokens === 0 ? { ...input, maxTokens: null } : input,
   );
-  const putDeps = { ...adminRoutePortDeps({ deps }), writeExecutionCredential, errorMappings: EXECUTION_CREDENTIAL_ERRORS };
+  return { workspaceId: deps.workspaceId, writeExecutionCredential, errorMappings: EXECUTION_CREDENTIAL_ERRORS };
+}
+
+export const registerAdminAssistantPutExecutionCredentialRoute: AssistantSettingsRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
+  const putDeps = { ...adminRoutePortDeps({ deps }), ...executionCredentialWritePorts({ deps }) };
   mountAdminJsonRoute({ errors, app, spec: assistantPutExecutionCredentialRoute, deps: putDeps }, {
     ...adminRouteMountOptions({ operation: "routes/assistant/put-execution-credential", authorization: "direct" }),
     requestDeps: ({ req, deps: mounted }) => ({
-      ...mounted, writeExecutionCredential: input => writeExecutionCredential(
+      ...mounted, writeExecutionCredential: input => mounted.writeExecutionCredential(
         input.providerId === undefined ? { ...input, providerId: readProviderQuery({ value: req.query?.providerId }) } : input,
       ),
     }),

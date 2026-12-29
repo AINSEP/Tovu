@@ -234,3 +234,14 @@ export const adminStatusMetadata = {
     approval: { class: "read", confirmation: "direct" },
   },
 } as const satisfies ToolMetadataById;
+
+export const assistantProviderSettingsMetadata = {
+  assistant_set_execution_provider_settings: {
+    search: { keywords: "set choose assistant provider model my execution BYOK", queries: ["Use a different model for my assistant."] },
+    approval: { class: "edit", confirmation: "direct" },
+  },
+  assistant_set_visitor_provider_settings: {
+    search: { keywords: "set choose visitor public chat assistant provider model", queries: ["Change the model for my site's visitor assistant."] },
+    approval: { class: "edit", confirmation: "direct" },
+  },
+} as const satisfies ToolMetadataById;
