@@ -119,9 +119,10 @@ function registerAccessTokenWriteRecovery() {
     await expect(form.getByRole("button", { name: /^Save/ })).toBeEnabled();
     await page.unroute(`**${CREDENTIALS_PATH}/source-control/credentials`, rejectWrite);
     await form.getByRole("button", { name: /^Save/ }).click();
-    await expect(github.getByText(name, { exact: true })).toBeVisible();
+    // The provider uses one canonical key shared by Source Control and the other GitHub tools.
+    await expect(github.getByText("github", { exact: true })).toBeVisible();
     await page.reload({ waitUntil: "domcontentloaded" });
-    await expect(github.getByText(name, { exact: true })).toBeVisible();
+    await expect(github.getByText("github", { exact: true })).toBeVisible();
 
     const customName = `e2e-custom-${Date.now()}`;
     await page.getByRole("button", { name: /Add custom provider/ }).click();
@@ -201,6 +202,7 @@ function registerAccessTokenDefaultsMigration() {
     await cloudflareGroup.getByLabel("Name").fill("Production");
     await cloudflareGroup.getByLabel("API token", { exact: true }).fill("cf_e2e_token_1");
     await cloudflareGroup.getByLabel("Account ID").fill("acct-e2e-1");
+    await cloudflareGroup.getByRole("group", { name: "Works for", exact: true }).getByRole("button", { name: "Cloudflare Pages", exact: true }).click();
     await cloudflareGroup.getByRole("button", { name: "Save" }).click();
     // `{ exact: true }` — see the first create test's own comment on why (the row's own closed
     // Remove dialog carries the name as a substring of its <h2>).
@@ -219,6 +221,7 @@ function registerAccessTokenDefaultsMigration() {
     await addForm.getByLabel("Name").fill("Staging");
     await addForm.getByLabel("API token", { exact: true }).fill("cf_e2e_token_2");
     await addForm.getByLabel("Account ID").fill("acct-e2e-2");
+    await addForm.getByRole("group", { name: "Works for", exact: true }).getByRole("button", { name: "Cloudflare Pages", exact: true }).click();
     await addForm.getByRole("button", { name: "Save" }).click();
     await expect(cloudflareGroup.getByText("Staging", { exact: true })).toBeVisible();
 
@@ -249,7 +252,7 @@ function registerAccessTokenDefaultsMigration() {
     // Static Site picks ONE provider at a time via its own inner `TabBar` (2026-08-15 redesign —
     // `StaticSiteTab.tsx`'s own header), not four simultaneous rows — select Vercel there first.
     await page.getByRole("tab", { name: /^Vercel/ }).click();
-    await page.getByLabel("Access token").fill("fake-vercel-token-for-migration-e2e");
+    await page.getByLabel("Access token", { exact: true }).fill("fake-vercel-token-for-migration-e2e");
     await page.getByRole("button", { name: "Save" }).click();
     await expect(page.locator('[data-agent-element="deployment-static-site-credentials-row-vercel"] > summary .deployment-step-summary-text')).toContainText("Vercel connected");
 
@@ -946,11 +949,11 @@ function registerStaticSiteCredentialCases() {
     const row = credentialRow(page, "Vercel");
 
     // The token box starts visibly empty — no placeholder standing in for a value.
-    await expect(row.getByLabel("Access token")).toHaveValue("");
-    await expect(row.getByLabel("Access token")).not.toHaveAttribute("placeholder");
+    await expect(row.getByLabel("Access token", { exact: true })).toHaveValue("");
+    await expect(row.getByLabel("Access token", { exact: true })).not.toHaveAttribute("placeholder");
     await expect(row.getByRole("button", { name: "Save" })).toBeDisabled();
 
-    await row.getByLabel("Access token").fill("fake-vercel-token-for-e2e");
+    await row.getByLabel("Access token", { exact: true }).fill("fake-vercel-token-for-e2e");
     await expect(row.getByRole("button", { name: "Save" })).toBeEnabled();
     await row.getByRole("button", { name: "Save" }).click();
 
@@ -958,7 +961,7 @@ function registerStaticSiteCredentialCases() {
     await expect(row.locator("summary .deployment-step-summary-text")).toContainText("Vercel connected");
     await row.locator("summary").click();
     // The token box clears back to empty once saved — it is never re-shown, even right after saving.
-    await expect(row.getByLabel("Access token")).toHaveValue("");
+    await expect(row.getByLabel("Access token", { exact: true })).toHaveValue("");
 
     // A real page reload re-reads the real `GET .../system/publish/credentials` route — proves the
     // row is a real database write, not local-only optimistic state that would vanish on reload.
@@ -972,12 +975,12 @@ function registerStaticSiteCredentialCases() {
     const reconnectedRow = credentialRow(page, "Vercel");
     await reconnectedRow.locator("summary").click();
     await expect(reconnectedRow.getByText(/Leave blank to keep the current token/)).toBeVisible();
-    await reconnectedRow.getByLabel("Access token").fill("a-replaced-fake-token-for-e2e");
+    await reconnectedRow.getByLabel("Access token", { exact: true }).fill("a-replaced-fake-token-for-e2e");
     const replaced = page.waitForResponse((response) =>
       response.request().method() === "PUT" && /\/system\/publish\/credentials\/[^/?]+$/.test(new URL(response.url()).pathname));
     await reconnectedRow.getByRole("button", { name: "Save" }).click();
     expect((await replaced).ok(), "replacement must persist through the real PUT route").toBe(true);
-    await expect(reconnectedRow.getByLabel("Access token")).toHaveValue("");
+    await expect(reconnectedRow.getByLabel("Access token", { exact: true })).toHaveValue("");
     await expect(reconnectedRow.locator("summary .deployment-step-summary-text")).toBeVisible({ timeout: 10_000 });
     await expect(page.locator('[data-agent-element^="deployment-static-site-credentials-row-"]')).toHaveCount(1); // one selected row, never a duplicate
   });
