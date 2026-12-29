@@ -202,8 +202,8 @@ run backfill-cli-discovery "$TOVU_REPO" node --import tsx \
   --test --test-timeout=60000 --test-concurrency=2 \
   development/scripts/__tests__/backfill-db-path.test.ts || true
 # L's full host typechecks are cloud-only. These commands were NOT run locally.
-run tsc-root "$TOVU_REPO" npx --no-install tsc --noEmit -p tsconfig.json || true
-run tsc-desktop-main "$TOVU_REPO" npx --no-install tsc --noEmit -p apps/desktop/tsconfig.main.json || true
+run tsrs-root "$TOVU_REPO" npx --no-install tsrs --noEmit -p tsconfig.json || true
+run tsrs-desktop-main "$TOVU_REPO" npx --no-install tsrs --noEmit -p apps/desktop/tsconfig.main.json || true
 
 
 run O-tovu-website-keys "$TOVU_REPO" env TSX_TSCONFIG_PATH=apps/site-chat/tsconfig.json node --import tsx --import ./development/test-support/composed-bundle-env.ts --test --experimental-test-module-mocks --test-timeout=60000 --test-concurrency=2 \

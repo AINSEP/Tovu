@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import fs from "node:fs";
 import path from "node:path";
-import { syncBuiltinESMExports } from "node:module";
+import { spawnSync } from "node:child_process";
+import { createRequire, syncBuiltinESMExports } from "node:module";
 import ts from "typescript";
 
 import * as sdk from "../../index";
@@ -110,10 +111,11 @@ test("REQ-08/C-001: definePlugin performs no filesystem writes or fetches and th
   }
 });
 
-test("SDK consumer types resolve for sync/async filters and route/tool/widget/provider contributions", () => {
-  // The compiler API checks this consumer; tsx alone does not check types.
-  const fixture = path.resolve(import.meta.dirname, "before-save-consumer.ts");
-  const source = `import type { BeforeSaveFilter, CapabilityToken, PluginSdk } from "../../index.js";
+test("SDK consumer types resolve for sync/async filters and route/tool/widget/provider contributions", (t) => {
+  // Keep the fixture inside the test package so tsrs resolves the same module format and dependencies.
+  const directory = fs.mkdtempSync(path.join(import.meta.dirname, ".sdk-consumer-"));
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  const source = `import type { BeforeSaveFilter, CapabilityToken, PluginSdk } from "../../../index.js";
     import type { PluginProviderContribution, PluginRouteContribution, PluginToolContribution, PluginWidgetContribution } from "@jini-ai/core/contracts/plugin-sdk";
     const syncFilter: BeforeSaveFilter = () => ({ count: 1 });
     const asyncFilter: BeforeSaveFilter = async () => ({ count: 1 });
@@ -134,19 +136,19 @@ test("SDK consumer types resolve for sync/async filters and route/tool/widget/pr
     function setup(sdk: PluginSdk) { sdk.routes.add(route); sdk.routes.add(emptyRoute); sdk.tools.add(tool); sdk.widgets.add(widget); sdk.providers.register(provider); }
     // @ts-expect-error a provider registration requires its factory
     function badSetup(sdk: PluginSdk) { sdk.providers.register({ contract: 'observability', id: 'example', contractVersion: 1 }); }`;
-  const options: ts.CompilerOptions = {
-    strict: true, noEmit: true, types: [], skipLibCheck: true,
-    target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.NodeNext,
-    moduleResolution: ts.ModuleResolutionKind.NodeNext,
-  };
-  const host = ts.createCompilerHost(options);
-  const readFile = host.readFile.bind(host);
-  const fileExists = host.fileExists.bind(host);
-  host.readFile = (file) => file === fixture ? source : readFile(file);
-  host.fileExists = (file) => file === fixture || fileExists(file);
-  const program = ts.createProgram([fixture], options, host);
-  const diagnostics = ts.getPreEmitDiagnostics(program);
-  assert.deepEqual(diagnostics.map((d) => ts.flattenDiagnosticMessageText(d.messageText, "\n")), []);
+  fs.writeFileSync(path.join(directory, "before-save-consumer.ts"), source);
+  const config = path.join(directory, "tsconfig.json");
+  fs.writeFileSync(config, JSON.stringify({
+    compilerOptions: {
+      strict: true, noEmit: true, types: [], skipLibCheck: true,
+      target: "ES2022", module: "NodeNext", moduleResolution: "NodeNext",
+    },
+    files: ["before-save-consumer.ts"],
+  }));
+  const tsrsPackage = createRequire(import.meta.url).resolve("tsrs/package.json");
+  const tsrsCli = path.join(path.dirname(tsrsPackage), "bin/tsrs");
+  const result = spawnSync(process.execPath, [tsrsCli, "-p", config], { encoding: "utf8" });
+  assert.equal(result.status, 0, result.error?.message ?? result.stdout + result.stderr);
   const syncFilter: sdk.BeforeSaveFilter = (_entry, _ctx) => ({ count: 1 });
   const asyncFilter: sdk.BeforeSaveFilter = async (_entry, _ctx) => ({ count: 1 });
   assert.equal(typeof syncFilter, "function");

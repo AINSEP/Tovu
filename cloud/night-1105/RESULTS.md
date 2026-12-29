@@ -159,7 +159,7 @@ Production fixes: publish credentials retain typed duplicate-label errors for pr
 - The printed gateway command ran a Vitest-importing file under Node's test runner. The corrected Vitest command passed 28/28; no source change was made for that correction.
 - Node 24 subprocess reporter fixtures now explicitly select TAP; original assertions remain.
 - Affected sections were rerun once after focused fixes. Unrelated full suites and coverage were not added. The preliminary broad local pre-push hook was stopped; pushes use the hook's supported per-command bypass while the brief's checks run directly. No mandatory result depends on a hook bypass.
-- Exact original section commands: `raw/commands.sh`; supplemental original/corrected command inventories and status maps are also in `raw/`. `raw/main-summary.txt` and `raw/extra-summary.txt` preserve readable summaries. Red/green outputs, build results, final typechecks, and lints use `.txt`.
+- Exact original section commands: `raw/commands.txt`; supplemental original/corrected command inventories and status maps are also in `raw/`. `raw/main-summary.txt` and `raw/extra-summary.txt` preserve readable summaries. Red/green outputs, build results, final typechecks, and lints use `.txt`.
 
 ## Minor findings — listed, not fixed
 
