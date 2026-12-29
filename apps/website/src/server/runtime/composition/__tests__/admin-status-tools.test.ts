@@ -117,6 +117,44 @@ test("publishing destinations are listed with their connection state and no key"
   await assert.rejects(() => call("publish_content_list_peers", "nobody"));
 });
 
+async function namedPeerHarness() {
+  const h = await harness();
+  const { deps, secrets } = h;
+  const repo = deps.publishContentPeerRepo;
+  const { id } = await createPublishContentPeer({ deps: { repo, ...secrets, idGen: deps.idGen },
+    input: { workspaceId: deps.workspaceId, label: "Staging", baseUrl: "https://staging.example.com", remoteWorkspaceId: "ws-staging", apiKey: PEER_KEY } });
+  return { ...h, id, repo, selected: { workspaceId: deps.workspaceId, id } };
+}
+
+test("renaming a named publishing peer keeps its saved credential and requires the route permission", async () => {
+  const { call, principalId, id, repo, selected } = await namedPeerHarness();
+  const input = { peerId: id, label: "Test site" };
+  const original = await repo.findById(selected);
+  assert.ok(original?.sealed);
+  await assert.rejects(() => call("publish_content_rename_peer", "nobody", input), /not authorized for 'publish_content\.apply'/);
+  const answer = await call("publish_content_rename_peer", principalId, input);
+  assert.deepEqual(answer, { id, label: "Test site", hasSavedKey: true });
+  assert.deepEqual((await repo.findById(selected))?.sealed, original.sealed);
+  assertNoPartOf(answer, PEER_KEY);
+});
+
+test("removing a named publishing peer refuses without approval and confirms only the selected peer", async () => {
+  const { call, principalId, surfaceExchanges, id, repo, selected } = await namedPeerHarness();
+  const toolId = "publish_content_delete_peer";
+  const input = { peerId: id };
+  await assert.rejects(() => call(toolId, "nobody", input), /not authorized for 'publish_content\.apply'/);
+  await assert.rejects(() => call(toolId, principalId, input), /confirm/i);
+  const click = async (decision: "confirm" | "cancel") => call(toolId, principalId, input, { emitSurface: async surface => {
+    assert.ok(await repo.findById(selected));
+    assertNoPartOf(surface, PEER_KEY);
+    surfaceExchanges.deliver({ exchangeId: "exchange-1", principalId, params: { decision } }, { toolId });
+  } });
+  await click("cancel");
+  assert.ok(await repo.findById(selected));
+  assert.deepEqual(await click("confirm"), { deleted: true });
+  assert.equal(await repo.findById(selected), null);
+});
+
 test("publish destinations include earlier projects and hide URL credentials", async () => {
   const { deps, call } = await harness();
   for (const projectName of ["first", "second"]) {

@@ -1211,11 +1211,13 @@
       "issue": "TOVU-PARITY-POST-PUBLISH-CONTENT-PEERS"
     },
     "DELETE /api/admin/v1/workspaces/:workspaceId/publish-content/peers/:peerId": {
-      "gap": "no tool removes a named publish peer (publish_content_disconnect covers only the live destination)",
-      "issue": "TOVU-PARITY-DELETE-PUBLISH-CONTENT-PEERS-PEERID"
+      "tools": [
+        "publish_content_delete_peer"
+      ]
     },
     "PATCH /api/admin/v1/workspaces/:workspaceId/publish-content/peers/:peerId": {
-      "gap": "no tool renames a publish peer or rotates its credential",
+      "gap": "Changing the peer connection and stored credential still needs the protected admin form.",
+      "note": "Rename is available through publish_content_rename_peer.",
       "issue": "TOVU-PARITY-PATCH-PUBLISH-CONTENT-PEERS-PEERID"
     },
     "POST /api/admin/v1/workspaces/:workspaceId/publish-content/peers/:peerId/pull": {

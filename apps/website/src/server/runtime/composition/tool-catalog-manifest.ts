@@ -77,6 +77,7 @@ import { TemplatePreviewRenderError } from "@jini-ai/cms/admin-http/routes/posts
 import { contributeIdentityPolicyListPermissionsTools } from "@jini-ai/user-management/identity/permission-list-tool";
 import { contributeSitesListTools } from "#src/features/sites/index";
 import { contributePublishContentDisconnectTools } from "#src/features/publish-content/disconnect-tool";
+import { contributeNamedPublishPeerTools } from "./named-publish-peer-tools.js";
 import { selectConnectedDestination } from "@jini-ai/cms/publish/content/peer-registry";
 import { contributeThemeSetPagePublishedTools, readPageTheme } from "#src/features/theme/index";
 import { registerDuplicateResourceHandler, listDuplicateResourceHandlers } from "#src/assistant/index";
@@ -529,6 +530,7 @@ function installStatusAndAgentTools(contributions: AssistantToolContributions, g
   installSitesListTools({ contributions });
   const disconnect = contributePublishContentDisconnectTools();
   contributions.contributors.register({ contribution: { ...disconnect, build: (deps, surfaces) => disconnect.build({ ...deps, findPublishCandidate: deps.findPublishCandidate ?? getFindPublishCandidate(), publishTrustProvisioning: deps.publishTrustProvisioning ?? getPublishTrustProvisioning() }, surfaces) } });
+  contributions.contributors.register({ contribution: contributeNamedPublishPeerTools() });
   contributions.contributors.register({ contribution: contributeThemeSetPagePublishedTools() });
   contributions.contributors.register({ contribution: contributeAgentPluginSearchTools() });
   // `agent_plugin_connect` (S-G1, 2026-09-27 Supabase-agent-plugin v2 plan) — the generic "connect

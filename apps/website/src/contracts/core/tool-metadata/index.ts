@@ -1,4 +1,4 @@
-import { operationsMetadata, publishHistoryMetadata, emailTemplateRenameMetadata, mediaProviderDeleteMetadata, mediaUsageMetadata, pageVerbMetadata, sitesAdminMetadata, staticOptionsMetadata, mediaCaptionsMetadata, skillsManageMetadata, pluginPreviewMetadata, themeSaveOriginalMetadata, themeOriginalReleaseMetadata, fsCustomRootMetadata, publishCredentialVerifyMetadata, settingsResetMetadata, newsletterImportMetadata, adminStatusMetadata, assistantProviderSettingsMetadata, publishBackstopMetadata } from "./admin-parity.js";
+import { operationsMetadata, publishHistoryMetadata, emailTemplateRenameMetadata, mediaProviderDeleteMetadata, mediaUsageMetadata, pageVerbMetadata, sitesAdminMetadata, staticOptionsMetadata, mediaCaptionsMetadata, skillsManageMetadata, pluginPreviewMetadata, themeSaveOriginalMetadata, themeOriginalReleaseMetadata, fsCustomRootMetadata, publishCredentialVerifyMetadata, settingsResetMetadata, newsletterImportMetadata, adminStatusMetadata, assistantProviderSettingsMetadata, publishBackstopMetadata, namedPublishPeerMetadata } from "./admin-parity.js";
 import { adminLiveContentMetadata } from "./admin-live-content.js";
 import { toolMetadata as commerce } from '@jini-ai/core/tool-metadata/commerce';
 import { toolMetadata as consent } from '@jini-ai/core/tool-metadata/consent';
@@ -249,6 +249,7 @@ export const nativeToolMetadata = projectToolMetadata<HostToolApprovalPolicy>({ 
       ...pluginSetEnabledSearch, queries: pluginSetEnabledSearch.queries.filter(query => query !== "Turn off the comments plugin."),
     } } } },
   { domain: 'post', tools: { ...jiniPost, content_post_update: { ...postUpdate, search: postUpdateSearch } } },
+  { domain: 'publish-peer-management', tools: namedPublishPeerMetadata },
   { domain: 'publish-content', tools: { ...publish_content, publish_content_status: { ...publishStatus, search: {
     ...publishStatusSearch, queries: publishStatusSearch.queries.filter(query => query !== "Why isn't my site updating when I publish?"),
   } } } },

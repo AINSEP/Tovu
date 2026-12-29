@@ -191,6 +191,7 @@ test("installFirstPartyToolContributors installs exactly the converted domains â
     "identity-policy-list-permissions",
     "sites-list",
     "publish-content-disconnect",
+    "publish-peer-management",
     "theme-set-page-published",
     "agent-plugin-search",
     // 2026-09-27 (S-G1, 1ec285153): `agent_plugin_connect`, the generic "connect this plugin's

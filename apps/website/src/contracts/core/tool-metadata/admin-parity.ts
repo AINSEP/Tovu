@@ -247,6 +247,18 @@ export const adminStatusMetadata = {
   },
 } as const satisfies ToolMetadataById;
 
+export const namedPublishPeerMetadata = {
+  publish_content_rename_peer: {
+    search: { keywords: "rename named publishing peer destination label", queries: ["Rename my staging peer."] },
+    approval: { class: "edit", confirmation: "direct" },
+  },
+  publish_content_delete_peer: {
+    search: { keywords: "remove delete forget named publishing peer destination", queries: ["Remove the old staging peer."] },
+    approval: { class: "delete", confirmation: "plan" },
+    mcpUi: { redeemable: true, exchangeOnly: true },
+  },
+} as const satisfies ToolMetadataById;
+
 export const assistantProviderSettingsMetadata = {
   assistant_clear_visitor_credential: {
     search: { keywords: "remove clear saved visitor chat assistant credential key", queries: ["Remove the key for visitor chat."] },

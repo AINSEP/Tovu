@@ -53,6 +53,10 @@ const addedAdminProjections = [
     'Discard the recovered draft for this post.', { class: 'delete', confirmation: 'plan' }],
   ['assistant_clear_visitor_credential', 'remove clear saved visitor chat assistant credential key',
     'Remove the key for visitor chat.', { class: 'delete', confirmation: 'plan' }],
+  ['publish_content_rename_peer', 'rename named publishing peer destination label',
+    'Rename my staging peer.', { class: 'edit', confirmation: 'direct' }],
+  ['publish_content_delete_peer', 'remove delete forget named publishing peer destination',
+    'Remove the old staging peer.', { class: 'delete', confirmation: 'plan' }],
 ] as const;
 
 // Confirmations can only answer an existing exchange. Staging does not open one.
