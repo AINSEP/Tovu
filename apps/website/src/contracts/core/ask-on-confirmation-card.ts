@@ -8,7 +8,7 @@ import type { HumanConfirmSpec } from "@jini-ai/core/contracts/site/human-confir
 import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import { notConfirmedResult } from "@jini-ai/daemon/surface-exchanges/human-confirm";
 
-import { approvalToolHandler } from "../contracts/core/human-confirm.js";
+import { approvalToolHandler } from "./human-confirm.js";
 
 /** Show the card and wait for the answer. Federated calls and the CLI's own approvals
  * (`server/inbound/assistant`) share it.

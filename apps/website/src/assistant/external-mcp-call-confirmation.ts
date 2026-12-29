@@ -40,7 +40,7 @@ import type { HumanConfirmSpec } from "@jini-ai/core/contracts/site/human-confir
 import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import type { ExternalMcpToolApprovalRepoPort } from "./external-mcp-tool-approval-ports.js";
 import type { ConversationToolApprovalStore } from "@jini-ai/core/contracts/site/assistant-mcp-services";
-import { askOnConfirmationCard } from "./ask-on-confirmation-card.js";
+import { askOnConfirmationCard } from "#src/contracts/core/ask-on-confirmation-card";
 import { toJiniToolApprovalRepo } from "./external-mcp-tool-approval-adapters.js";
 import type { FederatedPolicyConfirmationRequest, FederationDeps } from "./mcp-federation/registrations.js";
 import { tovuFederationMessages, TOVU_MCP_APPROVAL_FINGERPRINT_DOMAIN } from "./mcp-federation/presets.js";
