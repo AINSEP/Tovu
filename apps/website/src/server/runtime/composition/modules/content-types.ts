@@ -73,7 +73,7 @@ import type { RouteRegistration, ServerModuleHandle } from "./types.js";
 export type ContentTypesRouteDeps = Pick<
   RouteDeps,
   "workspaceId" | "authorize" | "clock" | "idGen" | "outbox" | "bus" | "contentTypeRepo" | "contentTypeIndexProvisioner" | "entryRepo"
->;
+> & Partial<Pick<RouteDeps, "tracker">>;
 
 type ContentTypesRouteRegistrar = (required: { errors: RouteErrorPorts; app: Express; deps: ContentTypesRouteDeps }, optional?: Record<string, never>) => void;
 
@@ -120,7 +120,7 @@ function collectionsWriteDeps({ deps }: { deps: ContentTypesRouteDeps }, _option
 
 /** The inline outbox drain the write routes run after a successful write (2026-09-03 audit fix). */
 function drainOutboxFor({ deps }: { deps: ContentTypesRouteDeps }, _options: Record<string, never> = {}): () => Promise<unknown> {
-  return () => processOutbox({ outbox: deps.outbox, bus: deps.bus, clock: deps.clock });
+  return () => processOutbox({ outbox: deps.outbox, bus: deps.bus, clock: deps.clock, tracker: deps.tracker });
 }
 
 export const registerAdminContentTypeListRoute: ContentTypesRouteRegistrar = ({ errors, app, deps }, _options = {}) => {

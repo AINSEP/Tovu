@@ -19,6 +19,7 @@ import { getEffective, type SettingsRepoPort } from "@jini-ai/core/settings";
 import { importRemoteFormSubmissions, type FormImportCounts, type FormSubmissionReceiptPort, type RemoteImportResult, type RemoteSubmissionInput } from "@jini-ai/cms/forms/html";
 import { buildFormDestinationManifest } from "@jini-ai/cms/forms/site/form-destination-manifest";
 import type { FormDestinationPullReport, FormPullCounts, FormSubmissionsPullPort, FormSubmissionsPullResult, FormsAutoPullPort } from "@jini-ai/cms/forms/site/import-remote-submissions";
+import type { Tracker } from "@jini-ai/core/contracts/site/diagnostics-observability";
 import type { ObservabilityPort } from "@jini-ai/core/contracts/observability";
 
 /**
@@ -40,6 +41,7 @@ export interface FormSubmissionsCompositionDeps {
   readonly pullLeases: FormPullLeasePort;
   readonly outbox: OutboxPort;
   readonly bus: EventBusPort;
+  readonly tracker?: Tracker;
   readonly clock: Clock & { nowIso(): string };
   readonly idGen: IdGenerator;
   readonly credentials: CustomCredentialWriteDeps;
@@ -124,7 +126,7 @@ function startDrain(
   optional: { warn?: (message: string) => void } = {},
 ): void {
   const { deps, drains } = required;
-  const drain: Promise<void> = processOutbox({ outbox: deps.outbox, bus: deps.bus, clock: deps.clock })
+  const drain: Promise<void> = processOutbox({ outbox: deps.outbox, bus: deps.bus, clock: deps.clock, tracker: deps.tracker })
     .then(() => undefined, () => (optional.warn ?? console.warn)("[form-submissions] notification delivery for pulled submissions failed; the outbox retries it"))
     .finally(() => { drains.delete(drain); });
   drains.add(drain);

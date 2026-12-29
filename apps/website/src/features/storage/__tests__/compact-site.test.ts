@@ -3,6 +3,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { convertToIncrementalVacuum } from "@jini-ai/db/sqlite";
 import { compactStoppedSite } from "../compact-site.js";
 import { compactionMarkerStore } from "../compaction-marker.js";
 import { nodeRestoreFs } from "../compaction-recovery-ports.js";
@@ -33,6 +34,38 @@ test("refused while the site is running", async () => {
   }, {});
   assert.equal(result.status, "partial");
   assert.equal(released, 0);
+});
+
+test("compaction leaves the database untouched during a write and when disk space is insufficient", async t => {
+  const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "compact-preflight-")));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const filePath = path.join(dir, "content.db");
+  const writer = openNativeSqlite(filePath);
+  const args = stoppedSiteArgs({ dir });
+  let diskChecks = 0;
+  const compact = () => compactStoppedSite({
+    ...args,
+    claim: () => ({ attached: null, isHeld: () => true, release() {} }),
+    convert: convertToIncrementalVacuum,
+    fs: { ...args.fs, freeBytes: async () => { diskChecks++; return 0; } },
+  }, { databases: ["content"] });
+  try {
+    writer.exec("CREATE TABLE fixture (value TEXT); BEGIN IMMEDIATE; INSERT INTO fixture VALUES ('pending')");
+    const { databases: [{ outcome }] } = await compact();
+    assert.ok(outcome.status === "deferred", "an active SQLite writer must defer compaction");
+    assert.equal(outcome.reason, "busy");
+    assert.equal(diskChecks, 0);
+    writer.exec("COMMIT");
+  } finally {
+    writer.close();
+  }
+  const before = await fs.readFile(filePath);
+  const { databases: [{ outcome }] } = await compact();
+  assert.ok(outcome.status === "deferred", "insufficient disk space must defer compaction");
+  assert.equal(outcome.reason, "low-disk");
+  assert.equal(diskChecks, 1);
+  assert.deepEqual(await fs.readFile(filePath), before);
+  assert.deepEqual(await fs.readdir(dir), ["content.db"]);
 });
 
 test("one database defers and the other is attempted", async t => {

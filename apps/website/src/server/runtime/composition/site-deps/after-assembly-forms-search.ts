@@ -81,7 +81,7 @@ export function wireFormsAndSearch(required: WireFormsAndSearchRequired, _option
   // receiver key, and the pull imports what it stored (`form-submissions.ts`).
   const loadFormDestinations = ({ workspaceId }: { workspaceId: string }, _optional = {}) => loadFormDestinationRegistry({ workspaceId }, { loadContributions: agentPluginLifecycle.loadPluginContributions });
   const formSubmissions = composeFormSubmissions({
-    formDefinitionRepo: routeDeps.formDefinitionRepo, formSubmissionRepo: routeDeps.formSubmissionRepo,
+    formDefinitionRepo: routeDeps.formDefinitionRepo, formSubmissionRepo: routeDeps.formSubmissionRepo, tracker: routeDeps.tracker,
     receipts: new SqlFormSubmissionReceiptRepo({ kernel: schemaErasedKernel({ store: kernel }), table: "form_submission_remote_receipts" }), pullLeases: new SqlFormPullLeaseRepo({ kernel: schemaErasedKernel({ store: kernel }), table: "form_receiver_pulls" }), outbox, bus, clock, idGen,
     credentials: { repo: customCredentialSetRepo, sealer: siteAssistantSecretSealer, keyring: siteAssistantSecretKeyring, clock, idGen },
     loadFormDestinations,

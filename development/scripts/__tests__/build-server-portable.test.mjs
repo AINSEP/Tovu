@@ -65,6 +65,21 @@ test('portable build clears stale sources, uses the server emit script in order,
   } finally { rmSync(repoRoot, { recursive: true, force: true }); }
 });
 
+test('the server build uses the workspace TypeScript compiler command', () => {
+  const { repoRoot } = packagedRepo('tovu-build-compiler-');
+  const calls = [];
+  try {
+    buildServer({ repoRoot }, {
+      npmCli: '/fake/npm-cli.js',
+      selection: new Map(),
+      runNode: ({ args }) => calls.push(args),
+    });
+    assert.deepEqual(calls[2], ['/fake/npm-cli.js', 'run', 'build:server:emit']);
+  } finally {
+    rmSync(repoRoot, { recursive: true, force: true });
+  }
+});
+
 test('compiler failure stops the build before metadata emission and asset staging', () => {
   const repoRoot = mkdtempSync(path.join(tmpdir(), 'tovu-build-fail-'));
   const calls = [];

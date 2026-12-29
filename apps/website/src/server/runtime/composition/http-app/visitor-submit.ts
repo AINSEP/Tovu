@@ -94,6 +94,7 @@ export function registerFormsSubmit({ app, routeDeps }: MountInput, _optional = 
       submissionRepo: routeDeps.formSubmissionRepo,
       outbox: routeDeps.outbox,
       bus: routeDeps.bus,
+      tracker: routeDeps.tracker,
       clock: routeDeps.clock,
       idGen: routeDeps.idGen,
       crypto: globalThis.crypto,
