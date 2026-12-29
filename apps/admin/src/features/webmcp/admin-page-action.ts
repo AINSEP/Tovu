@@ -1,3 +1,4 @@
+import { isNonArrayRecord } from "@jini-ai/core";
 import { AGENT_LABEL_ATTRIBUTE, AGENT_PRIVATE_ATTRIBUTE, isValidElementHandle, resolveHandleSelector } from "@jini-ai/core/agent-handles";
 import { ADMIN_PAGE_ACTION_CHECK, ADMIN_PAGE_ACTION_QUERY, adminPageAction, directPageAction, isAdminPageMutation, type AdminPageAction } from "@tovu/headless";
 
@@ -11,13 +12,21 @@ function actionForControl({ control }: { control: Element }, _optional = {}): Ad
   // Explicit commands take precedence over labels. Labels are the host's own declared action text,
   // so a title or arbitrary visible text in an editor cannot make its enclosing control direct.
   const command = control.getAttribute("data-agent-action") ?? control.getAttribute("command");
-  if (command === "edit" || /^(?:show-modal|show-popover|hide-popover|toggle-popover)$/.test(command ?? "")) return "edit";
-  const declaration = command ?? control.getAttribute(AGENT_LABEL_ATTRIBUTE) ?? "";
+  if (command !== null) return classifyCommand({ command });
+  return classifyDeclaration({ declaration: control.getAttribute(AGENT_LABEL_ATTRIBUTE) ?? "" });
+}
+
+function classifyCommand({ command }: { command: string }, _optional = {}): AdminPageAction {
+  if (command === "edit" || /^(?:show-modal|show-popover|hide-popover|toggle-popover)$/.test(command)) return "edit";
+  return classifyDeclaration({ declaration: command }) ?? "delete";
+}
+
+function classifyDeclaration({ declaration }: { declaration: string }, _optional = {}): AdminPageAction | undefined {
   if (DECLARED_DELETE.test(declaration) || /^confirm (?:permanent )?(?:deletion|delete|purge)\b/i.test(declaration)) return "delete";
   if (DECLARED_OUTBOUND.test(declaration)) return "publish";
   // A compound instruction can conceal a second effect, so leave it opaque.
   if (DECLARED_EDIT.test(declaration) && !/\b(?:and|then)\b/i.test(declaration)) return "edit";
-  return command === null ? undefined : "delete";
+  return undefined;
 }
 
 function declarationForHandle({ root, handle }: { root: HTMLElement; handle: unknown }, _optional = {}): AdminPageAction | undefined {
@@ -56,10 +65,9 @@ function parseProposal({ query }: { query: string }, _optional = {}): unknown {
 }
 
 function isPageAction(required: { value: unknown }, _optional = {}): required is { value: PageAction } {
-  const { value } = required;
-  if (value === null || typeof value !== "object" || !("capabilityId" in value) || !("input" in value)) return false;
-  return typeof value.capabilityId === "string" && isAdminPageMutation({ capabilityId: value.capabilityId })
-    && value.input !== null && typeof value.input === "object" && !Array.isArray(value.input);
+  if (!isNonArrayRecord(required)) return false;
+  const { capabilityId, input } = required.value;
+  return typeof capabilityId === "string" && isAdminPageMutation({ capabilityId }) && isNonArrayRecord({ value: input });
 }
 
 export function verifyAdminPageAction({ root, action, input }: {
