@@ -3631,7 +3631,7 @@
       "\"the Build button starts a real export and the run settles to a real, non-fabricated result\"",
       "\"the overwrite checkbox starts unchecked, matching the exporter's own clean:false default\"",
       "\"the overwrite checkbox sends clean and controls preservation of existing files\"",
-      "\"Cloudflare Pages is the default; selecting GitHub Pages shows its descriptor fields, no CLI detection, and no Vercel fields\"",
+      "\"Cloudflare Workers is the default; switching from Pages to GitHub Pages shows each host's descriptor fields\"",
       "\"switching to Vercel shows its descriptor fields, no CLI detection, and preserves the GitHub draft\"",
       "\"Preview reports a real derived base path with no credential configured — a pure read, never starts a run\"",
       "\"a real Publish click for Vercel (no token configured) settles honestly to a credential failure — this can never leave the process, see this file's own header\""
@@ -3709,7 +3709,7 @@
           "comment": "/** Reads the SAME `deployClis` the admin UI itself fetches from `GET .../system/deployment-\n *  overview`, through the browser-session transport (carries the Secure cookie from login) — see this\n *  file's own header for why the Vercel assertions below read this instead of assuming an install\n *  state. */"
         }
       ],
-      "note": "The default publish target became Cloudflare Pages; the same test still checks the GitHub Pages fields."
+      "note": "The default first moved from GitHub Pages to Cloudflare Pages. The published Cloudflare descriptor now lists Workers before Pages. The journey checks Workers as the default and still verifies the Pages and GitHub Pages fields."
     }
   },
   {
