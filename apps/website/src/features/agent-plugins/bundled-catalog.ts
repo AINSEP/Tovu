@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { toAgentPluginToolId } from "@jini-ai/agent-plugins/lifecycle/host-tools";
 import { readBundledPluginSelection } from "@jini-ai/agent-plugins/site/bundled-selection";
 import { resolveProductRoot } from "#src/platform/site-dir/product-root";
 
@@ -55,19 +56,6 @@ export const RETIRED_PLUGIN_REPLACEMENTS: ReadonlyMap<string, string> = selectio
  *  @complexity O(n) in ref count. */
 export function translateRetiredPluginRefs({ pluginRefIds }: { pluginRefIds: readonly string[] }, _optional: Record<string, never> = {}): readonly string[] {
   return [...new Set(pluginRefIds.map((id) => RETIRED_PLUGIN_REPLACEMENTS.get(id) ?? id))];
-}
-
-/** `agent_plugin_<pluginId>` (hyphens folded to underscores) — the id
- *  `features/agent-plugins/tool-registrations.ts`'s own `toAgentPluginToolId` mints for the same
- *  plugin, duplicated here as a one-line transform rather than imported: that function is private to
- *  a sibling module this file must not reach into (mirrors this codebase's own precedent for
- *  `humanize()`, duplicated three times across `@jini-ai/agent-plugins/lifecycle` /
- *  (the now-removed) `capability-source.ts` / `tool-registrations.ts`, each with the same "private
- *  formatting helper of a sibling module" reasoning). If the two ever drift, `resolve-agent-plugin-
- *  refs.unit.test.ts`'s pointer-mode tests assert against the REAL installed tool id, not this
- *  template, so a drift fails loudly there. */
-export function toAgentPluginToolId({ pluginId }: { pluginId: string }, _optional: Record<string, never> = {}): string {
-  return `agent_plugin_${pluginId.replace(/-/g, "_")}`;
 }
 
 /** Default reads require the plugin’s eponymous instructions; named skill/file reads use the loader.
