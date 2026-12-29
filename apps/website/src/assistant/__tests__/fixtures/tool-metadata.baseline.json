@@ -3853,8 +3853,9 @@
       "confirmation": "policy"
     },
     "theme_set_page_published": {
-      "class": "edit",
-      "confirmation": "direct"
+      "class": "publish",
+      "confirmation": "policy",
+      "rule": "theme-page-publication"
     },
     "theme_trash": {
       "class": "trash",
@@ -4647,6 +4648,7 @@
     "taxonomy_execute_merge_term",
     "theme_duplicate",
     "theme_set_active",
+    "theme_set_page_published",
     "theme_trash",
     "theme_trash_file",
     "trash_empty",
@@ -4731,6 +4733,7 @@
     "theme_trash",
     "theme_trash_file",
     "theme_set_active",
+    "theme_set_page_published",
     "trash_empty",
     "trash_item",
     "trash_purge_item",
@@ -4817,6 +4820,7 @@
     "theme_trash",
     "theme_trash_file",
     "theme_set_active",
+    "theme_set_page_published",
     "trash_empty",
     "trash_item",
     "trash_purge_item",

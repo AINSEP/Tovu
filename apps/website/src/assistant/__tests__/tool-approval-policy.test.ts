@@ -59,7 +59,7 @@ test('reversible writes (publish on this site, trash, moderation) run without an
     ['content_post_update',{id:'p1',status:'published'}],
     ['content_duplicate',{id:'p1',overrides:{status:'published'}}],
     ['content_post_delete',{id:'p1'}], ['trash_item',{entityType:'form',entityId:'f1'}], ['media_trash_asset',{id:'m1'}],
-    ['theme_set_page_published',{themeId:'t',page:'about',published:true}],
+    ['theme_set_page_published',{themeId:'t',page:'about',published:false}],
     ['collections_entry_publish',{id:'e1'}], ['comments_approve_comment',{id:'c1'}],
   ];
   for (const [id,input] of calls) {
@@ -399,4 +399,18 @@ test('federated restore-over-existing description: verb forms and the bounded ga
     'Restores the backup.', 'Restores a page from the trash.',
     `Restores a dump that replaces ${'y'.repeat(45)} existing rows.`, `Restores ${'x'.repeat(90)} over existing data.`,
   ]) assert.equal(cls(description), 'edit', description);
+});
+
+test('publishing a standalone theme page waits for approval while taking it offline runs directly', async () => {
+  const toolId = 'theme_set_page_published';
+  const target = { themeId: 'plain', page: 'about' };
+  const { executor, calls } = fixture(toolId);
+  const context = { toolId, principal: { id: 'owner' }, run: { id: 'run' } };
+  const published = await executor.execute({ ...context, input: { ...target, published: true } });
+  assert.equal(published.status, 'failed', 'publishing must wait for an interactive channel');
+  assert.match(published.error ?? '', /NO_CONFIRMATION_CHANNEL/);
+  assert.equal(calls(), 0);
+  const hidden = await executor.execute({ ...context, input: { ...target, published: false } });
+  assert.equal(hidden.status, 'completed');
+  assert.equal(calls(), 1);
 });

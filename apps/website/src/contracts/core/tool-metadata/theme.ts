@@ -195,6 +195,8 @@ export const toolMetadata = {
     approval: { class: 'publish', confirmation: 'policy' },
   },
   "theme_set_page_published": {
+    title: "Publish a standalone theme page",
+    summary: "Makes the selected standalone theme page public.",
     search: {
       keywords: "static theme standalone about pricing visibility publishedPages allowlist",
       queries: [
@@ -204,7 +206,8 @@ export const toolMetadata = {
         "Show this theme page publicly again.",
       ],
     },
-    approval: { class: 'edit', confirmation: 'direct' },
+    approval: { class: 'publish', confirmation: 'policy', rule: 'theme-page-publication' },
+    mcpUi: { redeemable: true, exchangeOnly: true },
   },
   // Whole-theme delete (owner-approved 2026-10-08): the folder goes to the Trash; refused for the active theme.
   "theme_trash": {

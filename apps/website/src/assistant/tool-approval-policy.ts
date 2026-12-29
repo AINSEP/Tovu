@@ -28,6 +28,7 @@ export function approvalClassFor({ toolId, input }: { toolId: string; input: unk
 type RuleInput = { toolId: string; input: unknown; args: Record<string, unknown>; descriptor: ToolRegistration['descriptor'] | undefined };
 const RULE_CLASSIFIERS: Record<NonNullable<ToolApprovalPolicy['rule']>, (required: RuleInput, options?: object) => ToolApprovalClass> = {
   'agent-plugin-write': agentPluginWriteClassFor,
+  'theme-page-publication': ({ args }, _options = {}) => args.published === true ? 'publish' : 'edit',
   'theme-activation': ({ args }, _options = {}) => args.activate === true ? 'publish' : 'edit',
   'plugin-enable': ({ args }, _options = {}) => args.enabled === false ? 'edit' : 'escalation',
   'execution-setting': () => 'edit',
