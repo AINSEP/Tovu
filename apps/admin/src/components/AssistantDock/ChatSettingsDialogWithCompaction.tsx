@@ -72,7 +72,7 @@ function useLiveChatsHostLock({ open }: { open: boolean }, _optional = {}): bool
   return locked;
 }
 
-/** Jini's chat settings dialog with Tovu's saved site switches and the per-person delegation preference. */
+/** Jini's chat settings dialog with Tovu's saved site switches wired in: history compaction, Always on and Stop on exit. */
 export function ChatSettingsDialogWithCompaction({
   useSiteSwitchPortHook = useSiteSwitchPort, useLiveChatsHostLockHook = useLiveChatsHostLock, ...props
 }: Parameters<typeof ChatSettingsDialog>[0] & {
