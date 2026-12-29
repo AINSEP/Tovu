@@ -126,6 +126,8 @@ function modulePage(child: ReactNode) {
 test.each(["fields", "submissions"] as const)("form %s tab resolves the same saved definition", async tab => {
   const session = mount("/forms/contact" + (tab === "fields" ? "" : "/submissions"),
     modulePage(<FormEditor formId="contact" tab={tab} {...formsMount({ useAdminLocaleHook })} />));
+  // The panel query is meaningful once the lazy editor module has been mounted.
+  await act(() => vi.dynamicImportSettled());
   expect(await session.panel()).toMatchObject({ kind: "form_definition", id: "f1", version: 3, status: "active" });
 });
 
