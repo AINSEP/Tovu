@@ -169,3 +169,17 @@ test("a whitespace-only tab is omitted, while padding around a real tab is trimm
   assert.equal(buildAdminScreenPath({ path: "settings", tab: " \t " }), "/admin/settings");
   assert.equal(buildAdminScreenPath({ path: "settings", tab: "  external mcp  " }), "/admin/settings?tab=external+mcp");
 });
+
+test("the assistant can find an admin panel by its tab name without knowing the route", async () => {
+  const handler = buildHandlerWithEnv({});
+  const result = await call(handler, { query: "external MCP settings panel" }) as {
+    screens: Array<{ id: string; label: string; path: string; description: string }>;
+  };
+
+  assert.ok(result.screens.length <= 5, "the search returns a shortlist");
+  assert.equal(result.screens[0]?.id, "providers");
+  assert.equal(result.screens[0]?.path, "/admin/addons/integrations");
+  assert.match(result.screens[0]?.description ?? "", /External MCP/);
+  assert.deepEqual(await call(handler, { query: "unmatchablequartzterm" }), { screens: [] });
+  await assert.rejects(() => call(handler, { query: "external MCP", path: "settings" }), ToolInputError);
+});
