@@ -5,7 +5,7 @@ import { NO_THEME_ID } from "#src/contracts/core/theme-ids";
 import { resolveActiveTheme } from "#src/features/theme/active-theme";
 import { runPostContentPhase, runPreContentPhase } from "#src/platform/routing/index";
 import type { RouteRegistrar } from "#src/server/routes/types";
-import { asyncRoute } from "@jini-ai/http-kit";
+import { asyncRoute } from "../../../../../../../platform/express/async-route.js";
 import { resolveRequestedSlug, redirectLookupPath } from "../request-policy.js";
 import { withListingBatch } from "../listing/listing-batch.js";
 import { bindPageRouteContext, decidePostMemberAccess } from "../render-context/member-access.js";

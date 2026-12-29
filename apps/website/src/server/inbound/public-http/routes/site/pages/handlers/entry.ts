@@ -14,7 +14,7 @@ import { NO_THEME_ID } from "#src/contracts/core/theme-ids";
 import { runPostContentPhase, runPreContentPhase } from "#src/platform/routing/index";
 import { visitorRenderFailure } from "#src/server/inbound/shared/visitor-failure";
 import type { RouteDeps, RouteRegistrar } from "#src/server/routes/types";
-import { asyncRoute } from "@jini-ai/http-kit";
+import { asyncRoute } from "../../../../../../../platform/express/async-route.js";
 import { buildExtraHead } from "../extra-head.js";
 import { redirectLookupPath } from "../request-policy.js";
 import { withListingBatch } from "../listing/listing-batch.js";

@@ -17,7 +17,7 @@ import { resolveActiveTheme } from '#src/features/theme/active-theme';
 import type { RouteDeps } from '#src/server/routes/types';
 import { isStaticExportRequest } from '../../inbound/public-http/routes/site/pages/request-policy.js';
 import { CONSENT_RECEIPTS_DIR_NAME, CONSENT_SAVE_PROFILE, readSiteConsentPolicy, resolveSiteConsentOrigin } from '../../inbound/public-http/middleware/site-consent.js';
-import { asyncRoute } from '@jini-ai/http-kit';
+import { asyncRoute } from '../../../platform/express/async-route.js';
 import { browserDiagnosticsEnabled, siteBrowserDiagnosticsBridge, siteBrowserDiagnosticsModule } from '@jini-ai/observability/browser-diagnostics';
 import { TELEMETRY_CONSENT } from './telemetry-consent.js';
 
