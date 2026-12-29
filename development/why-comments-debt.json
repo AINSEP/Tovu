@@ -15192,6 +15192,10 @@
     {
       "id": "c9657e08b206",
       "reason": "Obsolete: it expected the editor nav test to fail because the admin nav was not filtered by permission. It is filtered now (anyOfPermissions in panels.tsx); the comment there says so."
+    },
+    {
+      "id": "8a94fbeadf6b",
+      "reason": "Moved with PLUGIN_HOOK_SEMANTICS to plugin-runtime/worker-binding.ts, without \"(see this file's header)\": the new file's header does not describe it."
     }
   ]
 }

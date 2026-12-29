@@ -233,7 +233,8 @@ export function backstopUndoPorts({ deps, reporter }: { deps: BackstopRoutePorts
   return { ...backstopReadPorts({ deps }), backstopRefusal: backstopRefusalFor({ reporter }), openUndo: () => openUndo({ deps }) };
 }
 
-/** The HTTP routes retain their session gate. Chat uses the same actor gate and its own human confirmation. */
+/** Session-only: neither an API key nor an assistant can perform the manual confirmation. */
+// Chat reaches the same ports through the same actor gate, and a person still confirms there.
 export const registerPublishBackstopRoutes: PublishContentRouteRegistrar = ({ app, deps, errors }, _options = {}) => {
   const base = backstopReadPorts({ deps });
   mountAdminJsonRoute({ app, errors, spec: backstopStatusRoute, deps: base }, backstopMount({ failure: { ...READ_FAILURE, message: "Manual publishing availability could not be read." } }));
