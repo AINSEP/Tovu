@@ -260,3 +260,29 @@ test("a byte budget that starts exactly on a line boundary retains that whole fi
   mem.files.set("/l/server.log", [1, 2, 3].map(seq => `${JSON.stringify(entry(seq))}\n`).join(""));
   assert.deepEqual(readLogFileTail({ filePath: "/l/server.log" }, { fs: mem.port, maxBytes: lineBytes * 2 }), [entry(2), entry(3)]);
 });
+
+test("a permission-denied daemon log leaves the rotated and server logs readable", t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "server-log-permissions-"));
+  const server = path.join(dir, "server.log");
+  const daemon = path.join(dir, "daemon.log");
+  fs.writeFileSync(server, `${JSON.stringify(entry(1, "readable server log"))}\n`);
+  fs.writeFileSync(daemon, `${JSON.stringify(entry(2, "unreadable daemon log"))}\n`);
+  fs.writeFileSync(`${daemon}.1`, `${JSON.stringify(entry(3, "readable rotated daemon log"))}\n`);
+  const detach = attachServerLogFile({ filePath: server }, { alsoRead: [daemon] });
+  t.after(() => { detach(); fs.rmSync(dir, { recursive: true, force: true }); });
+
+  const open = fs.openSync;
+  const denied = Object.assign(new Error("Permission denied"), { code: "EACCES" });
+  const read = t.mock.method(fs, "openSync", (file: Parameters<typeof open>[0], flags: string | number, mode?: number) => {
+    if (file === daemon && flags === "r") throw denied;
+    return open(file, flags, mode);
+  });
+
+  const result = readProcessServerLogs();
+  assert.ok(read.mock.calls.some(call => call.error === denied), "the active daemon log was refused");
+  assert.equal(result.capturing, true, "the other logs are still being captured");
+  const messages = result.entries.map(entry => entry.message);
+  assert.ok(messages.includes("readable server log"), "the server log remains readable");
+  assert.ok(messages.includes("readable rotated daemon log"), "the rotated daemon log remains readable");
+  assert.ok(!messages.includes("unreadable daemon log"), "the file that could not be read is omitted");
+});
