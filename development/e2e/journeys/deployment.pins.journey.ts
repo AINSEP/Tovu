@@ -1376,7 +1376,9 @@ test.describe("Static Site tab — preview and publish, never touching the real 
 
     await expect(page.getByRole("button", { name: "Publishing…" })).toBeVisible();
     await expect(page.getByText(
-      "none of VERCEL_TOKEN, VERCEL_ACCESS_TOKEN is set — publishing to vercel requires a token with write access configured in the server environment (any one of these env vars)",
+      "none of VERCEL_TOKEN, VERCEL_ACCESS_TOKEN is set — publishing to vercel requires a token with write access configured in the server environment (any one of these env vars) " +
+        "If no key is saved for this site, call credential_copy_from_project FIRST to choose from Shared Keys or keys saved on other sites; the picker includes 'Enter a new key'. " +
+        "Call credential_save directly only if credential_copy_from_project is unavailable. Never ask the person to create a token before showing the picker.",
       { exact: true },
     )).toBeVisible({ timeout: 20_000 });
     await expect(page.getByRole("button", { name: "Publish" })).toBeEnabled();
