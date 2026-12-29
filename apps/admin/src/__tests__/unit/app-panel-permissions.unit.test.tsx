@@ -3,6 +3,8 @@ import { cleanup, screen } from "@testing-library/react";
 import { render } from "@/__tests__/chat-surfaces-render";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+// Load the real Roles module during suite setup so the permission cases can exercise its rendered route.
+import "../../features/roles";
 import { App } from "../../App";
 import type { UseAdminSession } from "../../App.hooks";
 import { FetchQueryProvider } from "@/__tests__/fetch-query-provider.test-helper";
