@@ -124,6 +124,7 @@ import { contributePublishBackstopTools } from "./publish-backstop-tools.js";
 import { contributePublishContentTools } from "#src/features/publish-content/tool-registrations";
 import { installFirstPartyPublishContentTypes } from "./publish-content-manifest.js";
 import { contributePostTools } from "#src/features/post/tool-registrations";
+import { contributePostAutosaveTools } from "./post-autosave-tools.js";
 import { contributePostDuplicateHandlers } from "@jini-ai/cms/posts/post-tool-duplicate";
 import { POST_TOOL_HOST } from "#src/features/post/post-tool-policy";
 // Keep the standalone read tool on the existing registration seam, outside the content barrel.
@@ -647,6 +648,7 @@ function installPublishingAndPluginTools(contributions: AssistantToolContributio
   contributions.contributors.register({ contribution: contributeFsCustomRootTools() });
   contributions.contributors.register({ contribution: contributePublishCredentialVerifyTools() });
   installPostTools({ contributions });
+  contributions.contributors.register({ contribution: contributePostAutosaveTools() });
   contributions.contributors.register({ contribution: contributePostPreviewTools({ renderPostPreview: async ({ deps, input }) => {
     try { return await renderPostPreview({ deps: deps as Parameters<typeof renderPostPreview>[0]["deps"], input }); }
     catch (error) {

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import "../../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
-import { createContributionRegistry, type ToolRegistration } from "@jini-ai/core";
+import { createContributionRegistry, type ToolExecutionOptions, type ToolRegistration } from "@jini-ai/core";
 import { createSurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
 import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
 import { createSystemClock } from "@jini-ai/platform/system";
@@ -56,14 +56,14 @@ async function harness(configure?: (deps: ReturnType<typeof createRouteDeps>) =>
   const surfaceExchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: { newId: () => "exchange-1" }, defaultChannel: "mcp-ui" });
   const registrations: ToolRegistration[] = buildAssistantToolRegistrations(toAssistantRegistryDeps({ routeDeps: deps }),
     { surfaces: { surfaceExchanges }, options: { contributions } });
-  const call = async (toolId: string, as: string = principalId, input: Record<string, unknown> = {}): Promise<any> => {
+  const call = async (toolId: string, as: string = principalId, input: Record<string, unknown> = {}, options: ToolExecutionOptions = {}): Promise<any> => {
     const registration = registrations.find((candidate) => candidate.descriptor.id === toolId);
     assert.ok(registration, `expected '${toolId}' to be wired`);
-    return registration.handler({ executionId: "exec-1", principal: { id: as }, run: { id: "run-1" }, signal: new AbortController().signal, input });
+    return registration.handler({ executionId: "exec-1", principal: { id: as }, run: { id: "run-1" }, signal: new AbortController().signal, input }, options);
   };
   const keyring = new InMemoryKeyring();
   const secrets = { sealer: new AesGcmSecretSealer({ keyring }), keyring, clock: deps.clock };
-  return { deps, principalId, call, secrets };
+  return { deps, principalId, call, secrets, surfaceExchanges };
 }
 
 test("the deployment overview answers with the screen's fields and no secret", async (t) => {
@@ -274,5 +274,49 @@ test("the assistant can read and change all four saved chat behavior preferences
     await call("settings_set_value", principalId, { namespace, key, scope, value });
     const { data } = await call("settings_get_effective", principalId, { namespace });
     assert.equal(data.find((entry: { key: string }) => entry.key === key)?.value, value, `${namespace}.${key}`);
+  }
+});
+
+const AUTOSAVE = { title: "Recovered title", slug: "recovered-title", bodyFormat: "html", bodyHtml: "<p>Draft text</p>" } as const;
+
+async function autosaveHarness() {
+  const { call, principalId, deps, surfaceExchanges } = await harness();
+  const { post } = await call("content_post_create", principalId, { title: "Autosave fixture" });
+  const snapshot = { ...AUTOSAVE, baseVersion: post.version, savedAt: deps.clock.nowIso(), savedByPrincipalId: principalId };
+  return { call, principalId, deps, surfaceExchanges, post, snapshot };
+}
+
+test("an existing post with no parked autosave has the same empty read as the editor", async () => {
+  const { call, principalId, post } = await autosaveHarness();
+  assert.deepEqual(await call("content_autosave_read", principalId, { postId: post.slug }), { autosave: null });
+});
+
+test("an autosave can be parked with its original post version and read by slug", async () => {
+  const { call, principalId, deps, post, snapshot } = await autosaveHarness();
+  const { savedAt, savedByPrincipalId, ...body } = snapshot;
+  deps.clock.nowIso = () => savedAt;
+  await assert.rejects(() => call("content_autosave_write", "nobody", { postId: post.id, ...body }), /not authorized for 'content\.write'/);
+  assert.deepEqual(await call("content_autosave_write", principalId, { postId: post.id, ...body, baseVersion: post.version + 1 }), { applied: false });
+  assert.deepEqual(await call("content_autosave_write", principalId, { postId: post.id, ...body }), { applied: true });
+  assert.deepEqual(await call("content_autosave_read", principalId, { postId: post.slug }), { autosave: { ...body, savedAt, savedByPrincipalId } });
+  await assert.rejects(() => call("content_autosave_read", "nobody", { postId: post.id }), /not authorized for 'content\.write'/);
+  assert.equal((await deps.postRepo.findById({ workspaceId: deps.workspaceId, id: post.id }))?.title, "Autosave fixture");
+});
+
+test("discarding an autosave waits for the operator's approval", async () => {
+  const { call, principalId, deps, surfaceExchanges, post, snapshot } = await autosaveHarness();
+  const key = { workspaceId: deps.workspaceId, id: post.id };
+  assert.deepEqual(await deps.postRepo.writeAutosave({ ...key, snapshot }), { applied: true });
+  const toolId = "content_autosave_clear";
+  const input = { postId: post.id };
+  await assert.rejects(() => call(toolId, "nobody", input), /not authorized for 'content\.write'/);
+  await assert.rejects(() => call(toolId, principalId, input), /confirm/i);
+  assert.deepEqual(await deps.postRepo.readAutosave(key), snapshot);
+  for (const decision of ["cancel", "confirm"] as const) {
+    await call(toolId, principalId, input, { emitSurface: async () => {
+      assert.deepEqual(await deps.postRepo.readAutosave(key), snapshot);
+      surfaceExchanges.deliver({ exchangeId: "exchange-1", principalId, params: { decision } }, { toolId });
+    } });
+    assert.deepEqual(await deps.postRepo.readAutosave(key), decision === "confirm" ? null : snapshot);
   }
 });

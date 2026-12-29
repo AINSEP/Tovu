@@ -254,6 +254,7 @@ test("installFirstPartyToolContributors installs exactly the converted domains â
     "fs-custom-root",
     "publish-credential-verify",
     "post",
+    "post-autosave",
     // 2026-10-03 (landed in 5ec1a964d): post preview rendering, own key beside `post`.
     "post-preview",
     "publish-backstop",

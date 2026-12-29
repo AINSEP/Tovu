@@ -41,6 +41,16 @@ const addedAdminProjections = [
     'Undo this hand-send.', { class: 'delete', confirmation: 'plan' }],
   ['theme_restore_original_release', 'theme restore reset original compiled generated release files',
     'Restore the original generated files of this built theme.', { class: 'restore-over-existing', confirmation: 'plan' }],
+  ['assistant_detect_execution_agents', 'detect rescan execution agents installed local CLI models',
+    'Which execution agents are installed?', { class: 'read', confirmation: 'direct' }],
+  ['assistant_test_execution_agent', 'test local execution agent CLI installed authenticated model',
+    'Is my local agent ready to use?', { class: 'read', confirmation: 'direct' }],
+  ['content_autosave_read', 'read post page editor parked draft autosave recovery',
+    'Is there a recovered draft for this post?', { class: 'read', confirmation: 'direct' }],
+  ['content_autosave_write', 'park write editor unsaved draft autosave recovery',
+    'Park this draft so I can recover it later.', { class: 'edit', confirmation: 'direct' }],
+  ['content_autosave_clear', 'discard clear delete recovered editor autosave',
+    'Discard the recovered draft for this post.', { class: 'delete', confirmation: 'plan' }],
 ] as const;
 
 // Confirmations can only answer an existing exchange. Staging does not open one.

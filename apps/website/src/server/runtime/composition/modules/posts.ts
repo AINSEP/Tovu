@@ -3,7 +3,7 @@ import { RESERVED_SEGMENTS } from "@jini-ai/cms/routing/site/reserved-paths";
 import { postCreateRoute } from "@jini-ai/cms/admin-http/routes/posts/create";
 import { postUpdateRoute } from "@jini-ai/cms/admin-http/routes/posts/update";
 import { postDeleteRoute } from "@jini-ai/cms/admin-http/routes/posts/delete";
-import { postAutosaveDeleteRoute, postAutosaveGetRoute, postAutosavePutRoute } from "@jini-ai/cms/admin-http/routes/posts/autosave";
+import { postAutosaveDeleteRoute, postAutosaveGetRoute, postAutosavePutRoute, type PostAutosavePutRouteDeps } from "@jini-ai/cms/admin-http/routes/posts/autosave";
 import { CONTENT_ENTRY_MAX_BODY_BYTES } from "@jini-ai/cms/admin-http/limits";
 import { createPost } from "@jini-ai/cms/posts/post-create";
 import { PostNotFoundError, PostValidationError } from "@jini-ai/cms/posts/post";
@@ -70,11 +70,18 @@ export const registerAdminPostDeleteRoute: ContentRouteRegistrar = ({ errors, ap
 };
 
 /** The id-or-slug lookup both autosave mounts share. `deps.postRepo` is read per request, as before. */
-function autosaveLookupDeps({ deps }: { deps: ContentRouteDeps }, _options: Record<string, never> = {}) {
+export function autosavePorts({ deps }: { deps: Pick<ContentRouteDeps, "workspaceId" | "authorize" | "postRepo" | "clock"> }, _options: Record<string, never> = {}) {
   return {
     ...adminRoutePortsWithoutEntityType({ deps }),
     findPostId: postIdLookup({ deps }),
     isPostNotFound: ({ err }: { err: unknown }) => err instanceof PostNotFoundError,
+    normalizeAuthor: ({ author }: { author: unknown }) => normalizePostAuthor({ author }),
+    isPostValidation: ({ err }: { err: unknown }) => err instanceof PostValidationError,
+    // Read per request, as the hand-written route read `deps.clock`.
+    nowIso: () => deps.clock.nowIso(),
+    writeAutosave: (input: Parameters<PostAutosavePutRouteDeps["writeAutosave"]>[0]) => deps.postRepo.writeAutosave(input),
+    readAutosave: (input: { workspaceId: string; id: string }) => deps.postRepo.readAutosave(input),
+    clearAutosave: (input: { workspaceId: string; id: string }) => deps.postRepo.clearAutosave(input),
   };
 }
 
@@ -85,20 +92,8 @@ function autosaveLookupDeps({ deps }: { deps: ContentRouteDeps }, _options: Reco
  * and messages are copied verbatim from the hand-written `sendAdminFailure` calls.
  */
 export const registerAdminPostAutosaveRoute: ContentRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
-  mountAdminJsonRoute({ errors, app, spec: postAutosavePutRoute, deps: {
-    ...autosaveLookupDeps({ deps }),
-    normalizeAuthor: ({ author }) => normalizePostAuthor({ author }),
-    isPostValidation: ({ err }) => err instanceof PostValidationError,
-    // Read per request, as the hand-written route read `deps.clock`.
-    nowIso: () => deps.clock.nowIso(),
-    writeAutosave: (input) => deps.postRepo.writeAutosave(input),
-  } }, { bodyParsers: [rejectOversizedJsonBody({ maxBytes: CONTENT_ENTRY_MAX_BODY_BYTES })], authorization: "guarded", failure: { operation: "routes/posts/autosave/save", code: "INTERNAL_ERROR", message: "The post draft could not be saved." } });
-  mountAdminJsonRoute({ errors, app, spec: postAutosaveGetRoute, deps: {
-    ...autosaveLookupDeps({ deps }),
-    readAutosave: (input) => deps.postRepo.readAutosave(input),
-  } }, { authorization: "guarded", failure: { operation: "routes/posts/autosave/read", code: "INTERNAL_ERROR", message: "The post draft could not be loaded." } });
-  mountAdminJsonRoute({ errors, app, spec: postAutosaveDeleteRoute, deps: {
-    ...autosaveLookupDeps({ deps }),
-    clearAutosave: (input) => deps.postRepo.clearAutosave(input),
-  } }, { authorization: "guarded", failure: { operation: "routes/posts/autosave/clear", code: "INTERNAL_ERROR", message: "The post draft could not be cleared." } });
+  const ports = autosavePorts({ deps });
+  mountAdminJsonRoute({ errors, app, spec: postAutosavePutRoute, deps: ports }, { bodyParsers: [rejectOversizedJsonBody({ maxBytes: CONTENT_ENTRY_MAX_BODY_BYTES })], authorization: "guarded", failure: { operation: "routes/posts/autosave/save", code: "INTERNAL_ERROR", message: "The post draft could not be saved." } });
+  mountAdminJsonRoute({ errors, app, spec: postAutosaveGetRoute, deps: ports }, { authorization: "guarded", failure: { operation: "routes/posts/autosave/read", code: "INTERNAL_ERROR", message: "The post draft could not be loaded." } });
+  mountAdminJsonRoute({ errors, app, spec: postAutosaveDeleteRoute, deps: ports }, { authorization: "guarded", failure: { operation: "routes/posts/autosave/clear", code: "INTERNAL_ERROR", message: "The post draft could not be cleared." } });
 };

@@ -1091,16 +1091,19 @@
       "note": "partial: route also takes publishAt (schedule), featuredMediaId, templateChoice, overridesThemePage; content_post_update's schema has none of them (in progress: post schedule/featured image tool)"
     },
     "DELETE /api/admin/v1/workspaces/:workspaceId/posts/:postId/autosave": {
-      "gap": "No tool discards a recovered autosave. Restoring a draft or editing saved content is a different outcome.",
-      "issue": "TOVU-PARITY-DELETE-POSTS-POSTID-AUTOSAVE"
+      "tools": [
+        "content_autosave_clear"
+      ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/posts/:postId/autosave": {
-      "gap": "content_draft_state can inspect the current attached editor but cannot read an arbitrary post ID’s stored autosave.",
-      "issue": "TOVU-PARITY-GET-POSTS-POSTID-AUTOSAVE"
+      "tools": [
+        "content_autosave_read"
+      ]
     },
     "PUT /api/admin/v1/workspaces/:workspaceId/posts/:postId/autosave": {
-      "gap": "No tool writes the recovery buffer without saving or publishing the post itself.",
-      "issue": "TOVU-PARITY-PUT-POSTS-POSTID-AUTOSAVE"
+      "tools": [
+        "content_autosave_write"
+      ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/posts/:postId/template-preview": {
       "tools": [
