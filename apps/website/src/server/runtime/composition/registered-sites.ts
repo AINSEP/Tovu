@@ -52,7 +52,9 @@ function readRegisteredEntries({ workspace }: { workspace: SitesWorkspace }, _op
       const meta = readSiteMetaJson({ siteDir: dir });
       // The shared reader answers nothing for a broken file; parse it again only to name why.
       if (!meta) JSON.parse(fs.readFileSync(path.join(dir, ".site-meta.json"), "utf8"));
-      if (typeof meta?.siteId === "string" && meta.siteId) entries.push({ siteId: meta.siteId, name: entry.name, dir, registeredId: entry.id });
+      // A readable file still cannot identify a source if its site ID is invalid.
+      if (typeof meta?.siteId !== "string" || !meta.siteId) throw new Error("Site metadata has no valid site ID");
+      entries.push({ siteId: meta.siteId, name: entry.name, dir, registeredId: entry.id });
     } catch (error) {
       // Missing/unreadable folders are unavailable choices, never repaired here.
       reportSkipped({ name: entry.name, error });

@@ -110,3 +110,11 @@ test('a site left out because it cannot be read is logged with the cause', t => 
   assert.match(lines[0]!, /'corrupt'.*JSON/s);
   assert.match(lines[1]!, /'missing'.*ENOENT/s);
 });
+
+test('a site left out because its metadata has no valid site ID is logged', t => {
+  const warn = t.mock.method(console, 'warn', () => {});
+  const f = fixture({ t });
+  f.add({ id: 'invalid', siteId: 42 });
+  assert.deepEqual(f.list(), []);
+  assert.match(String(warn.mock.calls[0]?.arguments[0]), /'invalid'.*site ID/s);
+});
