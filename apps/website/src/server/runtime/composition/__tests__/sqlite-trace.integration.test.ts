@@ -99,15 +99,19 @@ test("packaged site recording keeps masked errors only, independently of the dev
   assert.equal(ports.aiTraceSink, undefined);
   ports.observability.trackOperation({ name: "site.success" }).end({ outcome: "success", failed: false });
   await ports.observability.reportError({ error: new Error("fixture warning"), context: { operation: "site.warning", level: "warning" } });
-  reporter.record({ error: new Error(`Could not read the site using ${secret}`), operation: "site.failure", step: "Read" });
+  const principalId = "ff9d6bee-f69a-4d12-8c8a-0cdbe2a7d5c1";
+  reporter.record({ error: new Error(`Could not read the site using ${secret}`), operation: "site.failure", step: "Read" }, {
+    attributes: { principalId },
+  });
   await ports.dispose({});
   assert.equal(existsSync(path), false);
   const file = openSqliteDatabase(join(dir, "failure-records", "errors.sqlite"), { readonly: true });
   try {
-    const rows = file.prepare("SELECT operation, message FROM errors").all();
+    const rows = file.prepare("SELECT operation, message, attributes FROM errors").all();
     assert.equal(rows.length, 1);
     assert.match(JSON.stringify(rows), /Could not read the site/);
     assert.doesNotMatch(JSON.stringify(rows), /fixture-private-access-value|fixture warning/);
+    assert.ok(!JSON.stringify(rows).includes(principalId));
     for (const table of ["spans", "runs", "turns", "tool_calls"]) {
       assert.deepEqual(file.prepare(`SELECT COUNT(*) AS count FROM ${table}`).get(), { count: 0 });
     }

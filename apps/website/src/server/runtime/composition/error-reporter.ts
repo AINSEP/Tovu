@@ -79,6 +79,9 @@ function cleanErrorView({ error, secrets }: { error: Error; secrets: readonly st
   const label = exportSafeName(error.name, { exactSecrets: secrets });
   const name = label && exportable({ text: label, secrets }) ? label : "Error";
   Object.defineProperty(view, "name", { value: name, writable: true, configurable: true, enumerable: false });
+  // The redactor has already admitted this code. Copy only its value so SQLite can index it.
+  const code: unknown = Object.getOwnPropertyDescriptor(error, "code")?.value;
+  if (typeof code === "string") Object.defineProperty(view, "code", { value: code });
   if (error.stack === undefined) delete view.stack;
   else view.stack = error.stack;
   return view;

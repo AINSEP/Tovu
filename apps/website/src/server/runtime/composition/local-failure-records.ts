@@ -26,9 +26,11 @@ export function openLocalFailureRecords({ dataDir, enabled, env }: FailureRecord
     reportError: report => {
       // The desktop launch preference still governs admission even when an old file needs expiry.
       if (!enabled || report.context.selfTest) return false;
-      const { incidentId } = admittedDiagnosticAttributes(report.context, { wire: true });
-      return record.port.reportError({ ...report, context: { ...report.context,
-        incidentId: report.context.incidentId ?? (typeof incidentId === "string" ? incidentId : undefined) } });
+      const { attributes, ...context } = report.context;
+      const { incidentId } = admittedDiagnosticAttributes({ attributes }, { wire: true });
+      // Keep the reference used on the wire, without storing request or principal attributes alongside it.
+      return record.port.reportError({ error: report.error, context: { ...context,
+        incidentId: context.incidentId ?? (typeof incidentId === "string" ? incidentId : undefined) } });
     },
   };
   return { port, enabled, close: record.dispose };
