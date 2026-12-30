@@ -109,7 +109,7 @@ export function applyRequestTracking({ app, deps }: { app: Express; deps: Tracki
   const now = deps.now ?? (() => performance.now());
   app.use((req, res, next) => {
     // Management transfers carry bearer coordinates that stay outside request telemetry.
-    if (/\/site-shares\/artifacts\//i.test(req.path)) { next(); return; }
+    if (/^\/_share(?:\/|$)|\/site-shares\/artifacts\//i.test(req.path)) { next(); return; }
     const startedAt = now();
     const requestId = resolveRequestId({ header: req.headers[REQUEST_ID_HEADER] });
     res.setHeader(REQUEST_ID_HEADER, requestId);

@@ -1,4 +1,5 @@
 import type { DurableRun } from "@jini-ai/chat/server/durable-runs";
+import { runTracedOperation } from "@jini-ai/core/errors/reporter";
 import { trackFetch } from "@jini-ai/observability";
 import { type ObservabilityPort } from "@jini-ai/core/contracts/observability";
 
@@ -175,7 +176,9 @@ export function createHttpRunDaemonClient(
   const context: ClientContext = { send, origins, optional };
   return {
     release(required, _options = {}) { origins.release(required); },
-    launch: ({ run, request }, _options) => launch({ context, run, request }),
+    launch: ({ run, request }, _options) => runTracedOperation({
+      observability, name: "assistant.run.dispatch", work: () => launch({ context, run, request }),
+    }),
     cancel: (required, _options) => cancel({ context, run: required }),
     openEvents: async (required, { signal, afterCursor } = {}) => {
       const address = await origins.replayOrigin(required);
