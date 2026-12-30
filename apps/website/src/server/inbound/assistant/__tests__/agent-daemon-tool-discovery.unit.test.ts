@@ -10,6 +10,7 @@ import { createScopeToolRegistry } from "../agent-daemon-scope-tools.js";
 
 const requestsByTool: Record<string, string> = {
   "admin.capture_screenshot": "Show me a picture of the admin screen as it looks now.",
+  "admin.set_agent_personal_mcp": "Turn off the tool servers from my local assistant’s own configuration.",
   "admin.publish_content": "Bring up the publish dialog so I can review the waiting changes myself.",
   "agent_plugin_memory_read": "What has this open plugin saved about earlier work?",
   "chat.cancel_run": "Stop generating this answer.",

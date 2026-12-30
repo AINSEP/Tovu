@@ -22,3 +22,13 @@ export type AssistantCliCapabilityKeysMatch = Assert<[Exclude<AssistantCliCapabi
 export interface AssistantCliAgentPermissions { enabled?: boolean; capabilities?: Partial<Record<AssistantCliCapability, boolean>> }
 export interface AssistantCliPermissions { enabled: boolean; capabilities: Record<AssistantCliCapability, boolean>; byAgent?: Record<string, AssistantCliAgentPermissions> }
 export const ASSISTANT_SUBAGENTS_WRITE_REASON = "Only the owner can change Full CLI access through Admin AI Assistant settings.";
+
+/** The attached admin tab handles the request with its existing owner grant controller. */
+export const AGENT_PERSONAL_MCP_CAPABILITY = {
+  id: "admin.set_agent_personal_mcp",
+  description: "Turn one Local CLI agent's own personal MCP servers on or off. Use the agentId from assistant_detect_execution_agents. Turning access on opens the owner's existing Allow dialog in the attached admin tab. Report confirmation-required as pending. Turning access off uses the same owner-only setting and can stop affected chats.",
+  inputSchema: { type: "object", additionalProperties: false, required: ["agentId", "enabled"],
+    properties: { agentId: { type: "string" }, enabled: { type: "boolean" } } },
+  inputExample: { agentId: "codex", enabled: false },
+  risk: "write", surface: "session",
+} as const satisfies import("@jini-ai/core/contracts/capabilities").CapabilityDef;

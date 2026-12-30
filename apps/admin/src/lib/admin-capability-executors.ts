@@ -3,6 +3,8 @@
  * `useAgentPageBridge`): screenshot capture and `admin.publish_content`. Kept out of `App.hooks.ts`
  * as plain functions with no React or `EventSource` involved.
  */
+import { AGENT_PERSONAL_MCP_CAPABILITY } from "@tovu/contracts/assistant-subagents-policy";
+import { requestPersonalMcpChange } from "../features/ai-assistant/personal-mcp-chat";
 import { PUBLISH_CONTENT_CAPABILITY, parsePublishContentToolInput } from "@tovu/publish-content-ui";
 import {
   ADMIN_CAPTURE_SCREENSHOT_CAPABILITY_ID,
@@ -74,6 +76,7 @@ export function buildAdminCapabilityExecutors(
 ): Record<string, (capabilityId: string, input: Record<string, unknown>) => Promise<unknown>> {
   return {
     "admin.": async (capabilityId: string, input: Record<string, unknown>) => {
+      if (capabilityId === AGENT_PERSONAL_MCP_CAPABILITY.id) return requestPersonalMcpChange({ input });
       if (capabilityId === PUBLISH_CONTENT_CAPABILITY.id) {
         return withFirstPlanTimeout({ publishing: requestPublishFn(parsePublishContentToolInput({ input })) });
       }

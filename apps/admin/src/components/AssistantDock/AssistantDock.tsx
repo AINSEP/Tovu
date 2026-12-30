@@ -13,6 +13,8 @@ import { nativeFolderPickerDeps } from "../../features/fs-files/api/fs-files-api
 import { useChatDisplayPreferences } from "./chat-display-preferences.adapter";
 import { useChatAgentPluginsPreference } from "./chat-agent-plugin-preferences.adapter";
 import { useAssistantRuntimePreferencesPreference } from "./assistant-runtime-preferences.adapter";
+import { PersonalMcpChatControl } from "../../features/ai-assistant/PersonalMcpChatControl";
+import { useAdminLocale } from "../../hooks/use-admin-locale.hooks";
 import { useDockAgentPermissions, useWiredAssistantSubagentsSettings } from "../../features/ai-assistant/hooks/use-admin-subagents.hooks";
 import { lookupOwnedConversation } from "../../features/routines/use-conversation-deep-link";
 import { defaultAssistantChatsPort, useDockChatCleanup } from "../../hooks/assistant-chats-dependencies.hooks";
@@ -84,6 +86,7 @@ const DockShell = bindAssistantDockShell({
 
 // Share one controller with the picker, deep links and transport. The shell forwards the fork prop in 0.7.16.
 export function AssistantDock({ useChatsSeamHook = useChatsSeam, useForkFromMessageHook = useForkFromMessage, ...props }: Parameters<typeof DockShell>[0] & { useChatsSeamHook?: typeof useChatsSeam; useForkFromMessageHook?: typeof useForkFromMessage }) {
+  const locale = useAdminLocale();
   const chats = useChatsSeamHook({ override: props.useChats }, { principalId: props.principalId });
   const { error, ...fork } = useForkFromMessageHook({
     chats, principalId: props.principalId, port: defaultAssistantChatsPort,
@@ -92,5 +95,6 @@ export function AssistantDock({ useChatsSeamHook = useChatsSeam, useForkFromMess
   return <>
     {error && <p className="chat-fork-notice" role="alert">{error}</p>}
     <DockShell {...props} {...fork} />
+    <PersonalMcpChatControl t={(key) => translateAiAssistant({ locale, key })} />
   </>;
 }

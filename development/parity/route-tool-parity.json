@@ -1708,9 +1708,10 @@
     },
     "PUT /api/admin/v1/workspaces/:workspaceId/system/assistant-full-cli": {
       "chatless": "human-act",
-      "reason": "Only the owner can acknowledge and change the full CLI grant.",
+      "reason": "Only the owner can acknowledge and change the full CLI grant. Chat reuses the existing owner confirmation for one agent's personal MCP setting.",
       "assistedBy": [
-        "assistant_admin_screen_link"
+        "assistant_admin_screen_link",
+        "admin.set_agent_personal_mcp"
       ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/system/assistant-live-chats": {
@@ -2778,6 +2779,13 @@
       },
       "surface": "frontend",
       "watch": "ineligible"
+    },
+    "frontend:admin.set_agent_personal_mcp": {
+      "toolId": "admin.set_agent_personal_mcp",
+      "input": { "agentId": "codex", "enabled": false },
+      "surface": "frontend",
+      "watch": "ineligible",
+      "note": "Uses the signed-in owner's settings controller and the same human confirmation when enabling access."
     },
     "frontend:chat.cancel_run": {
       "toolId": "chat.cancel_run",

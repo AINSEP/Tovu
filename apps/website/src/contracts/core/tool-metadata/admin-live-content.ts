@@ -2,6 +2,10 @@ import type { ToolMetadataById } from "@jini-ai/core";
 import type { ToolApprovalPolicy } from "@jini-ai/core/contracts/site/tool-metadata-approval-policy";
 
 export const adminLiveContentMetadata = {
+  "admin.set_agent_personal_mcp": {
+    search: { keywords: "personal tool servers switch toggle turn enable disable local CLI agent permissions" },
+    approval: { class: "edit", confirmation: "direct" },
+  },
   agent_plugin_memory_read: { approval: { class: "read", confirmation: "direct" } },
   site_transfer_context: { approval: { class: "read", confirmation: "direct" } },
   site_transfer_update: { approval: { class: "edit", confirmation: "direct" } },
