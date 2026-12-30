@@ -36,6 +36,8 @@ import { chatPatchFields, createOwnedConversation, deriveAssistantConversationTi
 import type { ChatHistoryStore, ChatMessage } from "@jini-ai/chat/core";
 
 import { requireAdminSession } from "#src/server/inbound/admin-http/dev-auth";
+import { currentCredential } from "#src/server/inbound/admin-http/dev-auth-session";
+import { sendChatMessageEvents } from "./assistant-chat-message-events.js";
 import { getAuthedPrincipal } from "#src/server/inbound/admin-http/admin-request-auth";
 import type { RouteDeps } from "#src/server/routes/types";
 import { runEventsForSave } from "@jini-ai/chat/core/run-events";
@@ -370,6 +372,14 @@ function listChatMessagesRoute({ deps, finalizer }: ChatsRouteContext, _optional
   return (req, res, next) => {
     const id = req.params.id;
     if (id === undefined) { respondToApiError({ res, code: "NOT_FOUND", message: "not found" }, { status: 404 }); return; }
+    if (req.query.watch === "1" && req.get("accept") === "text/event-stream") {
+      const principalId = getAuthedPrincipal(res).id;
+      void sendChatMessageEvents({ store: storeFor({ deps, res }), conversationId: id, res,
+        stillAuthenticated: async () => (await currentCredential({ deps, req }))?.principal.id === principalId,
+        report: error => chatLogger.warn({ message: "Could not watch saved messages" }, { error }),
+      }).catch(next);
+      return;
+    }
     const recovery = readChatRecoveryFailure({ finalizer });
     if (recovery) {
       void Promise.resolve()

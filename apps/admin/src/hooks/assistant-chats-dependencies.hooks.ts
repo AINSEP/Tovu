@@ -16,6 +16,7 @@ import {
   loadMessages,
   renameConversation,
   saveMessage,
+  subscribeMessages,
 } from "../lib/assistant-chats";
 import { WORKSPACE_ID } from "@jini-ai/admin/shell/lib/admin-http/config";
 import type { AssistantChatsPort } from "@jini-ai/admin/shell/hooks/assistant-chats-port.hooks";
@@ -56,6 +57,7 @@ export const defaultAssistantChatsPort: AssistantChatsPort = {
   deleteConversation,
   loadMessages,
   saveMessage,
+  subscribeMessages,
 };
 
 /**

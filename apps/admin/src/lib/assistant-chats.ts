@@ -112,6 +112,15 @@ export async function loadMessages({ conversationId }: { conversationId: string 
   return readHistory({ conversationId });
 }
 
+/** Re-read after reconnect in case a write happened between connections. */
+export function subscribeMessages({ conversationId, onChange }: { conversationId: string; onChange: () => void }, _optional = {}): () => void {
+  if (typeof EventSource !== "function") return () => {};
+  const source = new EventSource(`${CHAT_BASE_PATH}/${encodeURIComponent(conversationId)}/messages?watch=1`);
+  source.addEventListener("open", onChange);
+  source.addEventListener("message", onChange);
+  return () => source.close();
+}
+
 export async function saveMessage({ conversationId, message }: { conversationId: string; message: ChatMessage }, _optional: Record<string, never> = {}): Promise<void> {
   await authenticatedAdminRequest(
     { path: `/${encodeURIComponent(conversationId)}/messages/${encodeURIComponent(message.id)}`, method: "PUT", body: message },

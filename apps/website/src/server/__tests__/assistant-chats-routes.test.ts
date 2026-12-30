@@ -481,3 +481,53 @@ test("with the site's bulk-deletion store, the module's own preview store issues
   assert.equal(replayed.status, 409);
   assert.equal(((await replayed.json()) as { code: string }).code, "PREVIEW_EXPIRED");
 });
+
+async function readChatChange({ reader }: { reader: ReadableStreamDefaultReader<Uint8Array> }) {
+  let frame = "";
+  const decoder = new TextDecoder();
+  do {
+    const next = await reader.read();
+    if (next.done) throw new Error("The chat stream closed before its change event");
+    frame += decoder.decode(next.value, { stream: true });
+  } while (!frame.includes("data: {}\n\n"));
+}
+
+test("the saved-chat feed observes writes from a tab and a background store and keeps history on reconnect", async t => {
+  const deps = createRouteDeps();
+  const app = buildApp(deps);
+  const { baseUrl, cookie } = await bootAuthenticated(app, t);
+  const { user } = await (await fetch(`${baseUrl}/api/admin/v1/auth/me`, { headers: { cookie } })).json() as { user: { id: string } };
+  const foreign = await loginAsBarePrincipal(deps, baseUrl);
+  const { conversation } = await (await api(baseUrl, cookie, "", { method: "POST", body: "{}" })).json() as { conversation: { id: string } };
+  const messagesPath = `/${conversation.id}/messages`;
+  const watch = (ownerCookie: string, signal: AbortSignal) => api(baseUrl, ownerCookie, messagesPath + "?watch=1", {
+    headers: { accept: "text/event-stream" }, signal,
+  });
+  const firstConnection = new AbortController();
+  t.after(() => firstConnection.abort());
+  const response = await watch(cookie, AbortSignal.any([firstConnection.signal, AbortSignal.timeout(12_000)]));
+  assert.match(response.headers.get("content-type") ?? "", /^text\/event-stream/, "the message route opens an event stream");
+  assert.ok(response.body, "the opened stream has a body");
+  const reader = response.body.getReader();
+
+  const denied = await watch(foreign, AbortSignal.timeout(3_000));
+  assert.equal(denied.status, 404, "the feed cannot watch another owner's chat");
+  const save = await api(baseUrl, cookie, messagesPath + "/tab-message", {
+    method: "PUT", body: JSON.stringify({ role: "user", content: "Saved from a tab", createdAt: 1 }),
+  });
+  assert.equal(save.status, 200, "the existing route saves the message");
+  await readChatChange({ reader });
+  firstConnection.abort();
+
+  const background = deps.chatHistory({ kind: "user", workspaceId: deps.workspaceId, userId: user.id });
+  await background.appendMessage({ conversationId: conversation.id, message: { id: "during-drop", role: "assistant", content: "Saved during disconnect", createdAt: 2 } });
+  const secondConnection = new AbortController();
+  t.after(() => secondConnection.abort());
+  const reopened = await watch(cookie, AbortSignal.any([secondConnection.signal, AbortSignal.timeout(12_000)]));
+  assert.ok(reopened.body, "the watch reconnects");
+  const reopenedReader = reopened.body.getReader();
+  const { messages } = await (await api(baseUrl, cookie, messagesPath)).json() as { messages: { id: string }[] };
+  assert.deepEqual(messages.map(message => message.id), ["tab-message", "during-drop"], "reloading after reconnect retrieves every saved message");
+  await background.appendMessage({ conversationId: conversation.id, message: { id: "background", role: "assistant", content: "Saved after reconnect", createdAt: 3 } });
+  await readChatChange({ reader: reopenedReader });
+});
