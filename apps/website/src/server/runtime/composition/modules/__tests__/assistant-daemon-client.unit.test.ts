@@ -667,3 +667,18 @@ test("a refused chat close says closing failed and keeps the status and reason f
     ["[assistant] live chats were not closed; the idle time will close them", reason],
   ]);
 });
+
+test("best-effort daemon cancellation keeps the redacted transport reason", async t => {
+  const token = "sample-daemon-capability";
+  const runId = "sample-run-coordinate";
+  withEnv(t, { JINI_AGENT_DAEMON_URL: "http://127.0.0.1:4319", [TOKEN_ENV]: token });
+  t.mock.method(globalThis, "fetch", async () => { throw new Error(`Socket closed for ${runId} with ${token}`); });
+  const log = t.mock.method(console, "error", () => {});
+
+  cancelDaemonRunBestEffort({ req: fakeReq({ originalUrl: "/x", method: "GET" }), res: fakeRes().res, daemonRunId: runId });
+  await new Promise<void>(resolve => setImmediate(resolve));
+  assert.equal(log.mock.callCount(), 1);
+  const diagnostic = log.mock.calls.at(0)?.arguments.join(" ") ?? "";
+  assert.match(diagnostic, /Socket closed/);
+  assert.doesNotMatch(diagnostic, /sample-daemon-capability|sample-run-coordinate/);
+});
