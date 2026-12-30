@@ -1,4 +1,5 @@
-import { CHOOSE_WORKING_FOLDER_CAPABILITY } from "@tovu/contracts/admin-chat-actions";
+import { prepareApiKeyPrincipal } from "../features/security/api-key-principal-chat";
+import { CHOOSE_WORKING_FOLDER_CAPABILITY, PREPARE_API_KEY_PRINCIPAL_CAPABILITY } from "@tovu/contracts/admin-chat-actions";
 import { requestChatFolderPicker } from "../features/fs-files/chat-folder-picker";
 /**
  * @file The `"admin."` capability executors the admin page bridge serves (`App.hooks.ts`'s
@@ -78,6 +79,7 @@ export function buildAdminCapabilityExecutors(
 ): Record<string, (capabilityId: string, input: Record<string, unknown>) => Promise<unknown>> {
   return {
     "admin.": async (capabilityId: string, input: Record<string, unknown>) => {
+      if (capabilityId === PREPARE_API_KEY_PRINCIPAL_CAPABILITY.id) return prepareApiKeyPrincipal({ input });
       if (capabilityId === CHOOSE_WORKING_FOLDER_CAPABILITY.id) return requestChatFolderPicker({ input });
       if (capabilityId === AGENT_PERSONAL_MCP_CAPABILITY.id) return requestPersonalMcpChange({ input });
       if (capabilityId === PUBLISH_CONTENT_CAPABILITY.id) {

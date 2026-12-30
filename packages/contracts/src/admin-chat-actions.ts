@@ -7,3 +7,11 @@ export const CHOOSE_WORKING_FOLDER_CAPABILITY = {
   risk: "write",
   surface: "session",
 } as const satisfies CapabilityDef;
+
+export const PREPARE_API_KEY_PRINCIPAL_CAPABILITY = {
+  id: "admin.prepare_api_key_principal",
+  description: "Prepare a grantless machine principal for an API key using the attached authenticated admin session. Pass a display name, such as the service using the principal. Returns its ID and status. Key issuance and permission grants are separate administrative actions.",
+  inputSchema: { type: "object", properties: { displayName: { type: "string" } }, required: ["displayName"], additionalProperties: false },
+  risk: "write",
+  surface: "session",
+} as const satisfies CapabilityDef;
