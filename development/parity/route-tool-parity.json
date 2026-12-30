@@ -1062,8 +1062,10 @@
       ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/policies/:policyId/permissions": {
-      "gap": "no tool adds a permission to a custom policy (identity_policy_update only renames)",
-      "issue": "TOVU-PARITY-POST-POLICIES-POLICYID-PERMISSIONS"
+      "tools": [
+        "identity_policy_add_permission"
+      ],
+      "note": "Uses the admin route's checks for issuer authority, reserved permissions and mutable policies."
     },
     "DELETE /api/admin/v1/workspaces/:workspaceId/policies/:policyId/permissions/:policyPermissionId": {
       "gap": "no tool removes a permission from a custom policy",

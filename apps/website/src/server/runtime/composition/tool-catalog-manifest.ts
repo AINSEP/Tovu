@@ -77,6 +77,7 @@ import { processServerLogSource } from "#src/features/server-logs/process-source
 import { contributeObservabilityTools } from "@jini-ai/observability/tool-registrations";
 import { renderPostPreview } from "#src/server/runtime/composition/admin-http/post-preview";
 import { TemplatePreviewRenderError } from "@jini-ai/cms/admin-http/routes/posts/template-preview-render";
+import { contributePolicyPermissionTools } from "./policy-permission-tools.js";
 import { contributeIdentityPolicyListPermissionsTools } from "@jini-ai/user-management/identity/permission-list-tool";
 import { contributeSitesListTools } from "#src/features/sites/index";
 import { contributePublishContentDisconnectTools } from "#src/features/publish-content/disconnect-tool";
@@ -616,6 +617,7 @@ function installResourceTools(contributions: AssistantToolContributions, { deplo
   }) });
   contributions.contributors.register({ contribution: contributeFormsTools({ deriveDuplicateName }) });
   contributions.contributors.register({ contribution: contributeIdentityTools() });
+  contributions.contributors.register({ contribution: contributePolicyPermissionTools() });
   contributions.contributors.register({ contribution: contributeWebhooksTools() });
   installMediaTools({ contributions, mediaVideoPorts, mediaConversionPorts });
   contributions.contributors.register({ contribution: createMembersToolContributor({ catalog: membersAgentToolCatalog, hostReads: contentReadVocabulary, mailTransport: membersMailTransport }, {}) });

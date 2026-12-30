@@ -35,7 +35,13 @@ export function buildGatedIdentityRegistrations(
     outcomeApp: { appName: "tovu-identity-user-create-outcome", appVersion: "1" },
     notConfirmedResult, approvalToolHandler,
     buildIdentityRegistrations, identityDerivedRisk, normalizeUsername, parseIdentityToolInput, createUsernameChangePort, SelfDeleteError,
-  }, surfaces);
+  }, surfaces).map(registration => registration.descriptor.id === "identity_policy_create" ? {
+    ...registration, descriptor: {
+      ...registration.descriptor,
+      description: registration.descriptor.description?.replace(
+        "adding permissions to a policy is human-UI-only, not agent-callable", "use identity_policy_add_permission to add a grant"),
+    },
+  } : registration);
 }
 
 export function contributeIdentityTools(): ToolContributor<TovuIdentityToolDeps, ChatDeleteSurfaceDeps> {
