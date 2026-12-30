@@ -48,6 +48,7 @@ const TOVU_ENV_GROUPS = {
     TOVU_ADMIN_DEV_PROXY_URL: optionalText({ description: "is the development admin proxy origin." }),
     TOVU_AI_TRACE_PATH: optionalText({ description: "is the destination for an explicitly enabled development trace." }),
     TOVU_AI_TRACE_SCENARIO: optionalText({ description: "labels the development trace scenario." }),
+    TOVU_BUILD_SHA: optionalText({ description: "identifies the build when no packaged runtime manifest does." }),
     TOVU_DESKTOP_CLI_PARENT_PID: optionalText({ description: "identifies the desktop process owning the CLI child." }),
     TOVU_DEV_SUPERVISOR_PID: optionalText({ description: "identifies the local development supervisor." }),
     TOVU_IMAGE_TAG: optionalText({ description: "identifies the running image build." }),

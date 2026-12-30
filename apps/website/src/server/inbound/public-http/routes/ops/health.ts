@@ -1,7 +1,6 @@
 import type { Express } from "express";
 import { asyncRoute } from "@jini-ai/http-kit";
-import { resolveProductRoot } from "#src/platform/site-dir/product-root";
-import { readBuildCommit } from "#src/server/runtime/composition/build-release";
+import { processBuildCommit, readBuildCommit } from "#src/server/runtime/composition/build-release";
 
 import type { BootModuleResult, ModuleLifecycleStatus } from "@jini-ai/core/contracts/site/lifecycle-boot-lifecycle";
 import { getReadinessSnapshot, isAssistantDaemonKnownFailed } from "#src/server/runtime/lifecycle/readiness-state";
@@ -30,9 +29,10 @@ type NoDepsRouteRegistrar = (required: { app: Express }, optional?: { productRoo
  * connect to the daemon's own port cannot make that distinction, since a leaked port can still be
  * squatted by an unrelated, healthy-looking orphaned process from a previous run.
  */
-export const registerReadyzRoute: NoDepsRouteRegistrar = ({ app }, { productRoot = resolveProductRoot({}), databaseReadable } = {}) => {
+export const registerReadyzRoute: NoDepsRouteRegistrar = ({ app }, { productRoot, databaseReadable } = {}) => {
   // Read the packaged commit at registration so both readiness outcomes identify the same build.
-  const buildCommit = readBuildCommit({ productRoot });
+  // Use the same process identity that startup records and Deployment History displays.
+  const buildCommit = productRoot === undefined ? processBuildCommit({}) : readBuildCommit({ productRoot });
   app.get("/readyz", asyncRoute({ handler: async (_req, res) => {
     if (buildCommit) res.set("X-Build-Commit", buildCommit);
     const snapshot = getReadinessSnapshot();

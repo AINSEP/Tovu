@@ -353,9 +353,12 @@ test("scope stays available after run rehydration fails and records the bootstra
     assert.equal(response.status, 200);
     const body = await response.json();
     assert.deepEqual(body, { runs: [] });
-    assert.equal(errors.mock.calls.filter(call => call.arguments[0] === "[agent-daemon] lifecycle.rehydrate() failed").length, 1);
-    assert.deepEqual(errors.mock.calls.find(call => call.arguments[0] === "[agent-daemon] lifecycle.rehydrate() failed")?.arguments,
-      ["[agent-daemon] lifecycle.rehydrate() failed", fault]);
+    const failures = errors.mock.calls.filter(call => String(call.arguments[0]).includes("[agent-daemon] lifecycle.rehydrate() failed"));
+    assert.equal(failures.length, 1);
+    assert.equal(failures[0]?.arguments.length, 1);
+    const { level, event, message } = JSON.parse(String(failures[0]?.arguments[0]));
+    assert.deepEqual({ level, event }, { level: "error", event: "assistant.scope" });
+    assert.match(message, /lifecycle\.rehydrate\(\) failed.*retained attempts could not be loaded/);
   } finally { await h.close(); }
 });
 
@@ -1023,10 +1026,13 @@ test("a site settings read that fails at run start is reported and the run still
     controls.getEffectiveError = fault;
     const runId = await h.start("instructions-offline");
     await until(() => controls.overlays.has(runId));
-    const lines = errors.mock.calls.filter(call => String(call.arguments[0]).startsWith("[assistant]")).map(call => call.arguments);
+    // The logger writes each record as one JSON line.
+    const records = errors.mock.calls.map(call => String(call.arguments[0])).filter(line => line.startsWith("{"))
+      .map(line => JSON.parse(line) as { message?: string });
+    const lines = records.filter(record => record.message?.startsWith("[assistant]"));
     assert.equal(lines.length, 1);
-    assert.match(String(lines[0]![0]), /^\[assistant\] Custom instructions could not be read\. This run is using no custom instructions\. \(error ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}\)$/);
-    assert.equal(lines[0]![1], "Error", "the log names the error type; the fault itself goes to the incident record");
+    assert.match(String(lines[0]!.message), /^\[assistant\] Custom instructions could not be read\. This run is using no custom instructions\. \(error ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}\) Error$/, "the log names the error type; the fault itself goes to the incident record");
+    assert.ok(!JSON.stringify(records).includes(fault.message), "the fault text stays out of the log");
     assert.equal(incidents.reports.length, 1);
     assert.strictEqual(incidents.reports[0]?.error, fault);
     assert.deepEqual(controls.launches.map(run => run.runId), [runId]);

@@ -2,14 +2,14 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod/v3";
-import { refusalReason } from "../shared/refusal-reason.js";
+import { fetchDaemonText } from "../shared/refusal-reason.js";
 import { redactedFailureText } from "#src/platform/failure-text";
-import { FEDERATED_TOOL_CATALOG_PATH, FEDERATED_TOOL_ID_PREFIX } from "#src/contracts/core/federated-tool-catalog";
+import { FEDERATED_TOOL_CATALOG_PATH, FEDERATED_TOOL_ID_PREFIX, LOCAL_TOOL_IDS_HEADER } from "#src/contracts/core/federated-tool-catalog";
 import type { ToolDescriptor, ToolRegistry } from "@jini-ai/core";
 import { createRemoteToolExecutor } from "@jini-ai/daemon";
-import { fetchTextWithTimeout, ResponseLimitExceededError } from "@jini-ai/platform/fetch-with-timeout";
+import { ResponseLimitExceededError } from "@jini-ai/platform/fetch-with-timeout";
 import { buildToolCatalogQuery } from "#src/assistant/tool-catalog-query";
-import { createPrefixToolFamilyPort } from "@jini-ai/daemon/http";
+import { createPrefixToolFamilyPort, TOOL_CATALOG_ROUTE_PATH } from "@jini-ai/daemon/http";
 import { buildComponentCatalogQuery, chartCatalogManifests } from "#src/assistant/component-catalog-query";
 import type { DaemonCallContext } from "@jini-ai/daemon/daemon-call-context";
 import { withToolCatalogAudit } from "#src/assistant/tool-audit-preset";
@@ -109,23 +109,30 @@ type DaemonSiteToolsState = ReturnType<typeof createDaemonSiteToolsState>;
   /** One timed, byte-bounded read. Redirects are refused so the private bearer cannot leave the site.
    * Uses Jini's existing body-limit/timeout owner and process TLS trust roots; never retries.
    * @complexity O(b) time/space, capped at 1 MiB components / 16 MiB tool descriptors. */
-  async function read(state: DaemonSiteToolsState, { path, query, maxResponseBytes }: { path: string; query: Record<string, string>; maxResponseBytes: number }): Promise<unknown> {
+  async function read(state: DaemonSiteToolsState, { path, query, maxResponseBytes }: { path: string; query: Record<string, string>; maxResponseBytes: number }, { localToolIds }: { localToolIds?: URLSearchParams } = {}): Promise<unknown> {
     const url = new URL(path, state.baseUrl);
     url.search = new URLSearchParams(query).toString();
     try {
-      const { response, text } = await fetchTextWithTimeout({ url, timeoutMs: 15_000,
-        init: { headers: { authorization: `Bearer ${state.token}` }, cache: "no-store", redirect: "error" } },
-      { ...(state.optional.fetch ? { fetch: state.optional.fetch } : {}), maxResponseBytes, strictUtf8: true });
-      if (!response.ok) throw new Error(`site catalog refused (${response.status})${refusalReason({ text }, { exactSecrets: [state.token] })}`);
+      const headers = new Headers({ authorization: `Bearer ${state.token}` });
+      if (localToolIds?.size) headers.set(LOCAL_TOOL_IDS_HEADER, localToolIds.toString());
+      const { response, text, reason } = await fetchDaemonText({ url, timeoutMs: 15_000, maxResponseBytes,
+        init: { headers, cache: "no-store", redirect: "error" } },
+      { ...(state.optional.fetch ? { fetch: state.optional.fetch } : {}), exactSecrets: [state.token], strictUtf8: true });
+      if (!response.ok) throw new Error(`site catalog refused (${response.status})${reason}`);
       return JSON.parse(text) as unknown;
     } catch (error) {
-      // JSON parser messages may quote the catalog payload.
-      const detail = error instanceof SyntaxError ? "The site returned malformed JSON." : redactedFailureText({ error }, { exactSecrets: [state.token] });
-      (state.optional.console ?? console).warn(`[agent-daemon] site catalog unavailable: ${path}`, detail);
-      if (!(error instanceof ResponseLimitExceededError)) throw error;
-      const what = path === "/internal/component-catalog" ? "components" : "tools";
-      throw new SiteCatalogTooLargeError({ what, limitBytes: error.limitBytes });
+      throw reportReadFailure(state, { path, error });
     }
+  }
+
+  /** Log a failed catalog read and return the error the caller sees. */
+  function reportReadFailure(state: DaemonSiteToolsState, { path, error }: { path: string; error: unknown }): unknown {
+    // JSON parser messages may quote the catalog payload.
+    const detail = error instanceof SyntaxError ? "The site returned malformed JSON." : redactedFailureText({ error }, { exactSecrets: [state.token] });
+    (state.optional.console ?? console).warn(`[agent-daemon] site catalog unavailable: ${path}`, detail);
+    if (!(error instanceof ResponseLimitExceededError)) return error;
+    const what = path === "/internal/component-catalog" ? "components" : "tools";
+    return new SiteCatalogTooLargeError({ what, limitBytes: error.limitBytes });
   }
 
   /** Refresh on every start, retaining an existing entry only while another run of its principal
@@ -140,11 +147,18 @@ type DaemonSiteToolsState = ReturnType<typeof createDaemonSiteToolsState>;
     } catch (error) { if (state.runs.get(runId) === entry) finish(state, { runId }); throw error; }
   }
 
+  /** Use the same shadowing policy for the initial catalog and subsequent polls. */
+  function localCatalogIds({ localRegistry }: Pick<DaemonSiteToolsState, "localRegistry">, _optional = {}): URLSearchParams {
+    const ids = new URLSearchParams();
+    for (const tool of localRegistry.list({})) ids.append("id", tool.id);
+    return ids;
+  }
+
   /** A live run's poll. Only a tool server's tools change mid-run, so read just those and fetch the
    * whole catalog when they differ from what this principal already holds. */
   async function refreshChangedTools(state: DaemonSiteToolsState, { runId }: { runId: string }, _optional = {}): Promise<void> {
     const { principalId } = live(state, { runId });
-    const { tools } = toolResponse.parse(await read(state, { path: FEDERATED_TOOL_CATALOG_PATH, query: { runId, principalId }, maxResponseBytes: 16 * 1024 * 1024 }));
+    const { tools } = toolResponse.parse(await read(state, { path: FEDERATED_TOOL_CATALOG_PATH, query: { runId, principalId }, maxResponseBytes: 16 * 1024 * 1024 }, { localToolIds: localCatalogIds(state) }));
     const held = state.principals.get(principalId)?.tools.filter(tool => tool.id.startsWith(FEDERATED_TOOL_ID_PREFIX));
     if (isDeepStrictEqual(held, tools)) return;
     await refreshTools(state, { runId });
@@ -155,7 +169,8 @@ type DaemonSiteToolsState = ReturnType<typeof createDaemonSiteToolsState>;
     const entry = live(state, { runId });
     const { principalId } = entry;
     const revision = ++state.revision;
-    const parsed = toolResponse.parse(await read(state, { path: "/internal/tool-catalog", query: { runId, principalId }, maxResponseBytes: 16 * 1024 * 1024 }));
+    const localToolIds = localCatalogIds(state);
+    const parsed = toolResponse.parse(await read(state, { path: TOOL_CATALOG_ROUTE_PATH, query: { runId, principalId }, maxResponseBytes: 16 * 1024 * 1024 }, { localToolIds }));
     if (state.runs.get(runId) !== entry) throw new Error("a live run is required for site discovery");
     const current = state.principals.get(principalId);
     if (current && current.revision > revision) return;
@@ -225,8 +240,8 @@ type DaemonSiteToolsState = ReturnType<typeof createDaemonSiteToolsState>;
 
   async function preparePlugins<T>(state: DaemonSiteToolsState, { runId, body, schema }: { runId: string; body: Record<string, unknown>; schema: z.ZodType<T> }, { signal }: { signal?: AbortSignal | undefined } = {}): Promise<T> {
     const entry = live(state, { runId });
-    const { response, text } = await postPreflight(state, { body, timeoutMs: 10 * 60_000 }, { signal });
-    if (!response.ok) throw new Error(`site plugin preparation is unavailable (${response.status})${refusalReason({ text }, { exactSecrets: [state.token] })}`);
+    const { response, text, reason } = await postPreflight(state, { body, timeoutMs: 10 * 60_000 }, { signal });
+    if (!response.ok) throw new Error(`site plugin preparation is unavailable (${response.status})${reason}`);
     if (state.runs.get(runId) !== entry) throw new Error("a live run is required for site discovery");
     return schema.parse(JSON.parse(text));
   }
@@ -245,17 +260,17 @@ type DaemonSiteToolsState = ReturnType<typeof createDaemonSiteToolsState>;
       if (signal?.aborted || state.runs.get(runId) !== entry) throw error;
       reply = await send();
     }
-    if (!reply.response.ok) throw new Error(`site plugin guidance could not be recorded (${reply.response.status})${refusalReason({ text: reply.text }, { exactSecrets: [state.token] })}`);
+    if (!reply.response.ok) throw new Error(`site plugin guidance could not be recorded (${reply.response.status})${reply.reason}`);
     if (state.runs.get(runId) !== entry) throw new Error("a live run is required for site discovery");
     return commitResponse.parse(JSON.parse(reply.text));
   }
 
   /** Authenticated, bounded, uncached, no-redirect POST to the one preflight path. */
   function postPreflight(state: DaemonSiteToolsState, { body, timeoutMs }: { body: Record<string, unknown>; timeoutMs: number }, { signal }: { signal?: AbortSignal | undefined } = {}) {
-    return fetchTextWithTimeout({ url: new URL("/internal/agent-plugin-preflight", state.baseUrl), timeoutMs,
+    return fetchDaemonText({ url: new URL("/internal/agent-plugin-preflight", state.baseUrl), timeoutMs, maxResponseBytes: 1024 * 1024,
       init: { method: "POST", headers: { authorization: `Bearer ${state.token}`, "content-type": "application/json" },
         body: JSON.stringify(body), ...(signal ? { signal } : {}), cache: "no-store", redirect: "error" } },
-    { ...(state.optional.fetch ? { fetch: state.optional.fetch } : {}), maxResponseBytes: 1024 * 1024, strictUtf8: true });
+    { ...(state.optional.fetch ? { fetch: state.optional.fetch } : {}), exactSecrets: [state.token], strictUtf8: true });
   }
 
   /** The live run's principal catalog, never audited. Fails closed when the run or its catalog is gone. */

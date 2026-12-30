@@ -34,6 +34,7 @@ import { buildToolCatalogQuery, listToolCatalogEntries } from "./tool-catalog-qu
 import { createChatDeleteScope, ALL_CHAT_DELETE_TOOLS } from "./permanent-delete-tool-gate.js";
 import { readChatPermanentDeletesPolicy } from "./permanent-delete-settings.js";
 import { isChatToolAllowed } from "./assistant-permanent-deletes-policy.js";
+import { createDiscoveryRegistry } from "./chat-discovery-registry.js";
 import { chatDeleteRefusal } from "../contracts/core/chat-delete-grant.js";
 import { PERMANENT_DELETE_TOOL_IDS } from "../contracts/headless/index.js";
 import type { AssistantPermanentDeletesPolicy } from "@jini-ai/core/contracts/site/headless-assistant-permanent-deletes-policy";
@@ -168,20 +169,6 @@ async function hiddenOwnerTools({ options, principalId }: { options: DiscoveryOp
     for (const id of LOCAL_ACCESS_TOOL_IDS) hidden.add(id);
   }
   return hidden;
-}
-
-/** Stable discovery-filter port of `createChatDeleteScope`'s scope. */
-type ChatDeleteDiscoveryScope = Pick<ReturnType<typeof createChatDeleteScope>, "policy">;
-
-// Discovery view only: Jini authorizes invocations against the inner registry's WeakMap
-// identity. Executors must use `registry`, never this filtered view.
-function createDiscoveryRegistry(required: { readonly registry: ToolRegistry; readonly deleteScope: ChatDeleteDiscoveryScope }): ToolRegistry {
-  const { registry, deleteScope } = required;
-  return {
-    register: registry.register,
-    has: ({ toolId }) => registry.has({ toolId }) && isChatToolAllowed({ toolId, policy: deleteScope.policy() }),
-    list: (...args) => registry.list(...args).filter(tool => isChatToolAllowed({ toolId: tool.id, policy: deleteScope.policy() })),
-  };
 }
 
 function createSurfaceConnectionSource(required: { readonly routeDeps: AdminCommandSurfaceDeps; readonly desktop: DesktopMcpRuntime }): StoredExternalMcpConnectionSource {
@@ -547,7 +534,7 @@ function bindCommandSurface({ registry, visibleRegistry, deleteScope, executor, 
   };
 }
 
-function createSurfaceDaemonCalls({ executor, visibleRegistry, deleteScope, syncInstalled, options }: { executor: ToolExecutor; visibleRegistry: ToolRegistry; deleteScope: ReturnType<typeof createChatDeleteScope>; syncInstalled: () => Promise<void>; options: DiscoveryOptions }): AdminCommandSurface['daemonCalls'] {
+function createSurfaceDaemonCalls({ executor, visibleRegistry, deleteScope, syncInstalled, options }: { executor: ToolExecutor; visibleRegistry: ReturnType<typeof createDiscoveryRegistry>; deleteScope: ReturnType<typeof createChatDeleteScope>; syncInstalled: () => Promise<void>; options: DiscoveryOptions }): AdminCommandSurface['daemonCalls'] {
   return {
       executor: {
         ...executor,
@@ -564,7 +551,10 @@ function createSurfaceDaemonCalls({ executor, visibleRegistry, deleteScope, sync
       listToolsFor: async ({ principalId }) => {
         await syncInstalled();
         const hidden = await hiddenOwnerTools({ options, principalId });
-        return deleteScope.fresh({ principalId, run: () => visibleRegistry.list({}).filter(tool => !hidden.has(tool.id)) });
+        return deleteScope.fresh({ principalId, run: async () => {
+          const visible = await visibleRegistry.listForModel({ principal: { id: principalId } });
+          return visible.filter(tool => !hidden.has(tool.id));
+        } });
       },
     };
 }

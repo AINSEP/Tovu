@@ -184,10 +184,36 @@ for (const [label, makeRoot] of ROOTS) {
     assert.equal((await row(deps, "p-reg")).bodyHtml, TWO);
   });
 
+  test(`${label}: an HTML edit cannot implicitly convert a saved rich-text page`, async (t) => {
+    const deps = await makeRoot(t);
+    const version = await seedPage(deps, "p-rich-text");
+    const before = await row(deps, "p-rich-text");
+    await assert.rejects(
+      () => call(deps, "pages_write_html", { id: "p-rich-text", html: NEXT, expectedVersion: version }),
+      { name: "ToolInputError", message: /rich text.*content_read\.content_post.*content_post_update.*convertRichText/s },
+    );
+    assert.deepEqual(await row(deps, "p-rich-text"), before);
+    assert.deepEqual(await pageHtmlSets(deps), []);
+  });
+
+  test(`${label}: the editor's empty paragraph does not require explicit HTML conversion`, async t => {
+    const deps = await makeRoot(t);
+    const id = "p-editor-empty";
+    await createPost({ deps: { reservedSegments: RESERVED_SEGMENTS, repo: deps.postRepo, clock: deps.clock },
+      input: { workspaceId: deps.workspaceId, id, title: "Empty landing page", kind: "page",
+        bodyJson: { type: "doc", content: [{ type: "paragraph" }] } } });
+    const before = await row(deps, id);
+    const written = await call(deps, "pages_write_html", { id, html: NEXT, expectedVersion: before.version });
+    assert.equal(written.written, true);
+    assert.equal((await row(deps, id)).bodyFormat, "html");
+    assert.equal((await call(deps, "change_sets_revert", { changeSetId: written.changeSetId })).reverted, true);
+    assert.deepEqual((await row(deps, id)).bodyJson, before.bodyJson);
+  });
+
   test(`${label}: a first full HTML write preserves the prior doc for scoped undo`, async (t) => {
     const deps = await makeRoot(t);
     const version = await seedPage(deps, "p-doc");
-    const written = await call(deps, "pages_write_html", { id: "p-doc", html: NEXT, expectedVersion: version });
+    const written = await call(deps, "pages_write_html", { id: "p-doc", html: NEXT, expectedVersion: version, convertRichText: true });
     assert.equal((await row(deps, "p-doc")).bodyFormat, "html");
     assert.equal((await call(deps, "change_sets_revert", { changeSetId: written.changeSetId })).reverted, true);
     const after = await row(deps, "p-doc");
@@ -454,4 +480,54 @@ test("change-set failure rolls the real writer and revisions back together", asy
   assert.deepEqual(await deps.postRepo.listRevisions({ workspaceId: deps.workspaceId, postId: "p-fail" }), revisionsBefore);
   assert.deepEqual(await deps.entryRefsRepo.findBySource({ workspaceId: deps.workspaceId, sourceEntryId: "p-fail" }), refsBefore);
   assert.deepEqual(await drain(), [], "no outbox row survives the rolled-back write");
+});
+
+test("sqlite root: an assistant edit preserves existing video and iframe embeds unless removal is explicit", async t => {
+  const deps = await sqliteRoot(t);
+  const video = '<video controls><source src="/media/clip.mp4" type="video/mp4"></video>';
+  const frame = '<iframe title="Studio video" src="https://player.example.test/watch"></iframe>';
+  const initial = TWO.replace("<p>A</p>", video + "<p>A</p>" + frame);
+  const version = await seedPage(deps, "p-video", initial);
+  const input = { id: "p-video", expectedVersion: version, regionId: "a", html: "<p>Updated</p>" };
+  await assert.rejects(() => call(deps, "pages_write_region", input),
+    { name: "ToolInputError", message: /video or iframe.*removeMediaEmbeds/ });
+  await assert.rejects(() => call(deps, "pages_write_html", { id: input.id, expectedVersion: version, html: TWO }),
+    { name: "ToolInputError", message: /video or iframe.*removeMediaEmbeds/ });
+  assert.equal((await row(deps, input.id)).bodyHtml, initial);
+  assert.equal((await pageHtmlSets(deps)).length, 0);
+
+  const kept = await call(deps, "pages_write_region", { ...input, html: frame + "<p>Updated</p>" + video });
+  assert.equal(kept.written, true);
+  const removed = await call(deps, "pages_write_region", { ...input, expectedVersion: kept.version, removeMediaEmbeds: true });
+  assert.equal(removed.written, true);
+  assert.match(String(removed.warning), /Removed 2 video or iframe embeds/);
+  assert.doesNotMatch((await row(deps, input.id)).bodyHtml ?? "", /<(?:video|iframe)/);
+});
+
+test("sqlite root: an assistant edit preserves a video embedded from the Media library", async t => {
+  const deps = await sqliteRoot(t);
+  const { workspaceId } = deps;
+  const sha256 = "e".repeat(64);
+  const id = "managed-video";
+  const now = new Date(deps.clock.nowMs()).toISOString();
+  await deps.assetBlobRepo.save({ id: "studio-bytes", workspaceId, sha256, storageKey: "studio.mp4",
+    createdByPrincipal: PRINCIPAL, createdAt: now, status: "active" });
+  await deps.mediaRepo.save({ id, slug: "studio-clip", workspaceId, title: "Studio clip",
+    source: { sha256 }, alt: "", caption: "", credit: "", status: "active", createdAt: now,
+    updatedAt: now, version: 1, width: null, height: null, cssClass: null, htmlAttributes: null, captions: null });
+  assert.ok(deps.mediaContentTypeStore, "the composed deps provide the media content-type store");
+  await deps.mediaContentTypeStore.set({ workspaceId, sha256, contentType: "video/mp4" });
+  const player = '<div data-embed-config=\'{"type":"media","slug":"studio-clip"}\'></div>';
+  const canonical = '<div data-embed-config=\'{"type":"media","id":"managed-video"}\'></div>';
+  const initial = TWO.replace("<p>A</p>", player + "<p>A</p>");
+  const version = await seedPage(deps, "p-managed-video", initial);
+  const input = { id: "p-managed-video", expectedVersion: version, regionId: "a", html: "<p>Updated</p>" };
+  await assert.rejects(() => call(deps, "pages_write_region", input),
+    { name: "ToolInputError", message: /video or iframe.*removeMediaEmbeds/ });
+  assert.equal((await row(deps, input.id)).bodyHtml, initial);
+
+  const kept = await call(deps, "pages_write_region", { ...input, html: canonical + input.html });
+  assert.equal(kept.written, true, "changing a slug reference to the same asset ID preserves the player");
+  const removed = await call(deps, "pages_write_region", { ...input, expectedVersion: kept.version, removeMediaEmbeds: true });
+  assert.match(String(removed.warning), /Removed 1 video or iframe embed/);
 });

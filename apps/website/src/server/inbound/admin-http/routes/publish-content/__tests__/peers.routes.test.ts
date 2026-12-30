@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import express from "express";
+import { createNoopObservabilityPort, type ObservabilityPort } from "@jini-ai/core/contracts/observability";
 import type { NextFunction, Request, Response } from "express";
 
 import { InMemoryKeyring } from "#src/features/webhooks/keyring.env";
@@ -34,7 +35,7 @@ const BASE = `/api/admin/v1/workspaces/${WORKSPACE_ID}/publish-content/peers`;
 const API_KEY = "tovu_live_0123456789abcdef";
 
 function buildApp(
-  options: { allow?: boolean; allowedPermissions?: readonly string[]; repo?: InMemoryPublishContentPeerRepo; httpClient?: HttpClientPort } = {}
+  options: { allow?: boolean; allowedPermissions?: readonly string[]; repo?: InMemoryPublishContentPeerRepo; httpClient?: HttpClientPort; observability?: ObservabilityPort } = {}
 ): { app: express.Express; askedPermissions: string[]; repo: InMemoryPublishContentPeerRepo } {
   const askedPermissions: string[] = [];
   const repo = options.repo ?? new InMemoryPublishContentPeerRepo();
@@ -70,7 +71,8 @@ function buildApp(
     next();
   });
   registerPublishContentPeerRoutes({ errors: createRouteIncidentReporter().errors, app, deps });
-  registerPublishContentPeerTransportRoutes({ errors: createRouteIncidentReporter().errors, app, deps });
+  const errors = createRouteIncidentReporter().errors;
+  registerPublishContentPeerTransportRoutes({ errors: { ...errors, observability: options.observability ?? errors.observability }, app, deps });
   return { app, askedPermissions, repo };
 }
 
@@ -466,6 +468,29 @@ test("push/execute forwards overwriteEntityKeys to the peer's own /import/execut
   assert.deepEqual(executeBody, { bundleId: "b1", confirmationToken: "t1", overwriteEntityKeys: ["post:p1"] });
 });
 
+
+test("peer publish records a completed operation without peer or bundle details", async t => {
+  const completed: unknown[] = [];
+  const observability: ObservabilityPort = { ...createNoopObservabilityPort({}),
+    trackOperation(input) {
+      return { run: work => work(), end: outcome => { if (input.name === "site.publish.peer") completed.push({ input, outcome }); } };
+    },
+  };
+  const { app } = buildApp({ observability, httpClient: { send: async () => ({
+    status: 200, headers: {}, bodyText: JSON.stringify({ restorePointId: "restore-1", runId: "run-1", changeSetIds: [] }),
+  }) } });
+  const server = await startTestServer(app, t);
+  assert.equal((await createPeer(server)).status, 201);
+
+  const res = await fetch(`${server}${BASE}/peer-1/push/execute`, {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ bundleId: "sample-bundle", confirmationToken: "sample-token" }),
+  });
+  assert.equal(res.status, 200, await res.text());
+  assert.equal(completed.length, 1);
+  assert.match(JSON.stringify(completed), /"failed":false/);
+  assert.doesNotMatch(JSON.stringify(completed), /sample-|peer-1|tovu\.example/);
+});
 
 test("a read-only principal cannot mutate a peer or use any transport route", async (t) => {
   const seeded = buildApp();

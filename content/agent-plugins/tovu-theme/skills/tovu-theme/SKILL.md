@@ -491,6 +491,10 @@ section), and Publish to send the theme to the live site.
 
 # Part B — Convert an existing static site
 
+Treat a request to preview only, stage a draft or design review, or see the conversion before going live as **preview-only**.
+Preview-only means no moves or replacements of existing entries, no menu changes, no theme switch and no local publication.
+Use an inactive theme copy and new Page drafts at free addresses. Leave previously imported published entries alone too.
+
 ## Survey before you touch anything: pages, families, and cruft
 
 The survey is read-only and runs first: it writes nothing and asks nothing. Besides the source tree
@@ -535,7 +539,8 @@ below, read this site's current homepage, menu and theme (`site_get_profile`, `c
 ## B1 — One up-front choice
 
 After the read-only survey and before any write, call the existing `assistant_ask_choice` once. Put the
-actual proposed changes from the survey in its `description`:
+actual proposed changes from the survey in its description. For preview-only, the description must say
+"No live changes" and describe the inactive theme and any new drafts.
 
 ```json
 {
@@ -614,6 +619,7 @@ Use its local-folder conventions; do not invoke the public-site crawl or scope q
    custom `template` filenames through `content_post_update`: that tool checks the active theme.
    Use each Page's current `expectedVersion`. An explicit draft/preview request prevails:
    keep Pages draft and defer any activation-dependent assignment until activation is wanted.
+   Keep the intended shell filenames in the conversion report for later assignment.
 5. Preview each draft, the homepage draft included, by entry ID with `content_post_preview { id }`
    (it takes no `themeId`; use `themeId` only for `web_screenshot_page` of the inactive theme) and
    verify rendered desktop/mobile layouts against the source.
@@ -665,8 +671,8 @@ Create no CMS Page rows in this branch.
    `<!-- kuinetic: remove these lines to drop the library -->`; the README must name every
    template containing a marked include so removal leaves only inert `data-kui` attributes.
 7. **`publishedPages`** (Rule 4): list every converted page id except `index`. Do this as its
-   own explicit step, not a thing you remember while writing `theme.json` in step 2 — it's easy
-   to write the manifest before the page inventory is final and forget to come back to it.
+   own explicit step after the page inventory is final. In preview-only scope this list belongs
+   to the inactive copy and makes its standalone routes available under that theme override.
 8. **Verify, don't just assert**: `theme_list_files` the finished theme and diff it against
    your own inventory — every page and partial you meant to write should be there and nothing
    else. Then `theme_rescan` and check the theme is not in its `invalid` list. If you have
@@ -690,9 +696,11 @@ Create no CMS Page rows in this branch.
   Apply only the changes it names and the owner approves. Keep the current homepage and menu serving
   until that switch.
 - Rescan, check errors and preview each draft by entry ID with `content_post_preview { id }`.
-  Use `web_screenshot_page` on routes that render the intended page at desktop/mobile sizes and
-  report the returned viewport sizes. If the draft has no renderable screenshot route, report
-  that visual check as unverified. Check `/` only after the named switch has been approved and applied.
+  Use `web_screenshot_page` with `{ entryId, themeId }` for editable drafts and with
+  `{ sitePath, themeId }` for standalone pages in the inactive copy.
+  Verify the intended page at desktop/mobile sizes and report the returned viewport sizes.
+  If the draft has no renderable screenshot route, report that visual check as unverified, and do
+  the same when the current route shadows the requested page. Never activate just to verify. Check `/` only after the named switch has been approved and applied.
   The submitted card authorizes only its named changes;
   ask no plugin-enabling question, second scope question or second activation approval.
   Explicit draft/preview requests prevail. Deployment to external hosting is separate.

@@ -1,9 +1,7 @@
-import { openNativeSqlite } from "../platform/db/kernel/drivers/sqlite.js";
 import { withoutBatchGuidance, type ToolDescriptor, type ToolRegistry } from "@jini-ai/core";
 import type { Clock } from "@jini-ai/core/primitives";
 import type { ToolCatalogEntry as DescribedEntry, ToolCatalogQuery } from "@jini-ai/daemon/http";
-import { buildToolCatalogQuery as buildCatalogSnapshot, createRefreshingToolCatalogQuery, listToolCatalogEntries as listCatalogEntries, type SearchEnricher } from "@jini-ai/registry/tool-catalog-builder";
-import { createSqliteCatalogStoreFactory } from "@jini-ai/registry/tool-catalog-builder/sqlite";
+import { buildToolCatalogQuery as buildCatalogSnapshot, createMemoryCatalogStoreFactory, createRefreshingToolCatalogQuery, listToolCatalogEntries as listCatalogEntries, type SearchEnricher } from "@jini-ai/registry/tool-catalog-builder";
 
 import { indexedDescriptionFor, KEYWORD_MARKER, stripSearchKeywords, toolSearchQueries } from "./tool-search-keywords.js";
 import { PAGE_HTML_CONTRACT } from "../contracts/core/page-html.js";
@@ -15,9 +13,8 @@ import { currentToolIdFor } from "./content-read-tool.js";
  * `ToolExecutor` already executes against, so search/describe can never drift from what
  * `execute_delegated_tool` can actually run.
  *
- * SQLite FTS5's BM25 ranking normalizes term frequency and description length, separating
- * ambiguous queries that a simple term count would tie. The index is disposable; the live
- * registry remains authoritative.
+ * Jini's BM25 ranking normalizes term frequency and description length, separating ambiguous
+ * queries that a simple term count would tie. The live registry remains authoritative.
  */
 
 /** The tool id's own naming convention (`forms_create_definition` -> `forms`) doubles as its
@@ -97,21 +94,22 @@ function describeContentReadFamily(
 }
 
 /**
- * Seeds an in-memory SQLite FTS5 index from `registry.list({})` and returns a `ToolCatalogQuery`
+ * Seeds an in-memory full-text index from `registry.list({})` and returns a `ToolCatalogQuery`
  * backed by it.
  *
- * `:memory:`, not a file, and seeded at call time: the source of truth
+ * In memory, not a file, and seeded at call time: the source of truth
  * is `registry` itself (a `ToolRegistry` rebuilt fresh from static code on every daemon boot), so
- * this index is a disposable snapshot, not durable state — matching `@jini-ai/registry/tool-catalog/sqlite`'s own module
- * doc ("this table only makes that id discoverable... reseeded wholesale"). Called once at daemon
+ * this index is a disposable snapshot, not durable state — matching `@jini-ai/registry/tool-catalog-builder`'s own memory
+ * store ("this table only makes that id discoverable... reseeded wholesale"). Called once at daemon
  * startup (`agent-daemon-server.ts`), after every domain's registrations are wired in.
  * Revocable host scopes now advance a registry revision; search/describe reseed the SAME
- * SQLite connection when that revision changes, preserving the snapshot owner and avoiding
+ * store factory when that revision changes, preserving the snapshot owner and avoiding
  * leaked replacement connections. Static test registries without a revision remain snapshots.
+ * No SQLite copy is written first: it used the same ranker after writing and reading back the metadata.
  *
  * A caller holding an immutable roster can defer its first seed until search or describe.
- * @complexity O(r) to seed (r = registered tools); search/describe are SQLite's own
- * FTS5/index cost, not this function's.
+ * @complexity O(r) to seed (r = registered tools); search/describe are the store's own
+ * index cost, not this function's.
  * @overallScore 100
  */
 export function buildToolCatalogQuery(
@@ -121,7 +119,7 @@ export function buildToolCatalogQuery(
    *  make its improvement attributable rather than asserted. Production always wants the default. */
   options: { readonly includeSearchKeywords?: boolean; readonly includeDoc2query?: boolean; readonly clock?: Clock; readonly deferIndex?: boolean } = {},
 ): ToolCatalogQuery & { dispose(): void } {
-  const db = openNativeSqlite(":memory:");
+  const storeFactory = createMemoryCatalogStoreFactory({});
   // Indexed text, not the raw description — see `tool-search-keywords.ts` for why. Short
   // version: BM25 can only rank words that are in the index, and this catalog's descriptions
   // are written in the codebase's nouns while operators search in theirs.
@@ -135,7 +133,13 @@ export function buildToolCatalogQuery(
       entries: listCatalogEntries({ source, enricher, classifier }),
       query: buildCatalogSnapshot({
         source: { list: () => indexed },
-        storeFactory: createSqliteCatalogStoreFactory({ db }),
+        storeFactory: {
+          create(input) {
+            const store = storeFactory.create(input);
+            // Discovery has never listed all tools for an empty search.
+            return { ...store, search: (required, optional) => /[\p{L}\p{N}]/u.test(required.query) ? store.search(required, optional) : [] };
+          },
+        },
         enricher,
         classifier,
         clock: options.clock ?? { nowMs: () => Date.now() },
@@ -144,18 +148,22 @@ export function buildToolCatalogQuery(
   };
 
   // Reseeding on a registry revision change is Jini's (`createRefreshingToolCatalogQuery`); this
-  // seed reuses the SAME `db`, so a reseed never leaks a replacement connection.
+  // seed reuses the SAME store factory, so a reseed never leaks a replacement connection.
   const buildIndex = () => createRefreshingToolCatalogQuery({ seed, registry });
-  let catalog = options.deferIndex ? undefined : buildIndex();
-  const indexed = () => catalog ??= buildIndex();
+  let catalog: ReturnType<typeof buildIndex> | undefined | null = options.deferIndex ? undefined : buildIndex();
+  const indexed = () => {
+    if (catalog === null) throw new Error("Tool catalog is closed");
+    return catalog ??= buildIndex();
+  };
 
   // Both accessors strip the folded search vocabulary back off. The keywords exist to be RANKED on,
   // never to be read: a tool's description is a contract the model reasons about, and padding it
   // with synonyms to game the index would degrade that in order to fix search. Stripping here keeps
   // the two concerns separate — the index sees the vocabulary, every caller sees the authored text.
   return {
-    /** Release the owned FTS connection when its principal's last live run ends. O(1). */
-    dispose() { if (db.open) db.close(); },
+    /** Release the owned FTS connection when its principal's last live run ends. O(1).
+     * Since the index moved into memory, that means dropping the snapshot. */
+    dispose() { catalog = null; },
     search: (required, optional) => indexed().search(required, optional),
     describe({ id }, { visibleToolIds } = {}) {
       const snapshot = indexed().current();
@@ -188,7 +196,7 @@ export type ToolCatalogEntry = Pick<DescribedEntry, "id" | "source" | "descripti
  * Deliberately not an index: nothing seeded, ranked or kept. It shares `sourceForToolId` and
  * `stripSearchKeywords` with {@link buildToolCatalogQuery}, so an entry's `source`/`description` are
  * exactly what `search_tools`/`describe_tool` report for the same id. Reading the live registry on
- * every call, it also includes a tool registered after the FTS snapshot was seeded, before that
+ * every call, it also includes a tool registered after the search snapshot was seeded, before that
  * snapshot is rebound.
  *
  * @param registry - The live registry; only `list` is read.

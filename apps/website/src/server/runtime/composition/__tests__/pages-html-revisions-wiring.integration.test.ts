@@ -60,7 +60,7 @@ async function writeThroughTool(routeDeps: RootDeps, id: string): Promise<Record
     executionId: "exec-pages-wiring",
     principal: { id: PRINCIPAL_ID },
     run: { id: "run-pages-wiring" },
-    input: { id, html: HTML, expectedVersion: basis.version },
+    input: { id, html: HTML, convertRichText: true, expectedVersion: basis.version },
     signal: new AbortController().signal,
   };
   const result = (await pagesWriteHtml(routeDeps).handler(ctx)) as Record<string, unknown>;

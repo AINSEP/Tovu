@@ -40,7 +40,8 @@
     {"vendor":"s3-compatible","path":"apps/website/src/features/site-backup/{share-backend,tool-registrations}.ts","count":2,"reason":"Storage capability guidance only; sharing calls the injected generic artifact-delivery API, with no vendor implementation (owner 10-22)."},
     {"vendor":"supabase","path":"apps/admin/src/features/sites/**/*.{ts,tsx}","count":3,"reason":"parked feature — owner rule: never delete parked/'Soon' features; SUPABASE_DATABASE_AVAILABLE=false"},
     {"vendor":"vercel","path":"apps/website/src/platform/db/migrations/0013_unify_vault_credentials.ts","count":2,"reason":"Shipped migration history: preserve historical bytes and stored identifiers."},
-    {"vendor":"youtube","path":"apps/admin/src/features/posts/**/*.{ts,tsx}","count":3,"reason":"embed providers stay in core (owner 10-22)"}
+    {"vendor":"youtube","path":"apps/admin/src/features/posts/**/*.{ts,tsx}","count":3,"reason":"embed providers stay in core (owner 10-22)"},
+    {"vendor":"github","path":"apps/website/src/features/site-inspection/admin-screen-fields.generated.ts","count":1,"reason":"Generated search index copies the visible field label of the packaged Skills screen; no vendor behavior in core."}
   ],
   "outsideScan": [
     {"vendor":"github","path":"apps/desktop/electron-builder.yml","reason":"Owner release infrastructure, outside the two desktop source files; YAML is not scanned."}

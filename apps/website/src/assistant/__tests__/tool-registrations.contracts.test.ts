@@ -51,7 +51,7 @@ import { AGENT_PLUGIN_HOST_TOOL_PERMISSIONS, AGENT_PLUGIN_HOST_TOOL_MESSAGES } f
 const agentPluginSearchAgentToolCatalog = agentPluginSearchToolCatalog({ permission: AGENT_PLUGIN_HOST_TOOL_PERMISSIONS.use }, { messages: AGENT_PLUGIN_HOST_TOOL_MESSAGES });
 import { buildContentDuplicationAgentToolCatalog } from '@jini-ai/cms/content-duplication/agent-tools';
 const contentDuplicationAgentToolCatalog = buildContentDuplicationAgentToolCatalog({ readToolName: 'content_read' });
-import { publishContentAgentToolCatalog } from "@jini-ai/cms/publish/content/agent-tools";
+import { hostPublishContentCatalog } from "../../features/publish-content/tool-registrations.js";
 import { trashToolEntityTypes } from "../../features/trash/tool-kinds.js";
 import { withPanelVersion } from "../../contracts/core/panel-version.js";
 import { trashThemeAgentToolCatalog } from "../../features/theme/trash-theme-tool.js";
@@ -61,6 +61,7 @@ import { createExternalMcpOperationsToolCatalog } from '@jini-ai/mcp/external/op
 import { externalMcpAgentToolCatalog, EXTERNAL_MCP_HOST_COPY } from "../../features/external-mcp/external-mcp-host-copy.js";
 import { askAgentPluginChoice, askChoiceAgentToolCatalog } from "../ask-choice-tool.js";
 import { componentCatalogAgentToolCatalog } from "../component-catalog-tool.js";
+import { settingsDefinitionAgentToolCatalog } from "../../server/runtime/composition/settings-definition-tools.js";
 import { demoA2uiAgentToolCatalog } from "../demo-a2ui-tool.js";
 import { demoChoicesAgentToolCatalog } from "../demo-choices-tool.js";
 import { demoImageAgentToolCatalog } from "../demo-image-tool.js";
@@ -306,6 +307,7 @@ const CATALOGS_BY_DOMAIN: Record<string, readonly AgentToolDefinition[]> = {
   "project-keys": projectKeysCatalog,
   "local-access": localAccessAgentToolCatalog,
   consent: consentAgentToolCatalog,
+  "settings-definitions": settingsDefinitionAgentToolCatalog,
   "tool-gaps": toolGapsAgentToolCatalog,
   "content-stats": contentStatsAgentToolCatalog as unknown as AgentToolDefinition[],
   analytics: analyticsAgentToolCatalog as unknown as AgentToolDefinition[],
@@ -434,7 +436,7 @@ const CATALOGS_BY_DOMAIN: Record<string, readonly AgentToolDefinition[]> = {
   "external-mcp": externalMcpAgentToolCatalog as unknown as AgentToolDefinition[],
   "external-mcp-operations": createExternalMcpOperationsToolCatalog({ copy: EXTERNAL_MCP_HOST_COPY }) as unknown as AgentToolDefinition[],
   "fs-files": getHostFsFilesAgentToolCatalog() as unknown as AgentToolDefinition[],
-  "publish-content": publishContentAgentToolCatalog as unknown as AgentToolDefinition[],
+  "publish-content": hostPublishContentCatalog as unknown as AgentToolDefinition[],
   // Permanent deletes have their own confirmed-call contributor; trash owns list/restore.
   // The catalog enum must match the fixture's reachable kinds: fakeRouteDeps has no registry,
   // so trashToolEntityTypes(undefined) supplies the bespoke kinds instead of registry kinds.

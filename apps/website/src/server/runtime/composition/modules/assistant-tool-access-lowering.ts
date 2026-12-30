@@ -7,7 +7,8 @@ import { ToolAccessLoweringError } from '@jini-ai/core/tool-access-change';
 import { readFetchResponseText } from '@jini-ai/platform/fetch-with-timeout';
 import { redactedFailureText } from '#src/platform/failure-text';
 
-import { refusalReason } from '../../../inbound/shared/refusal-reason.js';
+import { httpRefusalReason, readHttpRefusal } from '@tovu/contracts/http-refusal';
+import { maskSecretsAndPaths, refusalReason } from '../../../inbound/shared/refusal-reason.js';
 
 type LoweringOptions = DaemonCallOptions & { send?: typeof fetch; daemonUrl?: () => string; token?: () => string | undefined };
 
@@ -24,8 +25,8 @@ const MAX_LOWERING_REPLY_BYTES = 1024 * 1024;
 /** The one public error, carrying why. Logged here because the roster-change bus replaces a
  * listener's error with its own, so no later handler sees the cause.
  * @complexity O(n) in the message length. */
-export function loweringFailure({ cause }: { cause: unknown }): ToolAccessLoweringError {
-  console.warn('[assistant] tool access was not lowered:', redactedFailureText({ error: cause }));
+export function loweringFailure({ cause }: { cause: unknown }, { exactSecrets }: { exactSecrets?: readonly string[] } = {}): ToolAccessLoweringError {
+  console.warn('[assistant] tool access was not lowered:', redactedFailureText({ error: cause }, { exactSecrets }));
   return Object.assign(new ToolAccessLoweringError(), { cause });
 }
 
@@ -35,13 +36,26 @@ function confirmsStop({ text }: { text: string }): boolean {
 }
 
 /** The headers still identify the refusal when the response stream fails before yielding JSON. */
-async function readLoweringReply({ response, signal }: { response: Response; signal: AbortSignal }, _optional = {}): Promise<string> {
+async function readLoweringReply({ response, signal, token }: { response: Response; signal: AbortSignal; token: string }, _optional = {}): Promise<string> {
   try {
     const { text } = await readFetchResponseText({ response, signal, maxResponseBytes: MAX_LOWERING_REPLY_BYTES, result: 'details', onLimit: 'truncate' });
     return text;
   } catch (error) {
-    throw new Error(`Could not read the tool access response (${response.status}): ${redactedFailureText({ error })}`, { cause: error });
+    throw failedRead({ status: response.status, error, token });
   }
+}
+
+function failedRead({ status, error, token }: { status: number; error: unknown; token: string }, _optional = {}): Error {
+  const reason = redactedFailureText({ error }, { exactSecrets: [token] }).slice(0, 2048);
+  return new Error(`Could not read the tool access response (${status}): ${reason}`, { cause: error });
+}
+
+async function loweringRefusal({ response, signal, token }: { response: Response; signal: AbortSignal; token: string }, _optional = {}): Promise<Error> {
+  const refusal = await readHttpRefusal({ response }, { exactSecrets: [token], redact: maskSecretsAndPaths, signal })
+    .catch((cause: unknown) => ({ status: response.status, problem: 'unreadable' as const, cause }));
+  if (refusal.problem === 'unreadable') return failedRead({ status: refusal.status, error: refusal.cause, token });
+  const reason = httpRefusalReason(refusal);
+  return new Error(`tool access lowering refused (${refusal.status})${reason ? `: ${reason}` : ''}`);
 }
 
 /** Await the existing daemon's Stop and cleanup; never launch a cold daemon just to stop nothing.
@@ -62,7 +76,8 @@ export async function lowerAssistantToolAccess(required: ToolAccessChange, optio
       method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
       body, signal,
     });
-    const text = await readLoweringReply({ response, signal });
-    if (!response.ok || !confirmsStop({ text })) throw new Error(`tool access lowering refused (${response.status})${refusalReason({ text }, { exactSecrets: [token] })}`);
-  } catch (error) { throw loweringFailure({ cause: error }); }
+    if (!response.ok) throw await loweringRefusal({ response, signal, token });
+    const text = await readLoweringReply({ response, signal, token });
+    if (!confirmsStop({ text })) throw new Error(`tool access lowering refused (${response.status})${refusalReason({ text }, { exactSecrets: [token] })}`);
+  } catch (error) { throw loweringFailure({ cause: error }, { exactSecrets: [token] }); }
 }

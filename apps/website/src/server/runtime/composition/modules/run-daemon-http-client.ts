@@ -1,4 +1,5 @@
 import type { DurableRun } from "@jini-ai/chat/server/durable-runs";
+import { runTracedOperation } from "@jini-ai/core/errors/reporter";
 import { trackFetch } from "@jini-ai/observability";
 import { type ObservabilityPort } from "@jini-ai/core/contracts/observability";
 
@@ -65,6 +66,18 @@ function logStatusFailure({ error, runId, token }: { error: unknown; runId: stri
   console.warn("[assistant] run status could not be read:", redactedFailureText({ error }, { exactSecrets }));
 }
 
+async function logStatusRefusal(
+  { response, runId, token }: { response: Response; runId: string; token: string | undefined },
+  { signal }: { signal?: AbortSignal | undefined } = {},
+): Promise<void> {
+  try {
+    const reason = await responseRefusalReason({ response }, { exactSecrets: [token, runId, encodeURIComponent(runId)] });
+    if (!signal?.aborted) console.warn(`[assistant] run status refused (${response.status})${reason}`);
+  } catch (error) {
+    logStatusFailure({ error, runId, token }, { signal });
+  }
+}
+
 async function statusAt(
   { send, url, token, runId, principalId }: RunDaemonRequest & RunDaemonAddress & { send: Send },
   { signal }: { signal?: AbortSignal } = {},
@@ -74,8 +87,12 @@ async function statusAt(
       headers: daemonHeaders({ principalId, token }), signal: signal ?? AbortSignal.timeout(5_000),
     });
     // The response headers establish the status; a stalled body must not stall recovery.
-    // The status is already known; disposing the unused response body is best effort.
-    releaseUnreadBody({ response });
+    if (!response.ok && response.status !== 404) {
+      void logStatusRefusal({ response, runId, token }, { signal });
+    } else {
+      // The status is already known; disposing the unused response body is best effort.
+      releaseUnreadBody({ response });
+    }
     return response.status;
   } catch (error) {
     logStatusFailure({ error, runId, token }, { signal });
@@ -159,7 +176,9 @@ export function createHttpRunDaemonClient(
   const context: ClientContext = { send, origins, optional };
   return {
     release(required, _options = {}) { origins.release(required); },
-    launch: ({ run, request }, _options) => launch({ context, run, request }),
+    launch: ({ run, request }, _options) => runTracedOperation({
+      observability, name: "assistant.run.dispatch", work: () => launch({ context, run, request }),
+    }),
     cancel: (required, _options) => cancel({ context, run: required }),
     openEvents: async (required, { signal, afterCursor } = {}) => {
       const address = await origins.replayOrigin(required);

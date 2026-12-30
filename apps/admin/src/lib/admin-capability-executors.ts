@@ -1,8 +1,13 @@
+import { CHOOSE_WORKING_FOLDER_CAPABILITY, OPEN_USER_PASSWORD_RESET_CAPABILITY, PREPARE_SITE_OWNER_SETUP_CAPABILITY, REQUEST_POLICY_PERMISSION_REMOVAL_CAPABILITY } from "@tovu/contracts/admin-chat-actions";
+import { requestAdminScreenAction } from "./admin-screen-action";
+import { requestChatFolderPicker } from "../features/fs-files/chat-folder-picker";
 /**
  * @file The `"admin."` capability executors the admin page bridge serves (`App.hooks.ts`'s
  * `useAgentPageBridge`): screenshot capture and `admin.publish_content`. Kept out of `App.hooks.ts`
  * as plain functions with no React or `EventSource` involved.
  */
+import { AGENT_PERSONAL_MCP_CAPABILITY } from "@tovu/contracts/assistant-subagents-policy";
+import { requestPersonalMcpChange } from "../features/ai-assistant/personal-mcp-chat";
 import { PUBLISH_CONTENT_CAPABILITY, parsePublishContentToolInput } from "@tovu/publish-content-ui";
 import {
   ADMIN_CAPTURE_SCREENSHOT_CAPABILITY_ID,
@@ -40,6 +45,13 @@ function withFirstPlanTimeout({ publishing }: { publishing: Promise<PublishReque
   return Promise.race([publishing, timedOut]).finally(() => clearTimeout(timer));
 }
 
+/** Requests the named screen answers itself, with the screen the operator must have open. */
+const SCREEN_ACTIONS: ReadonlyMap<string, string> = new Map([
+  [PREPARE_SITE_OWNER_SETUP_CAPABILITY.id, "Sites → New site"],
+  [OPEN_USER_PASSWORD_RESET_CAPABILITY.id, "Users"],
+  [REQUEST_POLICY_PERMISSION_REMOVAL_CAPABILITY.id, "Roles & Permissions"],
+]);
+
 /**
  * Builds the `executors` map `createFrontendSessionBridge` claims under the `"admin."` prefix — the
  * host-extension seam `frontend-session-bridge.ts`'s own module doc describes ("Product capabilities,
@@ -74,6 +86,10 @@ export function buildAdminCapabilityExecutors(
 ): Record<string, (capabilityId: string, input: Record<string, unknown>) => Promise<unknown>> {
   return {
     "admin.": async (capabilityId: string, input: Record<string, unknown>) => {
+      const screen = SCREEN_ACTIONS.get(capabilityId);
+      if (screen) return requestAdminScreenAction({ id: capabilityId, input, screen });
+      if (capabilityId === CHOOSE_WORKING_FOLDER_CAPABILITY.id) return requestChatFolderPicker({ input });
+      if (capabilityId === AGENT_PERSONAL_MCP_CAPABILITY.id) return requestPersonalMcpChange({ input });
       if (capabilityId === PUBLISH_CONTENT_CAPABILITY.id) {
         return withFirstPlanTimeout({ publishing: requestPublishFn(parsePublishContentToolInput({ input })) });
       }

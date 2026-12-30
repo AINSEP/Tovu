@@ -1,7 +1,8 @@
 import { contributePagesTools, type PagesToolDeps as JiniPagesToolDeps } from "@jini-ai/cms/pages/tool-registrations";
 import type { HumanConfirmSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import { bindPageMarkupReview } from "./markup-review-store.js";
-import type { ToolRegistration } from "@jini-ai/core";
+import type { ManagedVideoDeps } from "./managed-video-embeds.js";
+import { isNonArrayRecord, type ToolRegistration } from "@jini-ai/core";
 import { htmlConsentWarning } from "@tovu/contracts/html-consent-warning";
 import type { ChangeSetRepoPort, ExecuteCommandFn, OutboxPort } from "@jini-ai/core/contracts/events";
 import type { Clock, IdGenerator } from "@jini-ai/core/primitives";
@@ -15,7 +16,7 @@ import type { PageHtmlOperation } from "@jini-ai/core/contracts/site/page-html-s
 import { scanHtmlRegions } from "@jini-ai/vibecoding/html/node";
 import { handlesMadeAmbiguous, locateRegion, moveRegion, regionHandlesIn, replaceRegionInner, untaggedTopLevelSections } from "@jini-ai/vibecoding/html";
 
-export interface PagesToolDeps extends JiniPagesToolDeps {
+export interface PagesToolDeps extends JiniPagesToolDeps, ManagedVideoDeps {
   /** The command gateway every real assistant HTML change is recorded through (one scoped change set each). */
   executeCommand: ExecuteCommandFn;
   clock: Clock;
@@ -33,7 +34,21 @@ export type PageTheme = { id: string; tokens: unknown; tokensLight: unknown };
  *  (`features/theme`'s `readPageTheme`); composition hands it in, so pages never resolves themes itself. */
 export type ReadPageTheme<D> = (required: { deps: D }) => Promise<PageTheme | null>;
 
-export const pagesAgentToolCatalog = createPagesAgentToolCatalog({ editHtmlPermission: PAGES_EDIT_HTML_PERMISSION, authoringContract: PAGE_HTML_CONTRACT, editGuidance: ASSISTANT_CONTENT_EDIT_GUIDANCE });
+export const pagesAgentToolCatalog = createPagesAgentToolCatalog({
+  editHtmlPermission: PAGES_EDIT_HTML_PERMISSION, authoringContract: PAGE_HTML_CONTRACT, editGuidance: ASSISTANT_CONTENT_EDIT_GUIDANCE,
+}).map((tool) => {
+  const properties = { value: tool.inputSchema?.properties };
+  const fullWrite = tool.name === "pages_write_html";
+  if ((!fullWrite && tool.name !== "pages_write_region") || !isNonArrayRecord(properties)) return tool;
+  const fullWriteGuide = fullWrite ? " For a page with saved rich text, pass convertRichText: true only when the person asks to convert it to HTML." : "";
+  return { ...tool,
+    description: tool.description + fullWriteGuide + " Preserve existing video and iframe embeds. Set removeMediaEmbeds to true only when asked to remove or replace them.",
+    inputSchema: { ...tool.inputSchema, properties: { ...properties.value,
+      ...(fullWrite ? { convertRichText: { type: "boolean", description: "Set true only for an explicit request to convert a page with saved rich text into HTML. An empty page does not need this flag." } } : {}),
+      removeMediaEmbeds: { type: "boolean", description: "Set true only for an explicit request to remove or replace existing video or iframe embeds." },
+    } },
+  };
+});
 
 /** Short, HTML-free summaries: change-set summaries are listed to the model and to History. */
 const SUMMARY: Readonly<Record<PageHtmlOperation, string>> = {
@@ -70,7 +85,7 @@ function warnOnPageHtmlWrite({ registration }: { registration: ToolRegistration 
 export function contributeSitePagesTools<D extends PagesToolDeps>({ readTheme }: { readTheme: ReadPageTheme<D> }, _options = {}) {
   const contribution = contributePagesTools<D>({ host: createPagesToolHost({ readTheme }) });
   return { ...contribution, build: (deps: D, surfaces?: HumanConfirmSurfaceDeps) => {
-    const review = bindPageMarkupReview({ pagesHtmlStore: deps.pagesHtmlStore, surfaces });
+    const review = bindPageMarkupReview({ pagesHtmlStore: deps.pagesHtmlStore, postRepo: deps.postRepo, media: deps, surfaces });
     return contribution.build({ ...deps, pagesHtmlStore: review.store }, undefined)
       .map(registration => review.wrap({ registration }))
       .map(registration => warnOnPageHtmlWrite({ registration }));

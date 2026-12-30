@@ -77,15 +77,38 @@ const addedAdminProjections = [
     'Remove the old staging peer.', { class: 'delete', confirmation: 'plan' }],
 ] as const;
 
+// Chat actions and tools that carry any number of example requests, including none.
+const addedChatProjections = [
+  ["admin.prepare_site_owner_setup", "new site first owner initial startup setup admin password bootstrap create",
+    [], { class: 'edit', confirmation: 'direct' }],
+  ["admin.open_user_password_reset", "reset account password another user open private password form",
+    [], { class: 'edit', confirmation: 'direct' }],
+  ["admin.request_policy_permission_removal", "remove revoke access permission grant custom policy row",
+    [], { class: 'edit', confirmation: 'direct' }],
+  ["admin.choose_working_folder", "open browse select local directory folder picker for chat",
+    [], { class: 'edit', confirmation: 'direct' }],
+  ["admin.set_agent_personal_mcp", "personal tool servers switch toggle turn enable disable local CLI agent permissions",
+    [], { class: 'edit', confirmation: 'direct' }],
+  ["settings_write_definition", "create define setting schema rename retype deprecate custom workspace configuration field",
+    ["Can you add a site preference with a default and a workspace scope?"], { class: 'edit', confirmation: 'direct' }],
+  ["publish_content_create_peer", "add named destination peer manual setup staging content publishing",
+    ["Set up another site as a destination for my content."], { class: 'edit', confirmation: 'direct', input: 'human-form' }],
+  ["publish_content_rotate_peer_key", "rotate replace publishing peer API credential staging destination move change destination address remote workspace",
+    ["I have a new API key for the staging destination.", "Point my current publishing peer at the new staging address."], { class: 'edit', confirmation: 'direct', input: 'human-form' }],
+  ["assistant_list_saved_provider_models", "load available model names provider catalog saved execution visitor API key",
+    ["What models are available through the provider I configured for the visitor chat?"], { class: 'read', confirmation: 'direct' }],
+] as const;
+
 // Confirmations can only answer an existing exchange. Staging does not open one.
 const addedExchangeIds = addedAdminProjections
   .filter(([, , , approval]) => approval.confirmation === 'plan')
   .map(([id]) => id);
 const baseline = {
   ...priorBaseline,
-  keywords: { ...priorBaseline.keywords, ...Object.fromEntries(addedAdminProjections.map(([id, words]) => [id, words])) },
-  queries: { ...priorBaseline.queries, ...Object.fromEntries(addedAdminProjections.map(([id, , query]) => [id, [query]])) },
-  approvals: { ...priorBaseline.approvals, ...Object.fromEntries(addedAdminProjections.map(([id, , , approval]) => [id, approval])) },
+  keywords: { ...priorBaseline.keywords, ...Object.fromEntries([...addedAdminProjections, ...addedChatProjections].map(([id, words]) => [id, words])) },
+  queries: { ...priorBaseline.queries, ...Object.fromEntries(addedAdminProjections.map(([id, , query]) => [id, [query]])),
+    ...Object.fromEntries(addedChatProjections.filter(([, , queries]) => queries.length > 0).map(([id, , queries]) => [id, [...queries]])) },
+  approvals: { ...priorBaseline.approvals, ...Object.fromEntries([...addedAdminProjections, ...addedChatProjections].map(([id, , , approval]) => [id, approval])) },
   policyConfirmationIds: [...priorBaseline.policyConfirmationIds, ...addedExchangeIds],
   redeemableIds: [...priorBaseline.redeemableIds, ...addedExchangeIds],
   exchangeOnlyIds: [...priorBaseline.exchangeOnlyIds, ...addedExchangeIds],

@@ -32,6 +32,7 @@ import { getAgentDaemonUrl } from "../../lifecycle/agent-daemon-port.js";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { failureReporterOf, reportServerFailure } from "#src/server/inbound/shared/failure-recording";
 import { markTerminalResponse } from "#src/server/inbound/shared/request-admissions";
+import { redactedFailureText } from "#src/platform/failure-text";
 import { responseRefusalReason } from "#src/server/inbound/shared/refusal-reason";
 import { trackFetch } from "@jini-ai/observability";
 import {
@@ -386,7 +387,10 @@ function respondToDaemonConnectionFailure(
  */
 export function cancelDaemonRunBestEffort({ req, res, daemonRunId }: { req: Request; res: Response; daemonRunId: string }, optional: DaemonCallOptions = {}): void {
   const headers = outboundHeaders(req, res);
-  daemonFetch(optional)(`${getAgentDaemonUrl()}/api/runs/${encodeURIComponent(daemonRunId)}/cancel`, {
+  const encodedRunId = encodeURIComponent(daemonRunId);
+  const exactSecrets = [headers.Authorization?.slice("Bearer ".length), headers[RUN_PRINCIPAL_HEADER],
+    headers["x-frontend-bind-token"], daemonRunId, encodedRunId].filter((value): value is string => !!value);
+  daemonFetch(optional)(`${getAgentDaemonUrl()}/api/runs/${encodedRunId}/cancel`, {
     method: "POST",
     headers,
     signal: AbortSignal.timeout(10_000),
@@ -396,11 +400,9 @@ export function cancelDaemonRunBestEffort({ req, res, daemonRunId }: { req: Requ
       await response.body?.cancel();
       return;
     }
-    const reason = await responseRefusalReason({ response }, {
-      exactSecrets: [assistantDaemonToken({}, {}), headers["x-frontend-bind-token"], daemonRunId, encodeURIComponent(daemonRunId)],
-    });
+    const reason = await responseRefusalReason({ response }, { exactSecrets });
     console.error(`[assistant] Could not cancel the daemon run: HTTP ${response.status}${reason}`);
-  }).catch((error: unknown) => console.error("[assistant] Could not cancel the daemon run", describeErrorForLog({ err: error })));
+  }).catch((error: unknown) => console.error("[assistant] Could not cancel the daemon run", redactedFailureText({ error }, { exactSecrets }).slice(0, 2048)));
 }
 
 /** The socket-level code from a raw `node:http` request error (`error.code` directly) — the

@@ -40,8 +40,8 @@ async function verifyImport(
 ) {
   const api = requestApi({ request });
   const pages = await journeyJson<{ posts: { post: { id: string; slug: string; title: string; status: string } }[] }>({ api, url: `${WS_API}/pages` });
-  const home = pages.posts.find(({ post }) => post.slug === "/")?.post;
-  expect(home, "the imported homepage occupies /, never /home").toBeDefined();
+  const home = pages.posts.find(({ post }) => post.title === "Home" && post.status === "draft")?.post;
+  expect(home, "the imported homepage was staged as a draft").toBeDefined();
   expect(home!.title).toBe("Home");
   expect(home!.status).toBe("draft");
   const posts = await journeyJson<{ posts: { post: { slug: string; status: string } }[] }>({ api, url: `${WS_API}/posts` });
@@ -140,7 +140,7 @@ function registerSiteImportTests() {
     // Count only this run's new copies, protecting every theme that existed before the prompt.
     expect(copies).toHaveLength(1);
     expect(presentation.settings.activeThemeId).toBe("tovu-starter");
-    expect(calls.some((call) => call.toolId === "web_screenshot_page" && call.input.sitePath === "/" && call.input.themeId === copies[0])).toBe(true);
+    expect(calls.some((call) => call.toolId === "web_screenshot_page" && typeof call.input.entryId === "string" && call.input.themeId === copies[0])).toBe(true);
     await verifyImport({ page, request, themeId: copies[0]!, siteOrigin: journeySite.apiURL });
   });
 }
@@ -166,10 +166,10 @@ async function runScriptedSiteImport({ page, request, fixtureSite, journeySite }
       await chat.send({ text: `Can you copy this site for me? ${fixtureSite.origin}/` });
       const answer = await chat.waitForAnswer({ outcome: "succeeded" });
       expect(driver.state.errors, driver.state.errors.join("\n")).toEqual([]);
-      const movedHome = await journeyJson<{ post: { slug: string; title: string; status: string; bodyJson: unknown; bodyHtml: string | null } }>({ api, url: `${WS_API}/pages/${seededHome!.id}` });
-      expect(movedHome.post.slug).toBe("previous-home");
-      for (const field of ["title", "status", "bodyJson", "bodyHtml"] as const) expect(movedHome.post[field], `preserved seeded homepage ${field}`).toEqual(originalHome.post[field]);
-      expect(answer.content).toContain("Moved the existing homepage from / to /previous-home");
+      const savedHome = await journeyJson<{ post: { slug: string; title: string; status: string; bodyJson: unknown; bodyHtml: string | null } }>({ api, url: `${WS_API}/pages/${seededHome!.id}` });
+      expect(savedHome.post.slug).toBe("/");
+      for (const field of ["title", "status", "bodyJson", "bodyHtml"] as const) expect(savedHome.post[field], `preserved seeded homepage ${field}`).toEqual(originalHome.post[field]);
+      expect(answer.content).toContain("The imported homepage is a draft at /imported-home");
       expect(fake.remainingTurns()).toBe(0);
       expect(answer.content).toContain("Imported from");
       expect((driver.state.reportText!.match(/\?/g) ?? []).length).toBeLessThanOrEqual(1);
@@ -185,7 +185,7 @@ async function runScriptedSiteImport({ page, request, fixtureSite, journeySite }
       const themeId = driver.state.themeCopyId!;
       expect(themeId).not.toBe("tovu-starter");
       for (const viewport of ["desktop", "mobile"]) {
-        expect(driver.state.calls.some((call) => call.toolId === "web_screenshot_page" && call.input.sitePath === "/" && call.input.themeId === themeId && call.input.viewport === viewport)).toBe(true);
+        expect(driver.state.calls.some((call) => call.toolId === "web_screenshot_page" && call.input.entryId === driver.state.entryIds.get("imported-home") && call.input.themeId === themeId && call.input.viewport === viewport)).toBe(true);
       }
       expect(driver.state.calls.some((call) => call.toolId === "theme_set_active")).toBe(false);
       expect((await journeyJson<{ settings: { activeThemeId: string } }>({ api, url: `${WS_API}/presentation` })).settings.activeThemeId).toBe("tovu-starter");

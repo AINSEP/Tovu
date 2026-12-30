@@ -1,6 +1,7 @@
 /** Tovu-app usage projection. Site events keep their original payload on the independent branch. */
 import { freezeProductEventCatalog, projectDeclaredProductEvent, type ProductEventCatalog } from '@jini-ai/analytics/product';
 import type { ProductEvent } from '@jini-ai/core/contracts/observability';
+import { ADMIN_OWNER_ACTIONS } from '@tovu/contracts/admin-owner-actions';
 import { TOOL_ATTEMPT_PHASES } from '@jini-ai/daemon/tool-audit';
 
 const source = Object.freeze(['admin', 'assistant', 'service']);
@@ -26,7 +27,7 @@ const toolOutcome = Object.freeze(TOOL_ATTEMPT_PHASES.filter(phase => phase !== 
  * - publish-site/publish-agent-tools: target?, reasonClass, source.
  * - plugin install failures: operationKind, reasonClass, surface, retryable.
  * - provider-settings-save: contract, pluginId, action.
- * - browser-telemetry: route (renamed and shortened to screen).
+ * - browser-telemetry: route (renamed and shortened to screen), action (fixed labels).
  * Unlisted identity/free-text properties are intentionally omitted, including tool IDs rather
  * than inventing a category taxonomy. Product events never retain outbox/deduplication IDs.
  *
@@ -42,6 +43,7 @@ export const PRODUCT_EVENTS: ProductEventCatalog = freezeProductEventCatalog({ c
   desktop_screen_viewed: { screen: ['home', 'projects', 'templates', 'marketplace', 'tasks', 'generation', 'activity', 'updates', 'deploy', 'diagnostics', 'api-keys', 'settings', 'account', 'appearance', 'create_website', 'import_website'] },
   desktop_action: { action: ['create_website', 'add_existing_website', 'import_website', 'open_admin', 'open_preview', 'start_site', 'stop_site', 'open_settings', 'check_updates', 'open_chat'] },
   admin_pageview: {},
+  admin_action_taken: { action: ADMIN_OWNER_ACTIONS },
   assistant_run_started: { chatSurface },
   assistant_run_finished: { chatSurface, outcome: runOutcome },
   assistant_chat_started: { chatSurface, source },

@@ -20,9 +20,9 @@ import type { RequestHandler } from "express";
 import type { RememberedApprovalPort, ToolRegistration } from "@jini-ai/core";
 import type { Clock } from "@jini-ai/core/primitives";
 import { MAX_DOCUMENT_BYTES } from "@jini-ai/cms/media";
-import { createRemoteAttachmentLookup, toolExecutionRoutes, DEFAULT_TOOL_EXEC_MAX_BODY_BYTES, agentPluginPreflightRoute, AGENT_PLUGIN_PREFLIGHT_ROUTE_PATH, type AgentPluginPreflightRouteDeps, type AttachmentLookup, type AuthorizeToolRun } from "@jini-ai/daemon/http";
+import { createRemoteAttachmentLookup, toolExecutionRoutes, DEFAULT_TOOL_EXEC_MAX_BODY_BYTES, agentPluginPreflightRoute, AGENT_PLUGIN_PREFLIGHT_ROUTE_PATH, type AgentPluginPreflightRouteDeps, type AttachmentLookup, type AuthorizeToolRun, TOOL_CATALOG_ROUTE_PATH } from "@jini-ai/daemon/http";
 import { mountJsonRoute } from "@jini-ai/http-kit";
-import { err, ok, type Result } from "@jini-ai/core/contracts/server";
+import { err, ok, type Result, type ServerRoute } from "@jini-ai/core/contracts/server";
 import { commitGuidanceOffer, prepareGuidanceOffer, type PinnedPrefix, type PreparedGuidanceOffer } from "./assistant-agent-plugin-guidance-rpc.js";
 import { jsonResponse } from "@jini-ai/core/contracts/server";
 import { requireToolExecutionCallerExpress, type InternalRouteTarget } from "./tool-execution-caller-express.js";
@@ -34,7 +34,7 @@ import { withMediaDescriptionGuidance } from "#src/assistant/media-description-g
 import type { DurableRunHead, DurableRunStore } from "@jini-ai/chat/server/durable-runs";
 import { durableAttemptOwnsAnswer } from "@jini-ai/daemon/run-start-decisions";
 import { TOOL_EXEC_TOKEN_ENV_VAR, currentToolExecToken } from "#src/assistant/daemon-access";
-import { FEDERATED_TOOL_CATALOG_PATH, FEDERATED_TOOL_ID_PREFIX } from "#src/contracts/core/federated-tool-catalog";
+import { FEDERATED_TOOL_CATALOG_PATH, FEDERATED_TOOL_ID_PREFIX, LOCAL_TOOL_IDS_HEADER } from "#src/contracts/core/federated-tool-catalog";
 import { parseDaemonCallContext, readDaemonCallContext, runWithDaemonCallContext } from "@jini-ai/daemon/daemon-call-context";
 import type { ConversationToolApprovalStore } from "@jini-ai/core/contracts/site/assistant-mcp-services";
 import { createNativeApprovalMemory } from "@jini-ai/core/native-approval-memory";
@@ -52,9 +52,8 @@ import { createPluginInstallAttachmentReader } from "../plugin-install-attachmen
 import { parseRunStartContextRef } from "#src/assistant/run-start-context";
 import type { AutomaticPluginRun, createAutomaticPluginRuns } from "@jini-ai/agent-plugins/site/automatic-agent-plugins";
 import { getAgentDef } from "@jini-ai/agent-runtime";
-import { fetchTextWithTimeout } from "@jini-ai/platform/fetch-with-timeout";
 import { DEFAULT_AGENT_ID } from "#src/server/inbound/assistant/default-agent-id";
-import { refusalReason } from "#src/server/inbound/shared/refusal-reason";
+import { fetchDaemonText } from "#src/server/inbound/shared/refusal-reason";
 import { respondToApiError } from "#src/server/error-mapping/respond";
 import { translateRetiredPluginRefs } from "#src/features/agent-plugins/bundled-catalog";
 /** Host binding: the installed yauzl SDK + agent-plugins streaming reader back the document archive guard. */
@@ -73,9 +72,9 @@ export async function publishDaemonPluginEvent(required: { runId: string; princi
   if (!token) throw new Error("daemon plugin event delivery is unavailable");
   const body = JSON.stringify(required);
   if (Buffer.byteLength(body) > 1024 * 1024) throw new Error("plugin event is too large");
-  const { response, text } = await fetchTextWithTimeout({ url: new URL(`${optional.connection?.url ?? getAgentDaemonUrl()}/internal/agent-plugin-events`), timeoutMs: 5_000,
-    init: { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body, redirect: "error" } }, { maxResponseBytes: 4 * 1024 });
-  if (!response.ok) throw new Error(`daemon plugin event delivery was refused (${response.status})${refusalReason({ text }, { exactSecrets: [token] })}`);
+  const { response, reason } = await fetchDaemonText({ url: new URL(`${optional.connection?.url ?? getAgentDaemonUrl()}/internal/agent-plugin-events`), timeoutMs: 5_000, maxResponseBytes: 4 * 1024,
+    init: { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body, redirect: "error" } }, { exactSecrets: [token] });
+  if (!response.ok) throw new Error(`daemon plugin event delivery was refused (${response.status})${reason}`);
 }
 
 type PluginPreflightPorts = {
@@ -106,12 +105,13 @@ export function registerAssistantToolExecRoutes({ router, reporter, toolSurface,
   const tokenEnv: NodeJS.ProcessEnv = { get [TOOL_EXEC_TOKEN_ENV_VAR]() { return currentToolExecToken(); } };
   if (core) registerAgentDaemonCoreRoutes({ router, deps: core, env: tokenEnv });
   // The routes read their own body after their caller gate, so no parser sits above the list and the raw stream is handed on.
-  const routes = toolExecutionRoutes({ executor: toolSurface.daemonCalls.executor, listToolsFor: toolSurface.daemonCalls.listToolsFor, env: tokenEnv, host: toolRpcRouteHost({ reporter }) }, {
+  const routes = toolExecutionRoutes({ executor: toolSurface.daemonCalls.executor, listToolsFor: omitShadowedSiteTools(toolSurface.daemonCalls.listToolsFor), env: tokenEnv, host: toolRpcRouteHost({ reporter }) }, {
     tokenEnvVar: TOOL_EXEC_TOKEN_ENV_VAR,
     authorizeRun: requireSiteToolRun({ runStore, workspaceId, plugins }),
     runWithContext: ({ context, fn }) => runWithDaemonCallContext({ context: parseDaemonCallContext({ value: context }), fn }),
   });
-  mountJiniRoutes({ app: router, routes: [...routes, federatedCatalogRoute({ reporter, toolSurface, runStore, workspaceId, plugins, env: tokenEnv })] }, { rawBody: true, reporter });
+  const federatedCatalog = federatedCatalogRoute({ reporter, toolSurface, runStore, workspaceId, plugins, env: tokenEnv });
+  mountJiniRoutes({ app: router, routes: [...routes, federatedCatalog].map(bindLocalToolIds) }, { rawBody: true, reporter });
   // Same private caller gate as execution; never mounted through browser-auth routes.
   router.get("/internal/component-catalog", requireToolExecutionCallerExpress({ env: tokenEnv }, { tokenEnvVar: TOOL_EXEC_TOKEN_ENV_VAR }),
     componentCatalogHandler({ runStore, workspaceId, plugins, ...(components ? { components } : {}) }));
@@ -128,10 +128,31 @@ function federatedCatalogRoute({ reporter, toolSurface, runStore, workspaceId, p
 }, _optional = {}) {
   const { executor, listToolsFor } = toolSurface.daemonCalls;
   const [, catalog] = toolExecutionRoutes({ executor, env, host: toolRpcRouteHost({ reporter }),
-    listToolsFor: async required => (await listToolsFor(required)).filter(tool => tool.id.startsWith(FEDERATED_TOOL_ID_PREFIX)) },
+    listToolsFor: omitShadowedSiteTools(async (required, optional = {}) =>
+      (await listToolsFor(required, optional)).filter(tool => tool.id.startsWith(FEDERATED_TOOL_ID_PREFIX))) },
   { tokenEnvVar: TOOL_EXEC_TOKEN_ENV_VAR, authorizeRun: requireSiteToolRun({ runStore, workspaceId, plugins }) });
   if (!catalog) throw new Error("The tool execution routes no longer include a catalog.");
   return { ...catalog, path: FEDERATED_TOOL_CATALOG_PATH };
+}
+
+/** Carry the narrower wire view only for this request. Jini still owns the caller and run gates. */
+function bindLocalToolIds(route: ServerRoute, _optional = {}): ServerRoute {
+  if (route.path !== TOOL_CATALOG_ROUTE_PATH && route.path !== FEDERATED_TOOL_CATALOG_PATH) return route;
+  return { ...route, handler: context => {
+    const ids = new URLSearchParams(context.request.headers.get(LOCAL_TOOL_IDS_HEADER) ?? "");
+    return runWithDaemonCallContext({ context: { localToolIds: ids.getAll("id") }, fn: async () => route.handler(context) });
+  } };
+}
+
+type ListSiteTools = AdminCommandSurface["daemonCalls"]["listToolsFor"];
+
+/** Discard shadowed descriptors before Jini serializes the roster the daemon has to read. */
+function omitShadowedSiteTools(list: ListSiteTools, _optional = {}): ListSiteTools {
+  return async (required, optional = {}) => {
+    const tools = await list(required, optional);
+    const shadowed = new Set(readDaemonCallContext()?.localToolIds);
+    return shadowed.size ? tools.filter(tool => !shadowed.has(tool.id)) : tools;
+  };
 }
 
 const preflightNotLive = <T>(): Result<T> => err({ error: { code: "NOT_FOUND", message: "a live site run is required" } });

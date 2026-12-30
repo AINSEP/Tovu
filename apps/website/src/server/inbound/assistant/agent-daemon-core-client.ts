@@ -1,11 +1,10 @@
 import { admittedDiagnosticAttributes, admittedOperation } from "../shared/diagnostic-metadata.js";
-import { refusalReason } from "../shared/refusal-reason.js";
+import { fetchDaemonText } from "../shared/refusal-reason.js";
 /** Private Tovu retained-state client. No retry or acceptance mirror: a lost mutation response
  * remains uncertain in the server's real ledger. Provider plugins also have that single owner. */
 import { z } from "zod/v3";
 import { formatErrorForLog } from "@jini-ai/core";
 import { TOVU_ERROR_REDACTION_OPTIONS } from "@tovu/contracts/secret-redaction";
-import { fetchTextWithTimeout } from "@jini-ai/platform/fetch-with-timeout";
 import { createTracker } from "@jini-ai/observability/node";
 import { redactedFailureText } from "#src/platform/failure-text";
 import { redactedTovuError } from "@tovu/contracts/diagnostics-redaction";
@@ -82,10 +81,10 @@ function createDaemonCoreTransport(endpoint: URL, token: string, options: { fetc
   /** Send an already serialized host envelope without retaining a second object graph. */
   async function transmit({ body }: { body: string }, { signal }: { signal?: AbortSignal } = {}): Promise<unknown> {
     if (Buffer.byteLength(body) > 16 * 1024 * 1024) throw new DaemonCoreError({ reason: "retained-state request exceeds 16 MiB" });
-    const { response, text } = await fetchTextWithTimeout({ url: endpoint, timeoutMs: 5_000, init: {
+    const { response, text, reason } = await fetchDaemonText({ url: endpoint, timeoutMs: 5_000, maxResponseBytes: 16 * 1024 * 1024, init: {
       method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body, redirect: "error", cache: "no-store", ...(signal ? { signal } : {}),
-    } }, { ...options, maxResponseBytes: 16 * 1024 * 1024, strictUtf8: true });
-    if (!response.ok) throw new DaemonCoreError({ reason: `site retained-state RPC refused (${response.status})${refusalReason({ text }, { exactSecrets: [token] })}` });
+    } }, { ...options, exactSecrets: [token], strictUtf8: true });
+    if (!response.ok) throw new DaemonCoreError({ reason: `site retained-state RPC refused (${response.status})${reason}` });
     const envelope = z.object({ value: z.unknown(), traceCapture: z.enum(["off", "metadata", "full"]).optional() }).parse(JSON.parse(text) as unknown);
     // Durable intake reads before lifecycle.start, so the next recorder sees live provider policy.
     // The server's existing fan-out still enforces each destination's current consent on delivery.

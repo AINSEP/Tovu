@@ -15,6 +15,7 @@ import { SURFACE_EXCHANGE_ID_PARAM, createSurfaceExchangeStore } from "@jini-ai/
 import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
 import { createRandomUuidGenerator, createSystemClock } from "@jini-ai/platform/system";
 import { createInMemoryToolAttemptAuditSink } from "@jini-ai/observability/tool-audit/repo.memory";
+import { createDaemonSiteTools } from "#src/server/inbound/assistant/agent-daemon-site-tools";
 import { createAdminCommandSurface, type AdminCommandSurfaceDeps } from "../admin-command-surface.js";
 import type { ToolResultContentBlock } from "@jini-ai/core/contracts/tool-result-block";
 import { TOOL_FAILURE_RECOVERY_TOOL_ID } from "../tool-recovery-preset.js";
@@ -1588,4 +1589,37 @@ test("a removed command cannot run after it was described", async () => {
   assert.equal(revoked.isError, true);
   assert.match(textOf(revoked), COMMAND_NOT_FOUND);
   assert.deepEqual(reads, [{ id: "before-removal" }]);
+});
+
+test("the daemon catalog counts only the registrations visible to the run's principal", async () => {
+  const owner = "catalog-owner";
+  const viewer = "catalog-viewer";
+  const large = "catalog_private_read";
+  const hostOnly = "catalog_host_read";
+  const publicTool = "catalog_public_read";
+  const tool = { policy: { authorize: () => "allow" as const }, handler: async () => ({}) };
+  const registrations: ToolRegistration[] = [
+    { ...tool, descriptor: { id: large, readOnly: true, description: "x".repeat(16 * 1024 * 1024) },
+      visibleToModel: async ({ principal }) => principal.id === owner },
+    { ...tool, descriptor: { id: hostOnly, readOnly: true, metadata: { callerScope: "host-only" } } },
+    { ...tool, descriptor: { id: publicTool, readOnly: true } },
+  ];
+  const site = createAdminCommandSurface({ ...fakeRouteDeps(), reporter: testToolReporter() }, {
+    installExtensions: false, contributions, hostRegistrations: () => registrations,
+  });
+  const daemon = createDaemonSiteTools({
+    baseUrl: "http://localhost", token: "catalog-fixture", localRegistry: { list: () => [] }, contextFor: () => ({}),
+  }, { console: { warn() {} }, fetch: async input => {
+    const principalId = new URL(String(input)).searchParams.get("principalId") ?? "";
+    return Response.json({ tools: await site.daemonCalls.listToolsFor({ principalId }) });
+  } });
+
+  assert.equal(site.registry.has({ toolId: large }), true, "model visibility does not remove host registrations");
+  await daemon.start({ runId: "viewer-run", principalId: viewer });
+  const roster = daemon.withRun({ runId: "viewer-run", fn: () => daemon.registry.list({}).map(tool => tool.id) });
+  assert.ok(roster.includes(publicTool), "the public tool stays in the model roster");
+  assert.ok(!roster.includes(large), "the oversized hidden tool is left out of the model roster");
+  assert.ok(!roster.includes(hostOnly), "the host-only tool is left out of the model roster");
+  daemon.finish({ runId: "viewer-run" });
+  await assert.rejects(daemon.start({ runId: "owner-run", principalId: owner }), { name: "SiteCatalogTooLargeError" });
 });

@@ -1,4 +1,5 @@
 import type { AdminPublishRunSnapshot, AdminPublishTargetDescriptor, AdminStaticPublishConfig, AdminStaticPublishPreview } from "@jini-ai/admin/deployment/api/deployment-api.types";
+import { trackAdminAction } from "@/lib/browser-telemetry";
 import { deploymentApi } from "@/features/deployment/deployment-host-ports";
 import type { StaticPublishPort } from "@jini-ai/core/contracts/site/deployment-admin";
 
@@ -13,8 +14,16 @@ type DeploymentStaticPublishPort = StaticPublishPort<
  *  `static-export-dependencies.hooks.ts`'s `defaultStaticExportPort`. */
 export const defaultStaticPublishPort: DeploymentStaticPublishPort = {
   listPublishTargets: () => deploymentApi.getPublishTargets(),
-  getPublishPreview: (config, _options = {}) => deploymentApi.getPublishPreview(config),
-  triggerPublish: (input, _options = {}) => deploymentApi.triggerPublish(input),
+  async getPublishPreview(config, _options = {}) {
+    const preview = await deploymentApi.getPublishPreview(config);
+    trackAdminAction({ action: "publish_preview_requested" });
+    return preview;
+  },
+  async triggerPublish(input, _options = {}) {
+    const run = await deploymentApi.triggerPublish(input);
+    trackAdminAction({ action: "static_publish_requested" });
+    return run;
+  },
   getPublishStatus: () => deploymentApi.getPublishStatus(),
 };
 

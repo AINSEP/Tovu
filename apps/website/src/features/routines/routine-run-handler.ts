@@ -1,3 +1,5 @@
+import type { ObservabilityPort } from "@jini-ai/core/contracts/observability";
+import { runTracedOperation } from "@jini-ai/core/errors/reporter";
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { redactUserText } from "@jini-ai/chat/core";
 import type { ChatStoreFactory } from "@jini-ai/chat/store/runtime";
@@ -73,7 +75,7 @@ export function chooseRoutineAgent(
 type Settle = (completion: RoutineRunCompletion) => void;
 
 /** Builds the handler. The returned closures hold all per-run state; nothing is shared between runs. */
-export function createRoutineRunHandler(required: RoutineRunHandlerRequired, _optional = {}): RoutineRunHandler {
+export function createRoutineRunHandler(required: RoutineRunHandlerRequired, { observability }: { observability?: Pick<ObservabilityPort, "trackOperation"> } = {}): RoutineRunHandler {
   return async ({ routine, runId, catchUp = false, slotAt = null }) => {
     const conversationId = `routine-${runId}`;
     const userMessageId = routineUserTurnId({ marker: { runId, slotAt } }, {});
@@ -88,8 +90,11 @@ export function createRoutineRunHandler(required: RoutineRunHandlerRequired, _op
       projectId: "", conversationId, agentRunId: "", assistantMessageId, completion,
       prepare: async (run) => {
         // `onCreated` fires right after the conversation exists, so a later failed write can still be cleaned up by `discard`.
-        const prepared = await prepareRoutineRun({ required, routine, run, ids: { conversationId, userMessageId, assistantMessageId }, catchUp, slotAt,
-          onCreated: (actor) => { state.actor = actor; state.created = true; } });
+        const prepared = await runTracedOperation({
+          observability, name: "routine.job.prepare",
+          work: () => prepareRoutineRun({ required, routine, run, ids: { conversationId, userMessageId, assistantMessageId }, catchUp, slotAt,
+            onCreated: (actor) => { state.actor = actor; state.created = true; } }),
+        });
         Object.assign(state, prepared);
       },
       start: async () => {

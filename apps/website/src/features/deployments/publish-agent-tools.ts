@@ -7,6 +7,7 @@ import type { StaticPublishToolDeps } from './publish-tool-deps.js';
 import type { StaticPublishToolDeps as JiniStaticPublishToolDeps } from '@jini-ai/devops/deploy/site/publish-tool-deps';
 import { staticPublishPorts } from './static-publish/adapter.js';
 import { staticServerNavigationWarning } from '#src/platform/html/static-server-navigation';
+import { staticScriptActionsWarning } from '#src/platform/html/static-script-actions';
 import { exportForPublish } from './static-publish/host-warnings.js';
 import { credentialStorePorts, describeCredential, hasDefaultForPublish, resolveForPublish, resolveDefaultForPublish } from './publish-credentials/store.js';
 import { verificationPorts } from './static-publish/verify.js';
@@ -142,7 +143,7 @@ const publishApprovalToolHandler: JiniStaticPublishToolDeps['approvalToolHandler
   approvalToolHandler({ ...steps, describe: async required => {
     const description = await steps.describe(required, {});
     // The export runs only after approval, so whether pages link to these routes is not yet known.
-    return { ...description, warning: [description.warning, staticServerNavigationWarning({})].filter(Boolean).join(" ") };
+    return { ...description, warning: [description.warning, staticServerNavigationWarning({}), staticScriptActionsWarning({})].filter(Boolean).join(" ") };
   } }, optional);
 
 export const publishToolPorts = {

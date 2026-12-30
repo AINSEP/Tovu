@@ -12,7 +12,7 @@ import {
   buildFederatedMcpRegistrations as buildJiniRegistrations,
   type FederationDeps as JiniFederationDeps,
 } from "@jini-ai/mcp/federation";
-import { McpAuthFailedError } from "@jini-ai/mcp/federation";
+import { McpAuthFailedError, McpProtocolError } from "@jini-ai/mcp/federation";
 import { tovuFederationMessages } from "./presets.js";
 import type { FederatedCallConfirmationOutcome, FederatedCallConfirmationRequest, FederatedCallTarget, FederatedGateVerdict,
   FederatedMcpConnectionConfig, McpSessionPort, RemoteToolDescriptor } from "@jini-ai/mcp/federation";
@@ -253,6 +253,15 @@ async function askHostPolicy(call: HostPolicyCall, _options = {}): Promise<{ rea
   return undefined;
 }
 
+/** The transport currently includes the JSON-RPC code in its redacted message. */
+function remoteInputRefusal({ error }: { error: unknown }): ToolInputError | undefined {
+  if (!(error instanceof McpProtocolError)) return undefined;
+  const prefix = "mcp-federation: remote returned JSON-RPC error -32602: ";
+  if (!error.message.startsWith(prefix)) return undefined;
+  const reason = error.message.slice(prefix.length).trim();
+  return new ToolInputError({ message: reason ? `The tool server rejected the arguments. ${reason}` : "The tool server rejected the arguments." }, { cause: error });
+}
+
 /** Puts the host policy in front of one Jini registration. */
 function withHostPolicy(required: Omit<HostPolicyCall, "ctx" | "options" | "args"> & { registration: ToolRegistration }): ToolRegistration {
   const { registration, admitted, policy } = required;
@@ -267,7 +276,7 @@ function withHostPolicy(required: Omit<HostPolicyCall, "ctx" | "options" | "args
       if (stop) return stop.result;
       return await registration.handler({ ...ctx, input: args }, options);
     } catch (error) {
-      if (!(error instanceof ExternalMcpReauthRequiredError)) throw error;
+      if (!(error instanceof ExternalMcpReauthRequiredError)) throw remoteInputRefusal({ error }) ?? error;
       // A caller can act on this refusal across the tool boundary. Use fixed copy so the
       // connection label and the provider error cannot become part of the model-facing message.
       throw new ToolInputError({

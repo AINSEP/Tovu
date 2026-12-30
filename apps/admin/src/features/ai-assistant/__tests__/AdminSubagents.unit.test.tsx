@@ -1,3 +1,4 @@
+import { buildAdminCapabilityExecutors } from "@/lib/admin-capability-executors";
 import { ApiError } from "@/lib/admin-http/request";
 import { patchNativePermissionLayer, validateNativePermissionSnapshot } from "@jini-ai/agent-runtime/native-permissions";
 import { CLI_CAPABILITY_KEYS, ASSISTANT_SUBAGENTS_NAMESPACE as SUBAGENTS_NAMESPACE } from "@tovu/contracts/assistant-subagents-policy";
@@ -5,6 +6,7 @@ import { assistantCliPermissions } from "@tovu/contracts/assistant-native-fallba
 import { act, render, renderHook, screen, waitFor } from "@/__tests__/fetch-query-render";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
+import { PersonalMcpChatControl } from "../PersonalMcpChatControl";
 import { AdminSubagents } from "@jini-ai/admin/screens/assistant-settings/AdminSubagents";
 import { InfoTip } from "@jini-ai/ui/admin-widgets";
 import { ADMIN_SUBAGENTS_COPY } from "../owner-grant-bindings";
@@ -281,4 +283,43 @@ it("declining personal MCP access writes nothing", async () => {
   await userEvent.setup().click(screen.getByRole("button", { name: "Cancel" }));
   expect(f.writes).toEqual([]);
   expect(personal).not.toBeChecked();
+});
+
+
+it("a personal MCP request from chat identifies the missing owner controls", async () => {
+  const execute = buildAdminCapabilityExecutors({ contentEl: null })["admin."];
+  expect(execute).toBeDefined();
+  if (!execute) throw new Error("The admin capability channel is unavailable.");
+  await expect(execute("admin.set_agent_personal_mcp", { agentId: "claude", enabled: true }))
+    .rejects.toThrow(/Open an admin chat/);
+});
+
+
+it("the chat toggle uses the existing Allow dialog and only changes the selected agent", async () => {
+  const f = fakePort({ enabled: true, canEdit: true, agents: [
+    { id: "claude", name: "Claude" }, { id: "codex", name: "Codex", writesPersonalConfig: true, inheritedRunKey: true },
+  ], byAgent: { claude: { capabilities: { userMcp: true } } } });
+  const execute = buildAdminCapabilityExecutors({ contentEl: null })["admin."];
+  expect(execute).toBeDefined();
+  if (!execute) throw new Error("The admin capability channel is unavailable.");
+  const set = (enabled: boolean) => execute("admin.set_agent_personal_mcp", { agentId: "codex", enabled });
+  render(<PersonalMcpChatControl t={(key) => key} port={f.port} />);
+  await waitFor(async () => expect(await set(false)).toEqual({ agentId: "codex", enabled: false, status: "unchanged" }));
+
+  await act(async () => { expect(await set(true)).toEqual({ agentId: "codex", enabled: false, status: "confirmation-required" }); });
+  const dialog = await screen.findByRole("dialog", { name: "Allow personal MCP servers for Codex?" });
+  expect(dialog).toHaveTextContent("changes settings outside Tovu");
+  expect(dialog).toHaveTextContent("Those servers can see this chat's run key while it runs.");
+  expect(f.writes).toEqual([]);
+  await userEvent.setup().click(screen.getByRole("button", { name: "Cancel" }));
+  expect(f.writes).toEqual([]);
+
+  await act(async () => { await set(true); });
+  await userEvent.setup().click(await screen.findByRole("button", { name: "Allow" }));
+  await waitFor(() => expect(f.writes[0]).toEqual({ enabled: true, agentId: "codex", capabilities: { userMcp: true }, riskAcknowledged: true }));
+  await waitFor(async () => expect(await set(true)).toMatchObject({ status: "unchanged", enabled: true }));
+  await act(async () => { expect(await set(false)).toEqual({ agentId: "codex", enabled: false, status: "saved" }); });
+  expect(f.writes[1]).toEqual({ enabled: true, agentId: "codex", capabilities: { userMcp: false }, riskAcknowledged: false });
+  expect((await f.port.read({})).byAgent?.claude?.capabilities?.userMcp).toBe(true);
+  expect(screen.queryByRole("dialog")).toBeNull();
 });

@@ -129,7 +129,7 @@ export function ownerChatRunHandler({ routeDeps, access }: { routeDeps: ServingR
     agents: { list: optional.agentList ?? (() => listAssistantAgents()) }, chatHistory: deps.chatHistory, runStarter, updateRun,
     now: Date.now, newId: randomUUID, localeTime: ({ at }) => new Date(at).toLocaleString(), catchUpText: routineCatchUpText,
     approvals,
-  }) };
+  }, { observability: deps.observability }) };
 }
 
 function routineStorePorts({ hooks }: { hooks: ReturnType<typeof siteStoreHooksFor> }): Pick<ComposeAssistantRoutinesRequired, "contentDbPath" | "beforeStoreClose" | "onStoreClose"> {

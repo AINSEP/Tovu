@@ -95,6 +95,22 @@ export const mediaProviderDeleteMetadata = {
  * is the write. page.batch (from @jini-ai/daemon) only runs those page steps in order, and each step
  * keeps its own approval. NEEDS-JINI: move these into `@jini-ai/core/tool-metadata/frontend-control`. */
 export const pageVerbMetadata = {
+  "admin.prepare_site_owner_setup": {
+    search: { keywords: "new site first owner initial startup setup admin password bootstrap create" },
+    approval: { class: "edit", confirmation: "direct" },
+  },
+  "admin.open_user_password_reset": {
+    search: { keywords: "reset account password another user open private password form" },
+    approval: { class: "edit", confirmation: "direct" },
+  },
+  "admin.request_policy_permission_removal": {
+    search: { keywords: "remove revoke access permission grant custom policy row" },
+    approval: { class: "edit", confirmation: "direct" },
+  },
+  "admin.choose_working_folder": {
+    search: { keywords: "open browse select local directory folder picker for chat" },
+    approval: { class: "edit", confirmation: "direct" },
+  },
   // This host navigates the admin console as well as pages named in the generic capability.
   "page.navigate": {
     ...frontendControlMetadata["page.navigate"],
@@ -249,9 +265,20 @@ export const adminStatusMetadata = {
     search: { keywords: "test local execution agent CLI installed authenticated model", queries: ["Is my local agent ready to use?"] },
     approval: { class: "read", confirmation: "direct" },
   },
+  assistant_list_saved_provider_models: {
+    search: { keywords: "load available model names provider catalog saved execution visitor API key", queries: ["What models are available through the provider I configured for the visitor chat?"] },
+    approval: { class: "read", confirmation: "direct" },
+  },
   assistant_get_subagents_status: {
     search: { keywords: "subagents agent behavior delegate prefer subagents permission status", queries: ["Are subagents enabled?"] },
     approval: { class: "read", confirmation: "direct" },
+  },
+} as const satisfies ToolMetadataById;
+
+export const settingsDefinitionMetadata = {
+  settings_write_definition: {
+    search: { keywords: "create define setting schema rename retype deprecate custom workspace configuration field", queries: ["Can you add a site preference with a default and a workspace scope?"] },
+    approval: { class: "edit", confirmation: "direct" },
   },
 } as const satisfies ToolMetadataById;
 
@@ -295,6 +322,15 @@ export const chatConversationMetadata = {
 } as const satisfies ToolMetadataById;
 
 export const namedPublishPeerMetadata = {
+  publish_content_create_peer: {
+    search: { keywords: "add named destination peer manual setup staging content publishing", queries: ["Set up another site as a destination for my content."] },
+    approval: { class: "edit", confirmation: "direct", input: "human-form" },
+  },
+  publish_content_rotate_peer_key: {
+    search: { keywords: "rotate replace publishing peer API credential staging destination move change destination address remote workspace",
+      queries: ["I have a new API key for the staging destination.", "Point my current publishing peer at the new staging address."] },
+    approval: { class: "edit", confirmation: "direct", input: "human-form" },
+  },
   publish_content_rename_peer: {
     search: { keywords: "rename named publishing peer destination label", queries: ["Rename my staging peer."] },
     approval: { class: "edit", confirmation: "direct" },

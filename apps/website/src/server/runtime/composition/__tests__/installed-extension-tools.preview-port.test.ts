@@ -8,7 +8,7 @@ import type { ToolRegistration } from "@jini-ai/core";
 import { CONTENT_ANALYZER_MANIFEST } from "#src/features/plugin-runtime/built-ins/content-analyzer/index";
 import type { PluginDiscoveryRecord } from "@jini-ai/core/contracts/site/host-node";
 import { InMemoryPluginActivationRepo } from "@jini-ai/plugins/host";
-import { PostNotFoundError } from "@jini-ai/cms/posts/post";
+import { ToolInputError } from "@jini-ai/core";
 import { InMemoryPostRepo } from "#src/features/post/repo.memory";
 import type { InstalledExtensionToolDeps } from "#src/assistant/installed-extension-tools";
 import { registerInstalledExtensionTools } from "../installed-extension-tools.js";
@@ -79,7 +79,8 @@ test("without a preview binding the same tool reads the stored value", async () 
 
 test("the capability tool refuses a post that does not exist with a not-found error naming it", async () => {
   await assert.rejects(callAnalyzerTool({}, "post-missing"), (error: unknown) => {
-    assert.ok(error instanceof PostNotFoundError);
+    // A wrong ID is the caller's to correct, so it arrives as a tool input error.
+    assert.ok(error instanceof ToolInputError, "a missing post is refused as tool input");
     assert.match(error.message, /post 'post-missing' was not found/);
     return true;
   });

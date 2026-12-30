@@ -189,7 +189,7 @@ export const registerAdminAssistantTestConnectionRoute: AssistantExecutionRouteR
 };
 
 /** Calls `listProviderModels`; host DNS/dispatcher dependencies flow through the runtime's existing guarded transport seams. */
-function modelListProbeFor({ deps }: { deps: AssistantExecutionRouteDeps }, _optional: Record<string, never> = {}): ListModelsFn {
+export function modelListProbeFor({ deps }: { deps: Pick<AssistantExecutionRouteDeps, "probeDnsLookup" | "probeRequestInit"> }, _optional: Record<string, never> = {}): ListModelsFn {
   return (request, optional = {}) => listProviderModels(request, { dnsLookup: deps.probeDnsLookup, requestInit: deps.probeRequestInit, ...optional });
 }
 

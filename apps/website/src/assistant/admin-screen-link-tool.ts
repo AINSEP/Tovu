@@ -1,4 +1,5 @@
 import { validatePageLink } from "@jini-ai/agentic";
+import { ADMIN_SCREEN_FIELDS } from "../features/site-inspection/admin-screen-fields.generated.js";
 import { ADMIN_SCREENS } from "../features/site-inspection/admin-screens.generated.js";
 import { buildToolCatalogQuery } from "./tool-catalog-query.js";
 import { toolMetadata } from '@jini-ai/chat/core/assistant-tool-metadata';
@@ -99,7 +100,7 @@ const INPUT_SCHEMA = {
       type: "string",
       minLength: 1,
       maxLength: 200,
-      description: "Search for an admin panel by title, purpose or tab name. Use this by itself to return matching screen IDs and paths.",
+      description: "Search for an admin panel by title, purpose, tab name or field label. Use this by itself to return matching screen IDs and paths.",
     },
     path: {
       type: "string",
@@ -120,7 +121,7 @@ export const adminScreenLinkAgentToolCatalog: AgentToolDefinition[] = [
     // Index the URL-building action, not navigation/inspection instructions for sibling tools.
     // FTS already weights "screen" in this id; page.find_elements owns reading the current UI.
     description:
-      "Build a verified link to an admin page for the human to follow. Pass query by itself to find admin panels by title, purpose or tab name. Accepts a published destination and optional tab; returns 'path', a site-relative URL, plus 'url', an absolute address when a public origin is configured. Use only for an explicit link request or when no admin tab is attached. The human follows the link; the tool only formats and validates URLs against the generated route map. Unknown destinations and unsupported query keys are refused.",
+      "Build a verified link to an admin page for the human to follow. Pass query by itself to find admin panels by title, purpose, tab name or field label. Accepts a published destination and optional tab; returns 'path', a site-relative URL, plus 'url', an absolute address when a public origin is configured. Use only for an explicit link request or when no admin tab is attached. The human follows the link; the tool only formats and validates URLs against the generated route map. Unknown destinations and unsupported query keys are refused.",
     sideEffects: "none",
     authorization: { permission: "admin.assistant.use" },
     inputExample: { path: "agent-plugins" },
@@ -145,20 +146,40 @@ interface AdminScreenLinkToolDeps {
 const CATALOG_BY_ID = new Map(adminScreenLinkAgentToolCatalog.map((entry) => [entry.name, entry]));
 
 const screensById = new Map(ADMIN_SCREENS.map((screen) => [screen.id, screen]));
-const screenSearchSource = ADMIN_SCREENS.map(({ id, label, description }) => ({
-  id, description: `${label}. ${description ?? ""}`,
-}));
+const fieldsBySearchId = new Map(ADMIN_SCREEN_FIELDS.filter(({ fields }) => fields.length).map(destination => [`fields:${destination.path}`, destination]));
+const screenSearchSource = [
+  ...ADMIN_SCREENS.map(({ id, label, description }) => ({ id, description: `${label}. ${description ?? ""}` })),
+  ...Array.from(fieldsBySearchId, ([id, { fields }]) => ({
+    id, description: fields.map(({ label, handle }) => `${label}. ${handle.replaceAll("-", " ")}`).join(". "),
+  })),
+];
 
-/** Rank the generated panel descriptions, including tab names, using the same FTS ranking as tool
+function screenSearchMatch({ id }: { id: string }, _optional = {}) {
+  const fieldDestination = fieldsBySearchId.get(id);
+  const screen = screensById.get(fieldDestination?.screenId ?? id);
+  if (!screen) return [];
+  return [{ id: screen.id, label: screen.label, description: screen.description, path: ADMIN_BASE_PATH + (fieldDestination?.path ?? screen.path) }];
+}
+
+/** Keep the first ranked hit when the same path is found by both a panel and a field. */
+function distinctScreenPaths({ matches }: { matches: ReturnType<typeof screenSearchMatch> }, _optional = {}) {
+  const seen = new Set<string>();
+  return matches.filter(({ path }) => {
+    if (seen.has(path)) return false;
+    seen.add(path);
+    return true;
+  });
+}
+
+/** Rank the generated panel descriptions and field names using the same FTS ranking as tool
  * discovery. @complexity O(n) to index the fixed screen roster; returns at most five destinations. */
 function searchAdminScreens({ query }: { query: string }, _optional = {}) {
   if (!query.trim() || query.length > 200) throw new ToolInputError({ message: "Enter a screen search of 1 to 200 characters." });
   const catalog = buildToolCatalogQuery({ list: () => screenSearchSource }, { includeSearchKeywords: false });
   try {
-    const screens = catalog.search({ query }, { limit: 5 }).flatMap(({ id }) => {
-      const screen = screensById.get(id);
-      return screen ? [{ id, label: screen.label, description: screen.description, path: ADMIN_BASE_PATH + screen.path }] : [];
-    });
+    // Each destination has at most two hits: its panel and its published fields.
+    const matches = catalog.search({ query }, { limit: 10 }).flatMap(({ id }) => screenSearchMatch({ id }));
+    const screens = distinctScreenPaths({ matches }).slice(0, 5);
     return { screens };
   } finally {
     catalog.dispose();

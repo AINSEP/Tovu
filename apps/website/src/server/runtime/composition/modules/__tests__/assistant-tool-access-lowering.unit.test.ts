@@ -115,3 +115,22 @@ test('an unreadable refusal preserves the upstream status and body read failure'
   assert.equal(warn.mock.callCount(), 1);
   assert.match(String(warn.mock.calls[0]!.arguments[1]), /503.*connection closed during the response/s);
 });
+
+test('a failed lowering redacts the exact site capability from the stream failure', async t => {
+  const warn = t.mock.method(console, 'warn', () => {});
+  const token = 'sample-lowering-capability';
+  await assert.rejects(lowerAssistantToolAccess({ agentIds: ['claude'] }, {
+    isReady: () => true, token: () => token, daemonUrl: () => 'http://daemon',
+    send: async () => new Response(new ReadableStream({
+      start(controller) { controller.error(new Error(`response reset for ${token}`)); },
+    }), { status: 503 }),
+  }), error => {
+    assert.ok(error instanceof ToolAccessLoweringError && error.cause instanceof Error, "the access error keeps its original cause");
+    assert.match(error.cause.message, /503.*response reset/);
+    assert.doesNotMatch(error.cause.message, /sample-lowering-capability/);
+    return true;
+  });
+  const line = warn.mock.calls.at(0)?.arguments.join(' ') ?? '';
+  assert.match(line, /503.*response reset/);
+  assert.doesNotMatch(line, /sample-lowering-capability/);
+});

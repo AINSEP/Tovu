@@ -1,9 +1,12 @@
 import {
-  adaptLegacyAuthorize, buildDomainRegistrations, indexCatalogById, requireInputRecord, requireToolPermission, ToolInputError,
+  adaptLegacyAuthorize, buildDomainRegistrations, indexCatalogById, requireInputRecord, requireToolPermission, refuseUnexpectedKeysPort, ToolInputError,
   type AgentToolDefinition, type DerivedRiskByToolId, type ToolContributor, type ToolHandler, type ToolRegistration,
 } from "@jini-ai/core";
 import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
 import { assistantDetectAgentsRoute } from "@jini-ai/cms/admin-http/routes/assistant/detect-agents";
+import { authorizeAssistantExecution, supportedProtocolOrReject } from "@jini-ai/cms/admin-http/routes/assistant/execution-shared";
+import type { ListModelsFn } from "@jini-ai/cms/admin-http/routes/assistant/list-models";
+import { resolveProviderProtocol } from "@jini-ai/agent-runtime/providers/tool-turn";
 import { assistantTestAgentRoute } from "@jini-ai/cms/admin-http/routes/assistant/test-agent";
 import { createPublishDestinationsRoute } from "@jini-ai/cms/admin-http/routes/system/publish-site/destinations";
 import { deploymentOverviewRoute } from "@jini-ai/cms/admin-http/routes/system/deployment-overview";
@@ -11,7 +14,7 @@ import { selectConnectedDestination } from "@jini-ai/cms/publish/content/peer-re
 import { getEffective } from "@jini-ai/core/settings";
 import { SITE_KEY_MANAGE_PERMISSION } from "@jini-ai/user-management/identity/site-key-permission";
 
-import { ADMIN_ASSISTANT_PERMISSION, getExecutionCredential, getSiteAssistantCredential } from "#src/assistant/index";
+import { ADMIN_ASSISTANT_PERMISSION, getExecutionCredential, getSiteAssistantCredential, resolveExecutionCredential, resolveSiteAssistantApiKey } from "#src/assistant/index";
 import { readSubagentsBehavior } from "#src/assistant/subagent-settings";
 import { adminStatusMetadata } from "#src/contracts/core/tool-metadata/admin-parity";
 import { DEFAULT_OWNER_PASSWORD } from "#src/platform/site-dir/index";
@@ -20,7 +23,7 @@ import type { RouteDeps } from "#src/server/routes/types";
 import { ensureSiteKeyForSite } from "./site-key-write-bindings.js";
 import { siteKeyRecovery } from "./site-key-recovery.js";
 import { publishDestinationReads } from "./admin-http/site-publish.js";
-import { agentProbeFor, detectionSnapshotFor } from "./modules/assistant-execution.js";
+import { agentProbeFor, detectionSnapshotFor, modelListProbeFor } from "./modules/assistant-execution.js";
 import { readDeploymentOverviewSnapshot } from "./modules/system-deploy.js";
 
 /**
@@ -41,6 +44,7 @@ const DESTINATIONS = "deployment_list_publish_destinations";
 const PEERS = "publish_content_list_peers";
 const DETECT_AGENTS = "assistant_detect_execution_agents";
 const TEST_AGENT = "assistant_test_execution_agent";
+const LIST_MODELS = "assistant_list_saved_provider_models";
 const SUBAGENTS = "assistant_get_subagents_status";
 const EMPTY_SCHEMA = { type: "object", additionalProperties: false, properties: {} } as const;
 
@@ -66,17 +70,22 @@ export const adminStatusCatalog = indexCatalogById<AgentToolDefinition>({ catalo
     inputSchema: { ...EMPTY_SCHEMA, required: ["agentId"], properties: { agentId: { type: "string" }, model: { type: "string" } } },
     inputExample: { agentId: "codex" },
   },
+  {
+    ...read(LIST_MODELS, ADMIN_ASSISTANT_PERMISSION, "Discover the model catalog on the current saved assistant provider. Choose credential admin for your own execution provider, or visitor for the site visitor chat. Uses the saved endpoint and requires a saved key. To add a key or send a test completion, open the AI Assistant screen."),
+    inputSchema: { ...EMPTY_SCHEMA, required: ["credential"], properties: { credential: { type: "string", enum: ["admin", "visitor"] } } },
+    inputExample: { credential: "admin" },
+  },
   read(SUBAGENTS, "admin.assistant.use", "Reads whether subagents are on: true only when both the owner's subagents permission and your Prefer subagents preference are on, with each value. Only the owner changes the permission, on the AI Assistant screen; the preference is settings_set_value with namespace core.interface, key preferSubagents, scope user."),
 ] });
 
-export const adminStatusRisk: DerivedRiskByToolId = new Map([[OVERVIEW, "none"], [SITE_KEY, "none"], [ENSURE_SITE_KEY, "mutates-durable-state"], [PREVIEW_SITE_KEY_RESET, "none"], [ASSISTANT_KEYS, "none"], [PEERS, "none"], [DESTINATIONS, "none"], [SUBAGENTS, "none"], [DETECT_AGENTS, "none"], [TEST_AGENT, "none"]]);
+export const adminStatusRisk: DerivedRiskByToolId = new Map([[OVERVIEW, "none"], [SITE_KEY, "none"], [ENSURE_SITE_KEY, "mutates-durable-state"], [PREVIEW_SITE_KEY_RESET, "none"], [ASSISTANT_KEYS, "none"], [PEERS, "none"], [DESTINATIONS, "none"], [SUBAGENTS, "none"], [DETECT_AGENTS, "none"], [TEST_AGENT, "none"], [LIST_MODELS, "none"]]);
 
 type HostReads = Pick<RouteDeps, "identityReady" | "ownerPrincipalId" | "userRepo" | "passwordHasher" | "siteBinding" | "siteStoragePaths" |
-  "contentKernel" | "webhookSubscriptionRepo" | "adminExecutionCredentialRepo" | "siteAssistantCredentialRepo" | "publishContentPeerRepo" |
+  "contentKernel" | "webhookSubscriptionRepo" | "adminExecutionCredentialRepo" | "siteAssistantCredentialRepo" | "siteAssistantSecretSealer" | "publishContentPeerRepo" |
   "assistantAgentInventory" | "loadDeployTargets" | "publishHistoryStore" | "settingsRepo" | "settingsUiTabsReady" | "siteTitleReady">;
 
 /** Partial because the tool registry's type does not name these reads; the server always supplies them. */
-export type AdminStatusToolDeps = Pick<RouteDeps, "workspaceId" | "authorize"> & Partial<HostReads>;
+export type AdminStatusToolDeps = Pick<RouteDeps, "workspaceId" | "authorize"> & Partial<HostReads> & { readonly listSavedProviderModels?: ListModelsFn };
 
 function host<K extends keyof HostReads>(deps: AdminStatusToolDeps, keys: readonly K[]): AdminStatusToolDeps & Pick<HostReads, K> {
   if (keys.some((key) => deps[key] === undefined)) {
@@ -262,6 +271,50 @@ function testAgentHandler(deps: AdminStatusToolDeps): ToolHandler {
   };
 }
 
+async function readSavedProvider({ deps, principalId, credential }: { deps: AdminStatusToolDeps; principalId: string; credential: unknown }) {
+  const { siteAssistantSecretSealer: sealer, workspaceId } = host(deps, ["siteAssistantSecretSealer"]);
+  if (credential === "admin") {
+    const { adminExecutionCredentialRepo: repo } = host(deps, ["adminExecutionCredentialRepo"]);
+    return resolveExecutionCredential({ deps: { repo, sealer }, input: { workspaceId, principalId } });
+  }
+  if (credential === "visitor") {
+    const { siteAssistantCredentialRepo: repo } = host(deps, ["siteAssistantCredentialRepo"]);
+    const saved = await resolveSiteAssistantApiKey({ deps: { repo, sealer }, input: { workspaceId } });
+    return saved && { ...saved, protocol: resolveProviderProtocol({ provider: saved.provider }) };
+  }
+  throw new ToolInputError({ message: "Choose credential 'admin' for your execution provider or 'visitor' for the site visitor chat." });
+}
+
+function savedProviderProtocol({ protocol }: { protocol: string | null }) {
+  try {
+    return supportedProtocolOrReject({ protocol: protocol ?? "" });
+  } catch (error) {
+    if (!(error instanceof RouteRefusalError)) throw error;
+    throw new ToolInputError({ message: "Model discovery is unavailable for this saved provider protocol. Check the provider on the AI Assistant screen." }, { cause: error });
+  }
+}
+
+function listSavedProviderModelsHandler(deps: AdminStatusToolDeps): ToolHandler {
+  const listModels = deps.listSavedProviderModels ?? modelListProbeFor({ deps: {} });
+  return async ctx => {
+    const principalId = ctx.principal.id;
+    await authorizeAssistantExecution({ permission: ADMIN_ASSISTANT_PERMISSION,
+      authorize: ({ permission, entityType }) => allow(deps, principalId, permission, { entityType }) });
+    const input = requireInputRecord({ input: ctx.input ?? {} });
+    refuseUnexpectedKeysPort(input, ["credential"]);
+    // Endpoint and key come from the same saved snapshot. Chat cannot override either one.
+    const saved = await readSavedProvider({ deps, principalId, credential: input.credential });
+    if (!saved?.apiKey.trim() || !saved.baseUrl) throw new ToolInputError({ message: "Save a provider key and endpoint on the AI Assistant screen first." });
+    const protocol = savedProviderProtocol({ protocol: saved.protocol });
+    ctx.signal.throwIfAborted();
+    const result = await listModels({ protocol, baseUrl: saved.baseUrl, apiKey: saved.apiKey });
+    // A provider can echo authentication data in arbitrary response fields.
+    if (!result.ok) return { ok: false, message: "The saved provider did not return a model list. Check its configuration on the AI Assistant screen." };
+    const models = (result.models ?? []).map(model => model.id).filter(id => !id.includes(saved.apiKey));
+    return { ok: true, models };
+  };
+}
+
 /** @complexity O(1) to build; each read is bounded by the workspace's saved destinations. */
 export function buildAdminStatusRegistrations({ deps }: { deps: AdminStatusToolDeps }): ToolRegistration[] {
   return buildDomainRegistrations({
@@ -271,7 +324,7 @@ export function buildAdminStatusRegistrations({ deps }: { deps: AdminStatusToolD
       [OVERVIEW]: overviewHandler(deps), [SITE_KEY]: siteKeyHandler(deps),
       [ENSURE_SITE_KEY]: siteKeyAction({ deps, action: "ensure" }), [PREVIEW_SITE_KEY_RESET]: siteKeyAction({ deps, action: "preview" }),
       [ASSISTANT_KEYS]: assistantKeysHandler(deps), [PEERS]: peersHandler(deps), [DESTINATIONS]: destinationsHandler(deps), [SUBAGENTS]: subagentsHandler(deps),
-      [DETECT_AGENTS]: detectAgentsHandler(deps), [TEST_AGENT]: testAgentHandler(deps),
+      [DETECT_AGENTS]: detectAgentsHandler(deps), [TEST_AGENT]: testAgentHandler(deps), [LIST_MODELS]: listSavedProviderModelsHandler(deps),
     },
   });
 }

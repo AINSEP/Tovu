@@ -12,9 +12,9 @@ import { registerPluginSdkResolver } from "../../features/plugin-runtime/sdk-res
 import { awaitBootWorkWithinBound } from "@jini-ai/server/shutdown/boot-work";
 import { reconcileInterruptedMigrationOnBoot } from "@jini-ai/db/recovery/reconcile-interrupted-migration";
 import { ExportIncompleteError, ExportBlockedPendingRecoveryError } from "../errors.js";
-import { createConsoleLogger } from "@jini-ai/core/primitives";
+import { createJsonConsoleLogger } from "@jini-ai/core/primitives";
 
-const consoleLogger = createConsoleLogger({ prefix: "" });
+const consoleLogger = createJsonConsoleLogger({ event: "site.export" });
 
 /**
  * @file `tovu export <dir>` — boot the real site and call the folder export.
@@ -73,6 +73,7 @@ function printExportReport(report: ExportReport): void {
     process.stderr.write(`tovu export: skipped (${skip.reason}): ${skip.detail}\n`);
   }
   printDroppedReferences({ report });
+  printExportWarnings({ report });
   for (const failure of report.routes.failed) {
     process.stderr.write(`tovu export: FAILED route ${failure.path} (${failure.kind}): ${failure.reason}\n`);
   }
@@ -93,6 +94,14 @@ function printExportReport(report: ExportReport): void {
   }
   if (report.basePathRewriteWarning) {
     process.stderr.write(`tovu export: warning: ${report.basePathRewriteWarning}\n`);
+  }
+}
+
+/** Print route summaries separately because the per-page reference list is sampled. */
+function printExportWarnings({ report }: { report: ExportReport }, _optional = {}): void {
+  for (const warning of report.warnings ?? []) {
+    const detail = [warning.message, warning.paths?.join(", ")].filter(Boolean).join(" ");
+    process.stderr.write(`tovu export: warning: ${detail}\n`);
   }
 }
 

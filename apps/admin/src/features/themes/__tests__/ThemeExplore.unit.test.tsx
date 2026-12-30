@@ -2,7 +2,7 @@ import { publishThemePreviewRefresh, resetThemePreviewRefresh } from "../theme-p
 import { useThemeExplorePreview } from "../hooks/use-theme-explore-preview.hooks";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@/__tests__/fetch-query-render";
 import userEvent from "@testing-library/user-event";
-import { computeAccessibleName } from "dom-accessibility-api";
+import { controlsByRole } from "@/__tests__/list-control-names";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { executePageCapability } from "@jini-ai/agentic/core";
 import { createDomPageDriver } from "@jini-ai/agentic/dom";
@@ -1621,8 +1621,7 @@ describe("Explore — remaining file-list and resolution states", () => {
     const rows = within(list).getAllByRole("listitem");
     expect(rows).toHaveLength(2);
     for (const role of ["button", "link"] as const) {
-      const controls = rows.flatMap(row => within(row).queryAllByRole(role));
-      const names = controls.map(control => computeAccessibleName(control));
+      const names = rows.flatMap(root => controlsByRole({ root, role }).map(control => control.name));
       expect(names).not.toContain("");
       expect(new Set(names).size, names.join(", ")).toBe(names.length);
     }

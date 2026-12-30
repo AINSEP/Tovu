@@ -200,7 +200,7 @@ test("the site search button is taken out of a static copy", async () => {
       skippedManifestEntries: [], unreferencedThemeFiles: [], droppedReferences: [],
     } as never });
     assert.doesNotMatch(page.data, /data-site-search-open/);
-    assert.match(page.data, /<button type="button"\s+hidden>Search<\/button>/);
+    assert.match(page.data, /<button type="button"\s+hidden\s+disabled>Search<\/button>/);
     assert.deepEqual(report.droppedReferences.map(({ url }) => url), ["/api/search"]);
   } finally {
     await rm(outputDir, { recursive: true, force: true });

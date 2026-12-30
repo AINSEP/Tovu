@@ -1,6 +1,7 @@
 import { PUBLISH_CONTENT_CAPABILITY } from "@tovu/publish-content-ui";
 import { describe, expect, it, vi } from "vitest";
 
+import { mountChatFolderPicker } from "../../features/fs-files/chat-folder-picker";
 import { buildAdminCapabilityExecutors } from "../../lib/admin-capability-executors";
 import { resetScreenshotCapturedBus, subscribeToScreenshotCaptured } from "@jini-ai/admin/shell/lib/agent-screenshot-bus";
 import { ADMIN_CAPTURE_SCREENSHOT_CAPABILITY_ID } from "@jini-ai/admin/shell/lib/agent-screenshot";
@@ -148,4 +149,33 @@ describe("buildAdminCapabilityExecutors", () => {
       vi.useRealTimers();
     }
   });
+});
+
+it("the folder chooser requires the attached admin chat instead of accepting a path from the model", async () => {
+  const execute = buildAdminCapabilityExecutors({ contentEl: null })["admin."];
+  if (!execute) throw new Error("Expected an admin capability executor.");
+  await expect(execute("admin.choose_working_folder", { path: "workspace/example" })).rejects.toThrow(/takes no arguments/);
+  await expect(execute("admin.choose_working_folder", {})).rejects.toThrow(/open an admin chat/i);
+});
+
+
+it("the chat folder chooser stages only what the person picks and reports cancellation and route refusals", async () => {
+  const execute = buildAdminCapabilityExecutors({ contentEl: null })["admin."];
+  if (!execute) throw new Error("Expected an admin capability executor.");
+  const probe = vi.fn().mockResolvedValue({ available: true });
+  const pick = vi.fn().mockResolvedValueOnce({ path: "selected-folder" }).mockResolvedValueOnce({ path: null });
+  const onPicked = vi.fn();
+  const close = mountChatFolderPicker({ deps: { probe, pick, isDialogAlreadyOpen: () => false }, onPicked });
+  try {
+    await expect(execute("admin.choose_working_folder", {})).resolves.toEqual({ status: "selected" });
+    expect(probe).toHaveBeenCalledBefore(pick);
+    expect(onPicked).toHaveBeenCalledExactlyOnceWith("selected-folder");
+    await expect(execute("admin.choose_working_folder", {})).resolves.toEqual({ status: "cancelled" });
+    probe.mockRejectedValueOnce(new Error("Sign in to the admin to choose a folder."));
+    await expect(execute("admin.choose_working_folder", {})).rejects.toThrow("Sign in to the admin to choose a folder.");
+    expect(pick).toHaveBeenCalledTimes(2);
+    expect(onPicked).toHaveBeenCalledTimes(1);
+  } finally {
+    close();
+  }
 });

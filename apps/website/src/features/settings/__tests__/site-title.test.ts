@@ -524,10 +524,11 @@ test("log safety: a failed pin, an unregistered pin, and a failed render read lo
 
   // Deliberate log-content change (secret safety, the same as `core.site.timezone`'s fallback): the
   // lines used to end with the thrown error's message, which can echo a connection string.
-  assert.deepEqual(errors, [
-    ["preserveLegacySiteTitles: workspace stays pending, pin failed", { workspaceId: "ws-b", errorClass: "Error" }],
-    ["preserveLegacySiteTitles: workspace stays pending, pin failed: core.site/title is not registered", { workspaceId: "ws-a" }],
-    ["resolveSiteTitle: falling back to the legacy title", { workspaceId: "ws-new", errorClass: "Error" }],
+  const errorFields = { level: "error", event: "settings.site.title", errorCode: null };
+  assert.deepEqual(errors.map(([line]) => JSON.parse(String(line))), [
+    { ...errorFields, message: "preserveLegacySiteTitles: workspace stays pending, pin failed", meta: { workspaceId: "ws-b", errorClass: "Error" } },
+    { ...errorFields, message: "preserveLegacySiteTitles: workspace stays pending, pin failed: core.site/title is not registered", meta: { workspaceId: "ws-a" } },
+    { ...errorFields, message: "resolveSiteTitle: falling back to the legacy title", meta: { workspaceId: "ws-new", errorClass: "Error" } },
   ]);
   assert.equal(JSON.stringify(errors).includes("hunter2"), false);
 });
@@ -538,5 +539,7 @@ test("the host preservation summary reports distinct outcome counts without work
     pinnedWorkspaceIds: ["pinned-site"], skippedWorkspaceIds: ["skip-first", "skip-second"],
     failedWorkspaceIds: ["failure-one", "failure-two", "failure-three"],
   });
-  assert.deepEqual(info.mock.calls.map(call => call.arguments), [["preserveLegacySiteTitles: pinned=1 skipped=2 failed=3"]]);
+  assert.deepEqual(info.mock.calls.map(call => JSON.parse(String(call.arguments[0]))), [{
+    level: "info", event: "settings.site.title", errorCode: null, message: "preserveLegacySiteTitles: pinned=1 skipped=2 failed=3",
+  }]);
 });

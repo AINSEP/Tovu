@@ -9,10 +9,13 @@ import { isTerminalRunStatus } from "@jini-ai/chat/core";
 import { ChatCleanupPanel, ChatCleanupSelectionActions } from "@jini-ai/chat/react/chat-cleanup/ChatCleanupPanel";
 import { ChatPaneWithAgentSettings } from "./ChatPaneWithAgentSettings";
 import { ChatSettingsDialogWithCompaction } from "./ChatSettingsDialogWithCompaction";
+import { useChatFolderPicker } from "./hooks/chat-folder-picker.hooks";
 import { nativeFolderPickerDeps } from "../../features/fs-files/api/fs-files-api";
 import { useChatDisplayPreferences } from "./chat-display-preferences.adapter";
 import { useChatAgentPluginsPreference } from "./chat-agent-plugin-preferences.adapter";
 import { useAssistantRuntimePreferencesPreference } from "./assistant-runtime-preferences.adapter";
+import { PersonalMcpChatControl } from "../../features/ai-assistant/PersonalMcpChatControl";
+import { useAdminLocale } from "../../hooks/use-admin-locale.hooks";
 import { useDockAgentPermissions, useWiredAssistantSubagentsSettings } from "../../features/ai-assistant/hooks/use-admin-subagents.hooks";
 import { lookupOwnedConversation } from "../../features/routines/use-conversation-deep-link";
 import { defaultAssistantChatsPort, useDockChatCleanup } from "../../hooks/assistant-chats-dependencies.hooks";
@@ -80,10 +83,11 @@ const DockShell = bindAssistantDockShell({
       translateAiAssistant, voiceInputEnabled: VOICE_INPUT_ENABLED, skillInstallConfirmationHost: SKILL_INSTALL_CONFIRMATION_HOST, isDesktopAdmin,
       assistantTitleKey: "Tovu assistant", folderWindowNoteKey: "Folder window opened on the computer running Tovu", localCliDataAttribute: "data-tovu-local-cli" },
   },
-}, { state: { hooks: { useAgentFailureSurface: useHostAgentFailureSurface } } });
+}, { state: { hooks: { useAgentFailureSurface: useHostAgentFailureSurface, useNativeFolderPicker: useChatFolderPicker } } });
 
 // Share one controller with the picker, deep links and transport. The shell forwards the fork prop in 0.7.16.
-export function AssistantDock({ useChatsSeamHook = useChatsSeam, useForkFromMessageHook = useForkFromMessage, ...props }: Parameters<typeof DockShell>[0] & { useChatsSeamHook?: typeof useChatsSeam; useForkFromMessageHook?: typeof useForkFromMessage }) {
+export function AssistantDock({ useChatsSeamHook = useChatsSeam, useForkFromMessageHook = useForkFromMessage, useAdminLocaleHook = useAdminLocale, ...props }: Parameters<typeof DockShell>[0] & { useChatsSeamHook?: typeof useChatsSeam; useForkFromMessageHook?: typeof useForkFromMessage; useAdminLocaleHook?: typeof useAdminLocale }) {
+  const locale = useAdminLocaleHook();
   const chats = useChatsSeamHook({ override: props.useChats }, { principalId: props.principalId });
   const { error, ...fork } = useForkFromMessageHook({
     chats, principalId: props.principalId, port: defaultAssistantChatsPort,
@@ -92,5 +96,6 @@ export function AssistantDock({ useChatsSeamHook = useChatsSeam, useForkFromMess
   return <>
     {error && <p className="chat-fork-notice" role="alert">{error}</p>}
     <DockShell {...props} {...fork} />
+    <PersonalMcpChatControl t={(key) => translateAiAssistant({ locale, key })} />
   </>;
 }

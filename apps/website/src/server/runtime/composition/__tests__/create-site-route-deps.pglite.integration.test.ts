@@ -312,5 +312,7 @@ test("store boot: an unrecognized templateId is provenance only — it warns and
   const boot = await bootSiteDir({ dir: siteDir });
   await closeSiteDirBoot(boot);
   assert.equal(boot.storage.kind, "pglite");
-  assert.ok(warn.mock.calls.some((call) => String(call.arguments[0]).includes('unrecognized .site-meta.json templateId "mystery-template"')));
+  // The logger writes each record as one JSON line.
+  assert.ok(warn.mock.calls.some((call) => (JSON.parse(String(call.arguments[0])) as { message?: string }).message?.includes('unrecognized .site-meta.json templateId "mystery-template"')),
+    "the boot warns about the unrecognized template");
 });
