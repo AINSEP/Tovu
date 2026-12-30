@@ -599,10 +599,18 @@ for (const denied of ['ask', 'off', 'untrusted', 'unavailable'] as const) {
     registry.register({ descriptor: { id: 'guarded_write', description: 'Fixture theme write', metadata: themeMetadata.theme_reset_file }, policy: { authorize: async () => 'allow' as const }, handler: async () => ({ written: true }) });
     const executor = createToolExecutor({ registry }, { prepareGuidance: f.runs.prepareGuidance });
     const result = await executor.execute({ principal: context.principal, run: { id: denied }, toolId: 'load_agent_plugin', input: { pluginId: f.pluginId } });
-    assert.equal(result.status, 'completed');
-    assert.equal((result.output as { guidance: string }).guidance, '');
-    assert.equal((result.output as { status: string }).status, denied === 'ask' ? 'excluded' : denied);
-    assert.doesNotMatch((result.output as { note: string }).note, /plugins_set_enabled|enabled:true|agent_plugin_synthetic_author/);
+    if (denied === 'unavailable') {
+      assert.equal(result.status, 'failed');
+      assert.equal(result.errorKind, 'validation');
+      assert.match(result.error ?? '', /guidance could not be resolved/);
+      assert.equal(result.output, undefined, 'an unavailable load returns no success payload');
+    } else {
+      assert.equal(result.status, 'completed');
+      assert.equal((result.output as { guidance: string }).guidance, '');
+      assert.equal((result.output as { status: string }).status, denied === 'ask' ? 'excluded' : denied);
+    }
+    const explanation = result.error ?? (result.output as { note: string }).note;
+    assert.doesNotMatch(explanation, /plugins_set_enabled|enabled:true|agent_plugin_synthetic_author/);
     const write = await executor.execute({ principal: context.principal, run: { id: denied }, toolId: 'guarded_write', input: {} });
     assert.equal(write.status, 'completed');
     assert.doesNotMatch(JSON.stringify(write.output), /Use holographic layout discipline|agentPluginGuidance/);
