@@ -25,6 +25,7 @@ import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
  */
 
 interface AdminPost {
+  version: number;
   id: string;
   title: string;
   slug: string;

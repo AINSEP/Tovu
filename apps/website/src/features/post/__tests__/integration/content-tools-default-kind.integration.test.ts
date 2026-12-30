@@ -86,14 +86,14 @@ test("create_omitted_kind_defaults_to_post", async () => {
   }
 });
 
-test("creating a Visit us page accepts type page and updating it needs only its id", async () => {
+test("creating a Visit us page accepts type page and updating it needs no kind", async () => {
   const h = harness({});
   const created = await h.execute({ toolId: "content_post_create", input: { title: "Visit us", type: "page" } });
   assert.equal(created.status, "completed", JSON.stringify(created));
   const [page] = await h.postRepo.list({ workspaceId: WORKSPACE_ID });
   assert.ok(page);
   assert.equal(page.kind, "page", "the alias must not silently create a post");
-  const result = await h.execute({ toolId: "content_post_update", input: { id: page.id, title: "Visit our cafe" } });
+  const result = await h.execute({ toolId: "content_post_update", input: { id: page.id, expectedVersion: page.version, title: "Visit our cafe" } });
   assert.equal(result.status, "completed", JSON.stringify(result));
   const updated = await h.postRepo.findById({ workspaceId: WORKSPACE_ID, id: page.id });
   assert.equal(updated?.kind, "page");
@@ -109,7 +109,7 @@ test("updating content without kind preserves post and page boundaries in a batc
     buildPostRecord({ workspaceId: WORKSPACE_ID, id: "page", kind: "page", slug: "visit" }),
   ];
   for (const row of rows) await h.postRepo.save(row);
-  const result = await h.execute({ toolId: "content_post_update", input: { items: rows.map(row => ({ id: row.id, title: `New ${row.kind}` })) } });
+  const result = await h.execute({ toolId: "content_post_update", input: { items: rows.map(row => ({ id: row.id, expectedVersion: row.version, title: `New ${row.kind}` })) } });
   assert.equal(result.status, "completed", JSON.stringify(result));
   assert.deepEqual([(result.output as BatchResult).succeeded, (result.output as BatchResult).failed], [2, 0]);
   for (const row of rows) {
@@ -122,7 +122,7 @@ test("updating content without kind preserves post and page boundaries in a batc
     buildPostRecord({ workspaceId: WORKSPACE_ID, id: "template", kind: "email-template", bodyFormat: "html", bodyHtml: "<p>Mail</p>" }),
   ]) {
     await h.postRepo.save(row);
-    const refused = await h.execute({ toolId: "content_post_update", input: { id: row.id, title: "Must not change" } });
+    const refused = await h.execute({ toolId: "content_post_update", input: { id: row.id, expectedVersion: row.version, title: "Must not change" } });
     assert.equal(refused.status, "failed");
     assert.deepEqual(await h.postRepo.findById({ workspaceId: row.workspaceId, id: row.id }), row);
   }
@@ -141,7 +141,7 @@ test("updating a page without kind checks permission before looking up its store
   const findById = h.postRepo.findById.bind(h.postRepo);
   let reads = 0;
   h.postRepo.findById = async input => { reads++; return findById(input); };
-  const result = await h.execute({ toolId: "content_post_update", input: { id: page.id, title: "Must not change" } });
+  const result = await h.execute({ toolId: "content_post_update", input: { id: page.id, expectedVersion: page.version, title: "Must not change" } });
   assert.equal(result.status, "failed");
   assert.match(result.error ?? "", /not authorized|FORBIDDEN/i);
   assert.equal(reads, 0);

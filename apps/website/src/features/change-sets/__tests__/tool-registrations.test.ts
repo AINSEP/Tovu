@@ -150,7 +150,7 @@ test("change_sets_revert: undoes an agent's own content_post_update, restoring t
   const { deps } = fakeRouteDeps();
 
   const updated = (await wired("content_post_update", deps).handler(
-    executionContext({ id: "post-1", kind: "post", title: "Edited Title" })
+    executionContext({ id: "post-1", kind: "post", expectedVersion: 1, title: "Edited Title" })
   )) as { post: { version: number } };
   assert.equal(updated.post.version, 2, "the update must have written a new version");
 
@@ -171,7 +171,7 @@ test("change_sets_revert: undoes an agent's own content_post_update, restoring t
 
 test("change_sets_revert: no channel or a cancelled confirmation leaves the applied edit intact", async () => {
   const { deps, changeSets } = fakeRouteDeps();
-  await wired("content_post_update", deps).handler(executionContext({ id: "post-1", kind: "post", title: "Edited Title" }));
+  await wired("content_post_update", deps).handler(executionContext({ id: "post-1", kind: "post", expectedVersion: 1, title: "Edited Title" }));
   const applied = (await changeSets.listByWorkspace({ workspaceId: WORKSPACE_ID })).find(cs => cs.status === "applied");
   assert.ok(applied);
   await assert.rejects(wired("change_sets_revert", deps).handler(executionContext({ changeSetId: applied.id })), {
@@ -186,7 +186,7 @@ test("change_sets_revert: no channel or a cancelled confirmation leaves the appl
 
 test("change_sets_revert: a change record updated after review refuses before applying the inverse", async () => {
   const { deps, changeSets, postRepo } = fakeRouteDeps();
-  await wired("content_post_update", deps).handler(executionContext({ id: "post-1", kind: "post", title: "Edited Title" }));
+  await wired("content_post_update", deps).handler(executionContext({ id: "post-1", kind: "post", expectedVersion: 1, title: "Edited Title" }));
   const applied = (await changeSets.listByWorkspace({ workspaceId: WORKSPACE_ID })).find(cs => cs.status === "applied");
   assert.ok(applied);
   await assert.rejects(
@@ -202,7 +202,7 @@ test("change_sets_revert: a change record updated after review refuses before ap
 test("change_sets_revert: a newer human save after the agent's edit returns a conflict, and the title is not reverted", async () => {
   const { deps, postRepo } = fakeRouteDeps();
 
-  await wired("content_post_update", deps).handler(executionContext({ id: "post-1", kind: "post", title: "Edited Title" }));
+  await wired("content_post_update", deps).handler(executionContext({ id: "post-1", kind: "post", expectedVersion: 1, title: "Edited Title" }));
 
   const listed = (await wired("change_sets_list", deps).handler(executionContext({}))) as {
     changeSets: Array<{ id: string; status: string }>;

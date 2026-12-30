@@ -227,7 +227,7 @@ for (const kind of ["post", "page"] as const) test(`assistant saves enforce the 
   const legacyTitle = "b".repeat(201);
   await seedPost(postRepo, { kind, title: legacyTitle });
   await call(update, { kind, id: "p1", expectedVersion: 1, title: legacyTitle, slug: "different-slug" });
-  await assert.rejects(() => call(update, { kind, id: "p1", title: tooLong }), /title must be 200 characters or fewer/);
+  await assert.rejects(() => call(update, { kind, id: "p1", expectedVersion: 2, title: tooLong }), /title must be 200 characters or fewer/);
 
   const saved = await postRepo.findById({ workspaceId: WORKSPACE_ID, id: "p1" });
   assert.equal(saved?.title, legacyTitle);
