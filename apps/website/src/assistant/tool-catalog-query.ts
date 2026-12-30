@@ -161,7 +161,8 @@ export function buildToolCatalogQuery(
   // with synonyms to game the index would degrade that in order to fix search. Stripping here keeps
   // the two concerns separate — the index sees the vocabulary, every caller sees the authored text.
   return {
-    /** Release the owned FTS snapshot when its principal's last live run ends. O(1). */
+    /** Release the owned FTS connection when its principal's last live run ends. O(1).
+     * Since the index moved into memory, that means dropping the snapshot. */
     dispose() { catalog = null; },
     search: (required, optional) => indexed().search(required, optional),
     describe({ id }, { visibleToolIds } = {}) {
