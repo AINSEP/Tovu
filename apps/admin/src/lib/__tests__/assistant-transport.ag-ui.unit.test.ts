@@ -1133,3 +1133,16 @@ test("the normal AG-UI transport displays the server's recorded incident ID", as
     vi.unstubAllGlobals();
   }
 });
+
+test("the normal AG-UI transport quotes the ID of a start the server recorded as reportId", async () => {
+  const reportId = "ERR-1234-ABCD-5678-EF01";
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({
+    error: { code: "DAEMON_START_FAILED", message: `The assistant could not start that request. Reference ${reportId}.`, details: { reportId } },
+  }, { status: 502 })));
+  try {
+    await expect(agUiRunClient.startAgUiRun({ input: { history: HISTORY, signal: new AbortController().signal }, handlers: handlers() }, {}))
+      .rejects.toMatchObject({ status: 502, message: `The assistant connection stopped. Send the message again. (error ${reportId})` });
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
