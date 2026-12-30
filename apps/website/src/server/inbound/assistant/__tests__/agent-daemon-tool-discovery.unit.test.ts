@@ -128,14 +128,14 @@ const extensionRequests: Record<string, string> = {
 test("every extension registered through the site is searchable from the current run", async t => {
   const { registry, installAnotherSkill } = await dynamicToolCatalog({ t });
   const { site, wire, runId, search } = discoveryFixture();
-  wire.tools = registry.list({});
+  wire.tools = [...registry.list({})];
   await site.start({ runId, principalId: "owner" });
   t.after(() => site.finish({ runId }));
   const meetingRequest = extensionRequests.skill_meeting_brief;
   assert.ok(meetingRequest);
   assert.ok(!search(meetingRequest).includes("skill_meeting_brief"));
   await installAnotherSkill();
-  wire.tools = registry.list({});
+  wire.tools = [...registry.list({})];
   await site.refreshTools({ runId });
 
   const failures = wire.tools.flatMap(({ id, description }) => {

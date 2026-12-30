@@ -45,7 +45,7 @@ test("malformed input to each registered first-party tool is refused with a reas
   assert.deepEqual(failures, [], "each malformed call must have a caller-facing validation or policy refusal");
 });
 
-const wrongValueByType: ReadonlyMap<string, unknown> = new Map([
+const wrongValueByType = new Map<string, unknown>([
   ["array", false], ["boolean", {}], ["integer", {}], ["number", {}], ["object", false], ["string", {}],
 ]);
 
