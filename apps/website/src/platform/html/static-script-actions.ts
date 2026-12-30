@@ -6,10 +6,16 @@ import { disableStaticAnchor } from "./static-server-navigation.js";
 
 type Node = sourceEdits.Element;
 type Edit = sourceEdits.Edit;
-type Target = Pick<ExportReport["droppedReferences"][number], "url" | "attribute">;
-type Rewrite = { targets: readonly Target[]; edits: Edit[] };
+type Reference = ExportReport["droppedReferences"][number];
+type Target = Pick<Reference, "url" | "attribute">;
+type ScriptContext = { node: Node; base: URL; basePath?: string };
+type ScriptedControl = {
+  label: string;
+  targets: readonly Target[];
+  disable(required: ScriptContext): Edit[];
+};
 
-const CHECKOUT_TARGETS = [createOrderRoute.path, payOrderRoute.path].map(url => ({ url, attribute: "data-orders-url" }));
+const SEARCH_OPENER = "data-site-search-open";
 const CHECKOUT_SCRIPT = "/commerce/checkout.js";
 
 function localPath({ value, base, basePath }: { value?: string; base: URL; basePath?: string }): string | undefined {
@@ -38,35 +44,55 @@ function matchesShopLink({ node, pathname }: { node: Node; pathname?: string }):
     && (sourceEdits.attribute({ node: parent, name: "class" }) ?? "").split(/\s+/).includes("commerce-checkout");
 }
 
-/** The checkout script submits JSON and therefore has no native form action to find. */
-function checkoutAction({ node, base, basePath }: { node: Node; base: URL; basePath?: string }): Rewrite | undefined {
+function disableSearchButton({ node }: ScriptContext): Edit[] {
+  if (node.tagName !== "button" || sourceEdits.attribute({ node, name: SEARCH_OPENER }) === undefined) return [];
+  return disableControl({ node, marker: "disabled", remove: [SEARCH_OPENER] });
+}
+
+/** Checkout submits JSON, so a native form action does not identify its receiver. */
+function disableCheckout({ node, base, basePath }: ScriptContext): Edit[] {
   if (node.tagName === "form" && sourceEdits.attribute({ node, name: "data-commerce-checkout" }) !== undefined) {
     const pathname = localPath({ value: sourceEdits.attribute({ node, name: "data-orders-url" }), base, basePath });
-    if (!pathname || !/^\/api\/commerce\/v1\/workspaces\/[^/]+\/orders\/?$/.test(pathname)) return undefined;
-    return { targets: CHECKOUT_TARGETS, edits: disableControl({ node, marker: "inert", remove: ["data-commerce-checkout", "data-orders-url"] }) };
+    if (!pathname || !/^\/api\/commerce\/v1\/workspaces\/[^/]+\/orders\/?$/.test(pathname)) return [];
+    return disableControl({ node, marker: "inert", remove: ["data-commerce-checkout", "data-orders-url"] });
   }
-  if (node.tagName === "a" && matchesShopLink({ node, pathname: localPath({ value: sourceEdits.attribute({ node, name: "href" }), base, basePath }) })) {
-    return { targets: CHECKOUT_TARGETS, edits: disableStaticAnchor({ node }) };
-  }
-  if (node.tagName === "script" && node.sourceCodeLocation && localPath({ value: sourceEdits.attribute({ node, name: "src" }), base, basePath }) === CHECKOUT_SCRIPT) {
-    return { targets: [{ url: CHECKOUT_SCRIPT, attribute: "src" }], edits: [{ ...node.sourceCodeLocation, text: "" }] };
-  }
+  if (node.tagName !== "a") return [];
+  const pathname = localPath({ value: sourceEdits.attribute({ node, name: "href" }), base, basePath });
+  return matchesShopLink({ node, pathname }) ? disableStaticAnchor({ node }) : [];
+}
+
+function removeCheckoutScript({ node, base, basePath }: ScriptContext): Edit[] {
+  if (node.tagName !== "script" || !node.sourceCodeLocation) return [];
+  const pathname = localPath({ value: sourceEdits.attribute({ node, name: "src" }), base, basePath });
+  return pathname === CHECKOUT_SCRIPT ? [{ ...node.sourceCodeLocation, text: "" }] : [];
+}
+
+// The approval runs before render, so it uses the same control definitions as the HTML rewrite.
+const SCRIPTED_CONTROLS: readonly ScriptedControl[] = [
+  { label: "Site search", targets: [{ url: "/api/search", attribute: SEARCH_OPENER }], disable: disableSearchButton },
+  { label: "Checkout", targets: [createOrderRoute.path, payOrderRoute.path].map(url => ({ url, attribute: "data-orders-url" })), disable: disableCheckout },
+  { label: "Checkout script", targets: [{ url: CHECKOUT_SCRIPT, attribute: "src" }], disable: removeCheckoutScript },
+];
+
+export function staticScriptActionsWarning(_required: Record<string, never>, _optional = {}): string {
+  const controls = SCRIPTED_CONTROLS.map(({ label, targets }) => `${label} (${targets.map(target => target.url).join(", ")})`);
+  return `These features need a server and will be disabled. ${controls.join(". ")}.`;
 }
 
 /** These shipped scripts rely on local endpoints. Preserve their existing external link alternatives. */
 export function disableStaticScriptActions({ html, page, publicOrigin, basePath }: {
   html: string; page: string; publicOrigin?: string; basePath?: string;
-}, _optional = {}): { html: string; removed: ExportReport["droppedReferences"] } {
+}, _optional = {}): { html: string; removed: Reference[] } {
   const base = new URL((basePath ?? "") + page, publicOrigin ?? "https://static-copy.invalid");
-  const rewrites = sourceEdits.elements({ html }).flatMap(node => {
-    if (node.tagName === "button" && sourceEdits.attribute({ node, name: "data-site-search-open" }) !== undefined) {
-      return [{ targets: [{ url: "/api/search", attribute: "data-site-search-open" }],
-        edits: disableControl({ node, marker: "disabled", remove: ["data-site-search-open"] }) }];
+  const edits: Edit[] = [];
+  const removed: Reference[] = [];
+  for (const node of sourceEdits.elements({ html })) {
+    for (const control of SCRIPTED_CONTROLS) {
+      const changes = control.disable({ node, base, basePath });
+      if (!changes.length) continue;
+      edits.push(...changes);
+      removed.push(...control.targets.map(target => ({ ...target, page, reason: "needs-server" as const })));
     }
-    return checkoutAction({ node, base, basePath }) ?? [];
-  });
-  return {
-    html: sourceEdits.editedHtml({ html, edits: rewrites.flatMap(({ edits }) => edits) }),
-    removed: rewrites.flatMap(({ targets }) => targets.map(target => ({ ...target, page, reason: "needs-server" }))),
-  };
+  }
+  return { html: sourceEdits.editedHtml({ html, edits }), removed };
 }

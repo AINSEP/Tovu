@@ -2419,3 +2419,48 @@ for (const target of ["vercel", "netlify"]) {
     assert.match(html, /This form needs a server to send messages\./, "the existing explanation is in the exported page");
   });
 }
+
+test("static publish approval lists disabled pages, site search, and checkout before export", async () => {
+  const captured: { value: DeployFile[] | null } = { value: null };
+  const { deps } = fakeDeps({
+    credentialSource: {
+      async resolve() { return { ok: true, basis: { kind: "env" }, token: "fixture-token" }; },
+      async isConfigured() { return { configured: true, basis: { kind: "env" } }; },
+    },
+    buildTarget: () => fakeDeployTarget(captured),
+  });
+  let exports = 0;
+  const originalExport = deps.exportSiteBound;
+  deps.exportSiteBound = input => {
+    exports++;
+    return originalExport(input);
+  };
+  const exchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
+  const execute = tool(buildRegistrations(deps, exchanges), "deployment_execute_static_publish");
+  const cards: string[] = [];
+  const result = await execute.handler({
+    executionId: "fixture-warning", principal: { id: PRINCIPAL_ID }, run: { id: "run-1" },
+    input: { target: "vercel", projectName: "fixture-site" }, signal: new AbortController().signal,
+  }, { emitSurface: async surface => {
+    cards.push(surfaceHtmlAndUri(surface).html);
+    assert.equal(exports, 0, "the card is shown before any export");
+    assert.equal(exchanges.deliver({
+      exchangeId: exchangeIdFromSurface(surface), principalId: PRINCIPAL_ID, params: { decision: "cancel" },
+    }, { toolId: execute.descriptor.id }).ok, true);
+  } }) as { published: boolean };
+
+  assert.equal(cards.length, 1, "the existing approval card carries the warning");
+  assert.equal(result.published, false);
+  assert.equal(exports, 0);
+  assert.equal(captured.value, null);
+  assert.equal(exchanges.size(), 0);
+  const card = cards.join("");
+  for (const route of ["/newsletter/confirm", "/newsletter/unsubscribe", "/account", "/forgot-password",
+    "/reset-password", "/admin/*", "/api/search", "/api/commerce/v1/workspaces/:workspaceId/orders",
+    "/api/commerce/v1/workspaces/:workspaceId/orders/:orderId/pay", "/commerce/checkout.js"]) {
+    assert.ok(card.includes(route), `the approval names ${route}`);
+  }
+  assert.match(card, /site search/i);
+  assert.match(card, /checkout/i);
+  assert.doesNotMatch(card, /\/signin\b/);
+});

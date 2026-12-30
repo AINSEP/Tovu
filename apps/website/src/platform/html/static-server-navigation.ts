@@ -55,5 +55,5 @@ export function disableStaticServerNavigation({ html, page, publicOrigin, basePa
 
 /** Review can name the server routes before the exporter knows which pages link to them. */
 export function staticServerNavigationWarning(_required: Record<string, never>, _optional = {}): string {
-  return `Any links to these pages, and any site search, will be disabled because the static site has no server: ${[...SERVER_PAGES].join(", ")}.`;
+  return `Any links to these pages will be disabled because the static site has no server: ${[...SERVER_PAGES].join(", ")}.`;
 }
