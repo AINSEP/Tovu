@@ -74,6 +74,11 @@ const ADDED_COMMAND_BYTES = {
   assistant_chats_cleanup_preview: 1433,
   assistant_chats_cleanup: 346,
   assistant_chats_delete_selected: 390,
+  publish_content_create_peer: 1844,
+  publish_content_rotate_peer_key: 1823,
+  identity_policy_add_permission: 1927,
+  assistant_list_saved_provider_models: 1632,
+  settings_write_definition: 2470,
 };
 // A clean install at the upgrade's starting revision emits 135 more bytes than the original
 // receipt with the same 375 commands. The reviewed consent copy adds 19 bytes to each page
@@ -86,7 +91,21 @@ const THEME_SOURCE_LOOKUP_BYTE_DELTA = 34;
 // The admin screen link tool now searches panels: its description and schema add the query input.
 const ADMIN_SCREEN_SEARCH_BYTE_DELTA = 155;
 // The site key status description no longer says a key cannot be created from chat.
-const SITE_KEY_STATUS_BYTE_DELTA = -4;
+const SITE_KEY_STATUS_BYTE_DELTA = -7;
+// Existing commands whose description or schema now says something new, by command.
+const REWORDED_COMMAND_BYTE_DELTAS = {
+  assistant_admin_screen_link: 26, // also finds panels by field label
+  identity_policy_create: -18, // points at identity_policy_add_permission
+  pages_write_html: 552, // rich text conversion and keeping media embeds
+  pages_write_region: 263, // keeping media embeds
+  content_post_update: -245, // requires expectedVersion
+  publish_content_publish: 260, // choosing all, some or excluded items
+  site_export_static: 110, // report progress while polling
+  sites_duplicate_site: 3, // names staging and test copies
+  theme_copy_file: 7, // says it makes a spare copy
+  sites_update_config: 86, // names what the settings change
+  sites_stop_site: 42, // says it stops serving, and where the name comes from
+};
 
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
 type Descriptor = { id: string; description?: string; inputSchema?: unknown; sideEffects?: unknown; readOnly?: unknown; timeoutMs?: unknown; metadata?: unknown };
@@ -227,7 +246,8 @@ test('moved tools, cards, approvals and counters match the golden recorded befor
   const addedBytes = Object.values(ADDED_COMMAND_BYTES);
   const catalog = writing ? golden.catalog : {
     names: golden.catalog.names + addedBytes.length,
-    bytes: golden.catalog.bytes + EXISTING_CATALOG_BYTE_DELTA + THEME_SOURCE_LOOKUP_BYTE_DELTA + ADMIN_SCREEN_SEARCH_BYTE_DELTA + SITE_KEY_STATUS_BYTE_DELTA + addedBytes.reduce((sum, bytes) => sum + bytes, 0),
+    bytes: golden.catalog.bytes + EXISTING_CATALOG_BYTE_DELTA + THEME_SOURCE_LOOKUP_BYTE_DELTA + ADMIN_SCREEN_SEARCH_BYTE_DELTA + SITE_KEY_STATUS_BYTE_DELTA + addedBytes.reduce((sum, bytes) => sum + bytes, 0)
+      + Object.values(REWORDED_COMMAND_BYTE_DELTAS).reduce((sum, bytes) => sum + bytes, 0),
   };
   const expected = { ...golden, catalog };
   for (const section of Object.keys(expected)) assert.deepEqual(actual[section], expected[section], section);

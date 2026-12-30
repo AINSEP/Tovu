@@ -20,6 +20,7 @@ const tool: AgentToolDefinition = {
     resourceType: { type: "string" }, constraintJson: { type: "string", description: "Optional constraint encoded as a JSON object string." },
   } },
 };
+export const policyPermissionAgentToolCatalog: readonly AgentToolDefinition[] = [tool];
 
 function routeInput(input: unknown) {
   const body = requireInputRecord({ input });
@@ -62,7 +63,7 @@ function writePolicyPermission(deps: Deps): ToolHandler {
 }
 
 export function contributePolicyPermissionTools(_required = {}, _optional = {}): ToolContributor<Deps, unknown> {
-  const catalog = indexCatalogById({ catalog: [tool] });
+  const catalog = indexCatalogById({ catalog: policyPermissionAgentToolCatalog });
   const risk = new Map([[ID, "mutates-durable-state"]] as const);
   return { domain: DOMAIN, risk, build: deps => buildDomainRegistrations({
     domain: DOMAIN, catalogModule: "server/runtime/composition/policy-permission-tools.ts", catalog, derivedRisk: risk,

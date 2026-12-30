@@ -23,7 +23,8 @@ import type { PublishContentDeps } from "./type-registry.js";
 /** Tovu's gated-mutation gateway (its own token store and TTL), handed to Jini as the host gateway. */
 const TOVU_GATEWAY = { plan: gatewayPlan, confirm: gatewayConfirm, execute: gatewayExecute };
 
-const catalog = publishContentAgentToolCatalog.map(tool => {
+/** The package catalog with this host's `all` flag for publishing everything pending. */
+export const hostPublishContentCatalog = publishContentAgentToolCatalog.map(tool => {
   if (tool.name !== PUBLISH_CONTENT_PUBLISH_TOOL_ID) return tool;
   const properties = { value: tool.inputSchema?.properties };
   return {
@@ -44,7 +45,7 @@ const refuseUnexpectedPublishKeys: typeof refuseUnexpectedKeys = (input, keys) =
   refuseUnexpectedKeys(input, keys.includes("excludeItems") ? [...keys, "all"] : keys);
 
 const { buildPublishContentRegistrations: buildTools } = bindPublishContentTools<PublishContentToolDeps>({
-  resolveDeps: ({ routeDeps }) => ({ ...routeDeps, catalog, gateway: TOVU_GATEWAY, readinessCopy: PUBLISH_READINESS_COPY,
+  resolveDeps: ({ routeDeps }) => ({ ...routeDeps, catalog: hostPublishContentCatalog, gateway: TOVU_GATEWAY, readinessCopy: PUBLISH_READINESS_COPY,
     listPublishContentContributors, buildPublishContentCatalog, planHashOf, resolveActorClassIdentity, publishTrustProtocol: PUBLISH_TRUST_WIRE,
     humanConfirmedToolHandler, refuseUnexpectedKeys: refuseUnexpectedPublishKeys, buildPublishContentImportHooks, PublishContentBundleNotFoundError,
     connectDestination, disconnectDestination, PublishTrustConnectError, isPluginHookFailedError: error => error instanceof PluginHookFailedError,

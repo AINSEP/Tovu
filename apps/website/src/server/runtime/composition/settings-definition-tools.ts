@@ -36,6 +36,7 @@ const tool: AgentToolDefinition = {
     scopes: { type: "array", minItems: 1, uniqueItems: true, items: { type: "string", enum: Object.keys(SCOPES) } },
   } },
 };
+export const settingsDefinitionAgentToolCatalog: readonly AgentToolDefinition[] = [tool];
 
 function readDefinitionValue(input: Record<string, unknown>) {
   const parsed = { value: input.schemaJson };
@@ -115,7 +116,7 @@ function writeDefinition(deps: SettingsRouteDeps): ToolHandler {
 }
 
 export function contributeSettingsDefinitionTools(_required = {}, _optional = {}): ToolContributor<SettingsRouteDeps, unknown> {
-  const catalog = indexCatalogById({ catalog: [tool] });
+  const catalog = indexCatalogById({ catalog: settingsDefinitionAgentToolCatalog });
   const risk = new Map([[ID, "mutates-durable-state"]] as const);
   return { domain: DOMAIN, risk, build: deps => buildDomainRegistrations({
     domain: DOMAIN, catalogModule: "server/runtime/composition/settings-definition-tools.ts", catalog, derivedRisk: risk,
