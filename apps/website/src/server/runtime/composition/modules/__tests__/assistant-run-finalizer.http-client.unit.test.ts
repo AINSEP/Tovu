@@ -322,3 +322,20 @@ test("a refused daemon cancellation keeps the status, reason and incident refere
     message: `daemon cancellation refused (503): UNAVAILABLE: The run is still stopping (ID ${errorId})`,
   });
 });
+
+test("a refused run status preserves the daemon reason and incident reference", async (t) => {
+  withToken(t, "example-capability");
+  const warn = t.mock.method(console, "warn", () => {});
+  const errorId = "ERR-ABCD-EF01-2345-6789";
+  const { fetch } = recordingFetch(() => Response.json({ error: {
+    code: "UNAVAILABLE", message: "The run is restarting (example-run, example-capability)", details: { errorId },
+  } }, { status: 503 }));
+  const client = createHttpRunDaemonClient({ observability }, { currentUrl: () => "http://127.0.0.1:4200", fetch });
+
+  assert.equal(await client.runStatus({ runId: "example-run", principalId: "owner" }), 503);
+  await new Promise<void>(resolve => setImmediate(resolve));
+  assert.equal(warn.mock.callCount(), 1);
+  const logged = warn.mock.calls.at(0)?.arguments.join(" ") ?? "";
+  assert.match(logged, /503.*UNAVAILABLE.*The run is restarting.*ERR-ABCD-EF01-2345-6789/);
+  assert.doesNotMatch(logged, /example-run|example-capability/);
+});
