@@ -41,9 +41,9 @@ lower-case letters, digits and dashes, at most 120 characters, and never `admin`
 
 ## 2. Idempotency
 
-For local-folder imports, idempotency applies only to known imported entries: retain the
+For both URL and local-folder imports, idempotency applies only to known imported entries: retain the
 source-path → entry-id mapping from successful creates in this conversion or a trustworthy prior
-import report for the same source folder. A matching slug or kind alone is not provenance; if no
+import report for the same URL or source folder. A matching slug or kind alone is not provenance; if no
 reliable mapping is available, treat the existing entry as unrelated. `expectedVersion` guards
 concurrency, not provenance.
 
@@ -112,7 +112,7 @@ yet: a separately editable excerpt remains future work.
 
 ## 8. SEO per entry
 
-`seo_set_entry_overrides { entryId, title, description, ogImage }`.
+After layout and other edits save, read `content_read.seo_entry_meta { entryId }` and pass its version to `seo_set_entry_overrides { entryId, expectedVersion, title, description, ogImage }`.
 
 ## 9. Menu
 
@@ -143,8 +143,7 @@ menus_create_menu {
 
 The footer partial renders each one under its heading with
 `<div data-embed-config='{"type":"menu","id":"footer-explore"}'>`; a static theme resolves the
-marker's `id` as a menu slug first. Re-running replaces the tree with `menus_update_menu_tree`
-using the same item ids.
+marker's `id` as a menu slug first. For a verified prior import, use `menus_update_menu_tree` with the same item ids and the current version. Keep the live menu in place while staging a new import.
 
 ## 10. Redirects
 

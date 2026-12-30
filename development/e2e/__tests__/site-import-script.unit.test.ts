@@ -44,11 +44,14 @@ test("source facts retain exact copy and CTA; hidden commands never become execu
 /** A fake tool port for driver mechanics only. The browser journey separately proves these same
  * calls reach the real gateway, write real rows and render real themes. No module mocks. */
 async function simulateReferenceImport(
-  { failMedia = false, seededPages = [] }: { failMedia?: boolean; seededPages?: Record<string, unknown>[] } = {}, _options = {},
+  { failMedia = false, seededPages = [], seededMenus = [] }: {
+    failMedia?: boolean; seededPages?: Record<string, unknown>[]; seededMenus?: Record<string, unknown>[];
+  } = {}, _options = {},
 ) {
   const turns: ScriptedTurn[] = [];
   const pages: Record<string, unknown>[] = seededPages.map((row) => ({ ...row }));
   const posts: Record<string, unknown>[] = [];
+  const menus = seededMenus.map((row) => ({ ...row }));
   let sequence = 0;
   let mediaCount = 0;
   let termCount = 0;
@@ -80,7 +83,7 @@ async function simulateReferenceImport(
       { taxonomy: { id: "tag", name: "Tags", hierarchical: false }, terms: [] },
     ] };
     if (toolId === "content_read.content_post") return { posts: (input.kind === "page" ? pages : posts).map((post) => ({ post })) };
-    if (toolId === "content_read.menu") return { menus: [] };
+    if (toolId === "content_read.menu") return { menus };
     if (toolId === "content_read.redirect") return { data: [] };
     if (toolId === "media_import_from_url") {
       ++mediaCount;
@@ -113,7 +116,12 @@ async function simulateReferenceImport(
       entry.version = Number(entry.version) + 1;
       return {};
     }
-    if (toolId === "menus_create_menu") return { menu: { ...input, id: `menu-${++sequence}` } };
+    if (toolId === "menus_create_menu") {
+      assert.ok(!menus.some((row) => row.slug === input.slug), "the existing menu slug is occupied");
+      const menu = { ...input, id: `menu-${++sequence}` };
+      menus.push(menu);
+      return { menu };
+    }
     if (toolId === "theme_duplicate") return { themeId: "reference-copy", sourceThemeId: "tovu-starter", status: "valid" };
     if (toolId === "theme_read_file") {
       const content = await readFile(path.join(root, "content/themes/static/tovu-starter", String(input.path)), "utf8");
@@ -142,7 +150,7 @@ async function simulateReferenceImport(
     request = { ...request, body: { messages: [{ role: "user", content: results }] } };
     final = turn;
   }
-  return { driver, pages, posts, mediaCount, fetched, final };
+  return { driver, pages, posts, menus, mediaCount, fetched, final };
 }
 
 test("one reference request batches imports, uses the named theme owner and previews a rebuilt inactive copy", async () => {
@@ -158,9 +166,8 @@ test("one reference request batches imports, uses the named theme owner and prev
   assert.equal((final!.text!.match(/\?/g) ?? []).length, 0);
   assert.equal(driver.state.calls.filter((call) => call.toolId === "menus_create_menu").length, 2);
   assert.equal(driver.state.menuId, "menu-9");
-  assert.deepEqual(driver.state.calls.filter((call) => call.toolId === "menus_assign_location").map((call) => call.input), [
-    { menuId: "menu-9", locationKey: "primary" },
-  ]);
+  assert.deepEqual(driver.state.calls.filter((call) => call.toolId === "menus_assign_location"), []);
+  assert.equal(driver.state.plan?.menu.location, "primary");
   for (const toolId of ["web_fetch_page", "media_import_from_url", "content_post_create", "theme_read_file", "theme_write_file", "theme_import_file_from_url"]) {
     assert.ok(driver.state.calls.some((call) => call.toolId === toolId && Array.isArray(call.input.items) && call.input.items.length > 1), `${toolId} is batched`);
   }
@@ -172,7 +179,9 @@ test("one reference request batches imports, uses the named theme owner and prev
   assert.ok(!driver.state.calls.some((call) => call.toolId === "theme_set_active"));
   const captures = driver.state.calls.filter((call) => call.toolId === "web_screenshot_page");
   assert.equal(captures.length, 4);
-  assert.ok(captures.filter((call) => call.input.sitePath === "/").every((call) => call.input.themeId === "reference-copy"));
+  const draftCaptures = captures.filter((call) => call.input.entryId === driver.state.entryIds.get("/"));
+  assert.equal(draftCaptures.length, 2);
+  assert.ok(draftCaptures.every((call) => call.input.themeId === "reference-copy"));
   assert.equal(driver.state.notes.filter((note) => note.includes("cannot take screenshots")).length, 4);
 });
 
@@ -199,24 +208,42 @@ test("a failed batch item is reported and does not consume another item's ID or 
   assert.ok(driver.state.reportText!.includes("fixture media refusal"));
 });
 
-for (const occupied of [[], ["previous-home", "previous-home-2"]]) {
-  test(`reference import preserves a seeded homepage at the nearest free slug (${occupied.length} occupied)`, async () => {
+for (const occupied of [[], ["imported-home", "imported-home-2"]]) {
+  test(`reference import preserves the seeded homepage while staging the import at a free slug (${occupied.length} occupied)`, async () => {
     const home = { id: "seed-home", kind: "page", slug: "/", title: "Original home", status: "published", version: 7,
       bodyJson: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Keep this copy" }] }] } };
     const seededPages = [home, ...occupied.map((slug) => ({ ...home, id: `seed-${slug}`, slug }))];
     const { driver, pages } = await simulateReferenceImport({ seededPages });
     assert.deepEqual(driver.state.errors, []);
-    const slug = occupied.length ? "previous-home-3" : "previous-home";
-    assert.deepEqual(pages.find((row) => row.id === home.id), { ...home, slug, version: 8 });
+    const slug = occupied.length ? "imported-home-3" : "imported-home";
+    assert.deepEqual(pages.find((row) => row.id === home.id), home);
     assert.deepEqual(seededPages[0], home, "the input fixture was not mutated");
     assert.equal(pages.filter((row) => row.slug === "/").length, 1);
-    assert.equal(pages.find((row) => row.slug === "/")!.title, "Home");
-    assert.equal(pages.find((row) => row.slug === "/")!.status, "draft");
+    assert.equal(pages.find((row) => row.slug === slug)!.title, "Home");
+    assert.equal(pages.find((row) => row.slug === slug)!.status, "draft");
     assert.equal(driver.state.entryIds.size, 8);
-    assert.ok(driver.state.reportText!.includes(`Moved the existing homepage from / to /${slug}`));
+    assert.equal(driver.state.plan?.entries.find((row) => row.sourcePath === "/")?.slug, slug);
+    assert.ok(driver.state.reportText!.includes(`The imported homepage is a draft at /${slug}`));
     for (const prior of seededPages.slice(1)) assert.deepEqual(pages.find((row) => row.id === prior.id), prior);
   });
 }
+
+test("staging keeps the current homepage, same-name pages and occupied menu slots", async () => {
+  const home = { id: "seed-home", kind: "page", slug: "/", title: "Original home", status: "published", version: 7 };
+  const page = { id: "seed-story", kind: "page", slug: "our-story", title: "Our story", status: "published", version: 5 };
+  const menu = { id: "seed-menu", slug: "lumen-pine-ceramics-menu", title: "Lumen & Pine Ceramics menu",
+    items: [{ id: "original", label: "Original" }], locations: ["primary"] };
+  const { driver, pages, menus } = await simulateReferenceImport({ seededPages: [home, page], seededMenus: [menu] });
+  assert.deepEqual(pages.find((row) => row.id === home.id), home);
+  assert.deepEqual(pages.find((row) => row.id === page.id), page);
+  assert.deepEqual(menus.find((row) => row.id === menu.id), menu);
+  assert.ok(pages.some((row) => row.slug === "imported-home" && row.status === "draft"));
+  assert.ok(pages.some((row) => row.slug === "our-story-imported" && row.status === "draft"));
+  assert.ok(menus.some((row) => row.slug === "lumen-pine-ceramics-menu-imported"));
+  assert.ok(!driver.state.calls.some(({ toolId }) =>
+    ["content_post_update", "menus_update_menu_tree", "menus_assign_location", "theme_set_active", "redirects_import"].includes(toolId)));
+  assert.deepEqual(driver.state.errors, []);
+});
 
 test("reference rebuild loads as a valid theme and Explore retains content and menu fallbacks", async () => {
   const { driver } = await simulateReferenceImport();

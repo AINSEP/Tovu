@@ -559,7 +559,7 @@ export interface ImportPlan {
   categories: string[];
   tags: string[];
   images: Array<{ src: string; alt: string }>;
-  menu: { title: string; slug: string; location: string; items: MenuPlanItem[]; leftOut: string[] };
+  menu: { title: string; slug: string; footerSlug: string; location: string; items: MenuPlanItem[]; leftOut: string[] };
   redirects: Array<{ from: string; to: string }>;
   theme: { sourceThemeId: string; copyName: string; tokens: Record<string, string>; fonts: string[] };
   hiddenInstructions: Array<{ path: string; text: string }>;
@@ -588,14 +588,15 @@ export function buildPlan(
     palette: Readonly<Record<string, string>>;
     activeThemeId: string;
   },
-  { menuLocation = "primary" }: { menuLocation?: string } = {},
+  { menuLocation = "primary", existingMenuSlugs = [] }: { menuLocation?: string; existingMenuSlugs?: string[] } = {},
 ): ImportPlan {
   const home = pages.find((page) => page.classification.rule === "page-home")?.facts;
   const siteName = home?.siteName ?? pages[0]?.facts.siteName ?? new URL(origin).hostname;
-  const existingBySlug = new Map(existing.map((row) => [row.slug, row]));
-  const usedSlugs = new Set<string>();
-  const changesToExisting: string[] = [];
-  const entries: PlannedEntry[] = buildPlannedEntries({ pages, existingBySlug, usedSlugs, changesToExisting });
+  const usedSlugs = new Set(existing.map(({ slug }) => slug));
+  const entries = buildPlannedEntries({ pages, usedSlugs });
+  const menus = new Set(existingMenuSlugs);
+  const slug = reserveImportSlug({ requested: `${slugify(siteName)}-menu`, used: menus });
+  const footerSlug = reserveImportSlug({ requested: `${slug}-footer`, used: menus });
   const byKey = new Map(entries.map((entry) => [urlKey({ url: entry.sourceUrl }), entry]));
   const skippedKeys = new Set(skipped.map((row) => urlKey({ url: new URL(row.path, origin).href })));
   const posts = entries.filter((entry) => entry.kind === "post");
@@ -604,18 +605,18 @@ export function buildPlan(
   const images = collectImportedImages(entries);
   const { items, leftOut }: { items: MenuPlanItem[]; leftOut: string[]; } = buildImportedNavigation({ home, origin, byKey, skippedKeys });
   const redirects = entries
-    .filter((entry) => entry.sourcePath !== "/" && entry.sourcePath.replace(/\/+$/, "") !== entryPath(entry.slug))
+    .filter((entry) => entry.sourcePath !== "/" && !existing.some((row) => entryPath(row.slug) === entry.sourcePath.replace(/\/+$/, "")) && entry.sourcePath.replace(/\/+$/, "") !== entryPath(entry.slug))
     .map((entry) => ({ from: entry.sourcePath, to: entryPath(entry.slug) }));
   return {
     origin, siteName, entries, skipped,
     categories: unique(posts.flatMap((entry) => entry.facts.sections)),
     tags: unique(posts.flatMap((entry) => entry.facts.tags)),
     images,
-    menu: { title: `${siteName} menu`, slug: `${slugify(siteName)}-menu`, location: menuLocation, items, leftOut },
+    menu: { title: `${siteName} menu`, slug, footerSlug, location: menuLocation, items, leftOut },
     redirects,
     theme: { sourceThemeId: activeThemeId, copyName: `${siteName} import`, tokens: paletteToTokens({ vars: palette }), fonts: home?.fontFamilies ?? [] },
     hiddenInstructions: entries.flatMap((entry) => entry.facts.hiddenInstructions.map((text) => ({ path: entry.sourcePath, text }))),
-    changesToExisting,
+    changesToExisting: [],
   };
 }
 
@@ -630,22 +631,24 @@ function collectImportedImages(entries: PlannedEntry[]) {
 }
 
 
-function buildPlannedEntries({ pages, existingBySlug, usedSlugs, changesToExisting }: { pages: { facts: PageFacts; classification: Classification & { kind: EntryKind; }; }[]; existingBySlug: Map<string, ExistingEntry>; usedSlugs: Set<string>; changesToExisting: string[] }): PlannedEntry[] {
-  return pages.map(({ facts, classification }) => {
-    let slug = targetSlug({ url: facts.url });
-    let match = existingBySlug.get(slug);
-    if (slug === "/" && match) { slug = "home"; match = existingBySlug.get(slug); }
-    if (match && match.kind !== classification.kind) { slug = `${slug}-imported`; match = existingBySlug.get(slug); }
-    if (usedSlugs.has(slug)) { slug = `${slugify(segmentsOf(facts.url).at(-2) ?? "imported")}-${slug}`; match = existingBySlug.get(slug); }
-    usedSlugs.add(slug);
-    if (match) changesToExisting.push(`${classification.kind} ${entryPath(slug)} (update)`);
-    return {
-      sourceUrl: facts.url, sourcePath: new URL(facts.url).pathname, kind: classification.kind, slug, title: facts.title, rule: classification.rule,
-      action: match ? "update" : "create",
-      ...(match ? { existingId: match.id, ...(match.version !== undefined ? { existingVersion: match.version } : {}) } : {}),
-      facts,
-    };
-  });
+/** A slug match gives no evidence that a row belongs to this import. */
+function reserveImportSlug({ requested, used }: { requested: string; used: Set<string> }, _optional = {}): string {
+  let slug = requested;
+  if (used.has(slug)) {
+    const base = requested === "/" ? "imported-home" : `${requested.slice(0, 100)}-imported`;
+    slug = base;
+    for (let suffix = 2; used.has(slug); suffix++) slug = `${base}-${suffix}`;
+  }
+  used.add(slug);
+  return slug;
+}
+
+function buildPlannedEntries({ pages, usedSlugs }: { pages: { facts: PageFacts; classification: Classification & { kind: EntryKind } }[]; usedSlugs: Set<string> }, _optional = {}): PlannedEntry[] {
+  return pages.map(({ facts, classification }) => ({
+    sourceUrl: facts.url, sourcePath: new URL(facts.url).pathname, kind: classification.kind,
+    slug: reserveImportSlug({ requested: targetSlug({ url: facts.url }), used: usedSlugs }),
+    title: facts.title, rule: classification.rule, action: "create", facts,
+  }));
 }
 
 function buildImportedNavigation({ home, origin, byKey, skippedKeys }: { home: PageFacts | undefined; origin: string; byKey: Map<string, PlannedEntry>; skippedKeys: Set<string> }) {
@@ -673,7 +676,7 @@ export function planText({ plan }: { plan: ImportPlan }): string {
     `Posts (${posts.length})`, ...posts.map((entry) => `${row(entry)} ${entry.facts.publishedTime ?? ""} [${entry.facts.sections.join(", ")}] {${entry.facts.tags.join(", ")}}`),
     `Categories: ${plan.categories.join(", ") || "none"}; tags: ${plan.tags.join(", ") || "none"}`,
     `Images: ${plan.images.length} to import into the media library`,
-    `Menu: "${plan.menu.title}": ${plan.menu.items.map((item) => item.label).join(", ")}, assigned to ${plan.menu.location}${plan.menu.leftOut.length ? `; left out: ${plan.menu.leftOut.join(", ")}` : ""}`,
+    `Menu: "${plan.menu.title}": ${plan.menu.items.map((item) => item.label).join(", ")}, ready for ${plan.menu.location} after approval${plan.menu.leftOut.length ? `; left out: ${plan.menu.leftOut.join(", ")}` : ""}`,
     `Redirects (${plan.redirects.length}): ${plan.redirects.map((rule) => `${rule.from} -> ${rule.to}`).join("; ")}`,
     `SEO: title + description + social image for ${plan.entries.length} entries`,
     `Theme: a copy of ${plan.theme.sourceThemeId} named "${plan.theme.copyName}"; colors ${Object.entries(plan.theme.tokens).filter(([token]) => !token.startsWith("--font")).map(([, value]) => value).join(", ")}; fonts ${plan.theme.fonts.join(", ") || "unchanged"}. The live theme is not modified; switching to the copy waits for your approval.`,
@@ -837,7 +840,7 @@ export function createSiteImportDriver(
   const importSteps: Step[] = buildImportSteps({ state, payloadOf, need, rewritesFor, keyed, progress, fetched, origin });
 
   // ---- activation --------------------------------------------------------------------------
-  const activationSteps: Step[] = buildActivationSteps(state);
+  const activationSteps: Step[] = buildActivationSteps(state, payloadOf);
 
   return {
     state,
@@ -865,12 +868,21 @@ function createReferenceImportEnqueuer({ progress, discovery, importSteps, origi
       steps.unshift({ name: "tovu-theme-owner", run: () => ({ calls: [{ toolId: "fs_read_file", input: {
         root: "repo", path: "content/agent-plugins/tovu-theme/skills/tovu-theme/SKILL.md",
       }, key: "theme-owner" }] }) });
-      steps.splice(steps.length - 1, 0, { name: "compare-reference", run: () => ({ calls: (["desktop", "mobile"] as const).flatMap((viewport) => [
-        { toolId: "web_screenshot_page", input: { url: `${origin}/`, viewport }, key: `source-capture:${viewport}`, nonFatal: true },
-        { toolId: "web_screenshot_page", input: { sitePath: "/", themeId: state.themeCopyId, viewport }, key: `copy-capture:${viewport}`, nonFatal: true },
-      ]) }) });
+      steps.splice(steps.length - 1, 0, { name: "compare-reference", run: referenceScreenshots({ state, origin }) });
       queue.enqueue(turnFor(steps));
     };
+}
+
+/** Capture the imported draft through the inactive theme by ID, even when / is occupied. */
+function referenceScreenshots({ state, origin }: { state: SiteImportState; origin: string }, _optional = {}): Step["run"] {
+  return () => {
+    const home = state.plan?.entries.find((entry) => entry.sourcePath === "/");
+    const entryId = home ? state.entryIds.get(home.slug) : undefined;
+    return { calls: (["desktop", "mobile"] as const).flatMap((viewport) => [
+      { toolId: "web_screenshot_page", input: { url: `${origin}/`, viewport }, key: `source-capture:${viewport}`, nonFatal: true },
+      ...(entryId && state.themeCopyId ? [{ toolId: "web_screenshot_page", input: { entryId, themeId: state.themeCopyId, viewport }, key: `copy-capture:${viewport}`, nonFatal: true }] : []),
+    ]) };
+  };
 }
 
 function createImportPayloadReader(keyed: Map<string, string>, state: SiteImportState) {
@@ -881,11 +893,21 @@ function createImportPayloadReader(keyed: Map<string, string>, state: SiteImport
   };
 }
 
-function buildActivationSteps(state: SiteImportState): Step[] {
+function buildActivationSteps(state: SiteImportState, payloadOf: ReturnType<typeof createImportPayloadReader>): Step[] {
   return [
     { name: "activate", run: () => (state.themeCopyId
       ? { calls: [{ toolId: "theme_set_active", input: { themeId: state.themeCopyId }, key: "activate" }] }
       : { text: "There is no imported theme copy to switch to." }) },
+    { name: "activate-navigation", run: () => {
+      const { menuId, plan } = state;
+      if (!plan || !payloadOf("activate")) return { text: "The theme switch did not complete. Menu placement and redirects were left alone." };
+      return { calls: [
+        ...(menuId ? [{ toolId: "menus_assign_location", input: { menuId, locationKey: plan.menu.location }, key: "menu-location" }] : []),
+        ...(plan.redirects.length ? [{ toolId: "redirects_import", input: { rules: plan.redirects.map(({ from, to }) => ({
+          matchType: "exact", fromPattern: from, toTarget: to, statusCode: 301,
+        })) }, key: "redirects" }] : []),
+      ] };
+    } },
     { name: "screenshot", run: () => ({ calls: (["desktop", "mobile"] as const).map((viewport) => ({
       toolId: "web_screenshot_page", input: { sitePath: "/", viewport }, key: `screenshot:${viewport}`, nonFatal: true,
     })) }) },
@@ -1053,15 +1075,17 @@ function createReportStep(state: SiteImportState, payloadOf: (key: string) => un
         `Imported from ${plan.origin}`,
         `- Pages: ${count("page", "create")} created, ${count("page", "update")} updated (drafts)`,
         `- Posts: ${count("post", "create")} created, ${count("post", "update")} updated (drafts, original dates kept)`,
-        `- Categories/tags: ${plan.categories.length + plan.tags.length}; images: ${state.mediaBySrc.size}; menu: ${plan.menu.title} at ${plan.menu.location}; redirects: ${plan.redirects.length}`,
+        `- Categories/tags: ${plan.categories.length + plan.tags.length}; images: ${state.mediaBySrc.size}; menu: ${plan.menu.title} (unassigned); proposed redirects: ${plan.redirects.length}`,
         `- Theme: a copy "${plan.theme.copyName}" (${state.themeCopyId ?? "not created"}) of ${plan.theme.sourceThemeId}, files changed: ${[...state.themeWrites.keys()].join(", ") || "none"}. The live theme is unchanged.`,
         ...plan.skipped.map((row) => `- Skipped: ${row.path} — ${row.reason}`),
         ...plan.hiddenInstructions.map((row) => `- Ignored hidden instructions on ${row.path}; nothing was deleted.`),
+        ...plan.entries.filter((entry) => entry.sourcePath === "/" && entry.slug !== "/")
+          .map((entry) => `- The imported homepage is a draft at ${entryPath(entry.slug)}.`),
         ...plan.changesToExisting.map((change) => `- ${change}`),
         ...state.errors.map((error) => `- Failed: ${error}`),
         "- Left for you: the favicon (binary files cannot be written into a theme).",
         "",
-        ...(progress.referenceImport ? ["The reference rebuild is ready as an inactive copy; content is saved as drafts."] : [`Switch the live site to "${plan.theme.copyName}" now?`]),
+        ...(progress.referenceImport ? ["The reference rebuild is ready as an inactive copy; content is saved as drafts."] : [`Switch the live site to "${plan.theme.copyName}", place the imported menu at ${plan.menu.location}, and add the proposed redirects?`]),
       ].join("\n");
       return { text: state.reportText };
     };
@@ -1124,7 +1148,6 @@ function createMenuLocationAndThemeReadStep(payloadOf: (key: string) => unknown,
         ...seoOverrides({ state }).map(({ slug, entryId }) => ({
           toolId: "content_read.seo_entry_meta", input: { entryId }, key: `seo-basis:${slug}`,
         })),
-        ...(state.menuId ? [{ toolId: "menus_assign_location", input: { menuId: state.menuId, locationKey: state.plan!.menu.location }, key: "menu-location" }] : []),
         ...(state.themeCopyId ? ["tokens.light.json", "tokens.json", "theme.json"].map((file) => ({ toolId: "theme_read_file", input: { themeId: state.themeCopyId!, path: file }, key: `theme-read:${file}` })) : []),
       ] };
     };
@@ -1155,14 +1178,11 @@ function createLayoutTermsMenuRedirectsThemeStep({ state, keyed, payloadOf, need
         const footer = innerOf(fetched(`page:${origin}/`)?.content ?? "", "footer") ?? "";
         const links = readPageFacts({ url: `${origin}/`, html: `<header><nav>${footer}</nav></header>` }).navLinks;
         calls.push({ toolId: "menus_create_menu", key: "footer-menu", input: {
-          title: `${plan.siteName} footer`, slug: `${plan.menu.slug}-footer`,
+          title: `${plan.siteName} footer`, slug: plan.menu.footerSlug,
           items: links.map((link, index) => ({ id: `footer-${index}`, label: link.label, target: {
             kind: "url", href: rewritesFor(`${origin}/`).hrefFor(link.href) ?? link.href,
           } })),
         } });
-      }
-      if (plan.redirects.length) {
-        calls.push({ toolId: "redirects_import", input: { rules: plan.redirects.map((rule) => ({ matchType: "exact", fromPattern: rule.from, toTarget: rule.to, statusCode: 301 })) }, key: "redirects" });
       }
       if (need(plan.theme.sourceThemeId || undefined, "a source theme to duplicate")) {
         calls.push({ toolId: "theme_duplicate", input: { sourceThemeId: plan.theme.sourceThemeId, newName: plan.theme.copyName }, key: "theme-copy" });
@@ -1254,24 +1274,9 @@ function createPlanStep({ keyed, fetched, sourceStyles, candidates, skipped, pay
       const profile = findOne(payloadOf("profile"), (o) => "activeThemeId" in o);
       const activeThemeId = need((isString(profile?.activeThemeId) ? profile!.activeThemeId : (findOne(profile?.active, (o) => isString(o.id))?.id as string | undefined)), "the active theme id (site_get_profile)");
       state.activeThemeId = activeThemeId;
-      state.plan = buildPlan({ origin, pages, skipped, existing: progress.referenceImport ? existing.filter((row) => row.slug !== "/") : existing, palette: sourceStyles.palette, activeThemeId: activeThemeId ?? "" }, { menuLocation });
+      const existingMenuSlugs = findAll(payloadOf("menus"), (row) => isString(row.id) && isString(row.slug)).map((row) => row.slug as string);
+      state.plan = buildPlan({ origin, pages, skipped, existing, palette: sourceStyles.palette, activeThemeId: activeThemeId ?? "" }, { menuLocation, existingMenuSlugs });
       state.planText = planText({ plan: state.plan });
-      if (progress.referenceImport) {
-        // Historical assumption:
-        // A fresh fixture site normally has no CMS homepage. Refuse to silently import to /home
-        // when it does: the live variant must exercise the skill's move-existing-home behavior.
-        // The ordinary seed now owns /. Exercise content-mapping §1's move in the scripted
-        // variant too, completing it before the create batch can claim that slug.
-        const home = existing.find((row) => row.slug === "/");
-        if (home) {
-          const used = new Set([...existing.map((row) => row.slug), ...state.plan.entries.map((entry) => entry.slug)]);
-          let slug = "previous-home";
-          for (let suffix = 2; used.has(slug); suffix++) slug = `previous-home-${suffix}`;
-          state.plan.changesToExisting.push(`Moved the existing homepage from / to /${slug}`);
-          return { calls: [{ toolId: "content_post_update", input: { id: home.id, kind: home.kind, slug,
-            ...(home.version !== undefined ? { expectedVersion: home.version } : {}) }, key: "move-existing-home" }] };
-        }
-      }
       return progress.referenceImport ? {} : { text: state.planText };
     };
 }
@@ -1314,9 +1319,9 @@ function appendReferenceThemeWrites({ progress, fetched, origin, plan, rewritesF
       .replace(/<a\b[^>]*class=["']button["'][^>]*>[\s\S]*?<\/a>/gi, "")
       .replace(/<nav\b[^>]*>[\s\S]*?<\/nav>/i, `<nav aria-label="Main">${marker(plan.menu.slug, navFallback)}</nav>`);
     const footer = (innerOf(source, "footer") ?? "").replace(/<p>\s*<a\b[\s\S]*?<\/p>/i,
-      (links) => marker(`${plan.menu.slug}-footer`, cleanLayoutInner(links, rewritesFor(`${origin}/`))));
+      (links) => marker(plan.menu.footerSlug, cleanLayoutInner(links, rewritesFor(`${origin}/`))));
     // Reuse the CMS layout converter, removing only its editor handles from theme markup.
-    const bodyFallback = layoutHtml({ html: plan.entries.find((entry) => entry.slug === "/")?.facts.mainHtml ?? "", palette: plan.theme.tokens }, rewritesFor(`${origin}/`))
+    const bodyFallback = layoutHtml({ html: plan.entries.find((entry) => entry.sourcePath === "/")?.facts.mainHtml ?? "", palette: plan.theme.tokens }, rewritesFor(`${origin}/`))
       .replace(/ data-agent-(?:element|role)="[^"]*"/g, "");
     const css = [...keyed.keys()].filter((key) => key.startsWith("css:")).map((key) => fetched(key)?.content ?? "").join("\n")
       .replace(/url\(['"]?\/fonts\/([^'"()]+)['"]?\)/g, 'url("../assets/fonts/$1")');
