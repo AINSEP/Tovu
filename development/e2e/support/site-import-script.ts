@@ -1285,6 +1285,12 @@ function createPlanStep({ keyed, fetched, sourceStyles, candidates, skipped, pay
       const activeThemeId = need((isString(profile?.activeThemeId) ? profile!.activeThemeId : (findOne(profile?.active, (o) => isString(o.id))?.id as string | undefined)), "the active theme id (site_get_profile)");
       state.activeThemeId = activeThemeId;
       const existingMenuSlugs = findAll(payloadOf("menus"), (row) => isString(row.id) && isString(row.slug)).map((row) => row.slug as string);
+      // Historical assumption:
+      // A fresh fixture site normally has no CMS homepage. Refuse to silently import to /home
+      // when it does: the live variant must exercise the skill's move-existing-home behavior.
+      // The ordinary seed now owns /. Exercise content-mapping §1's move in the scripted
+      // variant too, completing it before the create batch can claim that slug.
+      // Superseded: a reference import now leaves existing content alone and stages new drafts beside it.
       state.plan = buildPlan({ origin, pages, skipped, existing, palette: sourceStyles.palette, activeThemeId: activeThemeId ?? "" }, { menuLocation, existingMenuSlugs });
       state.planText = planText({ plan: state.plan });
       return progress.referenceImport ? {} : { text: state.planText };

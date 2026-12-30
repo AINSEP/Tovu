@@ -86,8 +86,8 @@ const DockShell = bindAssistantDockShell({
 }, { state: { hooks: { useAgentFailureSurface: useHostAgentFailureSurface, useNativeFolderPicker: useChatFolderPicker } } });
 
 // Share one controller with the picker, deep links and transport. The shell forwards the fork prop in 0.7.16.
-export function AssistantDock({ useChatsSeamHook = useChatsSeam, useForkFromMessageHook = useForkFromMessage, ...props }: Parameters<typeof DockShell>[0] & { useChatsSeamHook?: typeof useChatsSeam; useForkFromMessageHook?: typeof useForkFromMessage }) {
-  const locale = useAdminLocale();
+export function AssistantDock({ useChatsSeamHook = useChatsSeam, useForkFromMessageHook = useForkFromMessage, useAdminLocaleHook = useAdminLocale, ...props }: Parameters<typeof DockShell>[0] & { useChatsSeamHook?: typeof useChatsSeam; useForkFromMessageHook?: typeof useForkFromMessage; useAdminLocaleHook?: typeof useAdminLocale }) {
+  const locale = useAdminLocaleHook();
   const chats = useChatsSeamHook({ override: props.useChats }, { principalId: props.principalId });
   const { error, ...fork } = useForkFromMessageHook({
     chats, principalId: props.principalId, port: defaultAssistantChatsPort,

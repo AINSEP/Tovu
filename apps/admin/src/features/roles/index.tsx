@@ -19,10 +19,12 @@ const USERS_HREF = "/admin/users";
 /** The Roles screen with this host's collaborators bound in: the wired controller hook (live port,
  *  `ApiError` port, locale hook), the `?tab=` navigation and the users route. `useRolesHook` stays
  *  overridable so a test can drive the markup with a fake controller. */
-export function Roles({ tabId, useRolesHook = useWiredRoles }: { tabId?: string | null; useRolesHook?: () => RolesController } = {}) {
+export function Roles({ tabId, useRolesHook = useWiredRoles, usePolicyPermissionChatHook = usePolicyPermissionChat }: {
+  tabId?: string | null; useRolesHook?: () => RolesController; usePolicyPermissionChatHook?: typeof usePolicyPermissionChat;
+} = {}) {
   function useRolesWithChatActions() {
     const controller = useRolesHook();
-    usePolicyPermissionChat({ controller });
+    usePolicyPermissionChatHook({ controller });
     return controller;
   }
   return <RolesScreen tabId={tabId} useRolesHook={useRolesWithChatActions} goToTab={goToRolesTab} usersHref={USERS_HREF} />;

@@ -46,6 +46,13 @@ function withFirstPlanTimeout({ publishing }: { publishing: Promise<PublishReque
   return Promise.race([publishing, timedOut]).finally(() => clearTimeout(timer));
 }
 
+/** Requests the named screen answers itself, with the screen the operator must have open. */
+const SCREEN_ACTIONS: ReadonlyMap<string, string> = new Map([
+  [PREPARE_SITE_OWNER_SETUP_CAPABILITY.id, "Sites → New site"],
+  [OPEN_USER_PASSWORD_RESET_CAPABILITY.id, "Users"],
+  [REQUEST_POLICY_PERMISSION_REMOVAL_CAPABILITY.id, "Roles & Permissions"],
+]);
+
 /**
  * Builds the `executors` map `createFrontendSessionBridge` claims under the `"admin."` prefix — the
  * host-extension seam `frontend-session-bridge.ts`'s own module doc describes ("Product capabilities,
@@ -80,15 +87,8 @@ export function buildAdminCapabilityExecutors(
 ): Record<string, (capabilityId: string, input: Record<string, unknown>) => Promise<unknown>> {
   return {
     "admin.": async (capabilityId: string, input: Record<string, unknown>) => {
-      if (capabilityId === PREPARE_SITE_OWNER_SETUP_CAPABILITY.id) {
-        return requestAdminScreenAction({ id: capabilityId, input, screen: "Sites → New site" });
-      }
-      if (capabilityId === OPEN_USER_PASSWORD_RESET_CAPABILITY.id) {
-        return requestAdminScreenAction({ id: capabilityId, input, screen: "Users" });
-      }
-      if (capabilityId === REQUEST_POLICY_PERMISSION_REMOVAL_CAPABILITY.id) {
-        return requestAdminScreenAction({ id: capabilityId, input, screen: "Roles & Permissions" });
-      }
+      const screen = SCREEN_ACTIONS.get(capabilityId);
+      if (screen) return requestAdminScreenAction({ id: capabilityId, input, screen });
       if (capabilityId === PREPARE_API_KEY_PRINCIPAL_CAPABILITY.id) return prepareApiKeyPrincipal({ input });
       if (capabilityId === CHOOSE_WORKING_FOLDER_CAPABILITY.id) return requestChatFolderPicker({ input });
       if (capabilityId === AGENT_PERSONAL_MCP_CAPABILITY.id) return requestPersonalMcpChange({ input });

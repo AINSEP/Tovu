@@ -30,6 +30,7 @@ type NoDepsRouteRegistrar = (required: { app: Express }, optional?: { productRoo
  * squatted by an unrelated, healthy-looking orphaned process from a previous run.
  */
 export const registerReadyzRoute: NoDepsRouteRegistrar = ({ app }, { productRoot, databaseReadable } = {}) => {
+  // Read the packaged commit at registration so both readiness outcomes identify the same build.
   // Use the same process identity that startup records and Deployment History displays.
   const buildCommit = productRoot === undefined ? processBuildCommit({}) : readBuildCommit({ productRoot });
   app.get("/readyz", asyncRoute({ handler: async (_req, res) => {

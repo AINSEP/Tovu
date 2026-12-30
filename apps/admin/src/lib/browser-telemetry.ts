@@ -16,7 +16,7 @@ import { ADMIN_BASE } from "@jini-ai/admin/shell/lib/router";
  * here and nothing changes when no provider is set up.
  *
  * What leaves the browser: an error's message, stack and React component stack, and the route
- * TEMPLATE (`/admin/posts/:postId`) or a fixed action label. Errors
+ * TEMPLATE (`/admin/posts/:postId`) or a fixed action label — never a raw URL, query, form field value or DOM text. Errors
  * are deduped by message + top frame, capped per minute, and only sent while signed in. Nothing
  * here ever throws into the caller: telemetry must not become the next error.
  */
@@ -29,6 +29,8 @@ function sendBrowserTelemetry(payload: BrowserTelemetryPayload | { type: "action
   return authenticatedAdminRequest({ path: "/telemetry", method: "POST", body: payload }, { keepalive: true });
 }
 
+/** The admin's one telemetry instance, posting through the shared API client. Under Vitest it
+ * sends nothing: every screen test renders `App`, and an extra POST would land in their fetch fakes. */
 export const adminTelemetry = createBrowserTelemetry({
   send: sendBrowserTelemetry,
   nowMs: () => Date.now(),

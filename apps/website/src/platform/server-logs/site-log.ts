@@ -17,9 +17,9 @@ import { createRotatingLogFileSink } from "./log-file.js";
 export type SiteConsole = Pick<Console, "error" | "warn" | "info" | "log">;
 
 export interface SiteLog {
-  /** Prints a structured record and files it in this site's `daemon.log`. */
+  /** Prints as the process console does, then files the line in this site's `daemon.log`. Each record is JSON. */
   readonly console: SiteConsole;
-  /** Files only, since the logger has already printed the record. */
+  /** For `createServerLogger`: files only, since the logger has already printed the line. */
   readonly diagnostics: LogDiagnosticsSink;
 }
 

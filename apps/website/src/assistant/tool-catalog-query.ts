@@ -94,11 +94,22 @@ function describeContentReadFamily(
 }
 
 /**
- * A disposable snapshot stays in memory because SQLite used the same ranker after writing
- * and reading back the tool metadata. Revocable host scopes refresh it on registry revisions.
+ * Seeds an in-memory full-text index from `registry.list({})` and returns a `ToolCatalogQuery`
+ * backed by it.
+ *
+ * In memory, not a file, and seeded at call time: the source of truth
+ * is `registry` itself (a `ToolRegistry` rebuilt fresh from static code on every daemon boot), so
+ * this index is a disposable snapshot, not durable state — matching `@jini-ai/registry/tool-catalog-builder`'s own memory
+ * store ("this table only makes that id discoverable... reseeded wholesale"). Called once at daemon
+ * startup (`agent-daemon-server.ts`), after every domain's registrations are wired in.
+ * Revocable host scopes now advance a registry revision; search/describe reseed the SAME
+ * store factory when that revision changes, preserving the snapshot owner and avoiding
+ * leaked replacement connections. Static test registries without a revision remain snapshots.
+ * No SQLite copy is written first: it used the same ranker after writing and reading back the metadata.
  *
  * A caller holding an immutable roster can defer its first seed until search or describe.
- * @complexity Linear in registered tool metadata to build the index for each revision.
+ * @complexity O(r) to seed (r = registered tools); search/describe are the store's own
+ * index cost, not this function's.
  * @overallScore 100
  */
 export function buildToolCatalogQuery(
@@ -136,6 +147,8 @@ export function buildToolCatalogQuery(
     };
   };
 
+  // Reseeding on a registry revision change is Jini's (`createRefreshingToolCatalogQuery`); this
+  // seed reuses the SAME store factory, so a reseed never leaks a replacement connection.
   const buildIndex = () => createRefreshingToolCatalogQuery({ seed, registry });
   let catalog: ReturnType<typeof buildIndex> | undefined | null = options.deferIndex ? undefined : buildIndex();
   const indexed = () => {
@@ -148,7 +161,7 @@ export function buildToolCatalogQuery(
   // with synonyms to game the index would degrade that in order to fix search. Stripping here keeps
   // the two concerns separate — the index sees the vocabulary, every caller sees the authored text.
   return {
-    /** Release the snapshot when its principal's last live run ends. */
+    /** Release the owned FTS snapshot when its principal's last live run ends. O(1). */
     dispose() { catalog = null; },
     search: (required, optional) => indexed().search(required, optional),
     describe({ id }, { visibleToolIds } = {}) {

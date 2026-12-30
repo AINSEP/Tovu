@@ -12,9 +12,13 @@ function effectiveMcp({ settings, agentId }: { settings: AssistantSubagentsSetti
   return settings.byAgent?.[agentId]?.capabilities?.userMcp ?? settings.capabilities?.userMcp ?? false;
 }
 
-function loadedAgent({ grant, agentId }: { grant: OwnerGrant; agentId: string }, _optional = {}): AssistantSubagentsSettings {
-  const { settings, loadError } = grant;
+function loadedSettings({ settings, loadError }: OwnerGrant, _optional = {}): AssistantSubagentsSettings {
   if (!settings || loadError) throw new ToolInputError({ message: loadError ?? "Wait for the owner settings to load, then try again." });
+  return settings;
+}
+
+function loadedAgent({ grant, agentId }: { grant: OwnerGrant; agentId: string }, _optional = {}): AssistantSubagentsSettings {
+  const settings = loadedSettings(grant);
   if (!settings.canEdit || settings.unavailableReason) {
     throw new ToolInputError({ message: settings.unavailableReason ?? "Only the owner can change personal MCP access." });
   }
@@ -49,10 +53,10 @@ function listenForPersonalMcpChanges({ port, readGrant }: { port: AssistantSubag
 }
 
 /** Use the same controller and owner-only dialog where the assistant requests the change. */
-export function PersonalMcpChatControl({ t, port = assistantSubagentsPort }: {
-  t: (key: string) => string; port?: AssistantSubagentsPort;
+export function PersonalMcpChatControl({ t, port = assistantSubagentsPort, useAdminSubagentsHook = useAdminSubagents }: {
+  t: (key: string) => string; port?: AssistantSubagentsPort; useAdminSubagentsHook?: typeof useAdminSubagents;
 }, _optional = {}) {
-  const grant = useAdminSubagents({ t, port });
+  const grant = useAdminSubagentsHook({ t, port });
   const current = useRef(grant);
   useEffect(() => { current.current = grant; }, [grant]);
   useEffect(() => listenForPersonalMcpChanges({ port, readGrant: () => current.current }), [port]);

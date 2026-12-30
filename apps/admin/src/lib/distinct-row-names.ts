@@ -14,8 +14,8 @@ export interface RowIdentity {
 
 /**
  * One name per row id. A row keeps its name when no other row shares it. Rows that tie (two exports
- * made in the same minute show the same time) get numbered in list order, skipping names that
- * already have those numbers.
+ * made in the same minute show the same time) get ` (1)`, ` (2)` in list order, so no two controls
+ * on the screen end up with one accessible name. A number another row's own name holds is skipped.
  * @complexity O(n) in the rows.
  */
 export function distinctRowNames({ rows }: { rows: readonly RowIdentity[] }, _options = {}): Map<string, string> {

@@ -34,6 +34,7 @@ import { buildToolCatalogQuery, listToolCatalogEntries } from "./tool-catalog-qu
 import { createChatDeleteScope, ALL_CHAT_DELETE_TOOLS } from "./permanent-delete-tool-gate.js";
 import { readChatPermanentDeletesPolicy } from "./permanent-delete-settings.js";
 import { isChatToolAllowed } from "./assistant-permanent-deletes-policy.js";
+import { createDiscoveryRegistry } from "./chat-discovery-registry.js";
 import { chatDeleteRefusal } from "../contracts/core/chat-delete-grant.js";
 import { PERMANENT_DELETE_TOOL_IDS } from "../contracts/headless/index.js";
 import type { AssistantPermanentDeletesPolicy } from "@jini-ai/core/contracts/site/headless-assistant-permanent-deletes-policy";
@@ -168,25 +169,6 @@ async function hiddenOwnerTools({ options, principalId }: { options: DiscoveryOp
     for (const id of LOCAL_ACCESS_TOOL_IDS) hidden.add(id);
   }
   return hidden;
-}
-
-/** Stable discovery-filter port of `createChatDeleteScope`'s scope. */
-type ChatDeleteDiscoveryScope = Pick<ReturnType<typeof createChatDeleteScope>, "policy">;
-
-// Discovery view only: Jini authorizes invocations against the inner registry's WeakMap
-// identity. Executors must use `registry`, never this filtered view.
-function createDiscoveryRegistry(
-  { registry, deleteScope }: { readonly registry: ToolRegistry; readonly deleteScope: ChatDeleteDiscoveryScope },
-  _optional = {},
-): ToolRegistry & { listForModel: NonNullable<ToolRegistry["listForModel"]> } {
-  const allowed = ({ id }: ToolDescriptor) => isChatToolAllowed({ toolId: id, policy: deleteScope.policy() });
-  return {
-    register: registry.register,
-    has: ({ toolId }) => registry.has({ toolId }) && isChatToolAllowed({ toolId, policy: deleteScope.policy() }),
-    list: (...args) => registry.list(...args).filter(allowed),
-    // Use the original registrations' visibility hooks before projecting out the disabled delete tools.
-    listForModel: async ({ principal }) => (await (registry.listForModel?.({ principal }) ?? registry.list({}))).filter(allowed),
-  };
 }
 
 function createSurfaceConnectionSource(required: { readonly routeDeps: AdminCommandSurfaceDeps; readonly desktop: DesktopMcpRuntime }): StoredExternalMcpConnectionSource {

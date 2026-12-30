@@ -36,11 +36,14 @@ function submitTarget({ node, forms, base }: {
   if ((action === undefined && method === undefined) || !isSubmitter(node)) return undefined;
   const form = formOwner({ node, forms });
   if (!form) return undefined;
-  const destination = action ?? attr(form, "action") ?? "";
+  const url = localUrl({ destination: action ?? attr(form, "action") ?? "", base });
+  return url && { url, method: (method ?? attr(form, "method"))?.toLowerCase() };
+}
+
+function localUrl({ destination, base }: { destination: string; base: URL }): URL | undefined {
   if (!URL.canParse(destination, base.href)) return undefined;
   const url = new URL(destination, base);
-  if (url.origin !== base.origin) return undefined;
-  return { url, method: (method ?? attr(form, "method"))?.toLowerCase() };
+  return url.origin === base.origin ? url : undefined;
 }
 
 function disableSubmitter({ node }: { node: Node }) {

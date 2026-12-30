@@ -286,8 +286,10 @@ function AdminLoginSection({ controller }: Pick<CreateSiteOnboardingProps, "cont
   );
 }
 
-export function CreateSiteOnboarding({ controller, onCancel }: CreateSiteOnboardingProps, _optional = {}) {
-  useSiteOwnerSetupChat({ controller });
+export function CreateSiteOnboarding({ controller, onCancel, useSiteOwnerSetupChatHook = useSiteOwnerSetupChat }: CreateSiteOnboardingProps & {
+  useSiteOwnerSetupChatHook?: typeof useSiteOwnerSetupChat;
+}, _optional = {}) {
+  useSiteOwnerSetupChatHook({ controller });
   return (
     <form
       className="onboarding"

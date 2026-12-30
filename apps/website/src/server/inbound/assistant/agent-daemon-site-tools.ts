@@ -121,13 +121,18 @@ type DaemonSiteToolsState = ReturnType<typeof createDaemonSiteToolsState>;
       if (!response.ok) throw new Error(`site catalog refused (${response.status})${reason}`);
       return JSON.parse(text) as unknown;
     } catch (error) {
-      // JSON parser messages may quote the catalog payload.
-      const detail = error instanceof SyntaxError ? "The site returned malformed JSON." : redactedFailureText({ error }, { exactSecrets: [state.token] });
-      (state.optional.console ?? console).warn(`[agent-daemon] site catalog unavailable: ${path}`, detail);
-      if (!(error instanceof ResponseLimitExceededError)) throw error;
-      const what = path === "/internal/component-catalog" ? "components" : "tools";
-      throw new SiteCatalogTooLargeError({ what, limitBytes: error.limitBytes });
+      throw reportReadFailure(state, { path, error });
     }
+  }
+
+  /** Log a failed catalog read and return the error the caller sees. */
+  function reportReadFailure(state: DaemonSiteToolsState, { path, error }: { path: string; error: unknown }): unknown {
+    // JSON parser messages may quote the catalog payload.
+    const detail = error instanceof SyntaxError ? "The site returned malformed JSON." : redactedFailureText({ error }, { exactSecrets: [state.token] });
+    (state.optional.console ?? console).warn(`[agent-daemon] site catalog unavailable: ${path}`, detail);
+    if (!(error instanceof ResponseLimitExceededError)) return error;
+    const what = path === "/internal/component-catalog" ? "components" : "tools";
+    return new SiteCatalogTooLargeError({ what, limitBytes: error.limitBytes });
   }
 
   /** Refresh on every start, retaining an existing entry only while another run of its principal
