@@ -92,7 +92,7 @@ function definitionItem(input: Record<string, unknown>) {
     case "deprecate":
       return item;
     default:
-      throw new ToolInputError({ message: "Choose register, rename, retype or deprecate. Use settings_remove_definition to request permanent removal." });
+      throw new ToolInputError({ message: "Choose register, rename, retype or deprecate. To tombstone a definition, request permanent removal with settings_remove_definition." });
   }
 }
 
