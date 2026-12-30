@@ -340,7 +340,8 @@ test("createMediaBlobStore: ports stay lazy, follow changed settings, and reuse 
   assert.equal(calls.factory, 0);
 
   assert.equal(await blobStore.exists({ storageKey: KEY }), false);
-  assert.equal(calls.factory, 1);
+  // Engine 0.7.65: a miss also looks in the other stores a file may have stayed in, which asks for ports again.
+  assert.equal(calls.factory, 3);
   // A saved storage choice applies to the next operation while the process keeps running.
   setting = EXAMPLE_PROVIDER_ID;
   await blobStore.put({ workspaceId: WORKSPACE_ID, sha256: SHA, bytes: BYTES });
@@ -348,7 +349,7 @@ test("createMediaBlobStore: ports stay lazy, follow changed settings, and reuse 
   assert.deepEqual([...store.objects.keys()], [KEY]);
   assert.deepEqual(await filesUnder(uploadsDir), []);
   assert.equal(provider.inputs.length, 1, "the unchanged remote connection keeps its provider");
-  assert.deepEqual({ factory: calls.factory, setting: calls.setting, site: calls.site }, { factory: 3, setting: 3, site: 1 });
+  assert.deepEqual({ factory: calls.factory, setting: calls.setting, site: calls.site }, { factory: 7, setting: 3, site: 2 });
 });
 
 test("createMediaBlobStore: an unset setting stores locally without loading any registry or credential", async (t) => {
