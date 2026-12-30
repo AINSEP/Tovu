@@ -68,9 +68,11 @@ test('an optional resolver failure logs a safe operator diagnostic and the publi
   assert.deepEqual(await runPublicPreContentPhase({ path: '/notes', ctx }), {
     kind: 'redirect', location: '/field-notes', statusCode: 302,
   });
-  assert.deepEqual(log.mock.calls.map(call => call.arguments), [
-    ['[routing] a pre_content resolver failed for /notes — skipping it', 'TypeError'],
-  ]);
+  // One JSON line per record; the exact record keeps the thrown message out of the log.
+  assert.deepEqual(log.mock.calls.map(call => call.arguments.map(line => JSON.parse(String(line)) as unknown)), [[{
+    level: 'error', event: 'site.routing', errorCode: null,
+    message: '[routing] a pre_content resolver failed for /notes — skipping it', error: 'TypeError',
+  }]]);
 });
 
 test('named routes, active navigation and public paths share the Tovu routing registry', async () => {
