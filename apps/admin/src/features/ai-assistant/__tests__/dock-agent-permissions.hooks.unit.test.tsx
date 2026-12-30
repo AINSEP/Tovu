@@ -19,9 +19,11 @@ function fixture(initial: AssistantSubagentsSettings = { ...assistantCliPermissi
 describe("dock permission port", () => {
   it.each([
     ["shell", "Bash/shell"], ["fileWrite", "File edit/write"], ["userMcp", "Your MCP servers"],
-    ["subagents", "Subagents/Task"], ["userSettings", "Your skills and settings"],
+    ["subagents", "Use multiple agents"], ["userSettings", "Your skills and settings"],
     ["web", "Web fetch/search"], ["workflows", "Workflows"], ["loginEnvironment", "Your shell environment"],
   ] as const)("A5: modal %s OFF persists only that capability and reads back OFF after remount", async (key, label) => {
+    // Engine 0.7.65 moved the subagents switch to the Agent behavior tab.
+    const tabName = key === "subagents" ? "Agent behavior" : "Agent permissions";
     const f = fixture();
     const allOn = { shell: true, fileWrite: true, userMcp: true, subagents: true,
       userSettings: true, web: true, workflows: true, loginEnvironment: true };
@@ -32,7 +34,7 @@ describe("dock permission port", () => {
     const user = userEvent.setup();
     const view = render(<Permissions />);
     const dialog = screen.getByRole("dialog", { name: "Chat settings" });
-    await user.click(within(dialog).getByRole("tab", { name: "Agent permissions" }));
+    await user.click(within(dialog).getByRole("tab", { name: tabName }));
     await waitFor(() => expect(within(dialog).getByRole("switch", { name: label })).toBeEnabled());
     expect(within(dialog).getByRole("switch", { name: label })).toBeChecked();
     await user.click(within(dialog).getByRole("switch", { name: label }));
@@ -42,9 +44,10 @@ describe("dock permission port", () => {
     expect(await f.port.read({})).toMatchObject({ capabilities: { ...allOn, [key]: false } });
     view.unmount();
     render(<Permissions />);
-    await user.click(screen.getByRole("tab", { name: "Agent permissions" }));
+    await user.click(screen.getByRole("tab", { name: tabName }));
     await waitFor(() => expect(screen.getByRole("switch", { name: label })).toBeEnabled());
     expect(screen.getByRole("switch", { name: label })).not.toBeChecked();
+    await user.click(screen.getByRole("tab", { name: "Agent permissions" }));
     expect(screen.getByRole("switch", { name: "Full CLI access" })).not.toBeChecked();
   });
 
