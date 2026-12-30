@@ -104,6 +104,7 @@ test("content_post_update: a different bodyJson on a bespoke-HTML page is REJECT
       call(tool(registrations, "content_post_update"), {
         id: "page-1",
         kind: "page",
+        expectedVersion: before!.version,
         title: before!.title,
         slug: before!.slug,
         bodyJson: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "new" }] }] },
@@ -125,12 +126,13 @@ test("content_post_update: sending bodyJson back exactly as content_post_get ret
   const registrations = registrationsFor(deps);
 
   const got = (await call(tool(registrations, "content_post_get"), { id: "page-1", kind: "page" })) as {
-    post: { bodyJson: unknown; slug: string; status: string };
+    post: { bodyJson: unknown; slug: string; status: string; version: number };
   };
 
   const updated = (await call(tool(registrations, "content_post_update"), {
     id: "page-1",
     kind: "page",
+    expectedVersion: got.post.version,
     title: "Pricing and plans",
     slug: got.post.slug,
     bodyJson: got.post.bodyJson,
@@ -158,12 +160,13 @@ test("content_post_update: the real sqlite placeholder bodyJson, JSON-serialized
 
   const got = JSON.parse(
     JSON.stringify(await call(tool(registrations, "content_post_get"), { id: "page-1", kind: "page" }))
-  ) as { post: { bodyJson: unknown; slug: string; status: string } };
+  ) as { post: { bodyJson: unknown; slug: string; status: string; version: number } };
   assert.deepEqual(got.post.bodyJson, DEFAULT_BODY_JSON, "an html row's bodyJson is the shared placeholder");
 
   const updated = (await call(tool(registrations, "content_post_update"), {
     id: "page-1",
     kind: "page",
+    expectedVersion: got.post.version,
     title: "Pricing and plans",
     slug: got.post.slug,
     bodyJson: got.post.bodyJson,

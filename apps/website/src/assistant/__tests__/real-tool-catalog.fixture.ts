@@ -44,5 +44,5 @@ export async function realToolCatalog(_required = {}, optional: { permanentDelet
   const routeDeps = { ...deps, siteSearch, magicLinkPerEmailLimiter };
   const registry = createToolRegistry({});
   for (const registration of buildAssistantToolRegistrations(routeDeps, { surfaces: undefined, options: { contributions, permanentDeletePolicy: optional.permanentDeletePolicy } })) registry.register(registration);
-  return { registry, catalog: buildToolCatalogQuery(registry) };
+  return { registry, catalog: buildToolCatalogQuery(registry), principal: { id: await deps.ownerPrincipalId } };
 }

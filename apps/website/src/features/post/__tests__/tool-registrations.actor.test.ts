@@ -64,8 +64,8 @@ function harness() {
 
 test("an assistant post create, update and trash record kind agent under the acting owner's principal id", async () => {
   const { changeSets, call } = harness();
-  const created = (await call("content_post_create", { kind: "post", title: "From the assistant" })) as { post: { id: string } };
-  await call("content_post_update", { id: created.post.id, title: "Edited by the assistant" });
+  const created = (await call("content_post_create", { kind: "post", title: "From the assistant" })) as { post: { id: string; version: number } };
+  await call("content_post_update", { id: created.post.id, expectedVersion: created.post.version, title: "Edited by the assistant" });
   await call("content_post_delete", { id: created.post.id });
 
   assert.equal(changeSets.written.length, 3);

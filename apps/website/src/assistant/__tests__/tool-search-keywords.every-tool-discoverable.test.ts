@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { ToolDescriptor } from "@jini-ai/core";
 import { buildToolCatalogQuery } from "../tool-catalog-query.js";
+import { extraOperatorRequests } from "./fixtures/tool-search-extra-operator-requests.js";
+import { toolSearchQueries } from "../tool-search-keywords.js";
 import { realToolCatalog } from "./real-tool-catalog.fixture.js";
 
 /**
@@ -64,4 +66,21 @@ test("a tool with no description is reported rather than skipped", async () => {
   const blank: ToolDescriptor = { ...template, id: "example_blank", description: "" };
   const catalog = buildToolCatalogQuery({ list: () => [blank] });
   assert.deepEqual(undiscoverable({ catalog, descriptors: [blank] }), ['example_blank: "" -> nothing']);
+});
+
+test("each first-party tool is found by an operator request independent of its description", async (t) => {
+  const { registry, catalog } = await realToolCatalog();
+  t.after(() => catalog.dispose());
+  const descriptors = registry.list({});
+  const aliases = new Map(descriptors.flatMap(({ id, metadata }) => (metadata?.search?.aliases ?? []).map(alias => [alias, id] as const)));
+  const misses = descriptors.flatMap(descriptor => {
+    const { id, description = "", metadata } = descriptor;
+    const fallback = extraOperatorRequests[id];
+    const phrases = [...toolSearchQueries({ toolId: id, metadata }) ?? [], ...(fallback ? [fallback] : [])];
+    const queries = phrases.filter(query => !description.toLowerCase().includes(query.toLowerCase()));
+    const target = aliases.get(id) ?? id;
+    return queries.some(query => catalog.search({ query }, { limit: SEARCH_LIMIT }).some(hit => hit.id === target))
+      ? [] : [`${id}: ${queries.join(" | ") || "no independent operator request"}`];
+  });
+  assert.deepEqual(misses, [], "every registered tool needs a phrase an operator would type and that retrieves it");
 });

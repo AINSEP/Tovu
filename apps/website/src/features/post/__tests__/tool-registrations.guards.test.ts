@@ -75,25 +75,25 @@ function call(registration: ToolRegistration, input: unknown) {
 
 test("content_post_update: an unknown id is not-found", async () => {
   const { update } = harness();
-  await assert.rejects(call(update, { id: "ghost", kind: "post", title: "New" }), { message: "CONTENT_POST_NOT_FOUND: post 'ghost' was not found. Use content_post_list to find the right id, then try again." });
+  await assert.rejects(call(update, { id: "ghost", kind: "post", expectedVersion: 1, title: "New" }), { message: "CONTENT_POST_NOT_FOUND: post 'ghost' was not found. Use content_post_list to find the right id, then try again." });
 });
 
 test("content_post_update: kind page on a post row is not-found and writes nothing", async () => {
   const { postRepo, update } = harness();
-  await assert.rejects(call(update, { id: "post-1", kind: "page", title: "New" }), { message: "CONTENT_POST_NOT_FOUND: page 'post-1' was not found. Use content_post_list to find the right id, then try again." });
+  await assert.rejects(call(update, { id: "post-1", kind: "page", expectedVersion: 1, title: "New" }), { message: "CONTENT_POST_NOT_FOUND: page 'post-1' was not found. Use content_post_list to find the right id, then try again." });
   assert.equal((await postRepo.findById({ workspaceId: WS, id: "post-1" }))?.version, 1);
 });
 
 test("content_post_update: a template the active theme does not offer is refused with the valid list", async () => {
   const { update } = harness();
-  await assert.rejects(call(update, { id: "post-1", kind: "post", template: "missing.html" }), {
+  await assert.rejects(call(update, { id: "post-1", kind: "post", expectedVersion: 1, template: "missing.html" }), {
     message: "content_post_update: template 'missing.html' is not available for this post in the active theme. Valid templates: []. Use one of these filenames, an empty string for no template, or null to reset the choice. Nothing was changed.",
   });
 });
 
 test("content_post_update: a failed change-set record restores the prior post forward", async () => {
   const { postRepo, update } = harness(new RefusingChangeSetRepo());
-  await assert.rejects(call(update, { id: "post-1", kind: "post", title: "Changed" }), { message: "change-set store unavailable" });
+  await assert.rejects(call(update, { id: "post-1", kind: "post", expectedVersion: 1, title: "Changed" }), { message: "change-set store unavailable" });
   const restored = await postRepo.findById({ workspaceId: WS, id: "post-1" });
   assert.deepEqual({ title: restored?.title, version: restored?.version }, { title: "Hello World", version: 3 });
   const ops = (await postRepo.listRevisions({ workspaceId: WS, postId: "post-1" })).map((revision) => [revision.op, revision.actorId]);
@@ -138,7 +138,7 @@ test("contributePostTools installs the post builder under the post domain", () =
 
 test("content_post_update: a featuredImage-only patch is accepted, not refused as empty", async () => {
   const { update } = harness();
-  const result = await call(update, { id: "post-1", kind: "post", featuredImage: null }) as { post: { id: string } };
+  const result = await call(update, { id: "post-1", kind: "post", expectedVersion: 1, featuredImage: null }) as { post: { id: string } };
   assert.equal(result.post.id, "post-1");
 });
 
@@ -151,7 +151,7 @@ test("content_post_update: a patch omitting only the title is pinned to the row 
   };
   const { update } = harness(new InMemoryChangeSetRepo(), { postRepo, pluginBeforeSaveHook });
   await assert.rejects(
-    call(update, { id: "post-1", kind: "post", slug: "hello-world", bodyJson: { type: "doc", content: [] }, status: "published" }),
+    call(update, { id: "post-1", kind: "post", expectedVersion: 1, slug: "hello-world", bodyJson: { type: "doc", content: [] }, status: "published" }),
     (error: unknown) => error instanceof Error && error.message.startsWith("VERSION_CONFLICT: post 'post-1' was modified by another save (expected version 1, current version 2)."),
   );
 });
@@ -160,10 +160,10 @@ test("content_post_update: the recorded inverse carries the stored schedule and 
   const postRepo = new InMemoryPostRepo({}, { initialRows: [buildPostRecord({ status: "draft", publishAt: "2027-01-01T00:00:00.000Z", author: "Ada", showAuthor: true, templateChoice: "wide.html" })] });
   const { changeSets, update } = harness(new InMemoryChangeSetRepo(), { postRepo });
   const inverses = async () => Promise.all((await changeSets.listByWorkspace({ workspaceId: WS })).map(async (record) => (await changeSets.findById({ workspaceId: WS, id: record.id }))?.items[0]?.inversePayload));
-  await call(update, { id: "post-1", kind: "post", title: "Renamed" });
+  await call(update, { id: "post-1", kind: "post", expectedVersion: 1, title: "Renamed" });
   const base = { title: "Hello World", slug: "hello-world", bodyJson: { type: "doc", content: [] }, status: "draft", publishAt: "2027-01-01T00:00:00.000Z", featuredMediaId: null, author: "Ada", showAuthor: true };
   assert.deepEqual(await inverses(), [base]);
-  await call(update, { id: "post-1", kind: "post", template: "" });
+  await call(update, { id: "post-1", kind: "post", expectedVersion: 2, template: "" });
   assert.deepEqual((await inverses()).find((inverse) => inverse?.title === "Renamed"), { ...base, title: "Renamed", templateChoice: "wide.html" });
 });
 

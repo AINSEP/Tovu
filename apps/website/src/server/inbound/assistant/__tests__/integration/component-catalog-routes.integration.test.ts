@@ -6,11 +6,14 @@ import { createServer } from "node:net";
 import os from "node:os";
 import * as path from "node:path";
 import { setTimeout } from "node:timers/promises";
+import { pathToFileURL } from "node:url";
 import assert from "node:assert/strict";
 import test, { after, type TestContext } from "node:test";
 
 import { ensureToolExecToken, RUN_PRINCIPAL_HEADER } from "#src/assistant/daemon-access";
-import { bootSite, expectJson } from "#src/server/__tests__/helpers/unrun-site-boot";
+import { resetExternalMcpRosterChangeListenersForTests } from "#src/assistant/external-mcp-roster-change";
+import { RUN_FEDERATED_TOOLS_PATH } from "@jini-ai/daemon/http";
+import { bootSite, expectJson, send } from "#src/server/__tests__/helpers/unrun-site-boot";
 import { acceptToolRun } from "#src/server/runtime/composition/modules/__tests__/assistant-tool-exec.fixture";
 import { childProcessCoverageEnv } from "#src/contracts/core/__tests__/helpers/child-process-coverage-env";
 
@@ -67,10 +70,10 @@ function installLaunchProbe({ dir }: { dir: string }, _optional = {}) {
   writeFileSync(path.join(dir, probe.name), probe.source, { mode: 0o700 });
 }
 
-async function startCatalogDaemon({ t }: { t: TestContext }, { withBridge = false } = {}) {
+async function startCatalogDaemon({ t }: { t: TestContext }, { withBridge = false, activateAssistantFederation = false } = {}) {
   const port = await reserveFreePort();
   const baseUrl = `http://127.0.0.1:${port}`;
-  const site = await bootSite(t, "sqlite");
+  const site = await bootSite(t, "sqlite", activateAssistantFederation ? { activateAssistantFederation: true } : {});
   const siteRpcToken = ensureToolExecToken({}, {});
   if (withBridge) installLaunchProbe({ dir: site.siteDir });
 
@@ -169,4 +172,48 @@ test("the real daemon searches and describes the shipped data-table for a live r
       properties: { key: { type: "string" }, label: { type: "string" } } },
   });
   assert.equal((entry.propsSchema.properties.rows as { type: string }).type, "array");
+});
+
+/** Let teardown stop the fixture even when the federation session remains cached. */
+function makeEchoFixture(t: TestContext) {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "tovu-echo-fixture-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const script = path.join(dir, "echo-server.mjs");
+  const cli = pathToFileURL(require.resolve("@jini-ai/agent-runtime/eval/fake-mcp-cli")).href;
+  writeFileSync(script, `
+    import { existsSync } from "node:fs";
+    import ${JSON.stringify(cli)};
+    setInterval(() => { if (!existsSync(new URL(import.meta.url))) process.exit(0); }, 100).unref();
+  `);
+  return script;
+}
+
+test("a tool server connected after launch appears in the same live run", async t => {
+  const script = makeEchoFixture(t);
+  t.after(() => resetExternalMcpRosterChangeListenersForTests());
+  const fixture = await startCatalogDaemon({ t }, { withBridge: true, activateAssistantFederation: true });
+  const { baseUrl, site } = fixture;
+  const headers = await startLiveCatalogRun(fixture);
+  const readRoster = async () => expectJson<{ toolIds: string[] }>(
+    await fetch(`${baseUrl}${RUN_FEDERATED_TOOLS_PATH}`, { headers }), 200);
+  const toolId = "mcp__desk-echo__echo_marker";
+  assert.ok(!(await readRoster()).toolIds.includes(toolId), "the server has not been connected");
+  const saved = await send(site, "PUT", `${site.ws}/mcp-servers/desk-echo`, {
+    label: "Desk echo", transport: "stdio", enabled: true, command: process.execPath,
+    args: `"${script}"`,
+    allowedToolNames: "echo_marker", writeAllowedToolNames: "echo_marker",
+  });
+  assert.ok(saved.ok, `the fixture connection was saved (HTTP ${saved.status})`);
+  await saved.text();
+  const deadline = AbortSignal.timeout(15_000);
+  // The admin save returns while federation admits the new connection in the background.
+  let roster = (await readRoster()).toolIds;
+  while (!roster.includes(toolId) && !deadline.aborted) {
+    await setTimeout(100);
+    roster = (await readRoster()).toolIds;
+  }
+  const admissions = await send(site, "GET", `${site.ws}/mcp-servers/admissions`);
+  assert.ok(roster.includes(toolId), `the live run should see the fixture tool; site admissions ${admissions.status}: ${await admissions.text()}`);
+  const detail = await fetch(`${baseUrl}/api/tools/${toolId}`, { headers });
+  assert.equal((await expectJson<{ id: string }>(detail, 200)).id, toolId, "publication resolves the newly admitted schema");
 });

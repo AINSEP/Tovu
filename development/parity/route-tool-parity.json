@@ -1539,8 +1539,9 @@
       ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/system/site-key/generate": {
-      "gap": "No tool safely initializes or adopts the key and returns only status and fingerprint, separately from reveal.",
-      "issue": "TOVU-PARITY-POST-SYSTEM-SITE-KEY-GENERATE"
+      "tools": [
+        "system_ensure_site_key"
+      ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/system/site-key/import": {
       "chatless": "human-act",
@@ -1554,12 +1555,16 @@
       "note": "Only the authenticated operator may explicitly reveal the raw site key. A status lookup is separate."
     },
     "GET /api/admin/v1/workspaces/:workspaceId/system/site-key/start-fresh": {
-      "gap": "No tool previews which credentials would be lost or signing keys regenerated, without changing the site.",
-      "issue": "TOVU-PARITY-GET-SYSTEM-SITE-KEY-START-FRESH"
+      "tools": [
+        "system_preview_site_key_reset"
+      ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/system/site-key/start-fresh": {
-      "gap": "No tool offers the protected, restore-point-backed destructive reset with explicit approval. Key reveal remains separate.",
-      "issue": "TOVU-PARITY-POST-SYSTEM-SITE-KEY-START-FRESH"
+      "chatless": "human-act",
+      "reason": "The destructive reset requires the signed-in operator to review the impact and type START FRESH in the existing protected form.",
+      "assistedBy": [
+        "system_preview_site_key_reset"
+      ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/system/sites": {
       "tools": [
@@ -3298,8 +3303,9 @@
     "request:features/sites/api/sites-api.ts|POST|/workspaces/${WORKSPACE_ID}/system/site-key/generate|4f53cda18c2b": {
       "transport": "legacy",
       "action": "Generate site key",
-      "gap": "No tool safely initializes or adopts the key and returns only status and fingerprint, separately from reveal.",
-      "issue": "TOVU-PARITY-POST-SYSTEM-SITE-KEY-GENERATE",
+      "toolId": "system_ensure_site_key",
+      "input": {},
+      "surface": "server",
       "watch": "protected-needs-binding"
     },
     "request:features/sites/api/sites-api.ts|POST|/workspaces/${WORKSPACE_ID}/system/site-key/import|4f53cda18c2b": {
@@ -3322,8 +3328,11 @@
     "request:features/sites/api/sites-api.ts|POST|/workspaces/${WORKSPACE_ID}/system/site-key/start-fresh|e8090f30f069": {
       "transport": "legacy",
       "action": "Start-Fresh site key",
-      "gap": "No tool offers the protected, restore-point-backed destructive reset with explicit approval. Key reveal remains separate.",
-      "issue": "TOVU-PARITY-POST-SYSTEM-SITE-KEY-START-FRESH",
+      "chatless": "human-act",
+      "reason": "The destructive reset requires the signed-in operator to review the impact and type START FRESH in the existing protected form.",
+      "assistedBy": [
+        "system_preview_site_key_reset"
+      ],
       "watch": "protected-needs-binding"
     },
     "request:features/sites/api/sites-api.ts|POST|/workspaces/${WORKSPACE_ID}/system/sites/${encodeURIComponent(name)}/activate|4f53cda18c2b": {

@@ -48,6 +48,7 @@ test("under plain Node, launches the bridge with node and only the result-marker
   assert.equal(injection.command, "/usr/local/bin/node");
   assert.deepEqual(injection.args, [SERVE_JS]);
   assert.deepEqual(injection.env, { JINI_DELEGATED_RESULT_MARKERS: "1" });
+  assert.equal(injection.federationRefresh, true, "the stdio bridge must refresh federation for an active run");
   assert.deepEqual(injection.env, { JINI_DELEGATED_RESULT_MARKERS: "1" });
 });
 
@@ -105,7 +106,7 @@ test("HTTP preparation requires sessions and receives only run-scoped inputs", a
   const endpoint = await injection.prepareHttp!({ runId: "run-42" }, { messageRelayNonce: "a".repeat(48), startupToolIds: ['site_guide'], diagnosticToolIds: ['registered'] });
   assert.equal(endpoint.token, "listener-only");
   assert.deepEqual(assembled, [{ runId: "run-42", url: DAEMON_URL, options: {
-    credential: "minted-for-run-42", delegatedResultMarkers: true, messageRelayNonce: "a".repeat(48), startupToolIds: ['site_guide'], diagnosticToolIds: ['registered'],
+    credential: "minted-for-run-42", delegatedResultMarkers: true, federationRefresh: true, messageRelayNonce: "a".repeat(48), startupToolIds: ['site_guide'], diagnosticToolIds: ['registered'],
   } }]);
   assert.deepEqual(sessionModes, [true]);
   assert.deepEqual(warn.mock.calls.map(call => call.arguments), [["[assistant-mcp] test listener closed"]]);

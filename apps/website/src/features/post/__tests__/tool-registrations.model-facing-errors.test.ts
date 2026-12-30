@@ -161,7 +161,7 @@ test("invalid templates reach the model as BAD_REQUEST with valid choices and no
   const harness = await buildHarness(deps);
   for (const template of ["post.html", "../page.html", "missing.html", 7, {}]) {
     // kind:'post' can address a page, so validation must use the stored kind, not the caller's hint.
-    const result = await call(harness, "content_post_update", { id: "p1", kind: "post", template });
+    const result = await call(harness, "content_post_update", { id: "p1", kind: "post", expectedVersion: 1, template });
     assert.equal(result.ok, false, JSON.stringify(result));
     if (result.ok) return;
     assert.equal(result.error.code, "BAD_REQUEST");
@@ -184,7 +184,7 @@ test("a named template with no active theme reports an empty valid list to the m
   await seedPost(postRepo, { kind: "page" });
   deps.presentationRepo = new InMemoryPresentationSettingsRepo({}, { initialRows: [{ workspaceId: WORKSPACE_ID, activeThemeId: "none", updatedAt: NOW }] });
   deps.themes = [];
-  const result = await call(await buildHarness(deps), "content_post_update", { id: "p1", kind: "page", template: "page.html" });
+  const result = await call(await buildHarness(deps), "content_post_update", { id: "p1", kind: "page", expectedVersion: 1, template: "page.html" });
   assert.equal(result.ok, false, JSON.stringify(result));
   if (result.ok) return;
   assert.equal(result.error.code, "BAD_REQUEST");
@@ -197,7 +197,7 @@ test("template permission denial prevents presentation lookup and any saved chan
   await seedPost(postRepo);
   deps.presentationRepo = { findByWorkspaceId: async () => { assert.fail("permission must be checked before theme lookup"); } } as never;
   deps.themes = [];
-  const result = await call(await buildHarness(deps), "content_post_update", { id: "p1", kind: "post", template: "page.html" });
+  const result = await call(await buildHarness(deps), "content_post_update", { id: "p1", kind: "post", expectedVersion: 1, template: "page.html" });
   assert.equal(result.ok, false, JSON.stringify(result));
   if (result.ok) return;
   assert.match(result.error.message, /not authorized/);
@@ -329,7 +329,7 @@ test("EVERY wired Posts/Pages tool surfaces the denial, not just the first one â
     content_post_list: { kind: "post" },
     content_post_get: { id: "p1", kind: "post" },
     content_post_create: { kind: "post", title: "Nope" },
-    content_post_update: updateInput({}),
+    content_post_update: updateInput({ expectedVersion: 1 }),
     content_post_delete: { id: "p1", kind: "post" },
   };
 
