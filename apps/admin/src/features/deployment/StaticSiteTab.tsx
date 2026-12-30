@@ -58,13 +58,18 @@ type ExportRun = ReturnType<TabProps["hooks"]["useStaticExportHook"]>["run"];
 
 const SERVER_WARNINGS = [
   { attribute: "action", key: "Forms on these pages will not send on a static host: {pages}" },
-  { attribute: "href", key: "Sign-in links on these pages will not work on a static host: {pages}" },
+  { attribute: "href", url: "/signin", key: "Sign-in links on these pages will not work on a static host: {pages}" },
 ];
 
+const PUBLISH_TIMING_KEY = "This is immediately live on the public internet once it finishes — there is no draft or review step.";
+const PUBLISH_SERVER_WARNING = "Comments, newsletter signup, confirmation and unsubscribe, member sign-in and account actions, checkout, and the visitor assistant need a server and will be disabled. Site search also needs a server. Built-in analytics and cookie consent receipts also need a server. Forms need a receiver.";
+
 /** Pages with a form or link that needs a server, as one comma-separated line. O(n) references. */
-function serverPages({ run, attribute }: { run: ExportRun | undefined; attribute: string }, _options = {}): string {
+function serverPages({ run, attribute, url }: { run: ExportRun | undefined; attribute: string; url?: string }, _options = {}): string {
   const dropped = run?.droppedReferences ?? [];
-  const found = dropped.filter(reference => reference.reason === "needs-server" && reference.attribute === attribute);
+  const found = dropped.filter(reference =>
+    reference.reason === "needs-server" && reference.attribute === attribute && (url === undefined || reference.url === url),
+  );
   return [...new Set(found.map(reference => reference.page))].join(", ");
 }
 
@@ -86,7 +91,8 @@ export function bindStaticSiteTabWithFormWarning({ props }: { props: TabProps },
       function useReportingPublish() {
         const controller = props.hooks.useStaticPublishHook({}, { currentConnection: target => ({ id: connections.current.get(target) }) });
         useEffect(() => setPreview(controller.preview), [controller.preview]);
-        return controller;
+        return { ...controller, t: (key: string) => key === PUBLISH_TIMING_KEY
+          ? `${controller.t(key)} ${controller.t(PUBLISH_SERVER_WARNING)}` : controller.t(key) };
       }
       const useCredentials = props.hooks.usePublishCredentialsHook;
       function useReportingCredentials(required: Parameters<typeof useCredentials>[0]) {
@@ -100,8 +106,8 @@ export function bindStaticSiteTabWithFormWarning({ props }: { props: TabProps },
     });
     return (
       <>
-        {SERVER_WARNINGS.map(({ attribute, key }) => {
-          const pages = serverPages({ run, attribute });
+        {SERVER_WARNINGS.map(({ attribute, key, url }) => {
+          const pages = serverPages({ run, attribute, url });
           return pages ? (
             <div key={attribute} className="notice warning" role="status">
               {t({ locale, key }).replace("{pages}", () => pages)}

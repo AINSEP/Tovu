@@ -7,6 +7,7 @@ import { agentHandle, buildAgentListHandles } from "@jini-ai/core/agent-handles"
 import { NO_THEME_ID, type PresentationSettings, type ThemeTier } from "./api/themes-api.types";
 import { siteUrl } from "../../lib/site-url";
 import { navigate } from "@jini-ai/admin/shell/lib/router";
+import { distinctRowNames } from "@/lib/distinct-row-names";
 
 import { TabBar, type TabBarTab } from "@jini-ai/ui/tab-strip";
 import { ImagePreviewModal } from "@jini-ai/ui/admin-widgets";
@@ -230,6 +231,7 @@ function buildThemeTabs(t: Translate, grouped: Record<ThemeTabGroup, string[]>):
 function ThemeCardMenu({
   themeId,
   name,
+  rowName,
   handleBase,
   block,
   duplicatingTheme,
@@ -239,6 +241,7 @@ function ThemeCardMenu({
 }: {
   themeId: string;
   name: string;
+  rowName: string;
   handleBase: string;
   block: ThemeDeleteBlock;
   duplicatingTheme: string | null;
@@ -250,7 +253,7 @@ function ThemeCardMenu({
   if (items.length === 0) return null;
   return (
     <RowMenu
-      triggerLabel={interpolate({ template: t("More actions for {name}"), vars: { name } })}
+      triggerLabel={interpolate({ template: t("More actions for {name}"), vars: { name: rowName } })}
       agentHandle={`${handleBase}-menu`}
       items={items}
     />
@@ -369,17 +372,19 @@ type ThemeGridProps = {
 };
 
 function ThemeGridCard({
-  themeId, handleBase, previewImageUrl, builtIn, themeNames, settings,
+  themeId, handleBase, previewImageUrl, builtIn, themeNames, settings, rowName,
   busyTheme, activate, duplicatingTheme, duplicate, onRequestDelete, t,
 }: Pick<ThemeGridProps, "themeNames" | "settings" | "busyTheme" | "activate" | "duplicatingTheme" | "duplicate" | "t"> & {
   themeId: string;
   handleBase: string;
   previewImageUrl: string | null | undefined;
   builtIn: boolean;
+  rowName: string | undefined;
   onRequestDelete?: (request: ThemeDeleteRequest) => void;
 }) {
   const active = isActiveTheme({ settings, themeId });
   const name = themeDisplayName({ themeId, themeNames });
+  const controlName = rowName ?? name;
   return (
     <div className={`theme-card theme-${themeId}${active ? " active" : ""}`}>
       <ThemeCardPreview themeId={themeId} previewImageUrl={previewImageUrl} agentHandleBase={handleBase} t={t} />
@@ -389,13 +394,13 @@ function ThemeGridCard({
           (compass) icon button and the ⋮ menu sit together on the right. Duplicate moved into
           that menu as "Copy theme" (owner 2026-10-10), beside Delete. */}
       <div className="theme-card-actions">
-        <ThemeActivateSwitch themeId={themeId} name={name} handleBase={handleBase} settings={settings} busyTheme={busyTheme} activate={activate} t={t} />
+        <ThemeActivateSwitch themeId={themeId} name={controlName} handleBase={handleBase} settings={settings} busyTheme={busyTheme} activate={activate} t={t} />
         <span className="theme-card-icon-actions">
           <button
             type="button"
             className="theme-card-icon-btn"
             onClick={() => navigate({ routePath: `/themes/explore?theme=${encodeURIComponent(themeId)}` })}
-            aria-label={`${t("Explore")} ${name}`}
+            aria-label={`${t("Explore")} ${controlName}`}
             title={t("Explore")}
             {...agentHandle({ handle: `${handleBase}-explore` }, { role: "button", label: `Explore the "${themeId}" theme's files` })}
           >
@@ -404,6 +409,7 @@ function ThemeGridCard({
           <ThemeCardMenu
             themeId={themeId}
             name={name}
+            rowName={controlName}
             handleBase={handleBase}
             block={themeDeleteBlock({ settings, themeId, builtIn: builtIn })}
             duplicatingTheme={duplicatingTheme}
@@ -453,6 +459,7 @@ function ThemeGrid({
   // Theme ids are stable and unique, same per-row-handle derivation every other list on this
   // workstream uses (`buildAgentListHandles`).
   const cardHandles = buildAgentListHandles({ prefix: "themes-card", ids: visibleThemes });
+  const rowNames = distinctRowNames({ rows: visibleThemes.map(id => ({ id, name: themeDisplayName({ themeId: id, themeNames }) })) });
   return (
     // `role="group"` + `aria-label` names the picker as a whole, matching `PageEditor.tsx`'s
     // `role="group" aria-label="Preview width"` — the codebase's existing pattern for "a set of
@@ -464,6 +471,7 @@ function ThemeGrid({
             key={themeId}
             themeId={themeId}
             handleBase={cardHandles[index]}
+            rowName={rowNames.get(themeId)}
             previewImageUrl={themePreviewImages[themeId]}
             builtIn={themeBuiltIn[themeId] === true}
             themeNames={themeNames}

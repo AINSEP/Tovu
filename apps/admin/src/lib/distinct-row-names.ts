@@ -14,8 +14,8 @@ export interface RowIdentity {
 
 /**
  * One name per row id. A row keeps its name when no other row shares it. Rows that tie (two exports
- * made in the same minute show the same time) get ` (1)`, ` (2)` in list order, so no two controls
- * on the screen end up with one accessible name.
+ * made in the same minute show the same time) get numbered in list order, skipping names that
+ * already have those numbers.
  * @complexity O(n) in the rows.
  */
 export function distinctRowNames({ rows }: { rows: readonly RowIdentity[] }, _options = {}): Map<string, string> {
@@ -26,8 +26,20 @@ export function distinctRowNames({ rows }: { rows: readonly RowIdentity[] }, _op
     idsByName.set(name, ids);
   }
   const names = new Map<string, string>();
+  const used = new Set(idsByName.keys());
   for (const [name, ids] of idsByName) {
-    ids.forEach((id, index) => names.set(id, ids.length === 1 ? name : `${name} (${index + 1})`));
+    if (ids.length === 1) {
+      ids.forEach(id => names.set(id, name));
+      continue;
+    }
+    let number = 1;
+    for (const id of ids) {
+      while (used.has(`${name} (${number})`)) number += 1;
+      const numbered = `${name} (${number})`;
+      number += 1;
+      names.set(id, numbered);
+      used.add(numbered);
+    }
   }
   return names;
 }

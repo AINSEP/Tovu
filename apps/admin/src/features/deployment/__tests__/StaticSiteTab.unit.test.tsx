@@ -197,6 +197,27 @@ function renderTab(overrides: {
 }
 
 describe("StaticSiteTab — server form warning", () => {
+  it("warns about disabled features before a direct publish without preview", async () => {
+    const publish = vi.fn().mockResolvedValue(undefined);
+    const checkPreview = vi.fn();
+    const Tab = bindStaticSiteTabWithFormWarning({ props: { ...STATIC_SITE_TAB_PROPS, hooks: {
+      ...STATIC_SITE_TAB_PROPS.hooks,
+      useStaticExportHook: () => exportControllerFixture(),
+      useStaticPublishHook: () => publishControllerFixture({ target: "vercel", projectName: "fixture-site", publish, checkPreview }),
+      usePublishCredentialsHook: () => credentialsControllerFixture(),
+    } } });
+    const user = userEvent.setup();
+    render(<Tab />, { wrapper: FetchQueryProvider });
+
+    expect(screen.getByText(/Comments, newsletter signup, confirmation and unsubscribe, member sign-in and account actions, checkout, and the visitor assistant need a server/)).toBeVisible();
+    expect(screen.getByText(/Site search also needs a server/)).toBeVisible();
+    expect(screen.getByText(/Built-in analytics and cookie consent receipts also need a server/)).toBeVisible();
+    expect(screen.getByText(/Forms need a receiver/)).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Publish" }));
+    expect(publish).toHaveBeenCalledTimes(1);
+    expect(checkPreview).not.toHaveBeenCalled();
+  });
+
   it("names the pages whose forms will not send from the finished export", () => {
     const run = { status: "completed", startedAtIso: "t0", finishedAtIso: "t1", outputDir: "out",
       droppedReferences: [{ page: "/contact", url: "/forms/contact/submit", attribute: "action", reason: "needs-server" }] };
@@ -223,6 +244,23 @@ describe("StaticSiteTab — server form warning", () => {
     } } });
     render(<Tab />, { wrapper: FetchQueryProvider });
     expect(screen.getByText("Sign-in links on these pages will not work on a static host: /about")).toBeInTheDocument();
+  });
+
+  it("reports other disabled links without calling them sign-in links", () => {
+    const run = { status: "completed", startedAtIso: "t0", finishedAtIso: "t1", outputDir: "out",
+      counts: { routesSucceeded: 1, routesFailed: 0, assetsSucceeded: 0, assetsFailed: 0 },
+      droppedReferences: [{ page: "/news", url: "/newsletter/confirm", attribute: "href", reason: "needs-server" }],
+      warnings: [{ code: "STATIC_HOST_SERVER_ROUTES", message: "These routes need a server and are disabled in this export.", paths: ["/newsletter/confirm"] }] };
+    const controller = exportControllerFixture({ run: run as unknown as StaticExportController["run"] });
+    const Tab = bindStaticSiteTabWithFormWarning({ props: { ...STATIC_SITE_TAB_PROPS, hooks: {
+      ...STATIC_SITE_TAB_PROPS.hooks,
+      useStaticExportHook: () => controller,
+      useStaticPublishHook: () => publishControllerFixture(),
+      usePublishCredentialsHook: () => credentialsControllerFixture(),
+    } } });
+    render(<Tab />, { wrapper: FetchQueryProvider });
+    expect(screen.getByText("/newsletter/confirm")).toBeVisible();
+    expect(screen.queryByText(/^Sign-in links on these pages/)).not.toBeInTheDocument();
   });
 });
 

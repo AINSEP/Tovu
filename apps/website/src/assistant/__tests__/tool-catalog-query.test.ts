@@ -229,3 +229,30 @@ test("a finished principal's disposable tool catalog releases its search databas
   catalog.dispose();
   assert.throws(() => catalog.search({ query: "read" }), /not open|closed/);
 });
+
+test("first search does not serialize the schemas of a disposable catalog", t => {
+  const schema = {
+    type: "object",
+    properties: Object.fromEntries(Array.from({ length: 40 }, (_, index) => [
+      `field${index}`, { type: "string", description: "An optional field in the tool's input." },
+    ])),
+  };
+  const tools = Array.from({ length: 320 }, (_, index) => ({
+    id: `read_fixture_${index}`,
+    inputSchema: schema,
+    description: "Read a published page, including its title, tags, and links.",
+  }));
+  const stringify = t.mock.method(JSON, "stringify");
+  const start = performance.now();
+  const catalog = buildToolCatalogQuery({ list: () => tools }, { deferIndex: true });
+  try {
+    assert.equal(catalog.search({ query: "published page" }).length, 5);
+    t.diagnostic(`Cold fixture lookup: ${Math.round(performance.now() - start)} ms`);
+    assert.equal(stringify.mock.calls.filter(call => call.arguments[0] === schema).length, 0,
+      "read-only discovery should keep the registered schema in memory");
+    assert.deepEqual(catalog.describe({ id: "read_fixture_0" })?.inputSchema, schema);
+    assert.deepEqual(catalog.search({ query: "" }), [], "an empty query must not list the catalog");
+  } finally {
+    catalog.dispose();
+  }
+});
