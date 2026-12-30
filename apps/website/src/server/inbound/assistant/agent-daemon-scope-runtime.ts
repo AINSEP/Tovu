@@ -1,5 +1,5 @@
 import { createDaemonSiteTools } from "./agent-daemon-site-tools.js";
-import { unavailableFrontendToolIds, type PageToolControl } from "#src/assistant/tool-catalog-principal-scope";
+import { unavailableFrontendToolIds, type PageToolControl } from "#src/contracts/headless/frontend-page-tools";
 import { buildAssistantFilesystemNotices } from "./assistant-filesystem-notices.js";
 import { assistantCliPermissions, isHostedAssistantRuntime } from "@tovu/contracts/assistant-native-fallbacks";
 import { resolveHostSignals } from "#src/features/agent-plugins/host-signals";

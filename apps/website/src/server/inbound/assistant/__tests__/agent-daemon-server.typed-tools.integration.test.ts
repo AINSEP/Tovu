@@ -24,7 +24,7 @@ import { statementsFor, daemonInitializer, evaluateDaemonExpression } from "./he
 import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 import { testToolReporter } from "#src/assistant/__tests__/helpers/tool-reporter";
 import { orderStartupToolIds } from "../agent-daemon-scope-runtime.js";
-import { unavailableFrontendToolIds } from "#src/assistant/tool-catalog-principal-scope";
+import { unavailableFrontendToolIds } from "#src/contracts/headless/frontend-page-tools";
 
 /** Evaluate the host's real composition expressions without its database/listener/process boot.
  * Only the transport is replaced: the launch env, MCP stdio server, daemon routes, credential
