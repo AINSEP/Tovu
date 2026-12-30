@@ -137,6 +137,10 @@ return function registerChatPluginInstallTests() {
         { toolCalls: [{ id: "install-plugin", name: "execute_delegated_tool", input: {
           toolId: "agent_plugins_install", input: { source: { kind: "folder", path: directory } },
         } }] },
+        // A chat install arrives switched on. Switch it off so that the card's answer is what turns it on.
+        { toolCalls: [{ id: "disable-plugin", name: "execute_delegated_tool", input: {
+          toolId: "plugins_set_enabled", input: { family: "agent-plugin", pluginId: id, enabled: false },
+        } }] },
         { toolCalls: [{ id: "choose-plugin", name: "execute_delegated_tool", input: {
           toolId: "assistant_ask_choice", input: { title: "Turn on the installed plugin?", options: [
             { label: "Turn it on", value: "enable" }, { label: "Leave it off", value: "leave-off" },
@@ -151,21 +155,23 @@ return function registerChatPluginInstallTests() {
       await chat.open({ navigate: true });
       await chat.newConversation();
       await chat.send({ text: "Install my plugin and ask whether I want to use it now." });
-      const card = page.frameLocator('[data-mcpui-host][aria-label^="ui://tovu/ask-choice/"] iframe');
+      // The card host is named by the question the person is asked, not by the resource URI.
+      const card = page.frameLocator('[data-mcpui-host][aria-label="Turn on the installed plugin?"] iframe');
       await expect(card.getByRole("heading", { name: "Turn on the installed plugin?" })).toBeVisible();
       await expectInstalledOff({ page, packages, family: "agent" });
       await card.getByRole("radio", { name: "Turn it on" }).check();
       await card.getByRole("button", { name: "Submit" }).click();
       await chat.waitForAnswer({ outcome: "succeeded" });
 
-      const [first, afterInstall, afterChoice, afterEnable] = fake.generationRequests();
+      const [first, afterInstall, afterDisable, afterChoice, afterEnable] = fake.generationRequests();
       expect(first).toBeDefined();
       expect(afterInstall).toBeDefined();
       expect(afterChoice).toBeDefined();
       expect(afterEnable).toBeDefined();
-      if (!afterInstall || !afterChoice || !afterEnable) throw new Error("A tool result was not returned to the assistant");
+      if (!afterInstall || !afterDisable || !afterChoice || !afterEnable) throw new Error("A tool result was not returned to the assistant");
       const read = (step: typeof afterInstall, id: string) => toolResultsIn({ protocol: "anthropic", request: step }).find(result => result.toolUseId === id);
       expect(read(afterInstall, "install-plugin")).toMatchObject({ isError: false, content: expect.stringContaining(id) });
+      expect(read(afterDisable, "disable-plugin")).toMatchObject({ isError: false });
       expect(read(afterChoice, "choose-plugin")).toMatchObject({ isError: false, content: expect.stringContaining('"enable"') });
       expect(read(afterEnable, "enable-plugin")).toMatchObject({ isError: false, content: expect.stringMatching(/"enabled"\s*:\s*true/) });
       expect((await pluginRows({ request, family: "agent" })).find(row => row.pluginId === id)?.enabled).toBe(true);

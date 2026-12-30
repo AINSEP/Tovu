@@ -68,7 +68,8 @@ export function createAdminChatDriver(
     const id = answers.answerId ?? ids.filter((candidate) => !answers.priorAssistantIds.has(candidate)).at(-1);
     if (!id) return null;
     answers.answerId = id;
-    return assistantMessages.and(root.locator(`[data-message-id=${JSON.stringify(id)}]`));
+    // An answered card splits one reply into sections with the same id; the last one is the live end.
+    return assistantMessages.and(root.locator(`[data-message-id=${JSON.stringify(id)}]`)).last();
   }
 
   /** Open the dock idempotently; navigate when requested or when outside /admin. Does not log in. */
