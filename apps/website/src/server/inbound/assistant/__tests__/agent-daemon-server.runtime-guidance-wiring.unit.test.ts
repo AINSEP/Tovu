@@ -65,7 +65,7 @@ test("bridge startup gives admitted theme files priority without adding unadmitt
   const tool = (id: string) => ({ descriptor: { id, readOnly: true }, handler: async () => ({}), policy: { authorize: () => "allow" as const } });
   registry.register(tool("theme_write_file"));
   for (const id of ["other_tool", "theme_read_file", "second_tool", "theme_list_files"]) visibleRegistry.register(tool(id));
-  const bridge = createScopeBridge({ daemonUrl: "http://127.0.0.1:4319", env: {}, registry, visibleRegistry, mintRunCredential: () => "fixture" });
+  const bridge = createScopeBridge({ daemonUrl: "http://127.0.0.1:4319", env: {}, registry, visibleRegistry, frontendControl: { toolRegistrations: [], advertisesTool: () => false }, mintRunCredential: () => "fixture" });
   assert.deepEqual(bridge.startupToolIds({ runId: "run-7" }), ["theme_list_files", "theme_read_file", "other_tool", "second_tool"]);
   assert.deepEqual(bridge.diagnosticToolIds(), ["theme_write_file"]);
 });

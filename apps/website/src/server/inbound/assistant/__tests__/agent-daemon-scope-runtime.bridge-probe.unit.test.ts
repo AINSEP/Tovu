@@ -25,7 +25,7 @@ function bridgeFixture() {
   const tool = (id: string) => ({ descriptor: { id, readOnly: true }, handler: async () => ({}), policy: { authorize: () => "allow" as const } });
   registry.register(tool("site_health"));
   visibleRegistry.register(tool("theme_read_file"));
-  return createScopeBridge({ daemonUrl: "http://127.0.0.1:4319", env: {}, registry, visibleRegistry, mintRunCredential: () => "run-cred" });
+  return createScopeBridge({ daemonUrl: "http://127.0.0.1:4319", env: {}, registry, visibleRegistry, frontendControl: { toolRegistrations: [], advertisesTool: () => false }, mintRunCredential: () => "run-cred" });
 }
 
 function recordingSpawner(script: string) {

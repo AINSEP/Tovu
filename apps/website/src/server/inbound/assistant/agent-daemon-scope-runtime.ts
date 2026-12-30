@@ -1,4 +1,5 @@
 import { createDaemonSiteTools } from "./agent-daemon-site-tools.js";
+import { unavailableFrontendToolIds, type PageToolControl } from "#src/assistant/tool-catalog-principal-scope";
 import { buildAssistantFilesystemNotices } from "./assistant-filesystem-notices.js";
 import { assistantCliPermissions, isHostedAssistantRuntime } from "@tovu/contracts/assistant-native-fallbacks";
 import { resolveHostSignals } from "#src/features/agent-plugins/host-signals";
@@ -115,8 +116,9 @@ export function orderStartupToolIds({ toolIds }: { toolIds: readonly string[] },
   ];
 }
 
-export function createScopeBridge({ daemonUrl, env, registry, visibleRegistry, mintRunCredential }: {
+export function createScopeBridge({ daemonUrl, env, registry, visibleRegistry, frontendControl, mintRunCredential }: {
   daemonUrl: string; env: NodeJS.ProcessEnv; registry: ReturnType<typeof createToolRegistry>; visibleRegistry: ReturnType<typeof createDaemonSiteTools>['registry'];
+  frontendControl: PageToolControl;
   mintRunCredential: (runId: string) => string;
 }, _optional = {}) {
 // Each run's bridge gets its own credential, resolved back to that run's principal; see
@@ -129,8 +131,10 @@ const bridgeInjection = {
   diagnosticToolIds: () => registry.list({}).map(tool => tool.id),
   // Resolve at launch inside the live site scope: concurrent runs must not share a delete grant,
   // and diagnostic IDs must never publish schemas for tools this run cannot discover.
-  startupToolIds: (_required: { readonly runId: string }, _optional = {}) =>
-    orderStartupToolIds({ toolIds: visibleRegistry.list({}).map(tool => tool.id) }),
+  startupToolIds: ({ runId }: { readonly runId: string }, _optional = {}) => {
+    const hidden = unavailableFrontendToolIds({ control: frontendControl, runId });
+    return orderStartupToolIds({ toolIds: visibleRegistry.list({}).map(tool => tool.id).filter(id => !hidden.has(id)) });
+  },
 };
   return bridgeInjection;
 }

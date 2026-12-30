@@ -229,7 +229,7 @@ const assistantRuntimeGuidanceContext = new AsyncLocalStorage<AssistantRuntimeGu
 
 const assistantPromptAugmenter = createScopePromptAugmenter({ getAgentDef, bashProhibitionEnabled, assistantNativeToolsContext, assistantCliCapabilitiesContext, assistantRuntimeGuidanceContext, customInstructionsCache });
 
-const bridgeInjection = createScopeBridge({ daemonUrl, env, registry, visibleRegistry, mintRunCredential: (runId) => runCredentials.mint({ runId: runId }, {}) });
+const bridgeInjection = createScopeBridge({ daemonUrl, env, registry, visibleRegistry, frontendControl, mintRunCredential: (runId) => runCredentials.mint({ runId: runId }, {}) });
 // A Codex chat turn can resume only if its earlier rollout survives: Jini needs an app-private store for that, and
 // the rollouts are chat transcripts. They go in this site's private `ops/` folder beside `chat.db`, never in a
 // served, published, duplicated or backed-up content folder. Per site, because one daemon process hosts several.
