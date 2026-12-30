@@ -1,13 +1,14 @@
 /** @file Why a loopback service refused a request, as text that is safe to log or show the model. */
 import { redactSecrets } from "@jini-ai/core/redaction";
+import { resolveRequestId } from "@jini-ai/http-kit/request-id";
 import { orFallback } from "@jini-ai/core/errors/idioms";
 import { readFetchResponseText } from "@jini-ai/platform/fetch-with-timeout";
 import { maskLocalPaths } from "@jini-ai/observability/support-bundle";
 import { redactSecretShapes } from "@tovu/contracts/secret-redaction";
 import { z } from "zod/v3";
 
-const refusalFields = z.object({ code: z.string().optional(), message: z.string().optional() });
-const refusalResponse = refusalFields.extend({ error: z.union([z.string(), refusalFields]).optional() });
+const refusalFields = z.object({ code: z.string().optional(), message: z.string().optional(), requestId: z.unknown() });
+const refusalResponse = refusalFields.extend({ error: z.union([z.string(), refusalFields]).optional(), errorId: z.unknown() });
 const MAX_REFUSAL_BYTES = 4 * 1024;
 type RefusalOptions = { exactSecrets?: readonly (string | undefined)[] };
 
@@ -17,8 +18,14 @@ export function maskSecretsAndPaths({ text }: { text: string }, _options = {}): 
   return maskLocalPaths({ text: redactSecretShapes({ text }).text });
 }
 
-/** The service's own code and message for a refused request, secrets and local paths masked; empty
- * when it sent neither.
+/** The reply's ID only when it has the log-safe shape that an inbound request ID must have.
+ * @complexity O(n) in the ID length, at most 128. */
+function idSuffix({ id }: { id: unknown }, _options = {}): string {
+  return typeof id === "string" && resolveRequestId({ header: id }, { mint: () => "" }) === id ? ` (ID ${id})` : "";
+}
+
+/** The service's own code and message for a refused request, then its error or request ID, secrets
+ * and local paths masked; empty when it sent neither code nor message.
  * @complexity O(b) in the body size. */
 export function refusalReason({ text }: { text: string }, { exactSecrets = [] }: RefusalOptions = {}): string {
   let body: unknown;
@@ -28,8 +35,9 @@ export function refusalReason({ text }: { text: string }, { exactSecrets = [] }:
   const nested: z.infer<typeof refusalFields> = typeof data.error === "object" ? data.error : { message: data.error };
   const said = [data.code ?? nested.code, data.message ?? nested.message].filter(Boolean).join(": ");
   if (!said) return "";
+  const identified = `${said}${idSuffix({ id: data.errorId ?? nested.requestId })}`;
   // Mask request-specific values before pattern redaction can split a credential into fragments.
-  const textWithoutSecrets = exactSecrets.length ? redactSecrets({ input: said }, { exactSecrets }) : said;
+  const textWithoutSecrets = exactSecrets.length ? redactSecrets({ input: identified }, { exactSecrets }) : identified;
   return `: ${maskSecretsAndPaths({ text: textWithoutSecrets })}`;
 }
 
