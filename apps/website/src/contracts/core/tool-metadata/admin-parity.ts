@@ -438,3 +438,11 @@ export const apiKeyToolMetadata = {
     mcpUi: { redeemable: true, exchangeOnly: true },
   },
 } as const satisfies ToolMetadataById;
+
+export const policyPermissionMetadata = {
+  identity_policy_add_permission: {
+    search: { keywords: "add grant permission custom policy scope access right", queries: ["Give the editorial policy permission to read posts."] },
+    approval: { class: "escalation", confirmation: "plan" },
+    mcpUi: { redeemable: true, exchangeOnly: true },
+  },
+} as const satisfies ToolMetadataById;

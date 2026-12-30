@@ -84,6 +84,7 @@ const ADDED_COMMAND_BYTES = {
   identity_api_key_list: 1165, // discovers only key metadata
   identity_api_key_revoke: 1407, // discloses the key and requires approval
   identity_api_key_create_principal: 1470, // creates a grantless account after approval
+  identity_policy_add_permission: 1985, // discloses one policy grant and requires approval
   settings_remove_definition: 1599, // names the definition and waits for approval
 };
 // A clean install at the upgrade's starting revision emits 135 more bytes than the original
@@ -101,6 +102,7 @@ const SITE_KEY_STATUS_BYTE_DELTA = -7;
 // Existing commands whose description or schema now says something new, by command.
 const REWORDED_COMMAND_BYTE_DELTAS = {
   assistant_admin_screen_link: 26, // also finds panels by field label
+  identity_policy_create: 26, // points signed-in chat to the approval tool
   pages_write_html: 552, // rich text conversion and keeping media embeds
   pages_write_region: 263, // keeping media embeds
   content_post_update: -245, // requires expectedVersion

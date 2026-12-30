@@ -26,12 +26,14 @@ const addedAdminProjections = [
     'Revoke the API key for the old integration.', { class: 'escalation', confirmation: 'plan' }],
   ['identity_api_key_create_principal', 'create prepare API key machine account service principal access token',
     'Create an API-key account for the build service.', { class: 'escalation', confirmation: 'plan' }],
-  // Testing a saved connection sends a request that can incur provider charges.
-  ['assistant_test_saved_provider_connection', 'test check verify AI provider connection connectivity saved credential endpoint model',
-    'Test my saved AI provider connection.', { class: 'publish', confirmation: 'plan' }],
+  ['identity_policy_add_permission', 'add grant permission custom policy scope access right',
+    'Give the editorial policy permission to read posts.', { class: 'escalation', confirmation: 'plan' }],
   // Permanent removal disables the setting and every saved value for it.
   ['settings_remove_definition', 'remove permanently delete tombstone site custom setting definition saved values',
     'Permanently remove the banner setting definition.', { class: 'delete', confirmation: 'plan' }],
+  // Testing a saved connection sends a request that can incur provider charges.
+  ['assistant_test_saved_provider_connection', 'test check verify AI provider connection connectivity saved credential endpoint model',
+    'Test my saved AI provider connection.', { class: 'publish', confirmation: 'plan' }],
   ['system_ensure_site_key', 'initialize setup generate site key encryption',
     'Can you set up the encryption key for this site?', { class: 'edit', confirmation: 'direct' }],
   ['system_preview_site_key_reset', 'preview site key reset start fresh impact credentials signing',

@@ -1,4 +1,4 @@
-import { apiKeyToolMetadata, operationsMetadata, publishHistoryMetadata, emailTemplateRenameMetadata, mediaProviderDeleteMetadata, mediaUsageMetadata, pageVerbMetadata, sitesAdminMetadata, staticOptionsMetadata, mediaCaptionsMetadata, skillsManageMetadata, pluginPreviewMetadata, themeSaveOriginalMetadata, themeOriginalReleaseMetadata, fsCustomRootMetadata, publishCredentialVerifyMetadata, settingsResetMetadata, newsletterImportMetadata, adminStatusMetadata, assistantProviderSettingsMetadata, publishBackstopMetadata, namedPublishPeerMetadata, chatConversationMetadata, chatBulkMetadata, settingsDefinitionMetadata } from "./admin-parity.js";
+import { apiKeyToolMetadata, policyPermissionMetadata, operationsMetadata, publishHistoryMetadata, emailTemplateRenameMetadata, mediaProviderDeleteMetadata, mediaUsageMetadata, pageVerbMetadata, sitesAdminMetadata, staticOptionsMetadata, mediaCaptionsMetadata, skillsManageMetadata, pluginPreviewMetadata, themeSaveOriginalMetadata, themeOriginalReleaseMetadata, fsCustomRootMetadata, publishCredentialVerifyMetadata, settingsResetMetadata, newsletterImportMetadata, adminStatusMetadata, assistantProviderSettingsMetadata, publishBackstopMetadata, namedPublishPeerMetadata, chatConversationMetadata, chatBulkMetadata, settingsDefinitionMetadata } from "./admin-parity.js";
 import { adminLiveContentMetadata } from "./admin-live-content.js";
 import { toolMetadata as commerce } from '@jini-ai/core/tool-metadata/commerce';
 import { toolMetadata as consent } from '@jini-ai/core/tool-metadata/consent';
@@ -225,6 +225,7 @@ export const nativeToolMetadata = projectToolMetadata<HostToolApprovalPolicy>({ 
   { domain: 'fs-files', tools: { ...fs_files, ...fsCustomRootMetadata, fs_read_file: { ...fsReadFile, search: fsReadFileSearch } } },
   { domain: 'identity', tools: identity },
   { domain: 'api-key-access', tools: apiKeyToolMetadata },
+  { domain: 'policy-permissions', tools: policyPermissionMetadata },
   { domain: 'settings-definitions', tools: settingsDefinitionMetadata },
   { domain: 'files-copy', tools: files_copy },
   { domain: 'image-transform', tools: image_transform },

@@ -75,6 +75,8 @@ import { providerStatusAgentToolCatalog } from "../../features/plugin-runtime/pr
 import { catalog as credentialCopyCatalog } from "../../features/custom-credentials/credential-copy-tool.js";
 import { catalog as siteGuideCatalog } from "../../server/runtime/composition/site-guide-tools.js";
 import { catalog as agentPauseCatalog } from "../../server/runtime/composition/agent-pause-tools.js";
+import { apiKeyToolCatalog } from "../../server/runtime/composition/api-key-tools.js";
+import { policyPermissionAgentToolCatalog } from "../../server/runtime/composition/policy-permission-tools.js";
 import { assistantProviderSettingsCatalog } from "../../server/runtime/composition/assistant-provider-settings-tools.js";
 import { chatConversationCatalog } from "../../server/runtime/composition/chat-conversation-tools.js";
 import { chatBulkCatalog } from "../../server/runtime/composition/chat-bulk-tools.js";
@@ -334,6 +336,8 @@ const CATALOGS_BY_DOMAIN: Record<string, readonly AgentToolDefinition[]> = {
   "content-types": contentTypesAgentToolCatalog,
   forms: formsAgentToolCatalog,
   identity: identityAgentToolCatalog,
+  "api-key-access": apiKeyToolCatalog,
+  "policy-permissions": policyPermissionAgentToolCatalog,
   comments: commentsAgentToolCatalog,
   members: membersAgentToolCatalog,
   // The host's own subscriber import replaces the package's entry of the same name.
