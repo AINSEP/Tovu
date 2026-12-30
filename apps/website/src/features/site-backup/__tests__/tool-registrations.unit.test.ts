@@ -1455,6 +1455,24 @@ test("share tool adapters enforce exact input contracts, pass job/principal/sign
   await assert.rejects(call(tool("site_share_create"), {}), thrown => thrown === error);
 });
 
+test("the static export tool explains both active stages while preserving its polling fields", async t => {
+  const h = harness(t);
+  const jobId = "00000000-0000-4000-8000-000000000001";
+  const progress = { filesDone: 1, filesTotal: 2, bytesDone: 10, bytesTotal: 20 };
+  const phases = ["preparing", "archive-or-upload"] as const;
+  let calls = 0;
+  const siteShareBackend = {
+    create: async () => ({ jobId, progress, phase: phases[calls++] }),
+  } as unknown as NonNullable<SiteBackupToolDeps["siteShareBackend"]>;
+  const registration = overriddenTool(h, "site_export_static", { siteShareBackend });
+  assert.deepEqual(await call(registration, {}), {
+    jobId, progress, phase: "preparing", message: "Rendering pages and gathering files for your download.",
+  });
+  assert.deepEqual(await call(registration, { jobId }), {
+    jobId, progress, phase: "archive-or-upload", message: "Packing the site into a ZIP you can download.",
+  });
+});
+
 test("the plan reports credential warnings and push refuses before writing", async t => {
   const h = harness(t); await h.seed();
   const credentialWarnings = [{ path: "content.db:posts.body_json", kind: "labeled secret" }];
