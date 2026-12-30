@@ -8,14 +8,6 @@ export const CHOOSE_WORKING_FOLDER_CAPABILITY = {
   surface: "session",
 } as const satisfies CapabilityDef;
 
-export const PREPARE_API_KEY_PRINCIPAL_CAPABILITY = {
-  id: "admin.prepare_api_key_principal",
-  description: "Prepare a grantless machine principal for an API key using the attached authenticated admin session. Pass a display name, such as the service using the principal. Returns its ID and status. Key issuance and permission grants are separate administrative actions.",
-  inputSchema: { type: "object", properties: { displayName: { type: "string" } }, required: ["displayName"], additionalProperties: false },
-  risk: "write",
-  surface: "session",
-} as const satisfies CapabilityDef;
-
 export const REQUEST_POLICY_PERMISSION_REMOVAL_CAPABILITY = {
   id: "admin.request_policy_permission_removal",
   description: "Open the Remove permission dialog for a custom policy. Open Roles and Permissions first. Pass policyId and policyPermissionId from identity_policy_list_permissions. If it returns loading-permissions, retry when the rows appear. The grant is removed only after a person confirms in the dialog or approves the deletion card for the assistant's click.",

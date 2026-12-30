@@ -179,26 +179,3 @@ it("the chat folder chooser stages only what the person picks and reports cancel
     close();
   }
 });
-
-it("prepares a grantless API-key principal through the authenticated admin endpoint", async () => {
-  const execute = buildAdminCapabilityExecutors({ contentEl: null })["admin."];
-  if (!execute) throw new Error("Expected an admin capability executor.");
-  const fetchMock = vi.fn().mockResolvedValueOnce(Response.json({ principal: {
-    id: "ci-principal", displayName: "Build service", kind: "api_key", status: "active",
-  } }, { status: 201 })).mockResolvedValueOnce(Response.json({ error: "Use an admin session", code: "FORBIDDEN" }, { status: 403 }));
-  vi.stubGlobal("fetch", fetchMock);
-  try {
-    await expect(execute("admin.prepare_api_key_principal", { displayName: "Build service" })).resolves.toEqual({
-      id: "ci-principal", displayName: "Build service", kind: "api_key", status: "active",
-    });
-    const [request, init] = fetchMock.mock.calls[0] ?? [];
-    expect(String(request)).toContain("/api/admin/v1/api-keys/principals");
-    expect(init).toMatchObject({ method: "POST", credentials: "same-origin" });
-    expect(JSON.parse(String(init.body))).toEqual({ displayName: "Build service" });
-    await expect(execute("admin.prepare_api_key_principal", { displayName: "Another build service" })).rejects.toThrow(/admin session/);
-    await expect(execute("admin.prepare_api_key_principal", { displayName: "Build service", permissions: ["content.write"] })).rejects.toThrow(/permissions/);
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-  } finally {
-    vi.unstubAllGlobals();
-  }
-});

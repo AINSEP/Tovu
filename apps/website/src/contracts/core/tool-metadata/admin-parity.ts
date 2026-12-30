@@ -107,10 +107,6 @@ export const pageVerbMetadata = {
     search: { keywords: "remove revoke access permission grant custom policy row" },
     approval: { class: "edit", confirmation: "direct" },
   },
-  "admin.prepare_api_key_principal": {
-    search: { keywords: "create machine principal API key service account identity prepare" },
-    approval: { class: "edit", confirmation: "direct" },
-  },
   "admin.choose_working_folder": {
     search: { keywords: "open browse select local directory folder picker for chat" },
     approval: { class: "edit", confirmation: "direct" },

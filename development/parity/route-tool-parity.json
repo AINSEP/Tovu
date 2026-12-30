@@ -7,17 +7,15 @@
     },
     "POST /api/admin/v1/api-keys": {
       "chatless": "secret-once",
-      "note": "The newly issued bearer secret is shown once to the authenticated operator. Principal preparation and token revocation are tracked separately."
+      "note": "The newly issued bearer secret is shown once to the authenticated operator. Principal preparation and token revocation are separately tracked gaps."
     },
     "POST /api/admin/v1/api-keys/:id/revoke": {
       "gap": "no tool revokes an API key",
       "issue": "TOVU-PARITY-POST-API-KEYS-ID-REVOKE"
     },
     "POST /api/admin/v1/api-keys/principals": {
-      "tools": [
-        "admin.prepare_api_key_principal"
-      ],
-      "note": "Uses the authenticated admin tab so the route still enforces the session-credential requirement."
+      "gap": "no tool creates an API-key principal",
+      "issue": "TOVU-PARITY-POST-API-KEYS-PRINCIPALS"
     },
     "POST /api/admin/v1/assistant/ag-ui-run": {
       "chatless": "streaming-transport"
@@ -2796,22 +2794,6 @@
     "frontend:admin.prepare_site_owner_setup": {
       "toolId": "admin.prepare_site_owner_setup",
       "input": { "name": "studio" },
-      "surface": "frontend",
-      "watch": "ineligible"
-    },
-    "frontend:admin.prepare_api_key_principal": {
-      "toolId": "admin.prepare_api_key_principal",
-      "input": { "displayName": "Build service" },
-      "surface": "frontend",
-      "watch": "ineligible"
-    },
-    "request:features/security/api-key-principal-chat.ts|POST|/api-keys/principals|d2849d5d8178": {
-      "transport": "legacy",
-      "action": "Create a grantless API-key principal from the signed-in admin tab",
-      "toolId": "admin.prepare_api_key_principal",
-      "input": {
-        "displayName": "Build service"
-      },
       "surface": "frontend",
       "watch": "ineligible"
     },

@@ -105,7 +105,6 @@ const ADMIN_EXECUTOR_CAPABILITIES: ReadonlyMap<string, string> = new Map([
   ["admin.prepare_site_owner_setup", "PREPARE_SITE_OWNER_SETUP_CAPABILITY"],
   ["admin.open_user_password_reset", "OPEN_USER_PASSWORD_RESET_CAPABILITY"],
   ["admin.request_policy_permission_removal", "REQUEST_POLICY_PERMISSION_REMOVAL_CAPABILITY"],
-  ["admin.prepare_api_key_principal", "PREPARE_API_KEY_PRINCIPAL_CAPABILITY"],
   ["admin.choose_working_folder", "CHOOSE_WORKING_FOLDER_CAPABILITY"],
   ["admin.set_agent_personal_mcp", "AGENT_PERSONAL_MCP_CAPABILITY"],
 ]);

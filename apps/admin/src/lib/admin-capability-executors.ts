@@ -1,5 +1,4 @@
-import { prepareApiKeyPrincipal } from "../features/security/api-key-principal-chat";
-import { CHOOSE_WORKING_FOLDER_CAPABILITY, OPEN_USER_PASSWORD_RESET_CAPABILITY, PREPARE_API_KEY_PRINCIPAL_CAPABILITY, PREPARE_SITE_OWNER_SETUP_CAPABILITY, REQUEST_POLICY_PERMISSION_REMOVAL_CAPABILITY } from "@tovu/contracts/admin-chat-actions";
+import { CHOOSE_WORKING_FOLDER_CAPABILITY, OPEN_USER_PASSWORD_RESET_CAPABILITY, PREPARE_SITE_OWNER_SETUP_CAPABILITY, REQUEST_POLICY_PERMISSION_REMOVAL_CAPABILITY } from "@tovu/contracts/admin-chat-actions";
 import { requestAdminScreenAction } from "./admin-screen-action";
 import { requestChatFolderPicker } from "../features/fs-files/chat-folder-picker";
 /**
@@ -89,7 +88,6 @@ export function buildAdminCapabilityExecutors(
     "admin.": async (capabilityId: string, input: Record<string, unknown>) => {
       const screen = SCREEN_ACTIONS.get(capabilityId);
       if (screen) return requestAdminScreenAction({ id: capabilityId, input, screen });
-      if (capabilityId === PREPARE_API_KEY_PRINCIPAL_CAPABILITY.id) return prepareApiKeyPrincipal({ input });
       if (capabilityId === CHOOSE_WORKING_FOLDER_CAPABILITY.id) return requestChatFolderPicker({ input });
       if (capabilityId === AGENT_PERSONAL_MCP_CAPABILITY.id) return requestPersonalMcpChange({ input });
       if (capabilityId === PUBLISH_CONTENT_CAPABILITY.id) {
