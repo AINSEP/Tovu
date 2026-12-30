@@ -103,13 +103,18 @@ async function consumeExecutionLine({ text, emitSurface, onTerminal }: {
   return line.result;
 }
 
+/** The site's own code and message, for the log; secrets are masked first.
+ * @complexity O(n) in the reply text. */
 function redactSiteReason({ text }: { text: string }, _optional = {}): string {
   return maskLocalPaths({ text: maskDiagnosticPaths({ text: redactSecretShapes({ text }).text }) });
 }
 
-/** Site failures preserve their transport evidence. JSON parser exceptions can quote the body. */
+/** Site failures preserve their transport evidence. JSON parser exceptions can quote the body.
+ * Refusals may include arbitrary bytes. Read only the diagnostic prefix and never echo parser input. */
 async function readSiteFailure({ response, signal }: { response: Response; signal: AbortSignal }, _optional = {}) {
   const failure = await readHttpRefusal({ response }, { signal, redact: redactSiteReason });
+  // Why a refusal body gave nothing: a parse error quotes the body, so it is named only as invalid JSON;
+  // a read failure keeps its class and masked message, so a dropped connection can be told from a bad body.
   if (failure.problem === "invalid" || failure.problem === "unreadable") {
     const detail = failure.problem === "invalid" ? "The site returned invalid JSON."
       : `The site response could not be read (${describeRedactedError({ err: failure.cause }, { redact: redactSiteReason })}).`;

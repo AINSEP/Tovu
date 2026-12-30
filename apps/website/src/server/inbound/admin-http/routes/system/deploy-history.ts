@@ -16,7 +16,8 @@ interface DeployHistory {
   runningBuild?: { commitSha: string };
 }
 
-/** `GET .../system/deploy-history`: provider requests and builds that started serving, newest first. */
+/** `GET .../system/deploy-history`: the app deploys this site has asked a host for, newest first,
+ * and the builds that started serving. */
 export const deployHistoryRoute = defineJsonRoute<object, DeployHistory, HandlerDeps, OperatorPrincipalRecord>({
   method: "get",
   path: "/api/admin/v1/workspaces/:workspaceId/system/deploy-history",

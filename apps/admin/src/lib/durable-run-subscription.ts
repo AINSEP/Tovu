@@ -27,6 +27,7 @@ export function sendPendingRunCancellation({ messageId, conversationId }: { mess
 }
 
 /** The server's own sentence for a refused Stop, or the status when it sent none. Reads at most 4 KiB.
+ * Read only the server's bounded refusal message, without copying malformed reply content to logs.
  * @complexity O(1). */
 export async function stopResponseError({ response }: { response: Response }, { includeStatus = true }: { includeStatus?: boolean } = {}): Promise<Error> {
   const headline = `Stopping the assistant failed (HTTP ${response.status}).`;
@@ -34,6 +35,7 @@ export async function stopResponseError({ response }: { response: Response }, { 
   const reason = httpRefusalReason({ ...failure, code: undefined });
   const bodyProblem = failure.problem === "invalid" ? "The site returned invalid JSON."
     : failure.problem === "unreadable" ? "The site response could not be read." : "";
+  // With no readable server reason, the HTTP status sentence still stands.
   const message = includeStatus ? [headline, reason || bodyProblem].filter(Boolean).join(" ") : reason || headline;
   return Object.assign(new Error(message), { status: failure.status, errorId: failure.errorId });
 }

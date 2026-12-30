@@ -32,6 +32,7 @@ export function downloadDockerfile({ contents }: { contents: string }, _options 
 }
 
 function recordedHistoryRuns({ deploys = [], bootedBuilds = [] }: Partial<DeployHistory>, _optional = {}) {
+  // Keep the shared empty state and its publishing link when the history is empty.
   if (!deploys.length && !bootedBuilds.length) return undefined;
   return [
     ...deploys.map(row => ({
@@ -55,6 +56,7 @@ function historyText({ locale, key }: { locale: string; key: string }, _optional
 function historyHint({ data, locale }: { data?: DeployHistory; locale: string }, _optional = {}): string {
   const runningCommit = data?.runningBuild?.commitSha;
   if (runningCommit) return t({ locale, key: "Running commit {commit}" }).replace("{commit}", runningCommit);
+  // Only the deploy tool records runs, so say so: a missing deploy is not a failed one.
   return t({ locale, key: data?.bootedBuilds?.length ? "Running commit unavailable." : "This tab lists deploys started with the deploy tool." });
 }
 

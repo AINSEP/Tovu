@@ -206,6 +206,7 @@ async function readActivationRefusal({ response }: { response: globalThis.Respon
   });
   if (problem === "large") return { message: "The daemon response was too large." };
   if (problem === "invalid") {
+    // A parse error quotes the body, so only its class reaches the log. The caller gets approved copy.
     console.warn("[assistant] the daemon's activation refusal body could not be decoded", "SyntaxError");
     return { message: "The daemon returned invalid JSON." };
   }
@@ -223,6 +224,7 @@ export async function activateFrontendDaemon({ req, res }: { req: Request; res: 
   const response = await fetchAgentDaemon({ req, res }, { ...daemon, path: "/api/active", method: "GET" });
   if (!response) return;
   if (!response.ok) {
+    // A non-JSON refusal still reports the upstream status to the browser.
     const { code, message, errorId } = await readActivationRefusal({ response });
     const refusal = code || message || errorId ? { code, message, errorId } : { status: response.status };
     const detail = JSON.stringify(refusal).slice(0, 2048);

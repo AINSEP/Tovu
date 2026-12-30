@@ -20,6 +20,8 @@ function redactForPage({ text }: { text: string }): string {
   return redactPageMessage({ text: redactSecretShapes({ text }).text, limit: MAX_REASON_CHARS });
 }
 
+/** The reply's ID only when it has the log-safe shape that an inbound request ID must have.
+ * @complexity O(n) in the ID length, at most 128. */
 function safeReference({ value, secrets }: { value: string | undefined; secrets: readonly (string | undefined)[] }): string | undefined {
   if (!value || !/^[A-Za-z0-9._:-]{1,128}$/.test(value) || secrets.some(secret => !!secret && value.includes(secret))) return;
   return redactSecretShapes({ text: value }).text === value ? value : undefined;
@@ -30,6 +32,7 @@ function fromBody({ body }: { body: unknown }, { exactSecrets = [], redact = red
   // The assistant's refused start names its incident `details.reportId`.
   const carried = typeof details === "object" && details !== null && "reportId" in details ? details.reportId : undefined;
   const reportId = typeof carried === "string" ? carried : undefined;
+  // Mask request-specific values before pattern redaction can split a credential into fragments.
   const clean = (text: string) => redact({ text: redactSecrets({ input: text }, { exactSecrets: exactSecrets.filter((value): value is string => !!value) }) }).slice(0, MAX_REASON_CHARS) || undefined;
   return {
     code: code && /^[A-Z][A-Z0-9_]{0,63}$/.test(code) ? clean(code) : undefined,

@@ -12,6 +12,10 @@ function shippedDirectories({ sourceRoot }: { sourceRoot: string }, _optional = 
 }
 
 /**
+ * Host binding: Tovu's selected npm subpaths, its module resolution and Jini's byte comparison.
+ * The selection (`selection`, plugin id -> package) is injected by the host composition root.
+ * @returns An export-local policy; no inventory, persistent cache, network or content mutation.
+ *
  * Compare against the seeded product bundle and the selected npm originals. Build projections and
  * repository plugins only exist in the former. Edited, missing and custom files still scan.
  * @example const policy = createBundledExportFilePolicy({ selection, sourceRoot }); await policy({ path, bytes });

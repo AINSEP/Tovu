@@ -29,7 +29,11 @@ import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
  * `HttpAgent` rather than hand-parsing SSE frames itself. Several of this file's assertions reflect
  * real behavior found by reading that package's compiled source (not guessed): the request body is
  * a real `RunAgentInput` (every message needs an `id`, and `agentId` rides in `forwardedProps`).
- * Refused HTTP responses go through the host's bounded refusal reader.
+ * Refused HTTP responses go through the host's bounded refusal reader. Before that reader, HTTP
+ * error messages came from the package's own `runHttpRequest` in the format `HTTP <status>: <body>`,
+ * and a body-read failure while fetching error detail surfaced the RAW rejection unwrapped (no
+ * status prefix) — a real behavior difference from the old hand-rolled fallback, not preserved for
+ * compatibility.
  *
  * ADR-059 Decision 6 names one case as a required regression: the interruption sequence (text ->
  * tool_use -> text again) must round-trip through the real AG-UI wire frames without the second

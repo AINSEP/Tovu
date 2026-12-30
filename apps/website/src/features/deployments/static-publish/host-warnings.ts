@@ -53,9 +53,11 @@ function serverActionWarning({ actions }: { actions: Reference[] }, _optional = 
   return `These actions need a server and are disabled on the published site: ${routes.join(", ")}.`;
 }
 
-/** A publish result carries the export's warning, so include broken links the CLI would list.
- * Native forms are left out: publish may install a receiver, and warns about forms without one itself.
- * @complexity O(dropped references + disabled actions). */
+/** A publish result carries only the export's one owner-facing warning, so links that will not work on
+ *  the static host (sign-in, pages nothing wrote) are added to it; otherwise only the CLI lists them.
+ *  Native forms are left out: publish may install a receiver, and warns about forms without one itself.
+ *  The disabled server actions are named in their own sentence.
+ *  @complexity O(dropped references + disabled actions). */
 export function addBrokenLinkWarning({ report }: { report: ExportReport }, { actions = [] }: { actions?: Reference[] } = {}): ExportReport {
   const disabled = new Set(actions);
   const links = (report.droppedReferences ?? []).filter(reference => reference.attribute !== "action" && !disabled.has(reference));

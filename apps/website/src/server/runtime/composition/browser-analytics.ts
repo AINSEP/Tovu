@@ -28,6 +28,7 @@ export function applyAdminBrowserAnalytics({ app, deps }: { app: Express; deps: 
       let allowed = false;
       try { allowed = (await getEffective({ deps: { repo: deps.settingsRepo }, ...TELEMETRY_CONSENT, scopeContext: { workspaceId: deps.workspaceId } }))?.value === true; }
       catch (error) {
+        // A failed consent read never enables browser telemetry.
         // Consent is unknown, so keep delivery off and put the reason only in the server log.
         logger.warn({ message: 'Could not read consent for browser analytics' }, { meta: { diagnostic: redactedFailureText({ error }) } });
       }

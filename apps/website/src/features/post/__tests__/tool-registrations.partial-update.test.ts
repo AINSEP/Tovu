@@ -183,7 +183,8 @@ test("content_post_update: a title-only patch changes ONLY title — slug/bodyJs
 });
 
 /* ------------------------------------------------------------------------------------------------
- * (b) {id, kind, expectedVersion, status:"published"} publishes — no separate set-status tool
+ * (b) {id, kind, status:"published"} publishes — no separate set-status tool
+ * (expectedVersion is sent too)
  * ---------------------------------------------------------------------------------------------- */
 
 test("content_post_update: {id, kind, expectedVersion, status:'published'} alone publishes the row", async () => {
@@ -209,7 +210,8 @@ test("content_post_update: {id, kind, expectedVersion, status:'published'} alone
 });
 
 /* ------------------------------------------------------------------------------------------------
- * (c) {id, kind, expectedVersion} alone — nothing to change — is rejected, and nothing is written
+ * (c) {id, kind} alone — nothing to change — is rejected, and nothing is written
+ * (expectedVersion is sent too)
  * ---------------------------------------------------------------------------------------------- */
 
 test("content_post_update: {id, kind, expectedVersion} alone is REJECTED — nothing to change", async () => {
@@ -351,7 +353,8 @@ test("content_post_update: an empty title or slug on a partial patch is rejected
 });
 
 /* ------------------------------------------------------------------------------------------------
- * (g) The full update shape requires a version
+ * (g) A FULL four-field call with no expectedVersion gains no basis — the old opt-in behavior
+ * was removed: the full update shape requires a version
  * ---------------------------------------------------------------------------------------------- */
 
 test("content_post_update: an unversioned full update is refused before replacing the saved row", async () => {

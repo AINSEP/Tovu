@@ -28,7 +28,8 @@ function sourceEditsForExportPage({ basePath, publicOrigin, page }: Pick<ExportR
  * is uploaded to. Disables those forms with the same rewrite the ZIP download uses (which leaves a
  * visible note in the page) and lists each one in the report. Publishing is not routed through here:
  * a publish may install a form receiver, and then the forms must keep posting.
- * Sign-in and newsletter links keep their text and lose their destinations.
+ * Sign-in and newsletter links keep their text and lose their destinations. A sign-in link is listed
+ * too, after the forms so the report's cap never drops a form for it.
  * @complexity O(exported HTML bytes).
  */
 export async function disableServerForms({ report }: { report: ExportReport }, _options: Record<string, never> = {}): Promise<ExportReport> {
