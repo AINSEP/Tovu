@@ -117,9 +117,9 @@ export async function loadMessages({ conversationId }: { conversationId: string 
 
 type MessageEventSource = Pick<EventSource, "addEventListener" | "close">;
 
-function watchMessages({ source, onChange }: { source: MessageEventSource; onChange: () => void }): () => void {
-  source.addEventListener("open", onChange);
-  source.addEventListener("message", onChange);
+function watchMessages({ source, signal }: { source: MessageEventSource; signal: () => void }): () => void {
+  source.addEventListener("open", signal);
+  source.addEventListener("message", signal);
   return () => source.close();
 }
 
@@ -129,11 +129,11 @@ export function subscribeMessages({ conversationId, onChange }: { conversationId
 }: { principalId?: string; ports?: BrowserStreamPorts; open?: (url: string) => MessageEventSource } = {}): () => void {
   if (typeof EventSource !== "function") return () => {};
   if (!principalId) {
-    return watchMessages({ source: open(`${CHAT_BASE_PATH}/${encodeURIComponent(conversationId)}/messages?watch=1`), onChange });
+    return watchMessages({ source: open(`${CHAT_BASE_PATH}/${encodeURIComponent(conversationId)}/messages?watch=1`), signal: onChange });
   }
   const stop = startBrowserStream({
     key: `saved-chats:${WORKSPACE_ID}:${principalId}`,
-    connect: ({ emit }) => watchMessages({ source: open(`${CHAT_BASE_PATH}?watch=1`), onChange: () => emit({ frame: true }) }),
+    connect: ({ emit }) => watchMessages({ source: open(`${CHAT_BASE_PATH}?watch=1`), signal: () => emit({ frame: true }) }),
     receive: onChange,
   }, { ports: ports ?? adminBrowserStreamPorts(), scope: "origin" });
   // A follower can join an already-open stream after its initial history read.
