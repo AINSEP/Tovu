@@ -1348,8 +1348,10 @@
       ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/settings/definitions": {
-      "gap": "no tool registers/renames/retypes/tombstones a site-owned setting definition",
-      "issue": "TOVU-PARITY-POST-SETTINGS-DEFINITIONS"
+      "tools": [
+        "settings_write_definition"
+      ],
+      "note": "Chat can register, rename, retype or deprecate site-owned definitions. Tombstones make a key unavailable and have no existing chat deletion confirmation. Platform and theme definitions are maintained through their own registration paths."
     },
     "GET /api/admin/v1/workspaces/:workspaceId/settings/effective": {
       "tools": [

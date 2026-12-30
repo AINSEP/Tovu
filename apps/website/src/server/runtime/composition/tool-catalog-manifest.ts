@@ -39,6 +39,7 @@ import { contributeAgentPauseTools } from "./agent-pause-tools.js";
 import { contributeChatBulkTools } from "./chat-bulk-tools.js";
 import { contributeChatConversationTools } from "./chat-conversation-tools.js";
 import { contributeAssistantProviderSettingsTools } from "./assistant-provider-settings-tools.js";
+import { contributeSettingsDefinitionTools } from "./settings-definition-tools.js";
 import { contributeAdminStatusTools } from "./admin-status-tools.js";
 import { contributeLocalAccessTools, type LocalAccessToolHost } from "#src/features/settings/local-access-tools";
 import { contributeRoutineTools, type RoutineToolHost } from "#src/features/routines/routine-tool-registrations";
@@ -693,6 +694,7 @@ function installPublishingAndPluginTools(contributions: AssistantToolContributio
   // H4: the owner-approved resume of agent work the assistant switch paused (`agent-pause-gate.ts`).
   contributions.contributors.register({ contribution: contributeAgentPauseTools({}) });
   contributions.contributors.register({ contribution: contributeAdminStatusTools() });
+  contributions.contributors.register({ contribution: contributeSettingsDefinitionTools() });
   contributions.contributors.register({ contribution: contributeAssistantProviderSettingsTools() });
   contributions.contributors.register({ contribution: contributeChatConversationTools() });
   contributions.contributors.register({ contribution: contributeChatBulkTools() });

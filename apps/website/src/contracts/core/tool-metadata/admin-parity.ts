@@ -259,6 +259,13 @@ export const adminStatusMetadata = {
   },
 } as const satisfies ToolMetadataById;
 
+export const settingsDefinitionMetadata = {
+  settings_write_definition: {
+    search: { keywords: "create define setting schema rename retype deprecate custom workspace configuration field", queries: ["Can you add a site preference with a default and a workspace scope?"] },
+    approval: { class: "edit", confirmation: "direct" },
+  },
+} as const satisfies ToolMetadataById;
+
 export const chatBulkMetadata = {
   assistant_chats_cleanup_preview: {
     search: { keywords: "preview find old conversations chat cleanup", queries: ["Which chat histories can be cleaned up?"] },

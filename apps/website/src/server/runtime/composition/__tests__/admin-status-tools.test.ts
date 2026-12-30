@@ -647,3 +647,29 @@ test("discovering provider models uses only the chosen saved credential and the 
   }
   assert.deepEqual(attempted, [endpoint, visitorEndpoint]);
 });
+
+test("chat can register, rename, retype and deprecate a site setting definition within the route permission", async () => {
+  const { call, deps, principalId } = await harness();
+  const namespace = "site.news";
+  const definition = { namespace, key: "banner", op: "register", schemaJson: { type: "string" }, defaultJson: "Welcome", scopes: ["workspace"] };
+  const tool = "settings_write_definition";
+  await assert.rejects(() => call(tool, "nobody", definition), /settings\.definitions\.manage/);
+  await assert.rejects(() => call(tool, principalId, { ...definition, ownerKind: "core" }), /ownerKind/);
+  await assert.rejects(() => call(tool, principalId, { ...definition, namespace: "site.assistant" }), /code-owned/);
+  await assert.rejects(() => call(tool, principalId, { ...definition, secret: true }), /secret/);
+  assert.deepEqual(await call(tool, principalId, definition), { applied: [{ key: "site.news.banner", op: "register", status: "applied" }] });
+  await call(tool, principalId, { namespace, key: "banner", op: "rename", newNamespace: namespace, newKey: "announcement" });
+  const address = { namespace, key: "announcement", workspaceId: deps.workspaceId };
+  assert.equal((await deps.settingsRepo.findActiveDefinition(address))?.defaultValue, "Welcome");
+  const retype = { namespace, key: "announcement", op: "retype", schemaJson: { type: "number" }, defaultJson: 10 };
+  await assert.rejects(() => call(tool, principalId, { ...retype, defaultJson: "ten" }), /defaultJson/);
+  await call(tool, principalId, retype);
+  const active = await deps.settingsRepo.findActiveDefinition(address);
+  assert.ok(active);
+  assert.equal(active.defaultValue, 10);
+  await assert.rejects(() => call(tool, principalId, { namespace, key: "unknown", op: "deprecate" }), /was not found/);
+  await assert.rejects(() => call(tool, principalId, { namespace, key: "announcement", op: "tombstone" }), /tombstone/);
+  await call(tool, principalId, { namespace, key: "announcement", op: "deprecate" });
+  const saved = await deps.settingsRepo.findDefinitionBySettingId({ settingId: active.settingId, version: active.version });
+  assert.equal(saved?.status, "deprecated");
+});

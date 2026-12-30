@@ -83,8 +83,12 @@ function settingsReadDeps({ deps }: { deps: SettingsRouteDeps }, _optional: Reco
   };
 }
 
+export function settingsDefinitionRouteDeps({ deps }: { deps: SettingsRouteDeps }, _optional = {}) {
+  return { ...settingsBaseDeps({ deps }), writeServiceDeps: () => toWriteServiceDeps(deps) };
+}
+
 export const registerAdminSettingsRegisterDefinitionsRoute: SettingsRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
-  const writeDeps = { ...settingsBaseDeps({ deps }), writeServiceDeps: () => toWriteServiceDeps(deps) };
+  const writeDeps = settingsDefinitionRouteDeps({ deps });
   mountAdminJsonRoute({ errors, app, spec: settingsRegisterDefinitionsRoute, deps: writeDeps }, SETTINGS_MOUNT);
 };
 
