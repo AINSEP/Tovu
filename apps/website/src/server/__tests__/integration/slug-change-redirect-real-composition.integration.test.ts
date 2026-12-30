@@ -130,7 +130,7 @@ for (const dialect of SITE_DIALECTS) {
     const page = await create(site, "pages", { title: "Team", slug: "team-old", bodyJson: doc("team body"), status: "published" });
     const updateTool = await agentUpdateTool(site);
 
-    await updateTool({ id: page.id, kind: "page", slug: "team-new" });
+    await updateTool({ id: page.id, kind: "page", expectedVersion: page.version, slug: "team-new" });
 
     assert.deepEqual(await autoRedirects(site), [
       { fromPattern: "/team-old", toTarget: "/team-new", statusCode: 301, status: "active", sourceEntryId: page.id },
@@ -159,7 +159,7 @@ for (const dialect of SITE_DIALECTS) {
     const updateTool = await agentUpdateTool(site);
 
     const updated = await expectJson<{ error: string }>(await put(site, "pages", page, { slug: tooLong }), 400);
-    await assert.rejects(() => updateTool({ id: page.id, kind: "page", slug: tooLong }), /slug must be 120 characters or fewer/);
+    await assert.rejects(() => updateTool({ id: page.id, kind: "page", expectedVersion: page.version, slug: tooLong }), /slug must be 120 characters or fewer/);
 
     assert.equal(created.error, "slug must be 120 characters or fewer");
     assert.deepEqual(updated, created);
@@ -179,7 +179,7 @@ for (const dialect of SITE_DIALECTS) {
 
     const updatedPost = await expectJson<{ error: string }>(await put(site, "posts", post, { title: tooLong }), 400);
     const updatedPage = await expectJson<{ error: string }>(await put(site, "pages", page, { title: tooLong }), 400);
-    await assert.rejects(() => updateTool({ id: post.id, kind: "post", title: tooLong }), /title must be 200 characters or fewer/);
+    await assert.rejects(() => updateTool({ id: post.id, kind: "post", expectedVersion: post.version, title: tooLong }), /title must be 200 characters or fewer/);
 
     assert.equal(created.error, "title must be 200 characters or fewer");
     // PUT /posts answers `{ error }` without the `code` POST /posts and PUT /pages send — a route-level

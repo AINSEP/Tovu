@@ -53,7 +53,7 @@ test("an older site's assistant discovers, saves and renders the blank landing t
     if (resolution.kind === "template") assert.equal(resolution.pageId, choice.replace(/\.html$/, ""));
   }
   const tools = buildPostRegistrations(deps, { surfaceExchanges: createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" }) });
-  await tools.find((tool) => tool.descriptor.id === "content_post_update")!.handler(context({ id: barePost.id, kind: "page", template: "pages-blank.html" }));
+  await tools.find((tool) => tool.descriptor.id === "content_post_update")!.handler(context({ id: barePost.id, kind: "page", expectedVersion: barePost.version, template: "pages-blank.html" }));
   const saved = await repo.findById({ workspaceId: "w", id: barePost.id });
   assert.equal(saved?.templateChoice, "pages-blank.html");
   const rendered = await preview.handler(context({ id: barePost.id })) as { body: string; templateChoice: string };

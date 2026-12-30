@@ -110,6 +110,7 @@ test("content_post_update appends a chained post_revisions row, proving the ledg
   const registrations = registrationsFor(deps);
 
   await call(tool(registrations, "content_post_update"), {
+    expectedVersion: 1,
     id: "p1",
     kind: "post",
     title: "Updated by an agent",

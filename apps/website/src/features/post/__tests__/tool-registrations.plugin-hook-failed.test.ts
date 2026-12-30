@@ -112,7 +112,7 @@ for (const kind of ["post", "page"] as const) {
     };
     await postRepo.save(seeded as never);
 
-    const result = await call(deps, "content_post_update", { id: "p1", kind, title: "After" });
+    const result = await call(deps, "content_post_update", { id: "p1", kind, expectedVersion: 1, title: "After" });
 
     assertRefusal(result);
     const stored = await postRepo.findById({ workspaceId: WORKSPACE_ID, id: "p1" });

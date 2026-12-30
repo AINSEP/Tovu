@@ -158,17 +158,21 @@ test("content_post_update: a matching expectedVersion succeeds, and replaying it
   );
 });
 
-test("content_post_update: omitting expectedVersion is still last-write-wins — the guard stays opt-in for the agent too", async () => {
+test("content_post_update: dropping expectedVersion after a conflict cannot overwrite a person's edit", async () => {
   const { deps, postRepo } = fakeRouteDeps();
   await seedPost(postRepo);
-  const registrations = registrationsFor(deps);
-
-  await call(tool(registrations, "content_post_update"), updateInput({ title: "First" }));
-  await call(tool(registrations, "content_post_update"), updateInput({ title: "Second" }));
-
-  const after = await storedPost(postRepo);
-  assert.equal(after.title, "Second");
-  assert.equal(after.version, 3);
+  const registration = tool(registrationsFor(deps), "content_post_update");
+  const original = await storedPost(postRepo);
+  await call(registration, updateInput({ title: "Saved by the editor", expectedVersion: original.version }));
+  await assert.rejects(
+    () => call(registration, updateInput({ title: "Stale assistant edit", expectedVersion: original.version })),
+    /VERSION_CONFLICT/,
+  );
+  await assert.rejects(
+    () => call(registration, updateInput({ title: "Stale assistant edit" })),
+    { name: "ToolInputError", message: /expectedVersion.*content_read\.content_post/ },
+  );
+  assert.deepEqual(await storedPost(postRepo), { title: "Saved by the editor", version: original.version + 1 });
 });
 
 for (const [label, value] of [
@@ -324,12 +328,12 @@ test("a malformed expectedVersion reaches the model as a DIFFERENT, shape-flavou
  * The published schema
  * ---------------------------------------------------------------------------------------------- */
 
-test("content_post_update publishes expectedVersion as an OPTIONAL non-negative integer — a model cannot use what the schema never mentions", () => {
+test("content_post_update publishes expectedVersion as a required non-negative integer", () => {
   const entry = postAgentToolCatalog.find((e) => e.name === "content_post_update");
   assert.ok(entry, "content_post_update must be in the catalog");
   const schema = entry.inputSchema as { required: string[]; properties: Record<string, Record<string, unknown>> };
 
-  assert.ok(!schema.required.includes("expectedVersion"), "requiring it would break every existing caller");
+  assert.ok(schema.required.includes("expectedVersion"), "a version-less write could overwrite a newer save");
   const property = schema.properties.expectedVersion;
   assert.ok(property, "additionalProperties:false means an unpublished field is one the model must not send");
   assert.equal(property.type, "integer");

@@ -36,20 +36,20 @@ function fixture() {
 
 test("post tools default, edit, hide and clear author; content_read returns it by id, in lists and field projections", async () => {
   const { postRepo, call } = fixture();
-  const created = await call("content_post_create", { kind: "post", title: "Credit" }) as { post: { id: string; author: string; showAuthor: boolean } };
+  const created = await call("content_post_create", { kind: "post", title: "Credit" }) as { post: { id: string; author: string; showAuthor: boolean; version: number } };
   assert.equal(created.post.author, "admin");
   assert.equal(created.post.showAuthor, false);
   const target = { kind: "post", id: created.post.id };
-  const edited = await call("content_post_update", { ...target, author: "Source Writer", showAuthor: true }) as { post: { author: string; showAuthor: boolean } };
+  const edited = await call("content_post_update", { ...target, expectedVersion: created.post.version, author: "Source Writer", showAuthor: true }) as { post: { author: string; showAuthor: boolean; version: number } };
   assert.deepEqual([edited.post.author, edited.post.showAuthor], ["Source Writer", true]);
-  const fetched = await call("content_read.content_post", target) as { post: { author: string; showAuthor: boolean } };
+  const fetched = await call("content_read.content_post", target) as { post: { author: string; showAuthor: boolean; version: number } };
   assert.deepEqual([fetched.post.author, fetched.post.showAuthor], ["Source Writer", true]);
   const listed = await call("content_read.content_post", { kind: "post", fields: ["author", "showAuthor"] }) as { posts: unknown[] };
   assert.deepEqual(listed.posts, [{ id: target.id, author: "Source Writer", showAuthor: true }]);
-  await call("content_post_update", { ...target, showAuthor: false });
+  await call("content_post_update", { ...target, expectedVersion: fetched.post.version, showAuthor: false });
   let stored = await postRepo.findById({ workspaceId: "ws-author-tools", id: target.id });
   assert.deepEqual([stored?.author, stored?.showAuthor, stored?.createdByPrincipalId], ["Source Writer", false, "human"]);
-  await call("content_post_update", { ...target, author: null });
+  await call("content_post_update", { ...target, expectedVersion: stored?.version, author: null });
   stored = await postRepo.findById({ workspaceId: "ws-author-tools", id: target.id });
   assert.deepEqual([stored?.author, stored?.showAuthor], [null, false]);
 });
@@ -58,7 +58,7 @@ test("site import can explicitly suppress the importing account and retain a sou
   const { call } = fixture();
   const absent = await call("content_post_create", { kind: "post", title: "No byline", author: null, showAuthor: false }) as { post: { author: unknown; showAuthor: boolean } };
   assert.deepEqual([absent.post.author, absent.post.showAuthor], [null, false]);
-  const imported = await call("content_post_create", { kind: "post", title: "Source article", author: "Jane Doe", showAuthor: true }) as { post: { author: string; showAuthor: boolean } };
+  const imported = await call("content_post_create", { kind: "post", title: "Source article", author: "Jane Doe", showAuthor: true }) as { post: { author: string; showAuthor: boolean; version: number } };
   assert.deepEqual([imported.post.author, imported.post.showAuthor], ["Jane Doe", true]);
 });
 
