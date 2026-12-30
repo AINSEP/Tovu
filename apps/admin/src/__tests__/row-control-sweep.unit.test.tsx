@@ -3,6 +3,7 @@ import { act, render, screen, waitFor } from "./render-with-jini-kits";
 import { inspectRowControls, type ListFixture, type EngineListFixture } from "./list-control-names";
 import { installedListFixtures } from "./row-control-installed-fixtures";
 import { operationsListFixtures } from "./row-control-operations-fixtures";
+import { detailListFixtures } from "./row-control-detail-fixtures";
 import { Themes } from "@/features/themes/Themes";
 import type { ThemesController } from "@/features/themes/hooks/use-themes.hooks";
 import { ThemePagesTab } from "@/features/pages/ThemePagesTab";
@@ -263,6 +264,7 @@ const hostLists: ListFixture[] = [
 const engineLists: EngineListFixture[] = [
   ...installedListFixtures,
   ...operationsListFixtures,
+  ...detailListFixtures,
   { name: "Email automations", source: "@jini-ai/admin/dist/screens/email/EmailAutomationsTab.js:14", rowSelector: ".jini-admin-email-list > li",
     view: () => <EmailAutomationsTab locale="en" ApiError={ApiError} load={async () => ({ automations })} open={vi.fn()} />,
     ready: () => screen.findByRole("list") },
@@ -345,9 +347,11 @@ async function inspect({ fixture }: { fixture: ListFixture }, _optional = {}) {
   const { container } = render(fixture.view());
   await act(async () => { await vi.dynamicImportSettled(); });
   await fixture.ready();
-  const rows = [...container.querySelectorAll<HTMLElement>(fixture.rowSelector)];
+  // Dialogs can be mounted outside render’s container by the active UI kit.
+  const root = fixture.scope ? screen.getByRole(fixture.scope) : container;
+  const rows = [...root.querySelectorAll<HTMLElement>(fixture.rowSelector)];
   expect(rows, `${fixture.name} must render every fixture row`).toHaveLength(fixture.rowCount ?? 2);
-  const result = inspectRowControls({ root: container, rows }, { exposeRow: fixture.exposeRow });
+  const result = inspectRowControls({ root, rows }, { exposeRow: fixture.exposeRow });
   for (const names of result.rowNames) {
     expect(names, `${fixture.name} must render actions on both rows`).not.toHaveLength(0);
     expect(names, `${fixture.name} has an unnamed action`).not.toContain("");

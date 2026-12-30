@@ -7,6 +7,7 @@ export interface ListFixture {
   rowSelector: string;
   ready: () => Promise<unknown>;
   rowCount?: number;
+  scope?: "dialog";
   exposeRow?: (row: HTMLElement) => void;
 }
 

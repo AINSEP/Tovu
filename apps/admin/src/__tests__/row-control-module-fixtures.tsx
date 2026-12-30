@@ -18,7 +18,8 @@ const ids = ["north", "south"];
 
 const form: Awaited<ReturnType<AdminFormsPort["getFormDefinition"]>> = {
   id: "north", name: "Contact", slug: "north", status: "active",
-  fields: ids.map(id => ({ id, label: "Message", type: "text", required: false })),
+  fields: ids.map(id => ({ id, label: "Message", type: "text", required: false,
+    attributes: { title: "Fixture", "aria-description": "Fixture" } })),
   notify: { enabled: false, recipients: [] },
   createdAt: stamp, updatedAt: stamp, version: 1,
 };
