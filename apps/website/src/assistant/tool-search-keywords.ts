@@ -74,6 +74,11 @@ function bundledToolKeywords(_required: Record<string, never>, _optional: Record
 const HOST_ACTION_KEYWORDS: Readonly<Record<string, string>> = {
   agent_plugin_ui_ux_design: "design systems component library ui components accessibility WCAG inclusive design keyboard navigation accessible frontend review UI compliance visual design guidance design audit web accessibility audit accessibility testing accessibility remediation",
   "admin.publish_content": "list pending publish items preview unpublished changes waiting to go live review changes that would be published show what is queued without publishing",
+  "chat.cancel_run": "stop generating stop responding interrupt current answer halt reply cancel ongoing chat run",
+  "chat.get_state": "check is chat busy message box composer text running currently typing unsent draft status latest answer",
+  chat_settings_get: "which model conversation currently using current chat model permissions active model reasoning tools",
+  get_page_context: "which editor open item selected inspect selected row current editor open record current admin context",
+  "page.highlight": "point out outline control circle mark draw attention show where that field is",
   comments_update_settings: "turn off comments on the site disable site commenting stop accepting new comments",
   "content_read.content_post": "read saved page text body content about page what is in it current draft article",
   "content_read.setting_definition": "workspace define a setting available setting definition schema key field",
