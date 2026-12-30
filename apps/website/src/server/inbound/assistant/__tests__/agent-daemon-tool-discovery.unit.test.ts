@@ -5,6 +5,7 @@ import { createSurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
 import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
 import { createInMemoryToolAttemptAuditSink } from "@jini-ai/observability/tool-audit/repo.memory";
 import { createRandomUuidGenerator, createSystemClock } from "@jini-ai/platform/system";
+import { dynamicToolCatalog } from "../../../../assistant/__tests__/dynamic-tool-catalog.fixture.js";
 import { createDaemonSiteTools } from "../agent-daemon-site-tools.js";
 import { createScopeToolRegistry } from "../agent-daemon-scope-tools.js";
 
@@ -111,4 +112,38 @@ test("plain words find newly installed and federated tools whose names are camel
   wire.tools.length = 0;
   await site.refreshTools({ runId });
   for (const { id, query } of dynamic) assert.ok(!search(query).includes(id), `${id} was removed from the live roster`);
+});
+
+const extensionRequests: Record<string, string> = {
+  agent_plugin_ui_ux_design: "Help me settle on colors and type for a consistent interface.",
+  agent_plugin_ui_ux_design__memory_read: "What does UI/UX Design already know about this account?",
+  agent_plugin_ui_ux_design__memory_write: "Have UI/UX Design remember this layout preference for the account.",
+  skill_release_handoff: "What checklist do we follow when handing off a release?",
+  plugin_capability_word_count: "How long would it take to read this article?",
+  p_ui_ux_design__countBookedSeats: "How many booked seats are there?",
+  mcp__inventory__getStock: "Can you tell me what we have in stock for this item?",
+  skill_meeting_brief: "Help me prep an agenda and review what we agreed last time.",
+};
+
+test("every extension registered through the site is searchable from the current run", async t => {
+  const { registry, installAnotherSkill } = await dynamicToolCatalog({ t });
+  const { site, wire, runId, search } = discoveryFixture();
+  wire.tools = registry.list({});
+  await site.start({ runId, principalId: "owner" });
+  t.after(() => site.finish({ runId }));
+  const meetingRequest = extensionRequests.skill_meeting_brief;
+  assert.ok(meetingRequest);
+  assert.ok(!search(meetingRequest).includes("skill_meeting_brief"));
+  await installAnotherSkill();
+  wire.tools = registry.list({});
+  await site.refreshTools({ runId });
+
+  const failures = wire.tools.flatMap(({ id, description }) => {
+    const ask = extensionRequests[id];
+    if (!ask) return [id + ": add an operator request for the registered extension"];
+    assert.ok(!description?.toLowerCase().includes(ask.toLowerCase()), id);
+    const hits = search(ask);
+    return hits.includes(id) ? [] : [id + ": " + hits.join(", ")];
+  });
+  assert.deepEqual(failures, []);
 });
