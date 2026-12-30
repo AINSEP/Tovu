@@ -244,6 +244,23 @@ describe("StaticSiteTab — server form warning", () => {
     render(<Tab />, { wrapper: FetchQueryProvider });
     expect(screen.getByText("Sign-in links on these pages will not work on a static host: /about")).toBeInTheDocument();
   });
+
+  it("reports other disabled links without calling them sign-in links", () => {
+    const run = { status: "completed", startedAtIso: "t0", finishedAtIso: "t1", outputDir: "out",
+      counts: { routesSucceeded: 1, routesFailed: 0, assetsSucceeded: 0, assetsFailed: 0 },
+      droppedReferences: [{ page: "/news", url: "/newsletter/confirm", attribute: "href", reason: "needs-server" }],
+      warnings: [{ code: "STATIC_HOST_SERVER_ROUTES", message: "These routes need a server and are disabled in this export.", paths: ["/newsletter/confirm"] }] };
+    const controller = exportControllerFixture({ run: run as unknown as StaticExportController["run"] });
+    const Tab = bindStaticSiteTabWithFormWarning({ props: { ...STATIC_SITE_TAB_PROPS, hooks: {
+      ...STATIC_SITE_TAB_PROPS.hooks,
+      useStaticExportHook: () => controller,
+      useStaticPublishHook: () => publishControllerFixture(),
+      usePublishCredentialsHook: () => credentialsControllerFixture(),
+    } } });
+    render(<Tab />, { wrapper: FetchQueryProvider });
+    expect(screen.getByText("/newsletter/confirm")).toBeVisible();
+    expect(screen.queryByText(/^Sign-in links on these pages/)).not.toBeInTheDocument();
+  });
 });
 
 describe("StaticSiteTab — card 1, unchanged", () => {

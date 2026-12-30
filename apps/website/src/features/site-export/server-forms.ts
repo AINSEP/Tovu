@@ -1,7 +1,7 @@
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { ExportReport } from "@tovu/contracts/export-report";
-import { rewriteStaticServerActions } from "#src/platform/html/static-server-actions";
+import { disabledServerRoutes, rewriteStaticServerActions } from "#src/platform/html/static-server-actions";
 import { appendDroppedExportReferences } from "#src/platform/html/dropped-export-references";
 
 /**
@@ -19,5 +19,10 @@ export async function disableServerForms({ report }: { report: ExportReport }, _
     await writeFile(path.join(report.outputDir, route.outputFile), route.data);
     disabled.push(...result.removed);
   }
-  return appendDroppedExportReferences({ report, added: disabled });
+  const withReferences = appendDroppedExportReferences({ report, added: disabled });
+  if (disabled.length === 0) return withReferences;
+  return { ...withReferences, warnings: [...(report.warnings ?? []), {
+    code: "STATIC_HOST_SERVER_ROUTES", message: "These routes need a server and are disabled in this export.",
+    paths: disabledServerRoutes({ references: disabled }),
+  }] };
 }

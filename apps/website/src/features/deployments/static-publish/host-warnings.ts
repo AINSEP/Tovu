@@ -1,4 +1,4 @@
-import { rewriteStaticServerActions } from "#src/platform/html/static-server-actions";
+import { disabledServerRoutes, rewriteStaticServerActions } from "#src/platform/html/static-server-actions";
 import { appendDroppedExportReferences } from "#src/platform/html/dropped-export-references";
 import type { ExportReport } from "@tovu/contracts/export-report";
 
@@ -21,7 +21,7 @@ function disablePublishServerActions({ report }: { report: ExportReport }): { re
 
 /** Keep every disabled server route in the warning even when it occurs on many exported pages. */
 function serverActionWarning({ actions }: { actions: Reference[] }, _optional = {}): string | undefined {
-  const routes = [...new Set(actions.map(({ url }) => url))];
+  const routes = disabledServerRoutes({ references: actions });
   if (routes.length === 0) return undefined;
   return `These actions need a server and are disabled on the published site: ${routes.join(", ")}.`;
 }

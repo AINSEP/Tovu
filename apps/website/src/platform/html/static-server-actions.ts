@@ -9,6 +9,11 @@ type Reference = ExportReport["droppedReferences"][number];
 type Page = ExportReport["routes"]["succeeded"][number];
 type Node = ReturnType<typeof sourceEdits.elements>[number];
 
+/** Report each disabled route once even when many exported pages use it. */
+export function disabledServerRoutes({ references }: { references: readonly Reference[] }, _optional = {}): string[] {
+  return [...new Set(references.map(reference => reference.url))];
+}
+
 /** The publishing adapter can attach a receiver only to native form submissions. */
 function publishForm({ action, base, basePath }: { action: string; base: URL; basePath?: string }): boolean {
   if (!URL.canParse(action, base)) return false;
