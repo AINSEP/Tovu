@@ -1120,3 +1120,16 @@ test("AG-UI rejection records bounded reason, status and the upstream incident r
     vi.unstubAllGlobals();
   }
 });
+
+test("the normal AG-UI transport displays the server's recorded incident ID", async () => {
+  const errorId = "ERR-ABCD-EF01-2345-6789";
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({
+    error: { code: "UPSTREAM_UNAVAILABLE", message: "The agent could not start.", details: { errorId } },
+  }, { status: 503 })));
+  try {
+    await expect(agUiRunClient.startAgUiRun({ input: { history: HISTORY, signal: new AbortController().signal }, handlers: handlers() }, {}))
+      .rejects.toMatchObject({ status: 503, message: `The assistant connection stopped. Send the message again. (error ${errorId})` });
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
