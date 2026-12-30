@@ -258,10 +258,14 @@ describe("AssistantDock Chat settings", () => {
     // personal MCP; the master reads ON because every capability is ON (see assistantCliPermissions).
     await waitFor(() => expect(within(modal).getByRole("switch", { name: "Bash/shell" })).toBeEnabled());
     expect(within(modal).getByRole("switch", { name: "Full CLI access" })).toBeChecked();
-    for (const name of ["Your MCP servers", "Bash/shell", "File edit/write", "Subagents/Task", "Your skills and settings", "Web fetch/search", "Workflows", "Your shell environment"]) {
+    for (const name of ["Your MCP servers", "Bash/shell", "File edit/write", "Your skills and settings", "Web fetch/search", "Workflows", "Your shell environment"]) {
       expect(within(modal).getByRole("switch", { name })).toBeChecked();
     }
     for (const toggle of within(modal).getAllByRole("switch")) expect(toggle).toBeEnabled();
+    // Engine 0.7.65 moved the subagents switch to the Agent behavior tab, under this name.
+    await userEvent.setup().click(within(modal).getByRole("tab", { name: "Agent behavior" }));
+    expect(within(modal).getByRole("switch", { name: "Use multiple agents" })).toBeChecked();
+    expect(within(modal).getByRole("switch", { name: "Use multiple agents" })).toBeEnabled();
   });
 
   // Regression (owner, 2026-10-17): an env kill switch made the server project every switch OFF
@@ -271,10 +275,12 @@ describe("AssistantDock Chat settings", () => {
     const modal = await openPermissions(userEvent.setup());
     expect(await within(modal).findByText("Turned off on this computer by TOVU_AGENT_FORBID_BASH.")).toBeInTheDocument();
     const permissions = within(modal).getAllByRole("switch");
-    expect(permissions.length).toBeGreaterThanOrEqual(9); // the master and its eight capabilities
+    // Engine 0.7.65 shows one capability, subagents, on the behavior tab; its lock is checked below.
+    expect(permissions.length).toBeGreaterThanOrEqual(8); // the master and its eight capabilities
     for (const toggle of permissions) expect(toggle).toBeDisabled();
     // Always on is not a permission: it has its own host lock, so this env lock leaves it usable.
     await userEvent.setup().click(await within(modal).findByRole("tab", { name: "Agent behavior" }));
     expect(await within(modal).findByRole("switch", { name: /Always on/i })).toBeEnabled();
+    expect(within(modal).getByRole("switch", { name: "Use multiple agents" })).toBeDisabled();
   });
 });

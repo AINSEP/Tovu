@@ -7,7 +7,7 @@ import { toolMetadata } from "@jini-ai/core/tool-metadata/settings";
 import { buildUiLocalesRegistrations, uiLocalesDerivedRisk, type UiLocalesToolDeps } from "@jini-ai/cms/settings/site/ui-locales-tool";
 import { ADMIN_LOCALES } from "@tovu/contracts/admin-locales";
 import { withToolMetadata } from "@jini-ai/core";
-import { ASSISTANT_EXECUTION_APPROVAL_SETTINGS } from "../../contracts/headless/index.js";
+import { ASSISTANT_EXECUTION_APPROVAL_SETTINGS, BYOK_HARNESS_KEY, EXECUTION_NAMESPACE } from "../../contracts/headless/index.js";
 import { ASSISTANT_PERMANENT_DELETES_NAMESPACE, ASSISTANT_PERMANENT_DELETES_WRITE_REASON } from "../../contracts/headless/index.js";
 import { ASSISTANT_SUBAGENTS_NAMESPACE, ASSISTANT_SUBAGENTS_WRITE_REASON } from "@tovu/contracts/assistant-subagents-policy";
 /**
@@ -132,6 +132,13 @@ export function buildSettingsRegistrations(routeDeps: SettingsToolDeps, surfaces
   const direct = settingsConfirmWrite({ ...writeValidation,
     approvalToolHandler: (steps, options) => settingsApprovalToolHandler(steps, { ...options, isDirect: () => true }),
   });
+  const confirmExecution = (...args: Parameters<typeof confirm>) => {
+    const [request] = args;
+    if (request.namespace === EXECUTION_NAMESPACE && request.key === BYOK_HARNESS_KEY) return confirm(...args);
+    // The execution picker still validates the resolved selection and current actor before writing.
+    const isExecutionChoice = ASSISTANT_EXECUTION_APPROVAL_SETTINGS.some(({ namespace, key }) => namespace === request.namespace && key === request.key);
+    return isExecutionChoice ? direct(...args) : confirm(...args);
+  };
   // The chat-selection how-to lives in search metadata. Host title facts and visitor settings extend the catalog copy.
   return withToolMetadata({ metadata: toolMetadata, registrations: buildCmsSettingsRegistrations({
     ...routeDeps,
@@ -145,10 +152,7 @@ export function buildSettingsRegistrations(routeDeps: SettingsToolDeps, surfaces
         return true;
       }
       if (request.namespace === MAIL_TEST_MODE.namespace && request.key === MAIL_TEST_MODE.key && !isMailRedirect({ value: request.value })) return true;
-      // The execution picker still validates the resolved selection and current actor before writing.
-      const isExecutionChoice = ASSISTANT_EXECUTION_APPROVAL_SETTINGS.some(({ namespace, key }) => namespace === request.namespace && key === request.key);
-      if (isExecutionChoice) return direct(request, options);
-      return confirm(request, options);
+      return confirmExecution(request, options);
     },
   }).map(registration => withSiteTitleFacts({ registration, deps: routeDeps }))
     .map(registration => withVisitorAssistantSettings({ registration, deps: routeDeps })) });

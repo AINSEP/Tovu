@@ -18,7 +18,7 @@ import { createChatDeleteScope } from "../../../../assistant/permanent-delete-to
 import { createAssistantToolExecutor } from "../../../../assistant/tool-recovery-preset.js";
 import { applyToolApprovalPolicy } from "../../../../assistant/tool-approval-policy.js";
 import { isChatToolAllowed } from "../../../../assistant/assistant-permanent-deletes-policy.js";
-import { PERMANENT_DELETE_TOOLS } from "../../../../contracts/headless/index.js";
+import { PERMANENT_DELETE_TOOLS, unavailableFrontendToolIds } from "../../../../contracts/headless/index.js";
 import type { AssistantPermanentDeletesPolicy } from "@jini-ai/core/contracts/site/headless-assistant-permanent-deletes-policy";
 import { statementsFor, daemonInitializer, evaluateDaemonExpression } from "./helpers/daemon-source.js";
 import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
@@ -97,7 +97,7 @@ function hostFixture({ descriptor = {}, delegate, humanApproval = false, bounded
   });
   const runCredentials = createRunScopedCredentials({ principalOfLiveRun: ({ runId }) => principals.get(runId) });
   const bridgeInjection = evaluateDaemonExpression<McpJsonInjectionOptions>(daemonInitializer("bridgeInjection", statementsFor("agent-daemon-scope-runtime.ts", "createScopeBridge")), {
-    registry, visibleRegistry, orderStartupToolIds, mintRunCredential: (runId: string) => runCredentials.mint({ runId }, {}), daemonUrl: "http://127.0.0.1:4419",
+    registry, visibleRegistry, orderStartupToolIds, unavailableFrontendToolIds, frontendControl: { toolRegistrations: [], advertisesTool: () => false }, mintRunCredential: (runId: string) => runCredentials.mint({ runId }, {}), daemonUrl: "http://127.0.0.1:4419",
     // Why: the host's initializer calls this with the real `({ daemonUrl, mintRunCredential }, { runtime })` object args.
     resolveMcpJsonInjection: ({ daemonUrl, mintRunCredential }: { daemonUrl: string; mintRunCredential: (runId: string) => string }) => resolveMcpJsonInjection({ daemonUrl, mintRunCredential },
       { runtime: { execPath: process.execPath, electronVersion: undefined, env: {} } }),

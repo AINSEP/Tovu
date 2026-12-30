@@ -18,7 +18,7 @@ import { PersonalMcpChatControl } from "../../features/ai-assistant/PersonalMcpC
 import { useAdminLocale } from "../../hooks/use-admin-locale.hooks";
 import { useDockAgentPermissions, useWiredAssistantSubagentsSettings } from "../../features/ai-assistant/hooks/use-admin-subagents.hooks";
 import { lookupOwnedConversation } from "../../features/routines/use-conversation-deep-link";
-import { defaultAssistantChatsPort, useDockChatCleanup } from "../../hooks/assistant-chats-dependencies.hooks";
+import { defaultAssistantChatsPort, useDockChatCleanup, useSharedConversationRefreshSignal } from "../../hooks/assistant-chats-dependencies.hooks";
 import { useDockRendererRegistry } from "./hooks/use-dock-renderer-registry.hooks";
 import { useForkFromMessage } from "./hooks/fork-from-message.hooks";
 import { agUiApprovalPoster } from "../../lib/assistant-transport-ag-ui";
@@ -69,7 +69,7 @@ const DockShell = bindAssistantDockShell({
       useChatSettingsDialog, useDockAgentPermissions, useExecutionConfig, useDockExecutionPolicy: useTovuDockExecution, useByokRuntimeSeam,
       useLocalCliSelectionSeam, useChatsSeam, useAssistantTransport: useTovuAssistantTransport, useAttachmentUploaderSeam, useAttachmentValidatorSeam,
       useSkillInstall, useRuntimeAccess, useAgentsPlaceholder, useComposerCapabilitiesSeam, useDiscoverySelect: useComposerDiscoverySelect,
-      useComposerVoiceInput: useDockComposerVoiceInput, usePrewarm: useTovuLocalCliDaemonPrewarm, useDropBridge: useFolderDropBridge },
+      useComposerVoiceInput: useDockComposerVoiceInput, useConversationRefreshSignal: useSharedConversationRefreshSignal, usePrewarm: useTovuLocalCliDaemonPrewarm, useDropBridge: useFolderDropBridge },
     deps: { agUiApprovals: agUiApprovalPoster, translateMedia, legacyManifestNames: TOVU_LEGACY_MANIFEST_NAMES, createExecutionPort,
       selectedAgentWarning, nativeFolderPickerDeps, MESSAGE_CHANGE_DEPS: { isTerminalRunStatus }, publishMessages: (messages) => window.__tovuAssistantMessages = messages,
       resolveAssistantConversationTitle, defaultAssistantChatsPort, lookupOwnedConversation, assistantTitleKey: "Tovu assistant" },

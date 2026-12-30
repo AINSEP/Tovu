@@ -96,6 +96,13 @@ import type { InternalRouteTarget } from "./tool-execution-caller-express.js";
 import type { AttachmentLookup } from "@jini-ai/daemon/http";
 
 import { handleTurn, rememberByokSources, type ByokTurnContext, type LiveByokToolRun } from "./assistant-byok-turn.js";
+import { createBuiltinByokExecutor, type ByokExecutor } from "./assistant-byok-execution.js";
+import { createOpenCodeByokExecutor } from "./assistant-opencode.js";
+import { LOCAL_BYOK_HARNESS } from "#src/contracts/headless/index";
+import { readByokHarness, readByokProviderSettings } from "#src/assistant/execution-mode-settings";
+import { isHostedAssistantRuntime } from "@tovu/contracts/assistant-native-fallbacks";
+import { resolveHostSignals } from "#src/features/agent-plugins/host-signals";
+import { readAssistantRunToolPolicy } from "#src/server/inbound/assistant/assistant-run-tool-policy";
 import { DEFAULT_AGENT_ID } from "#src/server/inbound/assistant/default-agent-id";
 
 export const BYOK_TURN_PATH = "/api/admin/v1/assistant/byok-turn";
@@ -116,6 +123,7 @@ export const BYOK_TURN_PATH = "/api/admin/v1/assistant/byok-turn";
  */
 interface AssistantByokModuleHandle extends ServerModuleHandle {
   readonly toolSurface: AdminCommandSurface;
+  readonly shutdownNativeApiTurns: (required: Record<string, never>, optional?: Record<string, never>) => Promise<void>;
   readonly shutdownDesktopSiteTools: (required: Record<string, never>, optional?: Record<string, never>) => Promise<void>;
   /** Mounts the agent daemon's tool RPC over `toolSurface` (`assistant-tool-exec.ts`). */
   readonly registerToolExecRoutes: (required: { readonly router: InternalRouteTarget }) => void;
@@ -179,7 +187,7 @@ function withByokApprovalMemory({ routeDeps }: { routeDeps: RouteDeps & AdminCom
  * @param optional.federationConnect Existing transport port, forwarded for hermetic federation tests. */
 export function createAssistantByokModule(
   { routeDeps, reporter }: { routeDeps: RouteDeps & AdminCommandSurfaceDeps; reporter: ErrorReporter },
-  { toolSurface, attachmentLookup, federationConnect, localAccess: control, routines, routineApprovalReceiptsFor, siteStorage, runProvider, followPluginChanges, createAutomaticRuns = createAutomaticPluginRuns }: { toolSurface?: AdminCommandSurface; attachmentLookup?: AttachmentLookup; siteStorage?: SiteStoragePort; runProvider?: ByokTurnContext["runProvider"]; createAutomaticRuns?: typeof createAutomaticPluginRuns;
+  { toolSurface, attachmentLookup, federationConnect, localAccess: control, routines, routineApprovalReceiptsFor, siteStorage, runProvider, followPluginChanges, createAutomaticRuns = createAutomaticPluginRuns }: { toolSurface?: AdminCommandSurface; attachmentLookup?: AttachmentLookup; siteStorage?: SiteStoragePort; runProvider?: Parameters<typeof createBuiltinByokExecutor>[0]["runProvider"]; createAutomaticRuns?: typeof createAutomaticPluginRuns;
     federationConnect?: NonNullable<Parameters<typeof createAdminCommandSurface>[1]>["federationConnect"];
     /** `false` for an app built for one check or export: its tool registry must not stay subscribed to the site's plugin changes. */
     followPluginChanges?: boolean;
@@ -218,34 +226,80 @@ export function createAssistantByokModule(
   });
   // Reuse the server's admission-aware adapters. No daemon federation or second registrar:
   // both catalog demand and execution await this same server surface's lazy startup.
-  serverFederation = createAssistantServerFederation({ toolSurface: resolvedToolSurface }, { reporter, lowerLocal: change => lowerLocal(change, { liveToolRuns, resolvedToolSurface, automaticPluginRuns }) });
+  const lowerByokToolAccess = (change: ToolAccessChange) => lowerLocal(change, { liveToolRuns, resolvedToolSurface, automaticPluginRuns });
+  serverFederation = createAssistantServerFederation({ toolSurface: resolvedToolSurface }, { reporter, lowerLocal: lowerByokToolAccess });
   const runStore = routeDeps.chatRunLedger.durable;
   if (runStore) assistantRunFinalizerFor({ ledger: routeDeps.chatRunLedger, tracker: routeDeps.tracker, observability: routeDeps.observability,
     onAttemptEnded: async ({ runId }) => {
       await findLiveSiteToolRun({ runId, runStore, workspaceId: routeDeps.workspaceId, plugins: { controller: automaticPluginRuns } });
     },
   }, {});
-  const credentialPort = createStoredExecutionCredentialPort({
+  const credentials = {
     repo: routeDeps.adminExecutionCredentialRepo,
     sealer: routeDeps.siteAssistantSecretSealer,
-    separateProviderKeys: ({ principalId }) => readSeparateProviderKeys({ deps: routeDeps, principalId }),
-  });
+    separateProviderKeys: ({ principalId }: { principalId: string }) => readSeparateProviderKeys({ deps: routeDeps, principalId }),
+  };
+  const selectExecution = bindByokExecution({ routeDeps, resolvedToolSurface, credentials, runProvider });
 
-  return byokModuleHandle({ localAccess, context: { routeDeps, reporter, resolvedToolSurface, automaticPluginRuns, credentialPort, liveToolRuns, ...(runProvider ? { runProvider } : {}) }, serverFederation });
+  return byokModuleHandle({ localAccess, context: { routeDeps, reporter, resolvedToolSurface, automaticPluginRuns, liveToolRuns, selectExecution }, serverFederation, lowerByokToolAccess });
 }
 
-function byokModuleHandle({ localAccess, context, serverFederation }: {
+const nativeExecutionBlocked: ByokExecutor = async ({ onFailure }) => {
+  onFailure({ error: new Error("The selected engine needs existing native tool access."),
+    displayMessage: "This execution engine needs the site's Full CLI permissions. Use the built-in engine or review Full CLI access." });
+  return { stopReason: "error" };
+};
+
+async function hasNativeByokAccess({ routeDeps, principalId, agentId }: { routeDeps: RouteDeps; principalId: string; agentId: string }) {
+  const { nativeCapabilities } = await readAssistantRunToolPolicy({ deps: routeDeps, principalId, env: process.env, agentId,
+    getDef: ({ id }) => getAgentDef({ id }) ?? null });
+  const { shell, fileWrite, subagents, web, workflows } = nativeCapabilities;
+  return [shell, fileWrite, subagents, web, workflows].every(Boolean);
+}
+
+function bindByokExecution({ routeDeps, resolvedToolSurface, credentials, runProvider }: {
+  routeDeps: RouteDeps;
+  resolvedToolSurface: AdminCommandSurface;
+  credentials: Parameters<typeof createStoredExecutionCredentialPort>[0];
+  runProvider: Parameters<typeof createBuiltinByokExecutor>[0]["runProvider"];
+}): ByokTurnContext["selectExecution"] {
+  const builtin = { execute: createBuiltinByokExecutor({ runProvider }), credentialPort: createStoredExecutionCredentialPort(credentials) };
+  const local = createOpenCodeByokExecutor(resolvedToolSurface);
+  return async ({ principalId }) => {
+    const env = process.env;
+    const required = { deps: routeDeps, principalId };
+    if (await readByokHarness(required) !== LOCAL_BYOK_HARNESS) return builtin;
+    if (isHostedAssistantRuntime({ env }, { hostSignals: resolveHostSignals({ env }) })) return builtin;
+    const providerSettings = await readByokProviderSettings(required);
+    const execute: ByokExecutor = async turn => {
+      // Read the same native grants as a CLI run after the turn has registered for withdrawal.
+      const allowed = await hasNativeByokAccess({ routeDeps, principalId, agentId: LOCAL_BYOK_HARNESS });
+      if (turn.abort.signal.aborted) return { stopReason: "cancelled" };
+      return (allowed ? local : nativeExecutionBlocked)(turn);
+    };
+    return { execute, credentialPort: createStoredExecutionCredentialPort(credentials, { providerSettings }), nativeAgentId: LOCAL_BYOK_HARNESS };
+  };
+}
+
+function byokModuleHandle({ localAccess, context, serverFederation, lowerByokToolAccess }: {
   localAccess: (LocalAccessToolHost & LocalAccessShell) | undefined;
   context: ByokTurnContext; serverFederation: ReturnType<typeof createAssistantServerFederation>;
+  lowerByokToolAccess: NonNullable<RouteDeps["lowerByokToolAccess"]>;
 }, _optional = {}): AssistantByokModuleHandle {
   const { routeDeps, reporter, resolvedToolSurface, automaticPluginRuns } = context;
   let desktopTools: ReturnType<typeof registerLazyDesktopSiteToolRoutes> | undefined;
   return {
     name: "assistant-byok",
     toolSurface: resolvedToolSurface,
+    shutdownNativeApiTurns: async (_required, _optional = {}) => {
+      const native = [...context.liveToolRuns.values()].filter(run => run.agentId === LOCAL_BYOK_HARNESS);
+      for (const run of native) run.abort.abort();
+      await Promise.all(native.map(run => run.done));
+    },
     shutdownDesktopSiteTools: async (_required, _optional = {}) => { await desktopTools?.close({}); },
     activateServerFederation: ({ router }) => {
       routeDeps.externalMcpAdmissions = serverFederation.admissions;
+      routeDeps.lowerByokToolAccess = lowerByokToolAccess;
       serverFederation.registerRosterListener({}, {});
       registerDesktopMcpHandoff({ router, runtime: desktopMcpRuntime, reload: async () => {
         await serverFederation.reload({}, {});

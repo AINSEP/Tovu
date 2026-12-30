@@ -114,6 +114,7 @@ const TOVU_DEPLOY_EXAMPLE: AgentPluginListRow = {
  */
 function fakeController(overrides: Partial<AgentPluginsController> = {}): AgentPluginsController {
   return {
+    publisherNotice: null,
     agentPlugins: [SITE_COMPLIANCE, TOVU_DEPLOY_EXAMPLE],
     error: null,
     toggleError: null,
@@ -648,6 +649,7 @@ describe("AgentPlugins inspector (stateful)", () => {
     // state must actually change across a user interaction, not just describe one fixed snapshot.
     const [inspectedPlugin, setInspectedPlugin] = useState<InspectedAgentPlugin | null>(null);
     return {
+      publisherNotice: null,
       agentPlugins: [SITE_COMPLIANCE],
       error: null,
       toggleError: null,

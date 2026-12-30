@@ -28,6 +28,7 @@ import { buildMembersRegistrations, type MembersToolRuntimeDeps as MembersToolDe
 import { membersAgentToolCatalog } from "@jini-ai/user-management/members/agent-tools";
 import { contentReadVocabulary } from "#src/contracts/core/tool-metadata/content-read";
 import { approvedToolExchange } from "#src/assistant/__tests__/fixtures/approved-tool-exchange";
+import { applyToolApprovalPolicy } from "#src/assistant/tool-approval-policy";
 import { membersMailTransport } from "../mail-transport.js";
 import { InMemoryPrincipalRepo } from "@jini-ai/user-management/server";
 import { MemberConflictError, MemberAuthError } from "@jini-ai/user-management/members/types";
@@ -68,8 +69,10 @@ function makeRouteDeps(options: { allow?: boolean; allowEveryRequest?: boolean }
 async function buildHarness(routeDeps: MembersToolDeps) {
   const registry = createToolRegistry({});
   const { approvalToolHandler, surfaces, confirm } = approvedToolExchange({ principalId: PRINCIPAL_ID, toolId: "members_request_magic_link" });
-  for (const registration of buildMembersRegistrations({ ...routeDeps, approvalToolHandler, catalog: membersAgentToolCatalog, hostReads: contentReadVocabulary, mailTransport: membersMailTransport }, surfaces)) {
+  for (const built of buildMembersRegistrations({ ...routeDeps, approvalToolHandler, catalog: membersAgentToolCatalog, hostReads: contentReadVocabulary, mailTransport: membersMailTransport }, surfaces)) {
     // Retain the real bridge emission before the fixture answers the parked exchange.
+    // The host wrapper, as the product composes it: it drops the engine's unanswerable executor gate.
+    const registration = applyToolApprovalPolicy({ registration: built, surfaces });
     registry.register({ ...registration, handler: (ctx, options) => registration.handler(ctx, {
       ...options, emitSurface: async surface => { await options?.emitSurface?.(surface); await confirm(surface); },
     }) });

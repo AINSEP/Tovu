@@ -92,9 +92,9 @@ export function useAgentsLoader(
  * overlapping callers reuse one transport instead of each starting their own fetch. Health checks
  * bypass the provider's connectivity gate: the browser's internet flag says nothing about the local daemon.
  *
- * `@jini-ai/chat/react`'s `useChatPaneRuntimeInventory` polls `daemonOnline` on a bare
- * `window.setInterval` every 5s while the tab is visible (0.3.11+ pauses it while hidden), and its
- * own de-dup (`useLatestOperation`) only ignores a STALE RESULT — it never
+ * While the tab is visible, `useChatPaneRuntimeInventory` checks healthy daemons once a minute
+ * and retries offline daemons every five seconds. Its own de-dup (`useLatestOperation`) only
+ * ignores a stale result — it never
  * aborts the underlying fetch. Under connection-pool exhaustion, a `fetch` that queues forever
  * previously meant a brand new permanently-stuck request was added on every single tick, an
  * unbounded leak for as long as the tab stayed open (see

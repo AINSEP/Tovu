@@ -128,7 +128,7 @@ async function attachPage({ document, send, signal, state, beforeNavigate, navig
   let sessionId: string | undefined;
   const driver = createDomPageDriver({ root, pages }, { publication, deferSubmit: ({ execute }) => { state.deferredSubmission = execute; } });
   const bridge = createFrontendSessionBridge({ baseUrl: '', endpointPrefix: '/api/site-assistant/frontend-sessions', fetch: send,
-    headers: credentials, openStream: ({ url }) => openFetchFrontendStream({ url, headers: credentials }, { fetch: send }) }, {
+    headers: credentials, openStream: ({ url, headers }) => openFetchFrontendStream({ url, headers: () => headers ?? credentials() }, { fetch: send }) }, {
     maxResponseBytes: 96_000, page: createDriverPagePort({ driver }), capabilityIds: PAGE_CAPABILITIES.map(capability => capability.id),
     preparePageInput: ({ action }) => preparePageInput({ action, publication, pages, state }),
     ...createResponseHooks({ state, beforeNavigate, navigateWhenReady }),

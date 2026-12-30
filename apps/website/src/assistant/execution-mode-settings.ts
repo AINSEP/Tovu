@@ -1,3 +1,4 @@
+import { EXECUTION_NAMESPACE, BYOK_HARNESS_KEY, BUILTIN_BYOK_HARNESS, LOCAL_BYOK_HARNESS } from "../contracts/headless/index.js";
 import { EXECUTION_PROVIDER_KEYS_KEY } from "@tovu/contracts/execution-provider-keys";
 import type { UUID } from "@jini-ai/core/primitives";
 import { VENDOR_API_BASE_URLS } from "@jini-ai/integrations/media-providers/catalog";
@@ -5,7 +6,9 @@ import { ASSISTANT_PERMANENT_DELETES_NAMESPACE, ASSISTANT_PERMANENT_DELETES_KEY 
 import { ASSISTANT_SUBAGENTS_NAMESPACE, ASSISTANT_SUBAGENTS_KEY, ASSISTANT_CLI_PERMISSIONS_KEY } from "@tovu/contracts/assistant-subagents-policy";
 import { CHAT_HISTORY_COMPACTION_NAMESPACE, CHAT_HISTORY_COMPACTION_KEY } from "@tovu/contracts/assistant-chat-history-policy";
 import { ASSISTANT_LIVE_CHATS_NAMESPACE, ASSISTANT_ALWAYS_ON_KEY, ASSISTANT_STOP_ON_EXIT_KEY } from "@tovu/contracts/assistant-live-chat-policy";
-import { SCOPE_BIT } from "@jini-ai/core/settings";
+import { orFallback } from "@jini-ai/core/errors/idioms";
+import type { ResolvedProviderCredential } from "@jini-ai/agent-runtime/providers/credentials";
+import { SCOPE_BIT, type SettingsRepoPort, type getEffective } from "@jini-ai/core/settings";
 import { type EnsureSettingDefinitionsDeps, type SettingDefinitionSpec } from "../features/settings/index.js";
 
 /**
@@ -48,8 +51,6 @@ import { type EnsureSettingDefinitionsDeps, type SettingDefinitionSpec } from ".
  * Personal API keys are stored separately through the server-side vault.
  */
 
-/** SPEC-007 namespace holding the non-secret execution-mode keys. */
-const EXECUTION_NAMESPACE = "core.execution";
 export const LOCAL_CLI_AGENT_SETTING = { namespace: EXECUTION_NAMESPACE, key: "localCli.agentId" } as const;
 
 /**
@@ -68,9 +69,12 @@ export const LOCAL_CLI_AGENT_SETTING = { namespace: EXECUTION_NAMESPACE, key: "l
  * real user-entered cap.
  */
 const MAX_TOKENS_UNSET_SENTINEL = 0;
+/** The provider APIs a saved setting may name; the first is the default. */
+const BYOK_PROTOCOLS = ["anthropic", "openai", "azure", "google"] as const;
 
 type ExecutionSettingKey =
   | "mode"
+  | typeof BYOK_HARNESS_KEY
   | "byok.protocol"
   | "byok.providerId"
   | "byok.baseUrl"
@@ -90,10 +94,11 @@ type ExecutionSettingKey =
  *  admit a user override: each person's picker inherits the existing workspace default. */
 const EXECUTION_DEFINITIONS: readonly SettingDefinitionSpec<ExecutionSettingKey>[] = [
   { key: EXECUTION_PROVIDER_KEYS_KEY, schema: { type: "boolean" }, defaultValue: true, scopes: SCOPE_BIT.user },
+  { key: BYOK_HARNESS_KEY, schema: { type: "enum", values: [BUILTIN_BYOK_HARNESS, LOCAL_BYOK_HARNESS] }, defaultValue: BUILTIN_BYOK_HARNESS, scopes: SCOPE_BIT.user },
   { key: "mode", schema: { type: "enum", values: ["local-cli", "byok"] }, defaultValue: "local-cli" },
   {
     key: "byok.protocol",
-    schema: { type: "enum", values: ["anthropic", "openai", "azure", "google"] },
+    schema: { type: "enum", values: [...BYOK_PROTOCOLS] },
     defaultValue: "anthropic",
   },
   // `null` selects the custom/manual endpoint rather than a preset (mirrors
@@ -220,4 +225,41 @@ export async function ensureExecutionSettingDefinitions(
       { key: "riskAcknowledgment", schema: { type: "json" }, defaultValue: {} }],
     systemPrincipalId: input.systemPrincipalId,
   });
+}
+
+export type ByokProviderSettings = Pick<ResolvedProviderCredential, "protocol" | "baseUrl" | "model" | "maxTokens"> & { providerId?: string | null };
+
+type ExecutionPreferenceInput = {
+  deps: { settingsRepo: SettingsRepoPort; getEffective: typeof getEffective; settingsUiTabsReady: Promise<void>; workspaceId: string };
+  principalId: string;
+};
+
+async function readExecutionPreference({ deps, principalId, key }: ExecutionPreferenceInput & { key: ExecutionSettingKey }) {
+  return deps.getEffective({ deps: { repo: deps.settingsRepo }, namespace: EXECUTION_NAMESPACE, key,
+    scopeContext: { workspaceId: deps.workspaceId, principalId },
+  });
+}
+
+function providerProtocol(value: unknown): ByokProviderSettings["protocol"] {
+  return BYOK_PROTOCOLS.find(protocol => protocol === value) ?? BYOK_PROTOCOLS[0];
+}
+
+/** An absent preference reads as the built-in engine, including sites whose ledger predates it. */
+export async function readByokHarness(required: ExecutionPreferenceInput, _optional = {}) {
+  return orFallback({ work: async () => {
+    await required.deps.settingsUiTabsReady;
+    const selected = await readExecutionPreference({ ...required, key: BYOK_HARNESS_KEY });
+    return selected?.sourceLayer === "user" && selected.value === LOCAL_BYOK_HARNESS ? LOCAL_BYOK_HARNESS : BUILTIN_BYOK_HARNESS;
+  }, fallback: BUILTIN_BYOK_HARNESS, step: "Read assistant execution engine" });
+}
+
+/** The selected engine uses the current settings and the personal key bound to that endpoint. */
+export async function readByokProviderSettings(required: ExecutionPreferenceInput, _optional = {}): Promise<ByokProviderSettings> {
+  const keys = ["byok.protocol", "byok.baseUrl", "byok.model", "byok.maxTokens", "byok.providerId"] as const;
+  const [protocol, baseUrl, model, maxTokens, providerId] = await Promise.all(keys.map(async key => (await readExecutionPreference({ ...required, key }))?.value));
+  return { protocol: providerProtocol(protocol), model: typeof model === "string" ? model : "",
+    ...(typeof baseUrl === "string" && baseUrl.trim() ? { baseUrl: baseUrl.trim() } : {}),
+    ...(providerId === null || typeof providerId === "string" ? { providerId } : {}),
+    ...(typeof maxTokens === "number" && maxTokens > 0 ? { maxTokens } : {}),
+  };
 }

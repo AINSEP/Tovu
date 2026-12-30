@@ -2,6 +2,9 @@ import type { ChatCleanupPreview, ChatCleanupResult } from "@jini-ai/chat/react/
 import { decodeApiError } from "@jini-ai/protocol";
 import { createConditionalHistoryRead } from "@jini-ai/chat/transports/http";
 import type { ChatMessage } from "@jini-ai/chat/core";
+import { startBrowserStream, type BrowserStreamPorts } from "@jini-ai/admin/shell/lib/browser-stream";
+import { WORKSPACE_ID } from "@jini-ai/admin/shell/lib/admin-http/config";
+import { adminBrowserStreamPorts } from "./shell-collaborators";
 import { adminFailureChannel, publishAdminFailure } from "./admin-failure-channel";
 import { ApiError, authenticatedAdminRequest, redactAdminErrorText, type AuthenticatedAdminRequestOptions } from "./admin-http/request";
 
@@ -110,6 +113,32 @@ const readHistory = createConditionalHistoryRead({ read: async ({ conversationId
 
 export async function loadMessages({ conversationId }: { conversationId: string }, _optional: Record<string, never> = {}): Promise<ChatMessage[]> {
   return readHistory({ conversationId });
+}
+
+type MessageEventSource = Pick<EventSource, "addEventListener" | "close">;
+
+function watchMessages({ source, signal }: { source: MessageEventSource; signal: () => void }): () => void {
+  source.addEventListener("open", signal);
+  source.addEventListener("message", signal);
+  return () => source.close();
+}
+
+/** Share one owner feed across chats and re-read after connection handoff or reconnect. */
+export function subscribeMessages({ conversationId, onChange }: { conversationId: string; onChange: () => void }, {
+  principalId, ports, open = (url: string) => new EventSource(url),
+}: { principalId?: string; ports?: BrowserStreamPorts; open?: (url: string) => MessageEventSource } = {}): () => void {
+  if (typeof EventSource !== "function") return () => {};
+  if (!principalId) {
+    return watchMessages({ source: open(`${CHAT_BASE_PATH}/${encodeURIComponent(conversationId)}/messages?watch=1`), signal: onChange });
+  }
+  const stop = startBrowserStream({
+    key: `saved-chats:${WORKSPACE_ID}:${principalId}`,
+    connect: ({ emit }) => watchMessages({ source: open(`${CHAT_BASE_PATH}?watch=1`), signal: () => emit({ frame: true }) }),
+    receive: onChange,
+  }, { ports: ports ?? adminBrowserStreamPorts(), scope: "origin" });
+  // A follower can join an already-open stream after its initial history read.
+  onChange();
+  return stop;
 }
 
 export async function saveMessage({ conversationId, message }: { conversationId: string; message: ChatMessage }, _optional: Record<string, never> = {}): Promise<void> {

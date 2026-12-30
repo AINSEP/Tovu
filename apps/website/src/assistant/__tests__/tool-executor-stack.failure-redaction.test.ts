@@ -42,7 +42,8 @@ import { createComposedIncidentReporter, createRouteIncidentReporter } from "#sr
 const WORKSPACE_ID = "ws-failure-redaction";
 const RUN: RunRef = { id: "run-failure-redaction" };
 const PRINCIPAL: Principal = { id: "principal-failure-redaction" };
-const FIXED_ID = "ERR-1111-2222-3333-4444";
+// Hex letters, like a real random id: an all-digit id can read as a card number and be masked.
+const FIXED_ID = "ERR-1A2B-3C4D-5E6F-7A8B";
 
 const STRIPE_KEY = ["sk", "live", ""].join("_") + "Ab3".repeat(8);
 const GHP_TOKEN = "ghp_" + "a1".repeat(18);

@@ -127,7 +127,7 @@ test("resend-confirmation: a subscriber with no directory contact gets a 200 but
 
   const res = await fetch(`${baseUrl}${PATH("sub-1")}`, { method: "POST" });
   assert.equal(res.status, 200);
-  assert.deepEqual(await res.json(), { delivered: false }, "the operator sees that no email was sent");
+  assert.deepEqual(await res.json(), { delivered: false, reason: "no_contact" }, "the operator sees that no email was sent, and why");
   assert.deepEqual(
     await deps.newsletterConfirmationTokenRepo.findUnconsumedBySubscription({ workspaceId: WORKSPACE_ID, subscriptionId: "sub-1" }),
     []

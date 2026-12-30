@@ -29,7 +29,7 @@ import type { RouteDeps } from "#src/server/routes/types";
  * Tovu's audited settings write; each grant gets its namespaces, copy and host services.
  */
 
-export type AssistantOwnerGrantDeps = Pick<RouteDeps, "workspaceId" | "authorize" | "settingsReady" | "settingsUiTabsReady" | "settingsRepo" | "clock" | "idGen" | "principalRepo" | "ownerPrincipalId" | "getEffective">;
+export type AssistantOwnerGrantDeps = Pick<RouteDeps, "workspaceId" | "authorize" | "settingsReady" | "settingsUiTabsReady" | "settingsRepo" | "clock" | "idGen" | "principalRepo" | "ownerPrincipalId" | "getEffective" | "lowerByokToolAccess">;
 
 /** The unexpected-failure options these routes had (the settings JSON mount's `sendAdminFailure` copy). */
 const OWNER_GRANT_MOUNT = {
@@ -101,7 +101,9 @@ function subagentsGrantDeps({ deps }: { deps: AssistantOwnerGrantDeps }, _option
     readLayer: async () => readCliPermissionLayer({ ...deps, principalId: await deps.ownerPrincipalId }),
     patchLayer: (input: Parameters<typeof patchCliPermissionLayer>[0]) => patchCliPermissionLayer(input),
     resolveAgentPermissions: ({ settings, agentId }: { settings: AssistantCliPermissions; agentId: string }) => resolveAssistantCliPermissions({ isOwner: true, env: {}, settings, agentId }),
-    lowerToolAccess: (input) => lowerAssistantToolAccess(input),
+    lowerToolAccess: async input => {
+      await Promise.all([lowerAssistantToolAccess(input), deps.lowerByokToolAccess?.(input)]);
+    },
   };
 }
 

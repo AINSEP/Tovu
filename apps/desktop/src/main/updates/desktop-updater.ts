@@ -1,12 +1,12 @@
 /**
  * Tovu's binding of Jini's desktop updater lifecycle (`createDesktopUpdater` in
  * `@jini-ai/desktop-host/electron/updates`): the release skip policy, the `[tovu-desktop]` log lines
- * and the DT-desktop-1 controller (`@jini-ai/desktop-host/shell/auto-update-controller`) bound to the
+ * and the DT-desktop-1 controller bound to the
  * inputs `main.ts` supplies. The lifecycle rules themselves (start, OFF/ON, final quit, manual check)
  * live and are tested in Jini.
  */
-import { createAutoUpdateController } from "@jini-ai/desktop-host/shell/auto-update-controller";
-import { createDesktopUpdater as createUpdaterLifecycle } from "@jini-ai/desktop-host/electron/updates";
+import { createAutoUpdateController, createDesktopUpdater as createUpdaterLifecycle } from "@jini-ai/desktop-host/electron/updates";
+import { createInstancePresence } from "@jini-ai/desktop-host/shell/instance-presence";
 import { updaterSkipReason } from "../../update-policy.ts";
 import { describeUpdateErrorForLog } from "../../update-check-now.ts";
 import type { AutoUpdateController, AutoUpdateControllerDeps } from "@jini-ai/desktop-host/shell/auto-update-controller";
@@ -66,13 +66,21 @@ function recordHandoff({ controller, updater, platform, history }: {
   };
 }
 
+/** Bind presence locally so the controller can use the same redacting formatter as manual checks. */
+function createTovuUpdateController({ presenceDir, isAlive, stageTimeoutMs, ...deps }: AutoUpdateControllerDeps, _optional = {}): AutoUpdateController {
+  return createAutoUpdateController({ ...deps, presence: createInstancePresence({ directory: presenceDir }, { isAlive }) }, {
+    describeErrorForLog: describeUpdateErrorForLog,
+    ...(stageTimeoutMs === undefined ? {} : { timing: { stageTimeoutMs } }),
+  });
+}
+
 /**
  * Jini's lifecycle with Tovu's log wording, bound to the DT-desktop-1 controller.
  * @complexity O(1) per call beyond the injected ports.
  */
 export function createDesktopUpdater({ ports }: { ports: DesktopUpdaterPorts }, {
-  createController = createAutoUpdateController,
-}: { createController?: typeof createAutoUpdateController } = {}): DesktopUpdater<NativeUpdater> {
+  createController = createTovuUpdateController,
+}: { createController?: typeof createTovuUpdateController } = {}): DesktopUpdater<NativeUpdater> {
   const { controllerDeps, log, logError, history, ...lifecycle } = ports;
   const updaterLifecycle = createUpdaterLifecycle({ ports: {
     ...lifecycle,

@@ -1,7 +1,12 @@
 import { createRouteIncidentReporter } from "./helpers/route-incident-reporter.js";
 import "../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
+import { execFile } from "node:child_process";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { promisify } from "node:util";
 
 import express from "express";
 
@@ -480,4 +485,139 @@ test("with the site's bulk-deletion store, the module's own preview store issues
   const replayed = await api(baseUrl, cookie, "/cleanup/apply", { method: "POST", body: JSON.stringify({ previewToken: previewed.previewToken, confirm: true }) });
   assert.equal(replayed.status, 409);
   assert.equal(((await replayed.json()) as { code: string }).code, "PREVIEW_EXPIRED");
+});
+
+async function readChatChange({ reader }: { reader: ReadableStreamDefaultReader<Uint8Array> }) {
+  let frame = "";
+  const decoder = new TextDecoder();
+  do {
+    const next = await reader.read();
+    if (next.done) throw new Error("The chat stream closed before its change event");
+    frame += decoder.decode(next.value, { stream: true });
+  } while (!frame.includes("data: {}\n\n"));
+}
+
+test("the saved-chat feed observes writes from a tab and a background store and keeps history on reconnect", async t => {
+  const deps = createRouteDeps();
+  const app = buildApp(deps);
+  const { baseUrl, cookie } = await bootAuthenticated(app, t);
+  const { user } = await (await fetch(`${baseUrl}/api/admin/v1/auth/me`, { headers: { cookie } })).json() as { user: { id: string } };
+  const foreign = await loginAsBarePrincipal(deps, baseUrl);
+  const { conversation } = await (await api(baseUrl, cookie, "", { method: "POST", body: "{}" })).json() as { conversation: { id: string } };
+  const messagesPath = `/${conversation.id}/messages`;
+  const watch = (ownerCookie: string, signal: AbortSignal) => api(baseUrl, ownerCookie, messagesPath + "?watch=1", {
+    headers: { accept: "text/event-stream" }, signal,
+  });
+  const firstConnection = new AbortController();
+  t.after(() => firstConnection.abort());
+  const response = await watch(cookie, AbortSignal.any([firstConnection.signal, AbortSignal.timeout(12_000)]));
+  assert.match(response.headers.get("content-type") ?? "", /^text\/event-stream/, "the message route opens an event stream");
+  assert.ok(response.body, "the opened stream has a body");
+  const reader = response.body.getReader();
+
+  const denied = await watch(foreign, AbortSignal.timeout(3_000));
+  assert.equal(denied.status, 404, "the feed cannot watch another owner's chat");
+  const save = await api(baseUrl, cookie, messagesPath + "/tab-message", {
+    method: "PUT", body: JSON.stringify({ role: "user", content: "Saved from a tab", createdAt: 1 }),
+  });
+  assert.equal(save.status, 200, "the existing route saves the message");
+  await readChatChange({ reader });
+  firstConnection.abort();
+
+  const background = deps.chatHistory({ kind: "user", workspaceId: deps.workspaceId, userId: user.id });
+  await background.appendMessage({ conversationId: conversation.id, message: { id: "during-drop", role: "assistant", content: "Saved during disconnect", createdAt: 2 } });
+  const secondConnection = new AbortController();
+  t.after(() => secondConnection.abort());
+  const reopened = await watch(cookie, AbortSignal.any([secondConnection.signal, AbortSignal.timeout(12_000)]));
+  assert.ok(reopened.body, "the watch reconnects");
+  const reopenedReader = reopened.body.getReader();
+  const { messages } = await (await api(baseUrl, cookie, messagesPath)).json() as { messages: { id: string }[] };
+  assert.deepEqual(messages.map(message => message.id), ["tab-message", "during-drop"], "reloading after reconnect retrieves every saved message");
+  await background.appendMessage({ conversationId: conversation.id, message: { id: "background", role: "assistant", content: "Saved after reconnect", createdAt: 3 } });
+  await readChatChange({ reader: reopenedReader });
+});
+
+test("one owner feed signals writes to different chats and a reconnected tab can read missed messages", async t => {
+  const deps = createRouteDeps();
+  const { baseUrl, cookie } = await bootAuthenticated(buildApp(deps), t);
+  const { user } = await (await fetch(`${baseUrl}/api/admin/v1/auth/me`, { headers: { cookie } })).json() as { user: { id: string } };
+  const foreign = await loginAsBarePrincipal(deps, baseUrl);
+  const create = async (owner: string, id: string) => (await api(baseUrl, owner, "", {
+    method: "POST", body: JSON.stringify({ id }),
+  })).status;
+  assert.equal(await create(cookie, "first-chat"), 201);
+  assert.equal(await create(cookie, "other-chat"), 201);
+  assert.equal(await create(foreign, "foreign-chat"), 201);
+  const save = (owner: string, chat: string, id: string) => api(baseUrl, owner, `/${chat}/messages/${id}`, {
+    method: "PUT", body: JSON.stringify({ role: "assistant", content: "A saved reply" }),
+  });
+  const watch = (signal: AbortSignal) => api(baseUrl, cookie, "?watch=1", { headers: { accept: "text/event-stream" }, signal });
+  const controller = new AbortController();
+  t.after(() => controller.abort());
+  const response = await watch(AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]));
+  assert.match(response.headers.get("content-type") ?? "", /^text\/event-stream/, "one stream covers all of this owner's chats");
+  assert.ok(response.body, "the authenticated owner feed has a readable body");
+  const reader = response.body.getReader();
+  const foreignWrite = readChatChange({ reader });
+  assert.equal((await save(foreign, "foreign-chat", "foreign-reply")).status, 200);
+  const noForeignSignal = new Promise<"silent">(resolve => setTimeout(() => resolve("silent"), 2_500));
+  assert.equal(await Promise.race([foreignWrite.then(() => "received"), noForeignSignal]), "silent", "another owner does not wake this feed");
+  assert.equal((await save(cookie, "first-chat", "tab-reply")).status, 200);
+  await foreignWrite;
+  const background = deps.chatHistory({ kind: "user", workspaceId: deps.workspaceId, userId: user.id });
+  await background.appendMessage({ conversationId: "other-chat", message: { id: "background-reply", role: "assistant", content: "A background reply" } });
+  await readChatChange({ reader });
+  controller.abort();
+  await background.appendMessage({ conversationId: "other-chat", message: { id: "missed-reply", role: "assistant", content: "A reply during disconnect" } });
+
+  const reconnect = new AbortController();
+  t.after(() => reconnect.abort());
+  const reopened = await watch(AbortSignal.any([reconnect.signal, AbortSignal.timeout(5_000)]));
+  assert.match(reopened.headers.get("content-type") ?? "", /^text\/event-stream/);
+  const { messages } = await (await api(baseUrl, cookie, "/other-chat/messages")).json() as { messages: { id: string }[] };
+  assert.deepEqual(messages.map(message => message.id), ["background-reply", "missed-reply"]);
+});
+
+async function openOwnerFeed({ t, baseUrl, cookie }: { t: TestContext; baseUrl: string; cookie: string }) {
+  const controller = new AbortController();
+  t.after(() => controller.abort());
+  const response = await api(baseUrl, cookie, "?watch=1", {
+    headers: { accept: "text/event-stream" }, signal: AbortSignal.any([controller.signal, AbortSignal.timeout(20_000)]),
+  });
+  assert.ok(response.body, "the owner feed has a readable body");
+  return response.body.getReader();
+}
+
+test("the owner feed signals an edit and a finished reply saved in the same millisecond with the same count", async t => {
+  const { baseUrl, cookie } = await bootAuthenticated(buildApp(), t);
+  await api(baseUrl, cookie, "", { method: "POST", body: JSON.stringify({ id: "same-ms" }) });
+  const now = Date.now();
+  t.mock.method(Date, "now", () => now);
+  const save = async (content: string, runStatus: string) => assert.equal((await api(baseUrl, cookie, "/same-ms/messages/reply", {
+    method: "PUT", body: JSON.stringify({ role: "assistant", content, runStatus, createdAt: 1 }),
+  })).status, 200);
+  await save("Half", "running");
+  const reader = await openOwnerFeed({ t, baseUrl, cookie });
+  await save("Half a reply, edited", "running");
+  await readChatChange({ reader });
+  await save("Half a reply, edited", "succeeded");
+  await readChatChange({ reader });
+});
+
+test("the owner feed signals another process writing a message without moving the chat's update time", async t => {
+  const dir = await mkdtemp(join(tmpdir(), "tovu-chat-feed-"));
+  const filePath = join(dir, "chat.db");
+  const chat = openChatDb({ filePath });
+  t.after(async () => { chat.close(); await rm(dir, { recursive: true, force: true }); });
+  const deps = createRouteDeps();
+  Object.assign(deps, { chatHistory: createChatStoreFactory({ store: chat }) });
+  const { baseUrl, cookie } = await bootAuthenticated(buildApp(deps), t);
+  await api(baseUrl, cookie, "", { method: "POST", body: JSON.stringify({ id: "outside" }) });
+  await api(baseUrl, cookie, "/outside/messages/reply", { method: "PUT", body: JSON.stringify({ role: "assistant", content: "Before" }) });
+  const reader = await openOwnerFeed({ t, baseUrl, cookie });
+  // A run checkpoint rewrites the reply only; the chat row and its message count stay as they were.
+  await promisify(execFile)(process.execPath, ["-e",
+    "const { DatabaseSync } = require('node:sqlite'); const db = new DatabaseSync(process.argv[1]); db.prepare(\"UPDATE ai_chat_messages SET content = 'After' WHERE id = 'reply'\").run(); db.close();",
+    filePath]);
+  await readChatChange({ reader });
 });

@@ -16,10 +16,10 @@ type CardContext = ToolExecutionContext & ToolExecutionOptions;
 
 export function createSiteCliApprovals({ surfaceExchanges, lifecycle, principalOfRun, randomUUID }: {
   surfaceExchanges: SurfaceExchangeStore;
-  lifecycle: Pick<RunLifecycle, "emit" | "suspendSlowRunNotice" | "resumeSlowRunNotice">;
+  lifecycle: Pick<RunLifecycle, "suspendSlowRunNotice" | "resumeSlowRunNotice"> & { emit: (...args: Parameters<RunLifecycle["emit"]>) => unknown };
   principalOfRun: (required: { runId: string }) => ToolExecutionContext["principal"] | undefined;
   randomUUID: () => string;
-}, _optional = {}): Pick<CreateAgentExecutorOptions, "personalToolApproval" | "nativeDeleteApproval"> {
+}, _optional = {}): Required<Pick<CreateAgentExecutorOptions, "personalToolApproval" | "nativeDeleteApproval">> {
   const emit = ({ runId, data }: { runId: string; data: RunAgentPayload }) => lifecycle.emit({ runId, input: { event: "agent", data } });
 
   return createAgentPermissionApprovals<CardContext, { surfaceExchanges: SurfaceExchangeStore }>({

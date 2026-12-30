@@ -32,6 +32,7 @@ export function mountAssistant({ app, routeDeps, errors, internalRouter, bootWor
   options: Pick<CreateAppOptions, "assistantToolSurface" | "activateAssistantFederation" | "recoverAssistantChatRuns" | "assistantRoutineBoot" | "onBootWork" | "onShutdown" | "mountAssistantRoutines"
     | "routines" | "routinesReleaseEnabled" | "routineApprovalReceiptsFor" | "siteStorage"> = {}): void {
   const byokAssistantModule = bootAssistantByok({ app, errors, routeDeps, internalRouter, bootWorkByDeps, reporter }, options);
+  options.onShutdown?.({ shutdown: () => byokAssistantModule.shutdownNativeApiTurns({}) });
   options.onShutdown?.({ shutdown: () => {
     void byokAssistantModule.shutdownDesktopSiteTools({}, {}).catch(error => {
       reporter.record({ error, step: "Close desktop site tools", operation: "desktop-site-tools.shutdown" });

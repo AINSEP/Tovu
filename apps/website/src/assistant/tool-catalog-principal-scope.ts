@@ -16,12 +16,7 @@ import type { ToolCatalogQuery } from "@jini-ai/daemon/http";
 import { filterReadOnlyToolCatalog } from "@jini-ai/daemon/read-only-tools";
 import { bearerTokenFromHeader } from "@jini-ai/core/contracts/server";
 import type { RunScopedCallerResolver } from "@jini-ai/daemon/run-credentials";
-
-/** The part of the daemon's frontend control that says which page tools a run can use. */
-export interface PageToolControl {
-  readonly toolRegistrations: readonly { readonly descriptor: { readonly id: string } }[];
-  advertisesTool(required: { readonly runId: string; readonly toolId: string }): boolean;
-}
+import { unavailableFrontendToolIds, type PageToolControl } from "#src/contracts/headless/index";
 
 interface ToolCatalogPrincipalScopeDeps {
   readonly catalog: ToolCatalogQuery;
@@ -51,9 +46,7 @@ function callerRunId(request: Request, runCredentials: RunScopedCallerResolver):
 
 function unusablePageTools({ control, runCredentials, request }: { control: PageToolControl; runCredentials: RunScopedCallerResolver; request: Request }): ReadonlySet<string> {
   const runId = callerRunId(request, runCredentials);
-  if (runId === undefined) return new Set();
-  const ids = control.toolRegistrations.map(({ descriptor }) => descriptor.id);
-  return new Set(ids.filter((toolId) => !control.advertisesTool({ runId, toolId })));
+  return runId === undefined ? new Set() : unavailableFrontendToolIds({ control, runId });
 }
 
 /** Describe is left alone: it is a lookup by id, and the call itself says why a page tool cannot run.

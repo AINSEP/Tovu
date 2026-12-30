@@ -53,6 +53,22 @@ function historyText({ locale, key }: { locale: string; key: string }, _optional
   return t({ locale, key: key === "Admin" ? "Site" : key });
 }
 
+/** With no runs to pass, the shared tab says history is unavailable. Here it is available and empty,
+ * so say that instead. */
+const EMPTY_HISTORY_KEYS: Readonly<Record<string, string>> = {
+  "Publishing history": "No deploys yet",
+  "Publishing history is unavailable.": "Nothing has been deployed from this screen — and nothing can be yet. Once a host is wired up, every build and deploy will be listed here with its outcome.",
+};
+
+function emptyHistoryText({ locale, key }: { locale: string; key: string }, _optional = {}): string {
+  return t({ locale, key: EMPTY_HISTORY_KEYS[key] ?? key });
+}
+
+/** Only a loaded, empty history takes the empty copy; loading, errors and runs keep their own. */
+function historyTranslator({ supplied }: { supplied: readonly unknown[] }, _optional = {}): typeof historyText {
+  return supplied.some(Boolean) ? historyText : emptyHistoryText;
+}
+
 function historyHint({ data, locale }: { data?: DeployHistory; locale: string }, _optional = {}): string {
   const runningCommit = data?.runningBuild?.commitSha;
   if (runningCommit) return t({ locale, key: "Running commit {commit}" }).replace("{commit}", runningCommit);
@@ -75,10 +91,11 @@ function DeploymentHistoryTab({ useAdminLocaleHook = useAdminLocale, useAdminBoo
     fallback: t({ locale, key: "Couldn't load publishing history." }),
   });
   // History supplies an empty options object where the host hook expects a locale port.
+  const loading = scope.checking || history.status === "loading";
   return <>
     <p className="field-hint">{historyHint({ data: history.data, locale })}</p>
-    <HistoryTab useAdminLocaleHook={() => locale} t={historyText} historyIcon={<HistoryIcon size={22} lineIcon={LINE_ICON} />}
-      runs={runs} loading={scope.checking || history.status === "loading"} error={error}
+    <HistoryTab useAdminLocaleHook={() => locale} t={historyTranslator({ supplied: [runs, loading, error] })} historyIcon={<HistoryIcon size={22} lineIcon={LINE_ICON} />}
+      runs={runs} loading={loading} error={error}
       publishHref="/admin/deployment?tab=static-site" agentHandle={agentHandle} classes={HISTORY_TAB_CLASSES} />
   </>;
 }

@@ -1,6 +1,6 @@
-import { refuseDedicatedSettingClear, refuseDedicatedSettingReset } from "#src/features/settings/settings-write-policies";
+import { clear, refuseDedicatedSettingReset } from "#src/features/settings/settings-write-policies";
 import type { SettingsWriteFence } from "@jini-ai/cms/admin-http/routes/settings/shared";
-import { ASSISTANT_PERMANENT_DELETES_NAMESPACE, ASSISTANT_PERMANENT_DELETES_WRITE_REASON } from "#src/contracts/headless/index";
+import { ASSISTANT_PERMANENT_DELETES_NAMESPACE, ASSISTANT_PERMANENT_DELETES_WRITE_REASON, EXECUTION_NAMESPACE, BYOK_HARNESS_KEY, BUILTIN_BYOK_HARNESS, LOCAL_BYOK_UNAVAILABLE } from "#src/contracts/headless/index";
 import { ASSISTANT_SUBAGENTS_NAMESPACE, ASSISTANT_SUBAGENTS_WRITE_REASON } from "@tovu/contracts/assistant-subagents-policy";
 
 import {
@@ -14,6 +14,8 @@ import {
   type UserLayerReadTarget,
 } from "@jini-ai/core/settings";
 
+import { isHostedAssistantRuntime } from "@tovu/contracts/assistant-native-fallbacks";
+import { resolveHostSignals } from "#src/features/agent-plugins/host-signals";
 import type { SettingsRouteDeps } from "./deps.js";
 
 /**
@@ -118,6 +120,19 @@ const SETTINGS_PERMISSIONS: SettingsPermissions = {
   reset: { global: "settings.reset.global", workspace: "settings.reset.workspace", user: "settings.reset.user" },
 };
 
+/** The ledger retains the saved choice so it is usable after moving the site to a local install. */
+async function readSettingsWithAvailability({ service, input }: { service: Pick<SettingsService, "effective">; input: Parameters<SettingsService["effective"]>[0] }) {
+  const rows = await service.effective(input);
+  if (input.namespace !== EXECUTION_NAMESPACE) return rows;
+  const env = process.env;
+  const hosted = isHostedAssistantRuntime({ env }, { hostSignals: resolveHostSignals({ env }) });
+  return rows.map(row => {
+    if (row.key !== BYOK_HARNESS_KEY) return row;
+    const personal = row.sourceLayer === "user" ? row : { ...row, value: BUILTIN_BYOK_HARNESS, sourceLayer: "default" as const };
+    return hosted ? { ...personal, unavailableReason: LOCAL_BYOK_UNAVAILABLE } : personal;
+  });
+}
+
 /** Bind the CMS service to host ports and SPEC-050 REQ-08 title bounds.
  * Generic implementation and rationale: Jini packages/core/src/settings/cms-adapter.ts.
  * Route authentication/error envelopes remain host policy. The title wrapper shares these exact
@@ -138,8 +153,9 @@ export function createTovuSettingsService(required: { deps: SettingsRouteDeps })
   // Clear and reset keep the CMS service's own authorization; the comments provider is refused first
   // because restoring its default re-enables comments behind `comments_set_provider`'s card.
   return { ...service,
+    effective: input => readSettingsWithAvailability({ service, input }),
     set: input => afterWrite({ input, write: () => (required.deps.set ?? set)({ deps, input }) }),
-    clear: input => afterWrite({ input, write: async () => { await refuseDedicatedSettingClear({ repo: deps.repo, input }); return service.clear(input); } }),
+    clear: input => afterWrite({ input, write: () => clear({ deps, input }) }),
     reset: input => afterWrite({ input, write: async () => { await refuseDedicatedSettingReset({ repo: deps.repo, input }); return service.reset(input); } }),
   };
 }

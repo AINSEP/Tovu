@@ -5,6 +5,7 @@ import {
 } from "@jini-ai/chat/react";
 import { navigate } from "@jini-ai/admin/shell/lib/router";
 import { t } from "../../features/ai-assistant/ai-assistant-i18n";
+import { useSavedChatPane } from "./hooks/saved-chat-refresh.hooks";
 
 const InventoryPending = createContext<(pending: boolean) => void>(() => {});
 
@@ -28,6 +29,7 @@ export function ChatPaneWithAgentSettings({ useI18nHook, ...props }: ChatPanePro
   const showSettings = !scanningAgents && !inventoryPending && (reason === "no-agent-selected" || reason === "agent-unavailable");
   return <InventoryPending.Provider value={setInventoryPending}>
     <ChatPane {...props} onReadinessChange={readReadiness} useChatPaneRuntimeInventoryHook={useReportedInventory}
+      useChatPaneHook={props.useChatPaneHook ?? useSavedChatPane}
       footer={<>{footer}{showSettings && <button className="btn-secondary" type="button"
         onClick={() => navigate({ routePath: "/settings?tab=execution" })}>{t({ locale, key: "Choose an AI agent" })}</button>}</>} />
   </InventoryPending.Provider>;

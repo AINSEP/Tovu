@@ -11,7 +11,7 @@ it("groups copy embed with the taxonomy row actions at the right of the header",
     id: "categories", name: "Categories", hierarchical: true, status: "active", version: 1, updatedAt: "2026-10-04",
   }, terms: [] }] });
   render(<FetchQueryProvider><Taxonomy useTaxonomyHook={() => useTaxonomy({ port, locale: "en", t: (key) => key, kit: taxonomyHostKit })} /></FetchQueryProvider>);
-  const copy = await screen.findByRole("button", { name: "Copy HTML embed" });
+  const copy = await screen.findByRole("button", { name: "Copy HTML embed: Categories" });
   expect(copy.parentElement).toHaveClass("jini-page-actions");
   expect(copy.parentElement?.parentElement).toHaveClass("jini-taxonomy-namespace-group-header");
   expect(copy.parentElement?.contains(screen.getByRole("heading", { name: "Categories", level: 2 }))).toBe(false);

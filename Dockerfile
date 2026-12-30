@@ -112,6 +112,9 @@ RUN for seed in sites/*/content.seed.db; do \
 # extracted to `dist/content/seed-sites/` immediately above, so this wipe cannot lose it.
 RUN rm -rf sites
 
+# Keep the OpenCode types for compilation and leave its local-only runtime out of the image.
+RUN node development/scripts/prune-hosted-opencode.mjs
+
 # ---------------------------------------------------------------------------
 # Stage 2 — runtime.
 # ---------------------------------------------------------------------------

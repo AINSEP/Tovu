@@ -50,9 +50,10 @@ it("uses the tab-stream adapter in the bridge's openStream port", () => {
   };
   const { result, unmount } = renderHook(() => useAgentPageBridge({ createBridge, openStream: openTabStream }));
   act(() => result.current.setContentEl(document.createElement("main")));
-  expect(openStream!({ url: "/api/frontend-sessions/stream?capability=page.click" })).toBe(stream);
+  const streamHeaders = { ...headers!(), "x-frontend-bind-token": "resume-fixture" };
+  expect(openStream!({ url: "/api/frontend-sessions/stream?capability=page.click", headers: streamHeaders })).toBe(stream);
   expect(openTabStream).toHaveBeenCalledExactlyOnceWith(
-    { url: `/api/frontend-sessions/stream?capability=page.click&tabId=${encodeURIComponent(adminFrontendTabId)}` },
+    { url: `/api/frontend-sessions/stream?capability=page.click&tabId=${encodeURIComponent(adminFrontendTabId)}`, headers: streamHeaders },
     // The host-built stream ports (rv-g FIX 3: Jini constructs no default ports).
     { ports: expect.objectContaining({ orFallbackSync: expect.any(Function) }) },
   );
