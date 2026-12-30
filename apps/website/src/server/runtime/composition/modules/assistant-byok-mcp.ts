@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { once } from "node:events";
-import { createServer } from "node:http";
+import { createNodeListener } from "@jini-ai/http-kit/node-listener";
 import { createMcpHttpHandler, createNodeMcpHttpHandler, type McpHttpCommandSurface } from "@jini-ai/mcp";
 import { redactSecrets, redactValue } from "@jini-ai/core/redaction";
 import type { ByokExecutionInput } from "./assistant-byok-execution.js";
@@ -33,14 +32,16 @@ export async function openByokMcp(turn: McpTurn, _optional = {}) {
     if (request.headers.get("authorization") !== authorization) return new Response(null, { status: 401 });
     return undefined;
   } });
-  const server = createServer(createNodeMcpHttpHandler(binding));
-  server.listen(0, "127.0.0.1");
-  await once(server, "listening");
-  const address = server.address();
-  if (!address || typeof address === "string") throw new Error("Could not bind the assistant tool transport.");
+  const handle = createNodeMcpHttpHandler(binding);
+  // Loopback only. Stop closes open calls at once, so a waiting tool call cannot hold the turn open.
+  const listener = createNodeListener({ port: 0, limits: { shutdownTimeoutMs: 0 },
+    dispatcher: { handle: async ({ incoming, out }) => handle(incoming, out) } });
+  await listener.start();
+  const origin = listener.origin();
+  if (!origin) throw new Error("Could not bind the assistant tool transport.");
   return {
-    url: `http://127.0.0.1:${address.port}/mcp`,
+    url: `${origin}/mcp`,
     headers: { authorization },
-    close: () => new Promise<void>(resolve => { server.close(() => resolve()); server.closeAllConnections(); }),
+    close: () => listener.stop(),
   };
 }
