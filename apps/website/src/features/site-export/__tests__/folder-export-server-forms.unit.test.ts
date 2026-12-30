@@ -7,6 +7,7 @@ import test, { type TestContext } from "node:test";
 import express from "express";
 import { createRouteDeps } from "#src/server/runtime/composition/app";
 import { buildDeploymentsRegistrations } from "#src/features/deployments/tool-registrations";
+import { exportForPublish } from "#src/features/deployments/static-publish/host-warnings";
 import { disableServerForms } from "../server-forms.js";
 
 const FORM = '<form method="post" action="/forms/contact/submit"><button>Send</button></form>'
@@ -71,4 +72,25 @@ test("a folder export under a base path reports and disables its rewritten sign-
   const html = await readFile(path.join(outputDir, "about/index.html"), "utf8");
   assert.match(html, /<a aria-disabled="true">Sign in<\/a>/);
   assert.doesNotMatch(html, /href="[^"]*\/signin(?:[?"/])/);
+});
+
+test("folder and publish outputs disable newsletter links without reporting confirmation query values", async t => {
+  const links = '<a href="/newsletter/confirm?fixture=1">Confirm newsletter signup</a>'
+    + '<a href="/newsletter/unsubscribe?fixture=2">Unsubscribe</a>'
+    + '<a href="https://elsewhere.example.test/newsletter/confirm">External confirmation</a>';
+  const { deps, outputDir } = await fixture({ t }, { links });
+  const folder = await deps.runExportSite({ routeDeps: deps, outputDir, clean: true, basePath: "/handbook" });
+  const html = await readFile(path.join(outputDir, "about/index.html"), "utf8");
+  assert.match(html, /<a aria-disabled="true">Confirm newsletter signup<\/a>/);
+  assert.match(html, /<a aria-disabled="true">Unsubscribe<\/a>/);
+  assert.match(html, /href="https:\/\/elsewhere\.example\.test\/newsletter\/confirm"/);
+  assert.deepEqual(folder.droppedReferences.filter(({ page, url }) => page === "/about" && url.startsWith("/newsletter/"))
+    .map(({ url }) => url).sort(), ["/newsletter/confirm", "/newsletter/unsubscribe"]);
+
+  const publish = await exportForPublish({ exportSiteBound: () => deps.exportSiteBound({ outputDir, clean: true, basePath: "/handbook" }) })({});
+  const published = publish.routes.succeeded.find(page => page.path === "/about")?.data ?? "";
+  assert.match(published, /<a aria-disabled="true">Confirm newsletter signup<\/a>/);
+  assert.match(publish.consentWarning ?? "", /\/newsletter\/confirm/);
+  assert.match(publish.consentWarning ?? "", /\/newsletter\/unsubscribe/);
+  assert.doesNotMatch(publish.consentWarning ?? "", /fixture=/);
 });

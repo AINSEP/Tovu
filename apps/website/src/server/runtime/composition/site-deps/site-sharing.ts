@@ -14,6 +14,7 @@ import { artifactStoreTarget } from "@jini-ai/platform/object-store/site/artifac
 import { composePublishCredentialSource } from "#src/features/deployments/static-publish/credentials";
 import { createDeployHostKit } from "#src/features/deployments/deploy-targets/host-kit-binding";
 import { createRuntimeShareDelivery } from "#src/features/site-backup/share-hosting";
+import { bundledAgentPluginsDir } from "#src/platform/site-dir/product-root";
 import { createSiteCreationTimeZone } from "#src/platform/site-dir/read-site-dir";
 import { createSiteShareBackend } from "#src/features/site-backup/share-backend";
 import { createBundledExportFilePolicy } from "#src/features/site-backup/bundled-export-file-policy";
@@ -74,7 +75,7 @@ export function configureSiteSharing(required: ConfigureSiteSharingRequired, _op
       const registry = new SiteShareRegistry({ directory: resolveShareDirectory({ siteDir: resolvedSiteBinding.dir, dbPath, contentRoots }), now: () => routeDeps.clock.nowMs() });
       const credentials = composePublishCredentialSource({ workspaceId, executionMode: routeDeps.publishExecutionMode,
         dbDeps: { repo: routeDeps.vendorCredentialSetRepo, sealer: siteAssistantSecretSealer, loadDeployTargets: routeDeps.loadDeployTargets } });
-      routeDeps.siteShareBackend = createSiteShareBackend({ registry, site: workspaceId, siteDir: resolvedSiteBinding.dir, createBundledFilePolicy: () => createBundledExportFilePolicy({ selection: SELECTED_AGENT_PLUGIN_PACKAGES }), zip: zipSiteExportFiles, savedKeys, ownerPrincipalId: identity.ownerPrincipalId,
+      routeDeps.siteShareBackend = createSiteShareBackend({ registry, site: workspaceId, siteDir: resolvedSiteBinding.dir, createBundledFilePolicy: () => createBundledExportFilePolicy({ selection: SELECTED_AGENT_PLUGIN_PACKAGES, sourceRoot: bundledAgentPluginsDir() }), zip: zipSiteExportFiles, savedKeys, ownerPrincipalId: identity.ownerPrincipalId,
         blockSecretLookingExports: async () => {
           const setting = await getEffective({ deps: { repo: settingsRepo }, namespace: AGENT_BEHAVIOR_NAMESPACE,
             key: "blockSecretLookingExports", scopeContext: { workspaceId } });

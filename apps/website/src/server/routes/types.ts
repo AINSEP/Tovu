@@ -62,6 +62,7 @@ import type { WebhookDeliveryRepoPort, WebhookSubscriptionRepoPort } from "@jini
 import type { WebhookSigner } from "@jini-ai/integrations/webhooks/site/signing";
 import type { PublishExecutionMode } from "@jini-ai/devops/deploy/site/publish-credentials/execution-mode";
 import type { PublishCredentialVerificationCache } from "@jini-ai/devops/deploy/site/static-publish/verify";
+import type { BootedBuildHistory } from "#src/platform/db/repos/publish-history-repo";
 import type { PublishHistoryStore } from "@jini-ai/devops/deploy/site/static-publish/publish-history";
 import type { StaticPublishFormDestinationPort } from "@jini-ai/devops/deploy/site/static-publish/adapter";
 import type { FormsAutoPullPort, FormSubmissionsPullPort } from "@jini-ai/cms/forms/site/import-remote-submissions";
@@ -1414,7 +1415,7 @@ export type RouteDeps = ClockDeps & IdentityDeps & MediaDeps & CredentialsDeps &
    * (non-defaulted) parameter — `publish-site.ts` and `publish-agent-tools.ts` pass this field
    * straight through rather than either one constructing its own instance.
    */
-  publishHistoryStore: PublishHistoryStore;
+  publishHistoryStore: PublishHistoryStore & Partial<BootedBuildHistory>;
   /**
    * 2026-08-15 (Contract v2) — this install's `PublishExecutionMode`, read once at boot from
    * `TOVU_EXECUTION_MODE` (`publish-credentials/execution-mode.ts`'s `executionModeFromEnv`) in BOTH

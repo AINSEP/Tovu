@@ -1,3 +1,4 @@
+import { distinctRowNames } from "@/lib/distinct-row-names";
 import { htmlConsentWarning, isThemeMarkup } from "@tovu/contracts/html-consent-warning";
 import type { ThemePagePublishState } from "../pages/lib/theme-page-publish-state";
 import { themeExplorePreviewMode, useThemeExplorePreview, type ThemeExplorePreviewMode } from "./hooks/use-theme-explore-preview.hooks";
@@ -294,12 +295,14 @@ function ThemeExploreFileRow({
     openDeleteConfirm,
   },
   agentBase,
+  rowName,
   t,
 }: {
   file: ThemeExploreFile;
   picker: ThemeExploreFilePickerInputs;
   /** Stable handle computed over every file before filtering the visible group. */
   agentBase: string;
+  rowName: string;
   t: Translate;
 }) {
   const isSelected = selected === file.path;
@@ -314,7 +317,7 @@ function ThemeExploreFileRow({
           onChange={(e) => setRenameDraft(e.target.value)}
           onKeyDown={(e) => handleFileRowRenameKeyDown(e, { commitRename, cancelRename })}
           onBlur={cancelRename}
-          aria-label={t("New name for {file}").replace("{file}", () => file.label)}
+          aria-label={t("New name for {file}").replace("{file}", () => rowName)}
         />
       ) : (
         <button
@@ -324,6 +327,7 @@ function ThemeExploreFileRow({
           onClick={() => select(file.path)}
           onDoubleClick={file.inherited ? undefined : () => startRename(file.path)}
           title={file.path}
+          aria-label={rowName}
         >
           {file.label}
         </button>
@@ -342,7 +346,7 @@ function ThemeExploreFileRow({
           own delete `ConfirmDialog` for why that pause, unlike Rename's, is unconditional whenever
           the file IS eligible: deleting is the one operation here with no undo at all. */}
       {!file.inherited && <RowMenu
-        triggerLabel={t("More actions for {file}").replace("{file}", () => file.label)}
+        triggerLabel={t("More actions for {file}").replace("{file}", () => rowName)}
         agentHandle={`${agentBase}-menu`}
         items={[
           {
@@ -461,6 +465,7 @@ function ThemeExploreFileList({
   );
   const fileMenuHandleByPath = new Map(files.map((file, index) => [file.path, fileMenuHandles[index]]));
   const groups = useThemeExploreFileGroupsHook({ files, highlightedPath: picker.selected });
+  const names = distinctRowNames({ rows: files.map(file => ({ id: file.path, name: file.label })) });
   return (
     <nav className="theme-explore-files" aria-label={t("Theme files")}>
       <ThemeExploreFileGroupTabs groups={groups} t={t} />
@@ -479,6 +484,7 @@ function ThemeExploreFileList({
               file={file}
               picker={picker}
               agentBase={handle}
+              rowName={names.get(file.path) ?? file.label}
               t={t}
             />;
           })}

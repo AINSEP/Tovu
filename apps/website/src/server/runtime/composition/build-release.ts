@@ -31,6 +31,14 @@ export function readBuildCommit({ productRoot }: { productRoot: string }, { read
   return commit?.length === 40 || commit?.length === 64 ? commit : undefined;
 }
 
+let buildCommit: string | null | undefined;
+
+/** Keep the build's identity stable across startup and history reads. */
+export function processBuildCommit(_required: Record<string, never>, _optional: Record<string, never> = {}): string | undefined {
+  buildCommit ??= readBuildCommit({ productRoot: resolveProductRoot({}) }) ?? null;
+  return buildCommit ?? undefined;
+}
+
 /** Read the running product's manifest, beside its package.json in dist; source uses package version.
  * @param required Product root from the existing source/dist resolver, never the site directory.
  * @param optional Filesystem seam. @returns A bounded Tovu release; malformed metadata stays unknown.

@@ -29,10 +29,14 @@ function renderScreen(node: React.ReactElement) {
 
 let holdOverview = false;
 let deploys: unknown[] = [];
+let runningBuild: { commitSha: string } | undefined;
+let bootedBuilds: { commitSha: string; publishedAt: string }[] = [];
 
 beforeEach(() => {
   holdOverview = false;
   deploys = [];
+  runningBuild = undefined;
+  bootedBuilds = [];
   vi.stubGlobal("fetch", (url: string) => {
     const href = String(url);
     if (href.includes("/settings/effective") && href.includes("namespace=core.language")) {
@@ -58,7 +62,7 @@ beforeEach(() => {
       );
     }
     if (href.endsWith("/system/deploy-history")) {
-      return Promise.resolve(jsonResponse({ deploys }));
+      return Promise.resolve(jsonResponse({ deploys, runningBuild, bootedBuilds }));
     }
     if (href.includes("/system/dockerfile")) {
       return Promise.resolve(jsonResponse({ exists: false, contents: null }));
@@ -139,6 +143,16 @@ describe("?tab= deep linking", () => {
     expect(screen.getByRole("link", { name: "See how to publish today" })).toHaveAttribute("href", "/admin/deployment?tab=static-site");
     expect(screen.getByText("This tab lists deploys started with the deploy tool.")).toBeInTheDocument();
   });
+  it("identifies the running commit and shows builds recorded by the server", async () => {
+    const commitSha = "a".repeat(40);
+    runningBuild = { commitSha };
+    bootedBuilds = [{ commitSha, publishedAt: "2026-12-22T12:00:00.000Z" }];
+    renderScreen(<Deployment tabId="history" />);
+    expect(await screen.findByText(`Running commit ${commitSha}`)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: commitSha })).toBeInTheDocument();
+    expect(screen.getByText("Site server · Started serving")).toBeInTheDocument();
+  });
+
   it("shows recorded deploys as accepted when opening History", async () => {
     deploys = [{
       kind: "deploy",

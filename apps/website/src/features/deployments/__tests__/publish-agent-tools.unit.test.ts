@@ -2399,10 +2399,13 @@ for (const target of ["vercel", "netlify"]) {
     });
     const exchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
     const execute = tool(buildRegistrations(deps, exchanges), "deployment_execute_static_publish");
-    const { pending } = await beginCall(execute, { target, projectName: "demo-site" });
+    const { pending, emitted } = await beginCall(execute, { target, projectName: "demo-site" });
     const result = await pending as { published: boolean; consentWarning?: string; formsWarning?: { forms: string[] } };
 
     assert.equal(result.published, true, "the missing comment service does not block publishing");
+    const confirmation = surfaceHtmlAndUri(emitted[0]).html;
+    assert.match(confirmation, /\/newsletter\/confirm/, "inspect the unavailable confirmation route before approving");
+    assert.match(confirmation, /\/newsletter\/unsubscribe/, "inspect the unavailable unsubscribe route before approving");
     assert.match(result.consentWarning ?? "", /\/api\/site\/comments/, "the publish result names the missing comment service");
     assert.deepEqual(result.formsWarning?.forms, ["contact"], "the forms receiver warning still covers native forms");
     const page = captured.value?.find(file => file.file === "index.html");

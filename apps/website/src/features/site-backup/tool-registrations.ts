@@ -45,11 +45,18 @@ const shareCreateSchema = {
 };
 
 const BACKUP_PLAN_ID = "site_backup_plan";
+const STATIC_EXPORT_ID = "site_export_static";
+const staticExportProgressGuidance = "While the export is running, use its message to tell the person what is happening. Poll with the same jobId.";
+const staticExportProgress = {
+  preparing: "Rendering pages and gathering files for your download.",
+  "archive-or-upload": "Packing the site into a ZIP you can download.",
+} as const;
 const backupPlanDiscovery = "source_control_get_capabilities lists each host with its label, apiOrigin and maxFileBytes.";
 
 export const siteBackupAgentToolCatalog: AgentToolDefinition[] = [
   ...backup.siteBackupAgentToolCatalog.map(tool => {
     if (tool.name === "site_share_create") return { ...tool, inputSchema: shareCreateSchema };
+    if (tool.name === STATIC_EXPORT_ID) return { ...tool, description: `${tool.description}\n${staticExportProgressGuidance}` };
     if (tool.name === BACKUP_PLAN_ID) return { ...tool, description: `${tool.description}\n${backupPlanDiscovery}` };
     return tool;
   }),
@@ -100,6 +107,21 @@ function withBackupPlanDiscovery({ registration }: { registration: ToolRegistrat
   return { ...registration, descriptor: { ...descriptor, description: `${descriptor.description}\n${backupPlanDiscovery}` } };
 }
 
+/** Keep the engine's machine phases for polling and supply text the assistant can show directly. */
+function withStaticExportProgress({ registration }: { registration: ToolRegistration }, _optional = {}): ToolRegistration {
+  const { descriptor, handler } = registration;
+  if (descriptor.id !== STATIC_EXPORT_ID) return registration;
+  return { ...registration, descriptor: { ...descriptor, description: `${descriptor.description}\n${staticExportProgressGuidance}` },
+    handler: async (ctx, options) => {
+      const result = await handler(ctx, options);
+      if (!result || typeof result !== "object" || !("phase" in result)) return result;
+      const { phase } = result;
+      if (phase !== "preparing" && phase !== "archive-or-upload") return result;
+      return { ...result, message: staticExportProgress[phase] };
+    },
+  };
+}
+
 export function buildSiteBackupRegistrations(
   required: { deps: TovuSiteBackupDeps; surfaces: AssistantSurfaceDeps },
   optional: Record<string, never> = {},
@@ -123,7 +145,7 @@ export function buildSiteBackupRegistrations(
     } },
   });
   const registrations = backup.buildSiteBackupRegistrations(required, optional).map(registration =>
-    withBackupPlanDiscovery({ registration: withShareExpiry({ registration, deps }) }));
+    withStaticExportProgress({ registration: withBackupPlanDiscovery({ registration: withShareExpiry({ registration, deps }) }) }));
   return [...registrations, ...options];
 }
 
