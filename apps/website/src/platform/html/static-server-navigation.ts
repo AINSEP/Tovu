@@ -1,0 +1,51 @@
+import { withoutExportPrefix } from "@jini-ai/devops/backup/site/static-download-html";
+import { newsletterConfirmRoute } from "@jini-ai/user-management/public-http/routes/newsletter/confirm";
+import { newsletterUnsubscribeGetRoute } from "@jini-ai/user-management/public-http/routes/newsletter/unsubscribe";
+import type { ExportReport } from "@tovu/contracts/export-report";
+import { downloadHtmlSourceEdits as sourceEdits } from "./download-html-source-edits.js";
+
+const DESTINATIONS: ReadonlySet<string> = new Set([newsletterConfirmRoute.path, newsletterUnsubscribeGetRoute.path]);
+type Reference = ExportReport["droppedReferences"][number];
+type Node = ReturnType<typeof sourceEdits.elements>[number];
+
+function serverDestination({ href, base, basePath }: { href: string; base: URL; basePath?: string }, _optional = {}): string | undefined {
+  if (!URL.canParse(href, base)) return undefined;
+  const url = new URL(href, base);
+  if (url.origin !== base.origin) return undefined;
+  const pathname = withoutExportPrefix({ url, basePath }).pathname.replace(/\/$/, "").toLowerCase();
+  return DESTINATIONS.has(pathname) ? pathname : undefined;
+}
+
+/** Preserve the visible label and remove the navigation, including its private query parameters. */
+function disableAnchor({ node }: { node: Node }, _optional = {}) {
+  const href = node.sourceCodeLocation?.attrs?.href;
+  if (!href) return [];
+  const disabled = node.sourceCodeLocation?.attrs?.["aria-disabled"];
+  const marker = { ...(disabled ?? href), text: 'aria-disabled="true"' };
+  return disabled ? [{ ...href, text: "" }, marker] : [marker];
+}
+
+/** Server actions with visible links are disabled by the same policy on disk and before upload. */
+export function disableStaticServerNavigation({ html, page, publicOrigin, basePath }: {
+  html: string; page: string; publicOrigin?: string; basePath?: string;
+}, _optional = {}): { html: string; removed: Reference[] } {
+  const base = new URL((basePath ?? "") + page, publicOrigin ?? "https://static-copy.invalid");
+  const found = new Set<string>();
+  const edits = sourceEdits.elements({ html }).flatMap(node => {
+    if (node.tagName !== "a") return [];
+    const href = sourceEdits.attribute({ node, name: "href" });
+    const url = href && serverDestination({ href, base, basePath });
+    if (!url) return [];
+    found.add(url);
+    return disableAnchor({ node });
+  });
+  return {
+    html: sourceEdits.editedHtml({ html, edits }),
+    removed: [...found].map(url => ({ page, url, attribute: "href", reason: "needs-server" })),
+  };
+}
+
+/** Review can name the server routes before the exporter knows which pages link to them. */
+export function staticServerNavigationWarning(_required: Record<string, never>, _optional = {}): string {
+  return `Any links to these newsletter actions will be disabled because the static site has no server: ${[...DESTINATIONS].join(", ")}.`;
+}
