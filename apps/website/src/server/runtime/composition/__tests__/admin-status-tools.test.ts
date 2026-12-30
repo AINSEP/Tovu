@@ -775,7 +775,7 @@ test("site setting removal discloses the key and saved values, and one click rem
   const { call, principalId, read, answer, deps } = await settingRemovalFixture();
   const noteDurableChange = t.mock.fn();
   const definition = await read();
-  assert.ok(definition);
+  assert.ok(definition, "the fixture registered a site-owned definition");
   const removed = await call(removeDefinitionId, principalId, settingName, {
     emitSurface: async surface => {
       const content = JSON.stringify(surface);
@@ -824,7 +824,7 @@ for (const reason of ["declined", "expired", "abandoned"] as const) {
 test("setting removal refuses when the approved definition changed", async () => {
   const { call, principalId, read, answer, deps } = await settingRemovalFixture();
   const original = await read();
-  assert.ok(original);
+  assert.ok(original, "the original definition exists before opening the card");
   await assert.rejects(call(removeDefinitionId, principalId, settingName, {
     emitSurface: async () => {
       await call("settings_write_definition", principalId, { op: "deprecate", ...settingName });

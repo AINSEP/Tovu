@@ -201,10 +201,12 @@ type DaemonSiteToolsState = ReturnType<typeof createDaemonSiteToolsState>;
     state.principals.set(key, { tools, query, revision });
   }
 
-  /** Retain each roster until its final authorized run ends. */
+  /** Retain catalogs until this principal's final run ends; discard pending component state too.
+   * @complexity O(r) scan of live runs; one bounded map per daemon, no background work. */
   function finish(state: DaemonSiteToolsState, { runId }: { runId: string }, _options = {}): void {
     const entry = state.runs.get(runId);
     state.runs.delete(runId);
+    // A roster is retained only by runs with the same credential authority.
     releaseCatalog(state, entry?.catalogKey);
   }
 
