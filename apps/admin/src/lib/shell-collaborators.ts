@@ -8,7 +8,7 @@ import { publishSettingsRefresh, subscribeToSettingsRefresh } from "@jini-ai/adm
  * is `./owner-clients.ts` (rv1123k fnd T1), built over Jini's `@jini-ai/user-management/react/auth`.
  */
 import { orFallbackSync } from "@jini-ai/core/errors/idioms";
-import { createConsoleLogger } from "@jini-ai/core/primitives";
+import { createJsonConsoleLogger } from "@jini-ai/core/primitives";
 import { browserStreamPorts, type BrowserStreamPorts } from "@jini-ai/admin/shell/lib/browser-stream";
 import { onAdminSecretRedacted } from "@jini-ai/admin/shell/lib/credential-card-guidance";
 import { createVersionConflict } from "@jini-ai/admin/shell/lib/version-conflict";
@@ -27,7 +27,7 @@ import { ApiError, authenticatedAdminRequest } from "./admin-http/request";
 import { WORKSPACE_ID } from "@jini-ai/admin/shell/lib/admin-http/config";
 
 /** The admin app's logger: core's console logger describes caught errors instead of printing them raw. */
-export const adminLogger = createConsoleLogger({ prefix: "[admin]" });
+export const adminLogger = createJsonConsoleLogger({ event: "admin.shell" }, { prefix: "[admin]" });
 
 /** Browser stream ports with the host's guarded call. A function, not a constant: the ports read
  *  `document`/`window`, which must not happen at module import. */

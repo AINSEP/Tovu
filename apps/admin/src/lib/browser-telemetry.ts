@@ -2,7 +2,7 @@ import { createBrowserTelemetry } from "@jini-ai/admin/browser";
 import { createErrorCatalog } from "@jini-ai/core/errors/catalog";
 import { mintToolErrorId } from "@jini-ai/core/errors/error-id";
 import { createErrorReporter, type ErrorReporterPorts } from "@jini-ai/core/errors/reporter";
-import { createConsoleLogger } from "@jini-ai/core/primitives";
+import { createJsonConsoleLogger } from "@jini-ai/core/primitives";
 import { TOVU_ERROR_REDACTION_OPTIONS } from "@tovu/contracts/secret-redaction";
 import { JINI_CORE_VERSION, TOVU_ADMIN_VERSION } from "./app-version";
 import { authenticatedAdminRequest } from "./admin-http/request";
@@ -54,7 +54,7 @@ const browserReporterPorts: ErrorReporterPorts = {
       byte => byte.toString(16).padStart(2, "0")).join(""),
   }) },
   clock: { nowMs: () => Date.now() },
-  logger: createConsoleLogger({ prefix: "[admin]" }),
+  logger: createJsonConsoleLogger({ event: "admin.telemetry" }, { prefix: "[admin]" }),
   catalog: createErrorCatalog({ sentences: [], scopes: [] }),
   versions: { app: TOVU_ADMIN_VERSION, jini: JINI_CORE_VERSION },
   observability: {

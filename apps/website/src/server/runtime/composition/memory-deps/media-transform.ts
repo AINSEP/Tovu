@@ -1,10 +1,10 @@
 import { SharpImageTransformer } from "@jini-ai/cms/media/node";
 import { ensureCoreMediaTransform } from "@jini-ai/cms/media/site/bootstrap";
-import { createConsoleLogger } from "@jini-ai/core/primitives";
+import { createJsonConsoleLogger } from "@jini-ai/core/primitives";
 
 import type { RouteDeps } from "../../../routes/types.js";
 
-const consoleLogger = createConsoleLogger({ prefix: "" });
+const consoleLogger = createJsonConsoleLogger({ event: "media.transform.boot" });
 
 type MediaTransformDeps = Pick<RouteDeps, "clock" | "idGen" | "transformDefinitionRepo" | "workspaceId" | "imageTransformer">;
 

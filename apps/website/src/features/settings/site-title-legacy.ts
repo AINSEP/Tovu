@@ -1,7 +1,7 @@
 import { getEffective } from "@jini-ai/core/settings";
 
 import { createSiteTitleFailureReporter, createSiteTitlePreservationSummaryReporter } from "@jini-ai/cms/settings/site/site-title-reporter";
-import { createConsoleLogger } from "@jini-ai/core/primitives";
+import { createJsonConsoleLogger } from "@jini-ai/core/primitives";
 
 /**
  * @file SPEC-050 (`core.site.title`): this product's legacy site title, the one value the engine's
@@ -14,7 +14,7 @@ import { createConsoleLogger } from "@jini-ai/core/primitives";
 /** The title every site rendered before this setting existed (formerly `pages.ts`'s `SITE_TITLE`). */
 export const LEGACY_SITE_TITLE = "Tovu Demo Site";
 
-const logger = createConsoleLogger({ prefix: "" });
+const logger = createJsonConsoleLogger({ event: "settings.site-title" });
 const reportSiteTitleFailure = createSiteTitleFailureReporter({ logger });
 
 /**

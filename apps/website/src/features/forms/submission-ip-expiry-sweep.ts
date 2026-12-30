@@ -1,6 +1,6 @@
 import { createSubmissionIpRetentionRepo } from "#src/features/forms/submission-ip-retention";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
-import { createConsoleLogger } from "@jini-ai/core/primitives";
+import { createJsonConsoleLogger } from "@jini-ai/core/primitives";
 import { sweepExpiredSubmissionIps } from "@jini-ai/cms/forms";
 import {
   startSubmissionIpExpirySweep as startSweepRunner,
@@ -8,7 +8,7 @@ import {
   type SubmissionIpSweep,
 } from "@jini-ai/cms/forms/site/submission-ip-expiry-sweep";
 import type { ContentKernel } from "../../platform/db/content-kernel.js";
-const consoleLogger = createConsoleLogger({ prefix: "" });
+const consoleLogger = createJsonConsoleLogger({ event: "forms.submission-ip-expiry" });
 
 function reportPurgeFailure({ reporter }: { reporter?: Pick<ErrorReporter, "record"> }, _optional = {}): void {
   const operation = "forms.submission-ip-expiry";

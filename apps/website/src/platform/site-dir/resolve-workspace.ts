@@ -1,9 +1,9 @@
-import { createConsoleLogger } from "@jini-ai/core/primitives";
+import { createJsonConsoleLogger } from "@jini-ai/core/primitives";
 import type { ContentKernel } from "../db/content-kernel.js";
 import type { WorkspaceRecord } from "@jini-ai/cms/workspace";
 import { SiteCorruptError, ValidationError } from "./errors.js";
 
-const consoleLogger = createConsoleLogger({ prefix: "" });
+const consoleLogger = createJsonConsoleLogger({ event: "site.workspace" });
 
 /**
  * @file SPEC-003 C-005 — `resolveWorkspace`, the single source of truth for resolving which

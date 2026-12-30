@@ -12,9 +12,9 @@ import { registerPluginSdkResolver } from "../../features/plugin-runtime/sdk-res
 import { awaitBootWorkWithinBound } from "@jini-ai/server/shutdown/boot-work";
 import { reconcileInterruptedMigrationOnBoot } from "@jini-ai/db/recovery/reconcile-interrupted-migration";
 import { ExportIncompleteError, ExportBlockedPendingRecoveryError } from "../errors.js";
-import { createConsoleLogger } from "@jini-ai/core/primitives";
+import { createJsonConsoleLogger } from "@jini-ai/core/primitives";
 
-const consoleLogger = createConsoleLogger({ prefix: "" });
+const consoleLogger = createJsonConsoleLogger({ event: "site.export" });
 
 /**
  * @file `tovu export <dir>` — boot the real site and call the folder export.

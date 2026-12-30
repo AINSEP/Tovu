@@ -3,7 +3,7 @@ import { KitErrorBoundary } from "@jini-ai/ui";
 import { createErrorCatalog } from "@jini-ai/core/errors/catalog";
 import { mintToolErrorId } from "@jini-ai/core/errors/error-id";
 import { createErrorReporter, type ErrorReporter } from "@jini-ai/core/errors/reporter";
-import { createConsoleLogger } from "@jini-ai/core/primitives";
+import { createJsonConsoleLogger } from "@jini-ai/core/primitives";
 import { createRoot, type Root } from "react-dom/client";
 
 import { installRemixIconOverride } from "./remixicon-override";
@@ -41,7 +41,7 @@ const siteChatReporter = createErrorReporter({
       byte => byte.toString(16).padStart(2, "0")).join(""),
   }) },
   clock: { nowMs: () => Date.now() },
-  logger: createConsoleLogger({ prefix: "[site-chat]" }),
+  logger: createJsonConsoleLogger({ event: "site-chat" }, { prefix: "[site-chat]" }),
   catalog: createErrorCatalog({ sentences: [], scopes: [] }),
   versions: { app: "site-chat", jini: "unavailable" },
   // The widget has no admitted visitor error transport.

@@ -6,8 +6,7 @@
 import { format } from "node:util";
 
 import { orFallbackSync } from "@jini-ai/core/errors/idioms";
-import type { LogDiagnosticsSink } from "@jini-ai/core/primitives";
-import { formatServerLogRecord } from "#src/platform/observability/server-logger";
+import { formatJsonLogRecord, type LogDiagnosticsSink } from "@jini-ai/core/primitives";
 import type { ServerLogLevel } from "@jini-ai/core/contracts/site/platform-server-logs";
 import { redactSecretShapes } from "@tovu/contracts/secret-redaction";
 
@@ -18,9 +17,9 @@ import { createRotatingLogFileSink } from "./log-file.js";
 export type SiteConsole = Pick<Console, "error" | "warn" | "info" | "log">;
 
 export interface SiteLog {
-  /** Prints as the process console does, then files the line in this site's `daemon.log`. */
+  /** Prints a structured record and files it in this site's `daemon.log`. */
   readonly console: SiteConsole;
-  /** For `createConsoleLogger`: files only, since the logger has already printed the line. */
+  /** Files only, since the logger has already printed the record. */
   readonly diagnostics: LogDiagnosticsSink;
 }
 
@@ -35,16 +34,18 @@ export function createSiteLog(required: { siteDir: string }, optional: { console
   // The buffer is only the existing redact-and-cap step in front of the file; it retains one line.
   const buffer = createLogBuffer({ redact: ({ text }) => redactSecretShapes({ text }).text }, { maxEntries: 1 });
   buffer.subscribe({ listener: entry => sink.write({ entry }) });
-  const file = (level: ServerLogLevel, args: unknown[]) => {
+  const file = (level: ServerLogLevel, message: string) => {
     // A log line must never fail a run.
-    orFallbackSync({ work: () => { buffer.append({ level, source: "daemon", message: format(...args) }); }, fallback: undefined, step: "Write a site log line" });
+    orFallbackSync({ work: () => { buffer.append({ level, source: "daemon", message }); }, fallback: undefined, step: "Write a site log line" });
   };
-  const print = (method: keyof SiteConsole, level: ServerLogLevel) => (...args: unknown[]) => {
-    (optional.console ?? globalThis.console)[method](...args);
-    file(level, args);
+  const print = (method: keyof SiteConsole, level: Exclude<ServerLogLevel, "debug">) => (...args: unknown[]) => {
+    const message = redactSecretShapes({ text: format(...args) }).text;
+    const line = formatJsonLogRecord({ event: "assistant.scope", level, message });
+    (optional.console ?? globalThis.console)[method](line);
+    file(level, line);
   };
   return {
     console: { error: print("error", "error"), warn: print("warn", "warn"), info: print("info", "info"), log: print("log", "info") },
-    diagnostics: record => file(record.level, [formatServerLogRecord({ ...record, event: "assistant.scope" })]),
+    diagnostics: record => file(record.level, formatJsonLogRecord({ ...record, event: "assistant.scope" })),
   };
 }

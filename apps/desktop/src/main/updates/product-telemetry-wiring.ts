@@ -9,7 +9,7 @@ import { createTracker } from "@jini-ai/observability/node";
 import type { ObservabilityPort } from "@jini-ai/core/contracts/observability";
 import { createErrorCatalog } from "@jini-ai/core/errors/catalog";
 import { createErrorReporter, NOOP_OPERATION_TRACKER } from "@jini-ai/core/errors/reporter";
-import { createConsoleLogger } from "@jini-ai/core/primitives";
+import { createJsonConsoleLogger } from "@jini-ai/core/primitives";
 import { createSystemClock } from "@jini-ai/platform/system";
 import { createTovuErrorReporter } from "../../../../website/src/server/runtime/composition/error-reporter.ts";
 import { resolveJiniVersion } from "../../../../website/src/server/runtime/composition/build-constants.ts";
@@ -31,7 +31,7 @@ export function createDesktopIncidents({ localFailurePort }: { localFailurePort?
   // Keep one incident owner before readiness and across the switch to consent-aware destinations.
   const localFailureTracker = createTracker({ observability: localFailurePort });
   const desktopReporter = createTovuErrorReporter({
-    logger: createConsoleLogger({ prefix: "" }), clock: createSystemClock(), versions: desktopVersions,
+    logger: createJsonConsoleLogger({ event: "desktop.telemetry" }), clock: createSystemClock(), versions: desktopVersions,
     tracker: { error: (required, optional) => {
       localFailureTracker.error(required, optional);
       return productState.product.tracker.error(required, optional);

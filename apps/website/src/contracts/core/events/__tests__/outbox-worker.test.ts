@@ -561,7 +561,7 @@ test("a late outcome that cannot be recorded is reported, not thrown as an unhan
   assert.deepEqual(unhandled, []);
   // The worker logs the failed delivery before it writes the row, so a storage failure on that
   // write cannot leave the delivery failure unlogged; the failed write is then reported once.
-  assert.deepEqual(errors.mock.calls.map((call) => call.arguments[0]), [
+  assert.deepEqual(errors.mock.calls.map((call) => JSON.parse(String(call.arguments[0])).message), [
     '[outbox-worker] delivery of outbox event "late.event" failed',
     '[outbox-worker] could not record the late outcome of outbox event "late.event" (evt-late)',
   ]);

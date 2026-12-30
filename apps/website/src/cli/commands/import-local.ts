@@ -1,6 +1,6 @@
 import { endOnce, startOperation, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import type { ObservabilityPort } from "@jini-ai/core/contracts/observability";
-import { createConsoleLogger } from "@jini-ai/core/primitives";
+import { createJsonConsoleLogger } from "@jini-ai/core/primitives";
 import { bindProcessIncidents } from "#src/server/runtime/composition/error-reporter";
 import { bindProcessIncidentReporter } from "#src/platform/observability/process-incident-reporter";
 import { processBuildConstants } from "#src/server/runtime/composition/build-constants";
@@ -67,7 +67,7 @@ export async function runImportLocalCommand(
   const request = parseRequest({ text });
   const workspace = optional.workspace ?? createSitesWorkspace({});
   const reporter = optional.reporter ?? bindProcessIncidents({
-    logger: createConsoleLogger({ prefix: "[import-local]" }), clock: { nowMs: Date.now }, versions: processBuildConstants(),
+    logger: createJsonConsoleLogger({ event: "site.import" }, { prefix: "[import-local]" }), clock: { nowMs: Date.now }, versions: processBuildConstants(),
   }).reporter;
   // The import backend's module-load bindings (database import) report through this.
   bindProcessIncidentReporter({ reporter });

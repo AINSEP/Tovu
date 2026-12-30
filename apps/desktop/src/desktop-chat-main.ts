@@ -18,7 +18,7 @@ import type { Principal } from "@jini-ai/core";
 import { observed, orFallback } from "@jini-ai/core/errors/idioms";
 import { createErrorCatalog } from "@jini-ai/core/errors/catalog";
 import { createErrorReporter } from "@jini-ai/core/errors/reporter";
-import { createConsoleLogger, type Clock } from "@jini-ai/core/primitives";
+import { createJsonConsoleLogger, type Clock } from "@jini-ai/core/primitives";
 import { createAssistantHost, type AssistantHost, type AssistantHostRequired } from "@jini-ai/daemon/host";
 import { createInMemoryAgentSessionStore } from "@jini-ai/daemon/store/agent-sessions";
 import { agentCarriesOwnMemory } from "@jini-ai/daemon/session-coordination";
@@ -161,7 +161,7 @@ function startDesktopChat(deps: DesktopChatMainDeps, optional: DesktopChatMainOp
   const versions = optional.versions ?? { app: "unknown", jini: "unknown" };
   // This app's own core factories: its daemon throws this copy's ClientFacingError (see createTovuErrorReporter).
   const reporter = optional.reporter ?? createTovuErrorReporter({
-    logger: createConsoleLogger({ prefix: "" }), tracker: { error: () => undefined }, clock, versions,
+    logger: createJsonConsoleLogger({ event: "desktop.chat" }), tracker: { error: () => undefined }, clock, versions,
   }, { createReporter: createErrorReporter, createCatalog: createErrorCatalog });
   const storage = openDesktopChatStore({ userDataDir: deps.userDataDir, now: clock.nowMs });
   const workDir = path.resolve(deps.userDataDir, "desktop-agent");
