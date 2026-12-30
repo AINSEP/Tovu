@@ -66,6 +66,25 @@ test("an unknown id and a missing permission each say which it was, before anyth
   await assert.rejects(opener(denied)({}, { entryId: barePost.id, principalId: "stranger" }), /not authorized for 'content\.read'/);
 });
 
+test("a stalled draft lookup reports a preview timeout without opening a server", { timeout: 1_000 }, async (t) => {
+  const { deps } = bareDeps();
+  const deadline = new AbortController();
+  t.mock.method(AbortSignal, "timeout", () => deadline.signal);
+  const findById = t.mock.method(deps.postRepo, "findById", async () => {
+    deadline.abort(new DOMException("Timed out", "TimeoutError"));
+    return new Promise<never>(() => {});
+  });
+  const createSiteApp = t.mock.fn(() => publicSite() as unknown as ReturnType<typeof deps.createSiteApp>);
+  const open = createDraftCaptureOpener({ ...deps, createSiteApp });
+
+  await assert.rejects(open({}, { entryId: barePost.id, principalId: "owner" }), {
+    name: "ToolInputError",
+    message: /draft preview did not finish/i,
+  });
+  assert.equal(findById.mock.callCount(), 1);
+  assert.equal(createSiteApp.mock.callCount(), 0);
+});
+
 test("the registered web_screenshot_page tool resolves entryId through this host", async () => {
   const contributions = {
     contributors: createContributionRegistry({ keyOf: ({ contribution }: { contribution: ToolContributor }) => contribution.domain }),
