@@ -3,6 +3,7 @@ import type { ExportReport } from "@tovu/contracts/export-report";
 import { downloadHtmlSourceEdits as sourceEdits } from "./download-html-source-edits.js";
 import { disableStaticServerNavigation, staticServerDestination } from "./static-server-navigation.js";
 import { disableStaticSubmitOverrides } from "./static-submit-overrides.js";
+import { disableStaticScriptActions } from "./static-script-actions.js";
 
 type Reference = ExportReport["droppedReferences"][number];
 type Page = ExportReport["routes"]["succeeded"][number];
@@ -51,7 +52,8 @@ export function rewriteStaticServerActions({ route, report }: {
   const forms = downloadForms({ ...context, html: overrides.html,
     sourceEdits: formSourceEdits({ ...context, keepNativeForms }) }, { keepSignInLinks: true });
   const navigation = disableStaticServerNavigation({ ...context, html: forms.html });
-  const references = [...overrides.removed, ...forms.removed.map(reference => formReference({ reference, basePath })), ...navigation.removed];
+  const scripts = disableStaticScriptActions({ ...context, html: navigation.html });
+  const references = [...overrides.removed, ...forms.removed.map(reference => formReference({ reference, basePath })), ...navigation.removed, ...scripts.removed];
   const removed = [...new Map(references.map(reference => [`${reference.attribute}:${reference.url}`, reference])).values()];
-  return { route: route.data === navigation.html ? route : { ...route, data: navigation.html }, removed };
+  return { route: route.data === scripts.html ? route : { ...route, data: scripts.html }, removed };
 }

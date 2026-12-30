@@ -19,7 +19,7 @@ export function staticServerDestination({ href, base, basePath }: { href: string
 }
 
 /** Preserve the visible label and remove the navigation, including its private query parameters. */
-function disableAnchor({ node }: { node: Node }, _optional = {}) {
+export function disableStaticAnchor({ node }: { node: Node }, _optional = {}) {
   const href = node.sourceCodeLocation?.attrs?.href;
   if (!href) return [];
   const disabled = node.sourceCodeLocation?.attrs?.["aria-disabled"];
@@ -39,7 +39,7 @@ export function disableStaticServerNavigation({ html, page, publicOrigin, basePa
     const url = href && staticServerDestination({ href, base, basePath });
     if (!url) return [];
     found.add(url);
-    return disableAnchor({ node });
+    return disableStaticAnchor({ node });
   });
   return {
     html: sourceEdits.editedHtml({ html, edits }),

@@ -17,10 +17,16 @@ const html = '<a href="/handbook/signin?fixture=1">Sign in</a>'
   + '<form method="get" action="/handbook/newsletter/confirm?fixture=3"><button>Confirm</button></form>'
   + '<form method="post" action="/handbook/forms/contact/submit"><button>Send</button></form>';
 
-function reportFor({ outputDir }: { outputDir: string }, _optional = {}): ExportReport {
+const scripted = '<button hidden data-site-search-open>Search</button>'
+  + '<section class="wrap commerce-checkout"><a href="/handbook/products/desk">Open shop to buy</a></section>'
+  + '<section class="wrap commerce-checkout"><a href="https://shop.example.test/products/desk">Open online shop</a></section>'
+  + '<form data-commerce-checkout data-orders-url="/api/commerce/v1/workspaces/fixture/orders"><button>Buy now</button></form>'
+  + '<script src="/commerce/checkout.js" defer></script>';
+
+function reportFor({ outputDir }: { outputDir: string }, { data = html }: { data?: string } = {}): ExportReport {
   return {
     outputDir, publicOrigin: "https://copy.example.test", basePath: "/handbook",
-    routes: { succeeded: [{ path: "/", outputFile: "index.html", kind: "page", data: html }], failed: [] },
+    routes: { succeeded: [{ path: "/", outputFile: "index.html", kind: "page", data }], failed: [] },
     assets: { succeeded: [], failed: [] }, skippedManifestEntries: [], unreferencedThemeFiles: [], droppedReferences: [],
   };
 }
@@ -56,4 +62,25 @@ test("static hosts and folders disable member links and submitter-only POSTs", a
   assert.doesNotMatch(output, /action="[^"]*\/forms\/contact\/submit/);
   assert.deepEqual(folder.droppedReferences.map(({ url }) => url).sort(),
     ["/account", "/forms/contact/submit", "/newsletter/confirm", "/newsletter/unsubscribe", "/reset-password", "/signin"]);
+});
+
+test("static hosts and folders disable scripted search and on-site checkout but keep the external shop", async t => {
+  const outputDir = await mkdtemp(path.join(tmpdir(), "static-widgets-"));
+  t.after(() => rm(outputDir, { recursive: true, force: true }));
+  const report = () => reportFor({ outputDir }, { data: scripted });
+  const published = await exportForPublish({ exportSiteBound: async () => report() })({});
+  await writeFile(path.join(outputDir, "index.html"), scripted);
+  const folder = await disableServerForms({ report: report() });
+  const disk = await readFile(path.join(outputDir, "index.html"), "utf8");
+  for (const output of [published.routes.succeeded[0]?.data ?? "", disk]) {
+    assert.match(output, /<button[^>]*\bdisabled\b[^>]*>Search<\/button>/);
+    assert.match(output, /<a aria-disabled="true">Open shop to buy<\/a>/);
+    assert.match(output, /href="https:\/\/shop\.example\.test\/products\/desk"/);
+    assert.match(output, /<form[^>]*\binert\b[^>]*>.*Buy now/);
+    assert.doesNotMatch(output, /data-site-search-open|data-commerce-checkout|data-orders-url|\/commerce\/checkout\.js/);
+  }
+  for (const url of ["/api/search", "/api/commerce/v1/workspaces/:workspaceId/orders"]) {
+    assert.ok(folder.droppedReferences.some(reference => reference.url === url), `folder names ${url}`);
+    assert.ok(published.consentWarning?.includes(url), `publish names ${url}`);
+  }
 });
