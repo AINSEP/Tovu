@@ -58,6 +58,12 @@ import { deploymentApi } from "@/features/deployment/deployment-host-ports";
 import { RowControlModule } from "./row-control-module-fixtures";
 import { Taxonomy } from "@/features/taxonomy/TaxonomyScreen";
 import type { TaxonomyController } from "@jini-ai/admin/screens/taxonomy/hooks/use-taxonomy.hooks";
+import { EmailTemplatesTab } from "@jini-ai/admin/screens/email/EmailTemplatesTab";
+import { AccessTokensTab } from "@/features/security/AccessTokensTab";
+import { bindAccessTokens } from "@jini-ai/admin/security/host/hooks/use-access-tokens.hooks";
+import { ACCESS_TOKENS_BINDINGS } from "@/integrations/jini-admin/security-controller-bindings";
+import { createFakeAccessTokensPort } from "@/features/security/hooks/access-tokens-dependencies.hooks";
+import { PUBLISH_TARGETS } from "@/features/deployment/__tests__/publish-targets.fixture";
 
 const t = (key: string) => key;
 const stamp = "2026-02-03T10:00:00.000Z";
@@ -114,6 +120,25 @@ const automations: EmailAutomationSummary[] = ids.map(sourceId => ({
   senderId: "forms", sourceId, label: "Contact form", eventName: "submitted", configured: true, enabled: true,
   readiness: { ready: true, blockers: [] },
 }));
+const templates = ids.map(id => ({ id, name: "Welcome", subject: "Welcome to the site", fields: [], version: 1, updatedAt: stamp }));
+
+const useFixtureAccessTokens = bindAccessTokens({ ...ACCESS_TOKENS_BINDINGS,
+  hooks: { ...ACCESS_TOKENS_BINDINGS.hooks, useLocaleHook: () => "en" },
+  port: createFakeAccessTokensPort({
+    publishTargets: { list: async () => PUBLISH_TARGETS },
+    publish: { list: async () => ({ executionMode: "self-hosted-cli", credentials: ids.map((id, index) => ({
+      id, providerId: index === 0 ? "netlify" : "vercel", credentialType: "vendor", worksFor: [], label: "Studio",
+      configured: true, isDefault: true, createdAt: stamp, updatedAt: stamp, accountLabel: null,
+    })) }) },
+  }),
+});
+
+function AccessTokenFixture() {
+  return <AccessTokensTab useAccessTokensHook={useFixtureAccessTokens} useOtherCredentialsHook={() => ({
+    groups: [], loadError: null, totalCount: 0, matchCount: 0, setDraftToken: vi.fn(), replace: vi.fn(async () => {}),
+    remove: vi.fn(async () => {}), t,
+  })} />;
+}
 
 const media: AdminMedia[] = ids.map(id => ({
   id, workspaceId: "fixture", slug: id, title: "Gallery image", alt: "", caption: "", credit: "", sha256: id,
@@ -289,6 +314,18 @@ const engineLists: (ListFixture & { source: string })[] = [
     ready: () => screen.findByRole("heading", { name: "Category north" }), view: () => <Taxonomy useTaxonomyHook={taxonomyController} /> },
   { source: "@jini-ai/admin/dist/screens/taxonomy/TaxonomyTermList.js:94", name: "Terms in different taxonomies", rowSelector: ".jini-taxonomy-term-list > li",
     ready: () => screen.findByRole("heading", { name: "Category north" }), view: () => <Taxonomy useTaxonomyHook={taxonomyController} /> },
+  { source: "@jini-ai/admin/dist/redirects/react/pages/RedirectsPage.js", ...table({ name: "Redirects",
+    view: () => <RowControlModule moduleId="redirects" pageId="list" /> }) },
+  { source: "@jini-ai/admin/dist/screens/email/EmailTemplatesTab.js", ...table({ name: "Email templates", view: () => <EmailTemplatesTab locale="en" controller={{
+    view: { kind: "loaded", data: { templates } }, error: null, creating: false, create: vi.fn(async () => {}),
+    renaming: null, startRename: vi.fn(), setRenameName: vi.fn(), confirmRename: vi.fn(async () => {}), pendingTrash: null,
+    setPendingTrash: vi.fn(), trashing: false, confirmTrash: vi.fn(async () => {}),
+  }} /> }) },
+  { source: "@jini-ai/admin/dist/security/host/AccessTokenRows.js:78", name: "Access Tokens", rowSelector: "details.access-tokens-row-done",
+    view: () => <AccessTokenFixture />, ready: async () => {
+      const summaries = await screen.findAllByText("Studio", { exact: true });
+      for (const summary of summaries) summary.closest("details")?.setAttribute("open", "");
+    } },
 ];
 
 async function inspect({ fixture }: { fixture: ListFixture }, _optional = {}) {

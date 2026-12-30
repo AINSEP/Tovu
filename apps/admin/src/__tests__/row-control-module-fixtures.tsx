@@ -5,12 +5,13 @@ import { createHostAdminScope, type ModulePanelProps } from "@/integrations/jini
 import { formsHostPorts } from "@/integrations/jini-admin/forms-ports";
 import { commentsHostPorts, createCommentsQueueScope } from "@/integrations/jini-admin/comments-ports";
 import { widgetsHostPorts } from "@/integrations/jini-admin/widgets-ports";
+import { redirectsHostPorts } from "@/integrations/jini-admin/redirects-ports";
 import type { AdminFormsPort } from "@jini-ai/admin/forms";
 import type { AdminComment } from "@jini-ai/admin/comments";
 import { CommentQueueScopeProvider } from "@jini-ai/admin/comments/react";
 import type { AdminWidget } from "@jini-ai/admin/widgets";
 
-const permissions = ["admin.forms.manage", "comments.read", "comments.moderate"];
+const permissions = ["admin.forms.manage", "admin.redirects.manage", "comments.read", "comments.moderate"];
 const useAdminLocaleHook = () => "en";
 const stamp = "2026-02-03T10:00:00.000Z";
 const ids = ["north", "south"];
@@ -49,6 +50,11 @@ const ports: Parameters<typeof createHostAdminScope>[1] = {
       placements: widgets.map(({ id, title, widgetType }) => ({ placementId: id, widgetEntryId: id, widgetTitle: title,
         widgetType, enabled: true, broken: false })),
     }),
+  } },
+  redirectsPorts: { ...redirectsHostPorts, redirectsApi: { ...redirectsHostPorts.redirectsApi,
+    listRedirects: async () => ids.map(id => ({ id, matchType: "exact", fromPattern: `/old-${id}`, toTarget: "/current", statusCode: 301,
+      status: "active", override: false, priority: 0, source: "manual", sourceEntryId: null, fromPathAtCapture: null,
+      toPathAtCapture: null, createdByPrincipal: "fixture", createdByPluginId: null, createdAt: stamp, updatedAt: stamp, version: 1 })),
   } },
 };
 
