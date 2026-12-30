@@ -7,9 +7,10 @@ import { respondToOversizedBody } from "../shared/json-body-parsers.js";
 import { createDaemonAuthMiddleware } from "@jini-ai/http-kit/middleware";
 import express from "express";
 import type { Principal } from "@jini-ai/core";
-import { stopRunsForToolAccessChange, type createAgentExecutor, type ToolExecutor, type RunLifecycle, type UserMessageDelivery, type ToolAccessRun, type DelegatedResultCorrelation } from "@jini-ai/daemon";
-import { frontendRequestRoutes, agentRoutes, componentCatalogRoutes, delegatedToolRoutes, messageRelayRoutes, runRoutes, toolCatalogRoutes, type createFrontendControl, type RunStartHandler, type RunMessageRequest, type DelegatedToolExecuteRequest } from "@jini-ai/daemon/http";
+import { admittedToolSources, stopRunsForToolAccessChange, type createAgentExecutor, type ToolExecutor, type RunLifecycle, type UserMessageDelivery, type ToolAccessRun, type DelegatedResultCorrelation } from "@jini-ai/daemon";
+import { frontendRequestRoutes, agentRoutes, componentCatalogRoutes, delegatedToolRoutes, messageRelayRoutes, runRoutes, toolCatalogRoutes, runToolRefreshRoutes, RUN_FEDERATED_TOOLS_PATH, type createFrontendControl, type RunStartHandler, type RunMessageRequest, type DelegatedToolExecuteRequest } from "@jini-ai/daemon/http";
 import { bearerTokenFromHeader, type RouteErrorPorts, type RouteHostContext } from "@jini-ai/core/contracts/server";
+import { FEDERATED_TOOL_ID_PREFIX } from "@jini-ai/mcp/federation";
 import { publishJobRecoveryMessage } from "@jini-ai/devops/deploy";
 import { RUN_PRINCIPAL_HEADER, createRunScopedCredentials, createRunOwnerRegistry, DELEGATED_TOOL_CALLS_PATH, requireAgentDaemonToken, requireRunOwnership, createOwnedRunListHandler } from "#src/assistant/daemon-access";
 import { constrainPrincipalToReadOnlyTools } from "#src/assistant/read-only-tool-constraint";
@@ -275,7 +276,8 @@ registerDurableToolGuard({ app, ledger: routeDeps.chatRunLedger,
 mountJiniRoutes({ app, routes: delegatedToolRoutes({ deps: delegatedToolRouteDeps, host: routeHost }) }, { reporter });
 }
 
-function mountSurfaceRoutes({ app, toolExecutor, surfaceExchanges, frontendControl, routeHost, routeErrors, routeDeps, siteTools, resolveDiscoveryCaller, runCredentials, principalByRunId, reporter }: MountPorts, _optional = {}) {
+function mountSurfaceRoutes(ports: MountPorts, _optional = {}) {
+  const { app, toolExecutor, surfaceExchanges, frontendControl, routeHost, routeErrors, routeDeps, siteTools, resolveDiscoveryCaller, runCredentials, principalByRunId, reporter } = ports;
 // The MCP-UI callback endpoint. Two shapes reach it: an exchange delivery, where a form's OR
 // content_post_delete's answer resolves an agent tool call still waiting on it (ADR-055 Decision 1
 // for forms, Decision 2 for the destructive delete), and the legacy confirmation redemption shape
@@ -310,6 +312,7 @@ mountJiniRoutes({ app, routes: frontendRequestRoutes({ path: "/api/frontend-sess
 }) });
 
   mountDiscoveryRoutes({ app, siteTools, frontendControl, routeHost, resolveDiscoveryCaller, runCredentials, principalByRunId, reporter });
+  mountFederatedRoster(ports);
 }
 
 function mountDiscoveryRoutes({ app, siteTools, frontendControl, routeHost, resolveDiscoveryCaller, runCredentials, principalByRunId, reporter }: Pick<MountPorts, "app" | "siteTools" | "frontendControl" | "routeHost" | "resolveDiscoveryCaller" | "runCredentials" | "principalByRunId" | "reporter">, _optional = {}) {
@@ -331,4 +334,41 @@ function mountDiscoveryRoutes({ app, siteTools, frontendControl, routeHost, reso
     });
   });
   mountJiniRoutes({ app, routes: componentCatalogRoutes({ deps: { catalog: siteTools.components }, host: routeHost }) }, { reporter });
+}
+
+/** Bridge polls read current site admissions before they ask the ordinary describe routes. */
+function mountFederatedRoster({ app, siteTools, routeHost, reporter, resolveDiscoveryCaller, runCredentials, toolAccessRuns, principalByRunId }: MountPorts, _optional = {}) {
+  app.get(RUN_FEDERATED_TOOLS_PATH, asyncRoute({ handler: async (req, res, next) => {
+    const caller = resolveDiscoveryCaller(req);
+    if (!caller) { next(); return; }
+    try {
+      await siteTools.refreshTools({ runId: caller.runId });
+      const tools = siteTools.withRun({ runId: caller.runId, fn: () => siteTools.registry.list({}) });
+      rememberRefreshedSources({ caller, tools, toolAccessRuns, principalByRunId });
+      next();
+    } catch (error) {
+      const { errorId } = recordHttpFailure({ req, res, error, operation: "daemon.federation.refresh" }, { reporter, status: 503 });
+      markTerminalResponse({ res }, { errorId });
+      respondToApiError({ res, code: "TOOL_CATALOG_UNAVAILABLE", message: "Could not refresh the run's tool catalog." },
+        { status: 503, details: { errorId } });
+    }
+  } }));
+  mountJiniRoutes({ app, routes: runToolRefreshRoutes({ runScopedCallers: runCredentials,
+    federatedToolIds: ({ runId }) => siteTools.withRun({ runId, fn: () => siteTools.registry.list({})
+      .map(tool => tool.id).filter(id => id.startsWith(FEDERATED_TOOL_ID_PREFIX)) }),
+  }) }, { reporter });
+}
+
+/** Every live run sharing this principal's catalog also shares its expanded revocation scope. */
+function rememberRefreshedSources({ caller, tools, toolAccessRuns, principalByRunId }: Pick<MountPorts, "toolAccessRuns" | "principalByRunId"> & {
+  caller: { principalId: string }; tools: ReturnType<MountPorts["siteTools"]["registry"]["list"]>;
+}, _optional = {}) {
+  const { serverIds, pluginIds } = admittedToolSources({ tools });
+  for (const [runId, entry] of toolAccessRuns) {
+    if (principalByRunId.get(runId)?.id !== caller.principalId) continue;
+    toolAccessRuns.set(runId, { ...entry,
+      serverIds: [...new Set([...(entry.serverIds ?? []), ...serverIds])],
+      pluginIds: [...new Set([...(entry.pluginIds ?? []), ...pluginIds])],
+    });
+  }
 }
