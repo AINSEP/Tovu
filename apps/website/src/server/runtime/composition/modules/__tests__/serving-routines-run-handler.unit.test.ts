@@ -3,6 +3,8 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import test, { type TestContext } from "node:test";
+import { createNoopObservabilityPort, type ObservabilityPort } from "@jini-ai/core/contracts/observability";
+import { createTracker } from "@jini-ai/observability/node";
 
 import { listAssistantAgents, setAgentModelProberForTesting } from "#src/assistant/agents";
 import { ownerChatRunHandler, routineCatchUpText } from "../serving-routines.js";
@@ -72,7 +74,11 @@ test("a late run for a creator who still owns the site is prepared with an insta
   const stores: unknown[] = [];
   const messages: Array<{ id: string; role: string; content: string }> = [];
   const patches: unknown[] = [];
-  const deps = { chatRunLedger: { durable: {} }, tracker: { capture: () => {} }, observability: {},
+  const completed: unknown[] = [];
+  const observability: ObservabilityPort = { ...createNoopObservabilityPort({}),
+    trackOperation(input) { return { run: work => work(), end: outcome => completed.push({ input, outcome }) }; },
+  };
+  const deps = { chatRunLedger: { durable: {} }, tracker: createTracker({ observability }), observability,
     chatHistory: (scope: unknown) => { stores.push(scope); return {
       create: async () => ({}),
       appendMessage: async ({ message }: { message: { id: string; role: string; content: string } }) => { messages.push(message); return message; },
@@ -91,7 +97,11 @@ test("a late run for a creator who still owns the site is prepared with an insta
     nextRunAt: 0, lastRun: null, createdAt: 0, updatedAt: 0 }, trigger: "scheduled", startedAt: 0, runId: "run1", catchUp: true, slotAt });
   const run = { id: "run1", routineId: "r1", status: "queued" as const, trigger: "scheduled" as const, projectId: "", conversationId: handle.conversationId,
     agentRunId: "", startedAt: 0, completedAt: null, summary: null, error: null, errorCode: null } as Parameters<NonNullable<typeof handle.prepare>>[0];
+  assert.deepEqual(completed, [], "claim losers never start job processing");
   await handle.prepare!(run);
+  assert.equal(completed.length, 1);
+  assert.match(JSON.stringify(completed), /routine\.job\.prepare.*"failed":false/);
+  assert.doesNotMatch(JSON.stringify(completed), /owner-1|Summarise|run1/);
   assert.deepEqual(asked, [{ principalId: "owner-1", workspaceId: "ws-1" }]);
   assert.deepEqual(stores, [{ kind: "user", workspaceId: "ws-1", userId: "owner-1" }], "the conversation is the still-current owner's");
   assert.equal(run.agentId, "gemini", "the first agent that is available, signed in and not refused for routines");

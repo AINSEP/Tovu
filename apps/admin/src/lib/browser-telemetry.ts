@@ -1,35 +1,47 @@
-import { createBrowserTelemetry } from "@jini-ai/admin/browser";
+import { createBrowserTelemetry, type BrowserTelemetryPayload } from "@jini-ai/admin/browser";
 import { createErrorCatalog } from "@jini-ai/core/errors/catalog";
 import { mintToolErrorId } from "@jini-ai/core/errors/error-id";
 import { createErrorReporter, type ErrorReporterPorts } from "@jini-ai/core/errors/reporter";
-import { createConsoleLogger } from "@jini-ai/core/primitives";
+import { createJsonConsoleLogger } from "@jini-ai/core/primitives";
+import type { AdminOwnerAction } from "@tovu/contracts/admin-owner-actions";
 import { TOVU_ERROR_REDACTION_OPTIONS } from "@tovu/contracts/secret-redaction";
 import { JINI_CORE_VERSION, TOVU_ADMIN_VERSION } from "./app-version";
 import { authenticatedAdminRequest } from "./admin-http/request";
 import { ADMIN_BASE } from "@jini-ai/admin/shell/lib/router";
 
 /**
- * @file The admin's own errors and page views, sent to `POST /api/admin/v1/telemetry` through the
+ * @file The admin's own errors, page views and action labels, sent to `POST /api/admin/v1/telemetry` through the
  * admin's API client. The server relays them to whichever observability / product-analytics
  * provider plugins are configured (or drops them), so no vendor SDK or third-party script loads
  * here and nothing changes when no provider is set up.
  *
  * What leaves the browser: an error's message, stack and React component stack, and the route
- * TEMPLATE (`/admin/posts/:postId`) — never a raw URL, query, form field value or DOM text. Errors
+ * TEMPLATE (`/admin/posts/:postId`) or a fixed action label. Errors
  * are deduped by message + top frame, capped per minute, and only sent while signed in. Nothing
  * here ever throws into the caller: telemetry must not become the next error.
  */
 
-/** The admin's one telemetry instance, posting through the shared API client. Under Vitest it
- * sends nothing: every screen test renders `App`, and an extra POST would land in their fetch fakes. */
+const logger = createJsonConsoleLogger({ event: "admin.telemetry" }, { prefix: "[admin]" });
+
+/** Under Vitest, telemetry must not introduce an extra POST into each screen's request fixture. */
+function sendBrowserTelemetry(payload: BrowserTelemetryPayload | { type: "action"; action: AdminOwnerAction }): Promise<unknown> {
+  if (import.meta.env.MODE === "test") return Promise.resolve(undefined);
+  return authenticatedAdminRequest({ path: "/telemetry", method: "POST", body: payload }, { keepalive: true });
+}
+
 export const adminTelemetry = createBrowserTelemetry({
-  send: import.meta.env.MODE === "test"
-    ? async () => undefined
-    : (payload) => authenticatedAdminRequest({ path: "/telemetry", method: "POST", body: payload }, { keepalive: true }),
+  send: sendBrowserTelemetry,
   nowMs: () => Date.now(),
   setTimer: (fn, ms) => setTimeout(fn, ms),
   clearTimer: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
 }, { initialRoute: ADMIN_BASE });
+
+/** The server's existing collector decides whether to send the label to an enabled provider. */
+export function trackAdminAction({ action }: { action: AdminOwnerAction }, _optional = {}): void {
+  void sendBrowserTelemetry({ type: "action", action }).catch(error => {
+    logger.warn({ message: "Could not record the admin action" }, { error });
+  });
+}
 
 type AdminBrowserOperation =
   | "admin.root.render"
@@ -54,7 +66,7 @@ const browserReporterPorts: ErrorReporterPorts = {
       byte => byte.toString(16).padStart(2, "0")).join(""),
   }) },
   clock: { nowMs: () => Date.now() },
-  logger: createConsoleLogger({ prefix: "[admin]" }),
+  logger,
   catalog: createErrorCatalog({ sentences: [], scopes: [] }),
   versions: { app: TOVU_ADMIN_VERSION, jini: JINI_CORE_VERSION },
   observability: {

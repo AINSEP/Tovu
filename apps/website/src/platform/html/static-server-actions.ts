@@ -16,7 +16,7 @@ export function disabledServerRoutes({ references }: { references: readonly Refe
 
 /** The publishing adapter can attach a receiver only to native form submissions. */
 function publishForm({ action, base, basePath }: { action: string; base: URL; basePath?: string }): boolean {
-  if (!URL.canParse(action, base)) return false;
+  if (!URL.canParse(action, base.href)) return false;
   const url = new URL(action, base);
   return url.origin === base.origin && !/^\/forms\/[\w-]+\/submit$/.test(withoutExportPrefix({ url, basePath }).pathname);
 }

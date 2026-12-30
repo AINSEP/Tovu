@@ -353,9 +353,12 @@ test("scope stays available after run rehydration fails and records the bootstra
     assert.equal(response.status, 200);
     const body = await response.json();
     assert.deepEqual(body, { runs: [] });
-    assert.equal(errors.mock.calls.filter(call => call.arguments[0] === "[agent-daemon] lifecycle.rehydrate() failed").length, 1);
-    assert.deepEqual(errors.mock.calls.find(call => call.arguments[0] === "[agent-daemon] lifecycle.rehydrate() failed")?.arguments,
-      ["[agent-daemon] lifecycle.rehydrate() failed", fault]);
+    const failures = errors.mock.calls.filter(call => String(call.arguments[0]).includes("[agent-daemon] lifecycle.rehydrate() failed"));
+    assert.equal(failures.length, 1);
+    assert.equal(failures[0]?.arguments.length, 1);
+    const { level, event, message } = JSON.parse(String(failures[0]?.arguments[0]));
+    assert.deepEqual({ level, event }, { level: "error", event: "assistant.scope" });
+    assert.match(message, /lifecycle\.rehydrate\(\) failed.*retained attempts could not be loaded/);
   } finally { await h.close(); }
 });
 

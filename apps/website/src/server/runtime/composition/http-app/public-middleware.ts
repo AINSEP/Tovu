@@ -43,21 +43,21 @@ export function applyPublicMiddleware(
 ): void {
   // X-Forwarded-For is trusted only for a known edge proxy's hops (Fly) or TOVU_TRUST_PROXY.
   applyTrustProxy({ app });
-  if (options.siteListener) applyLocalAdmission({ app, listener: options.siteListener });
-  (options.applyDevCors ?? applyDevCors)(app);
-  applySiteHttpBaseline({ app }, {
-    // The admin controls its own page headers.
-    shouldSetPageHeaders: (input) => !isAdminPath(input),
-  });
   // Registered as early as possible — ahead of the serving gate below and every route module — so
   // a request the gate rejects, or a 404 that matches no route at all, is still measured. See
   // `observability-middleware.ts`'s own file header for the full reasoning and for why this is the
   // single chokepoint that sees both `tovu serve` and `index.ts`'s boot paths (both call this exact
   // `createApp()` function; see `ADS-memory/.local-artifacts/metrics/
   // 2026-08-28-observability-groundwork.md` §1-2 for why that distinction matters here).
+  applyRequestTracking({ app, deps: { tracker: routeDeps.tracker, reporter: errors.reporter } });
+  if (options.siteListener) applyLocalAdmission({ app, listener: options.siteListener });
+  (options.applyDevCors ?? applyDevCors)(app);
+  applySiteHttpBaseline({ app }, {
+    // The admin controls its own page headers.
+    shouldSetPageHeaders: (input) => !isAdminPath(input),
+  });
   // Bearer share paths never enter request logging, page analytics, or public rendering.
   registerPublicShareRoutes({ app, registry: routeDeps.siteShareBackend?.registry }, { reporter: errors.reporter });
-  applyRequestTracking({ app, deps: { tracker: routeDeps.tracker, reporter: errors.reporter } });
   // Only a `createSiteApp({ themeId })` loopback app has this; see `render-theme-override.ts`.
   if (options.themeIdOverride !== undefined) applyRenderThemeOverride({ app, themeId: options.themeIdOverride });
   // ADR-041/043/044/045 — must precede the normal traffic handlers so a

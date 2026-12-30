@@ -1,4 +1,4 @@
-import { createConsoleLogger, type Clock as ClockPort } from "@jini-ai/core/primitives";
+import { createJsonConsoleLogger, type Clock as ClockPort } from "@jini-ai/core/primitives";
 import type { EventBusPort, OutboxPort } from "@jini-ai/core/contracts/events";
 import type { Tracker } from "@jini-ai/core/contracts/site/diagnostics-observability";
 import { outboxWorkerArgs, trackOutboxDelivery } from "@jini-ai/infra/events/domain-outbox";
@@ -21,7 +21,7 @@ import { readOutboxTraceParent, withoutOutboxTraceParent } from "./outbox-trace-
  * @example const { scheduler, logger } = createOutboxHostServices({});
  */
 export function createOutboxHostServices(_required: Record<string, never>, _optional = {}) {
-  return { scheduler: createNodeOutboxScheduler({}), logger: createConsoleLogger({ prefix: "" }) };
+  return { scheduler: createNodeOutboxScheduler({}), logger: createJsonConsoleLogger({ event: "outbox" }) };
 }
 
 /** Bind the same delivery telemetry for inline and scheduled drains. */

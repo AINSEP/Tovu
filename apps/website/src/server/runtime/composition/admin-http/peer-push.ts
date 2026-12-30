@@ -1,3 +1,4 @@
+import { runTracedOperation } from "@jini-ai/core/errors/reporter";
 import { planPublishToPeer } from "#src/features/publish-content/push-plan";
 
 import { createPeerCallResolver, registerPublishContentPeerPushRoutes as registerPushRoutes } from "@jini-ai/cms/admin-http/routes/publish-content/peer-transport";
@@ -87,7 +88,9 @@ export const registerPublishContentPeerPushRoutes: PublishContentRouteRegistrar 
   }),
   plan: ({ peer, principalId, scope, selectedEntityKeys, overwriteEntityKeys }) => planPublishToPeer({ deps: { ...deps, publishContentDeps: toPublishContentDeps(deps) }, peer, principalId }, { scope, selectedEntityKeys, overwriteEntityKeys }),
   confirm: ({ peer, planId, planHash }) => confirmPeerImport({ deps: peer, required: { planId, planHash } }),
-  execute: ({ peer, ...required }) => executePeerImport({ deps: peer, required }),
+  execute: ({ peer, ...required }) => runTracedOperation({
+    observability: errors.observability, name: "site.publish.peer", work: () => executePeerImport({ deps: peer, required }),
+  }),
   canPublishToLive: () => canPublishToLive({ resolveRuntimeMode }),
   liveSiteRefusal: { status: 403, body: { error: PUBLISH_FROM_LIVE_SITE_ERROR, code: PUBLISH_FROM_LIVE_SITE_CODE } },
   operation: "routes/publish-content/route-helpers",

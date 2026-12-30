@@ -36,6 +36,10 @@ test("each site's lines reach only its own daemon.log, redacted, and still reach
     assert.doesNotMatch(fs.readFileSync(first.filePath, "utf8"), /hunter2|second ok/);
     assert.deepEqual((readLogFileTail({ filePath: second.filePath }) ?? []).map(entry => [entry.level, entry.message]), [["info", "second ok"]]);
     assert.equal(output.printed.length, 2);
+    assert.deepEqual(JSON.parse(String(output.printed[1]?.[0])), {
+      level: "info", event: "assistant.scope", errorCode: null, message: "second ok",
+    });
+    assert.doesNotMatch(String(output.printed[0]?.[0]), /hunter2/);
     if (process.platform !== "win32") assert.equal(fs.statSync(first.filePath).mode & 0o777, 0o600);
   } finally {
     fs.rmSync(first.siteDir, { recursive: true, force: true });
@@ -66,6 +70,9 @@ test("an unwritable site directory never makes a log call throw", () => {
     fs.writeFileSync(path.join(site.siteDir, "ops"), "a file where the logs folder belongs");
     const log = createSiteLog({ siteDir: site.siteDir }, { console: output.console });
     assert.doesNotThrow(() => log.console.warn("still printed"));
-    assert.deepEqual(output.printed, [["still printed"]]);
+    assert.equal(output.printed.length, 1);
+    assert.deepEqual(JSON.parse(String(output.printed[0]?.[0])), {
+      level: "warn", event: "assistant.scope", errorCode: null, message: "still printed",
+    });
   } finally { fs.rmSync(site.siteDir, { recursive: true, force: true }); }
 });

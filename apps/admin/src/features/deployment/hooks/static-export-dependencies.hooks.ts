@@ -1,11 +1,16 @@
 import type { AdminExportRunSnapshot } from "@jini-ai/admin/core";
 import { importExportApi } from "@/features/import-export/api/import-export-api";
+import { trackAdminAction } from "@/lib/browser-telemetry";
 import type { StaticExportPort } from "@jini-ai/core/contracts/site/deployment-admin";
 
 /** The live implementation, as a module-level singleton — matches
  *  `deployment-overview-dependencies.hooks.ts`'s `defaultDeploymentOverviewPort`. */
 export const defaultStaticExportPort: StaticExportPort = {
-  triggerSiteExport: (_required, { options } = {}) => importExportApi.triggerSiteExport(options),
+  async triggerSiteExport(_required, { options } = {}) {
+    const run = await importExportApi.triggerSiteExport(options);
+    trackAdminAction({ action: "static_export_requested" });
+    return run;
+  },
   getSiteExportStatus: () => importExportApi.getSiteExportStatus(),
 };
 

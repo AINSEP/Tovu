@@ -1,5 +1,5 @@
 import { createSystemClock } from "@jini-ai/platform/system";
-import { createConsoleLogger } from "@jini-ai/core/primitives";
+import { createJsonConsoleLogger } from "@jini-ai/core/primitives";
 import type { BootSiteDirDeps } from "./ports.js";
 import type { SiteStore } from "./site-store.js";
 import type { SitesWorkspace } from "./sites-home.js";
@@ -22,7 +22,7 @@ import { compareSchemaVersion, runtimeSchemaVersion } from "./schema-guard.js";
 import { parseSiteStorage } from "./site-storage.js";
 import type { ConfigJson, SiteMetaJson, SiteStorage } from "./types.js";
 
-const consoleLogger = createConsoleLogger({ prefix: "" });
+const consoleLogger = createJsonConsoleLogger({ event: "site.boot" });
 
 /**
  * @file SPEC-003 C-008 — `bootSiteDir`, `tovu serve`'s validate -> guard -> migrate+stamp ->

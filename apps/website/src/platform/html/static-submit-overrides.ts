@@ -36,7 +36,7 @@ function submitTarget({ node, forms, base }: {
   const form = formOwner({ node, forms });
   if (!form) return undefined;
   const destination = action ?? attr(form, "action") ?? "";
-  if (!URL.canParse(destination, base)) return undefined;
+  if (!URL.canParse(destination, base.href)) return undefined;
   const url = new URL(destination, base);
   if (url.origin !== base.origin) return undefined;
   return { url, post: (method ?? attr(form, "method"))?.toLowerCase() === "post" };

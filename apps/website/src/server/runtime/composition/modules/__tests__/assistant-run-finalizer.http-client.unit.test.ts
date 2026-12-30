@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { createNoopObservabilityPort } from "@jini-ai/core/contracts/observability";
+import { createNoopObservabilityPort, type OperationTrackingInput, type OperationTrackingOutcome } from "@jini-ai/core/contracts/observability";
 import { createHttpRunDaemonClient } from "../run-daemon-http-client.js";
 
 const TOKEN_ENV = "TOVU_AGENT_DAEMON_TOKEN";
@@ -321,4 +321,35 @@ test("a refused daemon cancellation keeps the status, reason and incident refere
   await assert.rejects(client.cancel!({ runId: "run-9", principalId: "owner" }, {}), {
     message: `daemon cancellation refused (503): UNAVAILABLE: The run is still stopping (ID ${errorId})`,
   });
+});
+
+test("a refused run status preserves the daemon reason and incident reference", async (t) => {
+  withToken(t, "example-capability");
+  const warn = t.mock.method(console, "warn", () => {});
+  const errorId = "ERR-ABCD-EF01-2345-6789";
+  const { fetch } = recordingFetch(() => Response.json({ error: {
+    code: "UNAVAILABLE", message: "The run is restarting (example-run, example-capability)", details: { errorId },
+  } }, { status: 503 }));
+  const client = createHttpRunDaemonClient({ observability }, { currentUrl: () => "http://127.0.0.1:4200", fetch });
+
+  assert.equal(await client.runStatus({ runId: "example-run", principalId: "owner" }), 503);
+  await new Promise<void>(resolve => setImmediate(resolve));
+  assert.equal(warn.mock.callCount(), 1);
+  const logged = warn.mock.calls.at(0)?.arguments.join(" ") ?? "";
+  assert.match(logged, /503.*UNAVAILABLE.*The run is restarting.*ERR-ABCD-EF01-2345-6789/);
+  assert.doesNotMatch(logged, /example-run|example-capability/);
+});
+
+test("daemon launch records the dispatch outcome without including the run input", async (t) => {
+  withToken(t, undefined);
+  const completed: Array<{ input: OperationTrackingInput; outcome: OperationTrackingOutcome }> = [];
+  const { fetch } = recordingFetch(() => new Response(null, { status: 503 }));
+  const client = createHttpRunDaemonClient({ observability: { ...observability,
+    trackOperation(input) { return { run: work => work(), end: outcome => completed.push({ input, outcome }) }; },
+  } }, { ensureReady: async () => {}, currentUrl: () => "http://127.0.0.1:4200", fetch });
+  assert.ok(client.launch);
+  await assert.rejects(client.launch({ run: { runId: "sample-attempt", principalId: "sample-owner" } as never,
+    request: { contextRef: "sample-prompt" } }, {}), /continuation rejected/);
+  assert.deepEqual(completed.map(({ input, outcome }) => [input.name, outcome.failed]), [["assistant.run.dispatch", true]]);
+  assert.doesNotMatch(JSON.stringify(completed), /sample-(?:attempt|owner|prompt)/);
 });

@@ -13,7 +13,7 @@ const CHECKOUT_TARGETS = [createOrderRoute.path, payOrderRoute.path].map(url => 
 const CHECKOUT_SCRIPT = "/commerce/checkout.js";
 
 function localPath({ value, base, basePath }: { value?: string; base: URL; basePath?: string }): string | undefined {
-  if (!value || !URL.canParse(value, base)) return undefined;
+  if (!value || !URL.canParse(value, base.href)) return undefined;
   const url = new URL(value, base);
   return url.origin === base.origin ? withoutExportPrefix({ url, basePath }).pathname : undefined;
 }

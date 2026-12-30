@@ -298,3 +298,14 @@ test("a live run's poll reads only tool-server tools, and the whole catalog only
 test("the daemon's copy of the tool-server prefix is Jini's", () => {
   assert.equal(FEDERATED_TOOL_ID_PREFIX, JINI_FEDERATED_TOOL_ID_PREFIX);
 });
+
+test("a refused catalog retains its HTTP status when the response body breaks", async () => {
+  const host = createDaemonSiteTools({
+    baseUrl: "http://localhost:3333", token: "fixture-token", localRegistry: { list: () => [] },
+    contextFor: () => ({}),
+  }, { fetch: async () => new Response(new ReadableStream({
+    start(controller) { controller.error(new Error("response reset")); },
+  }), { status: 503 }), console: { warn() {} } });
+
+  await assert.rejects(host.start({ runId: "r", principalId: "owner" }), { message: "site catalog refused (503)" });
+});

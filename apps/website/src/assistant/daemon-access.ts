@@ -15,6 +15,8 @@ export const AGENT_DAEMON_TOKEN_ENV_VAR = "TOVU_AGENT_DAEMON_TOKEN";
 /** The server's tool RPC secret (ADR-070), separate from the daemon token. */
 export const TOOL_EXEC_TOKEN_ENV_VAR = "TOVU_TOOL_EXEC_TOKEN";
 export const RUN_PRINCIPAL_HEADER = "x-tovu-principal-id";
+/** The daemon's local registrations shadow these same-named descriptors from the site. */
+export const LOCAL_TOOL_IDS_HEADER = "x-tovu-local-tool-ids";
 export const DELEGATED_TOOL_CALLS_PATH = "/api/delegated-tool-calls";
 /** Jini's prefix for a connected tool server's tools. Named here because the slim daemon may not load
  * `@jini-ai/mcp/federation`, which alone exports it (ADR-070); a test keeps the two equal. */
