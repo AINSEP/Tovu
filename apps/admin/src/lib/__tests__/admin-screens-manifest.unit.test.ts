@@ -1,9 +1,10 @@
 import { ADMIN_PANELS } from "../../panels";
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
-import { renderAdminFieldIndex } from "../../../../../development/scripts/lib/admin-field-index";
+import { buildAdminFieldIndex, renderAdminFieldIndex } from "../../../../../development/scripts/lib/admin-field-index";
 import { buildAdminAgentPages, listAdminAgentScreens, type AdminAgentScreen } from "../agent-pages";
 
 const ADMIN_AGENT_PAGE_PATHS: Readonly<Record<string, string>> = Object.fromEntries(listAdminAgentScreens().map(screen => [screen.id, screen.path]));
@@ -117,4 +118,26 @@ it("the field index covers the panels and every published field declaration", ()
   expect(readFileSync(index, "utf8"),
     "Admin field placements drifted. Run node --import tsx development/scripts/generate-admin-field-index.ts after refreshing the panel manifest.",
   ).toEqual(expected);
+});
+
+it("field coverage includes quoted handle options and literal JSX expressions", () => {
+  const repoDir = mkdtempSync(path.join(tmpdir(), "admin-field-index-test-"));
+  try {
+    const admin = path.join(repoDir, "apps/admin");
+    const fields = path.join(admin, "src/features/settings");
+    mkdirSync(path.join(admin, "node_modules/@jini-ai"), { recursive: true });
+    mkdirSync(fields, { recursive: true });
+    writeFileSync(path.join(fields, "AdminAppearance.tsx"), [
+      'agentHandle({ handle: "show-date" }, { "role": "field", label: "Date display" });',
+      '<input data-agent-element={"show-time"} data-agent-role={"field"} aria-label="Time display" />;',
+    ].join("\n"));
+    const index = buildAdminFieldIndex({ repoDir, screens: listAdminAgentScreens() });
+    const appearance = index.find(({ screenId, path: destination }) => screenId === "admin-ui" && destination.endsWith("?tab=appearance"));
+    expect(appearance?.fields).toEqual([
+      { handle: "show-date", label: "Date display" },
+      { handle: "show-time", label: "Time display" },
+    ]);
+  } finally {
+    rmSync(repoDir, { recursive: true, force: true });
+  }
 });

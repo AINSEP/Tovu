@@ -7,7 +7,7 @@ import { locateAdminFieldComponent } from "./admin-field-destinations.js";
 
 type Field = { handle: string; label: string };
 type FieldDestination = { screenId: string; path: string; fields: Field[] };
-const FIELD_SOURCE = /(?:\brole|["']?data-agent-role["']?)\s*[:=]\s*["']field["']/;
+const FIELD_LITERAL = /(["'`])field\1/;
 const SOURCE_PATH = /\.(?:js|jsx|ts|tsx)$/;
 const FIXTURE_PATH = /(?:^|[/\\])(?:__tests__|__fixtures__|testing)(?:[/\\]|\.)|\.d\.ts$/;
 
@@ -50,10 +50,18 @@ function expressionText({ node }: { node?: ts.Expression | undefined }, _optiona
   return "";
 }
 
+function isFieldRole({ node }: { node: ts.Expression | undefined }): boolean {
+  if (!node) return false;
+  if (ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isSatisfiesExpression(node)) {
+    return isFieldRole({ node: node.expression });
+  }
+  return ts.isStringLiteralLike(node) && node.text === "field";
+}
+
 function declaration({ node }: { node: ts.Node }, _optional = {}): Field | undefined {
   if (!ts.isObjectLiteralExpression(node)) return;
   const role = property({ object: node, name: "role" }) ?? property({ object: node, name: "data-agent-role" });
-  if (!role || !ts.isStringLiteralLike(role) || role.text !== "field") return;
+  if (!isFieldRole({ node: role })) return;
   const options = ts.isCallExpression(node.parent) ? node.parent.arguments[0] : undefined;
   const explicit = property({ object: options, name: "handle" }) ?? property({ object: node, name: "data-agent-element" });
   const handle = (expressionText({ node: explicit }) || [property({ object: node, name: "base" }), property({ object: node, name: "action" })]
@@ -66,19 +74,17 @@ function declaration({ node }: { node: ts.Node }, _optional = {}): Field | undef
 function jsxField({ node }: { node: ts.Node }, _optional = {}): Field | undefined {
   if (!ts.isJsxOpeningElement(node) && !ts.isJsxSelfClosingElement(node)) return;
   const attributes = node.attributes.properties.filter(ts.isJsxAttribute);
-  const value = (name: string) => attributes.find(attr => attr.name.getText() === name)?.initializer;
-  const role = value("data-agent-role");
-  if (!role || !ts.isStringLiteral(role) || role.text !== "field") return;
-  const text = (name: string) => {
-    const attr = value(name);
-    if (attr && ts.isStringLiteral(attr)) return attr.text;
-    return attr && ts.isJsxExpression(attr) ? expressionText({ node: attr.expression }) : "";
+  const value = (name: string): ts.Expression | undefined => {
+    const attr = attributes.find(item => item.name.getText() === name)?.initializer;
+    return attr && ts.isJsxExpression(attr) ? attr.expression : attr;
   };
+  if (!isFieldRole({ node: value("data-agent-role") })) return;
+  const text = (name: string) => expressionText({ node: value(name) });
   return { handle: text("data-agent-element"), label: text("data-agent-label") || text("aria-label") };
 }
 
 function extractFields({ name, source }: { name: string; source: string }, _optional = {}): Field[] {
-  if (!FIELD_SOURCE.test(source)) return [];
+  if (!FIELD_LITERAL.test(source)) return [];
   const tree = ts.createSourceFile(name, source, ts.ScriptTarget.Latest, true);
   const fields: Field[] = [];
   function visit(node: ts.Node): void {
