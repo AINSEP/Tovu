@@ -2467,6 +2467,7 @@
       "\"UI Choose a folder uploads directory input files then previews and installs\"",
       "\"WebMCP fills plugins-install-folder then previews and confirms via document.modelContext\"",
       "\"Downloaded rows wrap at container width with a 380px chat dock\"",
+      "\"a chat choice enables the Agent Plugin installed earlier in the same run\"",
       "`chat attaches ${family} plugin ZIP and installs with attachmentRef`",
       "\"agent plugin ZIP installs off and Replace upgrades 1.0.0 → 1.0.1\"",
       "\"cleanup uninstalls every QA fixture installed by this test\""
