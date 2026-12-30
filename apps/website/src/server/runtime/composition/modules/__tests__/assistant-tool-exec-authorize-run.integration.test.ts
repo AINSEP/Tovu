@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import express from "express";
+import type { ToolDescriptor } from "@jini-ai/core";
+import { createDaemonSiteTools } from "#src/server/inbound/assistant/agent-daemon-site-tools";
 import { ensureToolExecToken } from "../../../../../assistant/daemon-access.js";
 import { registerAssistantToolExecRoutes } from "../assistant-tool-exec.js";
 import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
@@ -22,6 +24,8 @@ type StoredRun = { runId: string; workspaceId: string; principalId: string; canc
 const liveRun = (overrides: Partial<StoredRun> = {}): StoredRun => ({ runId: "run-1", workspaceId: WORKSPACE, principalId: OWNER, message: { runStatus: "running" }, request: { contextRef: "{}" }, ...overrides });
 
 interface Rpc {
+  readonly baseUrl: string;
+  readonly token: string;
   readonly executed: Array<{ principal: unknown; run: unknown; toolId: string; input: unknown }>;
   readonly listedFor: string[];
   readonly forgotten: Array<{ runId: string; preservePending: unknown }>;
@@ -30,7 +34,7 @@ interface Rpc {
 }
 
 /** Mounts the real tool RPC over `find` (or no run store at all) and returns what reached each collaborator. */
-async function startRpc(t: TestContext, find: ((required: { runId: string }) => Promise<StoredRun | null>) | "no-store"): Promise<Rpc> {
+async function startRpc(t: TestContext, find: ((required: { runId: string }) => Promise<StoredRun | null>) | "no-store", tools: readonly ToolDescriptor[] = []): Promise<Rpc> {
   const executed: Rpc["executed"] = [];
   const listedFor: string[] = [];
   const forgotten: Rpc["forgotten"] = [];
@@ -42,17 +46,18 @@ async function startRpc(t: TestContext, find: ((required: { runId: string }) => 
     runStore: find === "no-store" ? undefined : { find: find as never },
     toolSurface: { daemonCalls: {
       executor: { execute: async (call: Rpc["executed"][number]) => { executed.push(call); return { status: "completed", output: { ok: true } }; } },
-      listToolsFor: async ({ principalId }: { principalId: string }) => { listedFor.push(principalId); return []; },
+      listToolsFor: async ({ principalId }: { principalId: string }) => { listedFor.push(principalId); return tools; },
     } } as never,
     plugins: { controller: { forget: ({ runId }: { runId: string }, optional: { preservePending?: unknown } = {}) => { forgotten.push({ runId, preservePending: optional.preservePending }); } } } as never, reporter: createRouteIncidentReporter().reporter });
   const server = app.listen(0, "127.0.0.1");
   await new Promise((resolve) => server.once("listening", resolve));
   t.after(() => new Promise<void>((resolve) => { server.closeAllConnections(); server.close(() => resolve()); }));
   const baseUrl = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
-  const authorization = `Bearer ${ensureToolExecToken({}, {})}`;
+  const token = ensureToolExecToken({}, {});
+  const authorization = `Bearer ${token}`;
   const answer = async (response: Response): Promise<{ status: number; text: string }> => ({ status: response.status, text: await response.text() });
   return {
-    executed, listedFor, forgotten,
+    baseUrl, token, executed, listedFor, forgotten,
     execute: async (body) => answer(await fetch(`${baseUrl}/internal/tool-executions`, { method: "POST", headers: { authorization, "content-type": "application/json" }, body: JSON.stringify(body) })),
     catalog: async (query) => answer(await fetch(`${baseUrl}/internal/tool-catalog?${new URLSearchParams(query).toString()}`, { headers: { authorization } })),
   };
@@ -154,4 +159,20 @@ test("a run store that fails admits nothing: nothing runs and nothing is listed"
   assert.equal((await rpc.catalog({ runId: "run-1", principalId: OWNER })).status, 500);
   assert.deepEqual(rpc.executed, []);
   assert.deepEqual(rpc.listedFor, []);
+});
+
+test("a site descriptor shadowed by the run's local tool never counts against the catalog budget", async (t) => {
+  const large = { id: "shadowed_read", description: "x".repeat(16 * 1024 * 1024) };
+  const small = { id: "site_read", description: "Read data from the site" };
+  const { baseUrl, token } = await startRpc(t, async () => liveRun(), [large, small]);
+  const local = { id: large.id, description: "Read data in the daemon" };
+  const daemon = (tools: readonly ToolDescriptor[]) => createDaemonSiteTools({
+    baseUrl, token, localRegistry: { list: () => tools }, contextFor: () => ({}),
+  }, { console: { warn() {} } });
+
+  const shadowing = daemon([local]);
+  await shadowing.start({ runId: "run-1", principalId: OWNER });
+  assert.deepEqual(shadowing.withRun({ runId: "run-1", fn: () => shadowing.registry.list({}) }), [local, small]);
+  shadowing.finish({ runId: "run-1" });
+  await assert.rejects(daemon([]).start({ runId: "run-1", principalId: OWNER }), { name: "SiteCatalogTooLargeError" });
 });

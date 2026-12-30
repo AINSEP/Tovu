@@ -20,9 +20,9 @@ import type { RequestHandler } from "express";
 import type { RememberedApprovalPort, ToolRegistration } from "@jini-ai/core";
 import type { Clock } from "@jini-ai/core/primitives";
 import { MAX_DOCUMENT_BYTES } from "@jini-ai/cms/media";
-import { createRemoteAttachmentLookup, toolExecutionRoutes, DEFAULT_TOOL_EXEC_MAX_BODY_BYTES, agentPluginPreflightRoute, AGENT_PLUGIN_PREFLIGHT_ROUTE_PATH, type AgentPluginPreflightRouteDeps, type AttachmentLookup, type AuthorizeToolRun } from "@jini-ai/daemon/http";
+import { createRemoteAttachmentLookup, toolExecutionRoutes, DEFAULT_TOOL_EXEC_MAX_BODY_BYTES, agentPluginPreflightRoute, AGENT_PLUGIN_PREFLIGHT_ROUTE_PATH, type AgentPluginPreflightRouteDeps, type AttachmentLookup, type AuthorizeToolRun, TOOL_CATALOG_ROUTE_PATH } from "@jini-ai/daemon/http";
 import { mountJsonRoute } from "@jini-ai/http-kit";
-import { err, ok, type Result } from "@jini-ai/core/contracts/server";
+import { err, ok, type Result, type ServerRoute } from "@jini-ai/core/contracts/server";
 import { commitGuidanceOffer, prepareGuidanceOffer, type PinnedPrefix, type PreparedGuidanceOffer } from "./assistant-agent-plugin-guidance-rpc.js";
 import { jsonResponse } from "@jini-ai/core/contracts/server";
 import { requireToolExecutionCallerExpress, type InternalRouteTarget } from "./tool-execution-caller-express.js";
@@ -33,7 +33,7 @@ import type { AdminCommandSurface } from "#src/assistant/index";
 import { withMediaDescriptionGuidance } from "#src/assistant/media-description-guidance";
 import type { DurableRunHead, DurableRunStore } from "@jini-ai/chat/server/durable-runs";
 import { durableAttemptOwnsAnswer } from "@jini-ai/daemon/run-start-decisions";
-import { TOOL_EXEC_TOKEN_ENV_VAR, currentToolExecToken } from "#src/assistant/daemon-access";
+import { LOCAL_TOOL_IDS_HEADER, TOOL_EXEC_TOKEN_ENV_VAR, currentToolExecToken } from "#src/assistant/daemon-access";
 import { parseDaemonCallContext, readDaemonCallContext, runWithDaemonCallContext } from "@jini-ai/daemon/daemon-call-context";
 import type { ConversationToolApprovalStore } from "@jini-ai/core/contracts/site/assistant-mcp-services";
 import { createNativeApprovalMemory } from "@jini-ai/core/native-approval-memory";
@@ -104,12 +104,12 @@ export function registerAssistantToolExecRoutes({ router, reporter, toolSurface,
   const tokenEnv: NodeJS.ProcessEnv = { get [TOOL_EXEC_TOKEN_ENV_VAR]() { return currentToolExecToken(); } };
   if (core) registerAgentDaemonCoreRoutes({ router, deps: core, env: tokenEnv });
   // The routes read their own body after their caller gate, so no parser sits above the list and the raw stream is handed on.
-  const routes = toolExecutionRoutes({ executor: toolSurface.daemonCalls.executor, listToolsFor: toolSurface.daemonCalls.listToolsFor, env: tokenEnv, host: toolRpcRouteHost({ reporter }) }, {
+  const routes = toolExecutionRoutes({ executor: toolSurface.daemonCalls.executor, listToolsFor: omitShadowedSiteTools(toolSurface.daemonCalls.listToolsFor), env: tokenEnv, host: toolRpcRouteHost({ reporter }) }, {
     tokenEnvVar: TOOL_EXEC_TOKEN_ENV_VAR,
     authorizeRun: requireSiteToolRun({ runStore, workspaceId, plugins }),
     runWithContext: ({ context, fn }) => runWithDaemonCallContext({ context: parseDaemonCallContext({ value: context }), fn }),
   });
-  mountJiniRoutes({ app: router, routes }, { rawBody: true, reporter });
+  mountJiniRoutes({ app: router, routes: routes.map(bindLocalToolIds) }, { rawBody: true, reporter });
   // Same private caller gate as execution; never mounted through browser-auth routes.
   router.get("/internal/component-catalog", requireToolExecutionCallerExpress({ env: tokenEnv }, { tokenEnvVar: TOOL_EXEC_TOKEN_ENV_VAR }),
     componentCatalogHandler({ runStore, workspaceId, plugins, ...(components ? { components } : {}) }));
@@ -117,6 +117,26 @@ export function registerAssistantToolExecRoutes({ router, reporter, toolSurface,
   router.post(AGENT_PLUGIN_PREFLIGHT_ROUTE_PATH, requireToolExecutionCallerExpress({ env: tokenEnv }, { tokenEnvVar: TOOL_EXEC_TOKEN_ENV_VAR }),
     json({ limit: "1kb" }), (_req, res, next) => { res.set("cache-control", "no-store"); next(); });
   mountJsonRoute({ app: router as unknown as Express, adapter: { originPolicy: { isSameOrigin: () => false }, errors: { reporter, observability: NO_OPERATION_TRACKING } }, spec: agentPluginPreflightRoute, deps: agentPluginPreflightDeps({ runStore, workspaceId, plugins, reporter }) });
+}
+
+/** Carry the narrower wire view only for this request. Jini still owns the caller and run gates. */
+function bindLocalToolIds(route: ServerRoute, _optional = {}): ServerRoute {
+  if (route.path !== TOOL_CATALOG_ROUTE_PATH) return route;
+  return { ...route, handler: context => {
+    const ids = new URLSearchParams(context.request.headers.get(LOCAL_TOOL_IDS_HEADER) ?? "");
+    return runWithDaemonCallContext({ context: { localToolIds: ids.getAll("id") }, fn: async () => route.handler(context) });
+  } };
+}
+
+type ListSiteTools = AdminCommandSurface["daemonCalls"]["listToolsFor"];
+
+/** Discard shadowed descriptors before Jini serializes the roster the daemon has to read. */
+function omitShadowedSiteTools(list: ListSiteTools, _optional = {}): ListSiteTools {
+  return async (required, optional = {}) => {
+    const tools = await list(required, optional);
+    const shadowed = new Set(readDaemonCallContext()?.localToolIds);
+    return shadowed.size ? tools.filter(tool => !shadowed.has(tool.id)) : tools;
+  };
 }
 
 const preflightNotLive = <T>(): Result<T> => err({ error: { code: "NOT_FOUND", message: "a live site run is required" } });

@@ -8,7 +8,8 @@ import type { ToolDescriptor, ToolRegistry } from "@jini-ai/core";
 import { createRemoteToolExecutor } from "@jini-ai/daemon";
 import { ResponseLimitExceededError } from "@jini-ai/platform/fetch-with-timeout";
 import { buildToolCatalogQuery } from "#src/assistant/tool-catalog-query";
-import { createPrefixToolFamilyPort } from "@jini-ai/daemon/http";
+import { createPrefixToolFamilyPort, TOOL_CATALOG_ROUTE_PATH } from "@jini-ai/daemon/http";
+import { LOCAL_TOOL_IDS_HEADER } from "#src/assistant/daemon-access";
 import { buildComponentCatalogQuery, chartCatalogManifests } from "#src/assistant/component-catalog-query";
 import type { DaemonCallContext } from "@jini-ai/daemon/daemon-call-context";
 import { withToolCatalogAudit } from "#src/assistant/tool-audit-preset";
@@ -108,12 +109,14 @@ type DaemonSiteToolsState = ReturnType<typeof createDaemonSiteToolsState>;
   /** One timed, byte-bounded read. Redirects are refused so the private bearer cannot leave the site.
    * Uses Jini's existing body-limit/timeout owner and process TLS trust roots; never retries.
    * @complexity O(b) time/space, capped at 1 MiB components / 16 MiB tool descriptors. */
-  async function read(state: DaemonSiteToolsState, { path, query, maxResponseBytes }: { path: string; query: Record<string, string>; maxResponseBytes: number }): Promise<unknown> {
+  async function read(state: DaemonSiteToolsState, { path, query, maxResponseBytes }: { path: string; query: Record<string, string>; maxResponseBytes: number }, { localToolIds }: { localToolIds?: URLSearchParams } = {}): Promise<unknown> {
     const url = new URL(path, state.baseUrl);
     url.search = new URLSearchParams(query).toString();
     try {
+      const headers = new Headers({ authorization: `Bearer ${state.token}` });
+      if (localToolIds?.size) headers.set(LOCAL_TOOL_IDS_HEADER, localToolIds.toString());
       const { response, text, reason } = await fetchDaemonText({ url, timeoutMs: 15_000, maxResponseBytes,
-        init: { headers: { authorization: `Bearer ${state.token}` }, cache: "no-store", redirect: "error" } },
+        init: { headers, cache: "no-store", redirect: "error" } },
       { ...(state.optional.fetch ? { fetch: state.optional.fetch } : {}), exactSecrets: [state.token], strictUtf8: true });
       if (!response.ok) throw new Error(`site catalog refused (${response.status})${reason}`);
       return JSON.parse(text) as unknown;
@@ -144,7 +147,9 @@ type DaemonSiteToolsState = ReturnType<typeof createDaemonSiteToolsState>;
     const entry = live(state, { runId });
     const { principalId } = entry;
     const revision = ++state.revision;
-    const parsed = toolResponse.parse(await read(state, { path: "/internal/tool-catalog", query: { runId, principalId }, maxResponseBytes: 16 * 1024 * 1024 }));
+    const localToolIds = new URLSearchParams();
+    for (const tool of state.localRegistry.list({})) localToolIds.append("id", tool.id);
+    const parsed = toolResponse.parse(await read(state, { path: TOOL_CATALOG_ROUTE_PATH, query: { runId, principalId }, maxResponseBytes: 16 * 1024 * 1024 }, { localToolIds }));
     if (state.runs.get(runId) !== entry) throw new Error("a live run is required for site discovery");
     const current = state.principals.get(principalId);
     if (current && current.revision > revision) return;
