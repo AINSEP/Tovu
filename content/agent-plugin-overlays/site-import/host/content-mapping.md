@@ -15,6 +15,10 @@ crawl or scope questionnaire. The dropped folder remains read-only. Paths come f
 `fs_list_files { root: "custom" }`; resolve each asset relative to the HTML/CSS file that uses it,
 then normalize to a root-relative source path. Never widen roots or bypass a denied path.
 
+In preview-only scope, create new drafts at free addresses and use the inactive theme copy.
+Keep existing pages and menus in place, including earlier imports. There is no theme switch or
+publication in this scope.
+
 - Use `media_import_local_file { root, path, alt }` for images/video, in `items` batches.
   Keep a source-path → `{id, publicUrl}` map, including CSS backgrounds and each `srcset` candidate;
   URL sources still use §3. Both importers support sanitized SVG, PNG/JPEG/GIF/WebP/AVIF and MP4/WebM.
