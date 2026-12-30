@@ -21,7 +21,7 @@ import { buildAssistantToolRegistrations } from "../tool-registrations.js";
 import { assertRiskMetadataIsWirable } from "./fixtures/risk-metadata.js";
 import { type RegistryDepsWithoutLimiter, toAssistantRegistryDeps } from "#src/assistant/__tests__/fixtures/registry-deps";
 
-import { contributeIdentityTools } from "../../features/identity/tool-registrations.js";
+import { contributeIdentityTools, withPolicyGrantGuidance } from "../../features/identity/tool-registrations.js";
 import { createSystemClock, createRandomUuidGenerator } from "@jini-ai/platform/system";
 import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
 import { publishedCatalogDescriptor } from "./fixtures/published-catalog-descriptor.js";
@@ -191,7 +191,8 @@ test("every wired registration publishes the inputSchema and description from it
     assert.deepEqual(registration.descriptor.inputSchema, expected.inputSchema);
     assert.equal(registration.descriptor.description, plan
       ? `${catalog.description} Batch: pass items: [{...}, ...] (up to 25) to review all targets in ONE confirmation card. No per-item asks. All inputs are prepared before confirmation; a failure during execution stops subsequent items, and earlier effects are not rolled back. Returns {batch:true,total,results}.`
-      : expected.description);
+      // The host points a new policy at its own permission grant tool: the same real helper production uses.
+      : withPolicyGrantGuidance({ registration: { ...registration, descriptor: { ...registration.descriptor, description: expected.description } } }).descriptor.description);
   }
   const create = identityRegistrations(deps, false).get("identity_user_create")!.descriptor;
   const catalogSchema = catalogEntry("identity_user_create").inputSchema as { properties: Record<string, unknown> };
