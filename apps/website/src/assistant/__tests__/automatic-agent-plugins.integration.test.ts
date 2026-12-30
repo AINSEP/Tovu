@@ -348,6 +348,23 @@ test('load_agent_plugin uses the real resolver and publishes the loaded chip thr
   f.runs.forget({ runId: 'explicit' });
 });
 
+test('an unavailable plugin file is a failed tool call with the reason', async t => {
+  const f = await fixture(t);
+  const run = { id: 'unavailable-file' };
+  t.after(() => f.runs.forget({ runId: run.id }));
+  await f.runs.start({ runId: run.id, context: { ...f.context, query: 'unrelated' } });
+  const registry = createToolRegistry({});
+  registry.register(f.runs.loadRegistration);
+  const executor = createToolExecutor({ registry });
+  const result = await executor.execute({ principal: f.context.principal, run, toolId: 'load_agent_plugin',
+    input: { pluginId: f.pluginId, file: 'no-such-reference.md' } });
+
+  assert.equal(result.status, 'failed', 'an unavailable load must never be reported as completed');
+  assert.equal(result.errorKind, 'validation');
+  assert.match(result.error ?? '', /not found|does not exist|could not be read|unreadable/i);
+  assert.deepEqual(f.runs.guidanceIds({ runId: run.id }), []);
+});
+
 test('inactive plugin returns setup guidance and the activation call while tools remain off', async t => {
   const f = await fixture(t, { pluginId: 'higgsfield-media' });
   await setAgentPluginEnabled({ agentPluginLayout: f.layout, workspaceId: f.workspaceId, pluginId: f.pluginId, enabled: false, actor: 'fixture' });
