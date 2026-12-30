@@ -2,8 +2,10 @@
  * ADR-059 canary for the daemon-backed assistant. The official HttpAgent owns HTTP and wire
  * validation, Jini owns delivery and approvals, and Tovu binds the canonical run and public copy.
  */
-import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
+import { isIncidentId, UNAVAILABLE_ERROR_ID, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { HttpAgent } from "@ag-ui/client";
+import { httpRefusalReason, readHttpRefusal } from "@tovu/contracts/http-refusal";
+import { redactAdminErrorText } from "./admin-http/request";
 import { createAgUiApprovalRunClient, type AcceptedAgUiRun, type AgUiDurableLocalCliBinding, type AgUiRunClient } from "@jini-ai/chat/transports/ag-ui";
 import type { AgUiApprovalPoster } from "@jini-ai/chat/core/assistant-client/ag-ui-approval-relay";
 import type { RunHandlers } from "@jini-ai/chat/core";
@@ -79,6 +81,34 @@ function adminAgUiDurableBinding({ ports }: { ports: AdminAgUiDurablePorts }, _o
   };
 }
 
+/** Leave successful event streams with HttpAgent. An HTTP refusal uses the common error
+ * decoder before HttpAgent can hand the raw response body to its diagnostic sink. */
+const fetchAdminAgUi: typeof fetch = async (url, init) => {
+  const response = await fetch(url, { ...init, credentials: "same-origin" });
+  if (response.ok) return response;
+  const failure = await readHttpRefusal({ response }, {
+    signal: init?.signal ?? undefined, plainText: response.headers.get("content-type")?.startsWith("text/plain"),
+  });
+  const reason = httpRefusalReason(failure);
+  const readCause = failure.cause instanceof Error ? redactAdminErrorText({ text: failure.cause.message }) : "";
+  const diagnostic = failure.problem === "unreadable"
+    ? ["The site response could not be read.", readCause].filter(Boolean).join(" ") : reason;
+  throw Object.assign(new Error(`HTTP ${failure.status}: ${diagnostic}`),
+    { status: failure.status, code: failure.code, errorId: failure.errorId });
+};
+
+/** A refused start was already recorded by the server, so the screen quotes that ID, not a second
+ * local one. The host's reporter still receives the diagnostic. */
+function quoteServerIncident({ host }: { host: Pick<ErrorReporter, "record"> | undefined }, _optional = {}): Pick<ErrorReporter, "record"> {
+  return {
+    record: (...args) => {
+      const local = host?.record(...args) ?? { errorId: UNAVAILABLE_ERROR_ID };
+      const upstream = (args[0].error as { errorId?: unknown } | null | undefined)?.errorId;
+      return isIncidentId(upstream) ? { errorId: upstream } : local;
+    },
+  };
+}
+
 /** Bind the dock's wire endpoint, owned run ports, and user-facing approval copy. */
 export function createAdminAgUiRunClient(
   { durable }: { durable: AdminAgUiDurablePorts },
@@ -87,12 +117,12 @@ export function createAdminAgUiRunClient(
   return createAgUiApprovalRunClient({
     ports: {
       endpoint: AG_UI_RUN_PATH,
-      reporter,
+      reporter: quoteServerIncident({ host: reporter }),
       runIdPrefix: AG_UI_RUN_ID_PREFIX,
       customEventNames: CUSTOM_EVENT_NAMES,
       mintId: uniqueId,
       createAgent: ({ url, threadId }) => new HttpAgent({
-        url, threadId, fetch: (url, init) => fetch(url, { ...init, credentials: "same-origin" }),
+        url, threadId, fetch: fetchAdminAgUi,
       }),
       durableLocalCli: adminAgUiDurableBinding({ ports: durable }, {}),
     },

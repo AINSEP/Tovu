@@ -55,6 +55,27 @@ function encoder(error?: Error) {
   return { zip, calls };
 }
 
+test("export scans edits to a Tovu-bundled guide and keeps the unedited guide without a credential warning", async () => {
+  const sourceRoot = path.resolve(import.meta.dirname, "../../../../../../content/agent-plugins");
+  const guide = "skills/build-agent-plugin/SKILL.md";
+  const bytes = fs.readFileSync(path.join(sourceRoot, "how-tovu-works", guide));
+  const original = `agent-plugins/how-tovu-works/package/${guide}`;
+  const edited = "agent-plugins/how-tovu-works/package/skills/edited-guide/SKILL.md";
+  const bufferedFiles = [
+    { path: "settings.json", content: Buffer.from("{}") },
+    { path: "agent-plugins/how-tovu-works/package/plugin.json", content: fs.readFileSync(path.join(sourceRoot, "how-tovu-works", "plugin.json")) },
+    { path: original, content: bytes },
+    { path: edited, content: Buffer.concat([bytes, Buffer.from("\nEdited guide.\n")]) },
+  ];
+  const { zip, calls } = encoder();
+  const credentialWarnings: NonNullable<Parameters<typeof buildShareZip>[1]>["credentialWarnings"] = [];
+  const bundledFilePolicy = createBundledExportFilePolicy({ selection: new Map(), sourceRoot });
+  const plugins = [{ kind: "agent", id: "how-tovu-works", version: "1", digest: "a".repeat(64), enabled: true, shipped: true }] as const;
+  await buildShareZip({ plan: plan({ bufferedFiles, plugins }), zip }, { bundledFilePolicy, credentialWarnings });
+  assert.deepEqual(credentialWarnings.map(({ path }) => path), [edited]);
+  assert.ok(calls[0]?.files.some(file => file.webkitRelativePath === `share/${original}`), "the known guide stays in the ZIP");
+});
+
 test("export retains every file, skips identical bundled bytes, and scans changed/custom files", async t => {
   const key = ["sk", "proj", ""].join("-") + "Ab3".repeat(12);
   const bundled = Buffer.from(`token=${key}`);

@@ -310,3 +310,15 @@ test("an unreadable run status is logged once without the run id or token, and a
   assert.equal(await client.runStatus({ runId: "run-secret", principalId: "owner" }, { signal: AbortSignal.abort() }), null);
   assert.equal(warn.mock.callCount(), 1);
 });
+
+test("a refused daemon cancellation keeps the status, reason and incident reference", async t => {
+  withToken(t, undefined);
+  const errorId = "ERR-ABCD-EF01-2345-6789";
+  const { fetch } = recordingFetch(() => Response.json({ error: {
+    code: "UNAVAILABLE", message: "The run is still stopping", details: { errorId },
+  } }, { status: 503 }));
+  const client = createHttpRunDaemonClient({ observability }, { currentUrl: () => "http://127.0.0.1:4200", fetch });
+  await assert.rejects(client.cancel!({ runId: "run-9", principalId: "owner" }, {}), {
+    message: `daemon cancellation refused (503): UNAVAILABLE: The run is still stopping (ID ${errorId})`,
+  });
+});

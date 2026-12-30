@@ -47,6 +47,8 @@ const STATIC_IDS = ['search_agent_plugin_local', 'agent_plugin_write_note', 'pro
 // Exact wire cost for each reviewed addition, including its separator in the full catalog.
 // Confirmed deletions publish their own schemas so each request keeps its existing approval.
 const ADDED_COMMAND_BYTES = {
+  system_ensure_site_key: 1286,
+  system_preview_site_key_reset: 1236,
   plugins_get_preview_status: 1397,
   theme_restore_original_release: 391,
   publish_backstop_status: 1149,
@@ -83,6 +85,8 @@ const EXISTING_CATALOG_BYTE_DELTA = 135 + 19 + 19 + 16 + 278 + 148 + 248;
 const THEME_SOURCE_LOOKUP_BYTE_DELTA = 34;
 // The admin screen link tool now searches panels: its description and schema add the query input.
 const ADMIN_SCREEN_SEARCH_BYTE_DELTA = 155;
+// The site key status description no longer says a key cannot be created from chat.
+const SITE_KEY_STATUS_BYTE_DELTA = -4;
 
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
 type Descriptor = { id: string; description?: string; inputSchema?: unknown; sideEffects?: unknown; readOnly?: unknown; timeoutMs?: unknown; metadata?: unknown };
@@ -223,7 +227,7 @@ test('moved tools, cards, approvals and counters match the golden recorded befor
   const addedBytes = Object.values(ADDED_COMMAND_BYTES);
   const catalog = writing ? golden.catalog : {
     names: golden.catalog.names + addedBytes.length,
-    bytes: golden.catalog.bytes + EXISTING_CATALOG_BYTE_DELTA + THEME_SOURCE_LOOKUP_BYTE_DELTA + ADMIN_SCREEN_SEARCH_BYTE_DELTA + addedBytes.reduce((sum, bytes) => sum + bytes, 0),
+    bytes: golden.catalog.bytes + EXISTING_CATALOG_BYTE_DELTA + THEME_SOURCE_LOOKUP_BYTE_DELTA + ADMIN_SCREEN_SEARCH_BYTE_DELTA + SITE_KEY_STATUS_BYTE_DELTA + addedBytes.reduce((sum, bytes) => sum + bytes, 0),
   };
   const expected = { ...golden, catalog };
   for (const section of Object.keys(expected)) assert.deepEqual(actual[section], expected[section], section);

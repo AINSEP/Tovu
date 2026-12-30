@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { once } from "node:events";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { TemplatePreviewRenderError } from "@jini-ai/cms/admin-http/routes/posts/template-preview-render";
 import { adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/cms/core";
@@ -6,7 +7,7 @@ import { PostNotFoundError } from "@jini-ai/cms/posts/post";
 import { ToolInputError } from "@jini-ai/core";
 import { openLoopbackSiteServer } from "@jini-ai/observability/web-evidence/published-page";
 import { createOwnSiteOpener } from "@jini-ai/integrations/web-screenshot/own-site-opener";
-import type { OpenOwnSite } from "@jini-ai/integrations/web-screenshot/web-screenshot";
+import { CAPTURE_LIMITS, type OpenOwnSite } from "@jini-ai/integrations/web-screenshot/web-screenshot";
 
 import { getAdminPostByIdOrSlug } from "#src/features/post/index";
 import { renderPostPreview } from "#src/server/runtime/composition/admin-http/post-preview";
@@ -24,13 +25,13 @@ const DRAFT_COOKIE = "tovu_draft_preview";
  * The capture browser has no admin session and must not be given one, so a draft is rendered up
  * front, as the calling person, and served only by the loopback server opened for that one capture.
  */
-export function createDraftCaptureOpener(deps: DraftCaptureDeps): OpenOwnSite {
+export function createDraftCaptureOpener(deps: DraftCaptureDeps, _optional = {}): OpenOwnSite {
   return (required, optional = {}) => {
     const draft = createCaptureDraft();
     return createOwnSiteOpener({
       themes: deps.themes,
       resolvePreviewPath: async ({ entryId, principalId }) =>
-        draft.hold(await renderDraft({ deps, entryId, principalId: principalId ?? "" }, { themeId: optional.themeId })),
+        draft.hold(await prepareDraft({ deps, entryId, principalId: principalId ?? "" }, { themeId: optional.themeId })),
       // Jini owns the loopback server; the draft answers its own paths ahead of the site app.
       openLoopback: (_required, loopback) => openLoopbackSiteServer({ deps: { createSiteApp: (options) => {
         const site = deps.createSiteApp(options);
@@ -38,6 +39,20 @@ export function createDraftCaptureOpener(deps: DraftCaptureDeps): OpenOwnSite {
       } } }, loopback),
     })(required, optional);
   };
+}
+
+/** The browser's capture deadline starts after rendering, so bound preview preparation here. */
+async function prepareDraft(required: Parameters<typeof renderDraft>[0], optional: Parameters<typeof renderDraft>[1] = {}) {
+  const deadline = AbortSignal.timeout(CAPTURE_LIMITS.baseMs);
+  const subscription = new AbortController();
+  const timedOut = once(deadline, "abort", { signal: subscription.signal }).then(() => {
+    throw new ToolInputError({ message: "web_screenshot_page: the draft preview did not finish in time. Open the entry in the editor to check its preview and retry." });
+  });
+  try {
+    return await Promise.race([renderDraft(required, optional), timedOut]);
+  } finally {
+    subscription.abort();
+  }
 }
 
 /** Runs before any server is opened, so a refusal serves nothing. An empty principal is left to be denied. */

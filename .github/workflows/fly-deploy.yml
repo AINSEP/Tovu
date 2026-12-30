@@ -35,12 +35,9 @@
 # ============================================================================
 name: Deploy to Fly.io
 
-# On a push to main, Fly's remote builder deploys the triggering commit after Test a branch,
-# Jini Published Typecheck and CI have passed for that commit. Manual dispatch skips the wait
-# and warns that tests were not checked.
-#
-# The reusable published-engine gate below was added after a deployment reached the remote builder
-# and failed on registry drift. It checks the @jini-ai/* versions available from npm.
+# The last successful completion for main admits the exact tested commit to Fly. The check
+# verifies Test a branch, Jini Published Typecheck and CI for that SHA.
+# Manual dispatch keeps the reusable registry gate and warns that other tests were not checked.
 #
 # ============================================================================
 # One-time manual setup — this workflow cannot do any of this for you
@@ -86,15 +83,8 @@ name: Deploy to Fly.io
 # ============================================================================
 # Trigger branch
 # ============================================================================
-# Fires on push to `main` — this repo's default branch (confirmed via `gh repo view --json
-# defaultBranchRef`), not the branch this workflow was authored on
-# (`restructure/apps-website-phased`). A push to any other branch does nothing here: no run, no
-# error, no warning. `workflow_dispatch` (the "Run workflow" button on this workflow's Actions tab
-# page) lets the operator deploy a commit they verified outside GitHub Actions.
-#
-# How far that other branch is from `main` is deliberately NOT recorded here. It was written down
-# as a number once and was wrong; `git rev-list --left-right --count origin/main...HEAD` answers it
-# in one command and cannot go stale.
+# Automatic deploys listen to test completions from pushes to this repository's main branch.
+# The final check reads main again after waiting for the deploy slot.
 #
 # A manual dispatch requires the full SHA the operator expects the selected branch/tag to resolve
 # to. The deploy job fails before checkout unless it exactly matches GitHub's resolved `github.sha`.
@@ -104,6 +94,10 @@ name: Deploy to Fly.io
 on:
   push:
     branches: [main]
+  workflow_run:
+    workflows: [Test a branch, Jini Published Typecheck, CI]
+    branches: [main]
+    types: [completed]
   workflow_dispatch:
     inputs:
       expected_sha:
@@ -114,11 +108,10 @@ on:
 permissions:
   contents: read
 
-# One deploy at a time: two `flyctl deploy` runs racing each other against a single SQLite volume
-# is a real hazard, not just wasted minutes. Queue rather than cancel — a deploy cut off mid-way
-# is worse than a later push waiting its turn.
+# Independent completion checks cannot cancel each other. Only the deploy job serializes
+# access to the production volume, and an active Fly deploy is allowed to finish.
 concurrency:
-  group: fly-deploy-tovu-ai-cms
+  group: fly-deploy-check-${{ github.run_id }}
   cancel-in-progress: false
 
 env:
@@ -181,32 +174,44 @@ env:
   TOVU_INSTALL_BROWSER: "0"
 
 jobs:
-  # Gates the deploy below on `.github/workflows/jini-published-typecheck.yml` (a reusable
-  # workflow -- it also runs standalone on push/PR, see its own file). Added after deploy run
-  # 34506663942 shipped a green `main` past this workflow straight into a Docker build that died
-  # 6.5 minutes in on @jini-ai/* registry drift (see that workflow's header for the full story).
+  # Automatic deploys verify the standalone check on the tested SHA. A manual run still
+  # runs the reusable registry gate on its selected ref.
   jini-published-typecheck:
+    if: github.event_name == 'workflow_dispatch'
     uses: ./.github/workflows/jini-published-typecheck.yml
 
-  # On a push, wait for every required workflow on the exact commit. Manual dispatch warns
-  # and skips the wait.
+  # The portable template also emits a push trigger. It starts no jobs here.
   wait-for-tests:
+    if: >-
+      github.event_name == 'workflow_run' && github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.conclusion == 'success' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
-    timeout-minutes: 135
+    timeout-minutes: 10
     permissions: { contents: read, actions: read }
+    outputs:
+      sha: ${{ steps.tests.outputs.sha }}
     steps:
       - uses: actions/checkout@v4
         id: checkout
         timeout-minutes: 5
-      - name: Wait for this commit's tests
+      - name: Check the candidate commit
+        id: tests
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
-        run: node development/scripts/wait-for-tests.mjs
+        run: node development/scripts/check-fly-deploy-tests.mjs
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
   deploy:
     defaults: { run: { shell: bash } }
     needs: [jini-published-typecheck, wait-for-tests]
+    if: >-
+      !cancelled() && needs.wait-for-tests.result == 'success' && needs.wait-for-tests.outputs.sha != '' &&
+      needs.jini-published-typecheck.result != 'failure' && (github.event_name != 'workflow_dispatch' || needs.jini-published-typecheck.result == 'success')
+    concurrency:
+      group: fly-deploy-tovu-ai-cms
+      cancel-in-progress: false
+    env:
+      BUILD_SHA: ${{ needs.wait-for-tests.outputs.sha }}
     timeout-minutes: 15
     runs-on: ubuntu-latest
     steps:
@@ -230,7 +235,7 @@ jobs:
 
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ needs.wait-for-tests.outputs.sha }}
 
       - uses: superfly/flyctl-actions/setup-flyctl@v1
 
@@ -297,9 +302,19 @@ jobs:
       # TOVU_INSTALL_BROWSER in generated [build.args]: the explicit Chromium switch. 0 matches the
       #   Dockerfile default (owner decision 2026-10-08: off by default — image size, ~150–250 MB RAM
       #   per capture). Change it to 1 to opt in to browser-backed tools (page evidence, screenshots).
+      - name: Check main after waiting for the deploy slot
+        id: freshness
+        # Reads only, so it may run after a failed step; the deploy below still requires success().
+        if: ${{ !cancelled() }}
+        run: |
+          head="$(git ls-remote --exit-code origin refs/heads/main)"
+          if [[ "${head%%$'\t'*}" == "$BUILD_SHA" ]]; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - id: deploy
-        run: flyctl deploy --remote-only --config fly.toml --build-arg TOVU_BUILD_SHA=${{ github.sha }}
-        if: ${{ success() }} # ci-guard-exception check-skipped: deploy chain; nothing here may run unless every earlier step, the SHA check included, succeeded.
+        run: flyctl deploy --remote-only --config fly.toml --build-arg "TOVU_BUILD_SHA=$BUILD_SHA"
+        if: ${{ success() && (github.event_name == 'workflow_dispatch' || steps.freshness.outputs.current == 'true') }} # ci-guard-exception check-skipped: deploy chain; the approved SHA must still be current.
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
 

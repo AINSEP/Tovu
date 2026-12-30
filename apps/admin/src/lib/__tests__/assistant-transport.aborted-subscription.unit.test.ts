@@ -88,7 +88,9 @@ describe("abandoned run subscriptions", () => {
 
     await vi.waitFor(() => expect(logged).toHaveBeenCalledWith(
       { message: "[assistant] Could not cancel the accepted run" },
-      { error: new Error("Stopping the assistant failed (HTTP 500). Restart the site before stopping this run.") },
+      // A refused Stop keeps its HTTP status for the screen, beside the server's sentence.
+      { error: Object.assign(new Error("Stopping the assistant failed (HTTP 500). Restart the site before stopping this run."),
+        { status: 500, errorId: undefined }) },
     ));
     logged.mockRestore();
   });

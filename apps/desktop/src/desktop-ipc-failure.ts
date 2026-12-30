@@ -15,8 +15,8 @@ export class SitePowerRefusal extends DesktopIpcRefusal {
 /** A trusted host boundary already recorded this failure and supplied its reference. */
 export class RecordedDesktopIpcError extends Error {
   readonly errorId: string;
-  constructor({ errorId }: { errorId: string }, _optional = {}) {
-    super("An incident was recorded for this desktop operation");
+  constructor({ errorId }: { errorId: string }, { message = "An incident was recorded for this desktop operation" }: { message?: string } = {}) {
+    super(message);
     this.errorId = errorId;
   }
 }

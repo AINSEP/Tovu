@@ -586,3 +586,31 @@ test("only confirming the autosave discard records a durable change", async (t) 
   assert.equal(noteDurableChange.mock.callCount(), 1);
   assert.equal(await deps.postRepo.readAutosave(key), null);
 });
+
+test("chat site-key setup reports only the existing key's status and fingerprint", async (t) => {
+  const { resolveRuntimeMode } = await import("#src/contracts/core/runtime-mode");
+  const prior = process.env.TOVU_RUNTIME_MODE;
+  process.env.TOVU_RUNTIME_MODE = "production";
+  t.after(() => {
+    if (prior === undefined) delete process.env.TOVU_RUNTIME_MODE;
+    else process.env.TOVU_RUNTIME_MODE = prior;
+  });
+  assert.equal(resolveRuntimeMode(), "production", "the fixture uses the configured volume-key path");
+  const { call } = await harness();
+  await assert.rejects(() => call("system_ensure_site_key", "nobody"), /not authorized/);
+  const answer = await call("system_ensure_site_key");
+  assert.deepEqual(answer, { outcome: "already-active", fingerprint: fingerprintSiteKeyHex({ hex: SITE_KEY_HEX }) },
+    "the model receives only the status and fingerprint");
+  assertNoPartOf(answer, SITE_KEY_HEX, 6);
+});
+
+test("chat can preview site-key reset impact without disclosing a signing secret or changing the key", async () => {
+  const { call } = await harness();
+  await assert.rejects(() => call("system_preview_site_key_reset", "nobody"), /not authorized/);
+  const before = await call("system_get_site_key_status");
+  const result = await call("system_preview_site_key_reset");
+  assert.deepEqual(result, { removes: 0, metadataOnly: 0, lockedSignInPeople: 0, affectedWebhookCount: 0 },
+    "the preview reports impact without credential values or webhook addresses");
+  assertNoPartOf(result, SITE_KEY_HEX, 6);
+  assert.deepEqual(await call("system_get_site_key_status"), before);
+});

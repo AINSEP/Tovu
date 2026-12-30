@@ -72,9 +72,7 @@ function printExportReport(report: ExportReport): void {
   for (const skip of report.skippedManifestEntries) {
     process.stderr.write(`tovu export: skipped (${skip.reason}): ${skip.detail}\n`);
   }
-  for (const reference of report.droppedReferences ?? []) {
-    process.stderr.write(droppedReferenceWarning({ reference }));
-  }
+  printDroppedReferences({ report });
   for (const failure of report.routes.failed) {
     process.stderr.write(`tovu export: FAILED route ${failure.path} (${failure.kind}): ${failure.reason}\n`);
   }
@@ -95,6 +93,15 @@ function printExportReport(report: ExportReport): void {
   }
   if (report.basePathRewriteWarning) {
     process.stderr.write(`tovu export: warning: ${report.basePathRewriteWarning}\n`);
+  }
+}
+
+function printDroppedReferences({ report }: { report: ExportReport }, _optional = {}): void {
+  const references = report.droppedReferences ?? [];
+  for (const reference of references) process.stderr.write(droppedReferenceWarning({ reference }));
+  const total = report.droppedReferenceCount ?? references.length;
+  if (total > references.length) {
+    process.stderr.write(`tovu export: warning: showing ${references.length} of ${total} dropped references.\n`);
   }
 }
 

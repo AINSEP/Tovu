@@ -29,7 +29,7 @@ test("a refused Stop on an accepted run releases a stalled response at the diagn
     await vi.waitFor(() => expect(body.locked, "Stop is reading the refusal body").toBe(true));
     deadline.abort(new DOMException("Diagnostic deadline elapsed", "TimeoutError"));
     await vi.waitFor(() => expect(failure, "Stop reports the refusal even when its body stalls")
-      .toEqual(new Error("Stopping the assistant failed (HTTP 502).")));
+      .toEqual(Object.assign(new Error("Stopping the assistant failed (HTTP 502)."), { status: 502, errorId: undefined })));
     expect(cancel, "Stop releases the stalled body").toHaveBeenCalledOnce();
   } finally {
     if (body.locked) source.close();

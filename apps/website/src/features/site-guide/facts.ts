@@ -13,14 +13,25 @@ export interface SiteGuideFactsDeps extends SiteProfileSourceDeps {
   readonly readAgentPlugins: () => Promise<readonly { id: string; name: string; version: string | null; enabled: boolean | null; pluginId?: string; description?: string | null; provides?: readonly string[]; maturity?: PluginMaturity }[]>;
 }
 
+type RegistryFact = Extract<SiteFact, { status: "ok" }>;
+const MAX_REGISTRY_ENTRIES = 256;
+
+function registryFact({ field, values }: { field: string; values: readonly unknown[] }, { extra = {} }: { extra?: Record<string, unknown> } = {}): RegistryFact {
+  return {
+    status: "ok",
+    data: { [field]: values.slice(0, MAX_REGISTRY_ENTRIES), ...extra },
+    ...(values.length > MAX_REGISTRY_ENTRIES ? { truncated: true } : {}),
+  };
+}
+
 /** Read a registry/status only after its domain permission passes. A failed read reports unknown.
  * Error text may contain storage values, so it is neither logged nor returned here.
  */
-async function readScoped(input: { deps: SiteGuideFactsDeps; principalId: string; permission: string; read: () => Promise<unknown> }): Promise<SiteFact> {
+async function readScoped(input: { deps: SiteGuideFactsDeps; principalId: string; permission: string; read: () => Promise<RegistryFact> }): Promise<SiteFact> {
   try {
     const decision = await input.deps.authorize({ principalId: input.principalId, workspaceId: input.deps.workspaceId, permission: input.permission });
     if (!decision.allowed) return { status: "forbidden" };
-    return { status: "ok", data: await input.read() };
+    return await input.read();
   } catch { return { status: "unavailable" }; }
 }
 
@@ -43,7 +54,7 @@ async function readProfileFacts({ deps, caller, requested }: {
 function mergeProfileRegistryFact({ prior, extra }: { prior: SiteFact | undefined; extra: SiteFact }, _options: Record<string, never> = {}): SiteFact {
   // A partial read stays explicitly partial; a missing roster must never look empty.
   if (prior?.status === "ok" && extra.status === "ok") {
-    return { status: "ok", data: { profile: prior.data, registry: extra.data }, ...(prior.truncated ? { truncated: true } : {}) };
+    return { status: "ok", data: { profile: prior.data, registry: extra.data }, ...(prior.truncated || extra.truncated ? { truncated: true } : {}) };
   }
   return { status: prior?.status === "forbidden" || extra.status === "forbidden" ? "forbidden" : "unavailable" };
 }
@@ -60,16 +71,16 @@ export async function readSiteGuideFacts(input: {
   const { deps, caller } = input;
   const requested = new Set(input.topics);
   const facts = await readProfileFacts({ deps, caller, requested });
-  const reads: Record<string, { permission: string; read: () => Promise<unknown> }> = {
-    widgets: { permission: "widgets.read", read: async () => ({ types: deps.listWidgetTypes().slice(0, 256) }) },
-    forms: { permission: "admin.forms.manage", read: async () => ({ fieldTypes: deps.listFormFieldTypes().slice(0, 256) }) },
+  const reads: Record<string, { permission: string; read: () => Promise<RegistryFact> }> = {
+    widgets: { permission: "widgets.read", read: async () => registryFact({ field: "types", values: deps.listWidgetTypes() }) },
+    forms: { permission: "admin.forms.manage", read: async () => registryFact({ field: "fieldTypes", values: deps.listFormFieldTypes() }) },
     members: { permission: "member.manage", read: async () => {
       const enabled = await deps.readMembersEnabled();
       if (enabled === null) throw new Error("Membership enablement is unavailable: the host has no membership toggle.");
-      return { enabled };
+      return { status: "ok", data: { enabled } };
     } },
-    themes: { permission: "theme.set", read: async () => ({ markers: deps.listMarkers().slice(0, 256), layouts: deps.listLayouts() }) },
-    plugins: { permission: "admin.plugins.read", read: async () => ({ agentPlugins: (await deps.readAgentPlugins()).slice(0, 256) }) },
+    themes: { permission: "theme.set", read: async () => registryFact({ field: "markers", values: deps.listMarkers() }, { extra: { layouts: deps.listLayouts() } }) },
+    plugins: { permission: "admin.plugins.read", read: async () => registryFact({ field: "agentPlugins", values: await deps.readAgentPlugins() }) },
   };
   for (const [topic, spec] of Object.entries(reads)) {
     if (!requested.has(topic)) continue;

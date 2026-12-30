@@ -1,3 +1,11 @@
     defaults: { run: { shell: bash } }
     needs: [jini-published-typecheck, wait-for-tests]
+    if: >-
+      !cancelled() && needs.wait-for-tests.result == 'success' && needs.wait-for-tests.outputs.sha != '' &&
+      needs.jini-published-typecheck.result != 'failure' && (github.event_name != 'workflow_dispatch' || needs.jini-published-typecheck.result == 'success')
+    concurrency:
+      group: fly-deploy-tovu-ai-cms
+      cancel-in-progress: false
+    env:
+      BUILD_SHA: ${{ needs.wait-for-tests.outputs.sha }}
     timeout-minutes: 15

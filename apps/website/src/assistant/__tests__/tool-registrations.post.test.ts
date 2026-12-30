@@ -435,7 +435,7 @@ test("content_post_update: a denied principal is rejected and nothing is written
   await postRepo.save(buildPostRecord({ id: "p1", workspaceId: WORKSPACE_ID, title: "T", slug: "t", bodyJson: EMPTY_DOC, status: "draft", kind: "post", updatedAt: NOW, version: 1 }));
 
   await assert.rejects(
-    () => wired("content_post_update", deps).handler(executionContext({ id: "p1", kind: "post", title: "T2", slug: "t", bodyJson: EMPTY_DOC })),
+    () => wired("content_post_update", deps).handler(executionContext({ id: "p1", kind: "post", expectedVersion: 1, title: "T2", slug: "t", bodyJson: EMPTY_DOC })),
     /is not authorized for 'content\.write'/,
   );
 
@@ -469,7 +469,7 @@ test("content_post_update rejects a non-JSON-object bodyJson", async () => {
   await postRepo.save(buildPostRecord({ id: "p1", workspaceId: WORKSPACE_ID, title: "T", slug: "t", bodyJson: EMPTY_DOC, status: "draft", kind: "post", updatedAt: NOW, version: 1 }));
 
   await assert.rejects(
-    () => wired("content_post_update", deps).handler(executionContext({ id: "p1", kind: "post", title: "T", slug: "t", bodyJson: "not an object" })),
+    () => wired("content_post_update", deps).handler(executionContext({ id: "p1", kind: "post", title: "T", slug: "t", expectedVersion: 1, bodyJson: "not an object" })),
     /\(object\) is required/,
   );
 });
@@ -510,7 +510,7 @@ test("workflow (post): create a post, give it a real TipTap body, publish it, th
 
   // Step 2: update its bodyJson with real TipTap content, using the id step 1 returned.
   const updated = (await wired("content_post_update", deps).handler(
-    executionContext({ id: postId, kind: "post", title: "My Article", slug: "my-article", bodyJson: RICH_DOC }),
+    executionContext({ id: postId, kind: "post", title: "My Article", slug: "my-article", bodyJson: RICH_DOC, expectedVersion: created.post.version }),
   )) as { post: { id: string; bodyJson: unknown; version: number; status: string } };
   assert.equal(updated.post.id, postId, "the update must operate on the SAME post created in step 1");
   assert.deepEqual(updated.post.bodyJson, RICH_DOC);
@@ -520,7 +520,7 @@ test("workflow (post): create a post, give it a real TipTap body, publish it, th
   // Step 3: publish — a content_post_update call with status:'published', chained off step 2's own
   // returned version/slug/bodyJson (post.ts has no separate publish function to call instead).
   const published = (await publishCall(deps, "content_post_update",
-    { id: postId, kind: "post", title: "My Article", slug: "my-article", bodyJson: RICH_DOC, status: "published" },
+    { id: postId, kind: "post", title: "My Article", slug: "my-article", bodyJson: RICH_DOC, status: "published", expectedVersion: updated.post.version },
   )) as { post: { id: string; status: string; version: number } };
   assert.equal(published.post.id, postId);
   assert.equal(published.post.status, "published");
@@ -552,14 +552,14 @@ test("workflow (page): create a page, give it a real TipTap body, publish it, th
 
   // Step 2: update its bodyJson.
   const updated = (await wired("content_post_update", deps).handler(
-    executionContext({ id: pageId, kind: "page", title: "About Us", slug: "about-us", bodyJson: RICH_DOC }),
+    executionContext({ id: pageId, kind: "page", title: "About Us", slug: "about-us", bodyJson: RICH_DOC, expectedVersion: created.post.version }),
   )) as { post: { id: string; bodyJson: unknown; version: number } };
   assert.equal(updated.post.id, pageId);
   assert.deepEqual(updated.post.bodyJson, RICH_DOC);
 
   // Step 3: publish.
   const published = (await publishCall(deps, "content_post_update",
-    { id: pageId, kind: "page", title: "About Us", slug: "about-us", bodyJson: RICH_DOC, status: "published" },
+    { id: pageId, kind: "page", title: "About Us", slug: "about-us", bodyJson: RICH_DOC, status: "published", expectedVersion: updated.post.version },
   )) as { post: { id: string; status: string; version: number } };
   assert.equal(published.post.status, "published");
   assert.equal(published.post.version, 3);
@@ -716,7 +716,7 @@ test("content_post_search: an edit changes what the post is findable by", async 
   const body = (text: string) => ({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text }] }] });
 
   await wired("content_post_update", deps).handler(
-    executionContext({ id: ids.pricing, kind: "post", title: "Sponsorship tiers", slug: "sponsorship", bodyJson: body("Nothing about money here.") }),
+    executionContext({ id: ids.pricing, kind: "post", expectedVersion: 1, title: "Sponsorship tiers", slug: "sponsorship", bodyJson: body("Nothing about money here.") }),
   );
 
   const byNewTitle = await search(deps, { query: "sponsorship" });

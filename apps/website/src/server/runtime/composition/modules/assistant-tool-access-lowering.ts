@@ -63,6 +63,6 @@ export async function lowerAssistantToolAccess(required: ToolAccessChange, optio
       body, signal,
     });
     const text = await readLoweringReply({ response, signal });
-    if (!response.ok || !confirmsStop({ text })) throw new Error(`tool access lowering refused (${response.status})${refusalReason({ text })}`);
+    if (!response.ok || !confirmsStop({ text })) throw new Error(`tool access lowering refused (${response.status})${refusalReason({ text }, { exactSecrets: [token] })}`);
   } catch (error) { throw loweringFailure({ cause: error }); }
 }

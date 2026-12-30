@@ -15,8 +15,10 @@ import { ADMIN_ASSISTANT_PERMISSION, getExecutionCredential, getSiteAssistantCre
 import { readSubagentsBehavior } from "#src/assistant/subagent-settings";
 import { adminStatusMetadata } from "#src/contracts/core/tool-metadata/admin-parity";
 import { DEFAULT_OWNER_PASSWORD } from "#src/platform/site-dir/index";
-import { readSiteKeyStatus } from "#src/server/inbound/admin-http/routes/system/site-key";
+import { generateSiteKey, readSiteKeyResetImpact, readSiteKeyStatus } from "#src/server/inbound/admin-http/routes/system/site-key";
 import type { RouteDeps } from "#src/server/routes/types";
+import { ensureSiteKeyForSite } from "./site-key-write-bindings.js";
+import { siteKeyRecovery } from "./site-key-recovery.js";
 import { publishDestinationReads } from "./admin-http/site-publish.js";
 import { agentProbeFor, detectionSnapshotFor } from "./modules/assistant-execution.js";
 import { readDeploymentOverviewSnapshot } from "./modules/system-deploy.js";
@@ -32,6 +34,8 @@ import { readDeploymentOverviewSnapshot } from "./modules/system-deploy.js";
 const DOMAIN = "admin-status";
 const OVERVIEW = "system_get_deployment_overview";
 const SITE_KEY = "system_get_site_key_status";
+const ENSURE_SITE_KEY = "system_ensure_site_key";
+const PREVIEW_SITE_KEY_RESET = "system_preview_site_key_reset";
 const ASSISTANT_KEYS = "assistant_get_key_status";
 const DESTINATIONS = "deployment_list_publish_destinations";
 const PEERS = "publish_content_list_peers";
@@ -46,7 +50,9 @@ function read(name: string, permission: string, description: string) {
 
 export const adminStatusCatalog = indexCatalogById<AgentToolDefinition>({ catalog: [
   read(OVERVIEW, "system.read", "Reads Deployment → Overview: runtime mode, whether the owner still uses the default password, whether the assistant's background service is known to have failed, database and uploads paths, and which required environment variables are set (never their values)."),
-  read(SITE_KEY, SITE_KEY_MANAGE_PERMISSION, "Reads where this site's key comes from (environment variable, key file or nowhere) and whether it is healthy. Never returns the key or any part of it; showing, pasting or creating a key stays on the Secrets screen."),
+  read(SITE_KEY, SITE_KEY_MANAGE_PERMISSION, "Reads where this site's key comes from (environment variable, key file or nowhere) and whether it is healthy. Never returns the key or any part of it. Showing or entering the key stays on the Secrets screen."),
+  { ...read(ENSURE_SITE_KEY, SITE_KEY_MANAGE_PERMISSION, "Set up this site's encryption key using the same safe initialization as the Secrets screen. Reports the existing key or creates one when safe. Refuses if saved credentials need a missing key. Returns the status and fingerprint only."), sideEffects: "mutates-durable-state", inputExample: {} },
+  { ...read(PREVIEW_SITE_KEY_RESET, SITE_KEY_MANAGE_PERMISSION, "Preview the impact of starting fresh with the site key. Counts credentials that would be removed, affected two-step sign-ins, and webhooks that would need new signing secrets."), inputExample: {} },
   read(ASSISTANT_KEYS, "admin.assistant.use", "Reads whether your own assistant key and the visitor chat key are saved, with provider and model. Never returns a key or any part of it; entering or testing a key stays on the settings screen."),
   { ...read(DESTINATIONS, "system.read", "List prior publish destinations from the Deployment picker, including their hosting target, origin and last publish time. Includes saved peer destinations when you can read them."), inputExample: {} },
   read(PEERS, "publish_content.read", "Lists the publishing destinations: each one's name, address, whether it is the connected site and whether a key is saved for it. Never returns a key or any part of it."),
@@ -63,10 +69,10 @@ export const adminStatusCatalog = indexCatalogById<AgentToolDefinition>({ catalo
   read(SUBAGENTS, "admin.assistant.use", "Reads whether subagents are on: true only when both the owner's subagents permission and your Prefer subagents preference are on, with each value. Only the owner changes the permission, on the AI Assistant screen; the preference is settings_set_value with namespace core.interface, key preferSubagents, scope user."),
 ] });
 
-export const adminStatusRisk: DerivedRiskByToolId = new Map([[OVERVIEW, "none"], [SITE_KEY, "none"], [ASSISTANT_KEYS, "none"], [PEERS, "none"], [DESTINATIONS, "none"], [SUBAGENTS, "none"], [DETECT_AGENTS, "none"], [TEST_AGENT, "none"]]);
+export const adminStatusRisk: DerivedRiskByToolId = new Map([[OVERVIEW, "none"], [SITE_KEY, "none"], [ENSURE_SITE_KEY, "mutates-durable-state"], [PREVIEW_SITE_KEY_RESET, "none"], [ASSISTANT_KEYS, "none"], [PEERS, "none"], [DESTINATIONS, "none"], [SUBAGENTS, "none"], [DETECT_AGENTS, "none"], [TEST_AGENT, "none"]]);
 
 type HostReads = Pick<RouteDeps, "identityReady" | "ownerPrincipalId" | "userRepo" | "passwordHasher" | "siteBinding" | "siteStoragePaths" |
-  "contentKernel" | "adminExecutionCredentialRepo" | "siteAssistantCredentialRepo" | "publishContentPeerRepo" |
+  "contentKernel" | "webhookSubscriptionRepo" | "adminExecutionCredentialRepo" | "siteAssistantCredentialRepo" | "publishContentPeerRepo" |
   "assistantAgentInventory" | "loadDeployTargets" | "publishHistoryStore" | "settingsRepo" | "settingsUiTabsReady" | "siteTitleReady">;
 
 /** Partial because the tool registry's type does not name these reads; the server always supplies them. */
@@ -117,6 +123,30 @@ function siteKeyHandler(deps: AdminStatusToolDeps): ToolHandler {
       state, healthy: state === "active", source: status.source, runtimeMode, problem: status.reason ?? null,
       keyFilePath: status.source === "file" ? status.keyFilePath : null,
     };
+  };
+}
+
+/** Give the model the route's actionable refusal without allowing key material through chat. */
+function siteKeyActionResult({ result }: { result: Awaited<ReturnType<typeof generateSiteKey>> }, _optional = {}) {
+  if (result.status < 400) return result.body;
+  const detail = result.body.detail;
+  throw new ToolInputError({ message: typeof detail === "string" ? detail : "Open Secrets → Site key to check the site's key status." });
+}
+
+function siteKeyAction({ deps, action }: { deps: AdminStatusToolDeps; action: "ensure" | "preview" }, _optional = {}): ToolHandler {
+  return async ctx => {
+    await allow(deps, ctx.principal.id, SITE_KEY_MANAGE_PERMISSION);
+    const input = requireInputRecord({ input: ctx.input ?? {} });
+    if (Object.keys(input).length) throw new ToolInputError({ message: "This action takes no arguments. Enter any existing key on the Secrets screen." });
+    if (action === "preview") {
+      const h = host(deps, ["siteBinding", "webhookSubscriptionRepo"]);
+      return siteKeyActionResult({ result: await readSiteKeyResetImpact({ deps: h, siteKey: siteKeyRecovery }) });
+    }
+    const h = host(deps, ["siteBinding"]);
+    const result = await generateSiteKey({ deps: h, siteKey: { ensureSiteKeyForSite } });
+    const { outcome, fingerprint } = siteKeyActionResult({ result });
+    if (outcome !== "already-active") ctx.noteDurableChange?.();
+    return { outcome, fingerprint };
   };
 }
 
@@ -239,6 +269,7 @@ export function buildAdminStatusRegistrations({ deps }: { deps: AdminStatusToolD
     derivedRisk: adminStatusRisk, metadata: adminStatusMetadata,
     handlers: {
       [OVERVIEW]: overviewHandler(deps), [SITE_KEY]: siteKeyHandler(deps),
+      [ENSURE_SITE_KEY]: siteKeyAction({ deps, action: "ensure" }), [PREVIEW_SITE_KEY_RESET]: siteKeyAction({ deps, action: "preview" }),
       [ASSISTANT_KEYS]: assistantKeysHandler(deps), [PEERS]: peersHandler(deps), [DESTINATIONS]: destinationsHandler(deps), [SUBAGENTS]: subagentsHandler(deps),
       [DETECT_AGENTS]: detectAgentsHandler(deps), [TEST_AGENT]: testAgentHandler(deps),
     },

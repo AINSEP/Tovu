@@ -110,6 +110,7 @@ test("content_post_update appends a chained post_revisions row, proving the ledg
   const registrations = registrationsFor(deps);
 
   await call(tool(registrations, "content_post_update"), {
+    expectedVersion: 1,
     id: "p1",
     kind: "post",
     title: "Updated by an agent",
@@ -142,7 +143,7 @@ for (const operation of ["create", "update"] as const) {
     const beforeChanges = await deps.changeSets.listByWorkspace({ workspaceId: WORKSPACE_ID });
     const failure = new Error("revision append failed");
     const append = t.mock.method(postRepo, "appendRevision", async () => { throw failure; });
-    await assert.rejects(() => call(tool(registrations, `content_post_${operation}`), operation === "create" ? { kind: "post", title: "Failed create" } : { id, kind: "post", title: "Failed update" }), error => error === failure);
+    await assert.rejects(() => call(tool(registrations, `content_post_${operation}`), operation === "create" ? { kind: "post", title: "Failed create" } : { id, kind: "post", expectedVersion: 1, title: "Failed update" }), error => error === failure);
     assert.equal(append.mock.calls.length, 1);
     assert.deepEqual(await postRepo.findById({ workspaceId: WORKSPACE_ID, id }), before);
     assert.deepEqual(await postRepo.listRevisions({ workspaceId: WORKSPACE_ID, postId: id }), beforeRevisions);

@@ -6,6 +6,7 @@ import test from "node:test";
 
 import type { Express } from "express";
 
+import { disableStaticServerNavigation } from "#src/platform/html/static-server-navigation";
 import { createApp, createRouteDeps } from "../app.js";
 
 /**
@@ -115,4 +116,16 @@ test("the site catch-all and the closing error handlers are the last registratio
     "use respondToOversizedBody /", "use captureRouteError ^\\/api\\/admin\\/?(?=\\/|$)",
     "use captureRouteError ^\\/api\\/?(?=\\/|$)", "use captureRouteError ^\\/internal\\/?(?=\\/|$)", "use captureRouteError /",
   ]);
+});
+
+test("every mounted public newsletter GET is disabled as a link on static pages", () => {
+  const urls = [...new Set(Object.values(tables).flat().flatMap(row => {
+    const match = /^route get (\/newsletter\/\S+) /.exec(row);
+    return match?.[1] ? [match[1]] : [];
+  }))].sort();
+  assert.ok(urls.length > 0, "the real app mounts public newsletter routes");
+  const html = urls.map(url => `<a href="${url}?fixture=1">Newsletter</a>`).join("");
+  const result = disableStaticServerNavigation({ html, page: "/" });
+  assert.deepEqual(result.removed.map(({ url }) => url).sort(), urls);
+  assert.doesNotMatch(result.html, /\bhref=/, "no mounted newsletter destination remains clickable");
 });

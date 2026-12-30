@@ -1,4 +1,4 @@
-import { isRecord, type ToolRegistration } from "@jini-ai/core";
+import { isRecord, ToolInputError, type ToolRegistration } from "@jini-ai/core";
 import { extractPostBodyPlainText } from "@jini-ai/cms/posts/search";
 import { bindPostTools } from "@jini-ai/cms/posts/tool-registrations";
 import type { PostToolRuntimeDeps } from "@jini-ai/cms/posts/post-tool-deps";
@@ -11,13 +11,28 @@ export type PostToolDeps = PostToolRuntimeDeps & PostTemplateDeps;
 const postTools = bindPostTools<PostToolDeps>({ host: POST_TOOL_HOST });
 
 export const buildPostRegistrations: typeof postTools.buildPostRegistrations = (routeDeps, surfaces) =>
-  postTools.buildPostRegistrations(routeDeps, surfaces).map(withPageNotFoundNoun).map(withBoundedPostRead);
+  postTools.buildPostRegistrations(routeDeps, surfaces).map(withPageNotFoundNoun).map(withBoundedPostRead).map(withUpdateVersion);
 
 export const contributePostTools: typeof postTools.contributePostTools = () => ({
   ...postTools.contributePostTools(),
   build: buildPostRegistrations,
 });
 
+
+/** Direct tool callers must supply the same version as schema-validated assistant calls. */
+function withUpdateVersion(registration: ToolRegistration, _optional = {}): ToolRegistration {
+  if (registration.descriptor.id !== "content_post_update") return registration;
+  return {
+    ...registration,
+    async handler(ctx, options) {
+      const input = { value: ctx.input };
+      if (isRecord(input) && input.value.expectedVersion === undefined) {
+        throw new ToolInputError({ message: "expectedVersion is required. Read the saved version with content_read.content_post before editing." });
+      }
+      return registration.handler(ctx, options);
+    },
+  };
+}
 
 const POST_READ_BODY_BYTES = 20_000;
 const POST_READ_EXCERPT_CHARS = 2_000;

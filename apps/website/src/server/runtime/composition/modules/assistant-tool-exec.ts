@@ -34,6 +34,7 @@ import { withMediaDescriptionGuidance } from "#src/assistant/media-description-g
 import type { DurableRunHead, DurableRunStore } from "@jini-ai/chat/server/durable-runs";
 import { durableAttemptOwnsAnswer } from "@jini-ai/daemon/run-start-decisions";
 import { TOOL_EXEC_TOKEN_ENV_VAR, currentToolExecToken } from "#src/assistant/daemon-access";
+import { FEDERATED_TOOL_CATALOG_PATH, FEDERATED_TOOL_ID_PREFIX } from "#src/contracts/core/federated-tool-catalog";
 import { parseDaemonCallContext, readDaemonCallContext, runWithDaemonCallContext } from "@jini-ai/daemon/daemon-call-context";
 import type { ConversationToolApprovalStore } from "@jini-ai/core/contracts/site/assistant-mcp-services";
 import { createNativeApprovalMemory } from "@jini-ai/core/native-approval-memory";
@@ -74,7 +75,7 @@ export async function publishDaemonPluginEvent(required: { runId: string; princi
   if (Buffer.byteLength(body) > 1024 * 1024) throw new Error("plugin event is too large");
   const { response, text } = await fetchTextWithTimeout({ url: new URL(`${optional.connection?.url ?? getAgentDaemonUrl()}/internal/agent-plugin-events`), timeoutMs: 5_000,
     init: { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body, redirect: "error" } }, { maxResponseBytes: 4 * 1024 });
-  if (!response.ok) throw new Error(`daemon plugin event delivery was refused (${response.status})${refusalReason({ text })}`);
+  if (!response.ok) throw new Error(`daemon plugin event delivery was refused (${response.status})${refusalReason({ text }, { exactSecrets: [token] })}`);
 }
 
 type PluginPreflightPorts = {
@@ -110,7 +111,7 @@ export function registerAssistantToolExecRoutes({ router, reporter, toolSurface,
     authorizeRun: requireSiteToolRun({ runStore, workspaceId, plugins }),
     runWithContext: ({ context, fn }) => runWithDaemonCallContext({ context: parseDaemonCallContext({ value: context }), fn }),
   });
-  mountJiniRoutes({ app: router, routes }, { rawBody: true, reporter });
+  mountJiniRoutes({ app: router, routes: [...routes, federatedCatalogRoute({ reporter, toolSurface, runStore, workspaceId, plugins, env: tokenEnv })] }, { rawBody: true, reporter });
   // Same private caller gate as execution; never mounted through browser-auth routes.
   router.get("/internal/component-catalog", requireToolExecutionCallerExpress({ env: tokenEnv }, { tokenEnvVar: TOOL_EXEC_TOKEN_ENV_VAR }),
     componentCatalogHandler({ runStore, workspaceId, plugins, ...(components ? { components } : {}) }));
@@ -118,6 +119,19 @@ export function registerAssistantToolExecRoutes({ router, reporter, toolSurface,
   router.post(AGENT_PLUGIN_PREFLIGHT_ROUTE_PATH, requireToolExecutionCallerExpress({ env: tokenEnv }, { tokenEnvVar: TOOL_EXEC_TOKEN_ENV_VAR }),
     json({ limit: "1kb" }), (_req, res, next) => { res.set("cache-control", "no-store"); next(); });
   mountJsonRoute({ app: router as unknown as Express, adapter: { originPolicy: { isSameOrigin: () => false }, errors: { reporter, observability: NO_OPERATION_TRACKING } }, spec: agentPluginPreflightRoute, deps: agentPluginPreflightDeps({ runStore, workspaceId, plugins, reporter }) });
+}
+
+/** Jini's catalog route, with its caller gate and run check, listing only federated tools. A live
+ * run asks every few seconds and the whole catalog is over a megabyte. */
+function federatedCatalogRoute({ reporter, toolSurface, runStore, workspaceId, plugins, env }: ComponentCatalogDeps & {
+  reporter: ErrorReporter; toolSurface: Pick<AdminCommandSurface, "daemonCalls">; env: NodeJS.ProcessEnv;
+}, _optional = {}) {
+  const { executor, listToolsFor } = toolSurface.daemonCalls;
+  const [, catalog] = toolExecutionRoutes({ executor, env, host: toolRpcRouteHost({ reporter }),
+    listToolsFor: async required => (await listToolsFor(required)).filter(tool => tool.id.startsWith(FEDERATED_TOOL_ID_PREFIX)) },
+  { tokenEnvVar: TOOL_EXEC_TOKEN_ENV_VAR, authorizeRun: requireSiteToolRun({ runStore, workspaceId, plugins }) });
+  if (!catalog) throw new Error("The tool execution routes no longer include a catalog.");
+  return { ...catalog, path: FEDERATED_TOOL_CATALOG_PATH };
 }
 
 const preflightNotLive = <T>(): Result<T> => err({ error: { code: "NOT_FOUND", message: "a live site run is required" } });

@@ -1,12 +1,10 @@
 import { respondToApiError } from "#src/server/error-mapping/respond";
-import { readFetchResponseText } from "@jini-ai/platform/fetch-with-timeout";
+import { readHttpRefusal } from "@tovu/contracts/http-refusal";
+import { maskSecretsAndPaths } from "#src/server/inbound/shared/refusal-reason";
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
-import { decodeApiError } from "@jini-ai/protocol";
-import { TOVU_ERROR_REDACTION_OPTIONS } from "@tovu/contracts/secret-redaction";
 import { CREDENTIAL_MESSAGE_BLOCKED } from "@tovu/contracts/credential-message-policy";
 import { assistantDaemonToken } from "../../lifecycle/assistant-daemon-connection.js";
-import { isNonArrayRecord, redactSecrets } from '@jini-ai/core';
-import { maskLocalPaths } from "@jini-ai/observability/support-bundle";
+import { isNonArrayRecord } from '@jini-ai/core';
 import { redactAdminRunContextRef, shouldBlockCredentialMessage } from "#src/assistant/credential-chat-intake";
 import { parseRendererToAgentMessage } from '@jini-ai/protocol/a2ui';
 import { parseSurfaceCallbackRequest, surfaceNotPendingBody, restoreSurface, a2uiNotPendingBody, deliverA2uiAction, isTypedSurfaceAnswer, readA2uiAction } from '@jini-ai/daemon/http';
@@ -202,19 +200,21 @@ async function proxyPassthrough(req: Request, res: Response, daemon: DaemonCallO
 }
 
 /** Keep a stalled or oversized diagnostic body from delaying the activation refusal. */
-async function readActivationRefusal({ response }: { response: globalThis.Response }, _optional = {}): Promise<unknown> {
-  try {
-    const { text, truncated } = await readFetchResponseText({
-      response, signal: AbortSignal.timeout(2_000), maxResponseBytes: 4 * 1024, result: "details", onLimit: "truncate",
-    });
-    if (truncated) return { message: "The daemon response was too large." };
-    return JSON.parse(text);
-  } catch (error) {
+async function readActivationRefusal({ response }: { response: globalThis.Response }, _optional = {}) {
+  const { code, message, errorId, problem, cause } = await readHttpRefusal({ response }, {
+    exactSecrets: [assistantDaemonToken({}, {})], redact: maskSecretsAndPaths,
+  });
+  if (problem === "large") return { message: "The daemon response was too large." };
+  if (problem === "invalid") {
     // A parse error quotes the body, so only its class reaches the log. The caller gets approved copy.
-    const detail = describeErrorForLog({ err: error });
-    console.warn("[assistant] the daemon's activation refusal body could not be decoded", detail);
-    return { message: error instanceof SyntaxError ? "The daemon returned invalid JSON." : "The daemon response could not be read." };
+    console.warn("[assistant] the daemon's activation refusal body could not be decoded", "SyntaxError");
+    return { message: "The daemon returned invalid JSON." };
   }
+  if (problem === "unreadable") {
+    console.warn("[assistant] the daemon's activation refusal body could not be decoded", describeErrorForLog({ err: cause }));
+    return { message: "The daemon response could not be read." };
+  }
+  return { code, message, errorId };
 }
 
 /** Prove intake is still accepting before asking the browser to rebind. Discovery alone can race
@@ -225,13 +225,11 @@ export async function activateFrontendDaemon({ req, res }: { req: Request; res: 
   if (!response) return;
   if (!response.ok) {
     // A non-JSON refusal still reports the upstream status to the browser.
-    const body = await readActivationRefusal({ response });
-    const { code, message } = decodeApiError({ body }, { fallbackMessage: "" });
-    const refusal = code || message ? { code, message } : { status: response.status };
-    const detail = maskLocalPaths({ text: redactSecrets({ input: JSON.stringify(refusal) },
-      { ...TOVU_ERROR_REDACTION_OPTIONS, exactSecrets: [assistantDaemonToken({}, {})].filter((value): value is string => Boolean(value)) }) }).slice(0, 2048);
+    const { code, message, errorId } = await readActivationRefusal({ response });
+    const refusal = code || message || errorId ? { code, message, errorId } : { status: response.status };
+    const detail = JSON.stringify(refusal).slice(0, 2048);
     res.status(response.status).json({ error: 'The assistant could not attach to this page. Retry your message; if it keeps failing, restart the site.',
-      code: 'FRONTEND_ACTIVATION_FAILED', detail: `GET /api/active: HTTP ${response.status}; ${detail}` });
+      code: 'FRONTEND_ACTIVATION_FAILED', detail: `GET /api/active: HTTP ${response.status}; ${detail}`, ...(errorId ? { errorId } : {}) });
     return;
   }
   await response.body?.cancel();

@@ -136,6 +136,7 @@ test('without a browser-analytics port, admin pages pass through with their own 
 test('an undeclared or unreadable metrics setting never enables admin browser telemetry, and the page still renders', async t => {
   const html = '<html><body>admin</body></html>';
   const unreadable = new Proxy(new InMemorySettingsRepo(), { get: () => async () => { throw new Error('settings store offline'); } });
+  const warnings = t.mock.method(console, 'warn', () => {});
   for (const [label, settingsRepo] of [['undeclared', new InMemorySettingsRepo()], ['unreadable', unreadable]] as const) {
     const deps = { ...createRouteDeps(), workspaceId: 'workspace-1', settingsRepo,
       browserAnalytics: () => [{ source: 'function(){return function(){};}', origins: [], supportsStatic: false }] };
@@ -149,6 +150,8 @@ test('an undeclared or unreadable metrics setting never enables admin browser te
     assert.ok(body.includes('"hasChoice":false,"analytics":false'), `${label}: consent stays off`);
     assert.equal(body.split('data-jini-browser-analytics').length, 2, `${label}: the contribution is injected once`);
   }
+  assert.equal(warnings.mock.callCount(), 1);
+  assert.match(String(warnings.mock.calls[0]?.arguments[0]), /settings store offline/);
 });
 
 test('a provider removed during the consent read contributes no stale script to the response', async () => {

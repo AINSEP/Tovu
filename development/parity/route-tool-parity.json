@@ -1539,8 +1539,9 @@
       ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/system/site-key/generate": {
-      "gap": "No tool safely initializes or adopts the key and returns only status and fingerprint, separately from reveal.",
-      "issue": "TOVU-PARITY-POST-SYSTEM-SITE-KEY-GENERATE"
+      "tools": [
+        "system_ensure_site_key"
+      ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/system/site-key/import": {
       "chatless": "human-act",
@@ -1554,12 +1555,16 @@
       "note": "Only the authenticated operator may explicitly reveal the raw site key. A status lookup is separate."
     },
     "GET /api/admin/v1/workspaces/:workspaceId/system/site-key/start-fresh": {
-      "gap": "No tool previews which credentials would be lost or signing keys regenerated, without changing the site.",
-      "issue": "TOVU-PARITY-GET-SYSTEM-SITE-KEY-START-FRESH"
+      "tools": [
+        "system_preview_site_key_reset"
+      ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/system/site-key/start-fresh": {
-      "gap": "No tool offers the protected, restore-point-backed destructive reset with explicit approval. Key reveal remains separate.",
-      "issue": "TOVU-PARITY-POST-SYSTEM-SITE-KEY-START-FRESH"
+      "chatless": "human-act",
+      "reason": "The destructive reset requires the signed-in operator to review the impact and type START FRESH in the existing protected form.",
+      "assistedBy": [
+        "system_preview_site_key_reset"
+      ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/system/sites": {
       "tools": [
@@ -3298,8 +3303,9 @@
     "request:features/sites/api/sites-api.ts|POST|/workspaces/${WORKSPACE_ID}/system/site-key/generate|4f53cda18c2b": {
       "transport": "legacy",
       "action": "Generate site key",
-      "gap": "No tool safely initializes or adopts the key and returns only status and fingerprint, separately from reveal.",
-      "issue": "TOVU-PARITY-POST-SYSTEM-SITE-KEY-GENERATE",
+      "toolId": "system_ensure_site_key",
+      "input": {},
+      "surface": "server",
       "watch": "protected-needs-binding"
     },
     "request:features/sites/api/sites-api.ts|POST|/workspaces/${WORKSPACE_ID}/system/site-key/import|4f53cda18c2b": {
@@ -3322,8 +3328,11 @@
     "request:features/sites/api/sites-api.ts|POST|/workspaces/${WORKSPACE_ID}/system/site-key/start-fresh|e8090f30f069": {
       "transport": "legacy",
       "action": "Start-Fresh site key",
-      "gap": "No tool offers the protected, restore-point-backed destructive reset with explicit approval. Key reveal remains separate.",
-      "issue": "TOVU-PARITY-POST-SYSTEM-SITE-KEY-START-FRESH",
+      "chatless": "human-act",
+      "reason": "The destructive reset requires the signed-in operator to review the impact and type START FRESH in the existing protected form.",
+      "assistedBy": [
+        "system_preview_site_key_reset"
+      ],
       "watch": "protected-needs-binding"
     },
     "request:features/sites/api/sites-api.ts|POST|/workspaces/${WORKSPACE_ID}/system/sites/${encodeURIComponent(name)}/activate|4f53cda18c2b": {
@@ -4068,17 +4077,18 @@
     "apps/admin/src/features/themes/ThemeExplore.tsx#ConfirmDialog.onConfirm:5490f3e7f18c": "tool:theme_trash_file",
     "apps/admin/src/features/themes/ThemeExplore.tsx#ConfirmDialog.onConfirm:5aa570470271": "tool:theme_reset_file",
     "apps/admin/src/features/themes/ThemeExplore.tsx#ConfirmDialog.onConfirm:651c5bdcf2d9": "tool:theme_rename_file",
-    "apps/admin/src/features/themes/ThemeExplore.tsx#RowMenu:7bc559345601": "tool:page.click",
+    "apps/admin/src/features/themes/ThemeExplore.tsx#RowMenu:ab9632c4e3c5": "tool:page.click",
     "apps/admin/src/features/themes/ThemeExplore.tsx#ThemeExplorePublishToggle:26ce96018ec6": "tool:theme_set_page_published",
     "apps/admin/src/features/themes/ThemeExplore.tsx#WiredThemePreviewReloadButton:48b555731e7a": "tool:preview_reload",
     "apps/admin/src/features/themes/ThemeExplore.tsx#a:674cc99f911a": "tool:page.navigate",
     "apps/admin/src/features/themes/ThemeExplore.tsx#button:3e97efe8e56d": "tool:page.click",
     "apps/admin/src/features/themes/ThemeExplore.tsx#button:5debe804ede9": "tool:page.navigate",
     "apps/admin/src/features/themes/ThemeExplore.tsx#button:5ea473a64768": "tool:theme_save_original",
+    "apps/admin/src/features/themes/ThemeExplore.tsx#button:9b0f5a942db2": "tool:page.click",
     "apps/admin/src/features/themes/ThemeExplore.tsx#button:9d7644a5a819": "tool:theme_reset_file",
     "apps/admin/src/features/themes/ThemeExplore.tsx#button:cf578b066815": "tool:theme_set_page_published",
     "apps/admin/src/features/themes/ThemeExplore.tsx#div:393e17255c1f": "tool:page.click",
-    "apps/admin/src/features/themes/ThemeExplore.tsx#input:14db9dee00d9": "tool:theme_rename_file",
+    "apps/admin/src/features/themes/ThemeExplore.tsx#input:a345bb6b462c": "tool:theme_rename_file",
     "apps/admin/src/features/themes/ThemeExplore.tsx#onChange:a6aa1a9dbf59": "tool:page.click",
     "apps/admin/src/features/themes/ThemeExplore.tsx#onSelect:1d6068bc9a61": "tool:theme_rename_file",
     "apps/admin/src/features/themes/ThemeExplore.tsx#onSelect:5a1e5ca4a9c3": "tool:theme_trash_file",
@@ -4389,7 +4399,6 @@
     "apps/admin/src/features/themes/ThemeExplore.tsx#Toast.onDismiss:30af9ff5d83f": "A05",
     "apps/admin/src/features/themes/ThemeExplore.tsx#Toast.onDismiss:da8b192cd630": "A05",
     "apps/admin/src/features/themes/ThemeExplore.tsx#button:795415ff132c": "A81",
-    "apps/admin/src/features/themes/ThemeExplore.tsx#button:c9b73d9ab814": "A81",
     "apps/admin/src/features/themes/ThemeExplore.tsx#dialog:8f34720e433e": "A86",
     "apps/admin/src/features/themes/ThemeExplore.tsx#div:ffdccb619675": "A86",
     "apps/admin/src/features/themes/ThemeExplore.tsx#onChange:319c650cceec": "A86",

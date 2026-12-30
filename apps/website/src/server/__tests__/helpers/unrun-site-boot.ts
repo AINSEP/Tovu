@@ -81,7 +81,7 @@ export async function drainBootReadiness(deps: BootReadiness): Promise<void> {
 }
 
 /** Boots a fresh site of `dialect` and registers its teardown on `t`. */
-export async function bootSite(t: TestContext, dialect: SiteDialect, optional: { configureDeps?: (deps: SiteDeps) => void } = {}): Promise<BootedSite> {
+export async function bootSite(t: TestContext, dialect: SiteDialect, optional: { configureDeps?: (deps: SiteDeps) => void; activateAssistantFederation?: true } = {}): Promise<BootedSite> {
   const parent = fs.mkdtempSync(path.join(os.tmpdir(), `unrun-site-${dialect}-`));
   const siteDir = path.join(parent, "site");
   const savedSocketEnv = process.env[PG_SOCKET_ENV];
@@ -108,7 +108,7 @@ export async function bootSite(t: TestContext, dialect: SiteDialect, optional: {
     } });
     await drainBootReadiness(deps);
     optional.configureDeps?.(deps);
-    const { baseUrl, cookie } = await bootAuthenticated(createApp(deps, { onBootWork: ({ work }) => appBootWork.push(work) }), t);
+    const { baseUrl, cookie } = await bootAuthenticated(createApp(deps, { activateAssistantFederation: optional.activateAssistantFederation, onBootWork: ({ work }) => appBootWork.push(work) }), t);
     return { deps, baseUrl, cookie, ws: `/api/admin/v1/workspaces/${deps.workspaceId}`, siteDir };
   } finally {
     // Register after HTTP teardown, even if login fails: node:test skips hooks after one throws.

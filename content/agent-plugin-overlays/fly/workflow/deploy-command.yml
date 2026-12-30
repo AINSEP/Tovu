@@ -1,3 +1,13 @@
+      - name: Check main after waiting for the deploy slot
+        id: freshness
+        # Reads only, so it may run after a failed step; the deploy below still requires success().
+        if: ${{ !cancelled() }}
+        run: |
+          head="$(git ls-remote --exit-code origin refs/heads/main)"
+          if [[ "${head%%$'\t'*}" == "$BUILD_SHA" ]]; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - id: deploy
-        run: flyctl deploy --remote-only --config fly.toml --build-arg TOVU_BUILD_SHA=${{ github.sha }}
-        if: ${{ success() }} # ci-guard-exception check-skipped: deploy chain; nothing here may run unless every earlier step, the SHA check included, succeeded.
+        run: flyctl deploy --remote-only --config fly.toml --build-arg "TOVU_BUILD_SHA=$BUILD_SHA"
+        if: ${{ success() && (github.event_name == 'workflow_dispatch' || steps.freshness.outputs.current == 'true') }} # ci-guard-exception check-skipped: deploy chain; the approved SHA must still be current.

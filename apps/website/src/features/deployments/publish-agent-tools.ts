@@ -6,6 +6,7 @@ import type { AssistantSurfaceDeps } from '@jini-ai/core/contracts/site/daemon-s
 import type { StaticPublishToolDeps } from './publish-tool-deps.js';
 import type { StaticPublishToolDeps as JiniStaticPublishToolDeps } from '@jini-ai/devops/deploy/site/publish-tool-deps';
 import { staticPublishPorts } from './static-publish/adapter.js';
+import { staticServerNavigationWarning } from '#src/platform/html/static-server-navigation';
 import { exportForPublish } from './static-publish/host-warnings.js';
 import { credentialStorePorts, describeCredential, hasDefaultForPublish, resolveForPublish, resolveDefaultForPublish } from './publish-credentials/store.js';
 import { verificationPorts } from './static-publish/verify.js';
@@ -138,7 +139,11 @@ export const staticPublishAgentToolCatalog: AgentToolDefinition[] = [
  * alone, so the step receives empty options (every `ToolExecutionOptions` field is optional).
  */
 const publishApprovalToolHandler: JiniStaticPublishToolDeps['approvalToolHandler'] = (steps, optional) =>
-  approvalToolHandler({ ...steps, describe: (required) => steps.describe(required, {}) }, optional);
+  approvalToolHandler({ ...steps, describe: async required => {
+    const description = await steps.describe(required, {});
+    // The export runs only after approval, so whether pages link to these routes is not yet known.
+    return { ...description, warning: [description.warning, staticServerNavigationWarning({})].filter(Boolean).join(" ") };
+  } }, optional);
 
 export const publishToolPorts = {
   catalog: staticPublishAgentToolCatalog, staticPublishPorts, credentialStorePorts,

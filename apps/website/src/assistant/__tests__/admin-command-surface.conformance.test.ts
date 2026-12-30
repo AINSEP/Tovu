@@ -10,7 +10,7 @@ import { testToolReporter } from "#src/assistant/__tests__/helpers/tool-reporter
 
 // First-party commands in the isolated site fixture, including enabled routines and no external MCP servers.
 // The published catalog and the host contributions include 393 commands, including subscriber import.
-// That earlier count preceded the twenty-five admin parity commands pinned below.
+// That earlier count preceded the admin parity commands pinned below.
 const ADMIN_PARITY_COMMANDS = [
   "plugins_get_preview_status", "deployment_list_publish_destinations", "assistant_set_execution_provider_settings",
   "assistant_set_visitor_provider_settings", "publish_backstop_status", "publish_backstop_get_run", "publish_backstop_plan",
@@ -19,8 +19,9 @@ const ADMIN_PARITY_COMMANDS = [
   "content_autosave_read", "content_autosave_write", "content_autosave_clear", "assistant_clear_visitor_credential", "assistant_clear_execution_credential",
   "publish_content_rename_peer", "publish_content_delete_peer", "assistant_chat_create", "assistant_chat_update", "assistant_chat_delete",
   "assistant_chats_cleanup_preview", "assistant_chats_cleanup", "assistant_chats_delete_selected",
+  "system_ensure_site_key", "system_preview_site_key_reset",
 ] as const;
-const EXPECTED_ADMIN_COMMANDS = 418;
+const EXPECTED_ADMIN_COMMANDS = 420;
 
 test("full admin registry conforms to Jini's command surface without quarantined commands", async () => {
   const deps = createRouteDeps();

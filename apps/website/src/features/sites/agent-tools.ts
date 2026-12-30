@@ -93,7 +93,7 @@ export const sitesAgentToolCatalog: readonly AgentToolDefinition[] = [
   {
     name: "sites_duplicate_site",
     description: [
-      "Creates a full working copy of an EXISTING site (its content — posts/pages, workspace, settings — its uploads, themes, plugins, overrides, skills, and agent-plugins) under a brand-new site directory, for standing up a new client's site from a known-good starting point.",
+      "Creates a full working copy of an EXISTING site (its content — posts/pages, workspace, settings — its uploads, themes, plugins, overrides, skills, and agent-plugins) under a brand-new site directory, for a staging or test copy, or to start a new site from an existing one.",
       "The copy gets a NEW identity: a fresh internal site id, and its own config.json (display name defaults to the new folder name; the source's custom domain and fixed port are never carried over, so the new site never silently claims the source's live domain).",
       "The copy carries only that portable content. It NEVER includes the source site's AI chat/conversation history, its database backups or restore-point snapshots, its operational journals, or its previously published/exported output — all of those are left behind unconditionally, not something you can opt into.",
       "Refuses if targetName already names an existing site directory (use a different targetName, or remove that directory first through other means — this tool never overwrites an existing site). Refuses if sourceName does not name a real, valid site.",
@@ -155,7 +155,7 @@ export const sitesAdminCatalog: readonly AgentToolDefinition[] = [
   { name: "sites_get_config", description: "Read the local Sites configuration, including the home, discovery roots and database placement.",
     sideEffects: "none", authorization: { permission: "system.read" },
     inputSchema: { type: "object", additionalProperties: false, properties: {} } },
-  { name: "sites_update_config", description: "Change the local Sites settings.",
+  { name: "sites_update_config", description: "Change which folders the app searches for local sites, where it creates new sites, or where it stores their databases.",
     sideEffects: "mutates-durable-state", authorization: { permission: SITES_WRITE_PERMISSION },
     inputExample: { siteRoots: ["/srv/preview-sites"] },
     inputSchema: { type: "object", additionalProperties: false, minProperties: 1, properties: {
@@ -168,7 +168,7 @@ export const sitesAdminCatalog: readonly AgentToolDefinition[] = [
     inputSchema: { type: "object", additionalProperties: false, required: ["path"], properties: { path: { type: "string", minLength: 1 } } } },
   { name: "sites_start_site", description: "Start hosting the named local site from sites_list.",
     sideEffects: "mutates-durable-state", authorization: { permission: SITES_WRITE_PERMISSION }, inputExample: { name: "studio-preview" }, inputSchema: NAMED_SITE_INPUT },
-  { name: "sites_stop_site", description: "Stop a named local site from sites_list.",
+  { name: "sites_stop_site", description: "Stop serving a named local site on this computer. Use sites_list to find its name.",
     sideEffects: "mutates-durable-state", authorization: { permission: SITES_WRITE_PERMISSION }, inputExample: { name: "studio-preview" }, inputSchema: NAMED_SITE_INPUT },
   { name: "sites_trash_site", description: "Move a stopped local site to recoverable Trash. Use sites_list to find its name.",
     sideEffects: "mutates-durable-state", authorization: { permission: SITES_WRITE_PERMISSION }, inputExample: { name: "studio-preview" }, inputSchema: NAMED_SITE_INPUT },

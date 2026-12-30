@@ -246,7 +246,7 @@ function registerAdminSiteKeyGenerateRoute({ app, deps, siteKey }: { app: Expres
   app.post(`${BASE_PATH}/generate`, asyncRoute({ handler: async (req, res) => {
     if (await rejectUnlessAuthorized(req, res, deps)) return;
     try {
-      const result = await generateSiteKey(deps, siteKey);
+      const result = await generateSiteKey({ deps, siteKey });
       // The raw key is never in this body (sol finding 3-2, 2026-09-16): the admin controller
       // (`use-site-key.hooks.ts`'s `generate()`) reads only fingerprint/keyFilePath/runtimeMode.
       // Reveal (above) stays the one, explicit place this route family discloses the value.
@@ -419,7 +419,9 @@ function success({ outcome, fingerprint, keyFilePath }: { outcome: GenerateOutco
  * @throws {SiteKeyFileAlreadyExistsError} production only, when the volume file appears mid-request.
  * @complexity O(1) file reads plus at most one key-dependent-data scan.
  */
-async function generateSiteKey(deps: AdminSiteKeyDeps, siteKey: SiteKeyKeyWriter): Promise<RouteResult> {
+export async function generateSiteKey({ deps, siteKey }: {
+  deps: SiteKeyReadDeps; siteKey: Pick<SiteKeyKeyWriter, "ensureSiteKeyForSite">;
+}, _optional = {}): Promise<RouteResult> {
   const hasData = (): Promise<boolean> => siteHasKeyDependentData(deps);
   const mode = resolveRuntimeMode();
   // Refuse before the shared writer derives metadata, which re-reads an existing corrupt file.
@@ -453,7 +455,7 @@ function ensuredSiteKeyResult({ ensured }: { ensured: SiteKeyEnsureOutcome & { a
 
 /** {@link generateSiteKey}'s production branch: the env var or the durable-volume file.
  *  @complexity O(1) file reads plus at most one key-dependent-data scan. */
-async function generateProductionSiteKey({ deps, hasData }: { deps: AdminSiteKeyDeps; hasData: () => Promise<boolean> }, _optional = {}): Promise<RouteResult> {
+async function generateProductionSiteKey({ deps, hasData }: { deps: SiteKeyReadDeps; hasData: () => Promise<boolean> }, _optional = {}): Promise<RouteResult> {
   const { sources, keyFilePath } = resolveSiteKeySources(deps);
   const status = inspectSiteKeyMaterial({ sources });
   if (status.active && status.fingerprint !== undefined) return success({ outcome: "already-active", fingerprint: status.fingerprint, keyFilePath: status.keyFilePath });
@@ -560,7 +562,7 @@ interface StartFreshPlan {
  *  which webhooks' signing secrets change (all of them unless that key is the stamped one). A
  *  refusal when an env var holds an unusable key (it would outrank anything written).
  *  @complexity one sealed-value scan plus one webhook list. */
-async function planStartFresh(deps: AdminSiteKeyDeps, siteKey: SiteKeyKeyWriter): Promise<StartFreshPlan | RouteResult> {
+async function planStartFresh(deps: SiteKeyReadDeps & Pick<AdminSiteKeyDeps, "workspaceId" | "webhookSubscriptionRepo">, siteKey: Pick<SiteKeyKeyWriter, "checkKey" | "mintSiteKeyHex">): Promise<StartFreshPlan | RouteResult> {
   const current = revealSiteKeyMaterial({ sources: resolveSiteKeySources(deps).sources });
   if (current.source === "env" && current.hex === undefined) return refusal({ code: "ENV_KEY_SET" });
   const hex = current.hex ?? siteKey.mintSiteKeyHex();
@@ -589,6 +591,16 @@ export function startFreshDetail({ removes, affectedWebhooks }: { removes: numbe
   if (affectedWebhooks.length === 0) return unchanged;
   const names = affectedWebhooks.map((webhook) => `${webhook.label} (${webhook.targetUrl})`).join(", ");
   return `${unchanged} These webhooks get a new signing secret, so update their receivers: ${names}.`;
+}
+
+/** The same reset plan, with counts only so chat cannot receive webhook addresses or key material. */
+export async function readSiteKeyResetImpact({ deps, siteKey }: {
+  deps: Parameters<typeof planStartFresh>[0]; siteKey: Parameters<typeof planStartFresh>[1];
+}, _optional = {}): Promise<RouteResult> {
+  const plan = await planStartFresh(deps, siteKey);
+  if ("status" in plan) return plan;
+  return { status: 200, body: { removes: plan.check.sealed - plan.check.opens, metadataOnly: plan.check.metadataOnly ?? 0,
+    lockedSignInPeople: plan.check.signIn?.lockedPeople ?? 0, affectedWebhookCount: plan.affectedWebhooks.length } };
 }
 
 /** `GET .../start-fresh` — what confirming would do. Changes nothing. */

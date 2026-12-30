@@ -230,7 +230,7 @@ test("admissions reads the server while the daemon stays stopped", async t => {
 
 test("activation keeps the upstream refusal status and redacted recovery details", async t => {
   t.mock.method(globalThis, 'fetch', async () => Response.json({ error: 'The page service has no credential. Restart the site.',
-    code: 'DAEMON_TOKEN_MISSING', internal: 'private diagnostic', detail: 'Authorization: Bearer secret-token-value' }, { status: 503 }));
+    code: 'DAEMON_TOKEN_MISSING', errorId: 'ERR-ABCD-EF01-2345-6789', internal: 'private diagnostic', detail: 'Authorization: Bearer secret-token-value' }, { status: 503 }));
   const urlBefore = process.env.JINI_AGENT_DAEMON_URL;
   process.env.JINI_AGENT_DAEMON_URL = 'http://127.0.0.1:12345';
   t.after(() => { if (urlBefore === undefined) delete process.env.JINI_AGENT_DAEMON_URL; else process.env.JINI_AGENT_DAEMON_URL = urlBefore; });
@@ -241,6 +241,7 @@ test("activation keeps the upstream refusal status and redacted recovery details
   assert.equal(result.status(), 503);
   assert.match(JSON.stringify(result.body()), /no credential/);
   assert.match(JSON.stringify(result.body()), /DAEMON_TOKEN_MISSING/);
+  assert.match(JSON.stringify(result.body()), /ERR-ABCD-EF01-2345-6789/);
   assert.doesNotMatch(JSON.stringify(result.body()), /secret-token-value/);
   assert.doesNotMatch(JSON.stringify(result.body()), /private diagnostic/);
 });

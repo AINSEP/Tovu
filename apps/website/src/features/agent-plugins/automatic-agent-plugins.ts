@@ -12,6 +12,8 @@ import { resolveAgentPluginGuidance, rankInstalledAgentPlugins } from './lifecyc
 import { agentPluginsToolMetadata as toolMetadata } from '../../contracts/core/tool-metadata/index.js';
 import { prioritizeDesignPlugins } from "./design-intent.js";
 import { withLocalCliSkillLoad } from './local-cli-skills.js';
+import { ToolInputError, type ToolRegistration } from '@jini-ai/core';
+import { isNonArrayRecord } from '@jini-ai/core/records';
 
 /** Only the ports read by automatic plugin guidance and its settings write. */
 export interface AutomaticPluginDeps extends AgentPluginSearchToolDeps {
@@ -57,5 +59,21 @@ export function createAutomaticPluginRuns({ deps, surfaces, askAgentPluginChoice
     reporter: processIncidentReporter,
   }, surfaces, askAgentPluginChoice });
   // Ids like codex:<plugin>:<skill> are read-only skills of a local agent CLI; Jini's handler never sees them.
-  return { ...runs, loadRegistration: withLocalCliSkillLoad(runs.loadRegistration) };
+  return { ...runs, loadRegistration: withGuidanceFailure(withLocalCliSkillLoad(runs.loadRegistration)) };
+}
+
+/** Explicit loads share one model-facing failure path across installed plugins and local skills. */
+function withGuidanceFailure(registration: ToolRegistration, _optional = {}): ToolRegistration {
+  return { ...registration, async handler(ctx, options) {
+    const result = { value: await registration.handler(ctx, options) };
+    if (!isNonArrayRecord(result) || result.value.status !== 'unavailable') return result.value;
+    throw new ToolInputError({ message: guidanceFailureReason({ result: result.value }) });
+  } };
+}
+
+function guidanceFailureReason({ result }: { result: Record<string, unknown> }, _optional = {}): string {
+  // The resolver carries specific refusals in guidance for an explicitly requested file or skill.
+  if (typeof result.guidance === 'string' && result.guidance.trim()) return result.guidance;
+  if (typeof result.note === 'string' && result.note.trim()) return result.note;
+  return 'The plugin guidance is unavailable. No guidance was loaded.';
 }

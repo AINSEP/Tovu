@@ -136,15 +136,19 @@ test("guide facts deduplicate topics and preserve profile-first key and registry
   assert.deepEqual(facts.content, { status: "ok", data: [{ key: "planner", label: "Planner", version: 1, status: "active", fieldCount: 1 }] });
 });
 
-test("guide registry caps preserve the first 256 entries and do not cap layouts", async () => {
+test("guide registry caps preserve the first 256 entries, report truncation, and do not cap layouts", async () => {
   const f = fixture();
   const values = Array.from({ length: 257 }, (_, index) => `type-${index}`);
   const agentPlugins = values.map(id => ({ id, name: id, version: null, enabled: null }));
   const deps: SiteGuideFactsDeps = { ...f.deps, listWidgetTypes: () => values, listFormFieldTypes: () => values,
     listMarkers: () => values, listLayouts: () => values, readAgentPlugins: async () => agentPlugins };
   const facts = await readSiteGuideFacts({ deps, caller, topics: ["themes", "plugins", "widgets", "forms"] });
-  assert.deepEqual(facts.widgets, { status: "ok", data: { types: values.slice(0, 256) } });
-  assert.deepEqual(facts.forms, { status: "ok", data: { fieldTypes: values.slice(0, 256) } });
+  assert.deepEqual(facts.widgets, { status: "ok", data: { types: values.slice(0, 256) }, truncated: true });
+  assert.deepEqual(facts.forms, { status: "ok", data: { fieldTypes: values.slice(0, 256) }, truncated: true });
+  for (const topic of ["themes", "plugins"] as const) {
+    const fact = facts[topic];
+    assert.equal(fact?.status === "ok" && fact.truncated, true, topic);
+  }
   assert.equal(facts.themes?.status, "ok");
   if (facts.themes?.status === "ok") {
     const data = facts.themes.data as { registry: unknown };

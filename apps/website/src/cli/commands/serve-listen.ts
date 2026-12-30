@@ -11,6 +11,7 @@ import { runtimeSchemaVersion } from "../../platform/site-dir/schema-guard.js";
 import { PortInUseError } from "../errors.js";
 import { startAssistantDaemon, shutdownAssistantDaemon } from "../../server/runtime/lifecycle/daemon-supervisor.js";
 import { agentDaemonWanted } from "../../server/runtime/boot/agent-daemon-wanted.js";
+import { recordSiteDeployment } from "../../server/runtime/boot/site-deployment-history.js";
 import { prepareSiteHttpServing } from "../../server/runtime/boot/site-http-readiness.js";
 import { awaitSiteBootReadiness } from "../../server/runtime/boot/site-boot-readiness.js";
 import { isLoopbackHost } from "@jini-ai/devops/local-dev";
@@ -153,6 +154,7 @@ async function onListening({ context, server, resolve, reject }: { context: Serv
   server.once("close", () => { void daemonCallback.close(); });
   try { owned.runningLease.ready({ port }); }
   catch (error) { server.close(); reject(error); return; }
+  await recordSiteDeployment({ deps: context.deps });
   serving.siteRetention?.listenerReady();
   announceStartup({ input, target, workspaceId: owned.bootResult.workspaceId, host, port });
   resolve();

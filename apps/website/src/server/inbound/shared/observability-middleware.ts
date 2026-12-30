@@ -1,5 +1,5 @@
 import type { ErrorRequestHandler, Express, Request, RequestHandler, Response } from "express";
-import type { Logger } from "@jini-ai/core/primitives";
+import { createJsonConsoleLogger, type Logger } from "@jini-ai/core/primitives";
 import { ClientFacingError, statusForError } from "@jini-ai/core/contracts/server";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { isAbortError } from "@jini-ai/core/text";
@@ -58,6 +58,7 @@ function reportServerError({ deps, req, res, route }: { deps: TrackingDeps; req:
 
 /** Slow-request line threshold when the host sets none. */
 const DEFAULT_SLOW_REQUEST_MS = 3_000;
+const requestLogger = createJsonConsoleLogger({ event: "http.request" });
 
 // Expected misses would bury real failures: public-page 404s (crawlers) and a signed-out admin's 401s.
 function isNoteworthyFailure({ req, res }: { req: Request; res: Response }): boolean {
@@ -85,7 +86,7 @@ function observeResponse({ req, res, span, complete, deps }: {
         requestId: res.locals.requestId, method: methodFor({ req }), routePattern,
         statusCode: res.statusCode, durationMs: deps.now() - deps.startedAt,
       }, {
-        logger: deps.logger,
+        logger: deps.logger ?? requestLogger,
         logRequests: deps.logRequests || isNoteworthyFailure({ req, res }),
         slowRequestMs: isStreamResponse({ res }) ? undefined : deps.slowRequestMs,
       });

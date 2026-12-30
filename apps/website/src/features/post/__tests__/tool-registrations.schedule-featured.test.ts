@@ -143,7 +143,7 @@ for (const [ref, expected] of [
   test(`content_post_update: featuredImage '${ref}' is refused with the exact reason, nothing written`, async () => {
     const { deps, postRepo } = await fakeRouteDeps();
     await seedPost(postRepo);
-    await assert.rejects(() => call(tool(deps, "content_post_update"), { id: "p1", kind: "post", featuredImage: ref }), (err: unknown) => err instanceof Error && err.message === expected);
+    await assert.rejects(() => call(tool(deps, "content_post_update"), { id: "p1", kind: "post", expectedVersion: 1, featuredImage: ref }), (err: unknown) => err instanceof Error && err.message === expected);
     const after = await postRepo.findById({ workspaceId: WORKSPACE_ID, id: "p1" });
     assert.equal(after?.version, 1);
     assert.equal(after?.featuredMediaId, undefined);
@@ -154,7 +154,7 @@ test("content_post_update: featuredImage is refused when the session has no medi
   const { deps, postRepo } = await fakeRouteDeps({ withMedia: false });
   await seedPost(postRepo);
   await assert.rejects(
-    () => call(tool(deps, "content_post_update"), { id: "p1", kind: "post", featuredImage: "hero" }),
+    () => call(tool(deps, "content_post_update"), { id: "p1", kind: "post", expectedVersion: 1, featuredImage: "hero" }),
     (err: unknown) => err instanceof Error && err.message.startsWith("featuredImage: the media library is not available")
   );
 });
@@ -162,7 +162,7 @@ test("content_post_update: featuredImage is refused when the session has no medi
 test("content_post_update: publishAt alone is a valid patch; other fields keep their stored values", async () => {
   const { deps, postRepo } = await fakeRouteDeps();
   await seedPost(postRepo, { status: "published" });
-  const { post } = (await call(tool(deps, "content_post_update"), { id: "p1", kind: "post", publishAt: FUTURE })) as { post: ToolPost };
+  const { post } = (await call(tool(deps, "content_post_update"), { id: "p1", kind: "post", expectedVersion: 1, publishAt: FUTURE })) as { post: ToolPost };
   assert.equal(post.scheduled, true);
   assert.equal(post.publicUrl, null);
   const after = await postRepo.findById({ workspaceId: WORKSPACE_ID, id: "p1" });
@@ -174,7 +174,7 @@ test("content_post_update: publishAt alone is a valid patch; other fields keep t
 test("content_post_update: publishAt:null and featuredImage:null clear both; the post is live again", async () => {
   const { deps, postRepo } = await fakeRouteDeps();
   await seedPost(postRepo, { status: "published", publishAt: FUTURE_UTC, featuredMediaId: "m-img" });
-  const { post } = (await call(tool(deps, "content_post_update"), { id: "p1", kind: "post", publishAt: null, featuredImage: null })) as { post: ToolPost };
+  const { post } = (await call(tool(deps, "content_post_update"), { id: "p1", kind: "post", expectedVersion: 1, publishAt: null, featuredImage: null })) as { post: ToolPost };
   assert.equal("scheduled" in post, false);
   assert.equal(post.publicUrl, "/t");
   const after = await postRepo.findById({ workspaceId: WORKSPACE_ID, id: "p1" });
@@ -185,7 +185,7 @@ test("content_post_update: publishAt:null and featuredImage:null clear both; the
 test("content_post_update: omitting both keeps a stored schedule and image", async () => {
   const { deps, postRepo } = await fakeRouteDeps();
   await seedPost(postRepo, { status: "published", publishAt: FUTURE_UTC, featuredMediaId: "m-img" });
-  await call(tool(deps, "content_post_update"), { id: "p1", kind: "post", title: "Renamed" });
+  await call(tool(deps, "content_post_update"), { id: "p1", kind: "post", expectedVersion: 1, title: "Renamed" });
   const after = await postRepo.findById({ workspaceId: WORKSPACE_ID, id: "p1" });
   assert.equal(after?.publishAt, FUTURE_UTC);
   assert.equal(after?.featuredMediaId, "m-img");
@@ -226,8 +226,8 @@ for (const kind of ["post", "page"] as const) test(`assistant saves enforce the 
 
   const legacyTitle = "b".repeat(201);
   await seedPost(postRepo, { kind, title: legacyTitle });
-  await call(update, { kind, id: "p1", title: legacyTitle, slug: "different-slug" });
-  await assert.rejects(() => call(update, { kind, id: "p1", title: tooLong }), /title must be 200 characters or fewer/);
+  await call(update, { kind, id: "p1", expectedVersion: 1, title: legacyTitle, slug: "different-slug" });
+  await assert.rejects(() => call(update, { kind, id: "p1", expectedVersion: 2, title: tooLong }), /title must be 200 characters or fewer/);
 
   const saved = await postRepo.findById({ workspaceId: WORKSPACE_ID, id: "p1" });
   assert.equal(saved?.title, legacyTitle);

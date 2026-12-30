@@ -123,7 +123,7 @@ test("the existing update tool advertises the optional template field and how to
   const definition = postAgentToolCatalog.find(entry => entry.name === "content_post_update");
   assert.ok(definition);
   const schema = definition.inputSchema as { required: string[]; properties: { template: { type: string[] } } };
-  assert.deepEqual(schema.required, ["id"]);
+  assert.deepEqual(schema.required, ["id", "expectedVersion"]);
   assert.deepEqual(schema.properties.template.type, ["string", "null"]);
   assert.match(definition.description, /content_post_preview.availableTemplates/);
 });
@@ -132,10 +132,10 @@ test("template omission keeps the saved choice; empty and null choices retain th
   const { deps, postRepo } = fakeRouteDeps();
   await seedPost(postRepo, { kind: "page", templateChoice: "old.html" });
   const update = tool(registrationsFor(deps), "content_post_update");
-  await call(update, { id: "p1", kind: "page", title: "New title" });
+  await call(update, { id: "p1", kind: "page", expectedVersion: 1, title: "New title" });
   assert.equal((await storedPost(postRepo)).templateChoice, "old.html");
   for (const template of ["", null]) {
-    const result = await call(update, { id: "p1", kind: "page", template }) as { post: { template: string | null } };
+    const result = await call(update, { id: "p1", kind: "page", expectedVersion: (await storedPost(postRepo)).version, template }) as { post: { template: string | null } };
     assert.equal(result.post.template, template);
     assert.equal((await storedPost(postRepo)).templateChoice, template);
   }
@@ -163,6 +163,7 @@ test("content_post_update: a title-only patch changes ONLY title — slug/bodyJs
   const result = (await call(tool(registrations, "content_post_update"), {
     id: "p1",
     kind: "post",
+    expectedVersion: 1,
     title: "New Title",
   })) as { post: { title: string; slug: string; bodyJson: unknown; status: string; publicUrl: string | null; adminUrl: string } };
 
@@ -183,9 +184,10 @@ test("content_post_update: a title-only patch changes ONLY title — slug/bodyJs
 
 /* ------------------------------------------------------------------------------------------------
  * (b) {id, kind, status:"published"} publishes — no separate set-status tool
+ * (expectedVersion is sent too)
  * ---------------------------------------------------------------------------------------------- */
 
-test("content_post_update: {id, kind, status:'published'} alone publishes the row", async () => {
+test("content_post_update: {id, kind, expectedVersion, status:'published'} alone publishes the row", async () => {
   const { deps, postRepo } = fakeRouteDeps();
   await seedPost(postRepo);
   const registrations = registrationsFor(deps);
@@ -193,6 +195,7 @@ test("content_post_update: {id, kind, status:'published'} alone publishes the ro
   const result = (await call(tool(registrations, "content_post_update"), {
     id: "p1",
     kind: "post",
+    expectedVersion: 1,
     status: "published",
   })) as { post: { status: string; title: string; slug: string; publicUrl: string | null; adminUrl: string } };
 
@@ -208,15 +211,16 @@ test("content_post_update: {id, kind, status:'published'} alone publishes the ro
 
 /* ------------------------------------------------------------------------------------------------
  * (c) {id, kind} alone — nothing to change — is rejected, and nothing is written
+ * (expectedVersion is sent too)
  * ---------------------------------------------------------------------------------------------- */
 
-test("content_post_update: {id, kind} alone is REJECTED — nothing to change", async () => {
+test("content_post_update: {id, kind, expectedVersion} alone is REJECTED — nothing to change", async () => {
   const { deps, postRepo } = fakeRouteDeps();
   await seedPost(postRepo);
   const registrations = registrationsFor(deps);
 
   await assert.rejects(
-    () => call(tool(registrations, "content_post_update"), { id: "p1", kind: "post" }),
+    () => call(tool(registrations, "content_post_update"), { id: "p1", kind: "post", expectedVersion: 1 }),
     (err: unknown) =>
       err instanceof Error &&
       err.message === "content_post_update: send at least one of title, slug, bodyJson, status, publishAt, featuredImage, featured, author, showAuthor or template. Nothing was changed."
@@ -257,7 +261,7 @@ function staleReadPostRepo(inner: InMemoryPostRepo, frozenVersion: number): Post
   }) as unknown as PostRepoPort;
 }
 
-test("content_post_update: a partial patch with no expectedVersion is still CAS-checked — VERSION_CONFLICT, not a silent clobber", async () => {
+test("content_post_update: a partial patch with a stale version conflicts even when the reads agree", async () => {
   const inner = new InMemoryPostRepo({});
   // The row a concurrent human save already landed on — real, current version 2.
   await inner.save({
@@ -278,7 +282,7 @@ test("content_post_update: a partial patch with no expectedVersion is still CAS-
   const registrations = registrationsFor(deps);
 
   await assert.rejects(
-    () => call(tool(registrations, "content_post_update"), { id: "p1", kind: "post", title: "Agent's title" }),
+    () => call(tool(registrations, "content_post_update"), { id: "p1", kind: "post", expectedVersion: 1, title: "Agent's title" }),
     (err: unknown) => err instanceof Error && err.message.includes("VERSION_CONFLICT")
   );
 
@@ -310,11 +314,14 @@ test("content_post_update: a title-only patch on a bespoke-HTML page SUCCEEDS �
   const { deps, postRepo } = fakeRouteDeps();
   const generated = `<section data-agent-element="page-hero" data-agent-role="region"><h1>Pricing</h1></section>`;
   await seedHtmlPage(deps, postRepo, generated);
+  const before = await postRepo.findById({ workspaceId: WORKSPACE_ID, id: "page-1" });
+  assert.ok(before, "the seeded page is stored");
   const registrations = registrationsFor(deps);
 
   const result = (await call(tool(registrations, "content_post_update"), {
     id: "page-1",
     kind: "page",
+    expectedVersion: before?.version,
     title: "Pricing and plans",
   })) as { post: { title: string; version: number } };
 
@@ -338,7 +345,7 @@ test("content_post_update: an empty title or slug on a partial patch is rejected
     const registrations = registrationsFor(deps);
 
     await assert.rejects(
-      () => call(tool(registrations, "content_post_update"), { id: "p1", kind: "post", [key]: "" }),
+      () => call(tool(registrations, "content_post_update"), { id: "p1", kind: "post", expectedVersion: 1, [key]: "" }),
       (err: unknown) => err instanceof Error && err.message.startsWith(`'${key}' (non-empty string) is required`)
     );
     assert.equal((await storedPost(postRepo)).version, 1, `a rejected empty ${key} must not write`);
@@ -347,9 +354,10 @@ test("content_post_update: an empty title or slug on a partial patch is rejected
 
 /* ------------------------------------------------------------------------------------------------
  * (g) A FULL four-field call with no expectedVersion gains no basis — the old opt-in behavior
+ * was removed: the full update shape requires a version
  * ---------------------------------------------------------------------------------------------- */
 
-test("content_post_update: a FULL four-field call with no expectedVersion is NOT auto-guarded — same last-write-wins save as before S7", async () => {
+test("content_post_update: an unversioned full update is refused before replacing the saved row", async () => {
   const inner = new InMemoryPostRepo({});
   await inner.save({
     id: "p1",
@@ -365,17 +373,18 @@ test("content_post_update: a FULL four-field call with no expectedVersion is NOT
   const { deps } = fakeRouteDeps(staleReadPostRepo(inner, 1) as InMemoryPostRepo);
   const registrations = registrationsFor(deps);
 
-  await call(tool(registrations, "content_post_update"), {
+  await assert.rejects(() => call(tool(registrations, "content_post_update"), {
     id: "p1",
     kind: "post",
     title: "Agent's title",
     slug: "original-slug",
     bodyJson: EMPTY_DOC,
     status: "draft",
-  });
+  }), { name: "ToolInputError", message: /expectedVersion is required/ });
 
   const real = await inner.findById({ workspaceId: WORKSPACE_ID, id: "p1" });
-  assert.equal(real?.title, "Agent's title");
+  assert.equal(real?.title, "Human's edit");
+  assert.equal(real?.version, 2);
 });
 
 test("create results link to the public slug when published, and update removes that link when drafted", async () => {
@@ -383,11 +392,11 @@ test("create results link to the public slug when published, and update removes 
   const registrations = registrationsFor(deps);
   const created = await call(tool(registrations, "content_post_create"), {
     kind: "post", title: "How Tovu Saves You Time", status: "published",
-  }) as { post: { id: string; publicUrl: string | null; adminUrl: string } };
+  }) as { post: { id: string; version: number; publicUrl: string | null; adminUrl: string } };
   assert.equal(created.post.publicUrl, "/how-tovu-saves-you-time");
   assert.equal(created.post.adminUrl, `/admin/posts/${created.post.id}`);
   const drafted = await call(tool(registrations, "content_post_update"), {
-    kind: "post", id: created.post.id, status: "draft",
+    kind: "post", id: created.post.id, expectedVersion: created.post.version, status: "draft",
   }) as { post: { publicUrl: string | null } };
   assert.equal(drafted.post.publicUrl, null);
 });

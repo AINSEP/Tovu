@@ -7,7 +7,7 @@ import { createNodeCredentialCrypto, authorizeDaemonRequest, createRouteAccessPo
   ensureAgentDaemonToken as ensureDaemonToken, adoptAndEnsureDaemonSecret, authorizeRunOwnership, listOwnedRuns,
   createRunScopedCredentials as createDaemonRunCredentials } from "@jini-ai/daemon/run-credentials";
 import type { RunOwnerRegistry, RunScopedCallerResolver } from "@jini-ai/daemon/run-credentials";
-import { attachmentLookupRoutes, ATTACHMENT_LOOKUP_ROUTE_PATH, type AttachmentLookup, type DaemonRouteHost } from "@jini-ai/daemon/http";
+import { attachmentLookupRoutes, ATTACHMENT_LOOKUP_ROUTE_PATH, RUN_FEDERATED_TOOLS_PATH, type AttachmentLookup, type DaemonRouteHost } from "@jini-ai/daemon/http";
 import { createDaemonAuthMiddleware, createRunOwnershipMiddleware, createOwnedRunListHandler as createDaemonOwnedRunListHandler } from "@jini-ai/http-kit/middleware";
 export { createRunOwnerRegistry } from "@jini-ai/daemon/run-credentials";
 export type { RunOwnerRegistry, RunScopedCredentials } from "@jini-ai/daemon/run-credentials";
@@ -20,6 +20,7 @@ const RUN_SCOPED_ROUTES: readonly { method: string; path: RegExp }[] = [
   { method: "GET", path: /^\/api\/runs\/[^/]+$/ },
   { method: "POST", path: /^\/api\/runs\/[^/]+\/cancel$/ },
   { method: "GET", path: /^\/api\/tools\/[^/]+$/ },
+  { method: "GET", path: new RegExp(`^${RUN_FEDERATED_TOOLS_PATH}$`) },
   { method: "GET", path: /^\/api\/components\/[^/]+$/ },
   { method: "GET", path: /^\/api\/active$/ },
   { method: "GET", path: /^\/api\/agents$/ },

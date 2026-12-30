@@ -221,6 +221,14 @@ export const adminStatusMetadata = {
     search: { keywords: "site key encryption key source file environment healthy missing mismatch status", queries: ["Is my site key healthy, and where does it come from?"] },
     approval: { class: "read", confirmation: "direct" },
   },
+  system_ensure_site_key: {
+    search: { keywords: "initialize setup generate site key encryption", queries: ["Can you set up the encryption key for this site?"] },
+    approval: { class: "edit", confirmation: "direct" },
+  },
+  system_preview_site_key_reset: {
+    search: { keywords: "preview site key reset start fresh impact credentials signing", queries: ["What would I lose if I reset the site key?"] },
+    approval: { class: "read", confirmation: "direct" },
+  },
   assistant_get_key_status: {
     search: { keywords: "assistant own ai key visitor chat model status", queries: ["Does the visitor chat have its AI key?"] },
     approval: { class: "read", confirmation: "direct" },

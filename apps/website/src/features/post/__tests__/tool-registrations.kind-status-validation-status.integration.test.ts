@@ -116,7 +116,7 @@ test("content_post_update called with an invalid 'status' is a 400 BAD_REQUEST e
       runId: run.id,
       toolUseId: "tu-1",
       toolId: "content_post_update",
-      input: { id: "p1", kind: "post", title: "Existing Post", slug: "existing-post", bodyJson: EMPTY_DOC, status: "archived" },
+      input: { id: "p1", kind: "post", expectedVersion: 1, title: "Existing Post", slug: "existing-post", bodyJson: EMPTY_DOC, status: "archived" },
     },
     deps: { ...routeDeps, reportInternalError: createRouteIncidentReporter().reportInternalError } as never,
   });

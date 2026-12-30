@@ -113,6 +113,6 @@ test("one dialog at a time: a second pick while one is open is a 409", async () 
 
 test("a chooser failure is a fixed 500 that never echoes the cause, and frees the slot", async () => {
   const f = fixture({ pick: async () => { throw new Error("osascript: secret detail /Users/la"); } });
-  assertAdminResponse({ actual: await f.request(), expected: { statusCode: 500, jsonBody: { reasonCode: "picker-failed", error: "internal error", code: "INTERNAL_ERROR" } } }, { failure: {"message":"The file operation could not be completed.","action":"Check the result before repeating this operation. Copy details and report this problem.","step":"file operation"} });
+  assertAdminResponse({ actual: await f.request(), expected: { statusCode: 500, jsonBody: { reasonCode: "picker-failed", error: "internal error", code: "INTERNAL_ERROR" } } }, { failure: {"message":"The folder chooser could not be opened.","action":"Try opening the chooser again. Copy details and report this problem if it still fails.","step":"Open folder chooser","cause":"The native chooser returned an error before reporting a result."} });
   assert.equal((await f.request()).statusCode, 500);
 });

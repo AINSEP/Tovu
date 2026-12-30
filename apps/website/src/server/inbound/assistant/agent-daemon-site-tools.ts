@@ -1,8 +1,10 @@
 /** Site RPC adapter for the daemon. Remote descriptors never acquire executable registrations. */
 import { AsyncLocalStorage } from "node:async_hooks";
+import { isDeepStrictEqual } from "node:util";
 import { z } from "zod/v3";
 import { refusalReason } from "../shared/refusal-reason.js";
 import { redactedFailureText } from "#src/platform/failure-text";
+import { FEDERATED_TOOL_CATALOG_PATH, FEDERATED_TOOL_ID_PREFIX } from "#src/contracts/core/federated-tool-catalog";
 import type { ToolDescriptor, ToolRegistry } from "@jini-ai/core";
 import { createRemoteToolExecutor } from "@jini-ai/daemon";
 import { fetchTextWithTimeout, ResponseLimitExceededError } from "@jini-ai/platform/fetch-with-timeout";
@@ -38,7 +40,7 @@ const guidanceOffer = z.object({ offerId: z.string().min(1), fullSections: z.arr
 const offerResponse = preflightResponse.extend({ offer: guidanceOffer.nullable() }).strict();
 const commitResponse = z.object({ pluginIds: z.array(z.string()) }).strict();
 type SiteCatalog = { tools: readonly ToolDescriptor[]; query: ReturnType<typeof buildToolCatalogQuery>; revision: number };
-type LiveRun = { principalId: string; revision: number; componentsAsked?: number; componentsShown?: number; components?: ReturnType<typeof buildComponentCatalogQuery> };
+type LiveRun = { principalId: string; componentsAsked?: number; componentsShown?: number; components?: ReturnType<typeof buildComponentCatalogQuery> };
 
 type SiteToolsRequired = {
   baseUrl: string; token: string; localRegistry: Pick<ToolRegistry, "list">;
@@ -69,7 +71,7 @@ export function createDaemonSiteTools(required: SiteToolsRequired, optional: Sit
     // The server reads these itself when it publishes a run's start-up tools; the model asked for none of them.
     describeForStartup: (required: Parameters<ReturnType<typeof buildToolCatalogQuery>["describe"]>[0], optional?: Parameters<ReturnType<typeof buildToolCatalogQuery>["describe"]>[1]) => principalCatalog(state).describe(required, optional),
   };
-  return { start: start.bind(undefined, state), finish: finish.bind(undefined, state),
+  return { start: start.bind(undefined, state), finish: finish.bind(undefined, state), refreshTools: refreshChangedTools.bind(undefined, state),
     withRun: <T>(input: { runId: string; fn: () => T }, options = {}) => withRun(state, input, options), registry, catalog, refreshComponents: refreshComponents.bind(undefined, state), preflight: preflight.bind(undefined, state),
     offerPluginGuidance: offerPluginGuidance.bind(undefined, state), commitPluginGuidance: commitPluginGuidance.bind(undefined, state), families: createPrefixToolFamilyPort({ registry, familyId: "content_read", selectorKeys: ["resource", "type", "entity", "kind"] }),
     components: {
@@ -131,14 +133,39 @@ type DaemonSiteToolsState = ReturnType<typeof createDaemonSiteToolsState>;
   async function start(state: DaemonSiteToolsState, { runId, principalId }: { runId: string; principalId: string }, _options = {}): Promise<void> {
     const previous = state.runs.get(runId);
     if (previous && previous.principalId !== principalId) throw new Error("a live run cannot change principal");
-    const entry: LiveRun = { principalId, revision: ++state.revision };
+    const entry: LiveRun = { principalId };
     state.runs.set(runId, entry);
     try {
-      const parsed = toolResponse.parse(await read(state, { path: "/internal/tool-catalog", query: { runId, principalId }, maxResponseBytes: 16 * 1024 * 1024 }));
-      if (state.runs.get(runId) !== entry) throw new Error("a live run is required for site discovery");
-      if ((state.principals.get(principalId)?.revision ?? 0) > entry.revision) return;
-      installCatalog(state, { principalId, tools: parsed.tools as readonly ToolDescriptor[], revision: entry.revision });
+      await refreshTools(state, { runId });
     } catch (error) { if (state.runs.get(runId) === entry) finish(state, { runId }); throw error; }
+  }
+
+  /** A live run's poll. Only a tool server's tools change mid-run, so read just those and fetch the
+   * whole catalog when they differ from what this principal already holds. */
+  async function refreshChangedTools(state: DaemonSiteToolsState, { runId }: { runId: string }, _optional = {}): Promise<void> {
+    const { principalId } = live(state, { runId });
+    const { tools } = toolResponse.parse(await read(state, { path: FEDERATED_TOOL_CATALOG_PATH, query: { runId, principalId }, maxResponseBytes: 16 * 1024 * 1024 }));
+    const held = state.principals.get(principalId)?.tools.filter(tool => tool.id.startsWith(FEDERATED_TOOL_ID_PREFIX));
+    if (isDeepStrictEqual(held, tools)) return;
+    await refreshTools(state, { runId });
+  }
+
+  /** Read the site's current admissions with the same principal and lifetime checks as startup. */
+  async function refreshTools(state: DaemonSiteToolsState, { runId }: { runId: string }, _optional = {}): Promise<void> {
+    const entry = live(state, { runId });
+    const { principalId } = entry;
+    const revision = ++state.revision;
+    const parsed = toolResponse.parse(await read(state, { path: "/internal/tool-catalog", query: { runId, principalId }, maxResponseBytes: 16 * 1024 * 1024 }));
+    if (state.runs.get(runId) !== entry) throw new Error("a live run is required for site discovery");
+    const current = state.principals.get(principalId);
+    if (current && current.revision > revision) return;
+    const tools = parsed.tools as readonly ToolDescriptor[];
+    // Polling a stable server roster should keep the existing search index.
+    if (current && isDeepStrictEqual(current.tools, tools)) {
+      current.revision = revision;
+      return;
+    }
+    installCatalog(state, { principalId, tools, revision });
   }
 
   /** Replace a principal's catalog: local tools first, site tools only where no local id exists. O(t). */
