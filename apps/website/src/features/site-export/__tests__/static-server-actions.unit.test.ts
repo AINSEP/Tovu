@@ -84,3 +84,24 @@ test("static hosts and folders disable scripted search and on-site checkout but 
     assert.ok(published.consentWarning?.includes(url), `publish names ${url}`);
   }
 });
+
+test("a GET submit button cannot open a server-only page from a static copy", async t => {
+  const outputDir = await mkdtemp(path.join(tmpdir(), "static-submit-links-"));
+  t.after(() => rm(outputDir, { recursive: true, force: true }));
+  const data = '<form method="get" action="/handbook/about"><button>Read about us</button>'
+    + '<button formaction="/handbook/account?fixture=1">Account details</button>'
+    + '<button formaction="https://shop.example.test/account">Shop account</button></form>';
+  const report = reportFor({ outputDir }, { data });
+  await writeFile(path.join(outputDir, "index.html"), data);
+  const published = await exportForPublish({ exportSiteBound: async () => report })({});
+  const folder = await disableServerForms({ report });
+  const disk = await readFile(path.join(outputDir, "index.html"), "utf8");
+  for (const output of [published.routes.succeeded[0]?.data ?? "", disk]) {
+    assert.match(output, /<button[^>]*\bdisabled\b[^>]*>Account details<\/button>/);
+    assert.doesNotMatch(output, /fixture=1/);
+    assert.match(output, /<button>Read about us<\/button>/);
+    assert.match(output, /formaction="https:\/\/shop\.example\.test\/account"/);
+  }
+  assert.match(published.consentWarning ?? "", /\/account/);
+  assert.deepEqual(folder.warnings?.[0]?.paths, ["/account"]);
+});

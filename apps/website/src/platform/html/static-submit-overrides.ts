@@ -1,6 +1,7 @@
 import { withoutExportPrefix } from "@jini-ai/devops/backup/site/static-download-html";
 import type { ExportReport } from "@tovu/contracts/export-report";
 import * as sourceEdits from "@jini-ai/cms/html/site/source-edits";
+import { staticServerDestination } from "./static-server-navigation.js";
 
 type Node = ReturnType<typeof sourceEdits.elements>[number];
 type Reference = ExportReport["droppedReferences"][number];
@@ -26,16 +27,19 @@ function formOwner({ node, forms }: { node: Node; forms: ReadonlyMap<string, Nod
   return undefined;
 }
 
-function postTarget({ node, forms, base }: { node: Node; forms: ReadonlyMap<string, Node>; base: URL }): URL | undefined {
+function submitTarget({ node, forms, base }: {
+  node: Node; forms: ReadonlyMap<string, Node>; base: URL;
+}): { url: URL; post: boolean } | undefined {
   const action = attr(node, "formaction");
   const method = attr(node, "formmethod");
   if ((action === undefined && method === undefined) || !isSubmitter(node)) return undefined;
   const form = formOwner({ node, forms });
-  if (!form || (method ?? attr(form, "method"))?.toLowerCase() !== "post") return undefined;
+  if (!form) return undefined;
   const destination = action ?? attr(form, "action") ?? "";
   if (!URL.canParse(destination, base)) return undefined;
   const url = new URL(destination, base);
-  return url.origin === base.origin ? url : undefined;
+  if (url.origin !== base.origin) return undefined;
+  return { url, post: (method ?? attr(form, "method"))?.toLowerCase() === "post" };
 }
 
 function disableSubmitter({ node }: { node: Node }) {
@@ -47,7 +51,7 @@ function disableSubmitter({ node }: { node: Node }) {
   return edits;
 }
 
-/** A submit button can POST even when its owner is a GET form. Disable that button only. */
+/** A submitter can override its form’s method or route. Disable that control without disabling other submissions. */
 export function disableStaticSubmitOverrides({ html, page, publicOrigin, basePath }: {
   html: string; page: string; publicOrigin?: string; basePath?: string;
 }, _optional = {}): { html: string; removed: Reference[] } {
@@ -60,9 +64,12 @@ export function disableStaticSubmitOverrides({ html, page, publicOrigin, basePat
   }
   const found = new Set<string>();
   const edits = nodes.flatMap(node => {
-    const url = postTarget({ node, forms, base });
-    if (!url) return [];
-    found.add(withoutExportPrefix({ url, basePath }).pathname);
+    const target = submitTarget({ node, forms, base });
+    if (!target) return [];
+    const route = target.post ? withoutExportPrefix({ url: target.url, basePath }).pathname
+      : staticServerDestination({ href: target.url.href, base, basePath });
+    if (!route) return [];
+    found.add(route);
     return disableSubmitter({ node });
   });
   return {
