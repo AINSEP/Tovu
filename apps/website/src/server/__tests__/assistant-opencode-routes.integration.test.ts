@@ -17,6 +17,7 @@ import { BYOK_TURN_PATH } from "#src/server/runtime/composition/modules/assistan
 import { onTeardown } from "#src/__tests__/fixtures/teardown";
 import { bootAuthenticated, loginAsBarePrincipal } from "./helpers/http-test-server.js";
 import { createComposedIncidentReporter } from "./helpers/route-incident-reporter.js";
+import { bootSite, expectJson, send } from "./helpers/unrun-site-boot.js";
 import { startStubProviderServer, type StubProviderReply } from "./helpers/stub-provider-server.js";
 
 const MODEL = "local-test-model";
@@ -316,4 +317,27 @@ test("an admin's personal harness choice cannot change the owner's API turn", as
   assert.equal((await host.read(headers)).find(row => row.key === BYOK_HARNESS_KEY)?.value, LOCAL_BYOK_HARNESS);
   assert.equal((await host.read()).find(row => row.key === BYOK_HARNESS_KEY)?.value, "builtin");
   assert.equal((await output(await host.turn())).text, "Direct provider answer");
+});
+
+test("saving and resetting mail settings refreshes the cached status returned by the admin routes", async t => {
+  const host = await bootSite(t, "sqlite");
+  const readStatus = async () => {
+    const report = await expectJson<{ lanes: Array<{ lane: string; providerId: string | null }> }>(
+      await send(host, "GET", `${host.ws}/system/mail-status`), 200,
+    );
+    return report.lanes.find(lane => lane.lane === "transactional")?.providerId;
+  };
+  assert.equal(await readStatus(), null, "warm the mail status cache before choosing a provider");
+
+  const selection = { transactional: "smtp", bulk: null };
+  await expectJson(await send(host, "PUT", `${host.ws}/settings/value`, {
+    namespace: "core.mail", key: "provider", scope: "workspace", valueJson: selection,
+  }), 200);
+  assert.equal(await readStatus(), selection.transactional, "a standard status read immediately shows the saved provider");
+
+  const reset = await expectJson<{ clearedCount: number }>(
+    await send(host, "POST", `${host.ws}/settings/reset`, { namespace: "core.mail", scope: "workspace" }), 200,
+  );
+  assert.equal(reset.clearedCount, 1, "the reset clears the saved workspace provider");
+  assert.equal(await readStatus(), null, "a standard status read immediately shows the provider was cleared");
 });

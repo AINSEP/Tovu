@@ -111,6 +111,9 @@ export const MEASURABLE_ROUTE_PREFIXES: readonly string[] = [
   "apps/website/src/server/inbound/public-http/routes/",
 ];
 
+// Add new type-only naming conventions here so both gates verify their source.
+const TYPE_ONLY_ROUTE_BASENAMES = new Set(["deps.ts", "execution-deps.ts", "types.ts", "credentials-deps.ts"]);
+
 export type CoverageSourceReader = (required: { file: string }) => string;
 
 /** Bind the existing AST classifier to this checkout's convention files. A basename is only a
@@ -120,7 +123,7 @@ export type CoverageSourceReader = (required: { file: string }) => string;
 export function hasRuntimeCoverageSource({ file }: { file: string }, {
   readSource = ({ file: sourceFile }) => readFileSync(path.resolve(REPO_ROOT, sourceFile), "utf8"),
 }: { readSource?: CoverageSourceReader } = {}): boolean {
-  if (!["deps.ts", "execution-deps.ts", "types.ts"].includes(path.basename(file))) return true;
+  if (!TYPE_ONLY_ROUTE_BASENAMES.has(path.basename(file))) return true;
   return !analyzeSource({ file, text: readSource({ file }) }).typeOnly;
 }
 
