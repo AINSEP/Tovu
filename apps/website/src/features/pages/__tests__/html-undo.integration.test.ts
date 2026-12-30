@@ -190,7 +190,7 @@ for (const [label, makeRoot] of ROOTS) {
     const before = await row(deps, "p-rich-text");
     await assert.rejects(
       () => call(deps, "pages_write_html", { id: "p-rich-text", html: NEXT, expectedVersion: version }),
-      { name: "ToolInputError", message: /rich text.*convertRichText/s },
+      { name: "ToolInputError", message: /rich text.*content_read\.content_post.*content_post_update.*convertRichText/s },
     );
     assert.deepEqual(await row(deps, "p-rich-text"), before);
     assert.deepEqual(await pageHtmlSets(deps), []);

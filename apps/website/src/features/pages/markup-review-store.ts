@@ -6,6 +6,7 @@ import type { PagesToolDeps } from "./tool-host.js";
 import { countRemovedManagedVideos, type ManagedVideoDeps } from "./managed-video-embeds.js";
 import { countRemovedMediaEmbeds } from "../../contracts/core/html-media-embeds.js";
 import { addedMarkupResources, requireMarkupApproval } from "../../contracts/core/review-authored-markup.js";
+import { contentReadVocabulary } from "../../contracts/core/tool-metadata/content-read.js";
 
 type PageMarkupProposal = { id: string; html: string; resources: ReturnType<typeof addedMarkupResources> };
 type PageWriteIntent = { convertRichText: boolean; removeMediaEmbeds: boolean; approval?: PageMarkupProposal };
@@ -29,7 +30,8 @@ function hasAuthoredBlocks({ content }: { content: unknown }): boolean {
 async function requireExplicitConversion({ postRepo, scope }: { postRepo: PageRows; scope: PagesHtmlDocumentStoreScope }, _optional = {}) {
   const row = await postRepo.findById({ workspaceId: scope.workspaceId, id: scope.postId });
   if (row?.kind === "page" && row.bodyFormat !== "html" && hasAuthoredBlocks({ content: row.bodyJson.content })) {
-    throw new ToolInputError({ message: "This page has saved rich text. Edit it with content_post_get and content_post_update. Pass convertRichText: true only if the user asked to convert the page to HTML." });
+    const read = contentReadVocabulary.readRef({ entity: "content_post" });
+    throw new ToolInputError({ message: `This page has saved rich text. Read it with ${read} and edit it with content_post_update. Pass convertRichText: true only if the user asked to convert the page to HTML.` });
   }
 }
 
