@@ -20,8 +20,9 @@ const ADMIN_PARITY_COMMANDS = [
   "publish_content_rename_peer", "publish_content_delete_peer", "assistant_chat_create", "assistant_chat_update", "assistant_chat_delete",
   "assistant_chats_cleanup_preview", "assistant_chats_cleanup", "assistant_chats_delete_selected",
   "system_ensure_site_key", "system_preview_site_key_reset",
+  "publish_content_create_peer", "publish_content_rotate_peer_key", "assistant_list_saved_provider_models", "settings_write_definition",
 ] as const;
-const EXPECTED_ADMIN_COMMANDS = 420;
+const EXPECTED_ADMIN_COMMANDS = 424;
 
 test("full admin registry conforms to Jini's command surface without quarantined commands", async () => {
   const deps = createRouteDeps();

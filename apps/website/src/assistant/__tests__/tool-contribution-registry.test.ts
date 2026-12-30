@@ -284,6 +284,8 @@ test("installFirstPartyToolContributors installs exactly the converted domains â
     "agent-pause",
     // 2026-12-22: read-only deployment, site-key, saved-key and destination status.
     "admin-status",
+    // Site-owned setting definitions: register, rename, retype and deprecate.
+    "settings-definitions",
     "assistant-provider-settings",
     "assistant-conversation-settings",
     "assistant-chat-cleanup",
