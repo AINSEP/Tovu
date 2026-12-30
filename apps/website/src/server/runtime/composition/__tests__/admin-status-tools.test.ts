@@ -54,12 +54,12 @@ async function harness(configure?: (deps: ReturnType<typeof createRouteDeps>) =>
     derivedContributors: createContributionRegistry({ keyOf: ({ contribution }: { contribution: DerivedToolContributor }) => contribution.domain }),
   };
   installFirstPartyToolContributors({ contributions });
-  const surfaceExchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: { newId: () => "exchange-1" }, defaultChannel: "mcp-ui" });
+  const surfaceExchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: { newId: () => "exchange-1" }, defaultChannel: "mcp-ui" }, { idleTtlMs: 1000 });
   const registrations: ToolRegistration[] = buildAssistantToolRegistrations(toAssistantRegistryDeps({ routeDeps: deps }),
     { surfaces: { surfaceExchanges }, options: { contributions } });
   const call = async (
     toolId: string, as: string = principalId, input: Record<string, unknown> = {}, options: ToolExecutionOptions = {},
-    context: Pick<ToolExecutionContext, "noteDurableChange"> = {},
+    context: Partial<Pick<ToolExecutionContext, "noteDurableChange" | "signal">> = {},
   ): Promise<any> => {
     const registration = registrations.find((candidate) => candidate.descriptor.id === toolId);
     assert.ok(registration, `expected '${toolId}' to be wired`);
@@ -754,4 +754,82 @@ test("moving a named publishing peer requires a key entered for the new destinat
   assert.equal(saved?.baseUrl, input.baseUrl);
   assert.equal(saved?.remoteWorkspaceId, input.remoteWorkspaceId);
   assert.notDeepEqual(saved?.sealed, original.sealed);
+});
+
+const removeDefinitionId = "settings_remove_definition";
+const settingName = { namespace: "site.display", key: "banner" };
+
+async function settingRemovalFixture() {
+  const h = await harness();
+  const { call, deps, principalId, surfaceExchanges } = h;
+  await call("settings_write_definition", principalId, {
+    op: "register", ...settingName, schemaJson: { type: "boolean" }, defaultJson: false, scopes: ["workspace"],
+  });
+  const read = () => deps.settingsRepo.findActiveDefinition({ ...settingName, workspaceId: deps.workspaceId });
+  const answer = (decision: "confirm" | "cancel") =>
+    surfaceExchanges.deliver({ exchangeId: "exchange-1", principalId, params: { decision } }, { toolId: removeDefinitionId });
+  return { ...h, read, answer };
+}
+
+test("site setting removal discloses the key and saved values, and one click removes it once", async (t) => {
+  const { call, principalId, read, answer, deps } = await settingRemovalFixture();
+  const noteDurableChange = t.mock.fn();
+  const definition = await read();
+  assert.ok(definition);
+  const removed = await call(removeDefinitionId, principalId, settingName, {
+    emitSurface: async surface => {
+      const content = JSON.stringify(surface);
+      assert.match(content, /site.display.banner/);
+      assert.match(content, /Saved values for this setting stop applying/);
+      assert.equal((await read())?.status, "active");
+      assert.deepEqual(answer("confirm"), { ok: true });
+      assert.deepEqual(answer("confirm"), { ok: false, reason: "unknown-or-closed" });
+    },
+  }, { noteDurableChange });
+  assert.deepEqual(removed, { removed: true });
+  assert.equal((await read())?.status, "tombstone");
+  const revisions = await deps.settingsRepo.listRevisions({ settingId: definition.settingId });
+  assert.equal(revisions.filter(revision => revision.op === "tombstone").length, 1);
+  assert.equal(noteDurableChange.mock.callCount(), 1);
+});
+
+test("setting removal refuses unauthorized, built-in and headless calls", async () => {
+  const { call, read, principalId } = await settingRemovalFixture();
+  await assert.rejects(call(removeDefinitionId, "nobody", settingName), /settings.definitions.manage/);
+  await assert.rejects(call(removeDefinitionId, principalId, { namespace: "assistant.subagents", key: "cliPermissions" }), /owned by this site/);
+  await assert.rejects(call(removeDefinitionId, principalId, settingName), /cannot approve/);
+  assert.equal((await read())?.status, "active");
+});
+
+for (const reason of ["declined", "expired", "abandoned"] as const) {
+  test(`setting removal leaves the definition active when the card is ${reason}`, async t => {
+    const { call, principalId, read, answer } = await settingRemovalFixture();
+    const controller = new AbortController();
+    const noteDurableChange = t.mock.fn();
+    t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+    const result = await call(removeDefinitionId, principalId, settingName, {
+      emitSurface: async () => {
+        if (reason === "declined") answer("cancel");
+        if (reason === "abandoned") controller.abort();
+        if (reason === "expired") t.mock.timers.tick(1001);
+      },
+    }, { signal: controller.signal, noteDurableChange });
+    assert.equal(result.removed, false);
+    assert.equal(result.reason, reason);
+    assert.equal((await read())?.status, "active");
+    assert.equal(noteDurableChange.mock.callCount(), 0);
+  });
+}
+
+test("setting removal refuses when the approved definition changed", async () => {
+  const { call, principalId, read, answer, deps } = await settingRemovalFixture();
+  const original = await read();
+  assert.ok(original);
+  await assert.rejects(call(removeDefinitionId, principalId, settingName, {
+    emitSurface: async () => {
+      await call("settings_write_definition", principalId, { op: "deprecate", ...settingName });
+      assert.deepEqual(answer("confirm"), { ok: true });
+    },
+  }), /definition changed/);
+  assert.equal((await deps.settingsRepo.findDefinitionBySettingId({ settingId: original.settingId }))?.status, "deprecated");
 });

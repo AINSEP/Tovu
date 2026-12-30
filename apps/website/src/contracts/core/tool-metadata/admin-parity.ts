@@ -276,6 +276,12 @@ export const adminStatusMetadata = {
 } as const satisfies ToolMetadataById;
 
 export const settingsDefinitionMetadata = {
+  settings_remove_definition: {
+    title: "Permanently remove a setting definition",
+    search: { keywords: "remove permanently delete tombstone site custom setting definition saved values", queries: ["Permanently remove the banner setting definition."] },
+    approval: { class: "delete", confirmation: "plan" },
+    mcpUi: { redeemable: true, exchangeOnly: true },
+  },
   settings_write_definition: {
     search: { keywords: "create define setting schema rename retype deprecate custom workspace configuration field", queries: ["Can you add a site preference with a default and a workspace scope?"] },
     approval: { class: "edit", confirmation: "direct" },

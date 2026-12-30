@@ -21,6 +21,9 @@ const priorBaseline = JSON.parse(readFileSync(new URL('./fixtures/tool-metadata.
 
 // Pin the new admin parity projections alongside the existing fixture, which still checks every old key.
 const addedAdminProjections = [
+  // Permanent removal disables the setting and every saved value for it.
+  ['settings_remove_definition', 'remove permanently delete tombstone site custom setting definition saved values',
+    'Permanently remove the banner setting definition.', { class: 'delete', confirmation: 'plan' }],
   ['system_ensure_site_key', 'initialize setup generate site key encryption',
     'Can you set up the encryption key for this site?', { class: 'edit', confirmation: 'direct' }],
   ['system_preview_site_key_reset', 'preview site key reset start fresh impact credentials signing',

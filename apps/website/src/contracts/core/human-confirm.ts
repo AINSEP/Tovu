@@ -31,6 +31,12 @@ import {
 } from "@jini-ai/daemon/surface-exchanges";
 import type { HumanConfirmSpec, HumanConfirmAlternative } from "@jini-ai/core/contracts/site/human-confirm";
 
+// These actions disclose the exact access change or outbound destination in host-owned words.
+const FIXED_APPROVAL_COPY = new Set([
+  "identity_api_key_revoke", "identity_api_key_create_principal", "identity_policy_add_permission",
+  "assistant_test_saved_provider_connection", "settings_remove_definition",
+]);
+
 /**
  * Shows the confirmation dialog and waits for the human's answer.
  *
@@ -46,7 +52,8 @@ export async function requireHumanConfirm(
 ): Promise<HumanConfirmOutcome> {
   // Shorthand `{ toolId }` on purpose: the allowlist completeness scan resolves the `toolId` of
   // each `requireHumanConfirm` CALL instead, and skips this parameterised open.
-  return daemonRequireHumanConfirm({ ctx, surfaces, spec, requireDeleteGrant: requireChatDeleteGrant, render: renderHumanConfirmation }, options);
+  const context = FIXED_APPROVAL_COPY.has(spec.toolId) ? { ...ctx, assistantApproval: undefined } : ctx;
+  return daemonRequireHumanConfirm({ ctx: context, surfaces, spec, requireDeleteGrant: requireChatDeleteGrant, render: renderHumanConfirmation }, options);
 }
 
 /** Uses an exchange-only response identifier so the originating writer cannot be called by a card. */
