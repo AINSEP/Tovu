@@ -1,4 +1,4 @@
-import { refuseDedicatedSettingClear, refuseDedicatedSettingReset } from "#src/features/settings/settings-write-policies";
+import { clear, refuseDedicatedSettingReset } from "#src/features/settings/settings-write-policies";
 import type { SettingsWriteFence } from "@jini-ai/cms/admin-http/routes/settings/shared";
 import { ASSISTANT_PERMANENT_DELETES_NAMESPACE, ASSISTANT_PERMANENT_DELETES_WRITE_REASON, EXECUTION_NAMESPACE, BYOK_HARNESS_KEY, BUILTIN_BYOK_HARNESS, LOCAL_BYOK_UNAVAILABLE } from "#src/contracts/headless/index";
 import { ASSISTANT_SUBAGENTS_NAMESPACE, ASSISTANT_SUBAGENTS_WRITE_REASON } from "@tovu/contracts/assistant-subagents-policy";
@@ -155,7 +155,7 @@ export function createTovuSettingsService(required: { deps: SettingsRouteDeps })
   return { ...service,
     effective: input => readSettingsWithAvailability({ service, input }),
     set: input => afterWrite({ input, write: () => (required.deps.set ?? set)({ deps, input }) }),
-    clear: input => afterWrite({ input, write: async () => { await refuseDedicatedSettingClear({ repo: deps.repo, input }); return service.clear(input); } }),
+    clear: input => afterWrite({ input, write: () => clear({ deps, input }) }),
     reset: input => afterWrite({ input, write: async () => { await refuseDedicatedSettingReset({ repo: deps.repo, input }); return service.reset(input); } }),
   };
 }

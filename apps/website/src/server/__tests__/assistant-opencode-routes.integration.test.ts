@@ -279,7 +279,7 @@ async function loginAsSettingsAdmin({ deps, baseUrl }: Pick<Awaited<ReturnType<t
   const policyId = randomUUID();
   const workspaceId = deps.workspaceId;
   await deps.policyRepo.save({ version: 1, id: policyId, workspaceId, name: "Execution settings review", isBuiltin: false, isFrozen: false });
-  for (const permission of ["settings.read", "settings.workspace.write", "settings.user.self.write"]) {
+  for (const permission of ["settings.read", "settings.workspace.write", "settings.user.self.write", "settings.user.write"]) {
     await deps.policyPermissionRepo.save({ id: randomUUID(), workspaceId, policyId, permission, resourceType: null, constraintJson: null });
   }
   await deps.principalPolicyRepo.save({ id: randomUUID(), workspaceId, policyId, principalId: `bare-${username}` });
@@ -304,9 +304,14 @@ test("an admin's personal harness choice cannot change the owner's API turn", as
   const shared = await write("workspace");
   assert.equal(shared.status, 400, "ordinary workspace settings access cannot select a shared engine");
   await shared.body?.cancel();
-  const targeted = await write("user", await host.deps.ownerPrincipalId);
-  assert.equal(targeted.status, 403, "the existing cross-principal authorization still applies");
+  const ownerId = await host.deps.ownerPrincipalId;
+  const targeted = await write("user", ownerId);
+  assert.equal(targeted.status, 403, "a grant to manage other settings cannot select the owner's engine");
   await targeted.body?.cancel();
+  const addressed = { namespace: EXECUTION_NAMESPACE, key: BYOK_HARNESS_KEY, scope: "user", principalId: ownerId };
+  const clear = await fetch(`${host.settingsUrl}/value`, { method: "DELETE", headers, body: JSON.stringify(addressed) });
+  assert.equal(clear.status, 403, "the same grant cannot clear the owner's selection");
+  await clear.body?.cancel();
 
   assert.equal((await host.read(headers)).find(row => row.key === BYOK_HARNESS_KEY)?.value, LOCAL_BYOK_HARNESS);
   assert.equal((await host.read()).find(row => row.key === BYOK_HARNESS_KEY)?.value, "builtin");

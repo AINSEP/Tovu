@@ -1,5 +1,6 @@
 import { DISPOSABLE_RETENTION, parseDisposableRetentionDays } from "@tovu/contracts/disposable-retention";
 import type { JsonValue } from "@jini-ai/core/primitives";
+import { BYOK_HARNESS_KEY, EXECUTION_NAMESPACE } from "#src/contracts/headless/index";
 import { ForbiddenError, ValueValidationFailedError, resolveDefinitionRaw, type ClearValueRequired, type SetValueRequired } from "@jini-ai/core/settings";
 import {
   clear as clearWithPolicies, dedicatedSettingsWriters, refuseDedicatedSettingClear as refuseClearWithPolicies,
@@ -56,8 +57,19 @@ export const SETTINGS_WRITE_POLICIES: SiteSettingsWritePolicies = {
 /** Every generic path's refused coordinates: the package's comments provider, then this host's. */
 export const DEDICATED_SETTINGS_WRITERS = dedicatedSettingsWriters({ writePolicies: SETTINGS_WRITE_POLICIES });
 
+/** Only the person selecting where their API turn runs can address this setting. */
+async function requirePersonalHarnessTarget({ deps, input }: ClearValueRequired): Promise<void> {
+  const { namespace, key, scope, workspaceId, principalId, callerPrincipalId } = input;
+  if (scope !== "user" || principalId === undefined || principalId === callerPrincipalId) return;
+  const def = await resolveDefinitionRaw({ repo: deps.repo }, { namespace, key, workspaceId: workspaceId ?? null });
+  if (def?.namespace === EXECUTION_NAMESPACE && def.key === BYOK_HARNESS_KEY) {
+    throw new ForbiddenError("Choose the API execution engine for your own account.");
+  }
+}
+
 /** The package chokepoint `set` with this host's write policy bound. @complexity As the package `set`. */
 export const set: SiteSettingsSetFn = async (required, optional = {}) => {
+  await requirePersonalHarnessTarget(required);
   const { namespace, key, value } = required.input;
   if (namespace === DISPOSABLE_RETENTION.namespace && key === DISPOSABLE_RETENTION.key && parseDisposableRetentionDays({ value }) === undefined) {
     throw new ValueValidationFailedError("Enter a whole number of days, or 0 to turn off automatic cleanup.");
@@ -70,7 +82,8 @@ export const set: SiteSettingsSetFn = async (required, optional = {}) => {
 };
 
 /** The guarded `clear` with this host's write policy bound. @complexity As the package `clear`. */
-export function clear(required: ClearValueRequired, _optional = {}): Promise<{ revisionSeq: number }> {
+export async function clear(required: ClearValueRequired, _optional = {}): Promise<{ revisionSeq: number }> {
+  await requirePersonalHarnessTarget(required);
   return clearWithPolicies({ ...required, writePolicies: SETTINGS_WRITE_POLICIES });
 }
 
