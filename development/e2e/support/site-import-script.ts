@@ -904,8 +904,9 @@ function buildImportSteps({ state, payloadOf, need, rewritesFor, keyed, progress
   return [
     { name: "taxonomies-and-media", run: createTaxonomiesAndMediaStep(state, payloadOf) },
     { name: "terms-and-entries", run: createTermsAndEntriesStep({ state, payloadOf, need, rewritesFor }) },
-    { name: "layout-terms-seo-menu-redirects-theme", run: createLayoutTermsSeoMenuRedirectsThemeStep({ state, keyed, payloadOf, need, rewritesFor, progress, fetched, origin }) },
+    { name: "layout-terms-menu-redirects-theme", run: createLayoutTermsMenuRedirectsThemeStep({ state, keyed, payloadOf, need, rewritesFor, progress, fetched, origin }) },
     { name: "menu-location-and-theme-read", run: createMenuLocationAndThemeReadStep(payloadOf, state, need) },
+    { name: "write-entry-seo", run: () => ({ calls: importedSeoCalls({ state, payloadOf, need }) }) },
     { name: "reference-fonts", run: () => {
       if (!progress.referenceImport || !state.themeCopyId) return {};
       const css = [...keyed.keys()].filter((key) => key.startsWith("css:")).map((key) => fetched(key)?.content ?? "").join("\n");
@@ -1120,13 +1121,16 @@ function createMenuLocationAndThemeReadStep(payloadOf: (key: string) => unknown,
       state.themeCopyId = need(copy?.themeId as string | undefined, "the duplicated theme's id");
       if (copy && copy.themeId === state.plan!.theme.sourceThemeId) state.errors.push("theme_duplicate returned the source theme's id");
       return { calls: [
+        ...seoOverrides({ state }).map(({ slug, entryId }) => ({
+          toolId: "content_read.seo_entry_meta", input: { entryId }, key: `seo-basis:${slug}`,
+        })),
         ...(state.menuId ? [{ toolId: "menus_assign_location", input: { menuId: state.menuId, locationKey: state.plan!.menu.location }, key: "menu-location" }] : []),
         ...(state.themeCopyId ? ["tokens.light.json", "tokens.json", "theme.json"].map((file) => ({ toolId: "theme_read_file", input: { themeId: state.themeCopyId!, path: file }, key: `theme-read:${file}` })) : []),
       ] };
     };
 }
 
-function createLayoutTermsSeoMenuRedirectsThemeStep({ state, keyed, payloadOf, need, rewritesFor, progress, fetched, origin }: { state: SiteImportState; keyed: Map<string, string>; payloadOf: (key: string) => unknown; need: <T>(value: T | undefined, what: string) => T | undefined; rewritesFor: (pageUrl: string) => ContentRewrites; progress: { referenceImport: boolean; counter: number; phase: Phase; }; fetched: (key: string) => { finalUrl: string; status?: number; content: string; } | undefined; origin: string }): Step["run"] {
+function createLayoutTermsMenuRedirectsThemeStep({ state, keyed, payloadOf, need, rewritesFor, progress, fetched, origin }: { state: SiteImportState; keyed: Map<string, string>; payloadOf: (key: string) => unknown; need: <T>(value: T | undefined, what: string) => T | undefined; rewritesFor: (pageUrl: string) => ContentRewrites; progress: { referenceImport: boolean; counter: number; phase: Phase; }; fetched: (key: string) => { finalUrl: string; status?: number; content: string; } | undefined; origin: string }): Step["run"] {
   return () => {
       const plan = state.plan!;
       for (const [key] of keyed) {
@@ -1140,7 +1144,7 @@ function createLayoutTermsSeoMenuRedirectsThemeStep({ state, keyed, payloadOf, n
         if (need(id, `id of ${entry.kind} ${entryPath(entry.slug)}`)) state.entryIds.set(entry.slug, id!);
       }
       const calls: StepCall[] = [];
-      appendEntryLayoutAndMetadataCalls({ plan, state, calls, rewritesFor });
+      appendEntryLayoutAndTermsCalls({ plan, state, calls, rewritesFor });
       const items = plan.menu.items.flatMap<NavItemNode>((item) => {
         if (item.target.kind === "url") return [{ id: item.id, label: item.label, target: { kind: "url", href: item.target.href } }];
         const entryId = state.entryIds.get(item.target.slug);
@@ -1329,7 +1333,7 @@ function appendReferenceThemeWrites({ progress, fetched, origin, plan, rewritesF
 }
 
 
-function appendEntryLayoutAndMetadataCalls({ plan, state, calls, rewritesFor }: { plan: ImportPlan; state: SiteImportState; calls: StepCall[]; rewritesFor: (pageUrl: string) => ContentRewrites }) {
+function appendEntryLayoutAndTermsCalls({ plan, state, calls, rewritesFor }: { plan: ImportPlan; state: SiteImportState; calls: StepCall[]; rewritesFor: (pageUrl: string) => ContentRewrites }) {
   for (const entry of plan.entries) {
     const id = state.entryIds.get(entry.slug);
     if (!id) continue;
@@ -1344,11 +1348,32 @@ function appendEntryLayoutAndMetadataCalls({ plan, state, calls, rewritesFor }: 
       if (termIds.some((termId) => termId === undefined)) state.errors.push(`missing term ids for ${entry.slug}`);
       calls.push({ toolId: "taxonomy_assign_terms", input: { contentType: "post", contentId: id, termIds: termIds.filter(isString) }, key: `assign:${entry.slug}` });
     }
-    const lead = entry.facts.ogImage ?? entry.facts.images[0]?.src;
-    const leadId = lead ? state.mediaBySrc.get(lead)?.id : undefined;
-    if (entry.facts.description || leadId) {
-      calls.push({ toolId: "seo_set_entry_overrides", input: { entryId: id, ...(entry.facts.description ? { description: entry.facts.description } : {}), ...(leadId ? { ogImage: `${leadId}:public` } : {}) }, key: `seo:${entry.slug}` });
-    }
   }
 }
 
+/** Use the same entries for SEO reads and writes so every override has a fresh basis. */
+function seoOverrides({ state }: { state: SiteImportState }, _optional = {}) {
+  return (state.plan?.entries ?? []).flatMap(({ slug, facts }) => {
+    const entryId = state.entryIds.get(slug);
+    const lead = facts.ogImage ?? facts.images[0]?.src;
+    const leadId = lead ? state.mediaBySrc.get(lead)?.id : undefined;
+    if (!entryId || (!facts.description && !leadId)) return [];
+    return [{ slug, entryId, description: facts.description, leadId }];
+  });
+}
+
+function importedSeoCalls({ state, payloadOf, need }: {
+  state: SiteImportState; payloadOf: ReturnType<typeof createImportPayloadReader>;
+  need: ReturnType<typeof createImportRequirementRecorder>;
+}, _optional = {}): StepCall[] {
+  return seoOverrides({ state }).flatMap(({ slug, entryId, description, leadId }) => {
+    const meta = findOne(payloadOf(`seo-basis:${slug}`), (row) => typeof row.version === "number");
+    const expectedVersion = need(meta?.version as number | undefined, `the SEO version of ${entryPath(slug)}`);
+    if (expectedVersion === undefined) return [];
+    return [{
+      toolId: "seo_set_entry_overrides", key: `seo:${slug}`, input: {
+        entryId, expectedVersion, ...(description ? { description } : {}), ...(leadId ? { ogImage: `${leadId}:public` } : {}),
+      },
+    }];
+  });
+}

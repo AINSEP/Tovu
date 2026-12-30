@@ -90,7 +90,7 @@ async function simulateReferenceImport(
     if (toolId === "taxonomy_create_term") return { id: `term-${++termCount}`, name: input.name };
     if (toolId === "content_post_create") {
       assert.ok(![...pages, ...posts].some((row) => row.slug === input.slug), "create must not overwrite an occupied slug");
-      const post = { ...input, id: `entry-${++sequence}` };
+      const post = { ...input, id: `entry-${++sequence}`, version: 1 };
       (input.kind === "page" ? pages : posts).push(post);
       return { post };
     }
@@ -102,6 +102,16 @@ async function simulateReferenceImport(
       assert.ok(![...pages, ...posts].some((row) => row.id !== input.id && row.slug === input.slug), "move must choose a free slug");
       Object.assign(post, { slug: input.slug, version: Number(post.version) + 1 });
       return { post };
+    }
+    if (toolId === "pages_write_html" || toolId === "content_read.seo_entry_meta" || toolId === "seo_set_entry_overrides") {
+      const entry = [...pages, ...posts].find((row) => row.id === (input.entryId ?? input.id));
+      assert.ok(entry, "the tool call must identify an imported entry");
+      if (toolId === "content_read.seo_entry_meta") return { meta: { version: entry.version } };
+      if (toolId === "seo_set_entry_overrides") {
+        assert.equal(input.expectedVersion, entry.version, "SEO updates require the latest saved version");
+      }
+      entry.version = Number(entry.version) + 1;
+      return {};
     }
     if (toolId === "menus_create_menu") return { menu: { ...input, id: `menu-${++sequence}` } };
     if (toolId === "theme_duplicate") return { themeId: "reference-copy", sourceThemeId: "tovu-starter", status: "valid" };
@@ -164,6 +174,20 @@ test("one reference request batches imports, uses the named theme owner and prev
   assert.equal(captures.length, 4);
   assert.ok(captures.filter((call) => call.input.sitePath === "/").every((call) => call.input.themeId === "reference-copy"));
   assert.equal(driver.state.notes.filter((note) => note.includes("cannot take screenshots")).length, 4);
+});
+
+test("SEO overrides use the version read after the imported layout is saved", async () => {
+  const { driver } = await simulateReferenceImport();
+  const id = driver.state.entryIds.get("/");
+  assert.ok(id, "the imported homepage must exist");
+  const calls = driver.state.calls;
+  const layout = calls.findIndex((call) => call.toolId === "pages_write_html"
+    && (call.input.id === id || (call.input.items as { id: string }[] | undefined)?.some((item) => item.id === id)));
+  const read = calls.findIndex((call) => call.toolId === "content_read.seo_entry_meta" && call.input.entryId === id);
+  const write = calls.findIndex((call) => call.toolId === "seo_set_entry_overrides" && call.input.entryId === id);
+  assert.ok(layout >= 0 && read > layout && write > read);
+  assert.equal(calls[write]?.input.expectedVersion, 2);
+  assert.deepEqual(driver.state.errors, []);
 });
 
 test("a failed batch item is reported and does not consume another item's ID or discard later successes", async () => {
