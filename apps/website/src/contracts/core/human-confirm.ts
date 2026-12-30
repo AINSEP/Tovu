@@ -52,8 +52,13 @@ export async function requireHumanConfirm(
 ): Promise<HumanConfirmOutcome> {
   // Shorthand `{ toolId }` on purpose: the allowlist completeness scan resolves the `toolId` of
   // each `requireHumanConfirm` CALL instead, and skips this parameterised open.
-  const context = FIXED_APPROVAL_COPY.has(spec.toolId) ? { ...ctx, assistantApproval: undefined } : ctx;
-  return daemonRequireHumanConfirm({ ctx: context, surfaces, spec, requireDeleteGrant: requireChatDeleteGrant, render: renderHumanConfirmation }, options);
+  const fixed = FIXED_APPROVAL_COPY.has(spec.toolId);
+  const context = fixed ? { ...ctx, assistantApproval: undefined } : ctx;
+  const { emitSurface } = options;
+  // A run lease has no idle deadline. Use the exchange store's ordinary timed emitter for
+  // these actions. The existing confirmer still closes the exchange on the run's abort signal.
+  const timedOptions = fixed && emitSurface ? { ...options, emitSurface: (emission: Parameters<typeof emitSurface>[0]) => emitSurface(emission) } : options;
+  return daemonRequireHumanConfirm({ ctx: context, surfaces, spec, requireDeleteGrant: requireChatDeleteGrant, render: renderHumanConfirmation }, timedOptions);
 }
 
 /** Uses an exchange-only response identifier so the originating writer cannot be called by a card. */

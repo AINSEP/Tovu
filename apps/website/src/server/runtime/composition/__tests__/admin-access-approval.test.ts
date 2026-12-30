@@ -14,6 +14,7 @@ import { toAssistantRegistryDeps } from "#src/assistant/__tests__/fixtures/regis
 import { buildAssistantToolRegistrations } from "#src/assistant/tool-registrations";
 import type { ToolExecutionOptions as HandlerOptions } from "@jini-ai/core";
 import type { ToolExecutor } from "@jini-ai/daemon";
+import type { testProviderConnection } from "@jini-ai/agent-runtime";
 import { createAdminCommandSurface } from "#src/assistant/admin-command-surface";
 import { adminSessionPrincipal } from "#src/assistant/admin-session-tools";
 import { setExecutionCredential } from "#src/assistant/execution-credential-store";
@@ -27,7 +28,7 @@ const REMOVE = "settings_remove_definition";
 
 async function setup(t: TestContext) {
   const credential = randomUUID();
-  const outbound = t.mock.fn(async () => ({ ok: true, kind: "success" as const, latencyMs: 0, detail: credential }));
+  const outbound = t.mock.fn(async (_request: Parameters<typeof testProviderConnection>[0]) => ({ ok: true, kind: "success" as const, latencyMs: 0, detail: credential }));
   const deps = Object.assign(createRouteDeps(), { testProviderConnection: outbound, reporter: testToolReporter() });
   await Promise.all([deps.identityReady, deps.settingsReady, deps.settingsUiTabsReady, deps.assistantSettingsReady, deps.siteTitleReady, deps.pluginRuntimeReady]);
   const principalId = await deps.ownerPrincipalId;
@@ -144,27 +145,30 @@ async function expectApproved({ h, action }: { h: Harness; action: Case }) {
   assert.equal(result.status, "completed", "the approved call completed");
   assert.ok(!JSON.stringify(result).includes(h.credential), "the result contains no credential");
   assert.equal(await count(), 1, "one human decision produces exactly one effect");
+  if (id === PROBE) {
+    const request = h.outbound.mock.calls[0]?.arguments[0];
+    assert.equal(request?.baseUrl, "https://provider.example.test/v1", "the outbound address is the saved address from the card");
+    assert.equal(request?.protocol, "openai", "the outbound protocol is the saved protocol");
+    assert.equal(request?.model, "probe-model", "the outbound model is the saved model");
+    assert.ok(request?.apiKey === h.credential, "the outbound credential is the saved key");
+  }
 }
 
 async function expectNoEffects({ h, action, t }: { h: Harness; action: Case; t: TestContext }) {
   const { id, input, count } = action;
   t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
-  for (const reason of ["declined", "abandoned", "agent"] as const) {
+  for (const reason of ["declined", "expired", "abandoned", "agent"] as const) {
     const abort = new AbortController();
     const result = await h.execute(id, input, { signal: abort.signal, emitSurface: async () => {
       if (reason === "declined") h.answer(id, "cancel");
       if (reason === "agent") h.answer(id, "confirm", undefined, "agent");
       if (reason === "abandoned") abort.abort();
+      if (reason === "expired") t.mock.timers.tick(1001);
     } });
     assert.equal(await count(), 0, `${reason} applies no effect`);
     assert.ok(JSON.stringify(result).includes(reason === "agent" ? "declined" : reason) || (reason === "abandoned" && result.status === "cancelled"),
       `${reason} closes the exchange`);
   }
-  // Unleased exchanges use the package's ordinary idle deadline. Leased CLI/BYOK cards
-  // end with the execution signal instead.
-  const expired = await h.executeUnleased(id, input, { emitSurface: async () => { t.mock.timers.tick(1001); } });
-  assert.match(JSON.stringify(expired), /expired/, "the timed-out exchange reports its reason");
-  assert.equal(await count(), 0, "a timed-out exchange applies no effect");
 }
 
 for (const [toolId, prepare] of [[ACCOUNT, account], [REVOKE, revoke], [GRANT, grant], [PROBE, probe], [REMOVE, remove]] as const) {
