@@ -3,6 +3,8 @@ import { test } from "../support/bug-pin-fixtures.js";
 import { PUBLIC_URL as PIN_PUBLIC_URL } from "../support/bug-pin-fixtures.js";
 import { JOURNEY_ADMIN_PASSWORD as PIN_PASSWORD } from "../support/bug-pin-fixtures.js";
 import { readFile } from "node:fs/promises";
+import { startFakeModelServer, toolResultsIn } from "@jini-ai/agent-runtime/eval/fake-model";
+import { configureScriptedByok, requestApi } from "../support/release-0113-fixtures.js";
 import path from "node:path";
 import os from "node:os";
 import { test as base } from "../support/bug-pin-fixtures.js";
@@ -125,6 +127,52 @@ return function registerDownloadedRowLayoutTest() {
 function createPluginInstallChatPluginInstallTests({ test }: { test: ReturnType<typeof createPluginInstallTest>["test"] }) {
 
 return function registerChatPluginInstallTests() {
+
+  test("a chat choice enables the Agent Plugin installed earlier in the same run", async ({ page, request, packages }) => {
+    const { directory, id } = await packages.packageFiles({ family: "agent" });
+    const fake = await startFakeModelServer({ protocol: "anthropic" });
+    const restore = await configureScriptedByok({ api: requestApi({ request }), fake });
+    try {
+      fake.enqueue(
+        { toolCalls: [{ id: "install-plugin", name: "execute_delegated_tool", input: {
+          toolId: "agent_plugins_install", input: { source: { kind: "folder", path: directory } },
+        } }] },
+        { toolCalls: [{ id: "choose-plugin", name: "execute_delegated_tool", input: {
+          toolId: "assistant_ask_choice", input: { title: "Turn on the installed plugin?", options: [
+            { label: "Turn it on", value: "enable" }, { label: "Leave it off", value: "leave-off" },
+          ], allowCustom: false },
+        } }] },
+        { toolCalls: [{ id: "enable-plugin", name: "execute_delegated_tool", input: {
+          toolId: "plugins_set_enabled", input: { family: "agent-plugin", pluginId: id, enabled: true },
+        } }] },
+        { text: "The plugin is ready." },
+      );
+      const chat = createAdminChatDriver({ page });
+      await chat.open({ navigate: true });
+      await chat.newConversation();
+      await chat.send({ text: "Install my plugin and ask whether I want to use it now." });
+      const card = page.frameLocator('[data-mcpui-host][aria-label^="ui://tovu/ask-choice/"] iframe');
+      await expect(card.getByRole("heading", { name: "Turn on the installed plugin?" })).toBeVisible();
+      await expectInstalledOff({ page, packages, family: "agent" });
+      await card.getByRole("radio", { name: "Turn it on" }).check();
+      await card.getByRole("button", { name: "Submit" }).click();
+      await chat.waitForAnswer({ outcome: "succeeded" });
+
+      const [first, afterInstall, afterChoice, afterEnable] = fake.generationRequests();
+      expect(first).toBeDefined();
+      expect(afterInstall).toBeDefined();
+      expect(afterChoice).toBeDefined();
+      expect(afterEnable).toBeDefined();
+      if (!afterInstall || !afterChoice || !afterEnable) throw new Error("A tool result was not returned to the assistant");
+      const read = (step: typeof afterInstall, id: string) => toolResultsIn({ protocol: "anthropic", request: step }).find(result => result.toolUseId === id);
+      expect(read(afterInstall, "install-plugin")).toMatchObject({ isError: false, content: expect.stringContaining(id) });
+      expect(read(afterChoice, "choose-plugin")).toMatchObject({ isError: false, content: expect.stringContaining('"enable"') });
+      expect(read(afterEnable, "enable-plugin")).toMatchObject({ isError: false, content: expect.stringMatching(/"enabled"\s*:\s*true/) });
+      expect((await pluginRows({ request, family: "agent" })).find(row => row.pluginId === id)?.enabled).toBe(true);
+    } finally {
+      await restore().finally(() => fake.close());
+    }
+  });
 
   for (const family of ["site", "agent"] as const) {
     test(`chat attaches ${family} plugin ZIP and installs with attachmentRef`, { tag: "@real-service" }, async ({ page, packages }) => {
