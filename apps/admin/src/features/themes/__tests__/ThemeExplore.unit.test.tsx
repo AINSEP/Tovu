@@ -2,6 +2,7 @@ import { publishThemePreviewRefresh, resetThemePreviewRefresh } from "../theme-p
 import { useThemeExplorePreview } from "../hooks/use-theme-explore-preview.hooks";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@/__tests__/fetch-query-render";
 import userEvent from "@testing-library/user-event";
+import { computeAccessibleName } from "dom-accessibility-api";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { executePageCapability } from "@jini-ai/agentic/core";
 import { createDomPageDriver } from "@jini-ai/agentic/dom";
@@ -1610,6 +1611,21 @@ describe("Explore — remaining file-list and resolution states", () => {
     renderExplore({ copyingPath: "pages/index.html" });
     await user.click(screen.getByRole("button", { name: "More actions for index" }));
     expect(screen.getByRole("menuitem", { name: "Copying…" })).toBeInTheDocument();
+  });
+
+  it("gives every file-row control a distinct accessible name when filenames match", () => {
+    const paths = ["css/blog/styles.css", "css/shop/styles.css"];
+    const sample = FILES.find(file => file.kind === "style")!;
+    renderExplore({ files: paths.map(path => ({ ...sample, path })), selected: paths[0] });
+    const list = within(screen.getByRole("navigation", { name: "Theme files" })).getByRole("list");
+    const rows = within(list).getAllByRole("listitem");
+    expect(rows).toHaveLength(2);
+    for (const role of ["button", "link"] as const) {
+      const controls = rows.flatMap(row => within(row).queryAllByRole(role));
+      const names = controls.map(control => computeAccessibleName(control));
+      expect(names).not.toContain("");
+      expect(new Set(names).size, names.join(", ")).toBe(names.length);
+    }
   });
 
   it("moves between file groups with the arrow keys", async () => {
