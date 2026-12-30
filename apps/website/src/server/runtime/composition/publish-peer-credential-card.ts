@@ -13,28 +13,39 @@ import { CREDENTIAL_SAVE_TOOL_ID, SECRET_FORM_CARD_DEFINITIONS } from "#src/cont
 import { namedPeerMutationPorts } from "./modules/publish-content-transport.js";
 
 type PeerDeps = Parameters<typeof namedPeerMutationPorts>[0]["deps"];
-type Source = { mode: "create"; label: string; baseUrl: string; remoteWorkspaceId: string }
-  | { mode: "rotate"; label: string; baseUrl: string; peerId: string; revision: number };
+type PeerAddress = { baseUrl: string; remoteWorkspaceId: string };
+type Source = { mode: "create"; label: string } & PeerAddress
+  | { mode: "rotate"; label: string; peerId: string; revision: number; changes: Partial<PeerAddress> } & PeerAddress;
 const PEER_CHANGED = "This peer changed while the key form was open. Reopen the form and check its destination.";
+
+function readPeerUrl({ input }: { input: Record<string, unknown> }): string {
+  const raw = requireString({ input, key: "baseUrl" });
+  const url = normalizePeerBaseUrl({ raw: raw.trim(), hasForbiddenRawUrlCharacter });
+  if ("error" in url) throw new ToolInputError({ message: url.error });
+  return url.baseUrl;
+}
 
 function createTarget({ input }: { input: Record<string, unknown> }): Source {
   refuseUnexpectedKeysPort(input, ["label", "baseUrl", "remoteWorkspaceId"]);
   const label = requireString({ input, key: "label" });
-  const raw = requireString({ input, key: "baseUrl" });
-  const url = normalizePeerBaseUrl({ raw: raw.trim(), hasForbiddenRawUrlCharacter });
-  if ("error" in url) throw new ToolInputError({ message: url.error });
-  return { mode: "create", label, baseUrl: url.baseUrl, remoteWorkspaceId: requireString({ input, key: "remoteWorkspaceId" }) };
+  return { mode: "create", label, baseUrl: readPeerUrl({ input }), remoteWorkspaceId: requireString({ input, key: "remoteWorkspaceId" }) };
 }
 
 async function rotationTarget({ deps, input }: { deps: PeerDeps; input: Record<string, unknown> }): Promise<Source> {
-  refuseUnexpectedKeysPort(input, ["peerId"]);
+  refuseUnexpectedKeysPort(input, ["peerId", "baseUrl", "remoteWorkspaceId"]);
   const peerId = requireString({ input, key: "peerId" });
   const { vault, binding } = deps.publishContentPeerRepo;
   const row = await vault.find({ workspaceId: deps.workspaceId, id: peerId });
   if (!row || row.kind !== binding.kind || row.ownerKey !== binding.ownerKey) throw new ToolInputError({ message: "This publishing peer was not found." });
-  const { baseUrl } = binding.parseMeta({ meta: row.meta });
-  if (!row.sealed || typeof baseUrl !== "string") throw new ToolInputError({ message: "This peer has no manually saved key. Use publish_content_connect to repair a connected destination." });
-  return { mode: "rotate", peerId, label: row.label, baseUrl, revision: row.revision };
+  const { baseUrl, remoteWorkspaceId } = binding.parseMeta({ meta: row.meta });
+  if (!row.sealed || typeof baseUrl !== "string" || typeof remoteWorkspaceId !== "string") {
+    throw new ToolInputError({ message: "This peer has no manually saved key. Use publish_content_connect to repair a connected destination." });
+  }
+  const changes: Partial<PeerAddress> = {
+    ...(Object.hasOwn(input, "baseUrl") ? { baseUrl: readPeerUrl({ input }) } : {}),
+    ...(Object.hasOwn(input, "remoteWorkspaceId") ? { remoteWorkspaceId: requireString({ input, key: "remoteWorkspaceId" }) } : {}),
+  };
+  return { mode: "rotate", peerId, label: row.label, baseUrl, remoteWorkspaceId, ...changes, changes, revision: row.revision };
 }
 
 /** Bind the visible peer and the write to the same vault revision. The underlying write still does its own CAS. */
@@ -66,7 +77,7 @@ async function savePeer({ deps, source, apiKey, signal, authorize }: {
   const ports = namedPeerMutationPorts({ deps: { ...deps, publishContentPeerRepo } });
   const result = source.mode === "create"
     ? await peerCreateRoute.handle({ input: { body: { label: source.label, baseUrl: source.baseUrl, remoteWorkspaceId: source.remoteWorkspaceId, apiKey } }, deps: ports, authorize })
-    : await peerUpdateRoute.handle({ input: { peerId: source.peerId, fields: { apiKey } }, deps: ports, authorize });
+    : await peerUpdateRoute.handle({ input: { peerId: source.peerId, fields: { ...source.changes, apiKey } }, deps: ports, authorize });
   if (!result.ok) throw new ToolInputError({ message: "The publishing peer was not saved." });
   const { peer } = result.value;
   return { id: peer.id, label: peer.label, hasSavedKey: peer.hasCredential };
@@ -103,7 +114,8 @@ export async function requestPeerCredential({ deps, surfaces, ctx, mode, authori
     form: ({ prep }) => ({
       title: prep.mode === "create" ? "Add publishing peer" : "Replace publishing peer key",
       description: "Enter the destination's publishing credential in this secure field.",
-      details: [{ label: "Destination", value: prep.label }, { label: "Address", value: prep.baseUrl }],
+      details: [{ label: "Destination", value: prep.label }, { label: "Address", value: prep.baseUrl },
+        { label: "Remote workspace", value: prep.remoteWorkspaceId }],
       fields: [{ kind: "string", name: "token", label: "Publishing API key", required: true, ...SECRET_FORM_CARD_DEFINITIONS.credential_save?.secretField }],
       submitLabel: "Save",
     }),

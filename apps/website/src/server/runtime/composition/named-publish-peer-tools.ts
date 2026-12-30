@@ -23,9 +23,12 @@ export const namedPublishPeerCatalog = indexCatalogById<AgentToolDefinition>({ c
     inputSchema: { type: "object", additionalProperties: false, required: ["label", "baseUrl", "remoteWorkspaceId"], properties: {
       label: { type: "string" }, baseUrl: { type: "string" }, remoteWorkspaceId: { type: "string" },
     } }, inputExample: { label: "Staging", baseUrl: "https://staging.example.test", remoteWorkspaceId: "staging-site" } },
-  { name: ROTATE, description: "Replace the API key stored for a named publishing peer. Pass its peerId from publish_content_list_peers and let the operator enter the replacement key in the secure credential form. The address and workspace stay fixed.",
+  { name: ROTATE, description: "Replace the API key stored for a named publishing peer. Pass its peerId from publish_content_list_peers. To move the peer, include the new base URL or remote workspace ID. The operator enters a replacement key in the secure form for the displayed destination.",
     authorization: { permission: PERMISSION }, sideEffects: "mutates-durable-state",
-    inputSchema: { type: "object", additionalProperties: false, required: ["peerId"], properties: selector }, inputExample: { peerId: "example-peer" } },
+    inputSchema: { type: "object", additionalProperties: false, required: ["peerId"], properties: {
+      ...selector, baseUrl: { type: "string", description: "New destination URL; omit to keep the current address." },
+      remoteWorkspaceId: { type: "string", description: "New remote workspace ID; omit to keep the current workspace." },
+    } }, inputExample: { peerId: "example-peer" } },
   { name: RENAME, description: "Change the label of a named publishing peer. Its saved credential and address stay in place.",
     authorization: { permission: PERMISSION }, sideEffects: "mutates-durable-state",
     inputSchema: { type: "object", additionalProperties: false, required: ["peerId", "label"], properties: { ...selector, label: { type: "string" } } },

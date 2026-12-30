@@ -338,7 +338,8 @@ export const namedPublishPeerMetadata = {
     approval: { class: "edit", confirmation: "direct", input: "human-form" },
   },
   publish_content_rotate_peer_key: {
-    search: { keywords: "rotate replace publishing peer API credential staging destination", queries: ["I have a new API key for the staging destination."] },
+    search: { keywords: "rotate replace publishing peer API credential staging destination move change destination address remote workspace",
+      queries: ["I have a new API key for the staging destination.", "Point my current publishing peer at the new staging address."] },
     approval: { class: "edit", confirmation: "direct", input: "human-form" },
   },
   publish_content_rename_peer: {

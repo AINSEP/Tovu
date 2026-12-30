@@ -1235,7 +1235,7 @@
         "publish_content_rename_peer",
         "publish_content_rotate_peer_key"
       ],
-      "note": "The rotation form binds the replacement key to the current destination. Changing the address or remote workspace uses the protected admin API."
+      "note": "The rotation form binds the replacement key to the displayed address and remote workspace. It saves any destination changes with the privately entered key."
     },
     "POST /api/admin/v1/workspaces/:workspaceId/publish-content/peers/:peerId/pull": {
       "tools": [

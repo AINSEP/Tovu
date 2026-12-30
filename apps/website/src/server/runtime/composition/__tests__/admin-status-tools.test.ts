@@ -738,3 +738,36 @@ test("adding a policy permission uses the same grant and reserved-permission che
   assert.equal(policyPermission.resourceType, "post");
   assert.deepEqual((await deps.policyPermissionRepo.listByPolicyId(address)).map(row => row.id), [policyPermission.id]);
 });
+
+test("moving a named publishing peer requires a key entered for the new destination", async () => {
+  const { call, principalId, id, repo, selected, surfaceExchanges } = await namedPeerHarness();
+  const original = await repo.findById(selected);
+  assert.ok(original?.sealed);
+  const tool = "publish_content_rotate_peer_key";
+  const input = { peerId: id, baseUrl: "https://review.example.test", remoteWorkspaceId: "preview-workspace" };
+  const replacement = crypto.randomUUID();
+  const respond = (save: boolean) => {
+    let opened = false;
+    return { emitSurface: async (surface: unknown) => {
+      if (opened) return;
+      opened = true;
+      const card = JSON.stringify(surface);
+      assert.ok(card.includes(input.baseUrl));
+      assert.ok(card.includes(input.remoteWorkspaceId));
+      assert.equal(card.includes(replacement), false);
+      assert.deepEqual(await repo.findById(selected), original);
+      const params = save ? { token: replacement } : { __dismissed: true };
+      assert.equal(surfaceExchanges.deliver({ exchangeId: "exchange-1", principalId, params }, { toolId: "credential_save" }).ok, true);
+    } };
+  };
+  const cancelled = await call(tool, principalId, input, respond(false));
+  assert.equal(cancelled.status, "cancelled");
+  assert.deepEqual(await repo.findById(selected), original);
+  const result = await call(tool, principalId, input, respond(true));
+  assert.equal(result.status, "saved");
+  assert.deepEqual(Object.keys(result.peer).sort(), ["hasSavedKey", "id", "label"]);
+  const saved = await repo.findById(selected);
+  assert.equal(saved?.baseUrl, input.baseUrl);
+  assert.equal(saved?.remoteWorkspaceId, input.remoteWorkspaceId);
+  assert.notDeepEqual(saved?.sealed, original.sealed);
+});
