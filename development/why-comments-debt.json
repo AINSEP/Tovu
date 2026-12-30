@@ -2,6 +2,10 @@
   "version": 1,
   "allow": [
     {
+      "id": "c134f74324a3",
+      "reason": "Obsolete: the race fixture no longer takes a start time, busy-waits or holds the lock for a fixed delay; it is started over IPC. The new header of owner-lock-race-child.ts keeps why a timer is not used."
+    },
+    {
       "id": "010687fc2a46",
       "reason": "Moved to Jini @jini-ai/cookie-consent/react preview-scale.ts (Jini 973c07777), reworded neutral; the Tovu file no longer holds the code it explained."
     },
@@ -15232,10 +15236,6 @@
     {
       "id": "9bb6ee7e994b",
       "reason": "The same-file edit predicate moved to @jini-ai/devops/host-checks. The original comment remains in Jini scripts/check-why-comments-lib.mjs:205."
-    },
-    {
-      "id": "c134f74324a3",
-      "reason": "Obsolete: the race fixture no longer takes a start time, busy-waits or holds the lock for a fixed delay; it is started over IPC. The new header of owner-lock-race-child.ts keeps why a timer is not used."
     }
   ]
 }
