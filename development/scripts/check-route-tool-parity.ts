@@ -100,7 +100,24 @@ const capabilityExecutors = readSource({ file: `${ADMIN}/lib/admin-capability-ex
 // builds that map and hands it to the bridge's `executors`.
 const adminExecutorsWired = /buildAdminCapabilityExecutors\(\{ contentEl \}\)/.test(hooks) && /executors: \{ \.\.\.executors,/.test(hooks);
 
+// The other `admin.` executors, by the constant each one is dispatched on in the executors module.
+const ADMIN_EXECUTOR_CAPABILITIES: ReadonlyMap<string, string> = new Map([
+  ["admin.prepare_site_owner_setup", "PREPARE_SITE_OWNER_SETUP_CAPABILITY"],
+  ["admin.open_user_password_reset", "OPEN_USER_PASSWORD_RESET_CAPABILITY"],
+  ["admin.request_policy_permission_removal", "REQUEST_POLICY_PERMISSION_REMOVAL_CAPABILITY"],
+  ["admin.prepare_api_key_principal", "PREPARE_API_KEY_PRINCIPAL_CAPABILITY"],
+  ["admin.choose_working_folder", "CHOOSE_WORKING_FOLDER_CAPABILITY"],
+  ["admin.set_agent_personal_mcp", "AGENT_PERSONAL_MCP_CAPABILITY"],
+]);
+
+/** Served by its own `if` branch, or by its row in the screen-action table. */
+function adminExecutorIsWired({ constant }: { constant: string }, _optional = {}): boolean {
+  return adminExecutorsWired && [`capabilityId === ${constant}.id`, `[${constant}.id, `].some(branch => capabilityExecutors.includes(branch));
+}
+
 function frontendExecutorIsWired({ id }: { id: string }, _optional = {}): boolean {
+  const constant = ADMIN_EXECUTOR_CAPABILITIES.get(id);
+  if (constant) return adminExecutorIsWired({ constant });
   if (id.startsWith("page.")) return /page:\s*createDriverPagePort\(\{ driver: pageDriver \}\)/.test(hooks);
   if (id.startsWith("chat.")) return /createBridge\s*=\s*createFrontendSessionBridge/.test(hooks)
     && /agentBridge=\{agentBridge\}/.test(chrome);

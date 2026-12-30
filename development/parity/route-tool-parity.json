@@ -2805,6 +2805,16 @@
       "surface": "frontend",
       "watch": "ineligible"
     },
+    "request:features/security/api-key-principal-chat.ts|POST|/api-keys/principals|d2849d5d8178": {
+      "transport": "legacy",
+      "action": "Create a grantless API-key principal from the signed-in admin tab",
+      "toolId": "admin.prepare_api_key_principal",
+      "input": {
+        "displayName": "Build service"
+      },
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
     "frontend:admin.choose_working_folder": {
       "toolId": "admin.choose_working_folder",
       "input": {},
@@ -3612,8 +3622,9 @@
     "request:features/sites/hooks/site-transfer-dependencies.hooks.ts|POST|SHARES|4f53cda18c2b#include-saved-keys": {
       "transport": "legacy",
       "action": "Create share including saved keys",
-      "chatless": "intentional:Site exports exclude saved keys. The production capture port refuses them and the Export tab has no credential export control.",
-      "watch": "ineligible"
+      "gap": "Portable tool exports exclude saved keys. The protected preparation for an export including saved keys has no matching variant.",
+      "issue": "TOVU-PARITY-SITE-SHARE-CREDENTIAL-EXPORT",
+      "watch": "protected-needs-binding"
     },
     "request:features/sites/hooks/site-transfer-dependencies.hooks.ts|POST|SHARES|4f53cda18c2b#poll": {
       "transport": "legacy",
@@ -4012,12 +4023,13 @@
     "apps/admin/src/App.chrome.tsx#ScrollJumpButtons:60b8ffe688e5": "tool:page.scroll",
     "apps/admin/src/App.tsx#Login.onLogin:3b211518a5fe": "chatless:signature or private credential proof belongs to the account holder.",
     "apps/admin/src/components/AssistantDock/AssistantDock.tsx#ChatPane:eb19a2cc8fd5": "tool:chat.set_draft",
+    "apps/admin/src/components/AssistantDock/AssistantDock.tsx#PersonalMcpChatControl:ce77e8370a8a": "tool:admin.set_agent_personal_mcp",
     "apps/admin/src/components/AssistantDock/ChatPaneWithAgentSettings.tsx#ChatPane.onReadinessChange:2b18b2c09da0": "tool:chat.set_draft",
     "apps/admin/src/components/LoadFailed/LoadFailed.tsx#button:3cfbf73e4ee0": "tool:page.click",
     "apps/admin/src/components/TemplateSource/TemplateSourceModal.tsx#CodeWrapToggle.onToggle:edde2422a2d9": "tool:page.click",
     "apps/admin/src/components/TemplateSource/TemplateSourceModal.tsx#button:b6d1e7e998d2": "tool:page.click",
     "apps/admin/src/features/admin-themes/AdminThemes.tsx#button:9dca1de28f9b": "tool:page.click",
-    "apps/admin/src/features/admin-themes/AdminThemes.tsx#button:2792f23d6949": "tool:page.click",
+    "apps/admin/src/features/admin-themes/AdminThemes.tsx#button:e654b5888cdb": "tool:page.click",
     "apps/admin/src/features/admin-ui/AdminUi.tsx#TabBar.onChange:7b4d8040c2e6": "tool:page.click",
     "apps/admin/src/features/ai-assistant/AiAssistant.tsx#AdminPermanentDeletes:d77951c4cb65": "chatless:consent must come from the owner whose authority would be delegated.",
     "apps/admin/src/features/ai-assistant/AiAssistant.tsx#AdminSubagents:70927a25231d": "chatless:consent must come from the owner whose authority would be delegated.",
@@ -4155,13 +4167,13 @@
     "apps/admin/src/features/themes/ThemeExplore.tsx#textarea:ae28c94faf0f": "tool:theme_read_file",
     "apps/admin/src/features/themes/ThemePreviewReloadButton.tsx#ThemePreviewReloadControl:b698aff4de75": "tool:preview_reload",
     "apps/admin/src/features/themes/Themes.tsx#PublishSectionButton:9dcc0f89d52e": "tool:admin.publish_content",
-    "apps/admin/src/features/themes/Themes.tsx#RowMenu:9595ef34d440": "tool:page.click",
-    "apps/admin/src/features/themes/Themes.tsx#ThemeActivateSwitch:cc253a0420df": "tool:theme_set_active",
+    "apps/admin/src/features/themes/Themes.tsx#RowMenu:c530c7da5610": "tool:page.click",
+    "apps/admin/src/features/themes/Themes.tsx#ThemeActivateSwitch:36deebbbb448": "tool:theme_set_active",
     "apps/admin/src/features/themes/Themes.tsx#ThemeCardMenu.onRequestDelete:044f74824201": "tool:trash_item",
     "apps/admin/src/features/themes/Themes.tsx#a:785635205144": "tool:page.click",
     "apps/admin/src/features/themes/Themes.tsx#button:08165c6d591d": "tool:theme_set_active",
     "apps/admin/src/features/themes/Themes.tsx#button:15ae1e316366": "tool:theme_rescan",
-    "apps/admin/src/features/themes/Themes.tsx#button:9fa8a1e1a181": "tool:page.click",
+    "apps/admin/src/features/themes/Themes.tsx#button:5875c2c10cea": "tool:page.click",
     "apps/admin/src/features/themes/Themes.tsx#button:c44c34efc145": "tool:page.click",
     "apps/admin/src/features/themes/Themes.tsx#button:3fbd680b568f": "tool:theme_set_active",
     "apps/admin/src/features/themes/theme-card-menu.ts#onSelect:843c29ef0dbc": "tool:theme_duplicate",
