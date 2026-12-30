@@ -249,6 +249,10 @@ export const adminStatusMetadata = {
     search: { keywords: "test local execution agent CLI installed authenticated model", queries: ["Is my local agent ready to use?"] },
     approval: { class: "read", confirmation: "direct" },
   },
+  assistant_list_saved_provider_models: {
+    search: { keywords: "load available model names provider catalog saved execution visitor API key", queries: ["What models are available through the provider I configured for the visitor chat?"] },
+    approval: { class: "read", confirmation: "direct" },
+  },
   assistant_get_subagents_status: {
     search: { keywords: "subagents agent behavior delegate prefer subagents permission status", queries: ["Are subagents enabled?"] },
     approval: { class: "read", confirmation: "direct" },

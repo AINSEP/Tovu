@@ -614,3 +614,36 @@ test("chat can preview site-key reset impact without disclosing a signing secret
   assertNoPartOf(result, SITE_KEY_HEX, 6);
   assert.deepEqual(await call("system_get_site_key_status"), before);
 });
+
+test("discovering provider models uses only the chosen saved credential and the screen permission", async () => {
+  const endpoint = "https://models.example.test/v1";
+  const visitorEndpoint = "https://visitor-models.example.test/v1";
+  const attempted: string[] = [];
+  const { call, deps, principalId, secrets } = await harness(routeDeps => {
+    Object.assign(routeDeps, {
+      siteAssistantSecretSealer: { open: (...args: Parameters<AesGcmSecretSealer["open"]>) => decrypt(...args) },
+      listSavedProviderModels: async ({ baseUrl, apiKey }: { baseUrl: string; apiKey: string }) => {
+        attempted.push(baseUrl);
+        return { ok: true, models: [{ id: "model-available" }, { id: apiKey }] };
+      },
+    });
+  });
+  function decrypt(...args: Parameters<AesGcmSecretSealer["open"]>) {
+    return secrets.sealer.open(...args);
+  }
+  const newValue = () => crypto.randomUUID();
+  const scope = { workspaceId: deps.workspaceId, principalId };
+  await setExecutionCredential({ repo: deps.adminExecutionCredentialRepo, ...secrets },
+    { ...scope, protocol: "openai", model: "saved-admin-model", baseUrl: endpoint, apiKey: newValue() });
+  await setSiteAssistantCredential({ repo: deps.siteAssistantCredentialRepo, ...secrets },
+    { workspaceId: deps.workspaceId, provider: "openai", model: "saved-site-model", baseUrl: visitorEndpoint, apiKey: newValue() });
+  const tool = "assistant_list_saved_provider_models";
+  await assert.rejects(() => call(tool, "nobody", { credential: "admin" }), /not authorized for 'admin\.assistant\.manage'/);
+  await assert.rejects(() => call(tool, principalId, { credential: "admin", baseUrl: visitorEndpoint }), /baseUrl/);
+  await assert.rejects(() => call(tool, principalId), /credential/);
+  assert.deepEqual(attempted, []);
+  for (const credential of ["admin", "visitor"] as const) {
+    assert.deepEqual(await call(tool, principalId, { credential }), { ok: true, models: ["model-available"] });
+  }
+  assert.deepEqual(attempted, [endpoint, visitorEndpoint]);
+});

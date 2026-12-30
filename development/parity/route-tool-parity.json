@@ -382,8 +382,10 @@
       ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/assistant/execution/models": {
-      "gap": "No tool discovers models against the selected saved provider credential. Pasting a new bearer key is separately human-only.",
-      "issue": "TOVU-PARITY-POST-ASSISTANT-EXECUTION-MODELS"
+      "tools": [
+        "assistant_list_saved_provider_models"
+      ],
+      "note": "For a saved provider. A new key is entered on the AI Assistant screen."
     },
     "POST /api/admin/v1/workspaces/:workspaceId/assistant/execution/test-agent": {
       "tools": [
@@ -3124,9 +3126,10 @@
     "request:features/ai-assistant/api/ai-assistant-api.ts|POST|/workspaces/${WORKSPACE_ID}/assistant/execution/models|4f53cda18c2b#stored-credential": {
       "transport": "legacy",
       "action": "Discover available models using the stored credential",
-      "gap": "No tool discovers models against the selected saved provider credential. Pasting a new bearer key is separately human-only.",
-      "issue": "TOVU-PARITY-POST-ASSISTANT-EXECUTION-MODELS",
-      "watch": "needs-binding"
+      "toolId": "assistant_list_saved_provider_models",
+      "input": { "credential": "admin" },
+      "surface": "server",
+      "watch": "protected-needs-binding"
     },
     "request:features/ai-assistant/api/ai-assistant-api.ts|POST|/workspaces/${WORKSPACE_ID}/assistant/execution/test-agent|4f53cda18c2b": {
       "transport": "legacy",
