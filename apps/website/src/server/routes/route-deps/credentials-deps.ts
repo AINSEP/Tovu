@@ -87,6 +87,7 @@ export interface CredentialsDeps {
   externalMcpServerRepo: ExternalMcpServerRepoPort;
   /** Server federation's live admissions reader. Integration binds it to the SAME tool surface
    * used by /internal/tool-executions; an unwired preparation build answers unavailable. */
+  lowerByokToolAccess?: (change: import("@jini-ai/core/contracts/site/daemon").ToolAccessChange) => Promise<void>;
   externalMcpAdmissions?: import("@jini-ai/mcp/external/operations-tools").ExternalMcpOperations["admissions"];
   bundledSourceRoot: string;
   mcp: import("@jini-ai/agent-plugins/site/service-ports").AgentPluginMcpPort & import("@jini-ai/agent-plugins/site/service-ports").AgentPluginMcpContext;

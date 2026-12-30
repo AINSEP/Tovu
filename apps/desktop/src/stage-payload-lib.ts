@@ -245,22 +245,58 @@ function prunePrebuildDir({ packageDir, targets, modulesDir, tally }: { packageD
   }
 }
 
+function openCodeNames({ platform, arch }: Target, _optional = {}) {
+  const name = `opencode-${platform === "win32" ? "windows" : platform}-${arch}`;
+  const fallbacks = arch === "x64" ? [`${name}-baseline`, name] : [name];
+  return platform === "linux" ? [fallbacks, fallbacks.map(variant => `${variant}-musl`)] : [fallbacks];
+}
+
+function installedOpenCodeVariants({ modulesDir, target }: { modulesDir: string; target: Target }) {
+  const filename = target.platform === "win32" ? "opencode.exe" : "opencode";
+  return openCodeNames(target).flatMap(variants => {
+    const existing = variants.find(name => existsSync(path.join(modulesDir, name, "bin", filename)));
+    return existing ? [existing] : [];
+  });
+}
+
+/** Keep the same baseline executable the harness prefers and remove the installer's duplicate. */
+function pruneOpenCodeExecutables({ modulesDir, targets, tally }: { modulesDir: string; targets: readonly Target[]; tally: PruneTally }) {
+  const launcher = path.join(modulesDir, "opencode-ai");
+  const manifestPath = path.join(launcher, PACKAGE_JSON);
+  if (!existsSync(manifestPath)) return;
+  const { optionalDependencies = {} } = JSON.parse(readFileSync(manifestPath, "utf8"));
+  const packageNames = Object.keys(optionalDependencies);
+  const keep = new Set(targets.flatMap(target => installedOpenCodeVariants({ modulesDir, target })));
+  if (keep.size === 0) return;
+  const duplicate = path.join(launcher, "bin", "opencode.exe");
+  // Preserve the installed optional package manifests so the closure verifier can resolve them.
+  const redundant = packageNames.filter(name => !keep.has(name))
+    .map(name => path.join(modulesDir, name, "bin", name.startsWith("opencode-windows-") ? "opencode.exe" : "opencode"));
+  for (const full of [duplicate, ...redundant]) {
+    if (!existsSync(full)) continue;
+    tally.bytes += diskBytes({ absolutePath: full, fs: packagingFs });
+    tally.prebuilds += 1;
+    rmSync(full, { recursive: true, force: true });
+  }
+}
+
 /**
  * Keep only the native prebuilds the target can load, and drop the from-source build inputs that
  * only a failed prebuild lookup would ever reach for.
  *
- * Only packages that HAVE a `prebuilds/` directory are touched at all, so a package that builds its
- * addon at install time — and genuinely needs `binding.gyp` — keeps it.
+ * A package that builds its addon at install time and genuinely needs `binding.gyp` keeps it.
+ * OpenCode binaries ship as platform packages. Keep one executable per target and libc.
  *
  * @throws {Error} naming the package, when a `prebuilds/` directory has nothing for the target.
  *   Deliberately a hard stop: this runs before signing and notarizing, which is the cheap end of
  *   discovering it.
  * @complexity O(n) in staged packages plus their prebuild entries.
  */
-export function pruneNativePrebuilds({ outDir, targets }: { outDir: string; targets: readonly Target[] }): PruneTally {
+export function pruneNativePrebuilds({ outDir, targets }: { outDir: string; targets: readonly Target[] }, _optional = {}): PruneTally {
   const modulesDir = path.join(outDir, NODE_MODULES);
   const tally: PruneTally = { prebuilds: 0, buildInputs: 0, bytes: 0 };
   if (!existsSync(modulesDir)) return tally;
+  pruneOpenCodeExecutables({ modulesDir, targets, tally });
   for (const packageDir of stagedPackageDirs({ modulesDir })) {
     if (!existsSync(path.join(packageDir, "prebuilds"))) continue;
     prunePrebuildDir({ packageDir, targets, modulesDir, tally });

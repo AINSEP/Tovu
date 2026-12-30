@@ -1,6 +1,6 @@
 import { normalizeAiUsage } from "@jini-ai/core/contracts/ai-trace";
 import type { AgentRunTrackingOutcome } from "@jini-ai/core/contracts/observability";
-import type { ProviderTurnEvent } from "@jini-ai/agent-runtime/providers/tool-turn";
+import type { ByokExecutionEvent } from "./assistant-byok-execution.js";
 
 type RunUsage = NonNullable<AgentRunTrackingOutcome["usage"]>;
 type Counters = { readonly inputTokens: number | null; readonly outputTokens: number | null; readonly costUsd: number | null };
@@ -19,7 +19,7 @@ function addCounters(a: Counters, b: Counters): Counters {
 }
 
 /** A cost the event reports in USD under its own `costUsd` key; anything else (a bare `cost`, a token count) is not money. */
-function reportedUsd(event: ProviderTurnEvent): number | null {
+function reportedUsd(event: ByokExecutionEvent): number | null {
   const value = (event as { readonly costUsd?: unknown }).costUsd;
   return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
@@ -48,7 +48,7 @@ export function createByokRunUsage(_optional = {}) {
     return Object.keys(usage).length > 0 ? usage : undefined;
   };
   return {
-    observe(event: ProviderTurnEvent): void {
+    observe(event: ByokExecutionEvent): void {
       if (event.type === "status" && event.label === "requesting") { settled = addCounters(settled, request); request = NOTHING; return; }
       if (event.type !== "usage") return;
       const usage = normalizeAiUsage({ usage: event.usage });

@@ -9,13 +9,14 @@ export type ApplyExtensionApprovalPolicy = (
   optional?: Record<string, never>,
 ) => ToolRegistration;
 
-const EXECUTION_NAMESPACE = "core.execution";
+import { EXECUTION_NAMESPACE, BYOK_HARNESS_KEY } from "./assistant-execution-engine.js";
 /** Owner-approved escalation settings; ordinary preferences and instructions run directly.
  * These runtime and provider coordinates share the settings writer’s execution checks. */
 export const ASSISTANT_EXECUTION_APPROVAL_SETTINGS = [
   { namespace: EXECUTION_NAMESPACE, key: "localCli.permissionLevel", reason: "Changes the assistant's permission level" },
   { namespace: EXECUTION_NAMESPACE, key: "mode", reason: "Changes which execution service receives assistant requests" },
   { namespace: EXECUTION_NAMESPACE, key: "localCli.agentId", reason: "Changes the assistant runtime and its access to requests" },
+  { namespace: EXECUTION_NAMESPACE, key: BYOK_HARNESS_KEY, reason: "Changes the engine used for API chat turns" },
   { namespace: EXECUTION_NAMESPACE, key: "byok.protocol", reason: "Changes the protocol used to send assistant requests" },
   { namespace: EXECUTION_NAMESPACE, key: "byok.providerId", reason: "Changes which provider receives assistant requests" },
   { namespace: EXECUTION_NAMESPACE, key: "byok.baseUrl", reason: "Changes the endpoint receiving assistant requests" },

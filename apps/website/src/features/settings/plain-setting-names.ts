@@ -26,7 +26,7 @@ const GROUPS: ReadonlyMap<string, SettingGroupNames> = new Map(Object.entries<Se
   } },
   "core.execution": { group: "Execution mode", settings: {
     "byok.baseUrl": "API address", "byok.maxTokens": "Maximum tokens", "byok.model": "API model", "byok.protocol": "API type",
-    "byok.providerId": "API provider", "localCli.agentId": "Local CLI", "localCli.model": "Local CLI model",
+    "byok.providerId": "API provider", "byok.harness": "API execution engine", "localCli.agentId": "Local CLI", "localCli.model": "Local CLI model",
     "localCli.reasoning": "Local CLI reasoning", mode: "Local CLI or API key",
   } },
   "core.forms": { group: "Forms", settings: { autoPull: "Fetch new submissions automatically", deliveryBindings: "Where submissions are sent", receiver: "Submission receiver" } },

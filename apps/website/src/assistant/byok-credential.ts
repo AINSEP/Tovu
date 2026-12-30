@@ -7,8 +7,10 @@
  * `apps/admin/src/lib/execution-settings.ts` for the test-connection/list-models routes.
  */
 
-import { createStoredExecutionCredentialPort as createJiniStoredExecutionCredentialPort, type ExecutionCredentialPort } from "@jini-ai/agent-runtime/providers/credentials";
+import { createStoredExecutionCredentialPort as createJiniStoredExecutionCredentialPort, type ExecutionCredentialPort, type RequestSuppliedProviderConfig } from "@jini-ai/agent-runtime/providers/credentials";
 import { resolveExecutionCredential, type AdminExecutionCredentialRepoPort } from "./execution-credential-store.js";
+import { trimCharsEnd } from "@jini-ai/core/primitives";
+import type { ByokProviderSettings } from "./execution-mode-settings.js";
 import type { SecretSealerPort } from "@jini-ai/integrations/secrets";
 
 interface StoredExecutionCredentialPortDeps {
@@ -31,16 +33,37 @@ interface StoredExecutionCredentialPortDeps {
  * @complexity O(1) — at most one repo read plus one decrypt, only when the request supplied nothing usable.
  * @overallScore 100
  */
-export function createStoredExecutionCredentialPort(deps: StoredExecutionCredentialPortDeps): ExecutionCredentialPort {
+export function createStoredExecutionCredentialPort(deps: StoredExecutionCredentialPortDeps, { providerSettings }: { providerSettings?: ByokProviderSettings } = {}): ExecutionCredentialPort {
   return {
-    resolve: (request) => createJiniStoredExecutionCredentialPort({
-      readStored: async input => {
-        const baseUrl = request.requestBody.baseUrl;
-        const endpoint = typeof baseUrl === "string" && await deps.separateProviderKeys?.({ principalId: input.principalId })
-          ? baseUrl
-          : undefined;
-        return resolveExecutionCredential({ deps, input, endpoint });
-      },
-    }).resolve(request),
+    resolve: (request) => {
+      const requestBody = requestForProvider({ requestBody: request.requestBody, providerSettings });
+      return createJiniStoredExecutionCredentialPort({
+        readStored: async input => {
+          const baseUrl = requestBody.baseUrl;
+          const separateKeys = typeof baseUrl === "string" && await deps.separateProviderKeys?.({ principalId: input.principalId });
+          const endpoint = separateKeys && typeof baseUrl === "string" ? baseUrl : undefined;
+          const selection = separateKeys && providerSettings ? { ...input, providerId: providerSettings.providerId } : input;
+          const stored = await resolveExecutionCredential({ deps, input: selection, endpoint });
+          if (!stored || !providerSettings) return stored;
+          if (!sameDestination({ left: stored, right: providerSettings })) return null;
+          return { ...stored, ...providerSettings, maxTokens: providerSettings.maxTokens ?? null };
+        },
+      }).resolve({ ...request, requestBody });
+    },
   };
+}
+
+function endpoint({ value }: { value: unknown }) {
+  return typeof value === "string" ? trimCharsEnd({ text: value.trim(), chars: "/" }) : "";
+}
+
+function sameDestination({ left, right }: { left: RequestSuppliedProviderConfig; right: ByokProviderSettings }) {
+  return left.protocol === right.protocol && endpoint({ value: left.baseUrl }) === endpoint({ value: right.baseUrl });
+}
+
+function requestForProvider({ requestBody, providerSettings }: { requestBody: RequestSuppliedProviderConfig; providerSettings?: ByokProviderSettings }) {
+  if (!providerSettings) return requestBody;
+  // A provider change must never give an old credential a different destination.
+  const apiKey = sameDestination({ left: requestBody, right: providerSettings }) ? requestBody.apiKey : undefined;
+  return { ...providerSettings, apiKey };
 }

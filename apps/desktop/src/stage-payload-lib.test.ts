@@ -730,6 +730,28 @@ test("pruneNativePrebuilds: removes the from-source build inputs but not the run
   assert.equal(tally.buildInputs, 2);
 });
 
+test("staging retains the matching baseline OpenCode and removes the launcher duplicate", () => {
+  const outDir = tempDir();
+  const modules = path.join(outDir, "node_modules");
+  const packageNames = ["opencode-darwin-x64", "opencode-darwin-x64-baseline", "opencode-darwin-arm64"];
+  for (const name of packageNames) {
+    writePackage(path.join(modules, name));
+    touch(path.join(modules, name, "bin", "opencode"), 1_000);
+  }
+  const launcher = path.join(modules, "opencode-ai");
+  touch(path.join(launcher, "bin", "opencode.exe"), 1_000);
+  fs.writeFileSync(path.join(launcher, "package.json"), JSON.stringify({ optionalDependencies: Object.fromEntries(packageNames.map(name => [name, "1.19.6"])) }));
+  const plugin = path.join(modules, "@opencode-ai", "plugin", "node_modules", "zod", "index.js");
+  touch(plugin, 1_000);
+  pruneNativePrebuilds({ outDir, targets: [{ platform: "darwin", arch: "x64" }] });
+  assert.equal(fs.existsSync(path.join(modules, "opencode-darwin-x64-baseline", "bin", "opencode")), true);
+  assert.equal(fs.existsSync(path.join(modules, "opencode-darwin-x64", "bin", "opencode")), false);
+  assert.equal(fs.existsSync(path.join(modules, "opencode-darwin-arm64", "bin", "opencode")), false);
+  assert.equal(fs.existsSync(path.join(modules, "opencode-darwin-x64", "package.json")), true);
+  assert.equal(fs.existsSync(path.join(launcher, "bin", "opencode.exe")), false);
+  assert.equal(fs.existsSync(plugin), true, "the external plugin retains its nested runtime dependencies");
+});
+
 test("pruneNativePrebuilds: a package with NO prebuilds/ keeps its binding.gyp — it may compile at install", () => {
   const outDir = path.join(tempDir(), "out");
   const modulesDir = path.join(outDir, "node_modules");

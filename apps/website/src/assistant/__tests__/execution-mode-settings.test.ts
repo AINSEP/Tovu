@@ -85,6 +85,7 @@ test("mode and every BYOK ledger key have the expected schema and default", asyn
   await ensureExecutionSettingDefinitions(deps, { systemPrincipalId: "system-principal" as never });
   assert.deepEqual(submitted().filter(({ key }) => key === "mode" || key.startsWith("byok.")).map(({ key, schema, defaultValue }) => ({ key, schema, defaultValue })), [
     { key: "byok.separateProviderKeys", schema: { type: "boolean" }, defaultValue: true },
+    { key: "byok.harness", schema: { type: "enum", values: ["builtin", "opencode"] }, defaultValue: "builtin" },
     { key: "mode", schema: { type: "enum", values: ["local-cli", "byok"] }, defaultValue: "local-cli" },
     { key: "byok.protocol", schema: { type: "enum", values: ["anthropic", "openai", "azure", "google"] }, defaultValue: "anthropic" },
     { key: "byok.providerId", schema: { type: "string", nullable: true }, defaultValue: "anthropic" },

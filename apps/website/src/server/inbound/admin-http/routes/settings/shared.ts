@@ -14,6 +14,9 @@ import {
   type UserLayerReadTarget,
 } from "@jini-ai/core/settings";
 
+import { isHostedAssistantRuntime } from "@tovu/contracts/assistant-native-fallbacks";
+import { resolveHostSignals } from "#src/features/agent-plugins/host-signals";
+import { EXECUTION_NAMESPACE, BYOK_HARNESS_KEY, LOCAL_BYOK_UNAVAILABLE } from "#src/contracts/headless/assistant-execution-engine";
 import type { SettingsRouteDeps } from "./deps.js";
 
 /**
@@ -118,6 +121,14 @@ const SETTINGS_PERMISSIONS: SettingsPermissions = {
   reset: { global: "settings.reset.global", workspace: "settings.reset.workspace", user: "settings.reset.user" },
 };
 
+/** The ledger retains the saved choice so it is usable after moving the site to a local install. */
+async function readSettingsWithAvailability({ service, input }: { service: Pick<SettingsService, "effective">; input: Parameters<SettingsService["effective"]>[0] }) {
+  const rows = await service.effective(input);
+  const env = process.env;
+  if (input.namespace !== EXECUTION_NAMESPACE || !isHostedAssistantRuntime({ env }, { hostSignals: resolveHostSignals({ env }) })) return rows;
+  return rows.map(row => row.key === BYOK_HARNESS_KEY ? { ...row, unavailableReason: LOCAL_BYOK_UNAVAILABLE } : row);
+}
+
 /** Bind the CMS service to host ports and SPEC-050 REQ-08 title bounds.
  * Generic implementation and rationale: Jini packages/core/src/settings/cms-adapter.ts.
  * Route authentication/error envelopes remain host policy. The title wrapper shares these exact
@@ -138,6 +149,7 @@ export function createTovuSettingsService(required: { deps: SettingsRouteDeps })
   // Clear and reset keep the CMS service's own authorization; the comments provider is refused first
   // because restoring its default re-enables comments behind `comments_set_provider`'s card.
   return { ...service,
+    effective: input => readSettingsWithAvailability({ service, input }),
     set: input => afterWrite({ input, write: () => (required.deps.set ?? set)({ deps, input }) }),
     clear: input => afterWrite({ input, write: async () => { await refuseDedicatedSettingClear({ repo: deps.repo, input }); return service.clear(input); } }),
     reset: input => afterWrite({ input, write: async () => { await refuseDedicatedSettingReset({ repo: deps.repo, input }); return service.reset(input); } }),

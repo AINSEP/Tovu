@@ -5,7 +5,7 @@ import { ASSISTANT_HOUSE_RULES } from "@tovu/contracts/assistant-content-guidanc
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import type { Request, Response } from "express";
 import type { Principal } from "@jini-ai/core";
-import type { ExecutionCredentialPort, RequestSuppliedProviderConfig as RequestSuppliedByokConfig, ResolvedProviderCredential as ResolvedByokCredential } from "@jini-ai/agent-runtime/providers/credentials";
+import type { RequestSuppliedProviderConfig as RequestSuppliedByokConfig, ResolvedProviderCredential as ResolvedByokCredential } from "@jini-ai/agent-runtime/providers/credentials";
 import type { ProviderChatMessage } from "@jini-ai/agent-runtime/providers/tool-turn";
 import { formatCustomInstructionsOverlay, resolveCustomInstructions } from "@jini-ai/agent-runtime/custom-instructions";
 import { readPickedFolders, readRunPageContext, withPageContextBlock } from "#src/assistant/run-page-context";
@@ -20,6 +20,7 @@ import { sendAdminFailure } from "#src/server/inbound/shared/admin-failure";
 import { DETAILED_REPLY_GUIDANCE } from "#src/server/inbound/assistant/assistant-runtime-guidance";
 import { readAssistantRuntimePreferences } from "../../../../assistant/runtime-preferences.js";
 import { resolveMessages } from "./assistant-byok-history.js";
+import type { ByokExecutor } from "./assistant-byok-execution.js";
 import type { ByokTurnContext } from "./assistant-byok-turn.js";
 import { beginStream, writeStreamEvent } from "../stream-response.js";
 
@@ -121,7 +122,7 @@ async function resolveByokSystemPrompt(
   return parts.join("\n\n");
 }
 
-type ByokTurnInputs = { messages: ProviderChatMessage[]; principal: Principal; credential: ResolvedByokCredential };
+type ByokTurnInputs = { messages: ProviderChatMessage[]; principal: Principal; credential: ResolvedByokCredential; execute: ByokExecutor; nativeAgentId?: string };
 
 type ByokTurnBody = { messages?: unknown; byok?: RequestSuppliedByokConfig; pageContext?: unknown; attachmentIds?: unknown; folders?: unknown };
 
@@ -165,7 +166,7 @@ function refuseAzureWithoutBaseUrl({ req, res, credential }: { req: Request; res
 async function resolveTurnInputsOrRespond(
   req: Request,
   res: Response,
-  credentialPort: ExecutionCredentialPort,
+  selectExecution: ByokTurnContext["selectExecution"],
   routeDeps: RouteDeps,
   signal: AbortSignal,
   reporter: ErrorReporter,
@@ -175,6 +176,8 @@ async function resolveTurnInputsOrRespond(
   if (!messages) return null;
 
   const authed = getAuthedPrincipal(res);
+  const { execute, credentialPort, nativeAgentId } = await selectExecution({ principalId: authed.id });
+  if (signal.aborted) return null;
   const credential = await credentialPort.resolve({
     requestBody: body.byok ?? {},
     workspaceId: routeDeps.workspaceId,
@@ -192,7 +195,7 @@ async function resolveTurnInputsOrRespond(
   if (refuseAzureWithoutBaseUrl({ req, res, credential })) return null;
 
   if (!await attachTurnMessagesOrRespond({ attachmentIds: body.attachmentIds, messages, principalId: authed.id, routeDeps, res, reporter })) return null;
-  return { messages, principal: { id: authed.id }, credential };
+  return { messages, principal: { id: authed.id }, credential, execute, nativeAgentId };
 }
 
 /** Validates attachment references and adds the owner-scoped byte preparation to the newest message.
@@ -235,8 +238,8 @@ function readAttachmentRefs({ value }: { value: unknown }, _options: Record<stri
 export async function prepareByokTurnSetup({ req, res, context, abort }: {
     req: Request; res: Response; context: ByokTurnContext; abort: AbortController;
   }, _optional = {}): Promise<(ByokTurnInputs & { system: string }) | null> {
-    const { routeDeps, resolvedToolSurface, credentialPort, reporter } = context;
-    const inputs = await resolveTurnInputsOrRespond(req, res, credentialPort, routeDeps, abort.signal, reporter);
+    const { routeDeps, resolvedToolSurface, selectExecution, reporter } = context;
+    const inputs = await resolveTurnInputsOrRespond(req, res, selectExecution, routeDeps, abort.signal, reporter);
     if (!inputs || abort.signal.aborted) return null;
 
     // `ready` resolves once the installed-extension-tools pass (Agent Plugins, Agent Skills, enabled

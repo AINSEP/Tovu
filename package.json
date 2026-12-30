@@ -145,11 +145,11 @@
     "@jini-ai/platform": "0.7.65"
   },
   "dependencies": {
-    "tsx": "^4.19.3",
     "@ag-ui/core": "1.0.4",
     "@ag-ui/encoder": "1.0.4",
     "@cfworker/json-schema": "^4.1.1",
     "@electric-sql/pglite": "0.5.8",
+    "@jini-ai/agent-harness": "0.7.65",
     "@jini-ai/agent-plugins": "0.7.65",
     "@jini-ai/agent-runtime": "0.7.65",
     "@jini-ai/agentic": "0.7.65",
@@ -186,6 +186,8 @@
     "@jini-ai/user-management": "0.7.65",
     "@jini-ai/vibecoding": "0.7.65",
     "@modelcontextprotocol/sdk": "^1.29.0",
+    "@opencode-ai/plugin": "1.19.6",
+    "@opencode-ai/sdk": "1.19.6",
     "@opentelemetry/api": "^1.9.1",
     "@opentelemetry/otlp-transformer": "^0.221.0",
     "@opentelemetry/resources": "^2.10.0",
@@ -219,6 +221,7 @@
     "semver": "^7.6.2",
     "sharp": "^0.35.5",
     "smol-toml": "^1.9.1",
+    "tsx": "^4.19.3",
     "undici": "^7.30.1",
     "unpdf": "^1.8.1",
     "yauzl": "^3.4.0",
@@ -255,5 +258,8 @@
     "typescript": "^5.8.2",
     "typescript-eslint": "^8.73.0",
     "yazl": "^3.3.1"
+  },
+  "optionalDependencies": {
+    "opencode-ai": "1.19.6"
   }
 }

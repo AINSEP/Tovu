@@ -52,7 +52,8 @@ async function setup({ body, toolSurface, abort = new AbortController() }: { bod
     return credential;
   } } as unknown as ExecutionCredentialPort;
   const { res, answers } = recordingResponse();
-  const context = { routeDeps, reporter: createRouteIncidentReporter().reporter, resolvedToolSurface: toolSurface, credentialPort,
+  const context = { routeDeps, reporter: createRouteIncidentReporter().reporter, resolvedToolSurface: toolSurface,
+    selectExecution: async () => ({ credentialPort, execute: async () => ({ stopReason: "stop" }) }),
     liveToolRuns: new Map() } as unknown as ByokTurnContext;
   const result = await prepareByokTurnSetup({ req: { body } as Request, res, context, abort });
   const playbook = await readPlaybook({ workspaceLayout: routeDeps.agentPluginLayout.forWorkspace({ workspaceId: routeDeps.workspaceId }), resolve: resolveAgentPluginRefs });

@@ -10,7 +10,9 @@ import { admittedToolSources } from "@jini-ai/daemon";
 import type { Request, Response } from "express";
 import type { Principal, SurfaceEmission, SurfaceEmitter } from "@jini-ai/core";
 import type { ExecutionCredentialPort, ResolvedProviderCredential as ResolvedByokCredential } from "@jini-ai/agent-runtime/providers/credentials";
-import { providerTurnAdapters, runProviderToolTurn, type ProviderChatMessage, type ProviderToolExecutor, type ProviderToolTurnInput, type ProviderToolTurnOptions, type ProviderTurnEvent } from "@jini-ai/agent-runtime/providers/tool-turn";
+import type { ProviderChatMessage, ProviderToolExecutor } from "@jini-ai/agent-runtime/providers/tool-turn";
+import type { ByokExecutionEvent, ByokExecutor } from "./assistant-byok-execution.js";
+export { byokProviderTurnOptions } from "./assistant-byok-execution.js";
 import type { AdminCommandSurface, AdminCommandSurfaceDeps } from "#src/assistant/index";
 import type { RouteDeps } from "#src/server/routes/types";
 import type { AgentRunStatus } from "@jini-ai/core/contracts/observability";
@@ -23,15 +25,6 @@ import { translateRetiredPluginRefs } from "#src/features/agent-plugins/bundled-
 import { randomUUID } from "node:crypto";
 import { createByokRunUsage } from "./assistant-byok-run-usage.js";
 import { prepareByokTurnSetup } from "./assistant-byok-preflight.js";
-
-/** Raises the bound each `run*ToolTurn` adapter would otherwise take from its own
- *  `DEFAULT_MAX_TOOL_TURNS` (8 in `@jini-ai/agent-runtime`'s provider adapters, each of which reads
- *  `options.maxToolTurns ?? DEFAULT_MAX_TOOL_TURNS`). This route's meta-tool surface costs up to 3 calls
- *  per real action (`search_tools` → `describe_tool` → `execute_delegated_tool`), so a low cap ends an
- *  ordinary multi-step task early, and a truncated turn reaches the client as an ordinary stop.
- *  Why 100: owner 12-09 (Jini 0.7.13 gate relaxations). Jini 0.7.15 classifies a spent budget as
- *  `max_tool_turns`; this route forwards that result as its terminal reason so chat can offer Continue. */
-const BYOK_MAX_TOOL_TURNS = 100;
 
 /** SSE framing. Local to this module, same convention (and same reason: kept in one place so event
  *  names cannot drift between branches) as `site-assistant.ts`'s identical helper — not shared
@@ -95,7 +88,7 @@ export function byokTurnOutcome(
 export function createByokUsageTimer(
   { startedAt }: { startedAt: number },
   { now = Date.now }: { now?: () => number } = {},
-): (event: ProviderTurnEvent) => ProviderTurnEvent & { durationMs?: number } {
+): (event: ByokExecutionEvent) => ByokExecutionEvent & { durationMs?: number } {
   let mark = startedAt;
   return (event) => {
     if (event.type !== "usage") return event;
@@ -145,11 +138,11 @@ function endByokResponse({ res, lowered, reason }: { res: Response; lowered: boo
 
 function createByokFailureWriter({ res, reporter, runId, credential, messages, abort }: {
   res: Response; reporter: ErrorReporter; runId: string; credential: ResolvedByokCredential; messages: readonly ProviderChatMessage[]; abort: AbortController;
-}, _optional = {}): { reported: () => boolean; write: (required: { error: unknown }) => void } {
+}, _optional = {}): { reported: () => boolean; write: (required: { error: unknown; displayMessage?: string }) => void } {
   let errorId: string | undefined;
   return {
     reported: () => errorId !== undefined,
-    write: ({ error }) => {
+    write: ({ error, displayMessage }) => {
       if (errorId || abort.signal.aborted || res.destroyed || res.writableEnded) return;
       // Latch before writing so an emitted error and a subsequent throw keep one incident and frame.
       // A provider can echo chat text. Mask it in the thrown value so ordinary chat words cannot erase fixed incident labels.
@@ -160,7 +153,7 @@ function createByokFailureWriter({ res, reporter, runId, credential, messages, a
       markTerminalResponse({ res }, { errorId });
       try {
         writeStreamEvent({ res, event: "error", data: {
-          type: "error", message: `The assistant could not finish this reply. Reference ${errorId}.`,
+          type: "error", message: displayMessage ?? `The assistant could not finish this reply. Reference ${errorId}.`,
           action: "Try sending your message again.", errorId,
         } });
       } catch (error) {
@@ -177,9 +170,8 @@ export type ByokTurnContext = {
   routeDeps: RouteDeps & AdminCommandSurfaceDeps;
   resolvedToolSurface: AdminCommandSurface;
   automaticPluginRuns: ReturnType<typeof createAutomaticPluginRuns>;
-  credentialPort: ExecutionCredentialPort;
   liveToolRuns: Map<string, LiveByokToolRun>;
-  runProvider?: typeof runProviderToolTurn;
+  selectExecution: (required: { principalId: string }) => Promise<{ execute: ByokExecutor; credentialPort: ExecutionCredentialPort; nativeAgentId?: string }>;
 };
 
 /** Retired picks load their replacement. Two different picks with one replacement load it once;
@@ -315,18 +307,18 @@ async function runLiveByokTurn({ req, res, context, abort, setup, run, failure }
   setup: NonNullable<Awaited<ReturnType<typeof prepareByokTurnSetup>>>;
   failure: ReturnType<typeof createByokFailureWriter>;
 }, _optional = {}): Promise<void> {
-  const { routeDeps, resolvedToolSurface, liveToolRuns, runProvider = runProviderToolTurn } = context;
-  const { messages, principal, credential } = setup;
+  const { routeDeps, resolvedToolSurface, liveToolRuns } = context;
+  const { messages, principal, credential, execute } = setup;
   let finishCleanup!: () => void;
   const done = new Promise<void>(resolve => { finishCleanup = resolve; });
-  const liveToolRun = { runId: run.id, agentId: `api:${credential.protocol}`, ...admittedToolSources({ tools: resolvedToolSurface.registry.list({}) }), abort, done, lowered: false, res };
+  const liveToolRun = { runId: run.id, agentId: setup.nativeAgentId ?? `api:${credential.protocol}`, ...admittedToolSources({ tools: resolvedToolSurface.registry.list({}) }), abort, done, lowered: false, res };
   liveToolRuns.set(run.id, liveToolRun);
   try {
     const system = await preparePluginGuidance({ req, res, run, principal, messages, abort, system: setup.system }, context);
     // Plugin guidance is the last await before the paid call; a Stop during it ends here.
     if (abort.signal.aborted) return endByokResponse({ res, lowered: liveToolRun.lowered, reason: "stop" });
     const executeTool = createByokToolExecutor({ abort, liveToolRun, resolvedToolSurface, res, principal, run });
-    await traceByokTurn({ routeDeps, run, credential, messages, principal, abort, res, system, liveToolRun, toolSurface: resolvedToolSurface, executeTool, runProvider, failure });
+    await traceByokTurn({ routeDeps, run, credential, messages, principal, abort, res, system, liveToolRun, toolSurface: resolvedToolSurface, executeTool, execute, failure });
   } catch (error) {
     if (!liveToolRun.lowered) throw error;
     endByokResponse({ res, lowered: true, reason: "stop" });
@@ -359,7 +351,7 @@ function createByokUsageStream({ res, now }: { res: Response; now: () => number 
   let published = false;
   return {
     withUsage: runUsage.withUsage,
-    observe(event: ProviderTurnEvent): void {
+    observe(event: ByokExecutionEvent): void {
       runUsage.observe(event);
       if (event.type === "usage") durationMs = (durationMs ?? 0) + (stamp(event).durationMs ?? 0);
     },
@@ -378,11 +370,11 @@ function createByokUsageStream({ res, now }: { res: Response; now: () => number 
 }
 
 // The provider runs under the agent span. A caught failure sets its outcome before the tracker settles.
-function traceByokTurn({ routeDeps, run, credential, messages, principal, abort, res, system, liveToolRun, toolSurface, executeTool, runProvider, failure }: {
+function traceByokTurn({ routeDeps, run, credential, messages, principal, abort, res, system, liveToolRun, toolSurface, executeTool, execute, failure }: {
   routeDeps: RouteDeps & AdminCommandSurfaceDeps; run: { id: string };
   credential: ResolvedByokCredential; messages: ProviderChatMessage[]; principal: Principal; abort: AbortController; res: Response; system: string;
   liveToolRun: LiveByokToolRun; toolSurface: Pick<AdminCommandSurface, "providerTools">;
-  executeTool: ProviderToolExecutor; runProvider: typeof runProviderToolTurn; failure: ReturnType<typeof createByokFailureWriter>;
+  executeTool: ProviderToolExecutor; execute: ByokExecutor; failure: ReturnType<typeof createByokFailureWriter>;
 }, _optional = {}): Promise<void> {
   return routeDeps.tracker.trace({ name: "assistant.run", run: async span => {
     const aiTrace = startByokTrace({ routeDeps, run, credential, messages });
@@ -390,19 +382,20 @@ function traceByokTurn({ routeDeps, run, credential, messages, principal, abort,
     const runUsage = createByokUsageStream({ res, now: () => routeDeps.clock.nowMs() });
     let reason = "error";
     try {
-      const result = await runProvider(...byokProviderTurnOptions({ credential, system, messages, toolSurface, executeTool, abort,
+      const result = await execute({ credential, system, messages, toolSurface, executeTool, abort, run, principal,
+        onFailure: failure.write,
         onEvent: event => {
           if (liveToolRun.lowered) return;
-          aiTrace?.observe(event as unknown as Record<string, unknown>);
+          aiTrace?.observe(event);
           if (event.type === "error") {
             runUsage.flush();
-            return failure.write({ error: new Error(event.message) });
+            return failure.write({ error: new Error(typeof event.message === "string" ? event.message : "Assistant execution failed.") });
           }
           runUsage.observe(event);
           if (event.type === "end") runUsage.flush();
           if (event.type !== "usage") writeStreamEvent({ res, event: "agent", data: event });
         },
-      }));
+      });
       reason = result.stopReason ?? "stop";
     } catch (error) {
       runUsage.flush();
@@ -419,34 +412,4 @@ function traceByokTurn({ routeDeps, run, credential, messages, principal, abort,
     void routeDeps.tracker.capture({ name: "assistant_run_finished", userId: principal.id }, { properties: { chatSurface: "admin", logicalRunId: run.id, outcome, eventId: `assistant-finish:${run.id}` } });
     endByokResponse({ res, lowered: liveToolRun.lowered, reason });
   } }, { agent: { runId: run.id, agentName: credential.protocol } });
-}
-
-export function byokProviderTurnOptions({ credential, system, messages, toolSurface, executeTool, abort, onEvent }: {
-  credential: ResolvedByokCredential; toolSurface: Pick<AdminCommandSurface, "providerTools">;
-  abort: AbortController;
-} & Pick<ProviderToolTurnInput, "system" | "messages" | "executeTool" | "onEvent">): [ProviderToolTurnInput, ProviderToolTurnOptions] {
-  return [{
-            protocol: credential.protocol,
-            adapters: providerTurnAdapters,
-            apiKey: credential.apiKey,
-            model: credential.model,
-            system,
-            messages,
-            tools: toolSurface.providerTools,
-            executeTool,
-            // `error`-typed events get their OWN SSE event name, not folded into `agent` — mirrors the
-            // daemon path's distinct `source.addEventListener("error", ...)` on the client
-            // (`assistant-transport.ts`), which is what actually calls `handlers.onError` rather than
-            // rendering an unrecognized `ext` event. Everything else rides `agent`, reusing
-            // `translateRunAgentPayload`'s existing switch on the client with zero new cases.
-            onEvent,
-          }, {
-            ...(credential.baseUrl ? { baseUrl: credential.baseUrl } : {}),
-            ...(credential.maxTokens !== undefined ? { maxTokens: credential.maxTokens } : {}),
-            maxToolTurns: BYOK_MAX_TOOL_TURNS,
-            onSchemaFallback: ({ toolId, protocol, reason }) => {
-              console.warn("[assistant-byok] tool schema fallback", { toolId, protocol, reason });
-            },
-            signal: abort.signal,
-          }];
 }
