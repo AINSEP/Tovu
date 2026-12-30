@@ -1963,6 +1963,9 @@ test("submit: a non-Error thrown by the credential write step still returns a sa
   assert.equal(store.size(), 0);
 });
 
+/** The card each fixture run answered, for tests of what the person was shown. */
+const fixtureApprovalCards = new WeakMap<ToolRegistration, string>();
+
 /** Provider/outcome assertions consume outcome surfaces; answer the separately tested approval. */
 function fixturePublishEmitter({ registration, principalId, emitSurface }: {
   registration: ToolRegistration; principalId: string; emitSurface: SurfaceEmitter | undefined;
@@ -1973,6 +1976,7 @@ function fixturePublishEmitter({ registration, principalId, emitSurface }: {
     const html = (surface.payload.resource as { resource: { text: string } }).resource.text;
     const match = html.match(new RegExp(`${SURFACE_EXCHANGE_ID_PARAM}"\\s*:\\s*"([^"]+)"`));
     if (!match) return emitSurface(surface);
+    fixtureApprovalCards.set(registration, html);
     assert.equal(publishExchanges.deliver({ exchangeId: match[1]!, principalId, params: { decision: 'confirm' } }, { toolId: registration.descriptor.id }).ok, true);
   };
 }
@@ -2399,11 +2403,11 @@ for (const target of ["vercel", "netlify"]) {
     });
     const exchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
     const execute = tool(buildRegistrations(deps, exchanges), "deployment_execute_static_publish");
-    const { pending, emitted } = await beginCall(execute, { target, projectName: "demo-site" });
+    const { pending } = await beginCall(execute, { target, projectName: "demo-site" });
     const result = await pending as { published: boolean; consentWarning?: string; formsWarning?: { forms: string[] } };
 
     assert.equal(result.published, true, "the missing comment service does not block publishing");
-    const confirmation = surfaceHtmlAndUri(emitted[0]).html;
+    const confirmation = fixtureApprovalCards.get(execute) ?? "";
     assert.match(confirmation, /\/newsletter\/confirm/, "inspect the unavailable confirmation route before approving");
     assert.match(confirmation, /\/newsletter\/unsubscribe/, "inspect the unavailable unsubscribe route before approving");
     assert.match(result.consentWarning ?? "", /\/api\/site\/comments/, "the publish result names the missing comment service");

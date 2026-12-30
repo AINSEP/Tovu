@@ -139,8 +139,9 @@ export const staticPublishAgentToolCatalog: AgentToolDefinition[] = [
  * alone, so the step receives empty options (every `ToolExecutionOptions` field is optional).
  */
 const publishApprovalToolHandler: JiniStaticPublishToolDeps['approvalToolHandler'] = (steps, optional) =>
-  approvalToolHandler({ ...steps, describe: required => {
-    const description = steps.describe(required, {});
+  approvalToolHandler({ ...steps, describe: async required => {
+    const description = await steps.describe(required, {});
+    // The export runs only after approval, so whether pages link to these routes is not yet known.
     return { ...description, warning: [description.warning, staticServerNavigationWarning({})].filter(Boolean).join(" ") };
   } }, optional);
 
