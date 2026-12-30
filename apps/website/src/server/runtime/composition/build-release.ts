@@ -23,12 +23,16 @@ function commitOf({ value }: { value: unknown }, _optional = {}): string | undef
   return typeof value === 'string' && /^[a-f0-9]{7,64}$/i.test(value) ? value.toLowerCase() : undefined;
 }
 
-/** Read the build-owned commit from the packaged manifest, independently of the display version. */
-export function readBuildCommit({ productRoot }: { productRoot: string }, { read = readFileSync }: { read?: Read } = {}): string | undefined {
+function fullCommitOf({ value }: { value: unknown }, _optional = {}): string | undefined {
+  const commit = commitOf({ value });
+  return commit?.length === 40 || commit?.length === 64 ? commit : undefined;
+}
+
+/** A source launch can carry the same build SHA that packaging writes to the runtime manifest. */
+export function readBuildCommit({ productRoot }: { productRoot: string }, { read = readFileSync, env = process.env }: { read?: Read; env?: NodeJS.ProcessEnv } = {}): string | undefined {
   const manifest = documentAt({ file: path.join(productRoot, 'runtime-manifest.json'), read });
   // Display releases can use abbreviated IDs. Readiness identifies the full build.
-  const commit = commitOf({ value: manifest.tovuSha });
-  return commit?.length === 40 || commit?.length === 64 ? commit : undefined;
+  return fullCommitOf({ value: manifest.tovuSha }) ?? fullCommitOf({ value: env.TOVU_BUILD_SHA?.trim() });
 }
 
 let buildCommit: string | null | undefined;

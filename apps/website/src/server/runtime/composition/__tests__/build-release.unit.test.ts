@@ -1,6 +1,17 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { readBuildRelease, readProductVersion, telemetryEnvironment } from '../build-release.js';
+import { readBuildCommit, readBuildRelease, readProductVersion, telemetryEnvironment } from '../build-release.js';
+
+test('a process started with its full build SHA identifies itself without a packaged manifest', () => {
+  const packaged = 'a'.repeat(40);
+  const supplied = 'B'.repeat(40);
+  const absentManifest = () => { throw new Error('no manifest'); };
+  assert.equal(readBuildCommit({ productRoot: '/source' }, { read: absentManifest, env: { TOVU_BUILD_SHA: supplied } }), supplied.toLowerCase());
+  assert.equal(readBuildCommit({ productRoot: '/packaged' }, {
+    read: () => JSON.stringify({ tovuSha: packaged }), env: { TOVU_BUILD_SHA: supplied },
+  }), packaged, 'the packaged identity takes precedence over the launch environment');
+  assert.equal(readBuildCommit({ productRoot: '/source' }, { read: absentManifest, env: { TOVU_BUILD_SHA: '1234567' } }), undefined);
+});
 
 test('release uses the running manifest version and short SHA, with bounded dev fallbacks', () => {
   const read = (file: string) => file.endsWith('runtime-manifest.json')
