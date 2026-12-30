@@ -26,6 +26,7 @@
     "@jini-ai/devops": "0.7.64",
     "@jini-ai/observability": "0.7.64",
     "@jini-ai/platform": "0.7.64",
+    "@jini-ai/protocol": "0.7.64",
     "parse5": "^7.3.0",
     "zod": "^4.6.6"
   }

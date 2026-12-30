@@ -3,10 +3,9 @@ import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { randomUUID } from "node:crypto";
 import type { Principal, SurfaceEmission, SurfaceEmitter, ToolDescriptor } from "@jini-ai/core";
 import { maskLocalPaths } from "@jini-ai/observability/support-bundle";
-import { readFetchResponseText } from "@jini-ai/platform/fetch-with-timeout";
+import { httpRefusalReason, readHttpRefusal } from "@tovu/contracts/http-refusal";
 import { maskDiagnosticPaths } from "@tovu/contracts/diagnostics-redaction";
 import { redactSecretShapes } from "@tovu/contracts/secret-redaction";
-import { isNonArrayRecord } from "@jini-ai/core/records";
 import { parseToolExecutionLine, rehydrateToolExecutionError, ToolRpcError, type ToolExecutor, type ToolExecutionResult } from "@jini-ai/daemon";
 import { describeRedactedError } from "./describe-redacted-error.ts";
 import { DesktopIpcRefusal, RecordedDesktopIpcError } from "./desktop-ipc-failure.ts";
@@ -104,72 +103,46 @@ async function consumeExecutionLine({ text, emitSurface, onTerminal }: {
   return line.result;
 }
 
-function decodeApprovalFailure(input: { value: unknown }, _optional = {}): { errorId: unknown; code: unknown; reason: string } | undefined {
-  if (!isNonArrayRecord(input)) return undefined;
-  const { code, error, errorId, message } = input.value;
-  const wrapper = { value: error };
-  const nested = isNonArrayRecord(wrapper) ? wrapper.value : {};
-  return { code, errorId: errorId ?? nested.errorId, reason: refusalReason({ parts: [code ?? nested.code, message ?? nested.message ?? error] }) };
+function redactSiteReason({ text }: { text: string }, _optional = {}): string {
+  return maskLocalPaths({ text: maskDiagnosticPaths({ text: redactSecretShapes({ text }).text }) });
 }
 
-/** The site's own code and message, for the log; secrets are masked first.
- * @complexity O(n) in the reply text. */
-function refusalReason({ parts }: { parts: unknown[] }, _optional = {}): string {
-  const text = parts.filter((part): part is string => typeof part === "string" && part !== "").join(": ");
-  const redacted = redactSecretShapes({ text }).text;
-  const urlPathsMasked = maskDiagnosticPaths({ text: redacted });
-  return maskLocalPaths({ text: urlPathsMasked });
-}
-
-/** Refusals may include arbitrary bytes. Read only the diagnostic prefix and never echo parser input. */
-async function readSiteFailure({ response, signal }: { response: Response; signal: AbortSignal }, _optional = {}): Promise<ReturnType<typeof decodeApprovalFailure>> {
-  try {
-    const { text, truncated } = await readFetchResponseText({ response, signal, maxResponseBytes: 4 * 1024, result: "details", onLimit: "truncate" });
-    if (truncated || !text.trim()) return undefined;
-    return decodeApprovalFailure({ value: JSON.parse(text) });
-  } catch (error) {
-    if (signal.aborted) throw error;
-    const cause = unreadableBodyCause({ error });
-    console.warn("[desktop-site-tool-gateway] the site's refusal body could not be decoded:", cause);
-    return { errorId: undefined, code: undefined, reason: `${cause} Try again from the site's admin screen.` };
+/** Site failures preserve their transport evidence. JSON parser exceptions can quote the body. */
+async function readSiteFailure({ response, signal }: { response: Response; signal: AbortSignal }, _optional = {}) {
+  const failure = await readHttpRefusal({ response }, { signal, redact: redactSiteReason });
+  if (failure.problem === "invalid" || failure.problem === "unreadable") {
+    const detail = failure.problem === "invalid" ? "The site returned invalid JSON."
+      : `The site response could not be read (${describeRedactedError({ err: failure.cause }, { redact: redactSiteReason })}).`;
+    console.warn("[desktop-site-tool-gateway] the site's refusal body could not be decoded:", detail);
+    return { ...failure, reason: `${detail} Try again from the site's admin screen.` };
   }
-}
-
-/** Why a refusal body gave nothing: a parse error quotes the body, so it is named only as invalid JSON;
- * a read failure keeps its class and masked message, so a dropped connection can be told from a bad body.
- * @complexity O(n) in the message length. */
-function unreadableBodyCause({ error }: { error: unknown }, _optional = {}): string {
-  if (error instanceof SyntaxError) return "The site returned invalid JSON.";
-  return `The site response could not be read (${describeRedactedError({ err: error }, { redact: ({ text }) => refusalReason({ parts: [text] }) })}).`;
+  return { ...failure, reason: httpRefusalReason(failure) };
 }
 
 async function rejectSiteToolRequest({ response, signal }: { response: Response; signal: AbortSignal }, _optional = {}): Promise<never> {
-  const failure = await readSiteFailure({ response, signal });
-  const detail = failure?.reason || "Open the website and try again.";
-  throw new ToolRpcError({ code: "TOOL_NOT_DISPATCHED", message: `Site tools unavailable (HTTP ${response.status}). ${detail}` });
+  const { reason, status, errorId } = await readSiteFailure({ response, signal });
+  const detail = reason || "Open the website and try again.";
+  throw Object.assign(new ToolRpcError({ code: "TOOL_NOT_DISPATCHED", message: `Site tools unavailable (HTTP ${status}). ${detail}` }), { status, errorId });
 }
 
 async function readApprovalReply({ response, signal }: { response: Response; signal: AbortSignal }, _optional = {}): Promise<unknown> {
   if (response.ok) return response.json();
-  if (response.status === 401 || response.status === 403) {
-    void response.body?.cancel().catch((error: unknown) => {
-      console.debug("Could not cancel the denied approval response", describeErrorForLog({ err: error }));
-    });
-    throw new DesktopIpcRefusal("The site did not allow this approval. Open its admin and sign in again.");
-  }
-  const body = await readSiteFailure({ response, signal });
-  return rejectApprovalReply({ status: response.status, body });
+  const failure = await readSiteFailure({ response, signal });
+  return rejectApprovalReply(failure);
 }
 
-function rejectApprovalReply({ status, body }: { status: number; body: ReturnType<typeof decodeApprovalFailure> }, _optional = {}): never {
-  const { code, errorId, reason } = body ?? {};
-  if (status === 409 && code === "SURFACE_NOT_PENDING") throw new DesktopIpcRefusal("Unknown or expired site approval");
+function rejectApprovalReply({ status, code, errorId, reason }: Awaited<ReturnType<typeof readSiteFailure>>, _optional = {}): never {
+  const message = `Could not deliver site approval (HTTP ${status})${reason ? `: ${reason}` : ""}`;
+  const refusal = { status, code, errorId, cause: new Error(message) };
+  if (status === 401 || status === 403) {
+    throw Object.assign(new DesktopIpcRefusal("The site did not allow this approval. Open its admin and sign in again."), refusal);
+  }
+  if (status === 409 && code === "SURFACE_NOT_PENDING") throw Object.assign(new DesktopIpcRefusal("Unknown or expired site approval"), refusal);
   // This response came through the captured generation's authenticated loopback session.
   if (status >= 500 && typeof errorId === "string" && /^ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}$/.test(errorId)) {
-    throw new RecordedDesktopIpcError({ errorId });
+    throw Object.assign(new RecordedDesktopIpcError({ errorId }, { message }), { status, code });
   }
-  const suffix = reason ? `: ${reason}` : "";
-  throw new Error(`Could not deliver site approval (HTTP ${status})${suffix}`);
+  throw Object.assign(new Error(message), { status, code, errorId });
 }
 
 /** Jini owns the wire format; this adapter only reads Electron's Web Response stream. */

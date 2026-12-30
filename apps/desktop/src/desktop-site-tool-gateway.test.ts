@@ -192,9 +192,8 @@ test("approval replies preserve upstream references and handle malformed failure
     await assert.rejects(h.gateway.answerSurface(approval), { errorId });
     await assert.rejects(h.gateway.answerSurface(approval), { errorId });
     await assert.rejects(h.gateway.answerSurface(approval), { message: "Unknown or expired site approval" });
-    for (let remaining = replies.length; remaining > 1; remaining--) {
-      await assert.rejects(h.gateway.answerSurface(approval), { message: "Could not deliver site approval (HTTP 500)" });
-    }
+    await assert.rejects(h.gateway.answerSurface(approval), { errorId });
+    await assert.rejects(h.gateway.answerSurface(approval), { message: "Could not deliver site approval (HTTP 500)" });
     await assert.rejects(h.gateway.answerSurface(approval), {
       message: "Could not deliver site approval (HTTP 500): The site returned invalid JSON. Try again from the site's admin screen.",
     });
@@ -259,4 +258,22 @@ test("a restarted site during discovery cannot finish preparing the old grant", 
   });
   assert.equal((await h.prepare())!.descriptors[0]!.id, "site.tools_unavailable");
   assert.equal(h.requests.length, 2, "no grant revocation request to the new process");
+});
+
+test("a nested approval incident carries its status, reference and redacted reason", async () => {
+  const h = harness({ scheduleDeadline: () => () => {} });
+  const view = (await h.prepare())!;
+  const approval = { toolName: call.toolId, params: { __exchangeId: "approval-1" } };
+  const emission = { channel: "mcp-ui", payload: approval };
+  const errorId = "ERR-ABCD-EF01-2345-6789";
+  h.respond(async ({ path }) => path.endsWith("/executions") ? new Response([
+    { type: "surface", emission }, { type: "result", result: { executionId: "e", status: "confirmation-denied" } },
+  ].map(line => JSON.stringify(line)).join("\n") + "\n") : Response.json({
+    error: { code: "INTERNAL_ERROR", message: "Could not store the approval", details: { errorId } },
+  }, { status: 503 }));
+  await view.executor.execute(call, { emitSurface: async () => {
+    await assert.rejects(h.gateway.answerSurface(approval), {
+      errorId, status: 503, message: `Could not deliver site approval (HTTP 503): INTERNAL_ERROR: Could not store the approval (ID ${errorId})`,
+    });
+  } });
 });

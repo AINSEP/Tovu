@@ -1,9 +1,9 @@
 import type { ErrorReporter } from '@jini-ai/core/errors/reporter';
 import { SIGN_IN_HANDOFF_MINT_PATH } from '@tovu/contracts/hosted-sign-in-links';
-import { responseRefusalReason } from '../../../../website/src/server/inbound/shared/refusal-reason.ts';
+import { httpRefusalReason, readHttpRefusal } from '@tovu/contracts/http-refusal';
 
 type HandoffFetch = (url: string, init: { method: 'POST'; credentials: 'include'; headers: Record<string, string>; body: string }) =>
-  Promise<{ ok: boolean; status: number; json(): Promise<unknown> }>;
+  Promise<Response>;
 
 /**
  * Open a site's sign-in link in the user's default browser, never in an app window (owner rule
@@ -27,8 +27,9 @@ export async function openSignInInBrowser(
       method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ path: site.pathname }),
     });
     if (!response.ok) {
-      const reason = await responseRefusalReason({ response: response as unknown as Response });
-      throw new Error(`The site refused the sign-in handoff (HTTP ${response.status})${reason || '.'}`);
+      const failure = await readHttpRefusal({ response }, { exactSecrets: [url] });
+      const reason = httpRefusalReason(failure);
+      throw new Error(`The site refused the sign-in handoff (HTTP ${failure.status})${reason ? `: ${reason}` : '.'}`);
     }
     const body = await response.json() as { url?: unknown };
     const handoff = new URL(typeof body.url === 'string' ? body.url : '', site.origin);

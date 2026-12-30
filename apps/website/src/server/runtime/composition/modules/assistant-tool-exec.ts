@@ -74,7 +74,7 @@ export async function publishDaemonPluginEvent(required: { runId: string; princi
   if (Buffer.byteLength(body) > 1024 * 1024) throw new Error("plugin event is too large");
   const { response, text } = await fetchTextWithTimeout({ url: new URL(`${optional.connection?.url ?? getAgentDaemonUrl()}/internal/agent-plugin-events`), timeoutMs: 5_000,
     init: { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body, redirect: "error" } }, { maxResponseBytes: 4 * 1024 });
-  if (!response.ok) throw new Error(`daemon plugin event delivery was refused (${response.status})${refusalReason({ text })}`);
+  if (!response.ok) throw new Error(`daemon plugin event delivery was refused (${response.status})${refusalReason({ text }, { exactSecrets: [token] })}`);
 }
 
 type PluginPreflightPorts = {
