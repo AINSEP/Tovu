@@ -26,7 +26,10 @@ const scripted = '<button hidden data-site-search-open>Search</button>'
 function reportFor({ outputDir }: { outputDir: string }, { data = html }: { data?: string } = {}): ExportReport {
   return {
     outputDir, publicOrigin: "https://copy.example.test", basePath: "/handbook",
-    routes: { succeeded: [{ path: "/", outputFile: "index.html", kind: "page", data }], failed: [] },
+    routes: { succeeded: [
+      { path: "/", outputFile: "index.html", kind: "page", data },
+      { path: "/about", outputFile: "about.html", kind: "page", data: "<p>About</p>" },
+    ], failed: [] },
     assets: { succeeded: [], failed: [] }, skippedManifestEntries: [], unreferencedThemeFiles: [], droppedReferences: [],
   };
 }
@@ -110,4 +113,37 @@ test("a GET submit button cannot open a server-only page from a static copy", as
   }
   assert.match(published.consentWarning ?? "", /\/account/);
   assert.deepEqual(folder.warnings?.[0]?.paths, ["/account"]);
+});
+
+test("folder export only keeps local GET forms and submitters that reach an exported page", async t => {
+  const outputDir = await mkdtemp(path.join(tmpdir(), "static-get-forms-"));
+  t.after(() => rm(outputDir, { recursive: true, force: true }));
+  const data = [
+    '<form method="get" action="/handbook/api/search?fixture=search"><button>Search</button></form>',
+    '<form method="GET" action="/handbook/api/p/plugin/x"><button>Plugin</button></form>',
+    '<form method="get" action="/handbook/missing"><button>Missing</button></form>',
+    '<form method="get" action="/handbook/robots.txt"><button>Robots</button></form>',
+    '<form method="get" action="/handbook/about/?fixture=page"><button>Read more</button>',
+    '<button formaction="/handbook/api/p/plugin/y">Plugin override</button>',
+    '<button formaction="/handbook/about.html">Exported file</button></form>',
+    '<form method="get" action="https://search.example.test/results"><button>External search</button></form>',
+  ].join("");
+  const report = reportFor({ outputDir }, { data });
+  report.routes.succeeded.push({ path: "/robots.txt", kind: "well-known", outputFile: "robots.txt", data: "User-agent: *" });
+  report.routes.failed.push({ path: "/missing", kind: "page", reason: "Fixture render failed" });
+  await writeFile(path.join(outputDir, "index.html"), data);
+  await writeFile(path.join(outputDir, "about.html"), "<p>About</p>");
+  await writeFile(path.join(outputDir, "robots.txt"), "User-agent: *");
+
+  const folder = await disableServerForms({ report });
+  const disk = await readFile(path.join(outputDir, "index.html"), "utf8");
+  assert.doesNotMatch(disk, /(?:form)?action="\/handbook\/(?:api\/|missing"|robots\.txt")/);
+  assert.equal([...disk.matchAll(/method="dialog"/g)].length, 4);
+  assert.match(disk, /method="get" action="\/handbook\/about\/\?fixture=page"/);
+  assert.match(disk, /formaction="\/handbook\/about\.html"/);
+  assert.match(disk, /<button[^>]*\bdisabled\b[^>]*>Plugin override<\/button>/);
+  assert.match(disk, /action="https:\/\/search\.example\.test\/results"/);
+  assert.deepEqual(folder.warnings?.[0]?.paths?.slice().sort(), [
+    "/api/p/plugin/x", "/api/p/plugin/y", "/api/search", "/missing", "/robots.txt",
+  ]);
 });

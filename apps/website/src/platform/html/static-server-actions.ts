@@ -4,6 +4,7 @@ import { downloadHtmlSourceEdits as sourceEdits } from "./download-html-source-e
 import { disableStaticServerNavigation, staticServerDestination } from "./static-server-navigation.js";
 import { disableStaticSubmitOverrides } from "./static-submit-overrides.js";
 import { disableStaticScriptActions } from "./static-script-actions.js";
+import { isExportedHtmlPath } from "./static-page-paths.js";
 
 type Reference = ExportReport["droppedReferences"][number];
 type Page = ExportReport["routes"]["succeeded"][number];
@@ -21,22 +22,33 @@ function publishForm({ action, base, basePath }: { action: string; base: URL; ba
   return url.origin === base.origin && !/^\/forms\/[\w-]+\/submit$/.test(withoutExportPrefix({ url, basePath }).pathname);
 }
 
-function needsRewrite({ node, base, basePath, keepNativeForms }: {
-  node: Node; base: URL; basePath?: string; keepNativeForms: boolean;
+function folderGetNeedsServer({ action, base, basePath, exportedPages }: {
+  action: string; base: URL; basePath?: string; exportedPages: ReadonlySet<string>;
 }): boolean {
+  if (!URL.canParse(action, base.href)) return false;
+  const url = new URL(action, base);
+  return url.origin === base.origin && !isExportedHtmlPath({ pathname: withoutExportPrefix({ url, basePath }).pathname, exportedPages });
+}
+
+type StaticActionOptions = { keepNativeForms?: boolean; exportedPages?: ReadonlySet<string> };
+
+function needsRewrite({ node, base, basePath, keepNativeForms, exportedPages }: {
+  node: Node; base: URL; basePath?: string;
+} & StaticActionOptions): boolean {
   if (node.tagName !== "form") return true;
   const action = sourceEdits.attribute({ node, name: "action" }) ?? "";
   const method = sourceEdits.attribute({ node, name: "method" })?.toLowerCase();
   if (staticServerDestination({ href: action, base, basePath })) return true;
   if (keepNativeForms) return method === "post" && publishForm({ action, base, basePath });
-  return method !== "get";
+  if (method !== "get") return true;
+  return exportedPages !== undefined && folderGetNeedsServer({ action, base, basePath, exportedPages });
 }
 
-function formSourceEdits({ page, publicOrigin, basePath, keepNativeForms }: {
-  page: string; publicOrigin?: string; basePath?: string; keepNativeForms: boolean;
-}): typeof sourceEdits {
+function formSourceEdits({ page, publicOrigin, basePath, ...options }: {
+  page: string; publicOrigin?: string; basePath?: string;
+} & StaticActionOptions): typeof sourceEdits {
   const base = new URL((basePath ?? "") + page, publicOrigin ?? "https://static-copy.invalid");
-  return { ...sourceEdits, elements: required => sourceEdits.elements(required).filter(node => needsRewrite({ node, base, basePath, keepNativeForms })) };
+  return { ...sourceEdits, elements: required => sourceEdits.elements(required).filter(node => needsRewrite({ node, base, basePath, ...options })) };
 }
 
 function formReference({ reference, basePath }: { reference: Reference; basePath?: string }): Reference {
@@ -48,14 +60,14 @@ function formReference({ reference, basePath }: { reference: Reference; basePath
 /** Shared final HTML policy. A host may wire up native forms after these edits. */
 export function rewriteStaticServerActions({ route, report }: {
   route: Page; report: Pick<ExportReport, "basePath" | "publicOrigin">;
-}, { keepNativeForms = false }: { keepNativeForms?: boolean } = {}): { route: Page; removed: Reference[] } {
+}, { keepNativeForms = false, exportedPages }: StaticActionOptions = {}): { route: Page; removed: Reference[] } {
   if (!/\.html$/i.test(route.outputFile)) return { route, removed: [] };
   const page = route.kind === "not-found" ? `/${route.outputFile}` : route.path || "/";
   const { publicOrigin, basePath } = report;
   const context = { page, publicOrigin, basePath };
-  const overrides = disableStaticSubmitOverrides({ ...context, html: route.data });
+  const overrides = disableStaticSubmitOverrides({ ...context, html: route.data }, { exportedPages });
   const forms = downloadForms({ ...context, html: overrides.html,
-    sourceEdits: formSourceEdits({ ...context, keepNativeForms }) }, { keepSignInLinks: keepNativeForms });
+    sourceEdits: formSourceEdits({ ...context, keepNativeForms, exportedPages }) }, { keepSignInLinks: keepNativeForms });
   const navigation = disableStaticServerNavigation({ ...context, html: forms.html });
   const scripts = disableStaticScriptActions({ ...context, html: navigation.html });
   const references = [...overrides.removed, ...forms.removed.map(reference => formReference({ reference, basePath })), ...forms.serverLinks, ...navigation.removed, ...scripts.removed];

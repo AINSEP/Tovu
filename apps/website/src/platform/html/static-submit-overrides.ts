@@ -2,6 +2,7 @@ import { withoutExportPrefix } from "@jini-ai/devops/backup/site/static-download
 import type { ExportReport } from "@tovu/contracts/export-report";
 import * as sourceEdits from "@jini-ai/cms/html/site/source-edits";
 import { staticServerDestination } from "./static-server-navigation.js";
+import { isExportedHtmlPath } from "./static-page-paths.js";
 
 type Node = ReturnType<typeof sourceEdits.elements>[number];
 type Reference = ExportReport["droppedReferences"][number];
@@ -29,7 +30,7 @@ function formOwner({ node, forms }: { node: Node; forms: ReadonlyMap<string, Nod
 
 function submitTarget({ node, forms, base }: {
   node: Node; forms: ReadonlyMap<string, Node>; base: URL;
-}): { url: URL; post: boolean } | undefined {
+}): { url: URL; method?: string } | undefined {
   const action = attr(node, "formaction");
   const method = attr(node, "formmethod");
   if ((action === undefined && method === undefined) || !isSubmitter(node)) return undefined;
@@ -39,7 +40,7 @@ function submitTarget({ node, forms, base }: {
   if (!URL.canParse(destination, base.href)) return undefined;
   const url = new URL(destination, base);
   if (url.origin !== base.origin) return undefined;
-  return { url, post: (method ?? attr(form, "method"))?.toLowerCase() === "post" };
+  return { url, method: (method ?? attr(form, "method"))?.toLowerCase() };
 }
 
 function disableSubmitter({ node }: { node: Node }) {
@@ -51,10 +52,21 @@ function disableSubmitter({ node }: { node: Node }) {
   return edits;
 }
 
+function disabledSubmitPath({ target, base, basePath, exportedPages }: {
+  target: NonNullable<ReturnType<typeof submitTarget>>; base: URL; basePath?: string; exportedPages?: ReadonlySet<string>;
+}): string | undefined {
+  if (target.method === "post") return withoutExportPrefix({ url: target.url, basePath }).pathname;
+  const known = staticServerDestination({ href: target.url.href, base, basePath });
+  if (known) return known;
+  if (!exportedPages || target.method === "dialog") return undefined;
+  const pathname = withoutExportPrefix({ url: target.url, basePath }).pathname;
+  return isExportedHtmlPath({ pathname, exportedPages }) ? undefined : pathname;
+}
+
 /** A submitter can override its form’s method or route. Disable that control without disabling other submissions. */
 export function disableStaticSubmitOverrides({ html, page, publicOrigin, basePath }: {
   html: string; page: string; publicOrigin?: string; basePath?: string;
-}, _optional = {}): { html: string; removed: Reference[] } {
+}, { exportedPages }: { exportedPages?: ReadonlySet<string> } = {}): { html: string; removed: Reference[] } {
   const base = new URL((basePath ?? "") + page, publicOrigin ?? "https://static-copy.invalid");
   const nodes = sourceEdits.elements({ html });
   const forms = new Map<string, Node>();
@@ -66,8 +78,7 @@ export function disableStaticSubmitOverrides({ html, page, publicOrigin, basePat
   const edits = nodes.flatMap(node => {
     const target = submitTarget({ node, forms, base });
     if (!target) return [];
-    const route = target.post ? withoutExportPrefix({ url: target.url, basePath }).pathname
-      : staticServerDestination({ href: target.url.href, base, basePath });
+    const route = disabledSubmitPath({ target, base, basePath, exportedPages });
     if (!route) return [];
     found.add(route);
     return disableSubmitter({ node });
