@@ -211,6 +211,7 @@ describe("StaticSiteTab — server form warning", () => {
 
     expect(screen.getByText(/Comments, newsletter signup, confirmation and unsubscribe, member sign-in and account actions, checkout, and the visitor assistant need a server/)).toBeVisible();
     expect(screen.getByText(/Site search also needs a server/)).toBeVisible();
+    expect(screen.getByText(/Built-in analytics and cookie consent receipts also need a server/)).toBeVisible();
     expect(screen.getByText(/Forms need a receiver/)).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Publish" }));
     expect(publish).toHaveBeenCalledTimes(1);

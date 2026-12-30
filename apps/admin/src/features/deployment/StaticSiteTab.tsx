@@ -62,7 +62,7 @@ const SERVER_WARNINGS = [
 ];
 
 const PUBLISH_TIMING_KEY = "This is immediately live on the public internet once it finishes — there is no draft or review step.";
-const PUBLISH_SERVER_WARNING = "Comments, newsletter signup, confirmation and unsubscribe, member sign-in and account actions, checkout, and the visitor assistant need a server and will be disabled. Site search also needs a server. Forms need a receiver.";
+const PUBLISH_SERVER_WARNING = "Comments, newsletter signup, confirmation and unsubscribe, member sign-in and account actions, checkout, and the visitor assistant need a server and will be disabled. Site search also needs a server. Built-in analytics and cookie consent receipts also need a server. Forms need a receiver.";
 
 /** Pages with a form or link that needs a server, as one comma-separated line. O(n) references. */
 function serverPages({ run, attribute, url }: { run: ExportRun | undefined; attribute: string; url?: string }, _options = {}): string {
