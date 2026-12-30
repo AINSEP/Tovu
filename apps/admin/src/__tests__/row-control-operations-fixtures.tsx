@@ -1,5 +1,6 @@
 import userEvent from "@testing-library/user-event";
 import { vi } from "vitest";
+import { ConsentOverviewTab } from "@jini-ai/admin/screens/consent/ConsentOverviewTab";
 import { createFakeDashboardPort } from "@jini-ai/admin/screens/dashboard/hooks/fake-dashboard-port";
 import { createFakeRecentServerErrorsPort } from "@jini-ai/admin/screens/observability/hooks/recent-server-errors-dependencies.hooks";
 import { createFakeSourceConfigDependencies, type SourceConfigItem } from "@jini-ai/ui";
@@ -66,6 +67,17 @@ function RecentErrorsFixture() {
     })} />;
 }
 
+function ConsentBlockersFixture() {
+  return <ConsentOverviewTab liveEnabled={false} hasUnpublished readinessError={null} t={t} readiness={{
+    ready: false, enabled: false,
+    blockingProblems: [
+      { code: "PRIVACY_LINK_REQUIRED", field: "privacyPolicyUrl", message: "Link a privacy page." },
+      { code: "REGION_MODE_REQUIRED", field: "regionMode", message: "Choose a region mode." },
+    ],
+    declarations: [], warnings: [], truncated: false, limitations: [],
+  }} />;
+}
+
 function SourceControlFixture() {
   return <SourceControl useAdminLocaleHook={() => "en"} useSourceControlCredentialsHook={() => ({
     rows: ids.map(providerId => ({
@@ -119,10 +131,13 @@ export const operationsListFixtures: EngineListFixture[] = [
     rowSelector: "tbody tr", ready: () => screen.findByRole("table"), view: databaseTimelineView },
   { name: "Recent server errors", source: "@jini-ai/admin/dist/screens/observability/recent-errors-panel.js:37",
     rowSelector: ".jini-observability-error", ready: () => screen.findByRole("region", { name: "Recent server errors" }), view: () => <RecentErrorsFixture /> },
+  { name: "Cookie consent blockers", source: "@jini-ai/admin/dist/screens/consent/ConsentOverviewTab.js:14",
+    rowSelector: '[aria-labelledby="consent-blockers-title"] li', ready: () => screen.findByRole("region", { name: "Before you turn it on" }),
+    view: () => <ConsentBlockersFixture /> },
   { name: "Source-control providers", source: "@jini-ai/devops/dist/source-control/react/ProvidersTab.js:164",
     rowSelector: "details.source-control-row", ready: () => screen.findByRole("heading", { name: "Connect north" }),
     view: () => <SourceControlFixture />, exposeRow: revealDetails },
-  { name: "Routines", source: "@jini-ai/admin/dist/screens/routines/Routines.js",
+  { name: "Routines", source: "@jini-ai/admin/dist/screens/routines/Routines.js:15",
     rowSelector: "tbody tr", ready: () => screen.findByRole("table"), view: () => <RoutinesFixture /> },
   { name: "External MCP servers", source: "@jini-ai/ui/dist/features/source-config-list/react/components/SourceConfigItemCard.js:59,64,76",
     rowSelector: ".jini-ui-source-config-item-card", ready: () => screen.findAllByTestId("source-config-item-card"), view: externalMcpView },

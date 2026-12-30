@@ -1,5 +1,7 @@
+import userEvent from "@testing-library/user-event";
 import { vi } from "vitest";
 import { useFetchMutation, useFetchQuery } from "@jini-ai/ui/fetch-query";
+import { PackageFilesModal } from "@jini-ai/admin/screens/plugins/PackageFilesModal";
 import { EmailActivityTab } from "@jini-ai/admin/screens/email/EmailActivityTab";
 import { AlwaysAllowPanel } from "@jini-ai/admin/screens/providers/AlwaysAllowPanel";
 import { useAlwaysAllow } from "@jini-ai/admin/screens/providers/hooks/use-always-allow.hooks";
@@ -72,6 +74,19 @@ function SkillsFixture() {
   } })} />;
 }
 
+const packageFiles = ids.map(id => ({ relativePath: `${id}/README.md`, content: "Fixture documentation" }));
+
+function PackageFilesFixture() {
+  return <PackageFilesModal title="Package files" subtitle="Files from this package" files={packageFiles}
+    selectedFile={packageFiles[0] ?? null} onSelectFile={vi.fn()} status={null}
+    handlePrefix="fixture-files" t={key => key} onClose={vi.fn()} />;
+}
+
+async function showPackageFiles() {
+  await userEvent.click(await screen.findByRole("treeitem", { name: "south" }));
+  await screen.findAllByText("README.md");
+}
+
 const allowPort = createFakeAlwaysAllowPort({
   approvals: ids.map(serverId => ({ serverId, toolName: "read_entry", grantedAt: stamp, grantedByPrincipalId: "fixture" })),
   servers: ids.map(serverId => ({ serverId, label: "Editor" })),
@@ -101,12 +116,14 @@ export const installedListFixtures: EngineListFixture[] = [
     rowSelector: "tbody tr", ready: () => screen.findByRole("table"), view: () => <CollectionEntriesFixture /> },
   { name: "Menu editor items", source: "@jini-ai/admin/dist/screens/menus/MenuItemRow.js:25,37",
     rowSelector: ".jini-menu-item-fields", ready: () => screen.findAllByDisplayValue("Read more"), view: menuEditView },
-  { name: "Site plugins", source: "@jini-ai/admin/dist/screens/plugins/PluginRow.js",
+  { name: "Site plugins", source: "@jini-ai/admin/dist/screens/plugins/PluginRow.js:34",
     rowSelector: ".jini-plugin-row", ready: () => screen.findAllByRole("listitem", { name: "Studio" }), view: sitePluginsView },
   { name: "Agent plugins", source: "@jini-ai/admin/dist/screens/plugins/AgentPluginRow.js:79,95,98,101",
     rowSelector: ".jini-agent-plugin-row", ready: () => screen.findAllByRole("listitem", { name: "Studio" }), view: agentPluginsView },
   { name: "Skills", source: "@jini-ai/admin/dist/screens/skills/SkillRow.js:9",
     rowSelector: ".jini-agent-plugin-row", ready: () => screen.findByRole("list", { name: "Installed skills" }), view: () => <SkillsFixture /> },
+  { name: "Plugin and skill package files", source: "@jini-ai/ui/dist/features/file-tree/FileTree.js:14",
+    rowSelector: '[role="treeitem"][title$="/README.md"]', ready: showPackageFiles, view: () => <PackageFilesFixture /> },
   { name: "Always allow", source: "@jini-ai/admin/dist/screens/providers/AlwaysAllowPanel.js:16",
     rowSelector: "tbody tr", ready: () => screen.findAllByRole("table"), view: () => <AlwaysAllowFixture /> },
   { name: "Recent email sends", source: "@jini-ai/admin/dist/screens/email/EmailActivityTab.js:59",

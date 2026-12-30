@@ -307,7 +307,7 @@ const engineLists: EngineListFixture[] = [
     rowSelector: "ol > li", ready: () => screen.findByRole("list"), view: historyView },
   { source: "@jini-ai/admin/dist/forms/react/hooks/forms-view.hooks.js:18", ...table({ name: "Forms",
     view: () => <RowControlModule moduleId="forms" pageId="list" /> }) },
-  { source: "@jini-ai/admin/dist/forms/react/components/FormFieldRow.js", ...table({ name: "Form fields",
+  { source: "@jini-ai/admin/dist/forms/react/components/FormFieldRow.js:37,44", ...table({ name: "Form fields",
     view: () => <RowControlModule moduleId="forms" pageId="editor" params={{ formId: "north" }} /> }) },
   { source: "@jini-ai/admin/dist/forms/react/components/FormSubmissionsTable.js:15", ...table({ name: "Form submissions",
     view: () => <RowControlModule moduleId="forms" pageId="editor" query="tab=submissions" params={{ formId: "north" }} /> }) },
@@ -326,7 +326,7 @@ const engineLists: EngineListFixture[] = [
     ready: () => screen.findByRole("heading", { name: "Category north" }), view: () => <Taxonomy useTaxonomyHook={taxonomyController} /> },
   { source: "@jini-ai/admin/dist/redirects/react/pages/RedirectsPage.js", ...table({ name: "Redirects",
     view: () => <RowControlModule moduleId="redirects" pageId="list" /> }) },
-  { source: "@jini-ai/admin/dist/screens/email/EmailTemplatesTab.js", ...table({ name: "Email templates", view: () => <EmailTemplatesTab locale="en" controller={{
+  { source: "@jini-ai/admin/dist/screens/email/EmailTemplatesTab.js:33,45", ...table({ name: "Email templates", view: () => <EmailTemplatesTab locale="en" controller={{
     view: { kind: "loaded", data: { templates } }, error: null, creating: false, create: vi.fn(async () => {}),
     renaming: null, startRename: vi.fn(), setRenameName: vi.fn(), confirmRename: vi.fn(async () => {}), pendingTrash: null,
     setPendingTrash: vi.fn(), trashing: false, confirmTrash: vi.fn(async () => {}),

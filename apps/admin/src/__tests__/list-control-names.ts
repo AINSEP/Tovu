@@ -27,7 +27,7 @@ export function controlsByRole({ root, role }: { root: HTMLElement; role: string
   return controls.map(element => ({ element, name: names.get(element) ?? "" }));
 }
 
-const ROW_ROLES = ["button", "link", "switch", "radio", "checkbox"] as const;
+const ROW_ROLES = ["button", "link", "switch", "radio", "checkbox", "treeitem"] as const;
 
 function rowControls({ root }: { root: HTMLElement }) {
   return ROW_ROLES.flatMap(role => controlsByRole({ root, role }).map(control => ({ ...control, role })));
