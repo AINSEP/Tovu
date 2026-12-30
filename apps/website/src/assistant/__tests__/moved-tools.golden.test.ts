@@ -44,6 +44,8 @@ import { realToolCatalog } from './real-tool-catalog.fixture.js';
 
 const GOLDEN_URL = new URL('./fixtures/moved-tools.golden.json', import.meta.url);
 const STATIC_IDS = ['search_agent_plugin_local', 'agent_plugin_write_note', 'provider_status', 'credential_save', 'agent_plugin_connect'];
+// site_share_revoke stopped taking a batch: each call deletes one export behind its own delete card.
+const SHARE_REVOKE_UNBATCHED_BYTE_DELTA = -1121;
 // Exact wire cost for each reviewed addition, including its separator in the full catalog.
 // Confirmed deletions publish their own schemas so each request keeps its existing approval.
 const ADDED_COMMAND_BYTES = {
@@ -244,7 +246,7 @@ test('moved tools, cards, approvals and counters match the golden recorded befor
   const addedBytes = Object.values(ADDED_COMMAND_BYTES);
   const catalog = writing ? golden.catalog : {
     names: golden.catalog.names + addedBytes.length,
-    bytes: golden.catalog.bytes + EXISTING_CATALOG_BYTE_DELTA + THEME_SOURCE_LOOKUP_BYTE_DELTA + ADMIN_SCREEN_SEARCH_BYTE_DELTA + SITE_KEY_STATUS_BYTE_DELTA + addedBytes.reduce((sum, bytes) => sum + bytes, 0)
+    bytes: golden.catalog.bytes + EXISTING_CATALOG_BYTE_DELTA + THEME_SOURCE_LOOKUP_BYTE_DELTA + ADMIN_SCREEN_SEARCH_BYTE_DELTA + SITE_KEY_STATUS_BYTE_DELTA + SHARE_REVOKE_UNBATCHED_BYTE_DELTA + addedBytes.reduce((sum, bytes) => sum + bytes, 0)
       + Object.values(REWORDED_COMMAND_BYTE_DELTAS).reduce((sum, bytes) => sum + bytes, 0),
   };
   const expected = { ...golden, catalog };
