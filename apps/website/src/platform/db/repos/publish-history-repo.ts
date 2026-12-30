@@ -98,7 +98,9 @@ export interface BootedBuildHistory {
 }
 
 export class SqlPublishHistoryStore implements PublishHistoryStore, BootedBuildHistory {
-  constructor(protected readonly kernel: ContentKernel) {}
+  // Declared, not a parameter property: the desktop compiles this file with erasableSyntaxOnly.
+  protected readonly kernel: ContentKernel;
+  constructor(kernel: ContentKernel) { this.kernel = kernel; }
 
   /** Group before limiting so frequent publishes cannot hide an older destination. One query over
    * workspace history with database grouping/sorting and at most 201 returned rows. */

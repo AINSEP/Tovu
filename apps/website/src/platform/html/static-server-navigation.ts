@@ -9,7 +9,7 @@ type Reference = ExportReport["droppedReferences"][number];
 type Node = ReturnType<typeof sourceEdits.elements>[number];
 
 function serverDestination({ href, base, basePath }: { href: string; base: URL; basePath?: string }, _optional = {}): string | undefined {
-  if (!URL.canParse(href, base)) return undefined;
+  if (!URL.canParse(href, base.href)) return undefined;
   const url = new URL(href, base);
   if (url.origin !== base.origin) return undefined;
   const pathname = withoutExportPrefix({ url, basePath }).pathname.replace(/\/$/, "").toLowerCase();
