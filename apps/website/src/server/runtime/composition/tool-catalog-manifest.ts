@@ -39,6 +39,7 @@ import { contributeAgentPauseTools } from "./agent-pause-tools.js";
 import { contributeChatBulkTools } from "./chat-bulk-tools.js";
 import { contributeChatConversationTools } from "./chat-conversation-tools.js";
 import { contributeAssistantProviderSettingsTools } from "./assistant-provider-settings-tools.js";
+import { contributeSettingsDefinitionTools } from "./settings-definition-tools.js";
 import { contributeAdminStatusTools } from "./admin-status-tools.js";
 import { contributeLocalAccessTools, type LocalAccessToolHost } from "#src/features/settings/local-access-tools";
 import { contributeRoutineTools, type RoutineToolHost } from "#src/features/routines/routine-tool-registrations";
@@ -76,6 +77,7 @@ import { processServerLogSource } from "#src/features/server-logs/process-source
 import { contributeObservabilityTools } from "@jini-ai/observability/tool-registrations";
 import { renderPostPreview } from "#src/server/runtime/composition/admin-http/post-preview";
 import { TemplatePreviewRenderError } from "@jini-ai/cms/admin-http/routes/posts/template-preview-render";
+import { contributePolicyPermissionTools } from "./policy-permission-tools.js";
 import { contributeIdentityPolicyListPermissionsTools } from "@jini-ai/user-management/identity/permission-list-tool";
 import { contributeSitesListTools } from "#src/features/sites/index";
 import { contributePublishContentDisconnectTools } from "#src/features/publish-content/disconnect-tool";
@@ -615,6 +617,7 @@ function installResourceTools(contributions: AssistantToolContributions, { deplo
   }) });
   contributions.contributors.register({ contribution: contributeFormsTools({ deriveDuplicateName }) });
   contributions.contributors.register({ contribution: contributeIdentityTools() });
+  contributions.contributors.register({ contribution: contributePolicyPermissionTools() });
   contributions.contributors.register({ contribution: contributeWebhooksTools() });
   installMediaTools({ contributions, mediaVideoPorts, mediaConversionPorts });
   contributions.contributors.register({ contribution: createMembersToolContributor({ catalog: membersAgentToolCatalog, hostReads: contentReadVocabulary, mailTransport: membersMailTransport }, {}) });
@@ -693,6 +696,7 @@ function installPublishingAndPluginTools(contributions: AssistantToolContributio
   // H4: the owner-approved resume of agent work the assistant switch paused (`agent-pause-gate.ts`).
   contributions.contributors.register({ contribution: contributeAgentPauseTools({}) });
   contributions.contributors.register({ contribution: contributeAdminStatusTools() });
+  contributions.contributors.register({ contribution: contributeSettingsDefinitionTools() });
   contributions.contributors.register({ contribution: contributeAssistantProviderSettingsTools() });
   contributions.contributors.register({ contribution: contributeChatConversationTools() });
   contributions.contributors.register({ contribution: contributeChatBulkTools() });

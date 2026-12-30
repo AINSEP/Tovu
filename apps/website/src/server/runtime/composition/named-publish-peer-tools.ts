@@ -2,19 +2,34 @@ import {
   adaptLegacyAuthorize, buildDomainRegistrations, indexCatalogById, requireInputRecord, requireString, requireToolPermission,
   ToolInputError, type AgentToolDefinition, type DerivedRiskByToolId, type ToolContributor, type ToolExecutionContext, type ToolExecutionOptions,
 } from "@jini-ai/core";
+import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
 import { peerDeleteRoute, peerUpdateRoute } from "@jini-ai/cms/admin-http/routes/publish-content/peers";
 import type { ChatDeleteSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import { createToolHumanConfirmer } from "#src/assistant/tool-approval-policy";
 import { namedPublishPeerMetadata } from "#src/contracts/core/tool-metadata/admin-parity";
+import { requestPeerCredential } from "./publish-peer-credential-card.js";
 import { namedPeerMutationPorts } from "./modules/publish-content-transport.js";
 
 const DOMAIN = "publish-peer-management";
+const CREATE = "publish_content_create_peer";
+const ROTATE = "publish_content_rotate_peer_key";
 const RENAME = "publish_content_rename_peer";
 const DELETE = "publish_content_delete_peer";
 const PERMISSION = "publish_content.apply";
 const selector = { peerId: { type: "string", description: "The peer ID shown by publish_content_list_peers." } } as const;
-const risk: DerivedRiskByToolId = new Map([[RENAME, "mutates-durable-state"], [DELETE, "deletes-durable-state"]]);
+const risk: DerivedRiskByToolId = new Map([[CREATE, "mutates-durable-state"], [ROTATE, "mutates-durable-state"], [RENAME, "mutates-durable-state"], [DELETE, "deletes-durable-state"]]);
 export const namedPublishPeerCatalog = indexCatalogById<AgentToolDefinition>({ catalog: [
+  { name: CREATE, description: "Add a named content publishing peer such as a staging site. Provide its label, base URL and remote workspace ID. The operator enters the publishing API key in the secure credential form. Use publish_content_connect for the keyless live destination handshake.",
+    authorization: { permission: PERMISSION }, sideEffects: "mutates-durable-state",
+    inputSchema: { type: "object", additionalProperties: false, required: ["label", "baseUrl", "remoteWorkspaceId"], properties: {
+      label: { type: "string" }, baseUrl: { type: "string" }, remoteWorkspaceId: { type: "string" },
+    } }, inputExample: { label: "Staging", baseUrl: "https://staging.example.test", remoteWorkspaceId: "staging-site" } },
+  { name: ROTATE, description: "Replace the API key stored for a named publishing peer. Pass its peerId from publish_content_list_peers. To move the peer, include the new base URL or remote workspace ID. The operator enters a replacement key in the secure form for the displayed destination.",
+    authorization: { permission: PERMISSION }, sideEffects: "mutates-durable-state",
+    inputSchema: { type: "object", additionalProperties: false, required: ["peerId"], properties: {
+      ...selector, baseUrl: { type: "string", description: "New destination URL; omit to keep the current address." },
+      remoteWorkspaceId: { type: "string", description: "New remote workspace ID; omit to keep the current workspace." },
+    } }, inputExample: { peerId: "example-peer" } },
   { name: RENAME, description: "Change the label of a named publishing peer. Its saved credential and address stay in place.",
     authorization: { permission: PERMISSION }, sideEffects: "mutates-durable-state",
     inputSchema: { type: "object", additionalProperties: false, required: ["peerId", "label"], properties: { ...selector, label: { type: "string" } } },
@@ -34,12 +49,31 @@ function authorizePeer({ ports, ctx }: { ports: Ports; ctx: ToolExecutionContext
   });
 }
 
+const PEER_INPUT_REASONS: ReadonlyMap<number, string> = new Map([
+  [400, "Check that the publishing peer label is non-empty and within the allowed length."],
+  [404, "The publishing peer was not found. Use publish_content_list_peers to find its ID."],
+  [409, "That publishing peer label is already in use. Choose a different label."],
+]);
+
+/** Keep expected route refusals actionable without exposing route bodies to the model. */
+async function withPeerInputRefusals<T>({ run }: { run: () => T | Promise<T> }): Promise<T> {
+  try {
+    return await run();
+  } catch (error) {
+    const message = error instanceof RouteRefusalError ? PEER_INPUT_REASONS.get(error.response.status) : undefined;
+    if (message) throw new ToolInputError({ message }, { cause: error });
+    throw error;
+  }
+}
+
 async function renamePeer({ ports, ctx }: { ports: Ports; ctx: ToolExecutionContext }) {
   const input = requireInputRecord({ input: ctx.input });
   const peerId = requireString({ input, key: "peerId" });
   const label = requireString({ input, key: "label" });
   ctx.signal.throwIfAborted();
-  const result = await peerUpdateRoute.handle({ input: { peerId, fields: { label } }, deps: ports, authorize: authorizePeer({ ports, ctx }) });
+  const result = await withPeerInputRefusals({ run: () => peerUpdateRoute.handle({
+    input: { peerId, fields: { label } }, deps: ports, authorize: authorizePeer({ ports, ctx }),
+  }) });
   if (!result.ok) throw new ToolInputError({ message: "Could not rename the publishing peer." });
   ctx.noteDurableChange?.();
   // The browser summary carries a masked key and full address. Chat needs only the label and status.
@@ -59,7 +93,7 @@ async function deletePeer({ ports, ctx, surfaces }: { ports: Ports; ctx: ToolExe
   } }, options);
   if (!decision.confirmed) return { deleted: false, reason: decision.reason };
   ctx.signal.throwIfAborted();
-  const result = await peerDeleteRoute.handle({ input: { peerId }, deps: ports, authorize });
+  const result = await withPeerInputRefusals({ run: () => peerDeleteRoute.handle({ input: { peerId }, deps: ports, authorize }) });
   if (!result.ok) throw new ToolInputError({ message: "Could not remove the publishing peer." });
   ctx.noteDurableChange?.();
   return { deleted: true };
@@ -70,7 +104,11 @@ export function contributeNamedPublishPeerTools(_required = {}, _optional = {}):
     const ports = namedPeerMutationPorts({ deps });
     return buildDomainRegistrations({
       domain: DOMAIN, catalogModule: "server/runtime/composition/named-publish-peer-tools.ts", catalog: namedPublishPeerCatalog, metadata: namedPublishPeerMetadata, derivedRisk: risk,
-      handlers: { [RENAME]: ctx => renamePeer({ ports, ctx }), [DELETE]: (ctx, options) => deletePeer({ ports, ctx, surfaces }, options) },
+      handlers: {
+        [CREATE]: (ctx, options) => requestPeerCredential({ deps, surfaces, ctx, mode: "create", authorize: authorizePeer({ ports, ctx }) }, options),
+        [ROTATE]: (ctx, options) => requestPeerCredential({ deps, surfaces, ctx, mode: "rotate", authorize: authorizePeer({ ports, ctx }) }, options),
+        [RENAME]: ctx => renamePeer({ ports, ctx }), [DELETE]: (ctx, options) => deletePeer({ ports, ctx, surfaces }, options),
+      },
     });
   } };
 }

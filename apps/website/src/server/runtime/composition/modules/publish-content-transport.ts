@@ -51,6 +51,7 @@ function peerWriteDeps({ deps }: { deps: Pick<PublishContentRouteDeps, "publishC
 export function namedPeerMutationPorts({ deps }: { deps: Parameters<typeof peerWriteDeps>[0]["deps"] & Pick<PublishContentRouteDeps, "workspaceId" | "authorize"> }, _optional = {}) {
   return {
     ...adminRoutePortsWithoutEntity({ deps }), peerErrors: PEER_ERRORS,
+    createPeer: (input: Parameters<typeof createPublishContentPeer>[0]["input"]) => createPublishContentPeer({ deps: peerWriteDeps({ deps }), input }),
     updatePeer: (input: Parameters<typeof updatePublishContentPeer>[0]["input"]) => updatePublishContentPeer({ deps: peerWriteDeps({ deps }), input }),
     deletePeer: (input: { workspaceId: string; id: string }) => deletePublishContentPeer({ deps: { repo: deps.publishContentPeerRepo }, input }),
   };
@@ -63,9 +64,7 @@ export const registerPublishContentPeerRoutes: PublishContentRouteRegistrar = ({
   const mount = adminRouteMountOptions({ operation: "routes/publish-content/route-helpers", authorization: "guarded" });
   const listPeers = (input: { workspaceId: string }, _o: Record<string, never> = {}) => listPublishContentPeers({ deps: { repo: deps.publishContentPeerRepo }, input });
   mountAdminJsonRoute({ app, errors, spec: peerListRoute, deps: { ...base, listPeers } }, mount);
-  const createPeer = (input: Parameters<typeof createPublishContentPeer>[0]["input"], _o: Record<string, never> = {}) =>
-    createPublishContentPeer({ deps: peerWriteDeps({ deps }), input });
-  mountAdminJsonRoute({ app, errors, spec: peerCreateRoute, deps: { ...base, createPeer } }, mount);
+  mountAdminJsonRoute({ app, errors, spec: peerCreateRoute, deps: base }, mount);
   mountAdminJsonRoute({ app, errors, spec: peerUpdateRoute, deps: base }, mount);
   mountAdminJsonRoute({ app, errors, spec: peerDeleteRoute, deps: base }, mount);
 };

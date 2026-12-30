@@ -7,15 +7,17 @@
     },
     "POST /api/admin/v1/api-keys": {
       "chatless": "secret-once",
-      "note": "The newly issued bearer secret is shown once to the authenticated operator. Principal preparation and token revocation are separately tracked gaps."
+      "note": "The newly issued bearer secret is shown once to the authenticated operator. Principal preparation and token revocation are tracked separately."
     },
     "POST /api/admin/v1/api-keys/:id/revoke": {
       "gap": "no tool revokes an API key",
       "issue": "TOVU-PARITY-POST-API-KEYS-ID-REVOKE"
     },
     "POST /api/admin/v1/api-keys/principals": {
-      "gap": "no tool creates an API-key principal",
-      "issue": "TOVU-PARITY-POST-API-KEYS-PRINCIPALS"
+      "tools": [
+        "admin.prepare_api_key_principal"
+      ],
+      "note": "Uses the authenticated admin tab so the route still enforces the session-credential requirement."
     },
     "POST /api/admin/v1/assistant/ag-ui-run": {
       "chatless": "streaming-transport"
@@ -382,8 +384,10 @@
       ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/assistant/execution/models": {
-      "gap": "No tool discovers models against the selected saved provider credential. Pasting a new bearer key is separately human-only.",
-      "issue": "TOVU-PARITY-POST-ASSISTANT-EXECUTION-MODELS"
+      "tools": [
+        "assistant_list_saved_provider_models"
+      ],
+      "note": "For a saved provider. A new key is entered on the AI Assistant screen."
     },
     "POST /api/admin/v1/workspaces/:workspaceId/assistant/execution/test-agent": {
       "tools": [
@@ -577,9 +581,9 @@
     },
     "POST /api/admin/v1/workspaces/:workspaceId/fs-files/folder-picker": {
       "chatless": "human-act",
-      "reason": "The operator selects an approved directory using the native operating-system dialog.",
+      "reason": "The operator selects a directory using the native operating-system dialog.",
       "assistedBy": [
-        "assistant_admin_screen_link"
+        "admin.choose_working_folder"
       ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/integrations/subscriptions": {
@@ -1058,12 +1062,17 @@
       ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/policies/:policyId/permissions": {
-      "gap": "no tool adds a permission to a custom policy (identity_policy_update only renames)",
-      "issue": "TOVU-PARITY-POST-POLICIES-POLICYID-PERMISSIONS"
+      "tools": [
+        "identity_policy_add_permission"
+      ],
+      "note": "Uses the admin route's checks for issuer authority, reserved permissions and mutable policies."
     },
     "DELETE /api/admin/v1/workspaces/:workspaceId/policies/:policyId/permissions/:policyPermissionId": {
-      "gap": "no tool removes a permission from a custom policy",
-      "issue": "TOVU-PARITY-DELETE-POLICIES-POLICYID-PERMISSIONS-POLICYPERMISSIONID"
+      "tools": [
+        "admin.request_policy_permission_removal",
+        "page.click"
+      ],
+      "note": "The admin action opens the Remove permission dialog. The grant is removed only after a person confirms there or approves the deletion card for the assistant's click."
     },
     "GET /api/admin/v1/workspaces/:workspaceId/posts": {
       "tools": [
@@ -1208,8 +1217,10 @@
       ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/publish-content/peers": {
-      "gap": "no tool adds a named publish peer with its own credential (publish_content_connect covers only the live destination)",
-      "issue": "TOVU-PARITY-POST-PUBLISH-CONTENT-PEERS"
+      "tools": [
+        "publish_content_create_peer"
+      ],
+      "note": "The operator enters the key through the existing secure credential exchange."
     },
     "DELETE /api/admin/v1/workspaces/:workspaceId/publish-content/peers/:peerId": {
       "tools": [
@@ -1217,9 +1228,11 @@
       ]
     },
     "PATCH /api/admin/v1/workspaces/:workspaceId/publish-content/peers/:peerId": {
-      "gap": "Changing the peer connection and stored credential still needs the protected admin form.",
-      "note": "Rename is available through publish_content_rename_peer.",
-      "issue": "TOVU-PARITY-PATCH-PUBLISH-CONTENT-PEERS-PEERID"
+      "tools": [
+        "publish_content_rename_peer",
+        "publish_content_rotate_peer_key"
+      ],
+      "note": "The rotation form binds the replacement key to the displayed address and remote workspace. It saves any destination changes with the privately entered key."
     },
     "POST /api/admin/v1/workspaces/:workspaceId/publish-content/peers/:peerId/pull": {
       "tools": [
@@ -1346,8 +1359,9 @@
       ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/settings/definitions": {
-      "gap": "no tool registers/renames/retypes/tombstones a site-owned setting definition",
-      "issue": "TOVU-PARITY-POST-SETTINGS-DEFINITIONS"
+      "gap": "No chat tool supports permanent removal of a site-owned setting definition.",
+      "issue": "TOVU-PARITY-POST-SETTINGS-DEFINITIONS",
+      "note": "settings_write_definition supports registering, renaming, retyping and deprecating site-owned definitions."
     },
     "GET /api/admin/v1/workspaces/:workspaceId/settings/effective": {
       "tools": [
@@ -1708,9 +1722,10 @@
     },
     "PUT /api/admin/v1/workspaces/:workspaceId/system/assistant-full-cli": {
       "chatless": "human-act",
-      "reason": "Only the owner can acknowledge and change the full CLI grant.",
+      "reason": "Only the owner can acknowledge and change the full CLI grant. Chat reuses the existing owner confirmation for one agent's personal MCP setting.",
       "assistedBy": [
-        "assistant_admin_screen_link"
+        "assistant_admin_screen_link",
+        "admin.set_agent_personal_mcp"
       ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/system/assistant-live-chats": {
@@ -1928,8 +1943,11 @@
       ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/users/:principalId/reset-password": {
-      "gap": "no tool resets another user's password (needs an in-chat secret form so the password never reaches the model)",
-      "issue": "TOVU-PARITY-POST-USERS-PRINCIPALID-RESET-PASSWORD"
+      "chatless": "human-act",
+      "reason": "The operator types and submits the new password in the existing private Users form.",
+      "assistedBy": [
+        "admin.open_user_password_reset"
+      ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/users/:principalId/roles": {
       "tools": [
@@ -2763,6 +2781,37 @@
       "surface": "frontend",
       "watch": "ineligible"
     },
+    "frontend:admin.open_user_password_reset": {
+      "toolId": "admin.open_user_password_reset",
+      "input": { "principalId": "editor-user" },
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "frontend:admin.request_policy_permission_removal": {
+      "toolId": "admin.request_policy_permission_removal",
+      "input": { "policyId": "editorial-policy", "policyPermissionId": "post-write-grant" },
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "frontend:admin.prepare_site_owner_setup": {
+      "toolId": "admin.prepare_site_owner_setup",
+      "input": { "name": "studio" },
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "frontend:admin.prepare_api_key_principal": {
+      "toolId": "admin.prepare_api_key_principal",
+      "input": { "displayName": "Build service" },
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "frontend:admin.choose_working_folder": {
+      "toolId": "admin.choose_working_folder",
+      "input": {},
+      "surface": "frontend",
+      "watch": "ineligible",
+      "note": "Opens the same local, authenticated folder dialog as the composer. Only the person can choose a directory."
+    },
     "frontend:admin.capture_screenshot": {
       "toolId": "admin.capture_screenshot",
       "input": {},
@@ -2778,6 +2827,13 @@
       },
       "surface": "frontend",
       "watch": "ineligible"
+    },
+    "frontend:admin.set_agent_personal_mcp": {
+      "toolId": "admin.set_agent_personal_mcp",
+      "input": { "agentId": "codex", "enabled": false },
+      "surface": "frontend",
+      "watch": "ineligible",
+      "note": "Uses the signed-in owner's settings controller and the same human confirmation when enabling access."
     },
     "frontend:chat.cancel_run": {
       "toolId": "chat.cancel_run",
@@ -3116,9 +3172,10 @@
     "request:features/ai-assistant/api/ai-assistant-api.ts|POST|/workspaces/${WORKSPACE_ID}/assistant/execution/models|4f53cda18c2b#stored-credential": {
       "transport": "legacy",
       "action": "Discover available models using the stored credential",
-      "gap": "No tool discovers models against the selected saved provider credential. Pasting a new bearer key is separately human-only.",
-      "issue": "TOVU-PARITY-POST-ASSISTANT-EXECUTION-MODELS",
-      "watch": "needs-binding"
+      "toolId": "assistant_list_saved_provider_models",
+      "input": { "credential": "admin" },
+      "surface": "server",
+      "watch": "protected-needs-binding"
     },
     "request:features/ai-assistant/api/ai-assistant-api.ts|POST|/workspaces/${WORKSPACE_ID}/assistant/execution/test-agent|4f53cda18c2b": {
       "transport": "legacy",
@@ -3420,9 +3477,12 @@
     "request:features/sites/api/sites-api.ts|POST|/workspaces/${WORKSPACE_ID}/system/sites|4f53cda18c2b#owner-setup": {
       "transport": "legacy",
       "action": "Create site with initial owner or connection options",
-      "gap": "The create tool cannot perform the credential-free preparation for the optional first-owner/bootstrap configuration.",
-      "issue": "TOVU-PARITY-SITES-CREATE-WITH-SETUP",
-      "watch": "needs-binding"
+      "chatless": "human-act",
+      "reason": "The tool prepares the site name in the New site form. The operator enters the initial password and submits that form. Provider credentials use their existing secure settings after setup.",
+      "assistedBy": [
+        "admin.prepare_site_owner_setup"
+      ],
+      "watch": "ineligible"
     },
     "request:features/sites/api/sites-api.ts|POST|/workspaces/${WORKSPACE_ID}/system/sites|4f53cda18c2b#site-only": {
       "transport": "legacy",
@@ -3552,9 +3612,8 @@
     "request:features/sites/hooks/site-transfer-dependencies.hooks.ts|POST|SHARES|4f53cda18c2b#include-saved-keys": {
       "transport": "legacy",
       "action": "Create share including saved keys",
-      "gap": "Portable tool exports exclude saved keys. The protected preparation for an export including saved keys has no matching variant.",
-      "issue": "TOVU-PARITY-SITE-SHARE-CREDENTIAL-EXPORT",
-      "watch": "protected-needs-binding"
+      "chatless": "intentional:Site exports exclude saved keys. The production capture port refuses them and the Export tab has no credential export control.",
+      "watch": "ineligible"
     },
     "request:features/sites/hooks/site-transfer-dependencies.hooks.ts|POST|SHARES|4f53cda18c2b#poll": {
       "transport": "legacy",

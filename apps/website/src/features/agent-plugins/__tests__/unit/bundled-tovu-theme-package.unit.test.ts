@@ -382,6 +382,20 @@ test("draft homepage is previewed by entry id before / is checked", async () => 
   }
 });
 
+test("a local-folder preview sets the scope before the choice and renders only the staged copy", async () => {
+  const partB = partBOf(await themeSkill());
+  const scope = partB.slice(0, partB.indexOf("## Survey"));
+  assert.match(scope, /preview only.*draft or design review/i);
+  assert.match(scope, /no moves or replacements of existing entries, no menu changes, no theme switch and no local publication/i);
+  const choice = headingSlice(partB, "## B1", "## What this job");
+  assert.match(choice, /preview-only.*description[^.]*no live changes/i);
+  const finish = headingSlice(partB, "## B4", "# Part C");
+  assert.match(finish, /web_screenshot_page \{ entryId, themeId \}/);
+  assert.match(finish, /web_screenshot_page \{ sitePath, themeId \}/);
+  assert.match(finish, /never activate just to verify/i);
+  assert.match(await importHostMapping(), /In preview-only scope, create new drafts at free addresses/);
+});
+
 test("the theme plugin keeps the versioned import recipe", async () => {
   const plugin = JSON.parse(await readFile(path.join(PLUGINS_ROOT, "tovu-theme", "plugin.json"), "utf8"));
   assert.equal(plugin.version, "1.1.5");

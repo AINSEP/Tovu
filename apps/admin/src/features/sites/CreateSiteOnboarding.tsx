@@ -1,3 +1,4 @@
+import { useSiteOwnerSetupChat } from "./hooks/site-owner-setup-chat.hooks";
 import { agentHandle } from "@jini-ai/core/agent-handles";
 import { SecretInput } from "@jini-ai/admin/shell/components/SecretInput/SecretInput";
 import { InfoTip } from "@jini-ai/ui/admin-widgets";
@@ -286,6 +287,7 @@ function AdminLoginSection({ controller }: Pick<CreateSiteOnboardingProps, "cont
 }
 
 export function CreateSiteOnboarding({ controller, onCancel }: CreateSiteOnboardingProps, _optional = {}) {
+  useSiteOwnerSetupChat({ controller });
   return (
     <form
       className="onboarding"

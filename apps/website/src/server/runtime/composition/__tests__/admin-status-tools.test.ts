@@ -614,3 +614,160 @@ test("chat can preview site-key reset impact without disclosing a signing secret
   assertNoPartOf(result, SITE_KEY_HEX, 6);
   assert.deepEqual(await call("system_get_site_key_status"), before);
 });
+
+test("discovering provider models uses only the chosen saved credential and the screen permission", async () => {
+  const endpoint = "https://models.example.test/v1";
+  const visitorEndpoint = "https://visitor-models.example.test/v1";
+  const attempted: string[] = [];
+  const { call, deps, principalId, secrets } = await harness(routeDeps => {
+    Object.assign(routeDeps, {
+      siteAssistantSecretSealer: { open: (...args: Parameters<AesGcmSecretSealer["open"]>) => decrypt(...args) },
+      listSavedProviderModels: async ({ baseUrl, apiKey }: { baseUrl: string; apiKey: string }) => {
+        attempted.push(baseUrl);
+        return { ok: true, models: [{ id: "model-available" }, { id: apiKey }] };
+      },
+    });
+  });
+  function decrypt(...args: Parameters<AesGcmSecretSealer["open"]>) {
+    return secrets.sealer.open(...args);
+  }
+  const newValue = () => crypto.randomUUID();
+  const scope = { workspaceId: deps.workspaceId, principalId };
+  await setExecutionCredential({ repo: deps.adminExecutionCredentialRepo, ...secrets },
+    { ...scope, protocol: "openai", model: "saved-admin-model", baseUrl: endpoint, apiKey: newValue() });
+  await setSiteAssistantCredential({ repo: deps.siteAssistantCredentialRepo, ...secrets },
+    { workspaceId: deps.workspaceId, provider: "openai", model: "saved-site-model", baseUrl: visitorEndpoint, apiKey: newValue() });
+  const tool = "assistant_list_saved_provider_models";
+  await assert.rejects(() => call(tool, "nobody", { credential: "admin" }), /not authorized for 'admin\.assistant\.manage'/);
+  await assert.rejects(() => call(tool, principalId, { credential: "admin", baseUrl: visitorEndpoint }), /baseUrl/);
+  await assert.rejects(() => call(tool, principalId), /credential/);
+  assert.deepEqual(attempted, []);
+  for (const credential of ["admin", "visitor"] as const) {
+    assert.deepEqual(await call(tool, principalId, { credential }), { ok: true, models: ["model-available"] });
+  }
+  assert.deepEqual(attempted, [endpoint, visitorEndpoint]);
+});
+
+test("chat can register, rename, retype and deprecate a site setting definition within the route permission", async () => {
+  const { call, deps, principalId } = await harness();
+  const namespace = "site.news";
+  const definition = { namespace, key: "banner", op: "register", schemaJson: { type: "string" }, defaultJson: "Welcome", scopes: ["workspace"] };
+  const tool = "settings_write_definition";
+  await assert.rejects(() => call(tool, "nobody", definition), /settings\.definitions\.manage/);
+  await assert.rejects(() => call(tool, principalId, { ...definition, ownerKind: "core" }), /ownerKind/);
+  await assert.rejects(() => call(tool, principalId, { ...definition, namespace: "site.assistant" }), /code-owned/);
+  await assert.rejects(() => call(tool, principalId, { ...definition, secret: true }), /secret/);
+  assert.deepEqual(await call(tool, principalId, definition), { applied: [{ key: "site.news.banner", op: "register", status: "applied" }] });
+  await call(tool, principalId, { namespace, key: "banner", op: "rename", newNamespace: namespace, newKey: "announcement" });
+  const address = { namespace, key: "announcement", workspaceId: deps.workspaceId };
+  assert.equal((await deps.settingsRepo.findActiveDefinition(address))?.defaultValue, "Welcome");
+  const retype = { namespace, key: "announcement", op: "retype", schemaJson: { type: "number" }, defaultJson: 10 };
+  await assert.rejects(() => call(tool, principalId, { ...retype, defaultJson: "ten" }), /defaultJson/);
+  await call(tool, principalId, retype);
+  const active = await deps.settingsRepo.findActiveDefinition(address);
+  assert.ok(active);
+  assert.equal(active.defaultValue, 10);
+  await assert.rejects(() => call(tool, principalId, { namespace, key: "unknown", op: "deprecate" }), /was not found/);
+  await assert.rejects(() => call(tool, principalId, { namespace, key: "announcement", op: "tombstone" }), /tombstone/);
+  await call(tool, principalId, { namespace, key: "announcement", op: "deprecate" });
+  const saved = await deps.settingsRepo.findDefinitionBySettingId({ settingId: active.settingId, version: active.version });
+  assert.equal(saved?.status, "deprecated");
+});
+
+test("creating and rotating a named publish peer use the existing private credential exchange", async () => {
+  const { call, deps, principalId, surfaceExchanges } = await harness();
+  const create = "publish_content_create_peer";
+  const rotate = "publish_content_rotate_peer_key";
+  const target = { label: "Preview destination", baseUrl: "https://preview.example.test", remoteWorkspaceId: "preview-workspace" };
+  const submitted = crypto.randomUUID();
+  const noCard = { emitSurface: async () => assert.fail("the tool must refuse before opening a card") };
+  await assert.rejects(() => call(create, "nobody", target, noCard), /publish_content\.apply/);
+  await assert.rejects(() => call(create, principalId, { ...target, apiKey: submitted }, noCard), /apiKey/);
+  const answer = (token: string | null, beforeAnswer: () => void | Promise<void>) => {
+    let seen = false;
+    return { emitSurface: async (surface: unknown) => {
+      assert.equal(JSON.stringify(surface).includes(submitted), false);
+      if (seen) return;
+      seen = true;
+      await beforeAnswer();
+      const params = token === null ? { __dismissed: true } : { token };
+      const binding = { exchangeId: "exchange-1", principalId, params };
+      assert.equal(surfaceExchanges.deliver(binding, { toolId: create }).ok, false);
+      assert.equal(surfaceExchanges.deliver(binding, { toolId: "credential_save" }).ok, true);
+    } };
+  };
+  const empty = async () => { assert.deepEqual(await deps.publishContentPeerRepo.listByWorkspace({ workspaceId: deps.workspaceId }), []); };
+  const cancelled = await call(create, principalId, target, answer(null, empty));
+  assert.equal(cancelled.status, "cancelled");
+  await empty();
+  const result = await call(create, principalId, target, answer(submitted, empty));
+  assert.deepEqual(Object.keys(result.peer).sort(), ["hasSavedKey", "id", "label"]);
+  assert.equal(result.peer.label, target.label);
+  const address = { workspaceId: deps.workspaceId, id: result.peer.id };
+  const original = await deps.publishContentPeerRepo.findById(address);
+  assert.ok(original?.sealed);
+  const next = await call(rotate, principalId, { peerId: address.id }, answer(crypto.randomUUID(), async () => {
+    assert.deepEqual(await deps.publishContentPeerRepo.findById(address), original);
+  }));
+  assert.deepEqual(next.peer, result.peer);
+  const updated = await deps.publishContentPeerRepo.findById(address);
+  assert.ok(updated?.sealed);
+  assert.notDeepEqual(updated.sealed, original.sealed);
+  assert.equal(updated.baseUrl, original.baseUrl);
+
+  const stale = await call(rotate, principalId, { peerId: address.id }, answer(crypto.randomUUID(), async () => {
+    await call("publish_content_rename_peer", principalId, { peerId: address.id, label: "Renamed while open" });
+  }));
+  assert.equal(stale.status, "failed");
+  assert.match(stale.reason, /changed while/);
+  assert.deepEqual((await deps.publishContentPeerRepo.findById(address))?.sealed, updated.sealed);
+});
+
+test("adding a policy permission uses the same grant and reserved-permission checks as the admin route", async () => {
+  const { call, deps, principalId } = await harness();
+  const { policy } = await call("identity_policy_create", principalId, { name: "Review access" });
+  const toolId = "identity_policy_add_permission";
+  const input = { policyId: policy.id, permission: "content.read", resourceType: "post" };
+  const address = { workspaceId: deps.workspaceId, policyId: policy.id };
+  await assert.rejects(() => call(toolId, "nobody", input), /role\.manage/);
+  await assert.rejects(() => call(toolId, principalId, { ...input, permission: "publish.backstop" }), /reserved/);
+  await assert.rejects(() => call(toolId, principalId, { ...input, permission: "unregistered.example" }), /unregistered\.example/);
+  assert.deepEqual(await deps.policyPermissionRepo.listByPolicyId(address), []);
+  const { policyPermission } = await call(toolId, principalId, input);
+  assert.equal(policyPermission.permission, "content.read");
+  assert.equal(policyPermission.resourceType, "post");
+  assert.deepEqual((await deps.policyPermissionRepo.listByPolicyId(address)).map(row => row.id), [policyPermission.id]);
+});
+
+test("moving a named publishing peer requires a key entered for the new destination", async () => {
+  const { call, principalId, id, repo, selected, surfaceExchanges } = await namedPeerHarness();
+  const original = await repo.findById(selected);
+  assert.ok(original?.sealed);
+  const tool = "publish_content_rotate_peer_key";
+  const input = { peerId: id, baseUrl: "https://review.example.test", remoteWorkspaceId: "preview-workspace" };
+  const replacement = crypto.randomUUID();
+  const respond = (save: boolean) => {
+    let opened = false;
+    return { emitSurface: async (surface: unknown) => {
+      if (opened) return;
+      opened = true;
+      const card = JSON.stringify(surface);
+      assert.ok(card.includes(input.baseUrl));
+      assert.ok(card.includes(input.remoteWorkspaceId));
+      assert.equal(card.includes(replacement), false);
+      assert.deepEqual(await repo.findById(selected), original);
+      const params = save ? { token: replacement } : { __dismissed: true };
+      assert.equal(surfaceExchanges.deliver({ exchangeId: "exchange-1", principalId, params }, { toolId: "credential_save" }).ok, true);
+    } };
+  };
+  const cancelled = await call(tool, principalId, input, respond(false));
+  assert.equal(cancelled.status, "cancelled");
+  assert.deepEqual(await repo.findById(selected), original);
+  const result = await call(tool, principalId, input, respond(true));
+  assert.equal(result.status, "saved");
+  assert.deepEqual(Object.keys(result.peer).sort(), ["hasSavedKey", "id", "label"]);
+  const saved = await repo.findById(selected);
+  assert.equal(saved?.baseUrl, input.baseUrl);
+  assert.equal(saved?.remoteWorkspaceId, input.remoteWorkspaceId);
+  assert.notDeepEqual(saved?.sealed, original.sealed);
+});

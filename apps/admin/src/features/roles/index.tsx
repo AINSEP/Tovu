@@ -1,6 +1,7 @@
 import { Roles as RolesScreen } from "@jini-ai/admin/roles/Roles";
 import type { RolesController } from "@jini-ai/admin/roles/hooks/use-roles.hooks";
 import { useWiredRoles } from "./hooks/use-wired-roles.hooks";
+import { usePolicyPermissionChat } from "./hooks/policy-permission-chat.hooks";
 import { goToRolesTab } from "./roles-host-binding";
 
 /**
@@ -19,5 +20,10 @@ const USERS_HREF = "/admin/users";
  *  `ApiError` port, locale hook), the `?tab=` navigation and the users route. `useRolesHook` stays
  *  overridable so a test can drive the markup with a fake controller. */
 export function Roles({ tabId, useRolesHook = useWiredRoles }: { tabId?: string | null; useRolesHook?: () => RolesController } = {}) {
-  return <RolesScreen tabId={tabId} useRolesHook={useRolesHook} goToTab={goToRolesTab} usersHref={USERS_HREF} />;
+  function useRolesWithChatActions() {
+    const controller = useRolesHook();
+    usePolicyPermissionChat({ controller });
+    return controller;
+  }
+  return <RolesScreen tabId={tabId} useRolesHook={useRolesWithChatActions} goToTab={goToRolesTab} usersHref={USERS_HREF} />;
 }

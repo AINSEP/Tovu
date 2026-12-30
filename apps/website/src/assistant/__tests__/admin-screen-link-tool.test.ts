@@ -178,8 +178,18 @@ test("the assistant can find an admin panel by its tab name without knowing the 
 
   assert.ok(result.screens.length <= 5, "the search returns a shortlist");
   assert.equal(result.screens[0]?.id, "providers");
-  assert.equal(result.screens[0]?.path, "/admin/addons/integrations");
+  assert.equal(result.screens[0]?.path, "/admin/addons/integrations?tab=external-mcp");
   assert.match(result.screens[0]?.description ?? "", /External MCP/);
   assert.deepEqual(await call(handler, { query: "unmatchablequartzterm" }), { screens: [] });
   await assert.rejects(() => call(handler, { query: "external MCP", path: "settings" }), ToolInputError);
+});
+
+test("finds a setting by its field name and opens the tab that contains the field", async () => {
+  for (const [query, path] of [
+    ["custom accent color", "/admin/admin-ui?tab=appearance"],
+    ["sender From address", "/admin/email?tab=sender"],
+  ]) {
+    const result = await call(buildHandlerWithEnv({}), { query }) as { screens: { path: string }[] };
+    assert.equal(result.screens[0]?.path, path, query);
+  }
 });
