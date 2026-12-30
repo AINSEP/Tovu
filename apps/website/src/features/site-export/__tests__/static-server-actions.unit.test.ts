@@ -79,7 +79,11 @@ test("static hosts and folders disable scripted search and on-site checkout but 
     assert.match(output, /<form[^>]*\binert\b[^>]*>.*Buy now/);
     assert.doesNotMatch(output, /data-site-search-open|data-commerce-checkout|data-orders-url|\/commerce\/checkout\.js/);
   }
-  for (const url of ["/api/search", "/api/commerce/v1/workspaces/:workspaceId/orders"]) {
+  for (const url of [
+    "/api/search",
+    "/api/commerce/v1/workspaces/:workspaceId/orders",
+    "/api/commerce/v1/workspaces/:workspaceId/orders/:orderId/pay",
+  ]) {
     assert.ok(folder.droppedReferences.some(reference => reference.url === url), `folder names ${url}`);
     assert.ok(published.consentWarning?.includes(url), `publish names ${url}`);
   }
