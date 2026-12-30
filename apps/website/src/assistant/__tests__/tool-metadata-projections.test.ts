@@ -21,6 +21,10 @@ const priorBaseline = JSON.parse(readFileSync(new URL('./fixtures/tool-metadata.
 
 // Pin the new admin parity projections alongside the existing fixture, which still checks every old key.
 const addedAdminProjections = [
+  ['system_ensure_site_key', 'initialize setup generate site key encryption',
+    'Can you set up the encryption key for this site?', { class: 'edit', confirmation: 'direct' }],
+  ['system_preview_site_key_reset', 'preview site key reset start fresh impact credentials signing',
+    'What would I lose if I reset the site key?', { class: 'read', confirmation: 'direct' }],
   ['plugins_get_preview_status', 'plugin draft analysis preview enabled status',
     'Is the content analysis plugin ready to preview drafts?', { class: 'read', confirmation: 'direct' }],
   ['deployment_list_publish_destinations', 'previous publish destination deployment history picker',
