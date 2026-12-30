@@ -89,7 +89,7 @@ async function registerCapabilityTools({ deps, registry, reporter }: Pick<Extens
       workspaceId: deps.workspaceId,
       postRead: { readRequired: async (input, _options = {}) => {
         const post = await deps.postRepo.findById(input);
-        if (!post) throw new ToolInputError({ message: "The requested post or page was not found. Use content_post_search to find an existing entry ID." });
+        if (!post) throw new ToolInputError({ message: `The requested post '${input.id}' was not found. Use content_post_search to find an existing post or page ID.` });
         return post;
       } },
       discoverPlugins: deps.discoverPlugins,
