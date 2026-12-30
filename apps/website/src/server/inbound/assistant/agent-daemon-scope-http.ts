@@ -11,7 +11,8 @@ import { admittedToolSources, stopRunsForToolAccessChange, type createAgentExecu
 import { frontendRequestRoutes, agentRoutes, componentCatalogRoutes, delegatedToolRoutes, messageRelayRoutes, runRoutes, toolCatalogRoutes, runToolRefreshRoutes, RUN_FEDERATED_TOOLS_PATH, type createFrontendControl, type RunStartHandler, type RunMessageRequest, type DelegatedToolExecuteRequest } from "@jini-ai/daemon/http";
 import { bearerTokenFromHeader, type RouteErrorPorts, type RouteHostContext } from "@jini-ai/core/contracts/server";
 import { publishJobRecoveryMessage } from "@jini-ai/devops/deploy";
-import { RUN_PRINCIPAL_HEADER, createRunScopedCredentials, createRunOwnerRegistry, DELEGATED_TOOL_CALLS_PATH, requireAgentDaemonToken, requireRunOwnership, createOwnedRunListHandler, FEDERATED_TOOL_ID_PREFIX } from "#src/assistant/daemon-access";
+import { RUN_PRINCIPAL_HEADER, createRunScopedCredentials, createRunOwnerRegistry, DELEGATED_TOOL_CALLS_PATH, requireAgentDaemonToken, requireRunOwnership, createOwnedRunListHandler } from "#src/assistant/daemon-access";
+import { FEDERATED_TOOL_ID_PREFIX } from "#src/contracts/core/federated-tool-catalog";
 import { constrainPrincipalToReadOnlyTools } from "#src/assistant/read-only-tool-constraint";
 import { createToolCatalogFor, discoveryPrincipalResolver } from "#src/assistant/tool-catalog-principal-scope";
 import { delegatedToolErrorDisclosure } from "#src/assistant/tool-recovery-preset";
