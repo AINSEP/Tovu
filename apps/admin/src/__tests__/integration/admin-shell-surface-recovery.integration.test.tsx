@@ -7,6 +7,7 @@ import { App } from "../../App";
 import type { UseAdminSession } from "../../App.hooks";
 import { closePublishRequest, requestPublish } from "../../features/publish-content/hooks/publish-request.store";
 import { appShellApiBody } from "../app-shell-api.fixture";
+import { incidentRecords } from "../incident-log.test-helper";
 
 const fault = vi.hoisted(() => ({ dock: false }));
 
@@ -76,11 +77,10 @@ function expectLocalRecovery(
   const recovery = screen.getByText(copy);
   const reference = recovery.textContent!.match(/ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}/)?.[0];
   expect(reference).toBeDefined();
-  const incidents = logCalls.filter(([message]) => typeof message === "string" && message.startsWith("[admin] [incident] "));
-  expect(incidents).toEqual([[
-    expect.stringContaining(reference!),
-    expect.objectContaining({ errorId: reference, step: operation }),
-  ]]);
+  expect(incidentRecords({ calls: logCalls })).toEqual([expect.objectContaining({
+    level: "error", message: expect.stringContaining(reference!),
+    meta: expect.objectContaining({ errorId: reference, step: operation }),
+  })]);
 }
 
 it("contains a dock render failure and keeps the dock controls and main content interactive", async () => {

@@ -3,12 +3,15 @@ import path from "node:path";
 import { act, screen } from "@testing-library/react";
 import { createRoot, type Root } from "react-dom/client";
 import { forwardBrowserTelemetry, parseBrowserTelemetry } from "@jini-ai/cms/admin-http/routes/system/browser-telemetry";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { mountAdminRoot } from "../../admin-root";
 import { adminTelemetry } from "../../lib/browser-telemetry";
 import { FetchQueryProvider } from "../fetch-query-provider.test-helper";
+import { incidentRecords } from "../incident-log.test-helper";
 
 vi.hoisted(() => { vi.stubEnv("MODE", "production"); });
+// Cleanup restores the test mode, and the telemetry sender reads the mode on every send.
+beforeEach(() => { vi.stubEnv("MODE", "production"); });
 
 const html = readFileSync(path.resolve(__dirname, "../../../index.html"), "utf8");
 let root: Root | undefined;
@@ -66,7 +69,10 @@ it.each([false, true])("recovers above the session provider with one matching in
   expect(recovery).toHaveTextContent(`${admitted ? "Referenz" : "Reference"} ${reference}.`);
   expect(screen.getByRole("button", { name: admitted ? "Verwaltung erneut öffnen" : "Try opening admin again" })).toBeVisible();
   expect(screen.queryByText("Reload Tovu Admin")).toBeNull();
-  expect(local).toHaveBeenCalledExactlyOnceWith(expect.stringContaining(reference!), expect.objectContaining({ errorId: reference }));
+  expect(local).toHaveBeenCalledTimes(1);
+  expect(incidentRecords({ calls: local.mock.calls })).toEqual([expect.objectContaining({
+    level: "error", message: expect.stringContaining(reference!), meta: expect.objectContaining({ errorId: reference }),
+  })]);
   expect(guestReport).toHaveBeenCalledExactlyOnceWith({ code: "ADMIN_RENDER_FAILED", errorId: reference });
   expect(JSON.stringify(local.mock.calls)).not.toContain(secret);
   const expectedDelivery = ["/api/admin/v1/telemetry", expect.objectContaining({
