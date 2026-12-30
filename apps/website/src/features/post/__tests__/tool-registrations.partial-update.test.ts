@@ -315,7 +315,7 @@ test("content_post_update: a title-only patch on a bespoke-HTML page SUCCEEDS â€
   const generated = `<section data-agent-element="page-hero" data-agent-role="region"><h1>Pricing</h1></section>`;
   await seedHtmlPage(deps, postRepo, generated);
   const before = await postRepo.findById({ workspaceId: WORKSPACE_ID, id: "page-1" });
-  assert.ok(before);
+  assert.ok(before, "the seeded page is stored");
   const registrations = registrationsFor(deps);
 
   const result = (await call(tool(registrations, "content_post_update"), {

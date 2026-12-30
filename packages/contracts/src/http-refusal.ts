@@ -27,18 +27,21 @@ function safeReference({ value, secrets }: { value: string | undefined; secrets:
   return redactSecretShapes({ text: value }).text === value ? value : undefined;
 }
 
+/** The assistant's refused start names its incident `details.reportId`. */
+function reportedId({ details }: { details: unknown }, _optional = {}): string | undefined {
+  const carried = typeof details === "object" && details !== null && "reportId" in details ? details.reportId : undefined;
+  return typeof carried === "string" ? carried : undefined;
+}
+
 function fromBody({ body }: { body: unknown }, { exactSecrets = [], redact = redactForPage }: RefusalOptions = {}): RefusalDetails {
   const { code, message, errorId, requestId, details } = decodeApiError({ body }, { fallbackMessage: "" });
-  // The assistant's refused start names its incident `details.reportId`.
-  const carried = typeof details === "object" && details !== null && "reportId" in details ? details.reportId : undefined;
-  const reportId = typeof carried === "string" ? carried : undefined;
   // Mask request-specific values before pattern redaction can split a credential into fragments.
   const clean = (text: string) => redact({ text: redactSecrets({ input: text }, { exactSecrets: exactSecrets.filter((value): value is string => !!value) }) }).slice(0, MAX_REASON_CHARS) || undefined;
   return {
     code: code && /^[A-Z][A-Z0-9_]{0,63}$/.test(code) ? clean(code) : undefined,
     message: clean(message),
     errorId: safeReference({ value: errorId, secrets: exactSecrets }) ?? safeReference({ value: requestId, secrets: exactSecrets })
-      ?? safeReference({ value: reportId, secrets: exactSecrets }),
+      ?? safeReference({ value: reportedId({ details }), secrets: exactSecrets }),
   };
 }
 
