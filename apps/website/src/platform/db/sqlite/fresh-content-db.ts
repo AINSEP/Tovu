@@ -85,7 +85,6 @@ export function bootstrapFreshContentDb(
     // Owner decision 2026-11-30: 0051 widens Postgres only; record it without changing SQLite DDL.
     "0051_postgres_bigint_counters": () => {},
     "0052_personal_execution_providers": PERSONAL_EXECUTION_PROVIDERS_STATEMENTS,
-    "0053_personal_byok_harness": [], // The settings registrar creates the fresh user-only definition.
   };
   if (migrations.length !== Object.keys(operations).length ||
       migrations.some(step => !Object.hasOwn(operations, step.id))) {
