@@ -2,11 +2,11 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod/v3";
-import { refusalReason } from "../shared/refusal-reason.js";
+import { fetchDaemonText } from "../shared/refusal-reason.js";
 import { redactedFailureText } from "#src/platform/failure-text";
 import type { ToolDescriptor, ToolRegistry } from "@jini-ai/core";
 import { createRemoteToolExecutor } from "@jini-ai/daemon";
-import { fetchTextWithTimeout, ResponseLimitExceededError } from "@jini-ai/platform/fetch-with-timeout";
+import { ResponseLimitExceededError } from "@jini-ai/platform/fetch-with-timeout";
 import { buildToolCatalogQuery } from "#src/assistant/tool-catalog-query";
 import { createPrefixToolFamilyPort } from "@jini-ai/daemon/http";
 import { buildComponentCatalogQuery, chartCatalogManifests } from "#src/assistant/component-catalog-query";
@@ -112,10 +112,10 @@ type DaemonSiteToolsState = ReturnType<typeof createDaemonSiteToolsState>;
     const url = new URL(path, state.baseUrl);
     url.search = new URLSearchParams(query).toString();
     try {
-      const { response, text } = await fetchTextWithTimeout({ url, timeoutMs: 15_000,
+      const { response, text, reason } = await fetchDaemonText({ url, timeoutMs: 15_000, maxResponseBytes,
         init: { headers: { authorization: `Bearer ${state.token}` }, cache: "no-store", redirect: "error" } },
-      { ...(state.optional.fetch ? { fetch: state.optional.fetch } : {}), maxResponseBytes, strictUtf8: true });
-      if (!response.ok) throw new Error(`site catalog refused (${response.status})${refusalReason({ text }, { exactSecrets: [state.token] })}`);
+      { ...(state.optional.fetch ? { fetch: state.optional.fetch } : {}), exactSecrets: [state.token], strictUtf8: true });
+      if (!response.ok) throw new Error(`site catalog refused (${response.status})${reason}`);
       return JSON.parse(text) as unknown;
     } catch (error) {
       // JSON parser messages may quote the catalog payload.
@@ -214,8 +214,8 @@ type DaemonSiteToolsState = ReturnType<typeof createDaemonSiteToolsState>;
 
   async function preparePlugins<T>(state: DaemonSiteToolsState, { runId, body, schema }: { runId: string; body: Record<string, unknown>; schema: z.ZodType<T> }, { signal }: { signal?: AbortSignal | undefined } = {}): Promise<T> {
     const entry = live(state, { runId });
-    const { response, text } = await postPreflight(state, { body, timeoutMs: 10 * 60_000 }, { signal });
-    if (!response.ok) throw new Error(`site plugin preparation is unavailable (${response.status})${refusalReason({ text }, { exactSecrets: [state.token] })}`);
+    const { response, text, reason } = await postPreflight(state, { body, timeoutMs: 10 * 60_000 }, { signal });
+    if (!response.ok) throw new Error(`site plugin preparation is unavailable (${response.status})${reason}`);
     if (state.runs.get(runId) !== entry) throw new Error("a live run is required for site discovery");
     return schema.parse(JSON.parse(text));
   }
@@ -234,17 +234,17 @@ type DaemonSiteToolsState = ReturnType<typeof createDaemonSiteToolsState>;
       if (signal?.aborted || state.runs.get(runId) !== entry) throw error;
       reply = await send();
     }
-    if (!reply.response.ok) throw new Error(`site plugin guidance could not be recorded (${reply.response.status})${refusalReason({ text: reply.text }, { exactSecrets: [state.token] })}`);
+    if (!reply.response.ok) throw new Error(`site plugin guidance could not be recorded (${reply.response.status})${reply.reason}`);
     if (state.runs.get(runId) !== entry) throw new Error("a live run is required for site discovery");
     return commitResponse.parse(JSON.parse(reply.text));
   }
 
   /** Authenticated, bounded, uncached, no-redirect POST to the one preflight path. */
   function postPreflight(state: DaemonSiteToolsState, { body, timeoutMs }: { body: Record<string, unknown>; timeoutMs: number }, { signal }: { signal?: AbortSignal | undefined } = {}) {
-    return fetchTextWithTimeout({ url: new URL("/internal/agent-plugin-preflight", state.baseUrl), timeoutMs,
+    return fetchDaemonText({ url: new URL("/internal/agent-plugin-preflight", state.baseUrl), timeoutMs, maxResponseBytes: 1024 * 1024,
       init: { method: "POST", headers: { authorization: `Bearer ${state.token}`, "content-type": "application/json" },
         body: JSON.stringify(body), ...(signal ? { signal } : {}), cache: "no-store", redirect: "error" } },
-    { ...(state.optional.fetch ? { fetch: state.optional.fetch } : {}), maxResponseBytes: 1024 * 1024, strictUtf8: true });
+    { ...(state.optional.fetch ? { fetch: state.optional.fetch } : {}), exactSecrets: [state.token], strictUtf8: true });
   }
 
   /** The live run's principal catalog, never audited. Fails closed when the run or its catalog is gone. */

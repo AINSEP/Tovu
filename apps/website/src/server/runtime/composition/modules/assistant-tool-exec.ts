@@ -51,9 +51,8 @@ import { createPluginInstallAttachmentReader } from "../plugin-install-attachmen
 import { parseRunStartContextRef } from "#src/assistant/run-start-context";
 import type { AutomaticPluginRun, createAutomaticPluginRuns } from "@jini-ai/agent-plugins/site/automatic-agent-plugins";
 import { getAgentDef } from "@jini-ai/agent-runtime";
-import { fetchTextWithTimeout } from "@jini-ai/platform/fetch-with-timeout";
 import { DEFAULT_AGENT_ID } from "#src/server/inbound/assistant/default-agent-id";
-import { refusalReason } from "#src/server/inbound/shared/refusal-reason";
+import { fetchDaemonText } from "#src/server/inbound/shared/refusal-reason";
 import { respondToApiError } from "#src/server/error-mapping/respond";
 import { translateRetiredPluginRefs } from "#src/features/agent-plugins/bundled-catalog";
 /** Host binding: the installed yauzl SDK + agent-plugins streaming reader back the document archive guard. */
@@ -72,9 +71,9 @@ export async function publishDaemonPluginEvent(required: { runId: string; princi
   if (!token) throw new Error("daemon plugin event delivery is unavailable");
   const body = JSON.stringify(required);
   if (Buffer.byteLength(body) > 1024 * 1024) throw new Error("plugin event is too large");
-  const { response, text } = await fetchTextWithTimeout({ url: new URL(`${optional.connection?.url ?? getAgentDaemonUrl()}/internal/agent-plugin-events`), timeoutMs: 5_000,
-    init: { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body, redirect: "error" } }, { maxResponseBytes: 4 * 1024 });
-  if (!response.ok) throw new Error(`daemon plugin event delivery was refused (${response.status})${refusalReason({ text }, { exactSecrets: [token] })}`);
+  const { response, reason } = await fetchDaemonText({ url: new URL(`${optional.connection?.url ?? getAgentDaemonUrl()}/internal/agent-plugin-events`), timeoutMs: 5_000, maxResponseBytes: 4 * 1024,
+    init: { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body, redirect: "error" } }, { exactSecrets: [token] });
+  if (!response.ok) throw new Error(`daemon plugin event delivery was refused (${response.status})${reason}`);
 }
 
 type PluginPreflightPorts = {

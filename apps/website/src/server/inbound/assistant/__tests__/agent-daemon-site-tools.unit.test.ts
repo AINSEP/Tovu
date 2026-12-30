@@ -264,3 +264,14 @@ test("a tool list over the byte limit says so in plain words", async () => {
     message: "The assistant's list of tools is over the 16 MB limit. Turn off a plugin or external tool server that adds many tools.",
   });
 });
+
+test("a refused catalog retains its HTTP status when the response body breaks", async () => {
+  const host = createDaemonSiteTools({
+    baseUrl: "http://localhost:3333", token: "fixture-token", localRegistry: { list: () => [] },
+    contextFor: () => ({}),
+  }, { fetch: async () => new Response(new ReadableStream({
+    start(controller) { controller.error(new Error("response reset")); },
+  }), { status: 503 }), console: { warn() {} } });
+
+  await assert.rejects(host.start({ runId: "r", principalId: "owner" }), { message: "site catalog refused (503)" });
+});
