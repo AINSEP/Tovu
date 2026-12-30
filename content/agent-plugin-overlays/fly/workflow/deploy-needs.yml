@@ -2,7 +2,7 @@
     needs: [jini-published-typecheck, wait-for-tests]
     if: >-
       !cancelled() && needs.wait-for-tests.result == 'success' && needs.wait-for-tests.outputs.sha != '' &&
-      (github.event_name != 'workflow_dispatch' || needs.jini-published-typecheck.result == 'success')
+      needs.jini-published-typecheck.result != 'failure' && (github.event_name != 'workflow_dispatch' || needs.jini-published-typecheck.result == 'success')
     concurrency:
       group: fly-deploy-tovu-ai-cms
       cancel-in-progress: false

@@ -1,6 +1,7 @@
       - name: Check main after waiting for the deploy slot
         id: freshness
-        if: ${{ success() && github.event_name == 'workflow_run' }}
+        # Reads only, so it may run after a failed step; the deploy below still requires success().
+        if: ${{ !cancelled() }}
         run: |
           head="$(git ls-remote --exit-code origin refs/heads/main)"
           if [[ "${head%%$'\t'*}" == "$BUILD_SHA" ]]; then

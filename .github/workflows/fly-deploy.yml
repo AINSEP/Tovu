@@ -302,30 +302,29 @@ jobs:
       # TOVU_INSTALL_BROWSER in generated [build.args]: the explicit Chromium switch. 0 matches the
       #   Dockerfile default (owner decision 2026-10-08: off by default — image size, ~150–250 MB RAM
       #   per capture). Change it to 1 to opt in to browser-backed tools (page evidence, screenshots).
-      # An automatic run may have waited for the deploy slot while main moved on. The newer commit's
-      # own run deploys it, so this one ships nothing.
-      - id: deploy
+      - name: Check main after waiting for the deploy slot
+        id: freshness
+        # Reads only, so it may run after a failed step; the deploy below still requires success().
+        if: ${{ !cancelled() }}
         run: |
-          if [[ "$GITHUB_EVENT_NAME" == workflow_run ]]; then
-            head="$(git ls-remote --exit-code origin refs/heads/main)"
-            if [[ "${head%%$'\t'*}" != "$BUILD_SHA" ]]; then
-              echo "::notice::main has moved past this commit, so it is not deployed."
-              exit 0
-            fi
+          head="$(git ls-remote --exit-code origin refs/heads/main)"
+          if [[ "${head%%$'\t'*}" == "$BUILD_SHA" ]]; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
           fi
-          flyctl deploy --remote-only --config fly.toml --build-arg "TOVU_BUILD_SHA=$BUILD_SHA"
-          echo "shipped=true" >> "$GITHUB_OUTPUT"
-        if: ${{ success() }} # ci-guard-exception check-skipped: deploy chain; nothing here may run unless every earlier step, the SHA check included, succeeded.
+
+      - id: deploy
+        run: flyctl deploy --remote-only --config fly.toml --build-arg "TOVU_BUILD_SHA=$BUILD_SHA"
+        if: ${{ success() && (github.event_name == 'workflow_dispatch' || steps.freshness.outputs.current == 'true') }} # ci-guard-exception check-skipped: deploy chain; the approved SHA must still be current.
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
 
       - name: Wait for site health
-        if: ${{ !cancelled() && steps.deploy.outcome == 'success' && steps.deploy.outputs.shipped == 'true' }}
+        if: ${{ !cancelled() && steps.deploy.outcome == 'success' }}
         run: curl --fail --silent --show-error --output /dev/null --max-time 5 --retry 30 --retry-delay 5 --retry-all-errors https://tovu.dev/healthz # ci-guard-exception check-skipped: post-deploy check; it only means something after this run's deploy.
 
       # The deploy has already happened; a content regression fails this job as the alert.
       - name: Snapshot and compare HTML after deploy
-        if: ${{ !cancelled() && steps.deploy.outcome == 'success' && steps.deploy.outputs.shipped == 'true' }}
+        if: ${{ !cancelled() && steps.deploy.outcome == 'success' }}
         run: | # ci-guard-exception check-skipped: post-deploy check; it only means something after this run's deploy.
           node development/scripts/deploy-html-snapshot.mjs snapshot https://tovu.dev after.json
           if [[ -f before.json ]]; then
