@@ -35,19 +35,7 @@ export function buildGatedIdentityRegistrations(
     outcomeApp: { appName: "tovu-identity-user-create-outcome", appVersion: "1" },
     notConfirmedResult, approvalToolHandler,
     buildIdentityRegistrations, identityDerivedRisk, normalizeUsername, parseIdentityToolInput, createUsernameChangePort, SelfDeleteError,
-  }, surfaces).map(registration => withPolicyGrantGuidance({ registration }));
-}
-
-/** The package says a new policy's permissions are human-only; this host has a tool that adds them. */
-export function withPolicyGrantGuidance({ registration }: { registration: ToolRegistration }, _optional = {}): ToolRegistration {
-  if (registration.descriptor.id !== "identity_policy_create") return registration;
-  return {
-    ...registration, descriptor: {
-      ...registration.descriptor,
-      description: registration.descriptor.description?.replace(
-        "adding permissions to a policy is human-UI-only, not agent-callable", "use identity_policy_add_permission to add a grant"),
-    },
-  };
+  }, surfaces);
 }
 
 export function contributeIdentityTools(): ToolContributor<TovuIdentityToolDeps, ChatDeleteSurfaceDeps> {

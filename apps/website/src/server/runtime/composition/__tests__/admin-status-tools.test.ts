@@ -723,22 +723,6 @@ test("creating and rotating a named publish peer use the existing private creden
   assert.deepEqual((await deps.publishContentPeerRepo.findById(address))?.sealed, updated.sealed);
 });
 
-test("adding a policy permission uses the same grant and reserved-permission checks as the admin route", async () => {
-  const { call, deps, principalId } = await harness();
-  const { policy } = await call("identity_policy_create", principalId, { name: "Review access" });
-  const toolId = "identity_policy_add_permission";
-  const input = { policyId: policy.id, permission: "content.read", resourceType: "post" };
-  const address = { workspaceId: deps.workspaceId, policyId: policy.id };
-  await assert.rejects(() => call(toolId, "nobody", input), /role\.manage/);
-  await assert.rejects(() => call(toolId, principalId, { ...input, permission: "publish.backstop" }), /reserved/);
-  await assert.rejects(() => call(toolId, principalId, { ...input, permission: "unregistered.example" }), /unregistered\.example/);
-  assert.deepEqual(await deps.policyPermissionRepo.listByPolicyId(address), []);
-  const { policyPermission } = await call(toolId, principalId, input);
-  assert.equal(policyPermission.permission, "content.read");
-  assert.equal(policyPermission.resourceType, "post");
-  assert.deepEqual((await deps.policyPermissionRepo.listByPolicyId(address)).map(row => row.id), [policyPermission.id]);
-});
-
 test("moving a named publishing peer requires a key entered for the new destination", async () => {
   const { call, principalId, id, repo, selected, surfaceExchanges } = await namedPeerHarness();
   const original = await repo.findById(selected);

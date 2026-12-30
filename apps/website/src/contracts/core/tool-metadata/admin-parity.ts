@@ -275,13 +275,6 @@ export const adminStatusMetadata = {
   },
 } as const satisfies ToolMetadataById;
 
-export const policyPermissionMetadata = {
-  identity_policy_add_permission: {
-    search: { keywords: "add grant permission custom policy scope access right", queries: ["Give the editorial policy permission to read posts."] },
-    approval: { class: "edit", confirmation: "direct" },
-  },
-} as const satisfies ToolMetadataById;
-
 export const settingsDefinitionMetadata = {
   settings_write_definition: {
     search: { keywords: "create define setting schema rename retype deprecate custom workspace configuration field", queries: ["Can you add a site preference with a default and a workspace scope?"] },

@@ -89,8 +89,6 @@ const addedChatProjections = [
     [], { class: 'edit', confirmation: 'direct' }],
   ["admin.set_agent_personal_mcp", "personal tool servers switch toggle turn enable disable local CLI agent permissions",
     [], { class: 'edit', confirmation: 'direct' }],
-  ["identity_policy_add_permission", "add grant permission custom policy scope access right",
-    ["Give the editorial policy permission to read posts."], { class: 'edit', confirmation: 'direct' }],
   ["settings_write_definition", "create define setting schema rename retype deprecate custom workspace configuration field",
     ["Can you add a site preference with a default and a workspace scope?"], { class: 'edit', confirmation: 'direct' }],
   ["publish_content_create_peer", "add named destination peer manual setup staging content publishing",

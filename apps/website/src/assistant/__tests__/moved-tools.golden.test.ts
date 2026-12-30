@@ -76,7 +76,6 @@ const ADDED_COMMAND_BYTES = {
   assistant_chats_delete_selected: 390,
   publish_content_create_peer: 1844,
   publish_content_rotate_peer_key: 1823,
-  identity_policy_add_permission: 1927,
   assistant_list_saved_provider_models: 1632,
   settings_write_definition: 2470,
 };
@@ -95,7 +94,6 @@ const SITE_KEY_STATUS_BYTE_DELTA = -7;
 // Existing commands whose description or schema now says something new, by command.
 const REWORDED_COMMAND_BYTE_DELTAS = {
   assistant_admin_screen_link: 26, // also finds panels by field label
-  identity_policy_create: -18, // points at identity_policy_add_permission
   pages_write_html: 552, // rich text conversion and keeping media embeds
   pages_write_region: 263, // keeping media embeds
   content_post_update: -245, // requires expectedVersion
