@@ -1,3 +1,5 @@
+import { CHOOSE_WORKING_FOLDER_CAPABILITY } from "@tovu/contracts/admin-chat-actions";
+import { requestChatFolderPicker } from "../features/fs-files/chat-folder-picker";
 /**
  * @file The `"admin."` capability executors the admin page bridge serves (`App.hooks.ts`'s
  * `useAgentPageBridge`): screenshot capture and `admin.publish_content`. Kept out of `App.hooks.ts`
@@ -76,6 +78,7 @@ export function buildAdminCapabilityExecutors(
 ): Record<string, (capabilityId: string, input: Record<string, unknown>) => Promise<unknown>> {
   return {
     "admin.": async (capabilityId: string, input: Record<string, unknown>) => {
+      if (capabilityId === CHOOSE_WORKING_FOLDER_CAPABILITY.id) return requestChatFolderPicker({ input });
       if (capabilityId === AGENT_PERSONAL_MCP_CAPABILITY.id) return requestPersonalMcpChange({ input });
       if (capabilityId === PUBLISH_CONTENT_CAPABILITY.id) {
         return withFirstPlanTimeout({ publishing: requestPublishFn(parsePublishContentToolInput({ input })) });

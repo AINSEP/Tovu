@@ -579,9 +579,9 @@
     },
     "POST /api/admin/v1/workspaces/:workspaceId/fs-files/folder-picker": {
       "chatless": "human-act",
-      "reason": "The operator selects an approved directory using the native operating-system dialog.",
+      "reason": "The operator selects a directory using the native operating-system dialog.",
       "assistedBy": [
-        "assistant_admin_screen_link"
+        "admin.choose_working_folder"
       ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/integrations/subscriptions": {
@@ -2767,6 +2767,13 @@
       "input": {},
       "surface": "frontend",
       "watch": "ineligible"
+    },
+    "frontend:admin.choose_working_folder": {
+      "toolId": "admin.choose_working_folder",
+      "input": {},
+      "surface": "frontend",
+      "watch": "ineligible",
+      "note": "Opens the same local, authenticated folder dialog as the composer. Only the person can choose a directory."
     },
     "frontend:admin.capture_screenshot": {
       "toolId": "admin.capture_screenshot",

@@ -95,6 +95,10 @@ export const mediaProviderDeleteMetadata = {
  * is the write. page.batch (from @jini-ai/daemon) only runs those page steps in order, and each step
  * keeps its own approval. NEEDS-JINI: move these into `@jini-ai/core/tool-metadata/frontend-control`. */
 export const pageVerbMetadata = {
+  "admin.choose_working_folder": {
+    search: { keywords: "open browse select local directory folder picker for chat" },
+    approval: { class: "edit", confirmation: "direct" },
+  },
   // This host navigates the admin console as well as pages named in the generic capability.
   "page.navigate": {
     ...frontendControlMetadata["page.navigate"],

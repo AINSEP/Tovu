@@ -1,3 +1,4 @@
+import { CHOOSE_WORKING_FOLDER_CAPABILITY } from "@tovu/contracts/admin-chat-actions";
 import { AGENT_PERSONAL_MCP_CAPABILITY } from "@tovu/contracts/assistant-subagents-policy";
 import { pageVerbMetadata } from "../contracts/core/tool-metadata/admin-parity.js";
 import { adminLiveContentMetadata } from "../contracts/core/tool-metadata/admin-live-content.js";
@@ -109,6 +110,7 @@ const TOVU_FRONTEND_CAPABILITIES: readonly CapabilityDef[] = [
   // Reuse the publish owner's descriptor; only the dialog's human click can publish.
   PUBLISH_CONTENT_CAPABILITY,
   AGENT_PERSONAL_MCP_CAPABILITY,
+  CHOOSE_WORKING_FOLDER_CAPABILITY,
   // Local-view reset omits kernel confirmation; the browser still requires confirm: true.
   {
     id: "chat.reset_conversation",
