@@ -18,7 +18,7 @@ it("keeps an idle chat current from events and makes one healthy agent check per
   expect(count(historyPath), "an idle open chat does not poll saved messages").toBe(historyReads);
   expect(count("/api/agents"), "one healthy daemon check in the next minute").toBe(3);
 
-  const chatFeed = BootEventSource.sources.find(source => source.url === historyPath + "?watch=1" && source.readyState !== 2);
+  const chatFeed = BootEventSource.sources.find(source => source.url === "/api/assistant/chats?watch=1" && source.readyState !== 2);
   if (!chatFeed) throw new Error("The open chat did not subscribe to saved messages");
   remoteMessages.push({ id: "tab-reply", content: "Reply saved by another tab" });
   act(() => chatFeed.emit("message"));

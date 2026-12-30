@@ -1,7 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createFrontendSessionBridge } from "@jini-ai/chat/react";
 import type { ChatMessage, ChatTransport, RunHandlers } from "@jini-ai/chat/core";
 import { subscribeToSettingsChanges } from "../settings-events";
+import { subscribeMessages } from "../assistant-chats";
 import { openTabEventSource } from "@jini-ai/admin/shell/lib/tab-event-source";
 import { createStreamActivity, trackTransportActivity } from "@jini-ai/admin/shell/lib/stream-activity";
 import { browserDurableSubscriptionPorts, followDurableRun } from "../durable-run-subscription";
@@ -78,6 +79,39 @@ describe("shared settings EventSource adapter", () => {
     expect(received).toEqual([["user-private"], []]);
     stops.forEach((stop) => stop());
   });
+});
+
+it("shares one saved-chat feed across different conversations and recovers on handoff", async () => {
+  const origin = fakeBrowserOrigin();
+  const sources: StreamFake[] = [];
+  const refreshed: string[] = [];
+  const open = (url: string) => { const source = new StreamFake(url); sources.push(source); return source; };
+  vi.stubGlobal("EventSource", vi.fn(function (url: string) { return open(url); }));
+  const watch = (principalId: string, conversationId: string) => subscribeMessages(
+    { conversationId, onChange: () => refreshed.push(conversationId) }, { principalId, ports: origin.tab().ports, open },
+  );
+  const stops = [watch("owner", "first"), watch("owner", "second"), watch("other", "private")];
+  try {
+    await settleLocks();
+    expect(sources.filter(source => !source.closed)).toHaveLength(2);
+    expect(refreshed).toEqual(["first", "second", "private"]);
+    refreshed.length = 0;
+    sources[0]!.emit("message");
+    await settleLocks();
+    expect(refreshed).toEqual(["first", "second"]);
+    refreshed.length = 0;
+    stops[0]!();
+    await settleLocks();
+    expect(sources[0]!.closed).toBe(true);
+    const replacement = sources.at(-1)!;
+    expect(replacement).not.toBe(sources[1]);
+    replacement.emit("open");
+    await settleLocks();
+    expect(refreshed).toEqual(["second"]);
+  } finally {
+    stops.forEach(stop => stop());
+    vi.unstubAllGlobals();
+  }
 });
 
 describe("page-bound bridge stream", () => {

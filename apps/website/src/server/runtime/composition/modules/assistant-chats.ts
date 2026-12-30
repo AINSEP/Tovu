@@ -192,8 +192,23 @@ function startBootReconcile({ finalizer, options, reporter }: {
   return reconciled;
 }
 
+function isChatEventRequest(req: Request): boolean {
+  return req.query.watch === "1" && req.get("accept") === "text/event-stream";
+}
+
+function watchOwnedChats({ deps, req, res, next, conversationId }: {
+  deps: RouteDeps; req: Request; res: Response; next: NextFunction; conversationId?: string;
+}) {
+  const principalId = getAuthedPrincipal(res).id;
+  void sendChatMessageEvents({ store: storeFor({ deps, res }), conversationId, res,
+    stillAuthenticated: async () => (await currentCredential({ deps, req }))?.principal.id === principalId,
+    report: error => chatLogger.warn({ message: "Could not watch saved messages" }, { error }),
+  }).catch(next);
+}
+
 function listChatsRoute({ deps }: ChatsRouteContext): ChatRoute {
-  return (_req, res, next) => {
+  return (req, res, next) => {
+    if (isChatEventRequest(req)) return watchOwnedChats({ deps, req, res, next });
     storeFor({ deps, res })
       .list()
       .then((conversations) => res.json({ conversations }))
@@ -372,14 +387,7 @@ function listChatMessagesRoute({ deps, finalizer }: ChatsRouteContext, _optional
   return (req, res, next) => {
     const id = req.params.id;
     if (id === undefined) { respondToApiError({ res, code: "NOT_FOUND", message: "not found" }, { status: 404 }); return; }
-    if (req.query.watch === "1" && req.get("accept") === "text/event-stream") {
-      const principalId = getAuthedPrincipal(res).id;
-      void sendChatMessageEvents({ store: storeFor({ deps, res }), conversationId: id, res,
-        stillAuthenticated: async () => (await currentCredential({ deps, req }))?.principal.id === principalId,
-        report: error => chatLogger.warn({ message: "Could not watch saved messages" }, { error }),
-      }).catch(next);
-      return;
-    }
+    if (isChatEventRequest(req)) return watchOwnedChats({ deps, req, res, next, conversationId: id });
     const recovery = readChatRecoveryFailure({ finalizer });
     if (recovery) {
       void Promise.resolve()

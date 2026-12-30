@@ -19,6 +19,8 @@ import {
   subscribeMessages,
 } from "../lib/assistant-chats";
 import { WORKSPACE_ID } from "@jini-ai/admin/shell/lib/admin-http/config";
+import { useAdminBootScope } from "@jini-ai/admin/shell/lib/admin-boot-scope";
+import { useConversationRefreshSignal } from "@jini-ai/admin/shell/components/AssistantDock/hooks/conversation-refresh.hooks";
 import type { AssistantChatsPort } from "@jini-ai/admin/shell/hooks/assistant-chats-port.hooks";
 import {
   cleanupErrorText, useChatListOverlay, useCleanupPreview, useSelectedDeletion,
@@ -58,6 +60,16 @@ export const defaultAssistantChatsPort: AssistantChatsPort = {
   loadMessages,
   saveMessage,
   subscribeMessages,
+};
+
+/** Bind the dock's saved-message subscription to the current signed-in owner. */
+export const useSharedConversationRefreshSignal: typeof useConversationRefreshSignal = (required, optional = {}) => {
+  const { principalId } = useAdminBootScope({});
+  const port = useMemo((): typeof required.port => {
+    if (!principalId || required.port.subscribeMessages !== subscribeMessages) return required.port;
+    return { ...required.port, subscribeMessages: args => subscribeMessages(args, { principalId }) };
+  }, [principalId, required.port]);
+  return useConversationRefreshSignal({ ...required, port }, optional);
 };
 
 /**

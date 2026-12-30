@@ -7,7 +7,11 @@ import { respondToApiError } from "#src/server/error-mapping/respond";
 
 const VERSION_CHECK_MS = 2_000;
 
-async function readVersion({ store, conversationId }: { store: ChatHistoryStore; conversationId: string }) {
+async function readVersion({ store, conversationId }: { store: ChatHistoryStore; conversationId?: string }) {
+  if (conversationId === undefined) {
+    const owned = await store.list();
+    return JSON.stringify(owned.map(({ id, updatedAt, messageCount }) => [id, updatedAt, messageCount]));
+  }
   if (store.messagesVersion) return store.messagesVersion({ conversationId }, {});
   const conversation = await store.get({ id: conversationId });
   return conversation ? `${conversation.updatedAt}:${conversation.messageCount}` : null;
@@ -16,7 +20,7 @@ async function readVersion({ store, conversationId }: { store: ChatHistoryStore;
 /** Watch the owner's persisted validator so a write by another process also invalidates history. */
 export async function sendChatMessageEvents({ store, conversationId, res, stillAuthenticated, report }: {
   store: ChatHistoryStore;
-  conversationId: string;
+  conversationId?: string;
   res: Response;
   stillAuthenticated: () => Promise<boolean>;
   report: (error: unknown) => void;
