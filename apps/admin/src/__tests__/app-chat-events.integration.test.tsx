@@ -7,6 +7,9 @@ it("keeps an idle chat current from events and makes one healthy agent check per
   const remoteMessages: { id: string; content: string }[] = [];
   renderSavedConversation({ calls, remoteMessages, readLocale: () => "en", historyDelay: 100 });
   await finishRestoringConversation();
+  // The pane subscribes as the restore settles, and subscribing re-reads once after its short delay
+  // (a change can land between the first read and the subscription). Idle time starts after that.
+  await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
   const count = (path: string) => calls.filter(url => url.pathname === path).length;
   expect(count("/api/agents"), "boot reads agent inventory and health").toBe(2);
   const historyPath = "/api/assistant/chats/saved-chat/messages";
