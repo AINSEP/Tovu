@@ -15,6 +15,7 @@ export function disabledServerRoutes({ references }: { references: readonly Refe
   return [...new Set(references.map(reference => reference.url))];
 }
 
+// Keep the native form endpoint available for the hosting adapter to attach its receiver.
 /** The publishing adapter can attach a receiver only to native form submissions. */
 function publishForm({ action, base, basePath }: { action: string; base: URL; basePath?: string }): boolean {
   if (!URL.canParse(action, base.href)) return false;
@@ -64,6 +65,8 @@ export function rewriteStaticServerActions({ route, report }: {
   if (!/\.html$/i.test(route.outputFile)) return { route, removed: [] };
   const page = route.kind === "not-found" ? `/${route.outputFile}` : route.path || "/";
   const { publicOrigin, basePath } = report;
+  /** The folder rewrite has already prefixed links. Present the site-relative sign-in path to the
+   * shared detector while retaining the original link and its source location in the exported HTML. */
   const context = { page, publicOrigin, basePath };
   const overrides = disableStaticSubmitOverrides({ ...context, html: route.data }, { exportedPages, keepNativeForms });
   const forms = downloadForms({ ...context, html: overrides.html,
@@ -71,6 +74,7 @@ export function rewriteStaticServerActions({ route, report }: {
   const navigation = disableStaticServerNavigation({ ...context, html: forms.html });
   const scripts = disableStaticScriptActions({ ...context, html: navigation.html });
   const references = [...overrides.removed, ...forms.removed.map(reference => formReference({ reference, basePath })), ...forms.serverLinks, ...navigation.removed, ...scripts.removed];
+  // One per page: a header and a footer link are the same finding.
   const removed = [...new Map(references.map(reference => [`${reference.attribute}:${reference.url}`, reference])).values()];
   return { route: route.data === scripts.html ? route : { ...route, data: scripts.html }, removed };
 }

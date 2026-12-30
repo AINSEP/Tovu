@@ -169,5 +169,19 @@ test("publish preserves submitter overrides for native receiver forms", async t 
   await writeFile(path.join(outputDir, "index.html"), data);
   const folder = await disableServerForms({ report: report() });
   assert.doesNotMatch(await readFile(path.join(outputDir, "index.html"), "utf8"), /\b(?:formaction|formmethod)=/);
-  assert.ok(folder.warnings?.[0]?.paths?.includes("/forms/contact/submit"));
+  assert.ok(folder.warnings?.[0]?.paths?.includes("/forms/contact/submit"), "the warning names the disabled form route");
+});
+
+test("the capped report lists disabled forms before links, so a link never pushes a form out", async t => {
+  const outputDir = await mkdtemp(path.join(tmpdir(), "static-report-order-"));
+  t.after(() => rm(outputDir, { recursive: true, force: true }));
+  const forms = Array.from({ length: 200 }, (_, index) => `<form method="post" action="/handbook/api/form-${index}"></form>`).join("");
+  const report = reportFor({ outputDir }, { data: '<a href="/handbook/signin">Sign in</a>' });
+  report.routes.succeeded.push({ path: "/forms-page", outputFile: "forms.html", kind: "page", data: forms });
+
+  const folder = await disableServerForms({ report });
+
+  assert.equal(folder.droppedReferences.length, 200);
+  assert.deepEqual(folder.droppedReferences.filter(entry => entry.attribute !== "action"), []);
+  assert.equal(folder.droppedReferenceCount, 201);
 });
