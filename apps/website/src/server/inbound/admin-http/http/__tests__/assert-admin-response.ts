@@ -5,6 +5,7 @@ export interface ExpectedAdminFailure {
   message: string;
   action: string;
   step: string;
+  cause?: string;
   includeAction?: boolean;
   discloseDetails?: boolean;
 }
@@ -56,7 +57,7 @@ function expectedFailure({ received, failure }: { received: Record<string, unkno
   assert.equal(typeof time, "string");
   assert.match(time as string, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
   assert.equal(new Date(time as string).toISOString(), time);
-  const cause = "The error ID identifies the server report.";
+  const cause = failure.cause ?? "The error ID identifies the server report.";
   const { message, action, step } = failure;
   const errorId = received.errorId;
   const copyText = [

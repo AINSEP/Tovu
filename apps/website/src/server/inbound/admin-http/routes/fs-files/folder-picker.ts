@@ -1,4 +1,5 @@
 import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
+import { ADMIN_FAILURE_VOCABULARY } from "@tovu/contracts/admin-failure-copy";
 import type { Express } from "express";
 
 import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
@@ -37,7 +38,14 @@ type AdminFsFilesFolderPickerDeps = Pick<RouteDeps, "workspaceId" | "authorize">
   readonly folderPicker: NativeFolderPicker;
 };
 
-const PICKER_FAILURE = { operation: "routes/fs-files/folder-picker", code: "INTERNAL_ERROR", details: { reasonCode: "picker-failed" } } as const;
+const PICKER_COPY = ADMIN_FAILURE_VOCABULARY.operations["POST fs-files/folder-picker"];
+const PICKER_FAILURE = {
+  operation: "routes/fs-files/folder-picker",
+  code: "INTERNAL_ERROR",
+  details: { reasonCode: "picker-failed" },
+  message: PICKER_COPY.message,
+  failure: { ...PICKER_COPY, cause: "The native chooser returned an error before reporting a result." },
+} as const;
 
 /**
  * Register `GET`/`POST` `/api/admin/v1/workspaces/:workspaceId/fs-files/folder-picker`.
