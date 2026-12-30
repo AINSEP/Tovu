@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createToolRegistry } from "@jini-ai/core";
 import { buildToolCatalogQuery } from "#src/assistant/tool-catalog-query";
+import { FEDERATED_TOOL_ID_PREFIX as JINI_FEDERATED_TOOL_ID_PREFIX } from "@jini-ai/mcp/federation";
+import { FEDERATED_TOOL_ID_PREFIX } from "#src/assistant/daemon-access";
 import { createDaemonSiteTools } from "../agent-daemon-site-tools.js";
 
 /** Site wire fixture: the request URL is the observable scope, not a caller-global principal. */
@@ -263,4 +265,36 @@ test("a tool list over the byte limit says so in plain words", async () => {
     name: "SiteCatalogTooLargeError",
     message: "The assistant's list of tools is over the 16 MB limit. Turn off a plugin or external tool server that adds many tools.",
   });
+});
+
+test("a live run's poll reads only tool-server tools, and the whole catalog only when they differ", async () => {
+  const native = { id: "site_read", description: "read a record", readOnly: true };
+  let connected: object[] = [];
+  const paths: string[] = [];
+  const host = createDaemonSiteTools({ baseUrl: "https://localhost:54321", token: "private", localRegistry: createToolRegistry({}),
+    contextFor: () => ({ conversationId: "chat" }) }, { fetch: async input => {
+      const url = new URL(String(input)); paths.push(url.pathname);
+      return Response.json({ tools: url.pathname === "/internal/tool-catalog" ? [native, ...connected] : connected });
+    } });
+  const ids = () => host.withRun({ runId: "run", fn: () => host.registry.list({}).map(tool => tool.id) });
+  await host.start({ runId: "run", principalId: "alice" });
+  paths.length = 0;
+
+  await host.refreshTools({ runId: "run" });
+  assert.deepEqual(paths, ["/internal/tool-catalog-federated"]);
+
+  connected = [{ id: "mcp__desk__echo", description: "echo" }];
+  paths.length = 0;
+  await host.refreshTools({ runId: "run" });
+  assert.deepEqual(paths, ["/internal/tool-catalog-federated", "/internal/tool-catalog"]);
+  assert.deepEqual(ids(), ["site_read", "mcp__desk__echo"]);
+
+  connected = [];
+  await host.refreshTools({ runId: "run" });
+  assert.deepEqual(ids(), ["site_read"], "a disconnected server's tools leave the run");
+  host.finish({ runId: "run" });
+});
+
+test("the daemon's copy of the tool-server prefix is Jini's", () => {
+  assert.equal(FEDERATED_TOOL_ID_PREFIX, JINI_FEDERATED_TOOL_ID_PREFIX);
 });

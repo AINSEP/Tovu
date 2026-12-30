@@ -4,6 +4,7 @@ import { isDeepStrictEqual } from "node:util";
 import { z } from "zod/v3";
 import { refusalReason } from "../shared/refusal-reason.js";
 import { redactedFailureText } from "#src/platform/failure-text";
+import { FEDERATED_TOOL_CATALOG_PATH, FEDERATED_TOOL_ID_PREFIX } from "#src/assistant/daemon-access";
 import type { ToolDescriptor, ToolRegistry } from "@jini-ai/core";
 import { createRemoteToolExecutor } from "@jini-ai/daemon";
 import { fetchTextWithTimeout, ResponseLimitExceededError } from "@jini-ai/platform/fetch-with-timeout";
@@ -70,7 +71,7 @@ export function createDaemonSiteTools(required: SiteToolsRequired, optional: Sit
     // The server reads these itself when it publishes a run's start-up tools; the model asked for none of them.
     describeForStartup: (required: Parameters<ReturnType<typeof buildToolCatalogQuery>["describe"]>[0], optional?: Parameters<ReturnType<typeof buildToolCatalogQuery>["describe"]>[1]) => principalCatalog(state).describe(required, optional),
   };
-  return { start: start.bind(undefined, state), finish: finish.bind(undefined, state), refreshTools: refreshTools.bind(undefined, state),
+  return { start: start.bind(undefined, state), finish: finish.bind(undefined, state), refreshTools: refreshChangedTools.bind(undefined, state),
     withRun: <T>(input: { runId: string; fn: () => T }, options = {}) => withRun(state, input, options), registry, catalog, refreshComponents: refreshComponents.bind(undefined, state), preflight: preflight.bind(undefined, state),
     offerPluginGuidance: offerPluginGuidance.bind(undefined, state), commitPluginGuidance: commitPluginGuidance.bind(undefined, state), families: createPrefixToolFamilyPort({ registry, familyId: "content_read", selectorKeys: ["resource", "type", "entity", "kind"] }),
     components: {
@@ -137,6 +138,16 @@ type DaemonSiteToolsState = ReturnType<typeof createDaemonSiteToolsState>;
     try {
       await refreshTools(state, { runId });
     } catch (error) { if (state.runs.get(runId) === entry) finish(state, { runId }); throw error; }
+  }
+
+  /** A live run's poll. Only a tool server's tools change mid-run, so read just those and fetch the
+   * whole catalog when they differ from what this principal already holds. */
+  async function refreshChangedTools(state: DaemonSiteToolsState, { runId }: { runId: string }, _optional = {}): Promise<void> {
+    const { principalId } = live(state, { runId });
+    const { tools } = toolResponse.parse(await read(state, { path: FEDERATED_TOOL_CATALOG_PATH, query: { runId, principalId }, maxResponseBytes: 16 * 1024 * 1024 }));
+    const held = state.principals.get(principalId)?.tools.filter(tool => tool.id.startsWith(FEDERATED_TOOL_ID_PREFIX));
+    if (isDeepStrictEqual(held, tools)) return;
+    await refreshTools(state, { runId });
   }
 
   /** Read the site's current admissions with the same principal and lifetime checks as startup. */

@@ -16,6 +16,11 @@ export const AGENT_DAEMON_TOKEN_ENV_VAR = "TOVU_AGENT_DAEMON_TOKEN";
 export const TOOL_EXEC_TOKEN_ENV_VAR = "TOVU_TOOL_EXEC_TOKEN";
 export const RUN_PRINCIPAL_HEADER = "x-tovu-principal-id";
 export const DELEGATED_TOOL_CALLS_PATH = "/api/delegated-tool-calls";
+/** Jini's prefix for a connected tool server's tools. Named here because the slim daemon may not load
+ * `@jini-ai/mcp/federation`, which alone exports it (ADR-070); a test keeps the two equal. */
+export const FEDERATED_TOOL_ID_PREFIX = "mcp__";
+/** The site's catalog narrowed to connected tool servers: small enough for a live run to poll. */
+export const FEDERATED_TOOL_CATALOG_PATH = "/internal/tool-catalog-federated";
 const RUN_SCOPED_ROUTES: readonly { method: string; path: RegExp }[] = [
   { method: "GET", path: /^\/api\/runs\/[^/]+$/ },
   { method: "POST", path: /^\/api\/runs\/[^/]+\/cancel$/ },
