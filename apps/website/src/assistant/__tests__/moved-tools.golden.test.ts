@@ -80,6 +80,7 @@ const ADDED_COMMAND_BYTES = {
   publish_content_rotate_peer_key: 1823,
   assistant_list_saved_provider_models: 1632,
   settings_write_definition: 2470,
+  assistant_test_saved_provider_connection: 1226, // tests the saved endpoint after approval
   settings_remove_definition: 1599, // names the definition and waits for approval
 };
 // A clean install at the upgrade's starting revision emits 135 more bytes than the original

@@ -21,6 +21,9 @@ const priorBaseline = JSON.parse(readFileSync(new URL('./fixtures/tool-metadata.
 
 // Pin the new admin parity projections alongside the existing fixture, which still checks every old key.
 const addedAdminProjections = [
+  // Testing a saved connection sends a request that can incur provider charges.
+  ['assistant_test_saved_provider_connection', 'test check verify AI provider connection connectivity saved credential endpoint model',
+    'Test my saved AI provider connection.', { class: 'publish', confirmation: 'plan' }],
   // Permanent removal disables the setting and every saved value for it.
   ['settings_remove_definition', 'remove permanently delete tombstone site custom setting definition saved values',
     'Permanently remove the banner setting definition.', { class: 'delete', confirmation: 'plan' }],

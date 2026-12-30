@@ -393,8 +393,7 @@
       ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/assistant/execution/test-connection": {
-      "gap": "No tool tests the selected provider using the saved credential. Pasting a new bearer key is separately human-only.",
-      "issue": "TOVU-PARITY-POST-ASSISTANT-EXECUTION-TEST-CONNECTION"
+      "tools": ["assistant_test_saved_provider_connection"]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/assistant/settings": {
       "tools": [
@@ -3191,8 +3190,9 @@
     "request:features/ai-assistant/api/ai-assistant-api.ts|POST|/workspaces/${WORKSPACE_ID}/assistant/execution/test-connection|4f53cda18c2b#stored-credential": {
       "transport": "legacy",
       "action": "Test provider connection using the stored credential",
-      "gap": "No tool tests the selected provider using the saved credential. Pasting a new bearer key is separately human-only.",
-      "issue": "TOVU-PARITY-POST-ASSISTANT-EXECUTION-TEST-CONNECTION",
+      "toolId": "assistant_test_saved_provider_connection",
+      "input": {},
+      "surface": "server",
       "watch": "protected-needs-binding"
     },
     "request:features/ai-assistant/api/ai-assistant-api.ts|POST|/workspaces/${WORKSPACE_ID}/system/assistant-daemon/restart|4f53cda18c2b": {

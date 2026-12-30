@@ -351,6 +351,12 @@ export const namedPublishPeerMetadata = {
 } as const satisfies ToolMetadataById;
 
 export const assistantProviderSettingsMetadata = {
+  assistant_test_saved_provider_connection: {
+    title: "Test the saved AI provider connection",
+    search: { keywords: "test check verify AI provider connection connectivity saved credential endpoint model", queries: ["Test my saved AI provider connection."] },
+    approval: { class: "publish", confirmation: "plan" },
+    mcpUi: { redeemable: true, exchangeOnly: true },
+  },
   assistant_clear_execution_credential: {
     title: "Remove saved assistant key",
     summary: "Removes the saved execution key for the selected provider from your assistant settings.",
