@@ -36,7 +36,7 @@ alone without the approved switch.
 |---|---|
 | Read the source site | `web_fetch_page` (`format`: `raw` for robots.txt, sitemap.xml and CSS; `html` when you need the markup; `markdown` for article text) |
 | Check what already exists | `content_read.content_post` (`kind` optional; omit for posts and pages together), `content_post_search`, `content_read.taxonomy`, `content_read.menu`, `content_read.redirect`, `content_read.media_asset`, `site_get_profile`. Each `content_read.<resource>` lists without an id; add its id (`id`, `taxonomyId`, `menuId`) to read one |
-| Pages and posts | `content_post_create` (`kind` `page` or `post`), `content_post_update`, `pages_write_html { id, html, expectedVersion }` (pages whose layout matters) |
+| Pages and posts | `content_post_create` (`kind` `page` or `post`), `content_post_update { id, expectedVersion, … }`, `pages_write_html { id, html, expectedVersion }` (pages whose layout matters) |
 | Read a page's HTML and version | `pages_read_html { id }`; its `version` is the `expectedVersion` for the next `pages_write_html` |
 | Preview a draft | `content_post_preview { id }` (the entry ID, draft allowed; it takes no `themeId`) |
 | Categories and tags | `content_read.taxonomy`, `taxonomy_create_taxonomy`, `taxonomy_create_term`, `taxonomy_assign_terms` |
