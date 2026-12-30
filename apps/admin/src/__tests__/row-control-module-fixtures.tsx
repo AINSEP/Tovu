@@ -41,7 +41,15 @@ const ports: Parameters<typeof createHostAdminScope>[1] = {
   commentsPorts: { ...commentsHostPorts, commentsApi: { ...commentsHostPorts.commentsApi,
     listCommentsQueue: async () => ({ items: comments, nextCursor: null }),
   }, commentsSession: { me: async () => ({ user: { id: "fixture", username: "editor" }, effectivePermissions: permissions }) } },
-  widgetsPorts: { ...widgetsHostPorts, widgetsApi: { ...widgetsHostPorts.widgetsApi, listWidgets: async () => ({ widgets }) } },
+  widgetsPorts: { ...widgetsHostPorts, widgetsApi: { ...widgetsHostPorts.widgetsApi, listWidgets: async () => ({ widgets }),
+    listWidgetRegions: async () => ({ regions: ids.map(regionKey => ({ regionKey, areaEntryId: regionKey, workspaceId: "fixture",
+      updatedAt: stamp, placementCount: widgets.length })) }),
+    getWidgetRegion: async ({ regionKey }) => ({
+      area: { id: regionKey, workspaceId: "fixture", regionKey, updatedAt: stamp, version: 1 },
+      placements: widgets.map(({ id, title, widgetType }) => ({ placementId: id, widgetEntryId: id, widgetTitle: title,
+        widgetType, enabled: true, broken: false })),
+    }),
+  } },
 };
 
 /** Mount the installed module in the host's real scope with fixture-owned list reads. */

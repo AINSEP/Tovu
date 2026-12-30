@@ -56,6 +56,8 @@ import { ROLES_API_ERRORS } from "@/features/roles/roles-host-binding";
 import { Deployment } from "@/features/deployment/deployment-panel";
 import { deploymentApi } from "@/features/deployment/deployment-host-ports";
 import { RowControlModule } from "./row-control-module-fixtures";
+import { Taxonomy } from "@/features/taxonomy/TaxonomyScreen";
+import type { TaxonomyController } from "@jini-ai/admin/screens/taxonomy/hooks/use-taxonomy.hooks";
 
 const t = (key: string) => key;
 const stamp = "2026-02-03T10:00:00.000Z";
@@ -178,6 +180,17 @@ function historyView() {
   return <Deployment tabId="history" useAdminLocaleHook={() => "en"} />;
 }
 
+function taxonomyController(): TaxonomyController {
+  return {
+    taxonomies: ids.map(id => ({ taxonomy: { id, name: `Category ${id}`, hierarchical: false, status: "active", updatedAt: stamp, version: 1 },
+      terms: [{ id: `${id}-term`, taxonomyId: id, name: "Tutorial", parentId: null, status: "active", updatedAt: stamp, version: 1 }] })),
+    copyHtmlEmbed: vi.fn(), copyFeedback: null, error: null, selectedTermId: null, setSelectedTermId: vi.fn(), selected: null,
+    load: vi.fn(), formOpen: false, setFormOpen: vi.fn(), pendingDeleteTerm: null, requestDeleteTerm: vi.fn(), deleteTermBusy: false,
+    deleteTermBlocked: null, confirmDeleteTerm: vi.fn(), pendingDeleteTaxonomy: null, requestDeleteTaxonomy: vi.fn(),
+    deleteTaxonomyBusy: false, deleteTaxonomyBlocked: null, confirmDeleteTaxonomy: vi.fn(), t,
+  };
+}
+
 function AdminThemesFixture() {
   const [classic] = ADMIN_THEMES;
   if (!classic) throw new Error("Admin Themes needs the installed default manifest");
@@ -225,24 +238,24 @@ const engineLists: (ListFixture & { source: string })[] = [
       controller={{ checked: { north: true, south: true }, error: null, busyName: null, toggleChecked: vi.fn(), run: vi.fn(async () => {}) }} t={t} />,
     ready: () => screen.findByRole("group", { name: "Site Trash" }) },
   ...(["image", "unsupported"] as const).map(stage => ({
-    name: `Media cards (${stage})`, source: "@jini-ai/admin/dist/screens/media/MediaPreview.js:36,57,74", rowSelector: ".media-card",
+    name: `Media cards (${stage})`, source: "@jini-ai/admin/dist/screens/media/MediaPreview.js:36,57,74 and MediaCards.js:29,39", rowSelector: ".media-card",
     view: () => mediaView({ stage }),
     ready: () => screen.findAllByRole("button", { name: 'Edit "Gallery image"' }),
   })),
-  { source: "@jini-ai/admin/dist/pages/Pages.js", ...table({ name: "My Pages", view: () => <Pages
+  { source: "@jini-ai/admin/dist/pages/Pages.js:96,132", ...table({ name: "My Pages", view: () => <Pages
     usePagesHook={() => ({ ...listState, pages, t, locale: "en", rowMenuHandleById: buildPageRowMenuHandleMap({ pages }),
       createPage: vi.fn(async () => {}), togglePagePublish: vi.fn(async () => {}), removePage: vi.fn(async () => {}) })}
     useThemePagesHook={() => ({ pages: [], pageCount: 0, activeThemeId: "north", error: null, savingPageId: null, setPagePublished: vi.fn(async () => {}) })} /> }) },
-  { source: "@jini-ai/admin/dist/posts/Posts.js", ...table({ name: "Posts", view: () => <Posts
+  { source: "@jini-ai/admin/dist/posts/PostsColumns.js:14,38", ...table({ name: "Posts", view: () => <Posts
     usePostsHook={() => ({ ...listState, posts, rowMenuHandleById: buildPostRowMenuHandleMap({ posts }),
       createPost: vi.fn(async () => {}), togglePostPublish: vi.fn(async () => {}), removePost: vi.fn(async () => {}) })} /> }) },
-  { source: "@jini-ai/admin/dist/screens/trash/Trash.js", ...table({ name: "Content Trash",
+  { source: "@jini-ai/admin/dist/screens/trash/Trash.js:39,40", ...table({ name: "Content Trash",
     view: () => <Trash useTrashHook={() => useTrash({ port: trashPort, locale: "en", ...trashHostDeps })} /> }) },
-  { source: "@jini-ai/admin/dist/screens/menus/Menus.js", ...table({ name: "Menus", view: () => <Menus useMenusHook={() => ({
+  { source: "@jini-ai/admin/dist/screens/menus/Menus.js:15,20", ...table({ name: "Menus", view: () => <Menus useMenusHook={() => ({
     menus: ids.map(id => ({ id, workspaceId: "fixture", slug: id, title: "Primary nav", status: "published", items: [], locations: [], updatedAt: stamp, version: 1 })),
     error: null, pendingTrash: null, trashing: false, requestTrash: vi.fn(), confirmTrash: vi.fn(async () => {}), cancelTrash: vi.fn(), t,
   })} /> }) },
-  { source: "@jini-ai/admin/dist/screens/collections/Collections.js", ...table({ name: "Collections", view: () => <Collections useCollectionsHook={() => ({
+  { source: "@jini-ai/admin/dist/screens/collections/CollectionsTable.js:9,49,55,66", ...table({ name: "Collections", view: () => <Collections useCollectionsHook={() => ({
     types: ids.map(key => ({ key, workspaceId: "fixture", label: "Recipe", fields: [], status: "active", version: 1 })),
     error: null, showNewDialog: false, setShowNewDialog: vi.fn(), pendingLifecycle: null, setPendingLifecycle: vi.fn(),
     editingFieldsFor: null, setEditingFieldsFor: vi.fn(), actionError: null, load: vi.fn(), runLifecycle: vi.fn(async () => {}),
@@ -256,17 +269,26 @@ const engineLists: (ListFixture & { source: string })[] = [
     ...table({ name: tabId, view: () => <Roles tabId={tabId}
       useRolesHook={() => useRoles({ port: roles, errors: ROLES_API_ERRORS, useAdminLocale: () => "en" })} /> }),
   })),
-  { source: "@jini-ai/admin/dist/screens/library/Library.js", ...table({ name: "Library documents", view: libraryView }) },
+  { source: "@jini-ai/admin/dist/screens/library/Library.js:90,103", ...table({ name: "Library documents", view: libraryView }) },
   { source: "@jini-ai/devops/dist/deploy/react/HistoryTab.js:22", name: "Deployment History",
     rowSelector: "ol > li", ready: () => screen.findByRole("list"), view: historyView },
-  { source: "@jini-ai/admin/dist/forms/react/pages/FormsList.js", ...table({ name: "Forms",
+  { source: "@jini-ai/admin/dist/forms/react/hooks/forms-view.hooks.js:18", ...table({ name: "Forms",
     view: () => <RowControlModule moduleId="forms" pageId="list" /> }) },
-  { source: "@jini-ai/admin/dist/forms/react/components/FormSubmissionsTable.js", ...table({ name: "Form submissions",
+  { source: "@jini-ai/admin/dist/forms/react/components/FormSubmissionsTable.js:15", ...table({ name: "Form submissions",
     view: () => <RowControlModule moduleId="forms" pageId="editor" query="tab=submissions" params={{ formId: "north" }} /> }) },
-  { source: "@jini-ai/admin/dist/comments/react", ...table({ name: "Comments queue",
+  { source: "@jini-ai/admin/dist/comments/react/components/QueueActionsCell.js:11", ...table({ name: "Comments queue",
     view: () => <RowControlModule moduleId="comments" pageId="queue" /> }) },
-  { source: "@jini-ai/admin/dist/widgets/react/pages/WidgetsLibrary.js", ...table({ name: "Widgets library",
+  { source: "@jini-ai/admin/dist/widgets/react/components/WidgetTableColumns.js:12,46", ...table({ name: "Widgets library",
     view: () => <RowControlModule moduleId="widgets" pageId="library" /> }) },
+  { source: "@jini-ai/admin/dist/widgets/react/pages/WidgetRegions.js:26", ...table({ name: "Widget regions",
+    view: () => <RowControlModule moduleId="widgets" pageId="regions" /> }) },
+  { source: "@jini-ai/admin/dist/widgets/react/components/RegionPlacementRow.js:6,9", name: "Widget placements", rowSelector: ".menu-item-row",
+    ready: () => screen.findAllByRole("button", { name: "Remove" }),
+    view: () => <RowControlModule moduleId="widgets" pageId="region" params={{ regionKey: "north" }} /> },
+  { source: "@jini-ai/admin/dist/screens/taxonomy/TaxonomyTermList.js:57", name: "Taxonomy headers", rowSelector: ".jini-taxonomy-namespace-group-header",
+    ready: () => screen.findByRole("heading", { name: "Category north" }), view: () => <Taxonomy useTaxonomyHook={taxonomyController} /> },
+  { source: "@jini-ai/admin/dist/screens/taxonomy/TaxonomyTermList.js:94", name: "Terms in different taxonomies", rowSelector: ".jini-taxonomy-term-list > li",
+    ready: () => screen.findByRole("heading", { name: "Category north" }), view: () => <Taxonomy useTaxonomyHook={taxonomyController} /> },
 ];
 
 async function inspect({ fixture }: { fixture: ListFixture }, _optional = {}) {
