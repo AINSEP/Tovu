@@ -210,3 +210,20 @@ test('an admin screen error leaves one server log line with its reference, witho
   assert.deepEqual(lines, ['[admin] screen error on /admin/posts/:id: admin.panel.render failed. Reference ERR-abc123.']);
   assert.equal(out.errors.length, 1, 'the tracker still receives the event');
 });
+
+test('owner actions forward fixed names without a principal or payload through existing admission', async () => {
+  const body = { type: 'action', action: 'static_publish_requested' };
+  const accepted = await post(body, { principalId: 'sample-owner' });
+  assert.equal(accepted.status, 204);
+  assert.deepEqual(accepted.events, [{ name: 'admin_action_taken', userId: 'admin', properties: { action: body.action } }]);
+
+  const machine = await post(body, { kind: 'api_key' });
+  assert.equal(machine.status, 403);
+  assert.deepEqual(machine.events, []);
+  const excess = await post({ ...body, projectName: 'sample-project' });
+  assert.equal(excess.status, 400);
+  assert.deepEqual(excess.events, []);
+  const disabled = await post(body, { deps: { productAnalytics: undefined } });
+  assert.equal(disabled.status, 204);
+  assert.deepEqual(disabled.events, []);
+});
