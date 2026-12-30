@@ -8,7 +8,7 @@ import {
   type SubmissionIpSweep,
 } from "@jini-ai/cms/forms/site/submission-ip-expiry-sweep";
 import type { ContentKernel } from "../../platform/db/content-kernel.js";
-const consoleLogger = createJsonConsoleLogger({ event: "forms.submission-ip-expiry" });
+const consoleLogger = createJsonConsoleLogger({ event: "forms.submission.ip.expiry" });
 
 function reportPurgeFailure({ reporter }: { reporter?: Pick<ErrorReporter, "record"> }, _optional = {}): void {
   const operation = "forms.submission-ip-expiry";

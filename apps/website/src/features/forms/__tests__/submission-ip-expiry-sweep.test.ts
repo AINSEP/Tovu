@@ -138,7 +138,7 @@ test("without onError, failures are warned without their diagnostic; a non-posit
     await turn();
     timer.tick();
     await turn();
-    const expected = { event: "forms.submission-ip-expiry", level: "warn", errorCode: null, message: "[submission-ip-expiry-sweep] purge failed" };
+    const expected = { event: "forms.submission.ip.expiry", level: "warn", errorCode: null, message: "[submission-ip-expiry-sweep] purge failed" };
     assert.deepEqual(warned.map(([line]) => JSON.parse(String(line))), [expected, expected]);
   } finally { await stop(); }
   for (const intervalMs of [0, -1, 1.5]) {

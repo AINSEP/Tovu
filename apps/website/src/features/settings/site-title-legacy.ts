@@ -14,7 +14,7 @@ import { createJsonConsoleLogger } from "@jini-ai/core/primitives";
 /** The title every site rendered before this setting existed (formerly `pages.ts`'s `SITE_TITLE`). */
 export const LEGACY_SITE_TITLE = "Tovu Demo Site";
 
-const logger = createJsonConsoleLogger({ event: "settings.site-title" });
+const logger = createJsonConsoleLogger({ event: "settings.site.title" });
 const reportSiteTitleFailure = createSiteTitleFailureReporter({ logger });
 
 /**

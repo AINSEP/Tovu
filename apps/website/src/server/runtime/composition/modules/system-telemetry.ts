@@ -1,3 +1,4 @@
+import { createJsonConsoleLogger } from "@jini-ai/core/primitives";
 import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
 import type { Express } from "express";
 import { z } from "zod/v3";
@@ -19,6 +20,7 @@ import type { RouteDeps } from "#src/server/routes/types";
 type AdminBrowserTelemetryDeps = Pick<RouteDeps, "clock" | "tracker">;
 
 const MAX_LOGGED_MESSAGE_CHARS = 300;
+const screenLogger = createJsonConsoleLogger({ event: "admin.screen.error" });
 
 const ownerAction = z.object({ type: z.literal("action"), action: z.enum(ADMIN_OWNER_ACTIONS) }).strict();
 
@@ -45,7 +47,7 @@ function withServerLogLine(tracker: AdminBrowserTelemetryDeps["tracker"]): Admin
     error: (required, optional) => {
       const route = String(optional?.context?.attributes?.route ?? "/admin");
       const message = String(required.error instanceof Error ? required.error.message : required.error);
-      console.warn(`[admin] screen error on ${route}: ${message.replace(/\s+/g, " ").slice(0, MAX_LOGGED_MESSAGE_CHARS)}`);
+      screenLogger.warn({ message: message.replace(/\s+/g, " ").slice(0, MAX_LOGGED_MESSAGE_CHARS) }, { meta: { route } });
       tracker.error(required, optional);
     },
   };
