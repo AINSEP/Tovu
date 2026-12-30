@@ -1,4 +1,5 @@
 import { act, render, screen, waitFor } from "@/__tests__/render-with-jini-kits";
+import { buildAdminCapabilityExecutors } from "@/lib/admin-capability-executors";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { createDomPageDriver } from "@jini-ai/agentic/dom";
@@ -39,6 +40,31 @@ function setup(listing: AdminSitesSnapshot = snapshot) {
 }
 
 describe("new-site admin credentials", () => {
+  it("chat prepares the private first-owner form without creating a site", async () => {
+    const { requests, user } = setup();
+    const execute = buildAdminCapabilityExecutors({ contentEl: null })["admin."];
+    if (!execute) throw new Error("Admin chat tools are unavailable");
+    const capability = "admin.prepare_site_owner_setup";
+    const name = screen.getByLabelText("Folder name");
+    await waitFor(() => expect(name).toBeEnabled());
+    await expect(execute(capability, { name: "new-studio", adminPassword: null })).rejects.toThrow(/adminPassword/);
+    await expect(execute(capability, { name: "Bad Name" })).rejects.toThrow(/lowercase/);
+    await act(async () => {
+      await expect(execute(capability, { name: "new-studio" })).resolves.toEqual({ status: "input-required", name: "new-studio" });
+    });
+    expect(name).toHaveValue("new-studio");
+    const privateInput = screen.getByLabelText("Set a different admin password");
+    expect(privateInput).toHaveValue("");
+    expect(privateInput).toHaveAttribute("type", "password");
+    expect(requests).toEqual([]);
+
+    await user.clear(name);
+    await user.type(name, "operator-draft");
+    await expect(execute(capability, { name: "other-site" })).rejects.toThrow(/already.*draft/i);
+    expect(name).toHaveValue("operator-draft");
+    expect(requests).toEqual([]);
+  });
+
   it("keeps the seeded password private, sends no default password, and retains the created-site guidance", async () => {
     const { requests, user } = setup();
     await waitFor(() => expect(screen.getByLabelText("Folder name")).toBeEnabled());

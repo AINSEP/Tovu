@@ -2797,6 +2797,12 @@
       "surface": "frontend",
       "watch": "ineligible"
     },
+    "frontend:admin.prepare_site_owner_setup": {
+      "toolId": "admin.prepare_site_owner_setup",
+      "input": { "name": "studio" },
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
     "frontend:admin.prepare_api_key_principal": {
       "toolId": "admin.prepare_api_key_principal",
       "input": { "displayName": "Build service" },
@@ -3479,9 +3485,12 @@
     "request:features/sites/api/sites-api.ts|POST|/workspaces/${WORKSPACE_ID}/system/sites|4f53cda18c2b#owner-setup": {
       "transport": "legacy",
       "action": "Create site with initial owner or connection options",
-      "gap": "The create tool cannot perform the credential-free preparation for the optional first-owner/bootstrap configuration.",
-      "issue": "TOVU-PARITY-SITES-CREATE-WITH-SETUP",
-      "watch": "needs-binding"
+      "chatless": "human-act",
+      "reason": "The tool prepares the site name in the New site form. The operator enters the initial password and submits that form. Provider credentials use their existing secure settings after setup.",
+      "assistedBy": [
+        "admin.prepare_site_owner_setup"
+      ],
+      "watch": "ineligible"
     },
     "request:features/sites/api/sites-api.ts|POST|/workspaces/${WORKSPACE_ID}/system/sites|4f53cda18c2b#site-only": {
       "transport": "legacy",
@@ -3611,9 +3620,8 @@
     "request:features/sites/hooks/site-transfer-dependencies.hooks.ts|POST|SHARES|4f53cda18c2b#include-saved-keys": {
       "transport": "legacy",
       "action": "Create share including saved keys",
-      "gap": "Portable tool exports exclude saved keys. The protected preparation for an export including saved keys has no matching variant.",
-      "issue": "TOVU-PARITY-SITE-SHARE-CREDENTIAL-EXPORT",
-      "watch": "protected-needs-binding"
+      "chatless": "intentional:Site exports exclude saved keys. The production capture port refuses them and the Export tab has no credential export control.",
+      "watch": "ineligible"
     },
     "request:features/sites/hooks/site-transfer-dependencies.hooks.ts|POST|SHARES|4f53cda18c2b#poll": {
       "transport": "legacy",

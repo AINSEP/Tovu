@@ -32,3 +32,11 @@ export const OPEN_USER_PASSWORD_RESET_CAPABILITY = {
   risk: "write",
   surface: "session",
 } as const satisfies CapabilityDef;
+
+export const PREPARE_SITE_OWNER_SETUP_CAPABILITY = {
+  id: "admin.prepare_site_owner_setup",
+  description: "Put a new local site's folder name in the existing New site form so the person can set its first admin password privately. Open Sites on the New site tab first. Pass only name. The person submits the original form when ready.",
+  inputSchema: { type: "object", properties: { name: { type: "string" } }, required: ["name"], additionalProperties: false },
+  risk: "write",
+  surface: "session",
+} as const satisfies CapabilityDef;
