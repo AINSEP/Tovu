@@ -1,6 +1,6 @@
 import { refuseDedicatedSettingClear, refuseDedicatedSettingReset } from "#src/features/settings/settings-write-policies";
 import type { SettingsWriteFence } from "@jini-ai/cms/admin-http/routes/settings/shared";
-import { ASSISTANT_PERMANENT_DELETES_NAMESPACE, ASSISTANT_PERMANENT_DELETES_WRITE_REASON, EXECUTION_NAMESPACE, BYOK_HARNESS_KEY, LOCAL_BYOK_UNAVAILABLE } from "#src/contracts/headless/index";
+import { ASSISTANT_PERMANENT_DELETES_NAMESPACE, ASSISTANT_PERMANENT_DELETES_WRITE_REASON, EXECUTION_NAMESPACE, BYOK_HARNESS_KEY, BUILTIN_BYOK_HARNESS, LOCAL_BYOK_UNAVAILABLE } from "#src/contracts/headless/index";
 import { ASSISTANT_SUBAGENTS_NAMESPACE, ASSISTANT_SUBAGENTS_WRITE_REASON } from "@tovu/contracts/assistant-subagents-policy";
 
 import {
@@ -123,9 +123,14 @@ const SETTINGS_PERMISSIONS: SettingsPermissions = {
 /** The ledger retains the saved choice so it is usable after moving the site to a local install. */
 async function readSettingsWithAvailability({ service, input }: { service: Pick<SettingsService, "effective">; input: Parameters<SettingsService["effective"]>[0] }) {
   const rows = await service.effective(input);
+  if (input.namespace !== EXECUTION_NAMESPACE) return rows;
   const env = process.env;
-  if (input.namespace !== EXECUTION_NAMESPACE || !isHostedAssistantRuntime({ env }, { hostSignals: resolveHostSignals({ env }) })) return rows;
-  return rows.map(row => row.key === BYOK_HARNESS_KEY ? { ...row, unavailableReason: LOCAL_BYOK_UNAVAILABLE } : row);
+  const hosted = isHostedAssistantRuntime({ env }, { hostSignals: resolveHostSignals({ env }) });
+  return rows.map(row => {
+    if (row.key !== BYOK_HARNESS_KEY) return row;
+    const personal = row.sourceLayer === "user" ? row : { ...row, value: BUILTIN_BYOK_HARNESS, sourceLayer: "default" as const };
+    return hosted ? { ...personal, unavailableReason: LOCAL_BYOK_UNAVAILABLE } : personal;
+  });
 }
 
 /** Bind the CMS service to host ports and SPEC-050 REQ-08 title bounds.

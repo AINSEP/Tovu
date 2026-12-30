@@ -77,4 +77,5 @@ export const MIGRATION_CHECKSUMS: Readonly<Record<string, string>> = {
   "0051_postgres_bigint_counters": "27b00e9c618d22af173fdc6c9b31ec744eb5b8d861ddfc8b1d388379c94c548e",
   "0052_personal_execution_providers": "bdd6f9ddb44f605206dbfd1d67363cc5a49a4cb4eae3368ae60919c1c581f6c2",
   "0052_mail_send_ledger_error_message": "e5b715387d9cbf6da50c39bd75e4f8a9968b5b186f8f225ccc9b02d85a173cdc",
+  "0053_personal_byok_harness": "3307e349fea7a03df4e8a98cfffabca33b004679db43878e84b8b041e4bf41e9",
 };

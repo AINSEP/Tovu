@@ -92,7 +92,7 @@ type ExecutionSettingKey =
  *  admit a user override: each person's picker inherits the existing workspace default. */
 const EXECUTION_DEFINITIONS: readonly SettingDefinitionSpec<ExecutionSettingKey>[] = [
   { key: EXECUTION_PROVIDER_KEYS_KEY, schema: { type: "boolean" }, defaultValue: true, scopes: SCOPE_BIT.user },
-  { key: BYOK_HARNESS_KEY, schema: { type: "enum", values: [BUILTIN_BYOK_HARNESS, LOCAL_BYOK_HARNESS] }, defaultValue: BUILTIN_BYOK_HARNESS },
+  { key: BYOK_HARNESS_KEY, schema: { type: "enum", values: [BUILTIN_BYOK_HARNESS, LOCAL_BYOK_HARNESS] }, defaultValue: BUILTIN_BYOK_HARNESS, scopes: SCOPE_BIT.user },
   { key: "mode", schema: { type: "enum", values: ["local-cli", "byok"] }, defaultValue: "local-cli" },
   {
     key: "byok.protocol",
@@ -233,10 +233,9 @@ type ExecutionPreferenceInput = {
 };
 
 async function readExecutionPreference({ deps, principalId, key }: ExecutionPreferenceInput & { key: ExecutionSettingKey }) {
-  const { value } = await deps.getEffective({ deps: { repo: deps.settingsRepo }, namespace: EXECUTION_NAMESPACE, key,
+  return deps.getEffective({ deps: { repo: deps.settingsRepo }, namespace: EXECUTION_NAMESPACE, key,
     scopeContext: { workspaceId: deps.workspaceId, principalId },
-  }) ?? {};
-  return value;
+  });
 }
 
 function providerProtocol(value: unknown): ByokProviderSettings["protocol"] {
@@ -248,14 +247,14 @@ export async function readByokHarness(required: ExecutionPreferenceInput, _optio
   return orFallback({ work: async () => {
     await required.deps.settingsUiTabsReady;
     const selected = await readExecutionPreference({ ...required, key: BYOK_HARNESS_KEY });
-    return selected === LOCAL_BYOK_HARNESS ? LOCAL_BYOK_HARNESS : BUILTIN_BYOK_HARNESS;
+    return selected?.sourceLayer === "user" && selected.value === LOCAL_BYOK_HARNESS ? LOCAL_BYOK_HARNESS : BUILTIN_BYOK_HARNESS;
   }, fallback: BUILTIN_BYOK_HARNESS, step: "Read assistant execution engine" });
 }
 
 /** The selected engine uses the current settings and the personal key bound to that endpoint. */
 export async function readByokProviderSettings(required: ExecutionPreferenceInput, _optional = {}): Promise<ByokProviderSettings> {
   const keys = ["byok.protocol", "byok.baseUrl", "byok.model", "byok.maxTokens", "byok.providerId"] as const;
-  const [protocol, baseUrl, model, maxTokens, providerId] = await Promise.all(keys.map(key => readExecutionPreference({ ...required, key })));
+  const [protocol, baseUrl, model, maxTokens, providerId] = await Promise.all(keys.map(async key => (await readExecutionPreference({ ...required, key }))?.value));
   return { protocol: providerProtocol(protocol), model: typeof model === "string" ? model : "",
     ...(typeof baseUrl === "string" && baseUrl.trim() ? { baseUrl: baseUrl.trim() } : {}),
     ...(providerId === null || typeof providerId === "string" ? { providerId } : {}),

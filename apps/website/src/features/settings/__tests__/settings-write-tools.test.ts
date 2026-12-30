@@ -944,3 +944,17 @@ test("permission and provider choices save without an approval card", async () =
     assert.equal(f.surfaceExchanges.size(), 0);
   }
 });
+
+test("the personal API engine choice uses the existing setting approval card", async () => {
+  const f = fixture("core.execution", "byok.harness");
+  let cards = 0;
+  const result = await f.call("settings_set_value", { namespace: "core.execution", key: "byok.harness", scope: "user", value: "opencode" }, {
+    emitSurface: async () => {
+      cards++;
+      f.surfaceExchanges.deliver({ exchangeId: "exchange-1", principalId: "caller", params: { decision: "cancel" } }, { toolId: "settings_set_value" });
+    },
+  });
+  assert.equal(cards, 1, "the personal engine change asks once");
+  assert.deepEqual(result, DECLINED, "declining the existing card cancels the write");
+  assert.deepEqual(await f.settingsRepo.listRevisions({ settingId: "setting-1" }), [], "the choice stays unchanged on decline");
+});

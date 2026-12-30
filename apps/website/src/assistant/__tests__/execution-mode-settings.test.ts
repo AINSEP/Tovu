@@ -94,4 +94,5 @@ test("mode and every BYOK ledger key have the expected schema and default", asyn
     { key: "byok.maxTokens", schema: { type: "number" }, defaultValue: 0 },
   ]);
   assert.equal(submitted().find(({ key }) => key === "byok.separateProviderKeys")?.scopes, SCOPE_BIT.user);
+  assert.equal(submitted().find(({ key }) => key === "byok.harness")?.scopes, SCOPE_BIT.user);
 });

@@ -15,7 +15,7 @@ import { BYOK_HARNESS_KEY, EXECUTION_NAMESPACE, LOCAL_BYOK_HARNESS } from "#src/
 import { createApp, createRouteDeps } from "#src/server/runtime/composition/app";
 import { BYOK_TURN_PATH } from "#src/server/runtime/composition/modules/assistant-byok";
 import { onTeardown } from "#src/__tests__/fixtures/teardown";
-import { bootAuthenticated } from "./helpers/http-test-server.js";
+import { bootAuthenticated, loginAsBarePrincipal } from "./helpers/http-test-server.js";
 import { createComposedIncidentReporter } from "./helpers/route-incident-reporter.js";
 import { startStubProviderServer, type StubProviderReply } from "./helpers/stub-provider-server.js";
 
@@ -46,18 +46,18 @@ function hasSystemPrompt(body: Record<string, unknown>) {
   return requestMessages(body).some(message => message.role === "system" && JSON.stringify(message.content).includes(SYSTEM_MARKER));
 }
 
-async function site({ t, providerUrl, key }: { t: TestContext; providerUrl: string; key: string }) {
+async function site({ t, providerUrl, key, chooseHarness = true }: { t: TestContext; providerUrl: string; key: string; chooseHarness?: boolean }) {
   const deps = createRouteDeps();
   const incidents = createComposedIncidentReporter({ clock: deps.clock });
   const { baseUrl, cookie } = await bootAuthenticated(createApp(deps, { errorReporter: incidents.reporter }), t);
   const headers = { cookie, "content-type": "application/json" };
   const settingsUrl = `${baseUrl}/api/admin/v1/workspaces/${deps.workspaceId}/settings`;
-  const read = async () => (await (await fetch(`${settingsUrl}/effective?namespace=${EXECUTION_NAMESPACE}`, { headers })).json()).data as Array<{ key: string; value: unknown; unavailableReason?: string }>;
+  const read = async (reader = headers) => (await (await fetch(`${settingsUrl}/effective?namespace=${EXECUTION_NAMESPACE}`, { headers: reader })).json()).data as Array<{ key: string; value: unknown; unavailableReason?: string }>;
   assert.equal((await read()).find(row => row.key === BYOK_HARNESS_KEY)?.value, "builtin", "the ledger defaults to the built-in execution engine");
-  for (const [key, valueJson] of Object.entries({ [BYOK_HARNESS_KEY]: LOCAL_BYOK_HARNESS,
+  for (const [key, valueJson] of Object.entries({ ...(chooseHarness ? { [BYOK_HARNESS_KEY]: LOCAL_BYOK_HARNESS } : {}),
     "byok.protocol": "openai", "byok.providerId": "openai", "byok.baseUrl": `${providerUrl}/v1`, "byok.model": MODEL,
   })) {
-    const response = await fetch(`${settingsUrl}/value`, { method: "PUT", headers, body: JSON.stringify({ namespace: EXECUTION_NAMESPACE, key, scope: "workspace", valueJson }) });
+    const response = await fetch(`${settingsUrl}/value`, { method: "PUT", headers, body: JSON.stringify({ namespace: EXECUTION_NAMESPACE, key, scope: key === BYOK_HARNESS_KEY ? "user" : "workspace", valueJson }) });
     assert.equal(response.status, 200, `save the ${key} setting`);
   }
   const stored = await fetch(`${baseUrl}/api/admin/v1/workspaces/${deps.workspaceId}/assistant/execution-credential`, { method: "PUT", headers,
@@ -69,7 +69,7 @@ async function site({ t, providerUrl, key }: { t: TestContext; providerUrl: stri
     body: JSON.stringify({ messages: [...HISTORY, { role: "user", content: "Complete the test task." }], byok: options.byok }),
     signal: options.signal ?? AbortSignal.timeout(45_000),
   });
-  return { turn, read, baseUrl, headers, incidents };
+  return { turn, read, baseUrl, headers, incidents, deps, settingsUrl };
 }
 
 async function* turnEvents(response: Response) {
@@ -271,4 +271,44 @@ test("a hosted settings read explains local availability and a hosted turn uses 
   assert.match(selection?.unavailableReason ?? "", /desktop app or a local Tovu installation/u);
   const result = await output(await host.turn());
   assert.equal(result.text, "Hosted built-in answer");
+});
+
+async function loginAsSettingsAdmin({ deps, baseUrl }: Pick<Awaited<ReturnType<typeof site>>, "deps" | "baseUrl">) {
+  const username = "settings-review-admin";
+  const cookie = await loginAsBarePrincipal(deps, baseUrl, { username, password: randomUUID() });
+  const policyId = randomUUID();
+  const workspaceId = deps.workspaceId;
+  await deps.policyRepo.save({ version: 1, id: policyId, workspaceId, name: "Execution settings review", isBuiltin: false, isFrozen: false });
+  for (const permission of ["settings.read", "settings.workspace.write", "settings.user.self.write"]) {
+    await deps.policyPermissionRepo.save({ id: randomUUID(), workspaceId, policyId, permission, resourceType: null, constraintJson: null });
+  }
+  await deps.principalPolicyRepo.save({ id: randomUUID(), workspaceId, policyId, principalId: `bare-${username}` });
+  return { cookie, "content-type": "application/json" };
+}
+
+test("an admin's personal harness choice cannot change the owner's API turn", async t => {
+  const providerUrl = await startStubProviderServer(t, (_count, body) => {
+    if (!hasSystemPrompt(body)) return modelText("Fixture title");
+    assert.ok(requestMessages(body).some(message => message.role === "assistant" && message.content === "Earlier answer"),
+      "the owner's role-based history reaches the built-in adapter");
+    return modelText("Direct provider answer");
+  });
+  const host = await site({ t, providerUrl, key: randomUUID(), chooseHarness: false });
+  const headers = await loginAsSettingsAdmin(host);
+  const write = (scope: "user" | "workspace", principalId?: string) => fetch(`${host.settingsUrl}/value`, {
+    method: "PUT", headers, body: JSON.stringify({ namespace: EXECUTION_NAMESPACE, key: BYOK_HARNESS_KEY, scope, principalId, valueJson: LOCAL_BYOK_HARNESS }),
+  });
+  const personal = await write("user");
+  assert.equal(personal.status, 200, "the admin can select their own engine through the settings API");
+  await personal.body?.cancel();
+  const shared = await write("workspace");
+  assert.equal(shared.status, 400, "ordinary workspace settings access cannot select a shared engine");
+  await shared.body?.cancel();
+  const targeted = await write("user", await host.deps.ownerPrincipalId);
+  assert.equal(targeted.status, 403, "the existing cross-principal authorization still applies");
+  await targeted.body?.cancel();
+
+  assert.equal((await host.read(headers)).find(row => row.key === BYOK_HARNESS_KEY)?.value, LOCAL_BYOK_HARNESS);
+  assert.equal((await host.read()).find(row => row.key === BYOK_HARNESS_KEY)?.value, "builtin");
+  assert.equal((await output(await host.turn())).text, "Direct provider answer");
 });

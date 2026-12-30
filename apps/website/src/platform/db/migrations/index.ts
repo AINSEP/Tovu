@@ -1,3 +1,4 @@
+import { personalByokHarness } from "./0053_personal_byok_harness.js";
 import { agentPauseCreatorKind } from './0044_agent_pause_creator_kind.js';
 import { mediaCaptions } from './0045_media_captions.js';
 import { mediaDescription } from './0046_media_description.js';
@@ -143,6 +144,7 @@ export const CONTENT_MIGRATIONS: readonly MigrationStep<KyselyKernel<unknown>>[]
   // The independent steps share a sequence number. Keep their published IDs in lexical order.
   mailSendLedgerErrorMessage({ checksum: pinned('0052_mail_send_ledger_error_message') }, {}),
   personalExecutionProviders({ checksum: pinned('0052_personal_execution_providers') }),
+  personalByokHarness({ checksum: pinned("0053_personal_byok_harness") }),
 ];
 
 export const CHAT_MIGRATIONS: readonly MigrationStep<KyselyKernel<unknown>>[] = [
