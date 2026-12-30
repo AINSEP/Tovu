@@ -15,3 +15,12 @@ export const PREPARE_API_KEY_PRINCIPAL_CAPABILITY = {
   risk: "write",
   surface: "session",
 } as const satisfies CapabilityDef;
+
+export const REQUEST_POLICY_PERMISSION_REMOVAL_CAPABILITY = {
+  id: "admin.request_policy_permission_removal",
+  description: "Open the existing Remove permission confirmation for one permission row on a custom policy. Open Roles and Permissions first. Pass policyId and policyPermissionId from identity_policy_list_permissions. If it returns loading-permissions, retry when the policy rows appear. Only the operator's confirmation removes the grant.",
+  inputSchema: { type: "object", properties: { policyId: { type: "string" }, policyPermissionId: { type: "string" } },
+    required: ["policyId", "policyPermissionId"], additionalProperties: false },
+  risk: "write",
+  surface: "session",
+} as const satisfies CapabilityDef;

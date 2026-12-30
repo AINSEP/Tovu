@@ -9,6 +9,7 @@ import { createDaemonSiteTools } from "../agent-daemon-site-tools.js";
 import { createScopeToolRegistry } from "../agent-daemon-scope-tools.js";
 
 const requestsByTool: Record<string, string> = {
+  "admin.request_policy_permission_removal": "Take the write grant out of this access policy.",
   "admin.prepare_api_key_principal": "Set up an API key account for the build server.",
   "admin.choose_working_folder": "Open the folder picker so I can choose the project directory.",
   "admin.capture_screenshot": "Show me a picture of the admin screen as it looks now.",

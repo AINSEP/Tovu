@@ -1,3 +1,4 @@
+import { buildAdminCapabilityExecutors } from "@/lib/admin-capability-executors";
 import { ApiError } from "@/lib/admin-http/request";
 import { act, fireEvent, render, renderHook, screen, waitFor, within } from "@/__tests__/render-with-jini-kits";
 import userEvent from "@testing-library/user-event";
@@ -931,4 +932,32 @@ describe("inline edit inputs and remaining row states", () => {
     renderRoles({ pendingPermissionRemove: { policyId: CUSTOM_POLICY.id, row: { ...PERMISSION_ROW, resourceType: "post" } } }, POLICIES_TAB);
     expect(screen.getByText((_, element) => element?.tagName === "P" && element.textContent === 'Remove "content.write (post)" from this policy? Anyone with this policy loses it.')).toBeInTheDocument();
   });
+});
+
+it("chat opens the existing removal confirmation for the exact permission row", async () => {
+  const other = { ...PERMISSION_ROW, id: "pp-2", permission: "content.read" };
+  const port = createFakeRolesPort({}, { policies: [CUSTOM_POLICY], initialPolicyPermissions: [PERMISSION_ROW, other] });
+  const useController = () => useRoles({ port, errors: ROLES_API_ERRORS, useAdminLocale: () => "en" });
+  render(<Roles tabId={POLICIES_TAB} useRolesHook={useController} />);
+  await screen.findByText(CUSTOM_POLICY.name);
+  const execute = buildAdminCapabilityExecutors({ contentEl: null })["admin."];
+  if (!execute) throw new Error("Expected an admin capability executor.");
+  const input = { policyId: CUSTOM_POLICY.id, policyPermissionId: PERMISSION_ROW.id };
+  await act(async () => {
+    await expect(execute("admin.request_policy_permission_removal", input)).resolves.toMatchObject({ status: "loading-permissions" });
+  });
+  await screen.findByText(PERMISSION_ROW.permission);
+  await expect(execute("admin.request_policy_permission_removal", { ...input, policyPermissionId: "missing" })).rejects.toThrow(/not found/);
+  const open = () => act(async () => {
+    await expect(execute("admin.request_policy_permission_removal", input)).resolves.toMatchObject({ status: "confirmation-required" });
+  });
+  await open();
+  const dialog = await screen.findByRole("dialog", { name: "Remove permission?" });
+  expect(within(dialog).getByText(PERMISSION_ROW.permission)).toBeInTheDocument();
+  expect(port.policyPermissions).toEqual([PERMISSION_ROW, other]);
+  await userEvent.setup().click(within(dialog).getByRole("button", { name: "Cancel" }));
+  expect(port.policyPermissions).toEqual([PERMISSION_ROW, other]);
+  await open();
+  await userEvent.setup().click(within(await screen.findByRole("dialog", { name: "Remove permission?" })).getByRole("button", { name: "Remove" }));
+  await waitFor(() => expect(port.policyPermissions).toEqual([other]));
 });

@@ -1068,8 +1068,11 @@
       "note": "Uses the admin route's checks for issuer authority, reserved permissions and mutable policies."
     },
     "DELETE /api/admin/v1/workspaces/:workspaceId/policies/:policyId/permissions/:policyPermissionId": {
-      "gap": "no tool removes a permission from a custom policy",
-      "issue": "TOVU-PARITY-DELETE-POLICIES-POLICYID-PERMISSIONS-POLICYPERMISSIONID"
+      "chatless": "human-act",
+      "reason": "The existing Roles & Permissions confirmation owns the removal. Chat can select the exact row for that confirmation.",
+      "assistedBy": [
+        "admin.request_policy_permission_removal"
+      ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/posts": {
       "tools": [
@@ -2773,6 +2776,12 @@
       "context": "route",
       "toolId": "get_page_context",
       "input": {},
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
+    "frontend:admin.request_policy_permission_removal": {
+      "toolId": "admin.request_policy_permission_removal",
+      "input": { "policyId": "editorial-policy", "policyPermissionId": "post-write-grant" },
       "surface": "frontend",
       "watch": "ineligible"
     },
