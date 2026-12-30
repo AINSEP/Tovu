@@ -11,10 +11,24 @@ type PageMarkupProposal = { id: string; html: string; resources: ReturnType<type
 type PageWriteIntent = { convertRichText: boolean; removeMediaEmbeds: boolean; approval?: PageMarkupProposal };
 type PageRows = Pick<PagesToolDeps["postRepo"], "findById">;
 
+function emptyEditorParagraph({ value }: { value: unknown }): boolean {
+  const node = { value };
+  if (!isNonArrayRecord(node) || node.value.type !== "paragraph") return false;
+  if (Object.keys(node.value).some(key => key !== "type" && key !== "content")) return false;
+  const children = node.value.content;
+  return children === undefined || (Array.isArray(children) && children.length === 0);
+}
+
+function hasAuthoredBlocks({ content }: { content: unknown }): boolean {
+  if (!Array.isArray(content) || content.length === 0) return false;
+  // A blank TipTap editor can persist its placeholder paragraph. Styled and embedded nodes count.
+  return content.length !== 1 || !emptyEditorParagraph({ value: content[0] });
+}
+
 /** An ordinary edit must keep a saved document in its existing format. */
 async function requireExplicitConversion({ postRepo, scope }: { postRepo: PageRows; scope: PagesHtmlDocumentStoreScope }, _optional = {}) {
   const row = await postRepo.findById({ workspaceId: scope.workspaceId, id: scope.postId });
-  if (row?.kind === "page" && row.bodyFormat !== "html" && Array.isArray(row.bodyJson.content) && row.bodyJson.content.length > 0) {
+  if (row?.kind === "page" && row.bodyFormat !== "html" && hasAuthoredBlocks({ content: row.bodyJson.content })) {
     throw new ToolInputError({ message: "This page has saved rich text. Edit it with content_post_get and content_post_update. Pass convertRichText: true only if the user asked to convert the page to HTML." });
   }
 }

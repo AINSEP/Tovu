@@ -196,6 +196,20 @@ for (const [label, makeRoot] of ROOTS) {
     assert.deepEqual(await pageHtmlSets(deps), []);
   });
 
+  test(`${label}: the editor's empty paragraph does not require explicit HTML conversion`, async t => {
+    const deps = await makeRoot(t);
+    const id = "p-editor-empty";
+    await createPost({ deps: { reservedSegments: RESERVED_SEGMENTS, repo: deps.postRepo, clock: deps.clock },
+      input: { workspaceId: deps.workspaceId, id, title: "Empty landing page", kind: "page",
+        bodyJson: { type: "doc", content: [{ type: "paragraph" }] } } });
+    const before = await row(deps, id);
+    const written = await call(deps, "pages_write_html", { id, html: NEXT, expectedVersion: before.version });
+    assert.equal(written.written, true);
+    assert.equal((await row(deps, id)).bodyFormat, "html");
+    assert.equal((await call(deps, "change_sets_revert", { changeSetId: written.changeSetId })).reverted, true);
+    assert.deepEqual((await row(deps, id)).bodyJson, before.bodyJson);
+  });
+
   test(`${label}: a first full HTML write preserves the prior doc for scoped undo`, async (t) => {
     const deps = await makeRoot(t);
     const version = await seedPage(deps, "p-doc");
