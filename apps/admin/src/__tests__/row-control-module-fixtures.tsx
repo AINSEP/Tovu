@@ -17,7 +17,9 @@ const stamp = "2026-02-03T10:00:00.000Z";
 const ids = ["north", "south"];
 
 const form: Awaited<ReturnType<AdminFormsPort["getFormDefinition"]>> = {
-  id: "north", name: "Contact", slug: "north", status: "active", fields: [], notify: { enabled: false, recipients: [] },
+  id: "north", name: "Contact", slug: "north", status: "active",
+  fields: ids.map(id => ({ id, label: "Message", type: "text", required: false })),
+  notify: { enabled: false, recipients: [] },
   createdAt: stamp, updatedAt: stamp, version: 1,
 };
 

@@ -1,7 +1,7 @@
-import { type ReactNode } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "./render-with-jini-kits";
-import { inspectRowControls } from "./list-control-names";
+import { inspectRowControls, type ListFixture, type EngineListFixture } from "./list-control-names";
+import { installedListFixtures } from "./row-control-installed-fixtures";
 import { Themes } from "@/features/themes/Themes";
 import type { ThemesController } from "@/features/themes/hooks/use-themes.hooks";
 import { ThemePagesTab } from "@/features/pages/ThemePagesTab";
@@ -73,14 +73,6 @@ afterEach(() => {
   vi.restoreAllMocks();
   window.history.replaceState(null, "", "/");
 });
-
-interface ListFixture {
-  name: string;
-  view: () => ReactNode;
-  rowSelector: string;
-  ready: () => Promise<unknown>;
-  rowCount?: number;
-}
 
 function table({ name, view, tableName }: Pick<ListFixture, "name" | "view"> & { tableName?: string }, _optional = {}): ListFixture {
   return { name, view, rowSelector: "tbody tr", ready: () => screen.findByRole("table", tableName ? { name: tableName } : {}) };
@@ -254,7 +246,8 @@ const hostLists: ListFixture[] = [
     ready: () => waitFor(() => expect(screen.getByRole("radio", { name: /Classic/ })).toBeEnabled()) },
 ];
 
-const engineLists: (ListFixture & { source: string })[] = [
+const engineLists: EngineListFixture[] = [
+  ...installedListFixtures,
   { name: "Email automations", source: "@jini-ai/admin/dist/screens/email/EmailAutomationsTab.js:14", rowSelector: ".jini-admin-email-list > li",
     view: () => <EmailAutomationsTab locale="en" ApiError={ApiError} load={async () => ({ automations })} open={vi.fn()} />,
     ready: () => screen.findByRole("list") },
@@ -299,6 +292,8 @@ const engineLists: (ListFixture & { source: string })[] = [
     rowSelector: "ol > li", ready: () => screen.findByRole("list"), view: historyView },
   { source: "@jini-ai/admin/dist/forms/react/hooks/forms-view.hooks.js:18", ...table({ name: "Forms",
     view: () => <RowControlModule moduleId="forms" pageId="list" /> }) },
+  { source: "@jini-ai/admin/dist/forms/react/components/FormFieldRow.js", ...table({ name: "Form fields",
+    view: () => <RowControlModule moduleId="forms" pageId="editor" params={{ formId: "north" }} /> }) },
   { source: "@jini-ai/admin/dist/forms/react/components/FormSubmissionsTable.js:15", ...table({ name: "Form submissions",
     view: () => <RowControlModule moduleId="forms" pageId="editor" query="tab=submissions" params={{ formId: "north" }} /> }) },
   { source: "@jini-ai/admin/dist/comments/react/components/QueueActionsCell.js:11", ...table({ name: "Comments queue",

@@ -1,4 +1,15 @@
+import type { ReactNode } from "react";
 import { within } from "@testing-library/react";
+
+export interface ListFixture {
+  name: string;
+  view: () => ReactNode;
+  rowSelector: string;
+  ready: () => Promise<unknown>;
+  rowCount?: number;
+}
+
+export type EngineListFixture = ListFixture & { source: string };
 
 interface NamedControl {
   element: HTMLElement;
