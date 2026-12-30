@@ -30,6 +30,7 @@ import {
 import { newsletterDerivedRisk } from "@jini-ai/user-management/newsletter/tool-registrations";
 import { buildNewsletterRegistrations, contributeNewsletterTools, type NewsletterToolDeps } from "../tool-registrations.js";
 import { approvedToolExchange } from "#src/assistant/__tests__/fixtures/approved-tool-exchange";
+import { applyToolApprovalPolicy } from "#src/assistant/tool-approval-policy";
 import { createRouteIncidentReporter } from "../../../server/__tests__/helpers/route-incident-reporter.js";
 
 const WORKSPACE_ID = "ws-newsletter-errors";
@@ -63,8 +64,15 @@ function makeRouteDeps(options: { allow?: boolean; readOnly?: boolean } = {}): N
 
 async function buildHarness(routeDeps: NewsletterToolDeps) {
   const registry = createToolRegistry({});
-  const { surfaces } = approvedToolExchange({ principalId: PRINCIPAL_ID, toolId: "newsletter_resend_confirmation" });
-  for (const registration of buildNewsletterRegistrations(routeDeps, surfaces)) registry.register(registration);
+  // Creating a subscription sends mail, so the engine asks first. Compose the host's approval card, as the
+  // product does, and answer it as the operator would.
+  const { surfaces, confirm } = approvedToolExchange({ principalId: PRINCIPAL_ID, toolId: "newsletter_create_subscription" });
+  for (const built of buildNewsletterRegistrations(routeDeps, surfaces)) {
+    const registration = applyToolApprovalPolicy({ registration: built, surfaces });
+    registry.register({ ...registration, handler: (ctx, options) => registration.handler(ctx, {
+      ...options, emitSurface: async surface => { await options?.emitSurface?.(surface); await confirm(surface); },
+    }) });
+  }
   const toolExecutor = createToolExecutor({ registry });
   const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
   const { run } = await lifecycle.start({ contextRef: "ctx-1" });
@@ -296,7 +304,9 @@ test("authorized subscription, archive, cancel and pause tools persist and retur
     return result.value.result.output;
   }
   const pending = { id: "id-1", listId: "l-1", subscriberId: "subscriber-1", status: "pending", source: "admin", subscribedAt: null, unsubscribedAt: null };
-  assert.deepEqual(await output("newsletter_create_subscription", { listId: "l-1", subscriberId: "subscriber-1" }), { subscription: pending });
+  const { approvalCard, ...created } = await output("newsletter_create_subscription", { listId: "l-1", subscriberId: "subscriber-1" }) as Record<string, unknown>;
+  assert.equal((approvalCard as { decision?: string } | undefined)?.decision, "confirmed", "the subscription waited for the operator's card");
+  assert.deepEqual(created, { subscription: pending });
   assert.deepEqual(await output("newsletter_list_subscriptions", { listId: "l-1" }), { subscriptions: [pending], nextCursor: null });
   assert.equal(sentEmails.length, 1);
   assert.equal(sentEmails[0].to.email, "reader@example.com");
