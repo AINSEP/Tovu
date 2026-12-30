@@ -25,19 +25,20 @@ it("waits for a folder choice beyond the admin request deadline", async () => {
     setTimeout(() => controller.abort(new DOMException("Deadline elapsed", "TimeoutError")), ms);
     return controller.signal;
   });
-  const dialog = Promise.withResolvers<Response>();
+  let choose!: (response: Response) => void;
+  const dialog = new Promise<Response>(resolve => { choose = resolve; });
   vi.stubGlobal("fetch", vi.fn((_url: string, init: RequestInit) => {
     if (init.method === "GET") return Promise.resolve(Response.json({ available: true }));
     return new Promise<Response>((resolve, reject) => {
       init.signal?.addEventListener("abort", () => reject(init.signal?.reason), { once: true });
-      void dialog.promise.then(resolve, reject);
+      void dialog.then(resolve, reject);
     });
   }));
 
   const result = nativeFolderPickerDeps.pick().then(path => ({ path }), error => ({ error }));
   await fsFilesApi.getFolderPicker();
   await vi.advanceTimersByTimeAsync(61_000);
-  dialog.resolve(Response.json({ path: "/example" }));
+  choose(Response.json({ path: "/example" }));
 
   expect(await result).toEqual({ path: { path: "/example" } });
   expect(timeout).toHaveBeenCalledExactlyOnceWith(60_000);
