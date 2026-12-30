@@ -328,6 +328,7 @@ function ThemeExploreFileRow({
           onDoubleClick={file.inherited ? undefined : () => startRename(file.path)}
           title={file.path}
           aria-label={rowName}
+          {...agentHandle({ handle: `${agentBase}-open` }, { role: "button", label: rowName })}
         >
           {file.label}
         </button>

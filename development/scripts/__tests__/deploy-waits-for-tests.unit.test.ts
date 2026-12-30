@@ -28,7 +28,7 @@ test('every job that deploys or publishes an image needs the job that waits for 
       if (file === 'fly-deploy.yml') {
         // A manual-only prerequisite is skipped on completion events. Explicit results
         // enforce the two gates even though the job cannot use implicit success().
-        assert.match(job.if, /^!cancelled\(\) && needs\.wait-for-tests\.result == 'success' && needs\.wait-for-tests\.outputs\.sha != '' && \(github\.event_name != 'workflow_dispatch' \|\| needs\.jini-published-typecheck\.result == 'success'\)$/);
+        assert.match(job.if, /^!cancelled\(\) && needs\.wait-for-tests\.result == 'success' && needs\.wait-for-tests\.outputs\.sha != '' && needs\.jini-published-typecheck\.result != 'failure' && \(github\.event_name != 'workflow_dispatch' \|\| needs\.jini-published-typecheck\.result == 'success'\)$/);
       } else {
         assert.doesNotMatch(String(job.if ?? ''), /always\(\)|cancelled\(\)|failure\(\)/, `${file} ${name} must not run past a failed wait`);
       }
