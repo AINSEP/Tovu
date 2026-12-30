@@ -18,6 +18,7 @@
  * The browser, store, clock and deferral are ports; this module does no I/O itself.
  */
 import { orFallback } from "@jini-ai/core/errors/idioms";
+import type { Tracker } from "@jini-ai/core/contracts/site/diagnostics-observability";
 import type { SitePreviewStore } from "./site-preview-store.js";
 
 /** Capture targets come from the same producer the Sites HTTP route uses. */
@@ -49,13 +50,31 @@ export interface SitePreviewServiceOptions {
   retryMs?: number;
   /** Runs the drain off the caller's stack (`setImmediate` in production). */
   defer?: (work: () => void) => void;
+  tracker?: Pick<Tracker, "trace"> | undefined;
 }
 
 const MINUTE_MS = 60_000;
+
+function captureJob({ store, capture, target }: { store: SitePreviewStore; capture: SitePreviewCapturePort; target: SitePreviewTarget },
+  { tracker }: Pick<SitePreviewServiceOptions, "tracker"> = {}) {
+  const work = () => orFallback<number | null | undefined>({ work: async () => {
+    const bytes = await capture.capture({ url: target.url });
+    return bytes === null ? null : store.write({ name: target.name, bytes });
+  }, fallback: undefined, step: "Capture a site preview" });
+  if (!tracker) return work();
+  // A background job's target address and site name are unnecessary for diagnosing the queue.
+  return tracker.trace({ name: "site.preview.capture", run: async span => {
+    const written = await work();
+    const failed = typeof written !== "number";
+    span.setOutcome({ outcome: failed ? "failed" : "captured", failed });
+    return written;
+  } });
+}
+
 function createPreviewQueue({ store, capture, now, defer, capturedLifecycle, failedAt, queue }: {
   store: SitePreviewStore; capture: SitePreviewCapturePort; now: () => number; defer: (work: () => void) => void;
   capturedLifecycle: Map<string, string>; failedAt: Map<string, number>; queue: SitePreviewTarget[];
-}) {
+}, { tracker }: Pick<SitePreviewServiceOptions, "tracker"> = {}) {
   let active: string | null = null;
 
   let drain: Promise<void> = Promise.resolve();
@@ -65,11 +84,7 @@ function createPreviewQueue({ store, capture, now, defer, capturedLifecycle, fai
     try {
       for (let target = queue.shift(); target !== undefined; target = queue.shift()) {
         active = target.name;
-        const { name, url } = target;
-        const written = await orFallback<number | null | undefined>({ work: async () => {
-          const bytes = await capture.capture({ url });
-          return bytes === null ? null : store.write({ name, bytes });
-        }, fallback: undefined, step: "Capture a site preview" });
+        const written = await captureJob({ store, capture, target }, { tracker });
         // An unexpected port exception stays eligible for retry on the next listing.
         if (written === undefined) continue;
         if (written === null) {
@@ -114,12 +129,12 @@ function createPreviewQueue({ store, capture, now, defer, capturedLifecycle, fai
  */
 export function createSitePreviewService(
   { store, capture }: { store: SitePreviewStore; capture: SitePreviewCapturePort },
-  { now = Date.now, refreshMs = 30 * MINUTE_MS, retryMs = 5 * MINUTE_MS, defer = (work) => { setImmediate(work); } }: SitePreviewServiceOptions = {},
+  { now = Date.now, refreshMs = 30 * MINUTE_MS, retryMs = 5 * MINUTE_MS, tracker, defer = (work) => { setImmediate(work); } }: SitePreviewServiceOptions = {},
 ): SitePreviewService {
   const capturedLifecycle = new Map<string, string>();
   const failedAt = new Map<string, number>();
   const queue: SitePreviewTarget[] = [];
-  const queueState = createPreviewQueue({ store, capture, now, defer, capturedLifecycle, failedAt, queue });
+  const queueState = createPreviewQueue({ store, capture, now, defer, capturedLifecycle, failedAt, queue }, { tracker });
 
   /** A capture made before this folder existed belongs to a deleted namesake. */
   function usableVersion({ name, createdAt }: { name: string; createdAt: string }, _optional = {}): number | null {

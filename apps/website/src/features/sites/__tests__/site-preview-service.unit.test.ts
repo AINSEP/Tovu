@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { createNoopObservabilityPort } from "@jini-ai/core/contracts/observability";
+import { createTracker } from "@jini-ai/observability/node";
+import type { SitePreviewServiceOptions } from "../site-preview/site-preview-service.js";
 
 import { createSitePreviewService, type SitePreviewCapturePort, type SitePreviewTarget } from "../site-preview/site-preview-service.js";
 import type { SitePreviewStore } from "../site-preview/site-preview-store.js";
@@ -16,7 +19,9 @@ const SITES = [{ name: "alpha", createdAt: "2026-10-01T00:00:00.000Z" }, { name:
 const ALPHA: SitePreviewTarget = { name: "alpha", url: "https://localhost:3101/", lifecycle: "pid:10" };
 const BETA: SitePreviewTarget = { name: "beta", url: "https://localhost:3102/", lifecycle: "pid:11" };
 
-function fixture({ fail = new Set<string>(), versions = new Map<string, number>() } = {}) {
+function fixture({ fail = new Set<string>(), versions = new Map<string, number>(), tracker }: {
+  fail?: Set<string>; versions?: Map<string, number>; tracker?: SitePreviewServiceOptions["tracker"];
+} = {}) {
   let clock = T0;
   const deferred: Array<() => void> = [];
   const captured: string[] = [];
@@ -30,7 +35,7 @@ function fixture({ fail = new Set<string>(), versions = new Map<string, number>(
     capture: async ({ url }) => { captured.push(url); return fail.has(url) ? null : Buffer.from("jpeg"); },
     close: async () => { closes += 1; },
   };
-  const service = createSitePreviewService({ store, capture }, { now: () => clock, defer: (work) => { deferred.push(work); } });
+  const service = createSitePreviewService({ store, capture }, { now: () => clock, defer: (work) => { deferred.push(work); }, tracker });
   return {
     service, captured, versions,
     closes: () => closes,
@@ -167,4 +172,23 @@ test("idle waits for work queued during browser shutdown", async () => {
   service.versions({ sites: SITES, targets: [ALPHA] });
   await service.idle();
   assert.deepEqual(events, [ALPHA.url, "closing", "closed", BETA.url, "closing", "closed"]);
+});
+
+test("preview jobs start one span when dequeued, settle once, and omit site details", async () => {
+  const events: unknown[] = [];
+  const noop = createNoopObservabilityPort({});
+  const observability = { ...noop, trackOperation: (input: Parameters<typeof noop.trackOperation>[0]) => {
+    events.push(input);
+    return { ...noop.trackOperation(input), end: (result: { outcome?: string; failed?: boolean }) => {
+      events.push([result.outcome, result.failed]);
+    } };
+  } };
+  const f = fixture({ fail: new Set([BETA.url]), tracker: createTracker({ observability }) });
+  f.service.versions({ sites: SITES, targets: [ALPHA, BETA] });
+  assert.deepEqual(events, []);
+  await f.flush();
+  assert.deepEqual(events, [
+    { name: "site.preview.capture" }, ["captured", false],
+    { name: "site.preview.capture" }, ["failed", true],
+  ]);
 });
