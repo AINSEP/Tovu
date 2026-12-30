@@ -79,3 +79,18 @@ test('site key status of a working key reports it without any key value', async 
   assert.equal(report.runtimeMode, 'local');
   assert.doesNotMatch(JSON.stringify(report), /b{64}/);
 });
+
+test('site key status of a malformed key says invalid without scanning the site', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'h4-site-key-invalid-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  for (const [name, value] of [['TOVU_RUNTIME_MODE', 'local'], ['TOVU_SITE_KEY', 'not-a-key']] as const) {
+    const previous = process.env[name]; process.env[name] = value;
+    t.after(() => { if (previous === undefined) delete process.env[name]; else process.env[name] = previous; });
+  }
+  // The fake has no data ports, so a scan of the site would fail this test.
+  const report = await readSiteKeyStatus(portFake<AdminSiteKeyDeps>({
+    siteBinding: { name: 'fixture', dir, dirOverridden: true, switcherCompatible: false },
+  }));
+  assert.equal(report.status.active, false);
+  assert.equal(report.status.invalid, true);
+});
