@@ -1,23 +1,27 @@
-  # Gates the deploy below on `.github/workflows/jini-published-typecheck.yml` (a reusable
-  # workflow -- it also runs standalone on push/PR, see its own file). Added after deploy run
-  # 34506663942 shipped a green `main` past this workflow straight into a Docker build that died
-  # 6.5 minutes in on @jini-ai/* registry drift (see that workflow's header for the full story).
+  # Automatic deploys verify the standalone check on the tested SHA. A manual run still
+  # runs the reusable registry gate on its selected ref.
   jini-published-typecheck:
+    if: github.event_name == 'workflow_dispatch'
     uses: ./.github/workflows/jini-published-typecheck.yml
 
-  # On a push, wait for every required workflow on the exact commit. Manual dispatch warns
-  # and skips the wait.
+  # The portable template also emits a push trigger. It starts no jobs here.
   wait-for-tests:
+    if: >-
+      github.event_name == 'workflow_run' && github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.conclusion == 'success' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
-    timeout-minutes: 135
+    timeout-minutes: 10
     permissions: { contents: read, actions: read }
+    outputs:
+      sha: ${{ steps.tests.outputs.sha }}
     steps:
       - uses: actions/checkout@v4
         id: checkout
         timeout-minutes: 5
-      - name: Wait for this commit's tests
+      - name: Check the candidate commit
+        id: tests
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
-        run: node development/scripts/wait-for-tests.mjs
+        run: node development/scripts/check-fly-deploy-tests.mjs
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-

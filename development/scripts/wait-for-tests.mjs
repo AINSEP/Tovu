@@ -42,11 +42,16 @@ async function unpassedJobs({ repo, getJson, runId, file }) {
     .map((job) => `${file}: job ${job.name} ended ${job.conclusion}`);
 }
 
-/** One look at a workflow's newest run: its verdict, or why there is none yet. */
-async function lookAt({ repo, sha, getJson, file }) {
+/** The newest push run for one workflow and commit. */
+async function latestPushRun({ repo, sha, getJson, file }) {
   const query = `head_sha=${sha}&event=push&branch=main&per_page=20`;
   const { workflow_runs: runs } = await getJson(`repos/${repo}/actions/workflows/${file}/runs?${query}`);
-  const run = [...runs].sort((a, b) => b.id - a.id)[0];
+  return [...runs].sort((a, b) => b.id - a.id)[0];
+}
+
+/** One look at a workflow's newest run: its verdict, or why there is none yet. */
+async function lookAt({ repo, sha, getJson, file }) {
+  const run = await latestPushRun({ repo, sha, getJson, file });
   if (!run) return { waiting: `${file}: no run for this commit`, missing: true };
   if (run.status !== "completed") return { waiting: `${file}: still ${run.status}` };
   if (run.conclusion !== "success") return { reasons: [`${file}: the run ended ${run.conclusion}`] };
@@ -79,6 +84,29 @@ export async function untestedReasons(required, _optional = {}) {
   // Each workflow gets its own deadline within the single Actions job timeout.
   const results = await Promise.all(WORKFLOWS.map((file) => verdict({ ...required, file })));
   return results.flat();
+}
+
+/** Admit Fly on the last successful completion for the current main commit. Earlier
+ * completions end immediately, so the next workflow's queue never consumes runner time. */
+export async function completedMainTests({ repo, run, getJson }, _optional = {}) {
+  const sha = run?.head_sha;
+  if (run?.event !== "push" || run.head_branch !== "main" || run.head_repository?.full_name !== repo ||
+    run.conclusion !== "success" || !/^[a-f0-9]{40}$/.test(sha)) return { reasons: [] };
+  const current = await getJson(`repos/${repo}/git/ref/heads/main`);
+  if (current.object.sha !== sha) return { reasons: [] };
+  return decideCompletedTests({ repo, sha, run, getJson });
+}
+
+async function decideCompletedTests({ repo, sha, run, getJson }) {
+  const entries = await Promise.all(WORKFLOWS.map(async file => ({ file, run: await latestPushRun({ repo, sha, getJson, file }) })));
+  if (!entries.every(entry => entry.run?.head_sha === sha && entry.run?.status === "completed" && entry.run?.conclusion === "success")) {
+    return { reasons: [] };
+  }
+  // All completion events can arrive out of order. Elect one attempt with a stable tie-breaker.
+  const latest = entries.map(entry => entry.run).sort((a, b) => b.updated_at.localeCompare(a.updated_at) || b.id - a.id)[0];
+  if (latest.id !== run.id || latest.run_attempt !== run.run_attempt) return { reasons: [] };
+  const reasons = (await Promise.all(entries.map(entry => unpassedJobs({ repo, getJson, runId: entry.run.id, file: entry.file })))).flat();
+  return reasons.length ? { reasons } : { sha, reasons };
 }
 
 /** Reads the GitHub REST API with the job's token. */

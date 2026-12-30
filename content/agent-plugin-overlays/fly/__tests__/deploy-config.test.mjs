@@ -129,10 +129,12 @@ test("the production workflow's generation step uses the fetched plugin and emit
   const steps = workflow.jobs.deploy.steps;
   const index = steps.findIndex(step => step.name === "Generate Fly config from the plugin");
   assert.ok(index >= 0);
-  assert.equal(steps[index + 1].run,
-    "flyctl deploy --remote-only --config fly.toml --build-arg TOVU_BUILD_SHA=${{ github.sha }}");
-  assert.deepEqual(steps[index + 1].env, { FLY_API_TOKEN: "${{ secrets.FLY_API_TOKEN }}" });
-  assert.equal(workflow.concurrency["cancel-in-progress"], false);
+  assert.equal(steps[index + 1].id, "freshness");
+  assert.equal(steps[index + 2].id, "deploy");
+  assert.equal(steps[index + 2].run,
+    'flyctl deploy --remote-only --config fly.toml --build-arg "TOVU_BUILD_SHA=$BUILD_SHA"');
+  assert.deepEqual(steps[index + 2].env, { FLY_API_TOKEN: "${{ secrets.FLY_API_TOKEN }}" });
+  assert.equal(workflow.jobs.deploy.concurrency["cancel-in-progress"], false);
   assert.ok(!("FLY_API_TOKEN" in workflow.env), "generation receives no Fly credential from workflow inputs");
 
   // Run only the generation step in a fresh checkout-shaped directory, the plugin where the fetch
