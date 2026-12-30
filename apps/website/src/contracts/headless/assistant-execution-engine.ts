@@ -1,4 +1,4 @@
-/** Shared by the execution ledger, its settings reader and the turn selector. */
+/** SPEC-007 namespace holding the non-secret execution-mode keys. */
 export const EXECUTION_NAMESPACE = "core.execution";
 export const BYOK_HARNESS_KEY = "byok.harness";
 export const BUILTIN_BYOK_HARNESS = "builtin";
