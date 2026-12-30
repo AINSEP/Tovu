@@ -1071,11 +1071,11 @@
       "note": "Uses the admin route's checks for issuer authority, reserved permissions and mutable policies."
     },
     "DELETE /api/admin/v1/workspaces/:workspaceId/policies/:policyId/permissions/:policyPermissionId": {
-      "chatless": "human-act",
-      "reason": "The existing Roles & Permissions confirmation owns the removal. Chat can select the exact row for that confirmation.",
-      "assistedBy": [
-        "admin.request_policy_permission_removal"
-      ]
+      "tools": [
+        "admin.request_policy_permission_removal",
+        "page.click"
+      ],
+      "note": "The admin action opens the Remove permission dialog. The grant is removed only after a person confirms there or approves the deletion card for the assistant's click."
     },
     "GET /api/admin/v1/workspaces/:workspaceId/posts": {
       "tools": [

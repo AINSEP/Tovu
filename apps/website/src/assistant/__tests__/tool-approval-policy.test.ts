@@ -5,6 +5,7 @@ import { createToolRegistry, type ToolRegistration, type ToolExecutionContext } 
 import { createToolExecutor } from '@jini-ai/daemon';
 import { createSurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
 import { applyToolApprovalPolicy, approvalClassFor, createToolHumanConfirmer } from '../tool-approval-policy.js';
+import { approvalClassAsks } from '../assistant-tool-approval-policy.js';
 import { createSystemClock, createRandomUuidGenerator } from "@jini-ai/platform/system";
 import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
 import { directPageAction } from '../../contracts/headless/index.js';
@@ -67,10 +68,14 @@ test('reversible writes (publish on this site, trash, moderation) run without an
     assert.equal(result.status,'completed',id); assert.equal(f.calls(),1,id); assert.equal(f.surfaces.surfaceExchanges.size(),0,id);
   }
 });
-test('only read, edit and trash run directly; every other class, including an unknown one, asks',async()=>{
-  const { approvalClassAsks }=await import('../assistant-tool-approval-policy.js');
+test('only read, edit and trash run directly; every other class, including an unknown one, asks',()=>{
   for (const cls of ['read','edit','trash']) assert.equal(approvalClassAsks({class:cls}),false,cls);
   for (const cls of ['delete','restore-over-existing','publish','replace-secret','escalation','not-a-known-class']) assert.equal(approvalClassAsks({class:cls}),true,cls);
+});
+test('an assistant click on the permission removal confirmation asks a person to approve deletion', () => {
+  const actionClass = approvalClassFor({ toolId: 'page.click', input: { handle: 'roles-remove-permission-confirm' } });
+  assert.equal(actionClass, 'delete');
+  assert.equal(approvalClassAsks({ class: actionClass }), true);
 });
 test('permanent deletes and actions that leave this site refuse without a human confirmation channel',async()=>{
   const calls:[string,unknown][]=[
