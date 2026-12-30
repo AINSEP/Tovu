@@ -38,7 +38,7 @@ test("MCP startup only offers page tools advertised by the run's current tab", a
   const runId = randomUUID();
   const release = frontend.bindRequest({ runId, bindToken, owner, signal });
   t.after(release);
-  const ports = { daemonUrl: origin, env: {}, registry, visibleRegistry: registry, frontendControl: frontend, mintRunCredential: randomUUID };
+  const ports = { daemonUrl: origin, env: {}, registry, visibleRegistry: registry, frontendControl: frontend, mintRunCredential: () => randomUUID() };
   const bridge = createScopeBridge(ports);
   const offered = () => bridge.startupToolIds({ runId });
   assert.ok(offered().includes(inspector), "a supported page tool remains in the startup list");
