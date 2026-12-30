@@ -794,9 +794,14 @@ test("site setting removal discloses the key and saved values, and one click rem
 });
 
 test("setting removal refuses unauthorized, built-in and headless calls", async () => {
-  const { call, read, principalId } = await settingRemovalFixture();
+  const { call, read, principalId, deps } = await settingRemovalFixture();
   await assert.rejects(call(removeDefinitionId, "nobody", settingName), /settings.definitions.manage/);
-  await assert.rejects(call(removeDefinitionId, principalId, { namespace: "assistant.subagents", key: "cliPermissions" }), /owned by this site/);
+  const builtin = (await deps.settingsRepo.listActiveDefinitions({ workspaceId: null })).find(row => row.ownerKind === "core");
+  assert.ok(builtin, "the real site seeds a built-in definition");
+  const { namespace, key } = builtin;
+  await assert.rejects(call(removeDefinitionId, principalId, { namespace, key }), /owned by this site/);
+  const sameBuiltin = await deps.settingsRepo.findDefinitionBySettingId({ settingId: builtin.settingId });
+  assert.equal(sameBuiltin?.status, builtin.status, "the built-in definition is unchanged");
   await assert.rejects(call(removeDefinitionId, principalId, settingName), /cannot approve/);
   assert.equal((await read())?.status, "active");
 });
