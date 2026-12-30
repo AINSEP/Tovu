@@ -4,7 +4,7 @@ import { isDeepStrictEqual } from "node:util";
 import { z } from "zod/v3";
 import { fetchDaemonText } from "../shared/refusal-reason.js";
 import { redactedFailureText } from "#src/platform/failure-text";
-import { FEDERATED_TOOL_CATALOG_PATH, FEDERATED_TOOL_ID_PREFIX, LOCAL_TOOL_IDS_HEADER } from "#src/assistant/daemon-access";
+import { FEDERATED_TOOL_CATALOG_PATH, FEDERATED_TOOL_ID_PREFIX, LOCAL_TOOL_IDS_HEADER } from "#src/contracts/core/federated-tool-catalog";
 import type { ToolDescriptor, ToolRegistry } from "@jini-ai/core";
 import { createRemoteToolExecutor } from "@jini-ai/daemon";
 import { ResponseLimitExceededError } from "@jini-ai/platform/fetch-with-timeout";

@@ -3,7 +3,7 @@ import test from "node:test";
 import { createToolRegistry } from "@jini-ai/core";
 import { buildToolCatalogQuery } from "#src/assistant/tool-catalog-query";
 import { FEDERATED_TOOL_ID_PREFIX as JINI_FEDERATED_TOOL_ID_PREFIX } from "@jini-ai/mcp/federation";
-import { FEDERATED_TOOL_ID_PREFIX } from "#src/assistant/daemon-access";
+import { FEDERATED_TOOL_ID_PREFIX } from "#src/contracts/core/federated-tool-catalog";
 import { createDaemonSiteTools } from "../agent-daemon-site-tools.js";
 
 /** Site wire fixture: the request URL is the observable scope, not a caller-global principal. */
