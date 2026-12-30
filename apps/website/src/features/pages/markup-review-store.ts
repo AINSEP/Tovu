@@ -3,10 +3,11 @@ import { isNonArrayRecord, ToolInputError, type ToolRegistration } from "@jini-a
 import type { HumanConfirmSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import type { PagesHtmlDocumentStoreFactory, PagesHtmlDocumentStoreScope } from "@jini-ai/core/contracts/site/page-html-store";
 import type { PagesToolDeps } from "./tool-host.js";
+import { countRemovedMediaEmbeds } from "../../contracts/core/html-media-embeds.js";
 import { addedMarkupResources, requireMarkupApproval } from "../../contracts/core/review-authored-markup.js";
 
 type PageMarkupProposal = { id: string; html: string; resources: ReturnType<typeof addedMarkupResources> };
-type PageWriteIntent = { convertRichText: boolean; approval?: PageMarkupProposal };
+type PageWriteIntent = { convertRichText: boolean; removeMediaEmbeds: boolean; approval?: PageMarkupProposal };
 type PageRows = Pick<PagesToolDeps["postRepo"], "findById">;
 
 /** An ordinary edit must keep a saved document in its existing format. */
@@ -39,8 +40,14 @@ export function bindPageMarkupReview(
   const store: PagesHtmlDocumentStoreFactory = (scope, options) => {
     const document = pagesHtmlStore(scope, options);
     let before = "";
+    let removed = 0;
     const guard = ({ html }: { html: string }) => {
-      const approval = calls.getStore()?.approval;
+      const intent = calls.getStore();
+      removed = countRemovedMediaEmbeds({ before, after: html });
+      if (removed > 0 && !intent?.removeMediaEmbeds) {
+        throw new ToolInputError({ message: "This edit would remove an existing video or iframe embed. Keep it in the edited HTML, or set removeMediaEmbeds: true if the person asked you to remove or replace it." });
+      }
+      const approval = intent?.approval;
       if (approval) {
         if (approval.id === scope.postId && approval.html === html) return;
         throw new ToolInputError({ message: "The page changed after markup review. Read it again and request a new approval." });
@@ -51,7 +58,12 @@ export function bindPageMarkupReview(
     return {
       read: async () => { before = await document.read(); return before; },
       capturedVersion: () => document.capturedVersion(),
-      embedWarnings: () => document.embedWarnings?.() ?? [],
+      embedWarnings: () => {
+        const warnings = document.embedWarnings?.() ?? [];
+        if (removed === 0) return warnings;
+        const noun = removed === 1 ? "video or iframe embed" : "video or iframe embeds";
+        return [...warnings, { code: "media-embed-removed", message: `Removed ${removed} ${noun}.` }];
+      },
       ensureHtmlFormat: async (required, optional) => {
         // The authorized writer already checked the basis; the store still guards that same version.
         if (!calls.getStore()?.convertRichText) await requireExplicitConversion({ postRepo, scope });
@@ -71,7 +83,8 @@ export function bindPageMarkupReview(
     return { ...registration, handler: async (ctx, options) => {
       const call = { ...ctx, input: structuredClone(ctx.input) };
       const input = { value: call.input };
-      const intent = { convertRichText: isNonArrayRecord(input) && input.value.convertRichText === true };
+      const fields = isNonArrayRecord(input) ? input.value : {};
+      const intent = { convertRichText: fields.convertRichText === true, removeMediaEmbeds: fields.removeMediaEmbeds === true };
       try {
         return await calls.run(intent, () => registration.handler(call, options));
       } catch (error) {

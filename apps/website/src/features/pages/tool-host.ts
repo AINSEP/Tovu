@@ -37,11 +37,14 @@ export const pagesAgentToolCatalog = createPagesAgentToolCatalog({
   editHtmlPermission: PAGES_EDIT_HTML_PERMISSION, authoringContract: PAGE_HTML_CONTRACT, editGuidance: ASSISTANT_CONTENT_EDIT_GUIDANCE,
 }).map((tool) => {
   const properties = { value: tool.inputSchema?.properties };
-  if (tool.name !== "pages_write_html" || !isNonArrayRecord(properties)) return tool;
+  const fullWrite = tool.name === "pages_write_html";
+  if ((!fullWrite && tool.name !== "pages_write_region") || !isNonArrayRecord(properties)) return tool;
+  const fullWriteGuide = fullWrite ? " For a page with saved rich text, pass convertRichText: true only when the person asks to convert it to HTML." : "";
   return { ...tool,
-    description: tool.description + " For a page with saved rich text, pass convertRichText: true only when the person asks to convert it to HTML.",
+    description: tool.description + fullWriteGuide + " Preserve existing video and iframe embeds. Set removeMediaEmbeds to true only when asked to remove or replace them.",
     inputSchema: { ...tool.inputSchema, properties: { ...properties.value,
-      convertRichText: { type: "boolean", description: "Set true only for an explicit request to convert a page with saved rich text into HTML. An empty page does not need this flag." },
+      ...(fullWrite ? { convertRichText: { type: "boolean", description: "Set true only for an explicit request to convert a page with saved rich text into HTML. An empty page does not need this flag." } } : {}),
+      removeMediaEmbeds: { type: "boolean", description: "Set true only for an explicit request to remove or replace existing video or iframe embeds." },
     } },
   };
 });

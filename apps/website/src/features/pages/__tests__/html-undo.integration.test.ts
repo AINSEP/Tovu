@@ -467,3 +467,25 @@ test("change-set failure rolls the real writer and revisions back together", asy
   assert.deepEqual(await deps.entryRefsRepo.findBySource({ workspaceId: deps.workspaceId, sourceEntryId: "p-fail" }), refsBefore);
   assert.deepEqual(await drain(), [], "no outbox row survives the rolled-back write");
 });
+
+test("sqlite root: an assistant edit preserves existing video and iframe embeds unless removal is explicit", async t => {
+  const deps = await sqliteRoot(t);
+  const video = '<video controls><source src="/media/clip.mp4" type="video/mp4"></video>';
+  const frame = '<iframe title="Studio video" src="https://player.example.test/watch"></iframe>';
+  const initial = TWO.replace("<p>A</p>", video + "<p>A</p>" + frame);
+  const version = await seedPage(deps, "p-video", initial);
+  const input = { id: "p-video", expectedVersion: version, regionId: "a", html: "<p>Updated</p>" };
+  await assert.rejects(() => call(deps, "pages_write_region", input),
+    { name: "ToolInputError", message: /video or iframe.*removeMediaEmbeds/ });
+  await assert.rejects(() => call(deps, "pages_write_html", { id: input.id, expectedVersion: version, html: TWO }),
+    { name: "ToolInputError", message: /video or iframe.*removeMediaEmbeds/ });
+  assert.equal((await row(deps, input.id)).bodyHtml, initial);
+  assert.equal((await pageHtmlSets(deps)).length, 0);
+
+  const kept = await call(deps, "pages_write_region", { ...input, html: frame + "<p>Updated</p>" + video });
+  assert.equal(kept.written, true);
+  const removed = await call(deps, "pages_write_region", { ...input, expectedVersion: kept.version, removeMediaEmbeds: true });
+  assert.equal(removed.written, true);
+  assert.match(String(removed.warning), /Removed 2 video or iframe embeds/);
+  assert.doesNotMatch((await row(deps, input.id)).bodyHtml ?? "", /<(?:video|iframe)/);
+});

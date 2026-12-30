@@ -19,3 +19,32 @@ export function htmlMediaEmbeds({ html }: { html: string }, _optional = {}) {
   }
   return embeds;
 }
+
+function attribute({ node, name }: { node: DefaultTreeAdapterTypes.Element; name: string }): string {
+  return node.attrs.find(attr => attr.name === name)?.value ?? "";
+}
+
+function sourceKey(node: ReturnType<typeof htmlMediaEmbeds>[number]): string {
+  const src = attribute({ node, name: "src" });
+  const sources = node.tagName === "iframe"
+    ? [attribute({ node, name: "srcdoc" })]
+    : node.childNodes.flatMap(child => "tagName" in child && child.tagName === "source" ? [attribute({ node: child, name: "src" })] : []);
+  return JSON.stringify([node.tagName, src, sources]);
+}
+
+/** Count occurrences so preserving one of two identical players does not hide a removal. */
+export function countRemovedMediaEmbeds({ before, after }: { before: string; after: string }, _optional = {}): number {
+  const available = new Map<string, number>();
+  for (const element of htmlMediaEmbeds({ html: after })) {
+    const key = sourceKey(element);
+    available.set(key, (available.get(key) ?? 0) + 1);
+  }
+  let removed = 0;
+  for (const element of htmlMediaEmbeds({ html: before })) {
+    const key = sourceKey(element);
+    const count = available.get(key) ?? 0;
+    if (count === 0) removed++;
+    else available.set(key, count - 1);
+  }
+  return removed;
+}
