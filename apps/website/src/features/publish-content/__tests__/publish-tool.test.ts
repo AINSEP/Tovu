@@ -111,7 +111,7 @@ async function fixture(entities = [post("one", "How Tovu Saves You Time"), post(
   return { ...f, staged, applied, counts: () => ({ confirms, executes }), setBeforePlan: (fn: typeof beforePlan) => { beforePlan = fn; },
     setBeforeExecute: (fn: typeof beforeExecute) => { beforeExecute = fn; }, setDowngrade: (id: string) => { downgrade = id; }, setLegacy: () => { legacy = true; }, setSupportedTypes: (types: string[]) => { supportedTypes = types; } };
 }
-async function publish(f: Awaited<ReturnType<typeof fixture>>, input = {}) {
+async function publish(f: Awaited<ReturnType<typeof fixture>>, input: Record<string, unknown> = { all: true }) {
   return (await tool(f.deps, ID)).handler(context(input)) as Promise<any>;
 }
 
@@ -180,11 +180,16 @@ test("publishes pending content without a UI card and returns live slug URLs", a
   assert.equal(contributePublishContentTools({ buildPublishContentDeps: () => assert.fail("risk discovery must not build ports") }).risk.get(ID), "mutates-durable-state");
 });
 
-test("an absent input publishes exactly like an empty one", async () => {
-  const f = await fixture();
-  const result = await (await tool(f.deps, ID)).handler(context(undefined)) as { published: unknown[] };
-  assert.equal(result.published.length, 2);
-  assert.deepEqual(f.counts(), { confirms: 1, executes: 1 });
+test("publishing requires a selection or an explicit request to publish all", async () => {
+  const f = await fixture(pageAndNeighbour());
+  const registration = await tool(f.deps, ID);
+  for (const input of [undefined, {}, { items: [] }, { types: [], excludeItems: [] }, { excludeItems: ["Pricing"] }, { overwrite: true }, { all: false }]) {
+    await assert.rejects(() => registration.handler(context(input)), {
+      constructor: ToolInputError, message: /Choose what to publish/,
+    });
+  }
+  assert.equal(f.staged.length, 0);
+  assert.deepEqual(f.counts(), { confirms: 0, executes: 0 });
 });
 
 test("selects an exact title and excludes named items before staging the confirmed bundle", async () => {
@@ -290,7 +295,7 @@ test("default skips conflicts; explicit overwrite forces only selected items", a
 test("overwrite plus exclusion never forces or applies the excluded item", async () => {
   const f = await fixture();
   f.destination.set("one", { version: 1, hash: "live-edit", title: "Live edit" });
-  const result = await publish(f, { overwrite: true, excludeItems: ["How Tovu Saves You Time"] });
+  const result = await publish(f, { all: true, overwrite: true, excludeItems: ["How Tovu Saves You Time"] });
   assert.deepEqual(result.published.map((row: any) => row.entityKey), ["post:two"]);
   assert.equal(f.applied[0]?.rows.some(row => row.outcome === "forced"), false);
 });
@@ -299,7 +304,7 @@ test("re-plan drift refuses before confirming or executing", async () => {
   const f = await fixture();
   f.destination.set("one", { version: 1, hash: "live-edit", title: "Live edit" });
   f.setBeforePlan(count => { if (count === 2) f.destination.set("two", { version: 1, hash: "other-live-edit", title: "Concurrent edit" }); });
-  await assert.rejects(() => publish(f, { overwrite: true }), /changed while publishing/);
+  await assert.rejects(() => publish(f, { all: true, overwrite: true }), /changed while publishing/);
   assert.deepEqual(f.counts(), { confirms: 0, executes: 0 });
 });
 
@@ -380,8 +385,8 @@ test("items unsupported by live are reported by name with a reason, without conf
 
 test("TW2 pins peer validation and empty selection without execution", async () => {
   const f = await fixture();
-  for (const peerId of [null, 3, "", " "]) await assert.rejects(() => publish(f, { peerId }), /peerId/);
-  const result = await publish(f, { excludeItems: ["How Tovu Saves You Time", "Contact"] });
+  for (const peerId of [null, 3, "", " "]) await assert.rejects(() => publish(f, { all: true, peerId }), /peerId/);
+  const result = await publish(f, { all: true, excludeItems: ["How Tovu Saves You Time", "Contact"] });
   assert.deepEqual(result.published, []);
   assert.deepEqual(f.counts(), { confirms: 0, executes: 0 });
   assert.equal(result.skipped.length, 2);

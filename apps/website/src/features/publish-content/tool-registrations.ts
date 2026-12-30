@@ -7,9 +7,9 @@ import { connectDestination, disconnectDestination, PublishTrustConnectError } f
 import type { PublishContentToolDeps } from "./tool-deps.js";
 import type { ToolContributor } from "@jini-ai/core";
 import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
-import { PUBLISH_CONTENT_CONNECT_TOOL_ID, publishContentAgentToolCatalog } from "@jini-ai/cms/publish/content/agent-tools";
+import { PUBLISH_CONTENT_CONNECT_TOOL_ID, PUBLISH_CONTENT_PUBLISH_TOOL_ID, publishContentAgentToolCatalog } from "@jini-ai/cms/publish/content/agent-tools";
 import { humanConfirmedToolHandler } from "../../contracts/core/human-confirm.js";
-import { refuseUnexpectedKeysPort as refuseUnexpectedKeys } from "@jini-ai/core";
+import { isNonArrayRecord, refuseUnexpectedKeysPort as refuseUnexpectedKeys } from "@jini-ai/core";
 import { planHashOf, resolveActorClassIdentity } from "../../contracts/core/gated-mutations/composition.js";
 import { PUBLISH_TRUST_WIRE } from "#src/contracts/core/publish-trust-wire";
 import { PluginHookFailedError } from "@jini-ai/plugins/host";
@@ -23,10 +23,30 @@ import type { PublishContentDeps } from "./type-registry.js";
 /** Tovu's gated-mutation gateway (its own token store and TTL), handed to Jini as the host gateway. */
 const TOVU_GATEWAY = { plan: gatewayPlan, confirm: gatewayConfirm, execute: gatewayExecute };
 
+const catalog = publishContentAgentToolCatalog.map(tool => {
+  if (tool.name !== PUBLISH_CONTENT_PUBLISH_TOOL_ID) return tool;
+  const properties = { value: tool.inputSchema?.properties };
+  return {
+    ...tool,
+    description: tool.description + "\nChoose items or types. Use all:true only for a request to publish all pending changes. Use excludeItems to leave entries out of that selection.",
+    inputSchema: {
+      ...tool.inputSchema,
+      properties: {
+        ...(isNonArrayRecord(properties) ? properties.value : {}),
+        all: { type: "boolean", description: "Publish all pending content when the user explicitly asks for everything." },
+      },
+    },
+  };
+});
+
+// The engine supplies excludeItems in the accepted fields only for the publish call.
+const refuseUnexpectedPublishKeys: typeof refuseUnexpectedKeys = (input, keys) =>
+  refuseUnexpectedKeys(input, keys.includes("excludeItems") ? [...keys, "all"] : keys);
+
 const { buildPublishContentRegistrations: buildTools } = bindPublishContentTools<PublishContentToolDeps>({
-  resolveDeps: ({ routeDeps }) => ({ ...routeDeps, catalog: publishContentAgentToolCatalog, gateway: TOVU_GATEWAY, readinessCopy: PUBLISH_READINESS_COPY,
+  resolveDeps: ({ routeDeps }) => ({ ...routeDeps, catalog, gateway: TOVU_GATEWAY, readinessCopy: PUBLISH_READINESS_COPY,
     listPublishContentContributors, buildPublishContentCatalog, planHashOf, resolveActorClassIdentity, publishTrustProtocol: PUBLISH_TRUST_WIRE,
-    humanConfirmedToolHandler, refuseUnexpectedKeys, buildPublishContentImportHooks, PublishContentBundleNotFoundError,
+    humanConfirmedToolHandler, refuseUnexpectedKeys: refuseUnexpectedPublishKeys, buildPublishContentImportHooks, PublishContentBundleNotFoundError,
     connectDestination, disconnectDestination, PublishTrustConnectError, isPluginHookFailedError: error => error instanceof PluginHookFailedError,
     toModelFacingPluginHookError: ({ err }) => toModelFacingPluginHookError({ err: err as PluginHookFailedError }),
     pullAndStageFromPeer: ({ input }) => pullAndStageFromPeer({ deps: routeDeps, input }),
