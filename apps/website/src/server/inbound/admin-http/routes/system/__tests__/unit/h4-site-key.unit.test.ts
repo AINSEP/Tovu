@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import express from 'express';
 import { createCapturingResponse, extractRouteHandler } from '#src/server/__tests__/helpers/http-test-server';
 import { portFake } from '#src/server/__tests__/helpers/port-fake';
-import { registerAdminSiteKeyRoutes, startFreshDetail, type AdminSiteKeyDeps, type SiteKeyKeyWriter } from '../../site-key.js';
+import { readSiteKeyStatus, registerAdminSiteKeyRoutes, startFreshDetail, type AdminSiteKeyDeps, type SiteKeyKeyWriter } from '../../site-key.js';
 
 test('site key generation supplies the shared writer a live scan of this site', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'h4-site-key-'));
@@ -63,4 +63,19 @@ test('start-fresh preview lists every affected webhook without writing or disclo
   assert.deepEqual(capture, { statusCode: 200, jsonBody: { removes: 2, metadataOnly: 2, affectedWebhooks,
     detail: "2 saved credentials can't be unlocked and will be removed. These webhooks get a new signing secret, so update their receivers: Orders (https://orders.example/hook), Archive (https://archive.example/hook).", runtimeMode: 'local' } });
   assert.deepEqual(checked, [{ siteDir: dir, contentKernel: undefined, hex: 'a'.repeat(64) }, { workspaceId: 'ws' }]);
+});
+
+test('site key status of a working key reports it without any key value', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'h4-site-key-status-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  for (const [name, value] of [['TOVU_RUNTIME_MODE', 'local'], ['TOVU_SITE_KEY', 'b'.repeat(64)]] as const) {
+    const previous = process.env[name]; process.env[name] = value;
+    t.after(() => { if (previous === undefined) delete process.env[name]; else process.env[name] = previous; });
+  }
+  const report = await readSiteKeyStatus(portFake<AdminSiteKeyDeps>({
+    siteBinding: { name: 'fixture', dir, dirOverridden: true, switcherCompatible: false },
+  }));
+  assert.equal(report.status.active, true);
+  assert.equal(report.runtimeMode, 'local');
+  assert.doesNotMatch(JSON.stringify(report), /b{64}/);
 });
