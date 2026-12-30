@@ -3,6 +3,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
+import { renderAdminFieldIndex } from "../../../../../development/scripts/lib/admin-field-index";
 import { buildAdminAgentPages, listAdminAgentScreens, type AdminAgentScreen } from "../agent-pages";
 
 const ADMIN_AGENT_PAGE_PATHS: Readonly<Record<string, string>> = Object.fromEntries(listAdminAgentScreens().map(screen => [screen.id, screen.path]));
@@ -106,4 +107,14 @@ it("the Integrations screen's description names its tabs", () => {
   for (const tab of ["External MCP", "Always allow", "MCP Server", "Webhooks"]) {
     expect(providers?.description).toContain(tab);
   }
+});
+
+
+it("the field index covers the panels and every published field declaration", () => {
+  const repoDir = path.resolve(__dirname, "../../../../..");
+  const index = path.resolve(repoDir, "apps/website/src/features/site-inspection/admin-screen-fields.generated.ts");
+  const expected = renderAdminFieldIndex({ repoDir, screens: listAdminAgentScreens() });
+  expect(readFileSync(index, "utf8"),
+    "Admin field placements drifted. Run node --import tsx development/scripts/generate-admin-field-index.ts after refreshing the panel manifest.",
+  ).toEqual(expected);
 });
