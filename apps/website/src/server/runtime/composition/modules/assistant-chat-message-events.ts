@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { ChatHistoryStore } from "@jini-ai/chat/core";
 import { createSseStream } from "@jini-ai/core/contracts/server";
 import { sendWebResponse } from "@jini-ai/http-kit/node-bridge";
@@ -6,12 +7,18 @@ import { nodeIntervalScheduler, nodeSessionTimer } from "#src/platform/express/j
 import { respondToApiError } from "#src/server/error-mapping/respond";
 
 const VERSION_CHECK_MS = 2_000;
+const RECENT_MESSAGES = 20;
+
+/** A rewrite can leave a chat's update time and count unchanged (same millisecond, run checkpoint),
+ * so the newest messages are compared too. Owner-scoped: another person's write stays silent. */
+async function readOwnerVersion({ store }: { store: ChatHistoryStore }) {
+  const [owned, recent] = await Promise.all([store.list(), store.recentMessages?.({}, { limit: RECENT_MESSAGES })]);
+  const rows = owned.map(({ id, updatedAt, messageCount }) => [id, updatedAt, messageCount]);
+  return createHash("sha256").update(JSON.stringify([rows, recent])).digest("base64");
+}
 
 async function readVersion({ store, conversationId }: { store: ChatHistoryStore; conversationId?: string }) {
-  if (conversationId === undefined) {
-    const owned = await store.list();
-    return JSON.stringify(owned.map(({ id, updatedAt, messageCount }) => [id, updatedAt, messageCount]));
-  }
+  if (conversationId === undefined) return readOwnerVersion({ store });
   if (store.messagesVersion) return store.messagesVersion({ conversationId }, {});
   const conversation = await store.get({ id: conversationId });
   return conversation ? `${conversation.updatedAt}:${conversation.messageCount}` : null;

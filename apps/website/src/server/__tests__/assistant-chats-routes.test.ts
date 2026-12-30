@@ -1,7 +1,12 @@
 import { createRouteIncidentReporter } from "./helpers/route-incident-reporter.js";
 import "../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
+import { execFile } from "node:child_process";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { promisify } from "node:util";
 
 import express from "express";
 
@@ -571,4 +576,48 @@ test("one owner feed signals writes to different chats and a reconnected tab can
   assert.match(reopened.headers.get("content-type") ?? "", /^text\/event-stream/);
   const { messages } = await (await api(baseUrl, cookie, "/other-chat/messages")).json() as { messages: { id: string }[] };
   assert.deepEqual(messages.map(message => message.id), ["background-reply", "missed-reply"]);
+});
+
+async function openOwnerFeed({ t, baseUrl, cookie }: { t: TestContext; baseUrl: string; cookie: string }) {
+  const controller = new AbortController();
+  t.after(() => controller.abort());
+  const response = await api(baseUrl, cookie, "?watch=1", {
+    headers: { accept: "text/event-stream" }, signal: AbortSignal.any([controller.signal, AbortSignal.timeout(20_000)]),
+  });
+  assert.ok(response.body, "the owner feed has a readable body");
+  return response.body.getReader();
+}
+
+test("the owner feed signals an edit and a finished reply saved in the same millisecond with the same count", async t => {
+  const { baseUrl, cookie } = await bootAuthenticated(buildApp(), t);
+  await api(baseUrl, cookie, "", { method: "POST", body: JSON.stringify({ id: "same-ms" }) });
+  const now = Date.now();
+  t.mock.method(Date, "now", () => now);
+  const save = async (content: string, runStatus: string) => assert.equal((await api(baseUrl, cookie, "/same-ms/messages/reply", {
+    method: "PUT", body: JSON.stringify({ role: "assistant", content, runStatus, createdAt: 1 }),
+  })).status, 200);
+  await save("Half", "running");
+  const reader = await openOwnerFeed({ t, baseUrl, cookie });
+  await save("Half a reply, edited", "running");
+  await readChatChange({ reader });
+  await save("Half a reply, edited", "succeeded");
+  await readChatChange({ reader });
+});
+
+test("the owner feed signals another process writing a message without moving the chat's update time", async t => {
+  const dir = await mkdtemp(join(tmpdir(), "tovu-chat-feed-"));
+  const filePath = join(dir, "chat.db");
+  const chat = openChatDb({ filePath });
+  t.after(async () => { chat.close(); await rm(dir, { recursive: true, force: true }); });
+  const deps = createRouteDeps();
+  Object.assign(deps, { chatHistory: createChatStoreFactory({ store: chat }) });
+  const { baseUrl, cookie } = await bootAuthenticated(buildApp(deps), t);
+  await api(baseUrl, cookie, "", { method: "POST", body: JSON.stringify({ id: "outside" }) });
+  await api(baseUrl, cookie, "/outside/messages/reply", { method: "PUT", body: JSON.stringify({ role: "assistant", content: "Before" }) });
+  const reader = await openOwnerFeed({ t, baseUrl, cookie });
+  // A run checkpoint rewrites the reply only; the chat row and its message count stay as they were.
+  await promisify(execFile)(process.execPath, ["-e",
+    "const { DatabaseSync } = require('node:sqlite'); const db = new DatabaseSync(process.argv[1]); db.prepare(\"UPDATE ai_chat_messages SET content = 'After' WHERE id = 'reply'\").run(); db.close();",
+    filePath]);
+  await readChatChange({ reader });
 });
