@@ -1,6 +1,6 @@
 import { refuseDedicatedSettingClear, refuseDedicatedSettingReset } from "#src/features/settings/settings-write-policies";
 import type { SettingsWriteFence } from "@jini-ai/cms/admin-http/routes/settings/shared";
-import { ASSISTANT_PERMANENT_DELETES_NAMESPACE, ASSISTANT_PERMANENT_DELETES_WRITE_REASON } from "#src/contracts/headless/index";
+import { ASSISTANT_PERMANENT_DELETES_NAMESPACE, ASSISTANT_PERMANENT_DELETES_WRITE_REASON, EXECUTION_NAMESPACE, BYOK_HARNESS_KEY, LOCAL_BYOK_UNAVAILABLE } from "#src/contracts/headless/index";
 import { ASSISTANT_SUBAGENTS_NAMESPACE, ASSISTANT_SUBAGENTS_WRITE_REASON } from "@tovu/contracts/assistant-subagents-policy";
 
 import {
@@ -16,7 +16,6 @@ import {
 
 import { isHostedAssistantRuntime } from "@tovu/contracts/assistant-native-fallbacks";
 import { resolveHostSignals } from "#src/features/agent-plugins/host-signals";
-import { EXECUTION_NAMESPACE, BYOK_HARNESS_KEY, LOCAL_BYOK_UNAVAILABLE } from "#src/contracts/headless/assistant-execution-engine";
 import type { SettingsRouteDeps } from "./deps.js";
 
 /**

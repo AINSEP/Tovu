@@ -6,3 +6,5 @@ export { adminControlApproval } from './admin-page-control-handles.js';
 export type { ApplyExtensionApprovalPolicy } from './assistant-tool-approval-policy.js';
 export { PLUGIN_INSTALL_SOURCE_SCHEMA } from './plugin-install-source.js';
 export { adminPageAction, isAdminPageAction, isAdminPageMutation, ADMIN_PAGE_ACTION_QUERY, ADMIN_PAGE_ACTION_CHECK, type AdminPageAction } from "./admin-page-action.js";
+export { unavailableFrontendToolIds, type PageToolControl } from "./frontend-page-tools.js";
+export { EXECUTION_NAMESPACE, BYOK_HARNESS_KEY, BUILTIN_BYOK_HARNESS, LOCAL_BYOK_HARNESS, LOCAL_BYOK_UNAVAILABLE } from "./assistant-execution-engine.js";

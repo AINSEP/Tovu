@@ -98,7 +98,7 @@ import type { AttachmentLookup } from "@jini-ai/daemon/http";
 import { handleTurn, rememberByokSources, type ByokTurnContext, type LiveByokToolRun } from "./assistant-byok-turn.js";
 import { createBuiltinByokExecutor, type ByokExecutor } from "./assistant-byok-execution.js";
 import { createOpenCodeByokExecutor } from "./assistant-opencode.js";
-import { LOCAL_BYOK_HARNESS } from "#src/contracts/headless/assistant-execution-engine";
+import { LOCAL_BYOK_HARNESS } from "#src/contracts/headless/index";
 import { readByokHarness, readByokProviderSettings } from "#src/assistant/execution-mode-settings";
 import { isHostedAssistantRuntime } from "@tovu/contracts/assistant-native-fallbacks";
 import { resolveHostSignals } from "#src/features/agent-plugins/host-signals";

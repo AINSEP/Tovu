@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import ts from "typescript";
 import type { Principal, ToolRegistry } from "@jini-ai/core";
-import type { PageToolControl } from "#src/contracts/headless/frontend-page-tools";
+import type { PageToolControl } from "#src/contracts/headless/index";
 import { createToolCatalogFor, discoveryPrincipalResolver } from "#src/assistant/tool-catalog-principal-scope";
 import { toolCatalogRoutes } from "@jini-ai/daemon/http";
 import type { ServerRoute } from "@jini-ai/core/contracts/server";

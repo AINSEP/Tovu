@@ -16,7 +16,7 @@ import type { ToolCatalogQuery } from "@jini-ai/daemon/http";
 import { filterReadOnlyToolCatalog } from "@jini-ai/daemon/read-only-tools";
 import { bearerTokenFromHeader } from "@jini-ai/core/contracts/server";
 import type { RunScopedCallerResolver } from "@jini-ai/daemon/run-credentials";
-import { unavailableFrontendToolIds, type PageToolControl } from "#src/contracts/headless/frontend-page-tools";
+import { unavailableFrontendToolIds, type PageToolControl } from "#src/contracts/headless/index";
 
 interface ToolCatalogPrincipalScopeDeps {
   readonly catalog: ToolCatalogQuery;

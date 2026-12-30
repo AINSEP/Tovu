@@ -40,9 +40,10 @@ export function createStoredExecutionCredentialPort(deps: StoredExecutionCredent
       return createJiniStoredExecutionCredentialPort({
         readStored: async input => {
           const baseUrl = requestBody.baseUrl;
-          const separateKeys = typeof baseUrl === "string" && await deps.separateProviderKeys?.({ principalId: input.principalId });
-          const endpoint = separateKeys && typeof baseUrl === "string" ? baseUrl : undefined;
-          const selection = separateKeys && providerSettings ? { ...input, providerId: providerSettings.providerId } : input;
+          const endpoint = typeof baseUrl === "string" && await deps.separateProviderKeys?.({ principalId: input.principalId })
+            ? baseUrl
+            : undefined;
+          const selection = endpoint !== undefined && providerSettings ? { ...input, providerId: providerSettings.providerId } : input;
           const stored = await resolveExecutionCredential({ deps, input: selection, endpoint });
           if (!stored || !providerSettings) return stored;
           if (!sameDestination({ left: stored, right: providerSettings })) return null;

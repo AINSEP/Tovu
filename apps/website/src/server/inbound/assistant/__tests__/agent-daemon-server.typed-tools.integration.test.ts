@@ -18,13 +18,12 @@ import { createChatDeleteScope } from "../../../../assistant/permanent-delete-to
 import { createAssistantToolExecutor } from "../../../../assistant/tool-recovery-preset.js";
 import { applyToolApprovalPolicy } from "../../../../assistant/tool-approval-policy.js";
 import { isChatToolAllowed } from "../../../../assistant/assistant-permanent-deletes-policy.js";
-import { PERMANENT_DELETE_TOOLS } from "../../../../contracts/headless/index.js";
+import { PERMANENT_DELETE_TOOLS, unavailableFrontendToolIds } from "../../../../contracts/headless/index.js";
 import type { AssistantPermanentDeletesPolicy } from "@jini-ai/core/contracts/site/headless-assistant-permanent-deletes-policy";
 import { statementsFor, daemonInitializer, evaluateDaemonExpression } from "./helpers/daemon-source.js";
 import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 import { testToolReporter } from "#src/assistant/__tests__/helpers/tool-reporter";
 import { orderStartupToolIds } from "../agent-daemon-scope-runtime.js";
-import { unavailableFrontendToolIds } from "#src/contracts/headless/frontend-page-tools";
 
 /** Evaluate the host's real composition expressions without its database/listener/process boot.
  * Only the transport is replaced: the launch env, MCP stdio server, daemon routes, credential

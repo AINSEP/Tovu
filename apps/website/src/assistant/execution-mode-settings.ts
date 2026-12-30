@@ -1,4 +1,4 @@
-import { EXECUTION_NAMESPACE, BYOK_HARNESS_KEY, BUILTIN_BYOK_HARNESS, LOCAL_BYOK_HARNESS } from "../contracts/headless/assistant-execution-engine.js";
+import { EXECUTION_NAMESPACE, BYOK_HARNESS_KEY, BUILTIN_BYOK_HARNESS, LOCAL_BYOK_HARNESS } from "../contracts/headless/index.js";
 import { EXECUTION_PROVIDER_KEYS_KEY } from "@tovu/contracts/execution-provider-keys";
 import type { UUID } from "@jini-ai/core/primitives";
 import { VENDOR_API_BASE_URLS } from "@jini-ai/integrations/media-providers/catalog";

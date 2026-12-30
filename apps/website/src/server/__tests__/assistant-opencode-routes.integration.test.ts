@@ -11,7 +11,7 @@ import { collectProcessTreePids } from "@jini-ai/core/contracts/runtime/process"
 import { decodeSseStream } from "@jini-ai/core/primitives";
 import { SURFACE_EXCHANGE_ID_PARAM } from "@jini-ai/daemon/surface-exchanges";
 import { MCP_UI_TOOL_CALLS_PATH } from "#src/assistant/index";
-import { BYOK_HARNESS_KEY, EXECUTION_NAMESPACE, LOCAL_BYOK_HARNESS } from "#src/contracts/headless/assistant-execution-engine";
+import { BYOK_HARNESS_KEY, EXECUTION_NAMESPACE, LOCAL_BYOK_HARNESS } from "#src/contracts/headless/index";
 import { createApp, createRouteDeps } from "#src/server/runtime/composition/app";
 import { BYOK_TURN_PATH } from "#src/server/runtime/composition/modules/assistant-byok";
 import { onTeardown } from "#src/__tests__/fixtures/teardown";
