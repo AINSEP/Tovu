@@ -198,6 +198,7 @@ const EXPECTED_ALLOWLIST = [
   // b6c11b876 / 157b55145 — `confirmation: 'plan'` restart card (approvalToolHandler); exchange-only,
   // so this endpoint only answers the parked card and never starts a restart itself.
   "site_restart",
+  "site_share_revoke",
   // e7b836bd5 — `confirmation: 'policy'`, class `trash` (restorable, no card opens). Policy ids are
   // exchange-only, so with no parked exchange this endpoint can never run it.
   "members_delete",
@@ -270,6 +271,7 @@ const EXPECTED_ALLOWLIST = [
   // The confirmation cards the chat gained with their tools: a plan card per call (subscriber import, settings group
   // reset, skill removal) and Jini's own plan approval for emptying the local trace. All four are exchange-only:
   // the next test pins that none can run from a fresh callback.
+  "newsletter_create_subscription",
   "newsletter_import_subscriptions",
   "settings_reset",
   "skills_uninstall",

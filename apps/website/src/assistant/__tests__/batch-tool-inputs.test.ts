@@ -197,6 +197,8 @@ test("guard: every production pure read batches; other tools retain explicit wri
   // each delivery, and the Newsletter and Members tests exercise approval and refusal per item.
   assert.deepEqual(asking.map(registration => registration.descriptor.id).sort(), [
     "members_request_magic_link",
+    // Sends a confirmation email, so engine 0.7.65 asks first; per item, tested in engine-gated-tools.
+    "newsletter_create_subscription",
     "newsletter_resend_confirmation",
     "newsletter_send_test",
   ], "only the tested email batches may ask once per item");

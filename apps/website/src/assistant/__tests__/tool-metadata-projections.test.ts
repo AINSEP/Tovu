@@ -99,6 +99,12 @@ const addedChatProjections = [
     ["What models are available through the provider I configured for the visitor chat?"], { class: 'read', confirmation: 'direct' }],
 ] as const;
 
+// Now asks on the host card: subscribing sends mail (engine 0.7.65), and revoking an export deletes its ZIP and link.
+const addedCardPolicies = {
+  newsletter_create_subscription: { class: 'publish', confirmation: 'policy' },
+  site_share_revoke: { class: 'delete', confirmation: 'policy' },
+} as const;
+
 // Confirmations can only answer an existing exchange. Staging does not open one.
 const addedExchangeIds = addedAdminProjections
   .filter(([, , , approval]) => approval.confirmation === 'plan')
@@ -108,10 +114,10 @@ const baseline = {
   keywords: { ...priorBaseline.keywords, ...Object.fromEntries([...addedAdminProjections, ...addedChatProjections].map(([id, words]) => [id, words])) },
   queries: { ...priorBaseline.queries, ...Object.fromEntries(addedAdminProjections.map(([id, , query]) => [id, [query]])),
     ...Object.fromEntries(addedChatProjections.filter(([, , queries]) => queries.length > 0).map(([id, , queries]) => [id, [...queries]])) },
-  approvals: { ...priorBaseline.approvals, ...Object.fromEntries([...addedAdminProjections, ...addedChatProjections].map(([id, , , approval]) => [id, approval])) },
-  policyConfirmationIds: [...priorBaseline.policyConfirmationIds, ...addedExchangeIds],
-  redeemableIds: [...priorBaseline.redeemableIds, ...addedExchangeIds],
-  exchangeOnlyIds: [...priorBaseline.exchangeOnlyIds, ...addedExchangeIds],
+  approvals: { ...priorBaseline.approvals, ...Object.fromEntries([...addedAdminProjections, ...addedChatProjections].map(([id, , , approval]) => [id, approval])), ...addedCardPolicies },
+  policyConfirmationIds: [...priorBaseline.policyConfirmationIds, ...addedExchangeIds, ...Object.keys(addedCardPolicies)],
+  redeemableIds: [...priorBaseline.redeemableIds, ...addedExchangeIds, ...Object.keys(addedCardPolicies)],
+  exchangeOnlyIds: [...priorBaseline.exchangeOnlyIds, ...addedExchangeIds, ...Object.keys(addedCardPolicies)],
 };
 
 // Consent policy cards and the opt-in theme preview switcher extend the reviewed metadata inventory.

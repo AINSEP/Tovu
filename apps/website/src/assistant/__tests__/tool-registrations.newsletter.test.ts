@@ -207,6 +207,17 @@ async function resendAfterApproval(deps: RegistryDepsWithoutLimiter, subscriptio
   return result;
 }
 
+/** Creating a subscription sends mail, so the host asks first; answer the card as the operator would.
+ * Every other tool here runs as wired, without a card channel. */
+async function invokeWired(toolId: string, deps: RegistryDepsWithoutLimiter, ctx: ToolExecutionContext): Promise<unknown> {
+  if (toolId !== "newsletter_create_subscription") return wired(newsletterWiredId(toolId), deps).handler(ctx);
+  const { surfaces, confirm } = approvedToolExchange({ principalId: PRINCIPAL_ID, toolId });
+  const tool = buildAssistantToolRegistrations(toAssistantRegistryDeps({ routeDeps: deps }), { surfaces, options: { contributions } })
+    .find(r => r.descriptor.id === toolId);
+  assert.ok(tool, "expected 'newsletter_create_subscription' to be wired");
+  return tool.handler(ctx, { emitSurface: confirm });
+}
+
 function catalogEntry(toolId: string): AgentToolDefinition {
   const entry = [...newsletterImportCatalog, ...newsletterAgentToolCatalog].find((tool) => tool.name === toolId);
   assert.ok(entry, `catalog has no entry for '${toolId}'`);
@@ -386,8 +397,7 @@ for (const toolId of EXPECTED_TOOL_IDS) {
     authorizeCalls.length = 0;
 
     const fixtures = { listId: "list-1", campaignId: "campaign-1", subscriptionId: "subscription-1" };
-    await wired(newsletterWiredId(toolId), deps)
-      .handler(executionContext(toolInputs(fixtures)[toolId]))
+    await invokeWired(toolId, deps, executionContext(toolInputs(fixtures)[toolId]))
       .catch(() => undefined); // a domain-level rejection past the gate is not this test's concern
 
     assert.equal(authorizeCalls.length, 1, "exactly one authorization evaluation");
@@ -412,7 +422,7 @@ for (const toolId of EXPECTED_TOOL_IDS) {
 
     const fixtures = { listId: "list-1", campaignId: "campaign-1", subscriptionId: "subscription-1" };
     await assert.rejects(
-      () => wired(newsletterWiredId(toolId), deps).handler(executionContext(toolInputs(fixtures)[toolId])),
+      () => invokeWired(toolId, deps, executionContext(toolInputs(fixtures)[toolId])),
       (error: unknown) => {
         // `withModelFacingErrors` (tool-registrations.ts) reclassifies the kit's `ForbiddenError`
         // into a `ToolInputError` prefixed `NEWSLETTER_FORBIDDEN:` so the real reason reaches the
