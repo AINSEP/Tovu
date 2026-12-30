@@ -58,6 +58,7 @@ function zip(name = "note-taker.zip", bytes = "PK\u0003\u0004"): File {
 
 function renderAddTab(port = createFakeAgentPluginInstallPort({ row: NOTE_TAKER }), onInstalled = vi.fn()) {
   const controller: AgentPluginsController = {
+    publisherNotice: null,
     agentPlugins: [],
     error: null,
     toggleError: null,

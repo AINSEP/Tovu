@@ -65,6 +65,7 @@ const zip = (name = "note-taker.zip") => new File(["PK\u0003\u0004"], name, { ty
 
 function controllerFor(agentPlugins: AgentPluginListRow[], onInstalled = vi.fn()): AgentPluginsController {
   return {
+    publisherNotice: null,
     agentPlugins, error: null, toggleError: null, togglingIds: new Set<string>(), onToggleEnabled: async () => {}, onInstalled,
     expandedIds: new Set(agentPlugins.map((plugin) => plugin.pluginId)), onToggleExpanded: () => {},
     inspectedPlugin: null, inspectPlugin: () => {}, closeInspector: () => {}, t: (key: string) => key, locale: "en",
