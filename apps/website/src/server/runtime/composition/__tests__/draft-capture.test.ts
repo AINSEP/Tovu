@@ -74,7 +74,7 @@ test("a stalled draft lookup reports a preview timeout without opening a server"
     deadline.abort(new DOMException("Timed out", "TimeoutError"));
     return new Promise<never>(() => {});
   });
-  const createSiteApp = t.mock.fn(() => publicSite() as unknown as ReturnType<typeof deps.createSiteApp>);
+  const createSiteApp = t.mock.fn(() => { throw new Error("a stalled lookup must never open the preview site"); });
   const open = createDraftCaptureOpener({ ...deps, createSiteApp });
 
   await assert.rejects(open({}, { entryId: barePost.id, principalId: "owner" }), {
