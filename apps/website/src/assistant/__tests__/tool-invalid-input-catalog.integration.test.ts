@@ -6,7 +6,7 @@ import { createRouteIncidentReporter } from "../../server/__tests__/helpers/rout
 import { realToolCatalog } from "./real-tool-catalog.fixture.js";
 import { dynamicToolCatalog } from "./dynamic-tool-catalog.fixture.js";
 import express from "express";
-import type { ToolRegistry } from "@jini-ai/core";
+import type { ToolDescriptor, ToolRegistry } from "@jini-ai/core";
 import { createChatSettingsSnapshot } from "@jini-ai/daemon/chat-settings";
 import { createSurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
 import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
@@ -45,6 +45,26 @@ test("malformed input to each registered first-party tool is refused with a reas
   assert.deepEqual(failures, [], "each malformed call must have a caller-facing validation or policy refusal");
 });
 
+const wrongValueByType: ReadonlyMap<string, unknown> = new Map([
+  ["array", false], ["boolean", {}], ["integer", {}], ["number", {}], ["object", false], ["string", {}],
+]);
+
+/** Reach the named-argument checks as well as the executor's outer object check. */
+function wrongRequiredField({ inputSchema }: ToolDescriptor): { name: string; input: Record<string, unknown> } | undefined {
+  const schema = inputSchema as { required?: readonly string[]; properties?: Record<string, { type?: string }> } | undefined;
+  for (const name of schema?.required ?? []) {
+    const type = schema?.properties?.[name]?.type;
+    const bad = type === undefined ? undefined : wrongValueByType.get(type);
+    if (bad !== undefined) return { name, input: { [name]: bad } };
+  }
+}
+
+test("registered first-party commands reject wrong types in named required arguments", async t => {
+  const { registry, catalog, principal } = await realToolCatalog();
+  t.after(() => catalog.dispose());
+  const { execute } = await delegatedCalls({ registry, principal, contextRef: "invalid-required-arguments" });
+  await checkRequiredFields({ registry, execute }, { allowPolicyDenial: true });
+});
 
 async function delegatedCalls({ registry, principal, contextRef }: {
   registry: ToolRegistry; principal: { id: string }; contextRef: string;
@@ -53,8 +73,9 @@ async function delegatedCalls({ registry, principal, contextRef }: {
   const { run } = await lifecycle.start({ contextRef });
   const deps = { lifecycle, toolExecutor: createToolExecutor({ registry }), resolvePrincipal: () => principal,
     toolRegistry: registry, reportInternalError: createRouteIncidentReporter().reportInternalError };
+  let attempt = 0;
   const execute = (toolId: string, input: unknown) => delegatedToolExecuteRoute.handle({
-    deps, input: { toolId, runId: run.id, toolUseId: `invalid-${toolId}`, input },
+    deps, input: { toolId, runId: run.id, toolUseId: `invalid-${toolId}-${++attempt}`, input },
   });
   return { lifecycle, run, execute };
 }
@@ -86,6 +107,25 @@ async function malformedCatalog({ registry, execute }: {
     if (!message.trim() || code !== "BAD_REQUEST") failures.push(`${id}: ${code} ${message}`);
   }
   assert.deepEqual(failures, [], "each malformed call must return a validation error with a reason");
+  await checkRequiredFields({ registry, execute });
+}
+
+async function checkRequiredFields({ registry, execute }: Parameters<typeof malformedCatalog>[0], { allowPolicyDenial = false } = {}) {
+  const failures: string[] = [];
+  let checked = 0;
+  for (const descriptor of registry.list({})) {
+    const malformed = wrongRequiredField(descriptor);
+    if (!malformed) continue;
+    checked++;
+    const result = await execute(descriptor.id, malformed.input);
+    if (result.ok) failures.push(descriptor.id + ": accepted invalid " + malformed.name);
+    else if (!result.error.message.trim() || !(result.error.code === "BAD_REQUEST"
+      || (allowPolicyDenial && result.error.code === "TOOL_OPERATION_DENIED"))) {
+      failures.push(descriptor.id + ": invalid " + malformed.name + " returned " + result.error.code);
+    }
+  }
+  assert.ok(checked, "this catalog must include tools with named required arguments");
+  assert.deepEqual(failures, [], "wrong field types must be refused with a reason");
 }
 
 async function frontendBinding({ t, frontendControl, registry }: {
