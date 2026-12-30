@@ -63,6 +63,14 @@ export function requireCompletedRouteTaps({ directory, tier }: {
   }
 }
 
+/** True for files either gate should evaluate: real `src/server/routes/**` source, excluding test
+ *  files (co-located `__tests__/` dirs, `*.test.ts`, `*.spec.ts`) and this repo's established
+ *  type-only convention files (`deps.ts` / `execution-deps.ts` / `types.ts` — the 2026-08-16 audit
+ *  read three of these and confirmed every export is `export type`, so they can never produce a
+ *  measurable line/branch/func number; all 17 of the audit's "zero coverage, non-issue" files match
+ *  this exact basename set). A future type-only file under a different name would not be recognized
+ *  by this heuristic and would need adding here, or it will read as a false failure on the diff gate.
+ */
 /** This repo's existing, established naming convention for the two test tiers (not invented here —
  *  see e.g. `src/server/__tests__/integration/boot-lifecycle-real-deps.integration.test.ts`): a test
  *  file is "integration" when its name ends `.integration.test.ts`, OR it lives under a
@@ -119,7 +127,14 @@ export function hasRuntimeCoverageSource({ file }: { file: string }, {
   return !analyzeSource({ file, text: readSource({ file }) }).typeOnly;
 }
 
-/** Both gates measure route source, with tests and proven type-only convention files excluded. */
+/** True for files either gate should evaluate: source under the route prefixes above, excluding test
+ *  files (co-located `__tests__/` dirs, `*.test.ts`, `*.spec.ts`) and files proven type-only under this repo's established
+ *  convention basenames (`deps.ts` / `execution-deps.ts` / `types.ts` — the 2026-08-16 audit
+ *  read three of these and confirmed every export is `export type`, so they can never produce a
+ *  measurable line/branch/func number; all 17 of the audit's "zero coverage, non-issue" files match
+ *  this exact basename set). Dependency adapters with runtime code stay measurable. A future type-only file under a different name would not be recognized
+ *  by this heuristic and would need adding here, or it will read as a false failure on the diff gate.
+ */
 export function isMeasurableRouteFile({ relPath }: { relPath: string }, optional: { readSource?: CoverageSourceReader } = {}): boolean {
   const normalized = relPath.split(path.sep).join("/");
   const isRoutePath = MEASURABLE_ROUTE_PREFIXES.some((prefix) => normalized.startsWith(prefix));
