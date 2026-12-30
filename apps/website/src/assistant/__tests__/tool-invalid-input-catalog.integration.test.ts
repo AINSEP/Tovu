@@ -4,26 +4,18 @@ import { createInMemoryEventLog, createRunLifecycle, createToolExecutor } from "
 import { delegatedToolExecuteRoute } from "@jini-ai/daemon/http";
 import { createRouteIncidentReporter } from "../../server/__tests__/helpers/route-incident-reporter.js";
 import { realToolCatalog } from "./real-tool-catalog.fixture.js";
+import { dynamicToolCatalog } from "./dynamic-tool-catalog.fixture.js";
 import express from "express";
-import { createToolRegistry, type ToolRegistry } from "@jini-ai/core";
+import type { ToolRegistry } from "@jini-ai/core";
 import { createChatSettingsSnapshot } from "@jini-ai/daemon/chat-settings";
 import { createSurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
 import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
-import { connectMcpHttpSession, createFetchMcpHttpExchange, type ResolvedFederatedConnection } from "@jini-ai/mcp/federation";
 import { createInMemoryToolAttemptAuditSink } from "@jini-ai/observability/tool-audit/repo.memory";
 import { createRandomUuidGenerator, createSystemClock } from "@jini-ai/platform/system";
-import { InMemoryPluginActivationRepo } from "@jini-ai/plugins/host";
-import { createTempSiteLayoutFixture } from "#src/__tests__/fixtures/site-layout-context";
-import { InMemoryPostRepo } from "#src/features/post/repo.memory";
-import { installSupportingFilesFixture } from "#src/features/agent-plugins/__tests__/fixtures/supporting-files";
-import { agentPluginActivations } from "#src/features/agent-plugins/activation-effects";
 import { daemonRouteHost, mountJiniRoutes } from "#src/platform/express/jini-routes";
-import { registerInstalledExtensionTools } from "#src/server/runtime/composition/installed-extension-tools";
 import { createScopeToolRegistry } from "#src/server/inbound/assistant/agent-daemon-scope-tools";
 import { startTestServer } from "#src/server/__tests__/helpers/http-test-server";
 import { RUN_PRINCIPAL_HEADER } from "../daemon-access.js";
-import { attachAssistantToolExtensions } from "../installed-extension-tools.js";
-import { tovuFederationMessages } from "../mcp-federation/presets.js";
 
 test("malformed input to each registered first-party tool is refused with a reason", async t => {
   const { registry, catalog, principal } = await realToolCatalog();
@@ -125,63 +117,31 @@ test("every daemon-local tool refuses malformed input when an admin tab is attac
   await malformedCatalog({ registry, execute });
 });
 
-const connection: ResolvedFederatedConnection = {
-  config: { connectionId: "inventory", label: "Inventory", allowedToolNames: ["getStock"], readOnlyRemoteNames: new Set(["getStock"]),
-    writeAllowedToolNames: [], connectTimeoutMs: 1000, callTimeoutMs: 1000, maxResultBytes: 4096, origin: { kind: "roster", admissionRevision: "stock-v1" } },
-  launch: { url: "https://inventory.example.test/mcp", headers: {} },
-};
-
-function connectFixture() {
-  const exchange = createFetchMcpHttpExchange({ fetch: async (_url, init) => {
-    const call = JSON.parse(String(init?.body)) as { id: number; method: string };
-    const result = {
-      initialize: { protocolVersion: "2025-06-18", serverInfo: { name: "Inventory", version: "1" }, capabilities: { tools: {} } },
-      "tools/list": { tools: [{ name: "getStock", annotations: { readOnlyHint: true },
-        inputSchema: { type: "object", properties: { sku: { type: "string" } }, required: ["sku"] } }] },
-    }[call.method];
-    if (call.method === "notifications/initialized") return new Response(null, { status: 202 });
-    if (call.method === "tools/call") return Response.json({ jsonrpc: "2.0", id: call.id, error: { code: -32602, message: "sku is not a catalog identifier" } });
-    assert.ok(result, call.method);
-    return Response.json({ jsonrpc: "2.0", id: call.id, result });
-  } });
-  return connectMcpHttpSession({ exchange, spec: { url: "https://inventory.example.test/mcp", headers: {} },
-    messages: tovuFederationMessages, requestTimeoutMs: 1000, clientInfo: { name: "test", version: "1" }, bearerToken: async () => undefined });
-}
-
 test("installed, refreshed, plugin and external tools refuse malformed calls with their reasons", { timeout: 10_000 }, async t => {
-  const plugin = await installSupportingFilesFixture({});
-  t.after(plugin.cleanup);
-  const site = createTempSiteLayoutFixture({});
-  t.after(site.cleanup);
-  const { workspaceId, agentPluginLayout } = plugin;
-  const authorize = async () => ({ allowed: true, reason: "matched" as const });
-  const registry = createToolRegistry({});
-  let connections = [connection];
-  const { installed, federation } = attachAssistantToolExtensions({ registry, log: "[invalid-input]",
-    deps: { ...site.deps, workspaceId, agentPluginLayout, postRepo: new InMemoryPostRepo({}),
-      pluginActivationRepo: new InMemoryPluginActivationRepo(), authorize, discoverPlugins: async () => [],
-      registerInstalled: registerInstalledExtensionTools,
-      federation: { deps: { workspaceId, authorize }, resolveConnections: async () => connections, connect: connectFixture } },
-  });
-  await installed;
-  await federation.start();
-  t.after(async () => { connections = []; await federation.reload(); });
+  const { registry, setPluginEnabled, installAnotherSkill } = await dynamicToolCatalog({ t });
   const { execute } = await delegatedCalls({ registry, principal: { id: "owner" }, contextRef: "extensions" });
-  const activation = { workspaceRoot: agentPluginLayout.forWorkspace({ workspaceId }).root, pluginId: "ui-ux-design", actor: "owner" };
-  assert.ok(registry.has({ toolId: "agent_plugin_ui_ux_design" }));
-  assert.ok(registry.has({ toolId: "mcp__inventory__getStock" }));
+  for (const toolId of ["agent_plugin_ui_ux_design", "skill_release_handoff", "plugin_capability_word_count",
+    "p_ui_ux_design__countBookedSeats", "mcp__inventory__getStock"]) {
+    assert.ok(registry.has({ toolId }), "the production extension surface registered " + toolId);
+  }
   await malformedCatalog({ registry, execute });
-  await agentPluginActivations.setAgentPluginActivation({ ...activation, enabled: false });
-  await federation.reload();
+  await setPluginEnabled(false);
   assert.equal(registry.has({ toolId: "agent_plugin_ui_ux_design" }), false);
-  await agentPluginActivations.setAgentPluginActivation({ ...activation, enabled: true });
-  await federation.reload();
+  await setPluginEnabled(true);
   assert.ok(registry.has({ toolId: "agent_plugin_ui_ux_design" }));
+  assert.equal(registry.has({ toolId: "skill_meeting_brief" }), false);
+  await installAnotherSkill();
+  assert.ok(registry.has({ toolId: "skill_meeting_brief" }));
   await malformedCatalog({ registry, execute });
-  const result = await execute("mcp__inventory__getStock", { sku: "unknown" });
-  assert.equal(result.ok, false);
-  if (!result.ok) {
-    assert.equal(result.error.code, "BAD_REQUEST");
-    assert.match(result.error.message, /sku is not a catalog identifier/);
+  for (const { toolId, input, reason } of [
+    { toolId: "mcp__inventory__getStock", input: { sku: "unknown" }, reason: /sku is not a catalog identifier/ },
+    { toolId: "plugin_capability_word_count", input: { postId: "missing-post" }, reason: /post.*not found/i },
+  ]) {
+    const result = await execute(toolId, input);
+    assert.equal(result.ok, false, toolId);
+    if (!result.ok) {
+      assert.equal(result.error.code, "BAD_REQUEST", toolId);
+      assert.match(result.error.message, reason, toolId);
+    }
   }
 });

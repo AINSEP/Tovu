@@ -19,7 +19,7 @@
  * catalog. Each family records its own failure and lets the remaining families continue.
  */
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
-import type { ToolRegistration } from "@jini-ai/core";
+import { ToolInputError, type ToolRegistration } from "@jini-ai/core";
 import type { InstalledExtensionRegistrar } from "#src/assistant/installed-extension-tools";
 import { registerInstalledAgentPluginTools } from "#src/features/agent-plugins/tool-registrations";
 import { createRetiredPluginToolAliases } from "@jini-ai/agent-plugins/site/retired-plugin-tool-aliases";
@@ -31,7 +31,6 @@ import { registerAgentPluginExecutableTools } from "#src/features/agent-plugins/
 import { isAgentPluginEnabled } from "#src/features/agent-plugins/lifecycle";
 import { agentPluginToolApproval } from "#src/features/agent-plugins/update-approval";
 import { withExtensionApprovalPolicy } from "#src/assistant/assistant-tool-approval-policy";
-import { PostNotFoundError } from "@jini-ai/cms/posts/post";
 import { applyToolApprovalPolicy } from "#src/assistant/tool-approval-policy";
 
 /** Registers every installed Agent Plugin, installed Agent Skill, and enabled plugin-runtime
@@ -90,7 +89,7 @@ async function registerCapabilityTools({ deps, registry, reporter }: Pick<Extens
       workspaceId: deps.workspaceId,
       postRead: { readRequired: async (input, _options = {}) => {
         const post = await deps.postRepo.findById(input);
-        if (!post) throw new PostNotFoundError(`post '${input.id}' was not found`);
+        if (!post) throw new ToolInputError({ message: "The requested post or page was not found. Use content_post_search to find an existing entry ID." });
         return post;
       } },
       discoverPlugins: deps.discoverPlugins,
