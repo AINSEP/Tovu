@@ -78,6 +78,10 @@ const TOVU_ENV_GROUPS = {
     // The Postgres client's own TLS-mode input; when the host sets it, a saved connection string is
     // kept exactly as given instead of gaining Tovu's preferred connection settings.
     PGSSLMODE: optionalText({ description: "is the Postgres client's TLS mode, set by the host." }),
+    // OS plumbing the local OpenCode helper receives instead of this process's environment.
+    PATH: optionalText({ description: "is the host's program search path." }),
+    Path: optionalText({ description: "is the program search path under Windows' spelling." }),
+    ComSpec: optionalText({ description: "is the Windows command interpreter supplied by the host." }),
   } }),
   // The desktop shell's own launch inputs. `TOVU_DESKTOP_PORT` pins the first own-server site's
   // listener, so it gets the website's fixed-port range; there is no zero sentinel here.
