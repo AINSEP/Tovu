@@ -303,7 +303,8 @@ const HUMAN_ROUTES = {
     "assistant_admin_screen_link"
   ],
   "PUT /system/assistant-full-cli": [
-    "assistant_admin_screen_link"
+    "assistant_admin_screen_link",
+    "admin.set_agent_personal_mcp"
   ],
   "GET /system/assistant-permanent-deletes": [
     "assistant_admin_screen_link"
@@ -337,6 +338,27 @@ function deployMapping(): ParityFile {
   return JSON.parse(readFileSync(new URL("../../parity/route-tool-parity.json", import.meta.url), "utf8"));
 }
 
+test("permission removal is covered and the three outstanding admin operations are open gaps", () => {
+  const mapping = deployMapping();
+  const permissionRemoval = workspaceRouteId("DELETE /policies/:policyId/permissions/:policyPermissionId");
+  assert.deepEqual(mapping.routes[permissionRemoval]?.tools, ["admin.request_policy_permission_removal", "page.click"]);
+  const gaps = [
+    "POST /api/admin/v1/api-keys/:id/revoke",
+    workspaceRouteId("POST /assistant/execution/test-connection"),
+    workspaceRouteId("POST /settings/definitions"),
+  ];
+  for (const route of gaps) {
+    assert.ok(mapping.routes[route]?.gap, route);
+    assert.equal(mapping.routes[route]?.chatless, undefined, route);
+  }
+  const settings = mapping.routes[workspaceRouteId("POST /settings/definitions")];
+  assert.match(settings?.gap ?? "", /permanent removal/i);
+  assert.match(settings?.note ?? "", /settings_write_definition/);
+  const savedCredentialProbe = Object.entries(mapping.controls ?? {}).find(([key]) =>
+    key.includes("/assistant/execution/test-connection|") && key.endsWith("#stored-credential"));
+  assert.ok(savedCredentialProbe?.[1].gap);
+});
+
 test("strict parity closes the 26 deploy routes against the origin/main debt rules", () => {
   const mapping = deployMapping();
   const paths = [...Object.keys(DEPLOY_TOOLS), ...Object.keys(HUMAN_ROUTES)].map(workspaceRouteId);
@@ -356,7 +378,7 @@ test("strict parity closes the 26 deploy routes against the origin/main debt rul
   }
 });
 
-test("grant settings, shared OAuth and credential acknowledgement expose no assistant tool", () => {
+test("grant settings, shared OAuth and credential acknowledgement remain human actions", () => {
   const { routes } = deployMapping();
   for (const [route, assistedBy] of Object.entries(HUMAN_ROUTES)) {
     const entry = routes[workspaceRouteId(route)];

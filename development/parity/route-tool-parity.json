@@ -10,7 +10,8 @@
       "note": "The newly issued bearer secret is shown once to the authenticated operator. Principal preparation and token revocation are tracked separately."
     },
     "POST /api/admin/v1/api-keys/:id/revoke": {
-      "chatless": "intentional:API key revocation immediately invalidates a credential and removes its grants. The admin-session-only route has no existing chat confirmation for this action."
+      "gap": "no tool revokes an API key",
+      "issue": "TOVU-PARITY-POST-API-KEYS-ID-REVOKE"
     },
     "POST /api/admin/v1/api-keys/principals": {
       "tools": [
@@ -394,12 +395,8 @@
       ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/assistant/execution/test-connection": {
-      "chatless": "human-act",
-      "reason": "The connection test sends a model completion that may incur a provider charge. Run the existing Test connection action on the AI Assistant screen.",
-      "assistedBy": [
-        "assistant_admin_screen_link",
-        "assistant_list_saved_provider_models"
-      ]
+      "gap": "No tool tests the selected provider using the saved credential. Pasting a new bearer key is separately human-only.",
+      "issue": "TOVU-PARITY-POST-ASSISTANT-EXECUTION-TEST-CONNECTION"
     },
     "GET /api/admin/v1/workspaces/:workspaceId/assistant/settings": {
       "tools": [
@@ -1362,10 +1359,9 @@
       ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/settings/definitions": {
-      "tools": [
-        "settings_write_definition"
-      ],
-      "note": "Chat can register, rename, retype or deprecate site-owned definitions. Tombstones make a key unavailable and have no existing chat deletion confirmation. Platform and theme definitions are maintained through their own registration paths."
+      "gap": "No chat tool supports permanent removal of a site-owned setting definition.",
+      "issue": "TOVU-PARITY-POST-SETTINGS-DEFINITIONS",
+      "note": "settings_write_definition supports registering, renaming, retyping and deprecating site-owned definitions."
     },
     "GET /api/admin/v1/workspaces/:workspaceId/settings/effective": {
       "tools": [
@@ -3204,13 +3200,9 @@
     "request:features/ai-assistant/api/ai-assistant-api.ts|POST|/workspaces/${WORKSPACE_ID}/assistant/execution/test-connection|4f53cda18c2b#stored-credential": {
       "transport": "legacy",
       "action": "Test provider connection using the stored credential",
-      "chatless": "human-act",
-      "reason": "The connection test sends a model completion that may incur a provider charge. Run the existing Test connection action on the AI Assistant screen.",
-      "assistedBy": [
-        "assistant_admin_screen_link",
-        "assistant_list_saved_provider_models"
-      ],
-      "watch": "ineligible"
+      "gap": "No tool tests the selected provider using the saved credential. Pasting a new bearer key is separately human-only.",
+      "issue": "TOVU-PARITY-POST-ASSISTANT-EXECUTION-TEST-CONNECTION",
+      "watch": "protected-needs-binding"
     },
     "request:features/ai-assistant/api/ai-assistant-api.ts|POST|/workspaces/${WORKSPACE_ID}/system/assistant-daemon/restart|4f53cda18c2b": {
       "transport": "legacy",
