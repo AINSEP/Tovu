@@ -1,7 +1,8 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "./render-with-jini-kits";
+import { act, render, screen, waitFor } from "./render-with-jini-kits";
 import { inspectRowControls, type ListFixture, type EngineListFixture } from "./list-control-names";
 import { installedListFixtures } from "./row-control-installed-fixtures";
+import { operationsListFixtures } from "./row-control-operations-fixtures";
 import { Themes } from "@/features/themes/Themes";
 import type { ThemesController } from "@/features/themes/hooks/use-themes.hooks";
 import { ThemePagesTab } from "@/features/pages/ThemePagesTab";
@@ -63,6 +64,8 @@ import { AccessTokensTab } from "@/features/security/AccessTokensTab";
 import { bindAccessTokens } from "@jini-ai/admin/security/host/hooks/use-access-tokens.hooks";
 import { ACCESS_TOKENS_BINDINGS } from "@/integrations/jini-admin/security-controller-bindings";
 import { createFakeAccessTokensPort } from "@/features/security/hooks/access-tokens-dependencies.hooks";
+import { OTHER_CREDENTIAL_STORES } from "@/features/security/other-credential-stores";
+import { otherCredentialStoreInfo } from "@jini-ai/integrations/react/credentials/other-credential-stores";
 import { PUBLISH_TARGETS } from "@/features/deployment/__tests__/publish-targets.fixture";
 
 const t = (key: string) => key;
@@ -129,6 +132,17 @@ function AccessTokenFixture() {
   return <AccessTokensTab useAccessTokensHook={useFixtureAccessTokens} useOtherCredentialsHook={() => ({
     groups: [], loadError: null, totalCount: 0, matchCount: 0, setDraftToken: vi.fn(), replace: vi.fn(async () => {}),
     remove: vi.fn(async () => {}), t,
+  })} />;
+}
+
+function OtherCredentialsFixture() {
+  const store = otherCredentialStoreInfo({ stores: OTHER_CREDENTIAL_STORES, id: "external-mcp" });
+  const rows = ids.map(itemId => ({
+    key: `${store.id}:${itemId}`, store, itemId, name: "Editor", valueFact: "Configured", updatedAt: null, token: "", saving: false, error: null,
+  }));
+  return <AccessTokensTab useAccessTokensHook={useFixtureAccessTokens} useOtherCredentialsHook={() => ({
+    groups: [{ store, rows }], loadError: null, totalCount: rows.length, matchCount: rows.length,
+    setDraftToken: vi.fn(), replace: vi.fn(async () => {}), remove: vi.fn(async () => {}), t,
   })} />;
 }
 
@@ -248,6 +262,7 @@ const hostLists: ListFixture[] = [
 
 const engineLists: EngineListFixture[] = [
   ...installedListFixtures,
+  ...operationsListFixtures,
   { name: "Email automations", source: "@jini-ai/admin/dist/screens/email/EmailAutomationsTab.js:14", rowSelector: ".jini-admin-email-list > li",
     view: () => <EmailAutomationsTab locale="en" ApiError={ApiError} load={async () => ({ automations })} open={vi.fn()} />,
     ready: () => screen.findByRole("list") },
@@ -316,6 +331,9 @@ const engineLists: EngineListFixture[] = [
     renaming: null, startRename: vi.fn(), setRenameName: vi.fn(), confirmRename: vi.fn(async () => {}), pendingTrash: null,
     setPendingTrash: vi.fn(), trashing: false, confirmTrash: vi.fn(async () => {}),
   }} /> }) },
+  { source: "@jini-ai/integrations/dist/react/credentials/OtherCredentialsSection.js:64,76", name: "Other connection credentials",
+    rowSelector: 'section[data-agent-element^="security-other-credentials-external-mcp-"]',
+    view: () => <OtherCredentialsFixture />, ready: () => screen.findAllByRole("heading", { name: /^Editor/ }) },
   { source: "@jini-ai/admin/dist/security/host/AccessTokenRows.js:78", name: "Access Tokens", rowSelector: "details.access-tokens-row-done",
     view: () => <AccessTokenFixture />, ready: async () => {
       const summaries = await screen.findAllByText("Studio", { exact: true });
@@ -325,10 +343,11 @@ const engineLists: EngineListFixture[] = [
 
 async function inspect({ fixture }: { fixture: ListFixture }, _optional = {}) {
   const { container } = render(fixture.view());
+  await act(async () => { await vi.dynamicImportSettled(); });
   await fixture.ready();
   const rows = [...container.querySelectorAll<HTMLElement>(fixture.rowSelector)];
   expect(rows, `${fixture.name} must render every fixture row`).toHaveLength(fixture.rowCount ?? 2);
-  const result = inspectRowControls({ root: container, rows });
+  const result = inspectRowControls({ root: container, rows }, { exposeRow: fixture.exposeRow });
   for (const names of result.rowNames) {
     expect(names, `${fixture.name} must render actions on both rows`).not.toHaveLength(0);
     expect(names, `${fixture.name} has an unnamed action`).not.toContain("");

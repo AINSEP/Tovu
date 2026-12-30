@@ -1,4 +1,11 @@
 import { vi } from "vitest";
+import { useFetchMutation, useFetchQuery } from "@jini-ai/ui/fetch-query";
+import { EmailActivityTab } from "@jini-ai/admin/screens/email/EmailActivityTab";
+import { AlwaysAllowPanel } from "@jini-ai/admin/screens/providers/AlwaysAllowPanel";
+import { useAlwaysAllow } from "@jini-ai/admin/screens/providers/hooks/use-always-allow.hooks";
+import { createFakeAlwaysAllowPort } from "@/features/providers/hooks/always-allow-dependencies.hooks";
+import { createTabHooks } from "@/features/email/__tests__/email-controller.test-helpers";
+import { ACTIVITY, BLOCK } from "@/features/email/__tests__/email.test-helpers";
 import { CollectionEntries } from "@/features/collections";
 import { MenuEditor } from "@/features/menus/menu-editor-panel";
 import { defaultMenusPort } from "@/features/menus/menus-host-ports";
@@ -65,6 +72,30 @@ function SkillsFixture() {
   } })} />;
 }
 
+const allowPort = createFakeAlwaysAllowPort({
+  approvals: ids.map(serverId => ({ serverId, toolName: "read_entry", grantedAt: stamp, grantedByPrincipalId: "fixture" })),
+  servers: ids.map(serverId => ({ serverId, label: "Editor" })),
+});
+
+function AlwaysAllowFixture() {
+  return <AlwaysAllowPanel useAlwaysAllowHook={() => useAlwaysAllow({
+    port: allowPort, t: key => key, locale: "en", useFetchQuery, useFetchMutation,
+  })} />;
+}
+
+function EmailActivityFixture({ part }: { part: "sends" | "blocked" }) {
+  const controller = createTabHooks().activity();
+  const activity = ids.map(id => ({ ...ACTIVITY, id, recipient: "editor@example.test" }));
+  const suppressions = ids.map((id, index) => ({
+    ...BLOCK, revision: id, address: "editor@example.test",
+    scope: index === 0 ? "all" as const : "bulk" as const,
+  }));
+  return <EmailActivityTab part={part} locale="en" controller={{ ...controller,
+    activity: { ...controller.activity, view: { kind: "loaded", data: { items: activity, nextCursor: null, empty: null, access: "full" } } },
+    suppressions: { ...controller.suppressions, view: { kind: "loaded", data: { items: suppressions, nextCursor: null, empty: null } } },
+  }} />;
+}
+
 export const installedListFixtures: EngineListFixture[] = [
   { name: "Collection entries", source: "@jini-ai/admin/dist/screens/collections/CollectionEntries.js:42",
     rowSelector: "tbody tr", ready: () => screen.findByRole("table"), view: () => <CollectionEntriesFixture /> },
@@ -76,4 +107,10 @@ export const installedListFixtures: EngineListFixture[] = [
     rowSelector: ".jini-agent-plugin-row", ready: () => screen.findAllByRole("listitem", { name: "Studio" }), view: agentPluginsView },
   { name: "Skills", source: "@jini-ai/admin/dist/screens/skills/SkillRow.js:9",
     rowSelector: ".jini-agent-plugin-row", ready: () => screen.findByRole("list", { name: "Installed skills" }), view: () => <SkillsFixture /> },
+  { name: "Always allow", source: "@jini-ai/admin/dist/screens/providers/AlwaysAllowPanel.js:16",
+    rowSelector: "tbody tr", ready: () => screen.findAllByRole("table"), view: () => <AlwaysAllowFixture /> },
+  { name: "Recent email sends", source: "@jini-ai/admin/dist/screens/email/EmailActivityTab.js:59",
+    rowSelector: ".jini-admin-email-activity", ready: () => screen.findByRole("list"), view: () => <EmailActivityFixture part="sends" /> },
+  { name: "Blocked email addresses", source: "@jini-ai/admin/dist/screens/email/EmailActivityTab.js:109",
+    rowSelector: ".jini-admin-email-list li", ready: () => screen.findByRole("list"), view: () => <EmailActivityFixture part="blocked" /> },
 ];
