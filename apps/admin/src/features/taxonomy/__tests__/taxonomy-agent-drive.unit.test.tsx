@@ -123,7 +123,7 @@ describe("driving per-taxonomy forms through page.* verbs", () => {
     const groupA: AdminTaxonomyWithTerms = { taxonomy: taxonomyMeta({ id: "tax-a", name: "Category" }), terms: [] };
     const groupB: AdminTaxonomyWithTerms = { taxonomy: taxonomyMeta({ id: "tax-b", name: "Tag" }), terms: [] };
     const { container } = renderTaxonomy({ taxonomies: [groupA, groupB] });
-    await screen.findAllByRole("button", { name: "+ Add term" });
+    await screen.findAllByRole("button", { name: /^\+ Add term: / });
     const driver = createDomPageDriver({ root: container, pages: {} });
 
     const before = await handlesOf(driver);

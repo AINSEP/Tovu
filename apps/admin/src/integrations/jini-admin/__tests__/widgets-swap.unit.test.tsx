@@ -214,7 +214,7 @@ describe('Jini widgets host switch', () => {
     const read = vi.spyOn(api, 'getWidgetRegion');
     const save = vi.spyOn(api, 'mutateWidgetRegionPlacements');
     const view = render(node(<WidgetRegionEditor regionKey="footer" {...widgetsMount({ useAdminLocaleHook })} />));
-    const enabled = await screen.findByRole('checkbox', { name: 'Enabled' });
+    const enabled = await screen.findByRole('checkbox', { name: /^Enabled: / });
     fireEvent.click(enabled);
     expect(enabled).not.toBeChecked();
     locale = 'es'; view.rerender(node(<WidgetRegionEditor regionKey="footer" {...widgetsMount({ useAdminLocaleHook })} />));

@@ -275,7 +275,7 @@ const engineLists: EngineListFixture[] = [
   ...(["image", "unsupported"] as const).map(stage => ({
     name: `Media cards (${stage})`, source: "@jini-ai/admin/dist/screens/media/MediaPreview.js:36,57,74 and MediaCards.js:29,39", rowSelector: ".media-card",
     view: () => mediaView({ stage }),
-    ready: () => screen.findAllByRole("button", { name: 'Edit "Gallery image"' }),
+    ready: () => screen.findAllByRole("button", { name: /^Edit "Gallery image/ }),
   })),
   { source: "@jini-ai/admin/dist/pages/Pages.js:96,132", ...table({ name: "My Pages", view: () => <Pages
     usePagesHook={() => ({ ...listState, pages, t, locale: "en", rowMenuHandleById: buildPageRowMenuHandleMap({ pages }),
@@ -320,7 +320,7 @@ const engineLists: EngineListFixture[] = [
   { source: "@jini-ai/admin/dist/widgets/react/pages/WidgetRegions.js:26", ...table({ name: "Widget regions",
     view: () => <RowControlModule moduleId="widgets" pageId="regions" /> }) },
   { source: "@jini-ai/admin/dist/widgets/react/components/RegionPlacementRow.js:6,9", name: "Widget placements", rowSelector: ".menu-item-row",
-    ready: () => screen.findAllByRole("button", { name: "Remove" }),
+    ready: () => screen.findAllByRole("button", { name: /^Remove: / }),
     view: () => <RowControlModule moduleId="widgets" pageId="region" params={{ regionKey: "north" }} /> },
   { source: "@jini-ai/admin/dist/screens/taxonomy/TaxonomyTermList.js:57", name: "Taxonomy headers", rowSelector: ".jini-taxonomy-namespace-group-header",
     ready: () => screen.findByRole("heading", { name: "Category north" }), view: () => <Taxonomy useTaxonomyHook={taxonomyController} /> },

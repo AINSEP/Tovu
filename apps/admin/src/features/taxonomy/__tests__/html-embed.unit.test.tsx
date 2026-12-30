@@ -29,7 +29,8 @@ describe("taxonomy Copy HTML embed", () => {
     const writeText = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
     const port = createFakeTaxonomyPort({ blockedError: createTaxonomyBlockedError }, { groups: [category, tags].map((taxonomy) => ({ taxonomy, terms: [] })) });
     render(<Taxonomy useTaxonomyHook={() => useTaxonomy({ port, locale: "en", t: (key) => key, kit: taxonomyHostKit })} />, { wrapper });
-    const buttons = await screen.findAllByRole("button", { name: "Copy HTML embed" });
+    const buttons = await screen.findAllByRole("button", { name: /^Copy HTML embed: / });
+    expect(buttons.map(button => button.getAttribute("aria-label"))).toEqual(["Copy HTML embed: Categories", "Copy HTML embed: Tags"]);
     await user.click(buttons[0]);
     expect(writeText).toHaveBeenLastCalledWith(`<div data-embed-config='{"type":"taxonomy","id":"Categories","mode":"html"}'></div>`);
     expect(await screen.findByRole("status")).toHaveTextContent("Copied!");

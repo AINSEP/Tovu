@@ -134,7 +134,7 @@ describe('Jini media host integration', () => {
     }
     render(<Fixture><Consumer /></Fixture>);
     fireEvent.click(screen.getByRole('button', { name: 'Insert media' }));
-    const choose = await screen.findByRole('button', { name: 'Choose' }, { timeout: 10000 });
+    const choose = await screen.findByRole('button', { name: /^Choose "/ }, { timeout: 10000 });
     fireEvent.click(choose);
     await waitFor(() => expect(selected).toHaveBeenCalledWith(expect.objectContaining({ id: 'm1', slug: 'my-photo' })), { timeout: 10000 });
     expect(screen.queryByRole('dialog')).toBeNull();

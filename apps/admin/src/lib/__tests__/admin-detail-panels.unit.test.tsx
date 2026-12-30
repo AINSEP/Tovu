@@ -141,7 +141,7 @@ test("region moves distinguish repeat placements and re-read the live order afte
   const first = await session.panel();
   expect(first).toMatchObject({ kind: "widget_region", id: "area", regionKey: "footer", version: 2,
     placements: [{ placementId: "p1", widgetEntryId: "w1" }, { placementId: "p2", widgetEntryId: "w1" }] });
-  screen.getAllByRole("button", { name: "Move up" })[1]?.focus();
+  screen.getByRole("button", { name: "Move up: Note (2)" }).focus();
   expect(await session.panel()).toHaveProperty("selectedPlacementId", "p2");
   const input = { id: "area", expectedSavedVersion: 2, expectedDraftRevision: first.draftRevision, action: "move", itemId: "p2", direction: "up" };
   const commit = await session.prepare(input);
