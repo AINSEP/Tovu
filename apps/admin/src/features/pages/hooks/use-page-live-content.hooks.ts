@@ -37,7 +37,7 @@ export function usePageLiveContent({ controller, routeSlug }: { controller: Cont
     readSelection() {
       const node = source.current;
       if (view !== "html" || !node) return;
-      return node.value.slice(node.selectionStart, Math.min(node.selectionEnd, node.selectionStart + 500));
+      return node.value.slice(node.selectionStart, node.selectionEnd);
     },
     locate({ basis, region, text }) {
       // The released interactive canvas can hold unflushed edits. Calling flush from a read would

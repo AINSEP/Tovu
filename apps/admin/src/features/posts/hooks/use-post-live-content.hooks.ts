@@ -85,7 +85,7 @@ export function usePostLiveContent(input: PostLiveContent, ports: RecoveryPorts)
     readSelection() {
       if (mode !== "edit" || editor.isDestroyed) return;
       const { doc, selection: { from, to } } = editor.state;
-      return doc.textBetween(from, Math.min(to, from + 500), " ");
+      return doc.textBetween(from, to, " ");
     },
     locate({ basis, text, region }) {
       if (basis === "live-draft" && editor.isDestroyed) return { status: "editor_unavailable" };

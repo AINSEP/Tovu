@@ -156,6 +156,15 @@ function readPanelContext(editor: ActivePanel) {
     ...(selectedPlacementId && { selectedPlacementId }) };
 }
 
+const MAX_PAGE_CONTEXT_SELECTION = 500;
+
+function selectionPreview({ selection }: { selection: string | undefined }, _optional = {}) {
+  return {
+    selection: selection?.slice(0, MAX_PAGE_CONTEXT_SELECTION),
+    ...(selection !== undefined && selection.length > MAX_PAGE_CONTEXT_SELECTION ? { selectionTruncated: true } : {}),
+  };
+}
+
 function readPageContext(screen: ReturnType<typeof currentScreen>): ToolResult {
   if (!screen) return { status: "view_changing", guidance: "The screen is changing. Read get_page_context again." };
   const { section, view, path, entry, target: editor } = screen;
@@ -169,7 +178,7 @@ function readPageContext(screen: ReturnType<typeof currentScreen>): ToolResult {
   const { id, kind, mode, savedVersion, revision } = editor;
   return {
     status: "ok", path, section, view, entry: { id, kind },
-    editor: { mode, savedVersion, draftRevision: revision, selection: editor.readSelection()?.slice(0, 500) },
+    editor: { mode, savedVersion, draftRevision: revision, ...selectionPreview({ selection: editor.readSelection() }) },
   };
 }
 

@@ -15,6 +15,13 @@ test("page context reads the current selection and rejects an editor from anothe
   });
   selection = "after send";
   expect(await execute.get_page_context("get_page_context", {})).toMatchObject({ editor: { selection: "after send" } });
+  selection = "x".repeat(500);
+  expect(await execute.get_page_context("get_page_context", {})).toMatchObject({ editor: { selection } });
+  expect(await execute.get_page_context("get_page_context", {})).not.toHaveProperty("editor.selectionTruncated");
+  selection += "y";
+  expect(await execute.get_page_context("get_page_context", {})).toMatchObject({
+    editor: { selection: "x".repeat(500), selectionTruncated: true },
+  });
   route = "/posts/b";
   expect(await execute.get_page_context("get_page_context", {})).not.toHaveProperty("editor");
 });
