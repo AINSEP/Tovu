@@ -52,10 +52,20 @@ function disableSubmitter({ node }: { node: Node }) {
   return edits;
 }
 
-function disabledSubmitPath({ target, base, basePath, exportedPages }: {
-  target: NonNullable<ReturnType<typeof submitTarget>>; base: URL; basePath?: string; exportedPages?: ReadonlySet<string>;
-}): string | undefined {
-  if (target.method === "post") return withoutExportPrefix({ url: target.url, basePath }).pathname;
+/** Only native form paths can be wired to a receiver by the publish adapter. */
+export function isNativeFormSubmitPath({ pathname }: { pathname: string }, _optional = {}): boolean {
+  return /^\/forms\/[\w-]+\/submit$/.test(pathname);
+}
+
+type SubmitRewriteOptions = { exportedPages?: ReadonlySet<string>; keepNativeForms?: boolean };
+
+function disabledSubmitPath({ target, base, basePath, exportedPages, keepNativeForms }: {
+  target: NonNullable<ReturnType<typeof submitTarget>>; base: URL; basePath?: string;
+} & SubmitRewriteOptions): string | undefined {
+  if (target.method === "post") {
+    const pathname = withoutExportPrefix({ url: target.url, basePath }).pathname;
+    return keepNativeForms && isNativeFormSubmitPath({ pathname }) ? undefined : pathname;
+  }
   const known = staticServerDestination({ href: target.url.href, base, basePath });
   if (known) return known;
   if (!exportedPages || target.method === "dialog") return undefined;
@@ -66,7 +76,7 @@ function disabledSubmitPath({ target, base, basePath, exportedPages }: {
 /** A submitter can override its form’s method or route. Disable that control without disabling other submissions. */
 export function disableStaticSubmitOverrides({ html, page, publicOrigin, basePath }: {
   html: string; page: string; publicOrigin?: string; basePath?: string;
-}, { exportedPages }: { exportedPages?: ReadonlySet<string> } = {}): { html: string; removed: Reference[] } {
+}, options: SubmitRewriteOptions = {}): { html: string; removed: Reference[] } {
   const base = new URL((basePath ?? "") + page, publicOrigin ?? "https://static-copy.invalid");
   const nodes = sourceEdits.elements({ html });
   const forms = new Map<string, Node>();
@@ -78,7 +88,7 @@ export function disableStaticSubmitOverrides({ html, page, publicOrigin, basePat
   const edits = nodes.flatMap(node => {
     const target = submitTarget({ node, forms, base });
     if (!target) return [];
-    const route = disabledSubmitPath({ target, base, basePath, exportedPages });
+    const route = disabledSubmitPath({ target, base, basePath, ...options });
     if (!route) return [];
     found.add(route);
     return disableSubmitter({ node });

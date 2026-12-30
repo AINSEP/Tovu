@@ -2,7 +2,7 @@ import { downloadForms, withoutExportPrefix } from "@jini-ai/devops/backup/site/
 import type { ExportReport } from "@tovu/contracts/export-report";
 import { downloadHtmlSourceEdits as sourceEdits } from "./download-html-source-edits.js";
 import { disableStaticServerNavigation, staticServerDestination } from "./static-server-navigation.js";
-import { disableStaticSubmitOverrides } from "./static-submit-overrides.js";
+import { disableStaticSubmitOverrides, isNativeFormSubmitPath } from "./static-submit-overrides.js";
 import { disableStaticScriptActions } from "./static-script-actions.js";
 import { isExportedHtmlPath } from "./static-page-paths.js";
 
@@ -19,7 +19,7 @@ export function disabledServerRoutes({ references }: { references: readonly Refe
 function publishForm({ action, base, basePath }: { action: string; base: URL; basePath?: string }): boolean {
   if (!URL.canParse(action, base.href)) return false;
   const url = new URL(action, base);
-  return url.origin === base.origin && !/^\/forms\/[\w-]+\/submit$/.test(withoutExportPrefix({ url, basePath }).pathname);
+  return url.origin === base.origin && !isNativeFormSubmitPath({ pathname: withoutExportPrefix({ url, basePath }).pathname });
 }
 
 function folderGetNeedsServer({ action, base, basePath, exportedPages }: {
@@ -65,7 +65,7 @@ export function rewriteStaticServerActions({ route, report }: {
   const page = route.kind === "not-found" ? `/${route.outputFile}` : route.path || "/";
   const { publicOrigin, basePath } = report;
   const context = { page, publicOrigin, basePath };
-  const overrides = disableStaticSubmitOverrides({ ...context, html: route.data }, { exportedPages });
+  const overrides = disableStaticSubmitOverrides({ ...context, html: route.data }, { exportedPages, keepNativeForms });
   const forms = downloadForms({ ...context, html: overrides.html,
     sourceEdits: formSourceEdits({ ...context, keepNativeForms, exportedPages }) }, { keepSignInLinks: keepNativeForms });
   const navigation = disableStaticServerNavigation({ ...context, html: forms.html });

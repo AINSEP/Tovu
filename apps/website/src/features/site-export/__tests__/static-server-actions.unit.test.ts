@@ -147,3 +147,27 @@ test("folder export only keeps local GET forms and submitters that reach an expo
     "/api/p/plugin/x", "/api/p/plugin/y", "/api/search", "/missing", "/robots.txt",
   ]);
 });
+
+test("publish preserves submitter overrides for native receiver forms", async t => {
+  const outputDir = await mkdtemp(path.join(tmpdir(), "static-native-submitters-"));
+  t.after(() => rm(outputDir, { recursive: true, force: true }));
+  const data = '<form id="contact" method="post" action="/handbook/forms/contact/submit">'
+    + '<button formmethod="post">Send with POST</button>'
+    + '<button formaction="/forms/contact/submit">Send to contact</button>'
+    + '<button formaction="/api/site/comments">Send a comment</button></form>'
+    + '<input type="submit" form="contact" formmethod="post" value="Send from outside">';
+  const report = () => reportFor({ outputDir }, { data });
+  const published = await exportForPublish({ exportSiteBound: async () => report() })({});
+  const upload = published.routes.succeeded[0]?.data ?? "";
+  assert.match(upload, /<button formmethod="post">Send with POST<\/button>/);
+  assert.match(upload, /<button formaction="\/forms\/contact\/submit">Send to contact<\/button>/);
+  assert.match(upload, /<input type="submit" form="contact" formmethod="post" value="Send from outside">/);
+  assert.match(upload, /<button[^>]*\bdisabled\b[^>]*>Send a comment<\/button>/);
+  assert.doesNotMatch(published.consentWarning ?? "", /\/forms\/contact\/submit/);
+  assert.match(published.consentWarning ?? "", /\/api\/site\/comments/);
+
+  await writeFile(path.join(outputDir, "index.html"), data);
+  const folder = await disableServerForms({ report: report() });
+  assert.doesNotMatch(await readFile(path.join(outputDir, "index.html"), "utf8"), /\b(?:formaction|formmethod)=/);
+  assert.ok(folder.warnings?.[0]?.paths?.includes("/forms/contact/submit"));
+});
