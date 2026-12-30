@@ -42,9 +42,20 @@ import { DEFAULT_APPEARANCE, DEFAULT_INTERFACE } from "@/lib/admin-settings-defa
 import { Menus } from "@/features/menus/menus-panel";
 import { Collections } from "@/features/collections";
 import { Members } from "@jini-ai/user-management/react";
-import { createFakeMembersPort } from "@jini-ai/user-management/react/testing";
+import { createFakeMembersPort, createFakeRolesPort, createFakeUsersPort } from "@jini-ai/user-management/react/testing";
 import { membersScreenProps } from "@/features/members/members-screen-props";
 import { useMembers } from "@/features/members/hooks/members-controller.hooks";
+import { Library } from "@/features/library/Library";
+import { createFakeLibraryPort, fakeDocument } from "@/features/library/__tests__/library-port.fixture";
+import { defaultLibraryPort } from "@/features/library/hooks/library-dependencies.hooks";
+import { Users } from "@/features/users";
+import { useUsers } from "@/features/users/hooks/use-wired-users.hooks";
+import { Roles } from "@/features/roles";
+import { useRoles } from "@jini-ai/admin/roles/hooks/use-roles.hooks";
+import { ROLES_API_ERRORS } from "@/features/roles/roles-host-binding";
+import { Deployment } from "@/features/deployment/deployment-panel";
+import { deploymentApi } from "@/features/deployment/deployment-host-ports";
+import { RowControlModule } from "./row-control-module-fixtures";
 
 const t = (key: string) => key;
 const stamp = "2026-02-03T10:00:00.000Z";
@@ -60,6 +71,7 @@ interface ListFixture {
   view: () => ReactNode;
   rowSelector: string;
   ready: () => Promise<unknown>;
+  rowCount?: number;
 }
 
 function table({ name, view, tableName }: Pick<ListFixture, "name" | "view"> & { tableName?: string }, _optional = {}): ListFixture {
@@ -141,6 +153,30 @@ const trashPort = createFakeTrashPort({ items: ids.map(id => ({
 const members = createFakeMembersPort({}, { members: ids.map(id => ({
   id, workspaceId: "fixture", email: `${id}@example.test`, name: "Studio", status: "active", createdAt: stamp, updatedAt: stamp, version: 1,
 })) });
+const users = createFakeUsersPort({}, { users: ids.map(principalId => ({
+  principalId, workspaceId: "fixture", username: `editor-${principalId}`, email: `${principalId}@example.test`,
+  status: "active", createdAt: stamp, roleIds: [], policyIds: [],
+})) });
+const roles = createFakeRolesPort({}, {
+  roles: ids.map(id => ({ id, workspaceId: "fixture", name: `Editor ${id}`, isBuiltin: false, version: 1 })),
+  policies: ids.map(id => ({ id, workspaceId: "fixture", name: `Editing ${id}`, isBuiltin: false, isFrozen: false, version: 1 })),
+});
+
+function libraryView() {
+  const port = createFakeLibraryPort({ documents: ids.map(id => fakeDocument({ filename: "notes.md" }, { overrides: { id, slug: id } })) });
+  vi.spyOn(defaultLibraryPort, "listDocuments").mockImplementation(port.listDocuments);
+  vi.spyOn(defaultLibraryPort, "me").mockImplementation(port.me);
+  vi.spyOn(defaultLibraryPort, "listUsers").mockResolvedValue({ users: [] });
+  return <Library tabId="documents" />;
+}
+
+function historyView() {
+  vi.spyOn(deploymentApi, "listDeployHistory").mockResolvedValue({ deploys: ids.map(deploymentId => ({
+    kind: "deploy", target: "fixture-host", projectName: "Studio", url: "https://static.example.test/", status: "accepted",
+    publishedAt: stamp, triggeredBy: "admin_ui", deploymentId,
+  })) });
+  return <Deployment tabId="history" useAdminLocaleHook={() => "en"} />;
+}
 
 function AdminThemesFixture() {
   const [classic] = ADMIN_THEMES;
@@ -154,6 +190,10 @@ function AdminThemesFixture() {
 
 const hostLists: ListFixture[] = [
   { name: "Themes cards", view: () => <Themes useThemesHook={() => themeController} />, rowSelector: ".theme-grid .theme-card",
+    ready: () => screen.findByRole("group", { name: "Themes" }) },
+  { name: "Themes with an already numbered name", rowCount: 3, rowSelector: ".theme-grid .theme-card",
+    view: () => <Themes useThemesHook={() => ({ ...themeController, themes: [...ids, "central"],
+      themeNames: { ...themeController.themeNames, central: "Studio (1)" } })} />,
     ready: () => screen.findByRole("group", { name: "Themes" }) },
   table({ name: "Theme Pages", view: () => <ThemePagesTab activeThemeId="north" error={null} savingPageId={null} setPagePublished={vi.fn()} t={t}
     pages={ids.map(pageId => ({ pageId, filePath: `pages/${pageId}.html`, published: true, resettable: true, collidingContent: null }))} /> }),
@@ -210,13 +250,30 @@ const engineLists: (ListFixture & { source: string })[] = [
   })} /> }) },
   { source: "@jini-ai/user-management/dist/react/members/Members.js", ...table({ name: "Members",
     view: () => <Members {...membersScreenProps} useMembersHook={() => useMembers({ port: members })} /> }) },
+  { source: "@jini-ai/user-management/dist/react/users/Users.js", ...table({ name: "Users",
+    view: () => <Users useUsersHook={() => useUsers({ port: users })} /> }) },
+  ...(["roles", "policies"] as const).map(tabId => ({ source: `@jini-ai/admin/dist/roles/${tabId === "roles" ? "RolesSection" : "PolicyRow"}.js`,
+    ...table({ name: tabId, view: () => <Roles tabId={tabId}
+      useRolesHook={() => useRoles({ port: roles, errors: ROLES_API_ERRORS, useAdminLocale: () => "en" })} /> }),
+  })),
+  { source: "@jini-ai/admin/dist/screens/library/Library.js", ...table({ name: "Library documents", view: libraryView }) },
+  { source: "@jini-ai/devops/dist/deploy/react/HistoryTab.js:22", name: "Deployment History",
+    rowSelector: "ol > li", ready: () => screen.findByRole("list"), view: historyView },
+  { source: "@jini-ai/admin/dist/forms/react/pages/FormsList.js", ...table({ name: "Forms",
+    view: () => <RowControlModule moduleId="forms" pageId="list" /> }) },
+  { source: "@jini-ai/admin/dist/forms/react/components/FormSubmissionsTable.js", ...table({ name: "Form submissions",
+    view: () => <RowControlModule moduleId="forms" pageId="editor" query="tab=submissions" params={{ formId: "north" }} /> }) },
+  { source: "@jini-ai/admin/dist/comments/react", ...table({ name: "Comments queue",
+    view: () => <RowControlModule moduleId="comments" pageId="queue" /> }) },
+  { source: "@jini-ai/admin/dist/widgets/react/pages/WidgetsLibrary.js", ...table({ name: "Widgets library",
+    view: () => <RowControlModule moduleId="widgets" pageId="library" /> }) },
 ];
 
 async function inspect({ fixture }: { fixture: ListFixture }, _optional = {}) {
   const { container } = render(fixture.view());
   await fixture.ready();
   const rows = [...container.querySelectorAll<HTMLElement>(fixture.rowSelector)];
-  expect(rows, `${fixture.name} must render both fixture rows`).toHaveLength(2);
+  expect(rows, `${fixture.name} must render every fixture row`).toHaveLength(fixture.rowCount ?? 2);
   const result = inspectRowControls({ root: container, rows });
   for (const names of result.rowNames) {
     expect(names, `${fixture.name} must render actions on both rows`).not.toHaveLength(0);
