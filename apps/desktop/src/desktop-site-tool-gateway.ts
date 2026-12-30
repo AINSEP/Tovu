@@ -136,13 +136,18 @@ async function readApprovalReply({ response, signal }: { response: Response; sig
   return rejectApprovalReply(failure);
 }
 
+/** The screen's words for a reply the site refused on purpose; undefined means the delivery failed. */
+function refusedApprovalCopy({ status, code }: { status: number; code?: string }, _optional = {}): string | undefined {
+  if (status === 401 || status === 403) return "The site did not allow this approval. Open its admin and sign in again.";
+  if (status === 409 && code === "SURFACE_NOT_PENDING") return "Unknown or expired site approval";
+  return undefined;
+}
+
 function rejectApprovalReply({ status, code, errorId, reason }: Awaited<ReturnType<typeof readSiteFailure>>, _optional = {}): never {
   const message = `Could not deliver site approval (HTTP ${status})${reason ? `: ${reason}` : ""}`;
   const refusal = { status, code, errorId, cause: new Error(message) };
-  if (status === 401 || status === 403) {
-    throw Object.assign(new DesktopIpcRefusal("The site did not allow this approval. Open its admin and sign in again."), refusal);
-  }
-  if (status === 409 && code === "SURFACE_NOT_PENDING") throw Object.assign(new DesktopIpcRefusal("Unknown or expired site approval"), refusal);
+  const refused = refusedApprovalCopy({ status, code });
+  if (refused) throw Object.assign(new DesktopIpcRefusal(refused), refusal);
   // This response came through the captured generation's authenticated loopback session.
   if (status >= 500 && typeof errorId === "string" && /^ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}$/.test(errorId)) {
     throw Object.assign(new RecordedDesktopIpcError({ errorId }, { message }), { status, code });
