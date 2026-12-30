@@ -183,7 +183,7 @@ async function stageBuildAssets(t: import("node:test").TestContext): Promise<str
   }
   // Execute the actual asset commands, with compilation excluded, in a disposable tree. An empty
   // package selection composes dist/content/agent-plugins from content/agent-plugins alone, with no npm pack.
-  buildServer({ repoRoot: fixture }, { npmCli: "/fake/npm-cli.js", tscCli: "/fake/tsc", runNode: () => {}, selection: [] });
+  buildServer({ repoRoot: fixture }, { npmCli: "/fake/npm-cli.js", tsrsCli: "/fake/tsrs", runNode: () => {}, selection: [] });
   return fixture;
 }
 

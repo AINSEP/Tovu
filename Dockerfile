@@ -68,7 +68,7 @@ RUN npm run build --workspace=packages/sdk
 ARG TOVU_BUILD_SHA
 ENV TOVU_BUILD_SHA=${TOVU_BUILD_SHA}
 
-# `tsc` plus the asset copies. Stock DATA (templates, themes, agent-plugins, public) is copied
+# `tsrs` plus the asset copies. Stock DATA (templates, themes, agent-plugins, public) is copied
 # from `content/` to `dist/content/`; drizzle migrations stay under `dist/src/db/`. Each copy
 # `rm -rf`s its own target first, so a file deleted from source cannot survive into the image.
 RUN npm run build

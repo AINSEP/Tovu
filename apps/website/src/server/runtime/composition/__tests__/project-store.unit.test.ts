@@ -114,6 +114,27 @@ test("minting never exposes the final key file before its bytes are in (a concur
   assert.deepEqual(fs.readdirSync(path.dirname(file)), ["project-key.hex"], "no temp file left behind");
 });
 
+test("minting a project key tolerates a filesystem without directory fsync", (t) => {
+  const { keyFile } = dirs(t);
+  const fsync = fs.fsyncSync;
+  let directorySyncs = 0;
+  const sync = t.mock.method(fs, "fsyncSync", (fd: number) => {
+    if (!fs.fstatSync(fd).isDirectory()) return fsync(fd);
+    directorySyncs++;
+    throw Object.assign(new Error("Directory fsync is unsupported"), { code: "EPERM" });
+  });
+  syncBuiltinESMExports();
+  try {
+    const key = ensureProjectKey({ keyFile }, { mint: () => "ab".repeat(32) });
+    assert.equal(key, "ab".repeat(32));
+    assert.equal(fs.readFileSync(keyFile, "utf8"), key);
+    assert.equal(directorySyncs, process.platform === "win32" ? 0 : 1);
+  } finally {
+    sync.mock.restore();
+    syncBuiltinESMExports();
+  }
+});
+
 test("an existing key file must be a regular file owned by this user; modes broader than 0600 are narrowed", (t) => {
   const { home, keyFile: file } = dirs(t);
   fs.mkdirSync(path.dirname(file), { recursive: true });

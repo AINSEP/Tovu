@@ -1,5 +1,5 @@
 import type { Express } from "express";
-import { asyncRoute } from "#src/platform/express/async-route";
+import { asyncRoute } from "@jini-ai/http-kit";
 import { resolveProductRoot } from "#src/platform/site-dir/product-root";
 import { readBuildCommit } from "#src/server/runtime/composition/build-release";
 

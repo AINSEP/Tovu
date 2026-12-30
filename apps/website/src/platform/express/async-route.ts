@@ -1,5 +1,7 @@
 import type { NextFunction, Request, RequestHandler, Response } from "express";
 
+// Public page routes use this leaf to keep the HTTP toolkit's root dependency graph off their request path.
+
 /** An async Express route or middleware body. Its returned value is ignored, as Express ignores it. */
 export type AsyncRouteHandler = (req: Request, res: Response, next: NextFunction) => Promise<unknown>;
 

@@ -1,10 +1,34 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import test from 'node:test';
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { prepareLiteAdmin } from '../dev-lite.mjs';
 import { finishDevStartup } from '../dev.mjs';
+
+test('the development admin builder compiles contracts with tsrs before building the admin', () => {
+  const preload = `
+    import assert from 'node:assert/strict';
+    import cp from 'node:child_process';
+    import { registerHooks, syncBuiltinESMExports } from 'node:module';
+    cp.execFileSync = (command, args) => {
+      assert.equal(command, process.execPath);
+      assert.match(args[0], /tsrs[\\\\/]bin[\\\\/]tsrs$/);
+      assert.match(args[2], /contracts[\\\\/]tsconfig\\.json$/);
+      console.log('compiled contracts');
+    };
+    syncBuiltinESMExports();
+    registerHooks({ load(url, context, nextLoad) {
+      if (!url.endsWith('/local-admin-bundle.ts')) return nextLoad(url, context);
+      return { format: 'module', shortCircuit: true, source: "export function buildAdmin() { process.stdout.write('built admin'); }" };
+    } });`;
+  const result = spawnSync(process.execPath, ['--import', 'tsx', '--import', `data:text/javascript,${encodeURIComponent(preload)}`,
+    'development/scripts/dev-admin-build.ts', 'unused-output'], { encoding: 'utf8' });
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /compiled contracts\s+built admin/);
+});
 
 for (const source of ['platform/html/slug.ts', 'assistant/assistant-tool-approval-policy.ts']) {
   test(`dev:lite rebuilds after an admin dependency changes in website ${source}`, async t => {

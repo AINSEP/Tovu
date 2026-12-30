@@ -270,7 +270,7 @@ export async function captureDaemonRun(context: Record<string, unknown>, options
   let resolve!: (input: AgentExecutorRunInput) => void;
   let reject!: (error: unknown) => void;
   const captured = new Promise<AgentExecutorRunInput>((yes, no) => { resolve = yes; reject = no; });
-  const timer = setTimeout(() => reject(new Error("onStarted did not call the executor")), 1000);
+  let timer: ReturnType<typeof setTimeout> | undefined;
   const runId = options.runId ?? "daemon-test-run";
   try {
     if (!options.bindings?.routeDeps) assert.equal(context.conversationId, undefined, "session I/O requires explicit fixture ports");
@@ -292,6 +292,8 @@ export async function captureDaemonRun(context: Record<string, unknown>, options
       ownerRetentionMs: ports.RUN_OWNER_RETENTION_MS, stoppingRunWaitMs: ports.STOPPING_RUN_WAIT_MS, concurrentRunRefusalMessage: ports.CONCURRENT_RUN_REFUSAL_MESSAGE,
       ensureJsonAgentInstall: ports.verifyJsonAgentInstall ?? ports.ensureJsonAgentInstall,
     }).filter(([, value]) => value !== undefined)) as RunStartOptional);
+    // The watchdog measures the startup callback, after the fixture has built its ports.
+    timer = setTimeout(() => reject(new Error("onStarted did not call the executor")), 1000);
     onStarted({
       request: { contextRef: JSON.stringify({ principalId: "daemon-test-principal", prompt: "Exercise the run lifecycle", ...context }), ...options.request },
       run: { id: runId, state: "running" },

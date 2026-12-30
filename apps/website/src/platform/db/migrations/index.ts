@@ -79,7 +79,7 @@ import type { MigrationStep } from "@jini-ai/core/contracts/storage";
  */
 
 export const CHAT_LEDGER_TABLE = "tovu_chat_migrations";
-const COMMERCE_LEDGER_TABLE = "tovu_commerce_migrations";
+export const COMMERCE_LEDGER_TABLE = "tovu_commerce_migrations";
 
 function pinned(id: string): string {
   const checksum = MIGRATION_CHECKSUMS[id];

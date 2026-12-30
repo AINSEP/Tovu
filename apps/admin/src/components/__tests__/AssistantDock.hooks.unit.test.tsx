@@ -2214,6 +2214,8 @@ describe("useFolderDropBridge", () => {
   });
 
   it("publishes handleDropCapture to onReady once it is available", () => {
+    // The outer capture callback handles desktop drops with native paths.
+    vi.stubGlobal("tovuFiles", {});
     const handleDropCapture = vi.fn();
     mockUseFolderDrop.mockReturnValue({ notice: null, dismiss: vi.fn(), retry: vi.fn(), handleDropCapture });
     const onReady = vi.fn();
@@ -2236,6 +2238,8 @@ describe("useFolderDropBridge", () => {
   });
 
   it("re-publishes only when handleDropCapture's identity actually changes", () => {
+    // The outer capture callback handles desktop drops with native paths.
+    vi.stubGlobal("tovuFiles", {});
     const handleDropCaptureA = vi.fn();
     const handleDropCaptureB = vi.fn();
     mockUseFolderDrop.mockReturnValue({ notice: null, dismiss: vi.fn(), retry: vi.fn(), handleDropCapture: handleDropCaptureA });

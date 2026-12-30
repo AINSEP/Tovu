@@ -99,6 +99,24 @@ function registrationFor(registrations: ToolRegistration[], toolId: string): Too
   return found;
 }
 
+test("federated tool descriptions include a schema-derived input example", async () => {
+  const session = new InMemoryMcpSession({ tools: [{
+    name: "list_tables",
+    inputSchema: {
+      type: "object",
+      properties: { limit: { type: "integer", const: 5 } },
+      required: ["limit"],
+      examples: [{ limit: 99 }],
+    },
+  }] }, {});
+  const { registrations } = await federateSession({
+    session, config: CONFIG, deps: fakeDeps().deps, nativeToolIds: new Set(),
+  });
+  const { descriptor } = registrationFor(registrations, "mcp__supabase__list_tables");
+  assert.deepEqual(descriptor.inputExample, { limit: 5 });
+  assert.equal(Object.hasOwn(descriptor.inputSchema ?? {}, "examples"), false);
+});
+
 for (const path of ["direct", "boot"] as const) {
   test(`${path} federation forwards run cancellation to the remote and closes the original session`, async () => {
     const controller = new AbortController();

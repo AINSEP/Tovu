@@ -191,6 +191,7 @@ test("installFirstPartyToolContributors installs exactly the converted domains â
     "identity-policy-list-permissions",
     "sites-list",
     "publish-content-disconnect",
+    "publish-peer-management",
     "theme-set-page-published",
     "agent-plugin-search",
     // 2026-09-27 (S-G1, 1ec285153): `agent_plugin_connect`, the generic "connect this plugin's
@@ -254,6 +255,7 @@ test("installFirstPartyToolContributors installs exactly the converted domains â
     "fs-custom-root",
     "publish-credential-verify",
     "post",
+    "post-autosave",
     // 2026-10-03 (landed in 5ec1a964d): post preview rendering, own key beside `post`.
     "post-preview",
     "publish-backstop",
@@ -283,6 +285,8 @@ test("installFirstPartyToolContributors installs exactly the converted domains â
     // 2026-12-22: read-only deployment, site-key, saved-key and destination status.
     "admin-status",
     "assistant-provider-settings",
+    "assistant-conversation-settings",
+    "assistant-chat-cleanup",
     // bf3cea774 (bt2-todos): site-update tools; the domain registers always, the runtime is host-composed.
     "site-update",
     // 2026-10-11 (7d5f99033): `assistant_chats_list`/`assistant_chats_read`.

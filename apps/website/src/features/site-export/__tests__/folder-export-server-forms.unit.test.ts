@@ -9,7 +9,8 @@ import { createRouteDeps } from "#src/server/runtime/composition/app";
 import { buildDeploymentsRegistrations } from "#src/features/deployments/tool-registrations";
 import { disableServerForms } from "../server-forms.js";
 
-const FORM = '<form method="post" action="/forms/contact/submit"><button>Send</button></form>';
+const FORM = '<form method="post" action="/forms/contact/submit"><button>Send</button></form>'
+  + '<form method="post" action="/api/site/comments"><button>Comment</button></form>';
 const REFERENCE = { page: "/about", url: "/forms/contact/submit", attribute: "action", reason: "needs-server" };
 
 /** Real composed deps; only the rendered site is a stand-in that serves a page with a server form. */
@@ -37,6 +38,8 @@ test("the folder export disables server forms in the written page and reports th
   assert.doesNotMatch(html, /\baction=|method="post"/);
   assert.match(html, /This form needs a server to send messages\./);
   assert.ok(report.droppedReferences.some(entry => JSON.stringify(entry) === JSON.stringify(REFERENCE)));
+  assert.ok(report.droppedReferences.some(({ page, url, reason }) =>
+    page === "/about" && url === "/api/site/comments" && reason === "needs-server"), "the report names the disabled comment action");
 });
 
 test("the assistant's export diagnostic reports the pages whose server forms the folder export disables", async t => {

@@ -10,7 +10,7 @@ import type { MediaRenditionRouteDeps, MediaRenditionRouteRegistrar } from "#src
 import { readRequestCookie } from "#src/server/http/request-cookie";
 import { sendMediaOriginalTrashed, writeMediaOriginalReply } from "#src/server/inbound/shared/media-original-writer";
 import { MEMBER_SESSION_COOKIE } from "../../http/members.js";
-import { asyncRoute } from "../../../../../platform/express/async-route.js";
+import { asyncRoute } from "@jini-ai/http-kit";
 
 /**
  * @file Public, unauthenticated media rendition serving route (ADR-027 §4

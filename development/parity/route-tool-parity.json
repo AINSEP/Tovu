@@ -361,8 +361,9 @@
       "note": "owner deferred analytics, but this read tool already exists"
     },
     "DELETE /api/admin/v1/workspaces/:workspaceId/assistant/execution-credential": {
-      "gap": "No tool removes the saved credential for the signed-in operator’s execution through the correct authorization boundary.",
-      "issue": "TOVU-PARITY-DELETE-ASSISTANT-EXECUTION-CREDENTIAL"
+      "tools": [
+        "assistant_clear_execution_credential"
+      ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/assistant/execution-credential": {
       "tools": [
@@ -376,16 +377,18 @@
       "note": "Provider and model settings only. Enter endpoints and keys on the AI Assistant screen."
     },
     "POST /api/admin/v1/workspaces/:workspaceId/assistant/execution/detect-agents": {
-      "gap": "No tool detects installed execution agents or forces the host to refresh that detection.",
-      "issue": "TOVU-PARITY-POST-ASSISTANT-EXECUTION-DETECT-AGENTS"
+      "tools": [
+        "assistant_detect_execution_agents"
+      ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/assistant/execution/models": {
       "gap": "No tool discovers models against the selected saved provider credential. Pasting a new bearer key is separately human-only.",
       "issue": "TOVU-PARITY-POST-ASSISTANT-EXECUTION-MODELS"
     },
     "POST /api/admin/v1/workspaces/:workspaceId/assistant/execution/test-agent": {
-      "gap": "No tool tests the chosen CLI agent and model through the admin execution probe.",
-      "issue": "TOVU-PARITY-POST-ASSISTANT-EXECUTION-TEST-AGENT"
+      "tools": [
+        "assistant_test_execution_agent"
+      ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/assistant/execution/test-connection": {
       "gap": "No tool tests the selected provider using the saved credential. Pasting a new bearer key is separately human-only.",
@@ -402,8 +405,9 @@
       ]
     },
     "DELETE /api/admin/v1/workspaces/:workspaceId/assistant/site-credential": {
-      "gap": "No tool removes the saved credential for the workspace’s visitor assistant through the correct authorization boundary.",
-      "issue": "TOVU-PARITY-DELETE-ASSISTANT-SITE-CREDENTIAL"
+      "tools": [
+        "assistant_clear_visitor_credential"
+      ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/assistant/site-credential": {
       "tools": [
@@ -1089,16 +1093,19 @@
       "note": "partial: route also takes publishAt (schedule), featuredMediaId, templateChoice, overridesThemePage; content_post_update's schema has none of them (in progress: post schedule/featured image tool)"
     },
     "DELETE /api/admin/v1/workspaces/:workspaceId/posts/:postId/autosave": {
-      "gap": "No tool discards a recovered autosave. Restoring a draft or editing saved content is a different outcome.",
-      "issue": "TOVU-PARITY-DELETE-POSTS-POSTID-AUTOSAVE"
+      "tools": [
+        "content_autosave_clear"
+      ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/posts/:postId/autosave": {
-      "gap": "content_draft_state can inspect the current attached editor but cannot read an arbitrary post ID’s stored autosave.",
-      "issue": "TOVU-PARITY-GET-POSTS-POSTID-AUTOSAVE"
+      "tools": [
+        "content_autosave_read"
+      ]
     },
     "PUT /api/admin/v1/workspaces/:workspaceId/posts/:postId/autosave": {
-      "gap": "No tool writes the recovery buffer without saving or publishing the post itself.",
-      "issue": "TOVU-PARITY-PUT-POSTS-POSTID-AUTOSAVE"
+      "tools": [
+        "content_autosave_write"
+      ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/posts/:postId/template-preview": {
       "tools": [
@@ -1205,11 +1212,13 @@
       "issue": "TOVU-PARITY-POST-PUBLISH-CONTENT-PEERS"
     },
     "DELETE /api/admin/v1/workspaces/:workspaceId/publish-content/peers/:peerId": {
-      "gap": "no tool removes a named publish peer (publish_content_disconnect covers only the live destination)",
-      "issue": "TOVU-PARITY-DELETE-PUBLISH-CONTENT-PEERS-PEERID"
+      "tools": [
+        "publish_content_delete_peer"
+      ]
     },
     "PATCH /api/admin/v1/workspaces/:workspaceId/publish-content/peers/:peerId": {
-      "gap": "no tool renames a publish peer or rotates its credential",
+      "gap": "Changing the peer connection and stored credential still needs the protected admin form.",
+      "note": "Rename is available through publish_content_rename_peer.",
       "issue": "TOVU-PARITY-PATCH-PUBLISH-CONTENT-PEERS-PEERID"
     },
     "POST /api/admin/v1/workspaces/:workspaceId/publish-content/peers/:peerId/pull": {
@@ -3056,29 +3065,37 @@
     "request:features/ai-assistant/api/ai-assistant-api.ts|DELETE|/workspaces/${WORKSPACE_ID}/assistant/execution-credential|4f53cda18c2b": {
       "transport": "legacy",
       "action": "Remove execution credential settings",
-      "gap": "No tool removes the saved credential for the signed-in operator’s execution through the correct authorization boundary.",
-      "issue": "TOVU-PARITY-DELETE-ASSISTANT-EXECUTION-CREDENTIAL",
+      "toolId": "assistant_clear_execution_credential",
+      "input": {},
+      "surface": "server",
       "watch": "protected-needs-binding"
     },
     "request:features/ai-assistant/api/ai-assistant-api.ts|DELETE|/workspaces/${WORKSPACE_ID}/assistant/site-credential|4f53cda18c2b": {
       "transport": "legacy",
       "action": "Remove site credential settings",
-      "gap": "No tool removes the saved credential for the workspace’s visitor assistant through the correct authorization boundary.",
-      "issue": "TOVU-PARITY-DELETE-ASSISTANT-SITE-CREDENTIAL",
+      "toolId": "assistant_clear_visitor_credential",
+      "input": {},
+      "surface": "server",
       "watch": "protected-needs-binding"
     },
     "request:features/ai-assistant/api/ai-assistant-api.ts|POST|/workspaces/${WORKSPACE_ID}/assistant/execution/detect-agents|4f53cda18c2b#cached": {
       "transport": "legacy",
       "action": "Detect local agents (cached)",
-      "gap": "No tool detects installed execution agents or forces the host to refresh that detection.",
-      "issue": "TOVU-PARITY-POST-ASSISTANT-EXECUTION-DETECT-AGENTS",
+      "toolId": "assistant_detect_execution_agents",
+      "input": {
+        "force": false
+      },
+      "surface": "server",
       "watch": "needs-binding"
     },
     "request:features/ai-assistant/api/ai-assistant-api.ts|POST|/workspaces/${WORKSPACE_ID}/assistant/execution/detect-agents|4f53cda18c2b#force": {
       "transport": "legacy",
       "action": "Detect local agents (force)",
-      "gap": "No tool detects installed execution agents or forces the host to refresh that detection.",
-      "issue": "TOVU-PARITY-POST-ASSISTANT-EXECUTION-DETECT-AGENTS",
+      "toolId": "assistant_detect_execution_agents",
+      "input": {
+        "force": true
+      },
+      "surface": "server",
       "watch": "needs-binding"
     },
     "request:features/ai-assistant/api/ai-assistant-api.ts|POST|/workspaces/${WORKSPACE_ID}/assistant/execution/models|4f53cda18c2b#pasted-key": {
@@ -3101,8 +3118,11 @@
     "request:features/ai-assistant/api/ai-assistant-api.ts|POST|/workspaces/${WORKSPACE_ID}/assistant/execution/test-agent|4f53cda18c2b": {
       "transport": "legacy",
       "action": "Test local CLI agent",
-      "gap": "No tool tests the chosen CLI agent and model through the admin execution probe.",
-      "issue": "TOVU-PARITY-POST-ASSISTANT-EXECUTION-TEST-AGENT",
+      "toolId": "assistant_test_execution_agent",
+      "input": {
+        "agentId": "codex"
+      },
+      "surface": "server",
       "watch": "protected-needs-binding"
     },
     "request:features/ai-assistant/api/ai-assistant-api.ts|POST|/workspaces/${WORKSPACE_ID}/assistant/execution/test-connection|4f53cda18c2b#pasted-key": {
@@ -3757,57 +3777,82 @@
     "request:lib/assistant-chats.ts|DELETE|/${encodeURIComponent(id)}|4f53cda18c2b": {
       "transport": "legacy",
       "action": "Delete conversation",
-      "gap": "No callable deletes this stored conversation. Local-view reset leaves durable messages intact.",
-      "issue": "TOVU-PARITY-CHAT-DELETE",
+      "toolId": "assistant_chat_delete",
+      "input": {
+        "id": "conversation-id"
+      },
+      "surface": "server",
       "watch": "protected-needs-binding"
     },
     "request:lib/assistant-chats.ts|PATCH|/${encodeURIComponent(id)}|db9f1b137477": {
       "transport": "legacy",
       "action": "Rename conversation",
-      "gap": "No callable renames a stored conversation.",
-      "issue": "TOVU-PARITY-CHAT-RENAME",
+      "toolId": "assistant_chat_update",
+      "input": {
+        "id": "conversation-id",
+        "title": "Planning"
+      },
+      "surface": "server",
       "watch": "needs-binding"
     },
     "request:lib/assistant-chats.ts|PATCH|/${encodeURIComponent(id)}|89297663b881#pin": {
       "transport": "legacy",
       "action": "Pin conversation",
-      "gap": "No callable pins a conversation.",
-      "issue": "TOVU-PARITY-CHAT-PIN",
+      "toolId": "assistant_chat_update",
+      "input": {
+        "id": "conversation-id",
+        "pinned": true
+      },
+      "surface": "server",
       "watch": "needs-binding"
     },
     "request:lib/assistant-chats.ts|PATCH|/${encodeURIComponent(id)}|89297663b881#unpin": {
       "transport": "legacy",
       "action": "Unpin conversation",
-      "gap": "No callable unpins a conversation.",
-      "issue": "TOVU-PARITY-CHAT-UNPIN",
+      "toolId": "assistant_chat_update",
+      "input": {
+        "id": "conversation-id",
+        "pinned": false
+      },
+      "surface": "server",
       "watch": "needs-binding"
     },
     "request:lib/assistant-chats.ts|POST|/cleanup/apply|e593227579c5": {
       "transport": "legacy",
       "action": "Confirm cleanup",
-      "gap": "No callable deletes the exact previewed list of old chats.",
-      "issue": "TOVU-PARITY-CHAT-CLEANUP-APPLY",
+      "toolId": "assistant_chats_cleanup",
+      "input": {
+        "before": 1767225600000
+      },
+      "surface": "server",
       "watch": "protected-needs-binding"
     },
     "request:lib/assistant-chats.ts|POST|/cleanup/preview|3480493268b7": {
       "transport": "legacy",
       "action": "Preview cleanup",
-      "gap": "No callable previews which stored chats would be removed.",
-      "issue": "TOVU-PARITY-CHAT-CLEANUP-PREVIEW",
+      "toolId": "assistant_chats_cleanup_preview",
+      "input": {
+        "before": 1767225600000
+      },
+      "surface": "server",
       "watch": "needs-binding"
     },
     "request:lib/assistant-chats.ts|POST|/delete-selected|a32a5f7ad06b": {
       "transport": "legacy",
       "action": "Delete selected chats",
-      "gap": "No callable deletes an operator-selected set of durable chats.",
-      "issue": "TOVU-PARITY-CHAT-DELETE-SELECTION",
+      "toolId": "assistant_chats_delete_selected",
+      "input": {
+        "ids": ["conversation-id"]
+      },
+      "surface": "server",
       "watch": "protected-needs-binding"
     },
     "request:lib/assistant-chats.ts|POST||4f53cda18c2b": {
       "transport": "legacy",
       "action": "Create a durable conversation",
-      "gap": "No callable creates an empty or seeded durable conversation independently of starting a run.",
-      "issue": "TOVU-PARITY-CHAT-CREATE",
+      "toolId": "assistant_chat_create",
+      "input": {},
+      "surface": "server",
       "watch": "needs-binding"
     },
     "request:lib/assistant-chats.ts|PUT|/${encodeURIComponent(conversationId)}/messages/${encodeURIComponent(message.id)}|4f53cda18c2b": {
@@ -3884,6 +3929,8 @@
     }
   },
   "uiControls": {
+    "apps/admin/src/components/AssistantDock/AssistantDock.tsx#ChatCleanupSelectionActions:9f591cd6e850": "tool:assistant_chats_delete_selected",
+    "apps/admin/src/components/AssistantDock/AssistantDock.tsx#ChatCleanupPanel:a4e270aa3d62": "tool:assistant_chats_cleanup",
     "apps/admin/src/features/ai-assistant/AiAssistant.tsx#AdminAssistantSwitch:d84cb70034d5": "tool:page.click",
     "apps/admin/src/features/deployment/deployment-panel.tsx#DeploymentScreen.onTabChange:803863a470e6": "tool:page.click",
     "apps/admin/src/features/sites/SitesHomeSetting.tsx#button:e11a014e9800": "tool:page.click",
@@ -4241,8 +4288,6 @@
     "apps/admin/src/App.tsx#SidebarLogoutButton.onLogout:0c1926e7e09e": "A04",
     "apps/admin/src/App.tsx#button:13f3a04befa0": "A04",
     "apps/admin/src/App.tsx#div:022c42da7223": "A02",
-    "apps/admin/src/components/AssistantDock/AssistantDock.tsx#ChatCleanupPanel:a4e270aa3d62": "A09",
-    "apps/admin/src/components/AssistantDock/AssistantDock.tsx#ChatCleanupSelectionActions:9f591cd6e850": "A09",
     "apps/admin/src/components/AssistantDock/AssistantDock.tsx#DockShell:63bbc4540f61": "A08",
     "apps/admin/src/components/AssistantDock/AssistantDock.tsx#PushToTalkMicButton:eb3fc3262d2b": "A06",
     "apps/admin/src/features/voice-input/PushToTalkMicButton.tsx#JiniPushToTalkMicButton:a8b80b868104": "A06",

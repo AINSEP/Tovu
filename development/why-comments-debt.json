@@ -15198,6 +15198,46 @@
       "reason": "Moved with PLUGIN_HOOK_SEMANTICS to plugin-runtime/worker-binding.ts, without \"(see this file's header)\": the new file's header does not describe it."
     },
     {
+      "id": "ad242ea6f373",
+      "reason": "The matching core and its injected inputs moved to @jini-ai/devops/host-checks. The original comment remains in Jini scripts/check-why-comments-lib.mjs:2."
+    },
+    {
+      "id": "9902a58d53ff",
+      "reason": "The edit-containment threshold moved to @jini-ai/devops/host-checks. The original comment remains in Jini scripts/check-why-comments-lib.mjs:28."
+    },
+    {
+      "id": "e6e79a8f0526",
+      "reason": "The diff parser and its handling of header-like added lines moved to @jini-ai/devops/host-checks. The original comment remains in Jini scripts/check-why-comments-lib.mjs:91."
+    },
+    {
+      "id": "de6f23cc6e7b",
+      "reason": "The selection of deleted comment candidates moved to @jini-ai/devops/host-checks. The original comment remains in Jini scripts/check-why-comments-lib.mjs:119."
+    },
+    {
+      "id": "5023eb17255a",
+      "reason": "The corpus lookup and prefix index moved to @jini-ai/devops/host-checks. The original comment remains in Jini scripts/check-why-comments-lib.mjs:130."
+    },
+    {
+      "id": "21d83eaf40f0",
+      "reason": "The single-pass survivor search moved to @jini-ai/devops/host-checks. The original comment remains in Jini scripts/check-why-comments-lib.mjs:164."
+    },
+    {
+      "id": "06437feb8609",
+      "reason": "The shingle containment calculation moved to @jini-ai/devops/host-checks. The original comment remains in Jini scripts/check-why-comments-lib.mjs:179."
+    },
+    {
+      "id": "b5a8991fd4b4",
+      "reason": "The lost-block matcher inputs moved to @jini-ai/devops/host-checks. The original comment remains in Jini scripts/check-why-comments-lib.mjs:192."
+    },
+    {
+      "id": "9bb6ee7e994b",
+      "reason": "The same-file edit predicate moved to @jini-ai/devops/host-checks. The original comment remains in Jini scripts/check-why-comments-lib.mjs:205."
+    },
+    {
+      "id": "c134f74324a3",
+      "reason": "Obsolete: the race fixture no longer takes a start time, busy-waits or holds the lock for a fixed delay; it is started over IPC. The new header of owner-lock-race-child.ts keeps why a timer is not used."
+    },
+    {
       "id": "0d4681da0cb3",
       "reason": "Part of the test of the deleted one-off script extraction-dossier.mjs, which was deleted; there is no code left for this comment to explain."
     },

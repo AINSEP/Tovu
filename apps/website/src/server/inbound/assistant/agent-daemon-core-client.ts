@@ -7,6 +7,7 @@ import { formatErrorForLog } from "@jini-ai/core";
 import { TOVU_ERROR_REDACTION_OPTIONS } from "@tovu/contracts/secret-redaction";
 import { fetchTextWithTimeout } from "@jini-ai/platform/fetch-with-timeout";
 import { createTracker } from "@jini-ai/observability/node";
+import { redactedFailureText } from "#src/platform/failure-text";
 import { redactedTovuError } from "@tovu/contracts/diagnostics-redaction";
 import type { Tracker } from "@jini-ai/core/contracts/site/diagnostics-observability";
 import type { AiTraceEvent, AiTraceSink, AiContentCapture } from "@jini-ai/core/contracts/ai-trace";
@@ -54,7 +55,7 @@ export function createDaemonCoreClient({ baseUrl, token }: { baseUrl: string; to
   const transport = createDaemonCoreTransport(endpoint, token, options);
   const { call } = transport;
   const durable = createDaemonDurableStore(call);
-  const telemetry = createDaemonTelemetry(transport.transmit);
+  const telemetry = createDaemonTelemetry({ transmit: transport.transmit, token });
   const { send, flush } = telemetry;
   const tracker = createDaemonTracker(send);
   const readEffective = createDaemonSettingsReader(call);
@@ -84,7 +85,7 @@ function createDaemonCoreTransport(endpoint: URL, token: string, options: { fetc
     const { response, text } = await fetchTextWithTimeout({ url: endpoint, timeoutMs: 5_000, init: {
       method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body, redirect: "error", cache: "no-store", ...(signal ? { signal } : {}),
     } }, { ...options, maxResponseBytes: 16 * 1024 * 1024, strictUtf8: true });
-    if (!response.ok) throw new DaemonCoreError({ reason: `site retained-state RPC refused (${response.status})${refusalReason({ text })}` });
+    if (!response.ok) throw new DaemonCoreError({ reason: `site retained-state RPC refused (${response.status})${refusalReason({ text }, { exactSecrets: [token] })}` });
     const envelope = z.object({ value: z.unknown(), traceCapture: z.enum(["off", "metadata", "full"]).optional() }).parse(JSON.parse(text) as unknown);
     // Durable intake reads before lifecycle.start, so the next recorder sees live provider policy.
     // The server's existing fan-out still enforces each destination's current consent on delivery.
@@ -135,7 +136,7 @@ function createDaemonDurableStore(call: ReturnType<typeof createDaemonCoreTransp
   };
 }
 
-function createDaemonTelemetry(transmit: ReturnType<typeof createDaemonCoreTransport>["transmit"]) {
+function createDaemonTelemetry({ transmit, token }: { transmit: ReturnType<typeof createDaemonCoreTransport>["transmit"]; token: string }, _optional = {}) {
 
   let tail: Promise<void> = Promise.resolve();
   let queued = 0;
@@ -153,8 +154,10 @@ function createDaemonTelemetry(transmit: ReturnType<typeof createDaemonCoreTrans
     const bytes = Buffer.byteLength(body);
     if (queued >= 128 || bytes > 2 * 1024 * 1024 || queuedBytes + bytes > 4 * 1024 * 1024) { console.warn("[agent-daemon] telemetry queue is full"); return; }
     queued++; queuedBytes += bytes;
-    tail = tail.then(() => transmit({ body }, { signal: telemetryAbort.signal })).then(() => {}, () => {
-      console.warn("[agent-daemon] telemetry delivery failed");
+    tail = tail.then(() => transmit({ body }, { signal: telemetryAbort.signal })).then(() => {}, (error: unknown) => {
+      // JSON parser messages can include the contents of the upstream reply.
+      const detail = error instanceof SyntaxError ? "The site returned malformed JSON." : redactedFailureText({ error }, { exactSecrets: [token] });
+      console.warn("[agent-daemon] telemetry delivery failed", detail);
     }).finally(() => { queued--; queuedBytes -= bytes; });
   }
   /** Drain this client's accepted events and the trace sink; never dispose server provider leases. */

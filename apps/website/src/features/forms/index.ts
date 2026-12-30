@@ -129,9 +129,12 @@ export function setFormDefinitionStatus({ deps, input }: SetFormDefinitionStatus
   return setPackageFormDefinitionStatus({ deps: packageDeps(deps), input: values }, { idempotencyKey, outbox: deps.outbox, ...optional });
 }
 
+import type { Tracker } from "@jini-ai/core/contracts/site/diagnostics-observability";
+
 export interface SubmitFormDeps extends Omit<PackageSubmitDeps, "dispatcher" | "logger" | "transaction"> {
   outbox: OutboxPort;
   bus: EventBusPort;
+  tracker?: Tracker;
 }
 /** Trusted request-bound evidence; never supplied by public form answers. */
 import type { FormAnalyticsProvenance } from "@jini-ai/cms/forms/site/analytics-provenance";
@@ -161,7 +164,7 @@ export function submitForm(
 ) {
   // INV-05/REQ-16: Jini invokes this dispatcher without awaiting delivery. The await here
   // belongs inside the background task; submitForm must never wait for mail subscribers.
-  const dispatch = async () => { await processOutbox({ outbox: deps.outbox, bus: deps.bus, clock: deps.clock }); };
+  const dispatch = async () => { await processOutbox({ outbox: deps.outbox, bus: deps.bus, clock: deps.clock, tracker: deps.tracker }); };
   return submitPackageForm({ deps: {
     ...deps,
     // The shared owner still commits the row and event together. Only its actual enqueue receives

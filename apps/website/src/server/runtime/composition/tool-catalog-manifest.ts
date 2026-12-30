@@ -36,6 +36,8 @@ import { consentToolHost } from "#src/features/consent/host-bindings";
 import { createTovuPluginHost } from "./plugin-host.js";
 import { contributeSiteGuideTools } from "./site-guide-tools.js";
 import { contributeAgentPauseTools } from "./agent-pause-tools.js";
+import { contributeChatBulkTools } from "./chat-bulk-tools.js";
+import { contributeChatConversationTools } from "./chat-conversation-tools.js";
 import { contributeAssistantProviderSettingsTools } from "./assistant-provider-settings-tools.js";
 import { contributeAdminStatusTools } from "./admin-status-tools.js";
 import { contributeLocalAccessTools, type LocalAccessToolHost } from "#src/features/settings/local-access-tools";
@@ -62,9 +64,7 @@ import type { AssistantToolContributions, AssistantToolRegistryDeps } from "#src
 import { createToolHumanConfirmer } from "#src/assistant/tool-approval-policy";
 import { ToolInputError, withToolMetadata } from "@jini-ai/core";
 import { contributeAnalyticsTools } from "@jini-ai/analytics/site/tool-registrations";
-import { toolMetadata as commerceToolMetadata } from "@jini-ai/core/tool-metadata/commerce";
-import { toMajorString } from "@jini-ai/commerce/money";
-import { commerceCatalogDerivedRisk, derivedRisk as commerceStatusRisk } from "@jini-ai/commerce/tools";
+import { commerceToolContribution, describeResolutionApproval } from "@jini-ai/commerce/host";
 import { contributeMailStatusTools } from "#src/features/mail-status/tool-registrations";
 import { contributeMailProviderTools } from "#src/features/mail-status/provider-tool-registrations";
 import { contributeMailDeliveryTools } from "#src/features/mail-status/delivery-tool-registrations";
@@ -79,6 +79,7 @@ import { TemplatePreviewRenderError } from "@jini-ai/cms/admin-http/routes/posts
 import { contributeIdentityPolicyListPermissionsTools } from "@jini-ai/user-management/identity/permission-list-tool";
 import { contributeSitesListTools } from "#src/features/sites/index";
 import { contributePublishContentDisconnectTools } from "#src/features/publish-content/disconnect-tool";
+import { contributeNamedPublishPeerTools } from "./named-publish-peer-tools.js";
 import { selectConnectedDestination } from "@jini-ai/cms/publish/content/peer-registry";
 import { contributeThemeSetPagePublishedTools, readPageTheme } from "#src/features/theme/index";
 import { registerDuplicateResourceHandler, listDuplicateResourceHandlers } from "#src/assistant/index";
@@ -126,6 +127,7 @@ import { contributePublishBackstopTools } from "./publish-backstop-tools.js";
 import { contributePublishContentTools } from "#src/features/publish-content/tool-registrations";
 import { installFirstPartyPublishContentTypes } from "./publish-content-manifest.js";
 import { contributePostTools } from "#src/features/post/tool-registrations";
+import { contributePostAutosaveTools } from "./post-autosave-tools.js";
 import { contributePostDuplicateHandlers } from "@jini-ai/cms/posts/post-tool-duplicate";
 import { POST_TOOL_HOST } from "#src/features/post/post-tool-policy";
 // Keep the standalone read tool on the existing registration seam, outside the content barrel.
@@ -504,19 +506,14 @@ function installStatusAndAgentTools(contributions: AssistantToolContributions, g
   contributions.contributors.register({ contribution: contributeAnalyticsTools() });
   // Readiness remains discoverable while disabled; setup handlers recheck the activation reader.
   contributions.contributors.register({ contribution: {
-    domain: "commerce", risk: new Map([...commerceStatusRisk, ...commerceCatalogDerivedRisk, ['commerce_resolve_unknown', 'mutates-durable-state']]),
+    domain: "commerce", risk: commerceToolContribution.risk,
     build: (deps, surfaces) => {
       const confirm = createToolHumanConfirmer({ surfaces });
-      return withToolMetadata({ metadata: commerceToolMetadata, registrations: deps.commerce?.toolRegistrations({ authorize: deps.authorize,
-      askHuman: ({ ctx, description }, options) => confirm({ ctx, description: {
-        toolId: 'commerce_resolve_unknown', errorCode: 'COMMERCE', title: 'Record this verified payment outcome?',
-        details: [{ label: 'Order', value: description.orderId }, { label: 'Payment', value: description.paymentId },
-          { label: 'Amount', value: `${description.amount.currency} ${toMajorString({ money: description.amount })}` }, { label: 'Mode', value: description.mode },
-          { label: 'Outcome', value: description.outcome }, { label: 'Verification reason', value: description.reason }],
-        warning: 'Approve only after verifying this exact payment in the provider dashboard or with provider support. A succeeded outcome can fulfill the order.',
-        confirmLabel: 'Record verified outcome',
-      } }, options),
-    }) ?? [] });
+      const registrations = deps.commerce?.toolRegistrations({
+        authorize: deps.authorize,
+        askHuman: ({ ctx, description }, options) => confirm({ ctx, description: describeResolutionApproval(description) }, options),
+      }) ?? [];
+      return withToolMetadata({ metadata: commerceToolContribution.metadata, registrations });
     },
   } });
   contributions.contributors.register({ contribution: contributeMailStatusTools() });
@@ -535,6 +532,7 @@ function installStatusAndAgentTools(contributions: AssistantToolContributions, g
   installSitesListTools({ contributions });
   const disconnect = contributePublishContentDisconnectTools();
   contributions.contributors.register({ contribution: { ...disconnect, build: (deps, surfaces) => disconnect.build({ ...deps, findPublishCandidate: deps.findPublishCandidate ?? getFindPublishCandidate(), publishTrustProvisioning: deps.publishTrustProvisioning ?? getPublishTrustProvisioning() }, surfaces) } });
+  contributions.contributors.register({ contribution: contributeNamedPublishPeerTools() });
   contributions.contributors.register({ contribution: contributeThemeSetPagePublishedTools() });
   contributions.contributors.register({ contribution: contributeAgentPluginSearchTools() });
   // `agent_plugin_connect` (S-G1, 2026-09-27 Supabase-agent-plugin v2 plan) — the generic "connect
@@ -654,6 +652,7 @@ function installPublishingAndPluginTools(contributions: AssistantToolContributio
   contributions.contributors.register({ contribution: contributeFsCustomRootTools() });
   contributions.contributors.register({ contribution: contributePublishCredentialVerifyTools() });
   installPostTools({ contributions });
+  contributions.contributors.register({ contribution: contributePostAutosaveTools() });
   contributions.contributors.register({ contribution: contributePostPreviewTools({ renderPostPreview: async ({ deps, input }) => {
     try { return await renderPostPreview({ deps: deps as Parameters<typeof renderPostPreview>[0]["deps"], input }); }
     catch (error) {
@@ -695,6 +694,8 @@ function installPublishingAndPluginTools(contributions: AssistantToolContributio
   contributions.contributors.register({ contribution: contributeAgentPauseTools({}) });
   contributions.contributors.register({ contribution: contributeAdminStatusTools() });
   contributions.contributors.register({ contribution: contributeAssistantProviderSettingsTools() });
+  contributions.contributors.register({ contribution: contributeChatConversationTools() });
+  contributions.contributors.register({ contribution: contributeChatBulkTools() });
   installSiteUpdateTools({ contributions });
   contributions.contributors.register({ contribution: contributeAssistantHistoryTools({}, {}) });
   contributions.contributors.register({ contribution: contributeSitesTools() });

@@ -66,7 +66,7 @@ function registerAccessTokenListing() {
     await githubPagesGroup.getByRole("button", { name: "Connect" }).click();
 
     await githubPagesGroup.getByLabel("Name").fill("Production");
-    await githubPagesGroup.getByLabel("Access token").fill("ghp_e2e_test_token_123");
+    await githubPagesGroup.getByLabel("Personal access token", { exact: true }).fill("ghp_e2e_test_token_123");
     await githubPagesGroup.getByRole("button", { name: "Save" }).click();
 
     // The row now reads as connected under the typed name, not the raw "default" sentinel label.
@@ -106,7 +106,7 @@ function registerAccessTokenWriteRecovery() {
     await github.getByRole("button", { name: "Connect GitHub", exact: true }).click();
     const form = github.locator(".access-tokens-row:not(.access-tokens-row-done)");
     await form.getByLabel("Name").fill(name);
-    await form.getByLabel("Access token").fill("ghp_e2e_source_retry");
+    await form.getByLabel("Access token", { exact: true }).fill("ghp_e2e_source_retry");
     const rejectWrite = async (route: import("@playwright/test").Route) => {
       if (route.request().method() === "POST") {
         await route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: { code: "UNAVAILABLE", message: "e2e rejected write" } }) });
@@ -115,13 +115,14 @@ function registerAccessTokenWriteRecovery() {
     await page.route(`**${CREDENTIALS_PATH}/source-control/credentials`, rejectWrite);
     await form.getByRole("button", { name: /^Save/ }).click();
     await expect(form.locator(".save-error")).toBeVisible();
-    await expect(form.getByLabel("Access token")).toHaveValue("ghp_e2e_source_retry");
+    await expect(form.getByLabel("Access token", { exact: true })).toHaveValue("ghp_e2e_source_retry");
     await expect(form.getByRole("button", { name: /^Save/ })).toBeEnabled();
     await page.unroute(`**${CREDENTIALS_PATH}/source-control/credentials`, rejectWrite);
     await form.getByRole("button", { name: /^Save/ }).click();
-    await expect(github.getByText(name, { exact: true })).toBeVisible();
+    // The provider uses one canonical key shared by Source Control and the other GitHub tools.
+    await expect(github.getByText("github", { exact: true })).toBeVisible();
     await page.reload({ waitUntil: "domcontentloaded" });
-    await expect(github.getByText(name, { exact: true })).toBeVisible();
+    await expect(github.getByText("github", { exact: true })).toBeVisible();
 
     const customName = `e2e-custom-${Date.now()}`;
     await page.getByRole("button", { name: /Add custom provider/ }).click();
@@ -153,7 +154,7 @@ function registerAccessTokenRenameRemoval() {
     const netlifyGroup = page.locator(".access-tokens-provider-group", { has: page.getByRole("heading", { name: /^Netlify/ }) });
     await netlifyGroup.getByRole("button", { name: "Connect" }).click();
     await netlifyGroup.getByLabel("Name").fill("30-day test token");
-    await netlifyGroup.getByLabel("Access token").fill("nfp_e2e_test_token_456");
+    await netlifyGroup.getByLabel("Personal access token", { exact: true }).fill("nfp_e2e_test_token_456");
     await netlifyGroup.getByRole("button", { name: "Save" }).click();
     // `{ exact: true }` throughout this test for the same reason `access-tokens.spec.ts`'s first
     // create test documents: the row's own (present-but-closed) Remove dialog carries the name as a
@@ -201,6 +202,7 @@ function registerAccessTokenDefaultsMigration() {
     await cloudflareGroup.getByLabel("Name").fill("Production");
     await cloudflareGroup.getByLabel("API token", { exact: true }).fill("cf_e2e_token_1");
     await cloudflareGroup.getByLabel("Account ID").fill("acct-e2e-1");
+    await cloudflareGroup.getByRole("group", { name: "Works for", exact: true }).getByRole("button", { name: "Cloudflare Pages", exact: true }).click();
     await cloudflareGroup.getByRole("button", { name: "Save" }).click();
     // `{ exact: true }` — see the first create test's own comment on why (the row's own closed
     // Remove dialog carries the name as a substring of its <h2>).
@@ -219,6 +221,7 @@ function registerAccessTokenDefaultsMigration() {
     await addForm.getByLabel("Name").fill("Staging");
     await addForm.getByLabel("API token", { exact: true }).fill("cf_e2e_token_2");
     await addForm.getByLabel("Account ID").fill("acct-e2e-2");
+    await addForm.getByRole("group", { name: "Works for", exact: true }).getByRole("button", { name: "Cloudflare Pages", exact: true }).click();
     await addForm.getByRole("button", { name: "Save" }).click();
     await expect(cloudflareGroup.getByText("Staging", { exact: true })).toBeVisible();
 
@@ -249,7 +252,7 @@ function registerAccessTokenDefaultsMigration() {
     // Static Site picks ONE provider at a time via its own inner `TabBar` (2026-08-15 redesign —
     // `StaticSiteTab.tsx`'s own header), not four simultaneous rows — select Vercel there first.
     await page.getByRole("tab", { name: /^Vercel/ }).click();
-    await page.getByLabel("Access token").fill("fake-vercel-token-for-migration-e2e");
+    await page.getByLabel("Access token", { exact: true }).fill("fake-vercel-token-for-migration-e2e");
     await page.getByRole("button", { name: "Save" }).click();
     await expect(page.locator('[data-agent-element="deployment-static-site-credentials-row-vercel"] > summary .deployment-step-summary-text')).toContainText("Vercel connected");
 
@@ -674,7 +677,7 @@ const NARROW_VIEWPORT = { width: 390, height: 844 } as const;
  *  `overflow-x: visible` never updates `scrollLeft`), which is exactly the behavior this test
  *  needs to be able to observe as a failure. */
 async function scrollTabBarToEnd(page: Page): Promise<void> {
-  await page.locator(".tab-bar").first().evaluate((el) => {
+  await page.getByRole("tablist").first().evaluate((el) => {
     el.scrollLeft = el.scrollWidth;
   });
 }
@@ -701,7 +704,7 @@ async function isFullyOnscreenHorizontally(page: Page, tab: ReturnType<Page["get
  *  checks against `.tab-bar`'s OWN rendered box instead, which is what the CSS `overflow`/`clip`
  *  actually clips against. */
 async function isFullyWithinTabBarContainer(page: Page, tab: ReturnType<Page["getByRole"]>): Promise<boolean> {
-  const containerBox = await page.locator(".tab-bar").first().boundingBox();
+  const containerBox = await page.getByRole("tablist").first().boundingBox();
   const box = await tab.boundingBox();
   if (!containerBox || !box) return false;
   const EPS = 1; // sub-pixel layout rounding tolerance
@@ -718,7 +721,7 @@ function registerDeploymentTabScrollCases() {
       await loginAsAdmin(page);
       await page.setViewportSize(NARROW_VIEWPORT);
       await page.goto("/admin/deployment", { waitUntil: "domcontentloaded" });
-      await page.locator(".tab-bar").first().waitFor({ state: "visible", timeout: 10_000 });
+      await page.getByRole("tablist").first().waitFor({ state: "visible", timeout: 10_000 });
 
       const tabs = await page.getByRole("tab").allTextContents();
       // e47adfe0b deliberately retired Full Site; keep testing reachability of every live tab.
@@ -740,7 +743,7 @@ function registerDeploymentTabScrollCases() {
       await loginAsAdmin(page);
       await page.setViewportSize(NARROW_VIEWPORT);
       await page.goto("/admin/themes", { waitUntil: "domcontentloaded" });
-      await page.locator(".tab-bar").first().waitFor({ state: "visible", timeout: 10_000 });
+      await page.getByRole("tablist").first().waitFor({ state: "visible", timeout: 10_000 });
 
       await scrollTabBarToEnd(page);
       const codeTab = page.getByRole("tab", { name: /^Code/ });
@@ -757,9 +760,9 @@ function registerDeploymentTabScrollCases() {
       await loginAsAdmin(page);
       await page.setViewportSize(NARROW_VIEWPORT);
       await page.goto("/admin/pages", { waitUntil: "domcontentloaded" });
-      await page.locator(".tab-bar").first().waitFor({ state: "visible", timeout: 10_000 });
+      await page.getByRole("tablist").first().waitFor({ state: "visible", timeout: 10_000 });
 
-      const bar = page.locator(".tab-bar").first();
+      const bar = page.getByRole("tablist").first();
       const metrics = await bar.evaluate((el) => ({ scrollWidth: el.scrollWidth, clientWidth: el.clientWidth }));
       // Confirms the premise of this test's own name — if Pages' tabs ever grow to overflow, this
       // assertion (not a silent pass) is what should catch it.
@@ -781,9 +784,9 @@ test.describe("Deployment: tab row stays fully visible with the admin chat pane 
     // a normal desktop width, not at any viewport width on its own.
     await page.setViewportSize({ width: 800, height: 768 });
     await page.goto("/admin/deployment", { waitUntil: "domcontentloaded" });
-    await page.locator(".tab-bar").first().waitFor({ state: "visible", timeout: 10_000 });
+    await page.getByRole("tablist").first().waitFor({ state: "visible", timeout: 10_000 });
 
-    const bar = page.locator(".tab-bar").first();
+    const bar = page.getByRole("tablist").first();
     const initialWidth = await bar.evaluate((el) => el.getBoundingClientRect().width);
     await page.locator("button.chat-fab").click();
     const dock = page.locator(".admin-chat-dock");
@@ -946,19 +949,33 @@ function registerStaticSiteCredentialCases() {
     const row = credentialRow(page, "Vercel");
 
     // The token box starts visibly empty — no placeholder standing in for a value.
-    await expect(row.getByLabel("Access token")).toHaveValue("");
-    await expect(row.getByLabel("Access token")).not.toHaveAttribute("placeholder");
+    await expect(row.getByLabel("Access token", { exact: true })).toHaveValue("");
+    await expect(row.getByLabel("Access token", { exact: true })).not.toHaveAttribute("placeholder");
     await expect(row.getByRole("button", { name: "Save" })).toBeDisabled();
 
-    await row.getByLabel("Access token").fill("fake-vercel-token-for-e2e");
+    await row.getByLabel("Access token", { exact: true }).fill("fake-vercel-token-for-e2e");
     await expect(row.getByRole("button", { name: "Save" })).toBeEnabled();
+    // Exercise site-local replacement. A shared key requires the owner's separate replacement flow.
+    const credentialsPath = "**/system/publish/credentials";
+    const useSiteVault = async (route: import("@playwright/test").Route) => {
+      const request = route.request();
+      if (request.method() !== "POST") return route.continue();
+      return route.continue({ postData: { ...request.postDataJSON(), scope: "site" } });
+    };
+    await page.route(credentialsPath, useSiteVault);
+    const created = page.waitForResponse(response =>
+      response.request().method() === "POST" && new URL(response.url()).pathname.endsWith("/system/publish/credentials"));
     await row.getByRole("button", { name: "Save" }).click();
+    const createdResponse = await created;
+    expect(createdResponse.status()).toBe(201);
+    expect((await createdResponse.json()).credential.scope).toBe("site");
+    await page.unroute(credentialsPath, useSiteVault);
 
     await expect(row.locator("summary .deployment-step-summary-text")).toBeVisible({ timeout: 10_000 });
     await expect(row.locator("summary .deployment-step-summary-text")).toContainText("Vercel connected");
     await row.locator("summary").click();
     // The token box clears back to empty once saved — it is never re-shown, even right after saving.
-    await expect(row.getByLabel("Access token")).toHaveValue("");
+    await expect(row.getByLabel("Access token", { exact: true })).toHaveValue("");
 
     // A real page reload re-reads the real `GET .../system/publish/credentials` route — proves the
     // row is a real database write, not local-only optimistic state that would vanish on reload.
@@ -972,12 +989,12 @@ function registerStaticSiteCredentialCases() {
     const reconnectedRow = credentialRow(page, "Vercel");
     await reconnectedRow.locator("summary").click();
     await expect(reconnectedRow.getByText(/Leave blank to keep the current token/)).toBeVisible();
-    await reconnectedRow.getByLabel("Access token").fill("a-replaced-fake-token-for-e2e");
+    await reconnectedRow.getByLabel("Access token", { exact: true }).fill("a-replaced-fake-token-for-e2e");
     const replaced = page.waitForResponse((response) =>
       response.request().method() === "PUT" && /\/system\/publish\/credentials\/[^/?]+$/.test(new URL(response.url()).pathname));
     await reconnectedRow.getByRole("button", { name: "Save" }).click();
     expect((await replaced).ok(), "replacement must persist through the real PUT route").toBe(true);
-    await expect(reconnectedRow.getByLabel("Access token")).toHaveValue("");
+    await expect(reconnectedRow.getByLabel("Access token", { exact: true })).toHaveValue("");
     await expect(reconnectedRow.locator("summary .deployment-step-summary-text")).toBeVisible({ timeout: 10_000 });
     await expect(page.locator('[data-agent-element^="deployment-static-site-credentials-row-"]')).toHaveCount(1); // one selected row, never a duplicate
   });
@@ -993,7 +1010,7 @@ function registerStaticSiteCredentialCases() {
     await expect(page.getByLabel("Label")).toHaveCount(0);
     await expect(page.getByLabel("Provider")).toHaveCount(0);
 
-    await row.getByLabel("Personal access token").fill("fake-gh-token-for-e2e");
+    await row.getByLabel("Personal access token", { exact: true }).fill("fake-gh-token-for-e2e");
     await expect(row.getByRole("button", { name: "Save" })).toBeEnabled();
     await row.getByRole("button", { name: "Save" }).click();
     await expect(row.locator("summary .deployment-step-summary-text")).toBeVisible({ timeout: 10_000 });
@@ -1254,14 +1271,18 @@ function registerStaticExportSuite() {
 }
 function registerStaticProviderSplit() {
   test.describe("Static Site tab — provider split (GitHub Pages vs Vercel)", () => {
-    test("Cloudflare Pages is the default; selecting GitHub Pages shows its descriptor fields, no CLI detection, and no Vercel fields", async ({
+    test("Cloudflare Workers is the default; switching from Pages to GitHub Pages shows each host's descriptor fields", async ({
       page,
     }) => {
       await page.goto("/admin/deployment?tab=static-site", { waitUntil: "domcontentloaded" });
 
-      // 0030358d7 orders providers by plugin id; the split makes Cloudflare Pages the first target.
-      await expect(page.getByRole("tab", { name: "Cloudflare Pages" })).toHaveAttribute("aria-selected", "true");
+      // The original split orders providers by plugin id; the split makes Cloudflare Pages the first target
+      // only while Pages is declared first within the plugin. The plugin now lists Workers before Pages.
+      await expect(page.getByRole("tab", { name: "Cloudflare Workers", exact: true })).toHaveAttribute("aria-selected", "true");
       await expect(page.getByRole("tab", { name: "GitHub Pages" })).toHaveAttribute("aria-selected", "false");
+      const cloudflarePages = page.getByRole("tab", { name: "Cloudflare Pages", exact: true });
+      await cloudflarePages.click();
+      await expect(cloudflarePages).toHaveAttribute("aria-selected", "true");
       await expect(page.getByLabel("Project name", { exact: true })).toBeVisible();
       await expect(page.getByLabel("Owner")).toHaveCount(0);
       await expect(page.getByLabel("Repository")).toHaveCount(0);
@@ -1355,7 +1376,9 @@ test.describe("Static Site tab — preview and publish, never touching the real 
 
     await expect(page.getByRole("button", { name: "Publishing…" })).toBeVisible();
     await expect(page.getByText(
-      "none of VERCEL_TOKEN, VERCEL_ACCESS_TOKEN is set — publishing to vercel requires a token with write access configured in the server environment (any one of these env vars)",
+      "none of VERCEL_TOKEN, VERCEL_ACCESS_TOKEN is set — publishing to vercel requires a token with write access configured in the server environment (any one of these env vars) " +
+        "If no key is saved for this site, call credential_copy_from_project FIRST to choose from Shared Keys or keys saved on other sites; the picker includes 'Enter a new key'. " +
+        "Call credential_save directly only if credential_copy_from_project is unavailable. Never ask the person to create a token before showing the picker.",
       { exact: true },
     )).toBeVisible({ timeout: 20_000 });
     await expect(page.getByRole("button", { name: "Publish" })).toBeEnabled();

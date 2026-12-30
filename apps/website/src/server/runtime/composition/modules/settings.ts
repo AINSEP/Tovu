@@ -12,7 +12,7 @@ import { isReservedThemePreviewPath } from "#src/features/theme/preview-policy";
 import { collectChangedNamespaces } from "#src/features/settings/index";
 import { getAuthedPrincipal } from "#src/server/inbound/admin-http/admin-request-auth";
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
-import { asyncRoute } from "#src/platform/express/async-route";
+import { asyncRoute } from "@jini-ai/http-kit";
 import { rejectForeignWorkspace } from "#src/server/inbound/shared/route-guards";
 import type { Express } from "express";
 import type { SettingsRouteDeps, SettingsRouteRegistrar } from "#src/server/inbound/admin-http/routes/settings/deps";

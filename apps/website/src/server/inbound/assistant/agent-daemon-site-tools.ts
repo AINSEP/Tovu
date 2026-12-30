@@ -2,6 +2,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { z } from "zod/v3";
 import { refusalReason } from "../shared/refusal-reason.js";
+import { redactedFailureText } from "#src/platform/failure-text";
 import type { ToolDescriptor, ToolRegistry } from "@jini-ai/core";
 import { createRemoteToolExecutor } from "@jini-ai/daemon";
 import { fetchTextWithTimeout, ResponseLimitExceededError } from "@jini-ai/platform/fetch-with-timeout";
@@ -113,10 +114,12 @@ type DaemonSiteToolsState = ReturnType<typeof createDaemonSiteToolsState>;
       const { response, text } = await fetchTextWithTimeout({ url, timeoutMs: 15_000,
         init: { headers: { authorization: `Bearer ${state.token}` }, cache: "no-store", redirect: "error" } },
       { ...(state.optional.fetch ? { fetch: state.optional.fetch } : {}), maxResponseBytes, strictUtf8: true });
-      if (!response.ok) throw new Error(`site catalog refused (${response.status})${refusalReason({ text })}`);
+      if (!response.ok) throw new Error(`site catalog refused (${response.status})${refusalReason({ text }, { exactSecrets: [state.token] })}`);
       return JSON.parse(text) as unknown;
     } catch (error) {
-      (state.optional.console ?? console).warn(`[agent-daemon] site catalog unavailable: ${path}`);
+      // JSON parser messages may quote the catalog payload.
+      const detail = error instanceof SyntaxError ? "The site returned malformed JSON." : redactedFailureText({ error }, { exactSecrets: [state.token] });
+      (state.optional.console ?? console).warn(`[agent-daemon] site catalog unavailable: ${path}`, detail);
       if (!(error instanceof ResponseLimitExceededError)) throw error;
       const what = path === "/internal/component-catalog" ? "components" : "tools";
       throw new SiteCatalogTooLargeError({ what, limitBytes: error.limitBytes });
@@ -196,7 +199,7 @@ type DaemonSiteToolsState = ReturnType<typeof createDaemonSiteToolsState>;
   async function preparePlugins<T>(state: DaemonSiteToolsState, { runId, body, schema }: { runId: string; body: Record<string, unknown>; schema: z.ZodType<T> }, { signal }: { signal?: AbortSignal | undefined } = {}): Promise<T> {
     const entry = live(state, { runId });
     const { response, text } = await postPreflight(state, { body, timeoutMs: 10 * 60_000 }, { signal });
-    if (!response.ok) throw new Error(`site plugin preparation is unavailable (${response.status})${refusalReason({ text })}`);
+    if (!response.ok) throw new Error(`site plugin preparation is unavailable (${response.status})${refusalReason({ text }, { exactSecrets: [state.token] })}`);
     if (state.runs.get(runId) !== entry) throw new Error("a live run is required for site discovery");
     return schema.parse(JSON.parse(text));
   }
@@ -215,7 +218,7 @@ type DaemonSiteToolsState = ReturnType<typeof createDaemonSiteToolsState>;
       if (signal?.aborted || state.runs.get(runId) !== entry) throw error;
       reply = await send();
     }
-    if (!reply.response.ok) throw new Error(`site plugin guidance could not be recorded (${reply.response.status})${refusalReason({ text: reply.text })}`);
+    if (!reply.response.ok) throw new Error(`site plugin guidance could not be recorded (${reply.response.status})${refusalReason({ text: reply.text }, { exactSecrets: [state.token] })}`);
     if (state.runs.get(runId) !== entry) throw new Error("a live run is required for site discovery");
     return commitResponse.parse(JSON.parse(reply.text));
   }

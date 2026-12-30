@@ -213,6 +213,25 @@ test("a refused site tool catalog reports the site's code and message beside the
   await assert.rejects(host.start({ runId: "two", principalId: "alice" }), { message: "site catalog refused (502)" });
 });
 
+test("catalog failure logs retain the refusal reason without exposing the site's credential", async t => {
+  const token = "opaque-site-capability-fixture";
+  const logger = { warn: (_message: string, _cause?: string) => {} };
+  const warn = t.mock.method(logger, "warn");
+  const host = createDaemonSiteTools({
+    baseUrl: "http://localhost:3000", token, localRegistry: createToolRegistry({}), contextFor: () => ({}),
+  }, {
+    fetch: async () => Response.json({ error: { code: "CATALOG_BUSY", message: `Cannot load catalog for ${token}` } }, { status: 503 }),
+    console: logger,
+  });
+
+  await assert.rejects(host.start({ runId: "run", principalId: "owner" }), (error: Error) =>
+    /503.*CATALOG_BUSY/.test(error.message) && !error.message.includes(token));
+  assert.equal(warn.mock.callCount(), 1);
+  const logged = warn.mock.calls[0]!.arguments.join(" ");
+  assert.match(logged, /503.*CATALOG_BUSY.*Cannot load catalog/);
+  assert.ok(!logged.includes(token), "the site capability stays out of the warning");
+});
+
 test("an older component refresh answering after a newer one does not overwrite the newer snapshot", { timeout: 4_000 }, async () => {
   const held: Array<(response: Response) => void> = [];
   const host = createDaemonSiteTools({ baseUrl: "http://localhost:3000", token: "private", localRegistry: createToolRegistry({}), contextFor: () => ({}) }, {

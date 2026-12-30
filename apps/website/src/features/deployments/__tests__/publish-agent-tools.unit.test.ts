@@ -2380,3 +2380,35 @@ for (const status of ['ready', 'link-delayed'] as const) test(`public publish st
   assert.equal(result.consentWarning, consentWarning);
   assert.ok(emitted.some(surface => surfaceHtmlAndUri(surface).html.includes(consentWarning)));
 });
+
+for (const target of ["vercel", "netlify"]) {
+  test(`static publish to ${target} explains disabled comment submissions and keeps the forms warning`, async () => {
+    const captured: { value: DeployFile[] | null } = { value: null };
+    const { deps } = fakeDeps({
+      credentialSource: {
+        async resolve() { return { ok: true, basis: { kind: "env" as const }, token: "fixture-token" }; },
+        async isConfigured() { return { configured: true, basis: { kind: "env" as const } }; },
+      },
+      buildTarget: () => fakeDeployTarget(captured),
+    });
+    const commentForm = '<form method="post" action="/api/site/comments"><button>Comment</button></form>';
+    const contactForm = '<form method="post" action="/forms/contact/submit"><button>Send</button></form>';
+    deps.exportSiteBound = async ({ outputDir }) => ({
+      outputDir, routes: { succeeded: [{ path: "/", kind: "home", outputFile: "index.html", data: commentForm + contactForm }], failed: [] },
+      assets: { succeeded: [], failed: [] }, skippedManifestEntries: [], unreferencedThemeFiles: [], droppedReferences: [],
+    });
+    const exchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
+    const execute = tool(buildRegistrations(deps, exchanges), "deployment_execute_static_publish");
+    const { pending } = await beginCall(execute, { target, projectName: "demo-site" });
+    const result = await pending as { published: boolean; consentWarning?: string; formsWarning?: { forms: string[] } };
+
+    assert.equal(result.published, true, "the missing comment service does not block publishing");
+    assert.match(result.consentWarning ?? "", /\/api\/site\/comments/, "the publish result names the missing comment service");
+    assert.deepEqual(result.formsWarning?.forms, ["contact"], "the forms receiver warning still covers native forms");
+    const page = captured.value?.find(file => file.file === "index.html");
+    assert.ok(page, "the provider receives the rewritten page");
+    const html = String(page.data);
+    assert.doesNotMatch(html, /action="\/api\/site\/comments"/, "comments cannot submit to the static host");
+    assert.match(html, /This form needs a server to send messages\./, "the existing explanation is in the exported page");
+  });
+}

@@ -6,7 +6,7 @@ import type { Express, Request, Response } from "express";
 import type { SettingRevisionRecord } from "#src/features/settings/index";
 import { registerAdminSettingsEventsRoute } from "#src/server/runtime/composition/modules/settings";
 import type { SettingsRouteDeps } from "../../inbound/admin-http/routes/settings/deps.js";
-import type { AsyncRouteRequestHandler } from "../../../platform/express/async-route.js";
+import type { AsyncRouteRequestHandler } from "@jini-ai/http-kit";
 
 const CONNECTED = ": connected\n\n";
 const RESUMED = 'event: settings-resume\ndata: {"replayed":true}\n\n';
@@ -22,7 +22,7 @@ async function feed({ query = {}, header, allowed = true, previewAllowed = false
   const writes: string[] = [];
   let status = 200;
   let ended = false;
-  // `asyncRoute` returns before its handler finishes; the original async body is `.handler` (shared/async-route.ts).
+  // `asyncRoute` returns before its handler finishes; the original async body is `.handler` (`asyncRoute` from `@jini-ai/http-kit`).
   const app = { get: (_path: string, work: AsyncRouteRequestHandler) => {
     handler = async (req, res) => { await work.handler(req, res, () => { throw new Error("the route forwarded an error to next()"); }); };
   } } as unknown as Express;

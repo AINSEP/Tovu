@@ -128,5 +128,7 @@ export function useFolderDropBridge(
   { input, onReady }: Omit<Parameters<typeof useAdminFolderDropBridge>[0], "folderDropDeps">,
   options: Parameters<typeof useAdminFolderDropBridge>[1] = {},
 ): UseFolderDrop {
-  return useAdminFolderDropBridge({ input, onReady, folderDropDeps }, options);
+  // Browser folders have no native path. Let the chat drop target expand them and enforce its upload limits.
+  const onNativeCaptureReady = folderDropDeps.getPort() ? onReady : undefined;
+  return useAdminFolderDropBridge({ input, onReady: onNativeCaptureReady, folderDropDeps }, options);
 }

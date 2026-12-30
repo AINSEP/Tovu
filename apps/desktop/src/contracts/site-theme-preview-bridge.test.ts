@@ -46,3 +46,23 @@ test('a rejected watch or unwatch claim is swallowed: preview is best-effort and
     process.off('unhandledRejection', onUnhandled);
   }
 });
+
+test('theme preview IPC errors keep their actionable reason and redact credentials', async (t) => {
+  const debug = t.mock.method(console, 'debug', () => {});
+  const watch = createSiteThemePreviewBridge({
+    invoke: async ({ channel }) => {
+      const detail = channel === channels.watch ? 'Permission denied' : 'Offline';
+      throw new Error(`${detail} Authorization: Bearer fixture-secret`);
+    },
+    subscribe: () => () => {},
+  });
+
+  watch({ siteDir: '/a', listener: () => {} })();
+  await new Promise((resolve) => setImmediate(resolve));
+
+  const messages = debug.mock.calls.map(({ arguments: args }) => args.join(' '));
+  assert.equal(messages.length, 2);
+  assert.match(messages[0] ?? '', /Permission denied/);
+  assert.match(messages[1] ?? '', /Offline/);
+  assert.doesNotMatch(messages.join('\n'), /fixture-secret/);
+});
