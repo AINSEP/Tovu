@@ -9,6 +9,7 @@ import { createDeploymentTranslator, type DeploymentHostDictionary } from "@jini
  */
 const DEPLOYMENT_HOST_I18N: DeploymentHostDictionary = {
   es: {
+    "Nothing has been deployed from this screen — and nothing can be yet. Once a host is wired up, every build and deploy will be listed here with its outcome.": "No se ha desplegado nada desde esta pantalla — y todavía no puede hacerse. Cuando se conecte un alojamiento, aquí aparecerán todas las compilaciones y despliegues con su resultado.",
     "This tab lists deploys started with the deploy tool.": "Esta pestaña muestra los despliegues iniciados con la herramienta de despliegue.",
     "Review these planned changes in your hosting provider’s DNS Records section, then ask the assistant to start the custom-domain publish for your approval.": "Revisa estos cambios en Registros DNS de tu alojamiento y pide al asistente que inicie la publicación con dominio personalizado para que puedas aprobarla.",
     "Remove record": "Quitar registro",
@@ -32,6 +33,7 @@ const DEPLOYMENT_HOST_I18N: DeploymentHostDictionary = {
     "The site needs this to start in production. On your own computer, the AI Assistant screen can't start without it.": "El sitio la necesita para arrancar en producción. En tu ordenador, la pantalla del asistente de IA no puede iniciarse sin ella.",
   },
   id: {
+    "Nothing has been deployed from this screen — and nothing can be yet. Once a host is wired up, every build and deploy will be listed here with its outcome.": "Belum ada yang di-deploy dari layar ini — dan belum bisa. Setelah host terhubung, setiap build dan deploy akan tercantum di sini beserta hasilnya.",
     "This tab lists deploys started with the deploy tool.": "Tab ini menampilkan deployment yang dimulai dengan alat deploy.",
     "Review these planned changes in your hosting provider’s DNS Records section, then ask the assistant to start the custom-domain publish for your approval.": "Tinjau perubahan yang direncanakan ini di bagian Catatan DNS penyedia hosting Anda, lalu minta asisten memulai publikasi dengan domain kustom untuk Anda setujui.",
     "Remove record": "Hapus catatan",
@@ -55,6 +57,7 @@ const DEPLOYMENT_HOST_I18N: DeploymentHostDictionary = {
     "The site needs this to start in production. On your own computer, the AI Assistant screen can't start without it.": "Situs memerlukannya untuk berjalan di produksi. Di komputer Anda, layar Asisten AI tidak dapat dimulai tanpanya.",
   },
   de: {
+    "Nothing has been deployed from this screen — and nothing can be yet. Once a host is wired up, every build and deploy will be listed here with its outcome.": "Von diesem Bildschirm wurde noch nichts bereitgestellt — und es ist noch nicht möglich. Sobald ein Host verbunden ist, werden hier alle Builds und Bereitstellungen mit ihrem Ergebnis aufgeführt.",
     "This tab lists deploys started with the deploy tool.": "Dieser Tab listet Deployments auf, die mit dem Deploy-Werkzeug gestartet wurden.",
     "Review these planned changes in your hosting provider’s DNS Records section, then ask the assistant to start the custom-domain publish for your approval.": "Prüfe diese geplanten Änderungen im Bereich DNS-Einträge deines Hosting-Anbieters. Bitte dann den Assistenten, die Veröffentlichung mit eigener Domain zu starten, damit du sie freigeben kannst.",
     "Remove record": "Eintrag entfernen",
@@ -78,6 +81,7 @@ const DEPLOYMENT_HOST_I18N: DeploymentHostDictionary = {
     "The site needs this to start in production. On your own computer, the AI Assistant screen can't start without it.": "Die Website braucht diesen Wert, um in Produktion zu starten. Auf deinem eigenen Computer kann der KI-Assistent ohne ihn nicht starten.",
   },
   "zh-CN": {
+    "Nothing has been deployed from this screen — and nothing can be yet. Once a host is wired up, every build and deploy will be listed here with its outcome.": "尚未从此屏幕部署任何内容——目前也还不能部署。连接托管环境后，每次构建和部署都会连同结果列在这里。",
     "This tab lists deploys started with the deploy tool.": "此标签页列出使用部署工具发起的部署。",
     "Review these planned changes in your hosting provider’s DNS Records section, then ask the assistant to start the custom-domain publish for your approval.": "在托管服务商的 DNS 记录中查看这些计划变更，然后请助手发起自定义域名发布，供你批准。",
     "Remove record": "删除记录",
@@ -101,6 +105,7 @@ const DEPLOYMENT_HOST_I18N: DeploymentHostDictionary = {
     "The site needs this to start in production. On your own computer, the AI Assistant screen can't start without it.": "网站在生产环境中启动需要此值。在你自己的电脑上，没有它，AI 助手页面无法启动。",
   },
   "zh-TW": {
+    "Nothing has been deployed from this screen — and nothing can be yet. Once a host is wired up, every build and deploy will be listed here with its outcome.": "尚未從此畫面部署任何內容——目前也還不能部署。連接主機後，每次建置與部署都會連同結果列在這裡。",
     "This tab lists deploys started with the deploy tool.": "此分頁列出使用部署工具啟動的部署。",
     "Review these planned changes in your hosting provider’s DNS Records section, then ask the assistant to start the custom-domain publish for your approval.": "在代管服務商的 DNS 記錄區段檢查這些預計變更，然後請助理發起自訂網域發布，供你核准。",
     "Remove record": "移除記錄",
@@ -124,6 +129,7 @@ const DEPLOYMENT_HOST_I18N: DeploymentHostDictionary = {
     "The site needs this to start in production. On your own computer, the AI Assistant screen can't start without it.": "網站在正式環境中啟動需要此值。在你自己的電腦上，沒有它，AI 助理頁面無法啟動。",
   },
   "pt-BR": {
+    "Nothing has been deployed from this screen — and nothing can be yet. Once a host is wired up, every build and deploy will be listed here with its outcome.": "Nada foi implantado por esta tela — e ainda não pode ser. Quando uma hospedagem for conectada, cada build e implantação será listado aqui com seu resultado.",
     "This tab lists deploys started with the deploy tool.": "Esta aba lista as implantações iniciadas com a ferramenta de implantação.",
     "Review these planned changes in your hosting provider’s DNS Records section, then ask the assistant to start the custom-domain publish for your approval.": "Revise estas alterações planejadas na seção Registros DNS do seu provedor de hospedagem. Depois, peça ao assistente para iniciar a publicação com domínio personalizado para sua aprovação.",
     "Remove record": "Remover registro",
@@ -147,6 +153,7 @@ const DEPLOYMENT_HOST_I18N: DeploymentHostDictionary = {
     "The site needs this to start in production. On your own computer, the AI Assistant screen can't start without it.": "O site precisa disto para iniciar em produção. No seu computador, a tela do Assistente de IA não inicia sem isto.",
   },
   ru: {
+    "Nothing has been deployed from this screen — and nothing can be yet. Once a host is wired up, every build and deploy will be listed here with its outcome.": "С этого экрана ещё ничего не развёрнуто — и пока это невозможно. После подключения хостинга здесь будут показаны каждая сборка и развёртывание с результатом.",
     "This tab lists deploys started with the deploy tool.": "На этой вкладке показаны развёртывания, запущенные инструментом развёртывания.",
     "Review these planned changes in your hosting provider’s DNS Records section, then ask the assistant to start the custom-domain publish for your approval.": "Проверьте запланированные изменения в разделе записей DNS вашего хостинг-провайдера, затем попросите ассистента начать публикацию на собственном домене для вашего подтверждения.",
     "Remove record": "Удалить запись",
@@ -170,6 +177,7 @@ const DEPLOYMENT_HOST_I18N: DeploymentHostDictionary = {
     "The site needs this to start in production. On your own computer, the AI Assistant screen can't start without it.": "Без этого значения сайт не запустится в рабочей среде. На вашем компьютере без него не запустится экран ИИ-ассистента.",
   },
   fa: {
+    "Nothing has been deployed from this screen — and nothing can be yet. Once a host is wired up, every build and deploy will be listed here with its outcome.": "هنوز چیزی از این صفحه مستقر نشده — و فعلاً هم نمی‌تواند شود. پس از اتصال میزبان، همه ساخت‌ها و استقرارها با نتیجه‌شان اینجا فهرست می‌شوند.",
     "This tab lists deploys started with the deploy tool.": "این زبانه استقرارهایی را نشان می‌دهد که با ابزار استقرار آغاز شده‌اند.",
     "Review these planned changes in your hosting provider’s DNS Records section, then ask the assistant to start the custom-domain publish for your approval.": "این تغییرات برنامه‌ریزی‌شده را در بخش رکوردهای DNS ارائه‌دهندهٔ میزبانی‌تان بررسی کنید. سپس از دستیار بخواهید انتشار با دامنهٔ سفارشی را برای تأیید شما آغاز کند.",
     "Remove record": "حذف رکورد",
@@ -193,6 +201,7 @@ const DEPLOYMENT_HOST_I18N: DeploymentHostDictionary = {
     "The site needs this to start in production. On your own computer, the AI Assistant screen can't start without it.": "سایت برای راه‌اندازی در محیط عملیاتی به این مقدار نیاز دارد. روی رایانهٔ خودتان، صفحهٔ دستیار هوش مصنوعی بدون آن اجرا نمی‌شود.",
   },
   ar: {
+    "Nothing has been deployed from this screen — and nothing can be yet. Once a host is wired up, every build and deploy will be listed here with its outcome.": "لم يتم نشر أي شيء من هذه الشاشة — ولا يمكن ذلك بعد. عند توصيل استضافة، ستُدرج هنا كل عملية بناء ونشر مع نتيجتها.",
     "This tab lists deploys started with the deploy tool.": "تعرض علامة التبويب هذه عمليات النشر التي بدأت باستخدام أداة النشر.",
     "Review these planned changes in your hosting provider’s DNS Records section, then ask the assistant to start the custom-domain publish for your approval.": "راجع هذه التغييرات المخططة في قسم سجلات DNS لدى مزوّد الاستضافة، ثم اطلب من المساعد بدء النشر على النطاق المخصص لتوافق عليه.",
     "Remove record": "إزالة السجل",
@@ -216,6 +225,7 @@ const DEPLOYMENT_HOST_I18N: DeploymentHostDictionary = {
     "The site needs this to start in production. On your own computer, the AI Assistant screen can't start without it.": "يحتاج الموقع إلى هذه القيمة ليبدأ في بيئة الإنتاج. وعلى حاسوبك، لا يمكن تشغيل شاشة المساعد الذكي بدونها.",
   },
   ja: {
+    "Nothing has been deployed from this screen — and nothing can be yet. Once a host is wired up, every build and deploy will be listed here with its outcome.": "この画面からはまだ何もデプロイされておらず、まだ実行もできません。ホストを接続すると、すべてのビルドとデプロイが結果とともにここに表示されます。",
     "This tab lists deploys started with the deploy tool.": "このタブには、デプロイツールで開始したデプロイが表示されます。",
     "Review these planned changes in your hosting provider’s DNS Records section, then ask the assistant to start the custom-domain publish for your approval.": "ホスティングサービスの DNS レコード設定で予定されている変更を確認し、承認できるように、カスタムドメインでの公開を開始するようアシスタントに依頼してください。",
     "Remove record": "レコードを削除",
@@ -239,6 +249,7 @@ const DEPLOYMENT_HOST_I18N: DeploymentHostDictionary = {
     "The site needs this to start in production. On your own computer, the AI Assistant screen can't start without it.": "本番環境でサイトを起動するには、この値が必要です。お使いのコンピューターでは、これがないと AI アシスタントの画面が起動しません。",
   },
   ko: {
+    "Nothing has been deployed from this screen — and nothing can be yet. Once a host is wired up, every build and deploy will be listed here with its outcome.": "이 화면에서 아직 배포된 항목이 없고 현재는 배포할 수도 없습니다. 호스트가 연결되면 모든 빌드와 배포가 결과와 함께 여기에 표시됩니다.",
     "This tab lists deploys started with the deploy tool.": "이 탭에는 배포 도구로 시작한 배포가 표시됩니다.",
     "Review these planned changes in your hosting provider’s DNS Records section, then ask the assistant to start the custom-domain publish for your approval.": "호스팅 제공업체의 DNS 레코드 섹션에서 예정된 변경 사항을 검토한 다음, 승인할 수 있도록 어시스턴트에게 사용자 지정 도메인 게시를 시작해 달라고 요청하세요.",
     "Remove record": "레코드 삭제",
@@ -262,6 +273,7 @@ const DEPLOYMENT_HOST_I18N: DeploymentHostDictionary = {
     "The site needs this to start in production. On your own computer, the AI Assistant screen can't start without it.": "프로덕션에서 사이트를 시작하려면 이 값이 필요합니다. 내 컴퓨터에서는 이 값이 없으면 AI 어시스턴트 화면이 시작되지 않습니다.",
   },
   pl: {
+    "Nothing has been deployed from this screen — and nothing can be yet. Once a host is wired up, every build and deploy will be listed here with its outcome.": "Z tego ekranu nic jeszcze nie wdrożono — i na razie nie jest to możliwe. Po podłączeniu hostingu każda kompilacja i wdrożenie będą tu wymienione z wynikiem.",
     "This tab lists deploys started with the deploy tool.": "Ta karta pokazuje wdrożenia uruchomione narzędziem wdrażania.",
     "Review these planned changes in your hosting provider’s DNS Records section, then ask the assistant to start the custom-domain publish for your approval.": "Sprawdź planowane zmiany w sekcji Rekordy DNS u dostawcy hostingu, a następnie poproś asystenta o rozpoczęcie publikacji w domenie niestandardowej do Twojego zatwierdzenia.",
     "Remove record": "Usuń rekord",
@@ -285,6 +297,7 @@ const DEPLOYMENT_HOST_I18N: DeploymentHostDictionary = {
     "The site needs this to start in production. On your own computer, the AI Assistant screen can't start without it.": "Witryna potrzebuje tej wartości, aby uruchomić się w środowisku produkcyjnym. Na twoim komputerze ekran asystenta AI bez niej nie wystartuje.",
   },
   hu: {
+    "Nothing has been deployed from this screen — and nothing can be yet. Once a host is wired up, every build and deploy will be listed here with its outcome.": "Erről a képernyőről még semmit sem telepítettek — és ez még nem is lehetséges. A hoszt csatlakoztatása után minden build és telepítés itt jelenik meg az eredményével.",
     "This tab lists deploys started with the deploy tool.": "Ez a lap a telepítőeszközzel indított telepítéseket sorolja fel.",
     "Review these planned changes in your hosting provider’s DNS Records section, then ask the assistant to start the custom-domain publish for your approval.": "Ellenőrizd ezeket a tervezett módosításokat a tárhelyszolgáltatód DNS-rekordok szakaszában, majd kérd meg az asszisztenst, hogy indítsa el az egyéni domaines közzétételt a jóváhagyásodhoz.",
     "Remove record": "Rekord eltávolítása",
@@ -308,6 +321,7 @@ const DEPLOYMENT_HOST_I18N: DeploymentHostDictionary = {
     "The site needs this to start in production. On your own computer, the AI Assistant screen can't start without it.": "A webhelynek erre szüksége van az éles indításhoz. A saját gépeden az AI-asszisztens képernyője nem indul el nélküle.",
   },
   fr: {
+    "Nothing has been deployed from this screen — and nothing can be yet. Once a host is wired up, every build and deploy will be listed here with its outcome.": "Rien n'a été déployé depuis cet écran — et ce n'est pas encore possible. Une fois un hébergement connecté, chaque build et déploiement sera listé ici avec son résultat.",
     "This tab lists deploys started with the deploy tool.": "Cet onglet liste les déploiements lancés avec l’outil de déploiement.",
     "Review these planned changes in your hosting provider’s DNS Records section, then ask the assistant to start the custom-domain publish for your approval.": "Vérifiez ces modifications dans les enregistrements DNS de votre hébergeur, puis demandez à l’assistant de lancer la publication avec domaine personnalisé pour votre approbation.",
     "Remove record": "Supprimer l’enregistrement",
@@ -331,6 +345,7 @@ const DEPLOYMENT_HOST_I18N: DeploymentHostDictionary = {
     "The site needs this to start in production. On your own computer, the AI Assistant screen can't start without it.": "Le site en a besoin pour démarrer en production. Sur votre ordinateur, l'écran de l'assistant IA ne peut pas démarrer sans elle.",
   },
   uk: {
+    "Nothing has been deployed from this screen — and nothing can be yet. Once a host is wired up, every build and deploy will be listed here with its outcome.": "З цього екрана ще нічого не розгорнуто — і поки це неможливо. Після підключення хостингу тут буде наведено кожну збірку й розгортання з результатом.",
     "This tab lists deploys started with the deploy tool.": "На цій вкладці показано розгортання, запущені інструментом розгортання.",
     "Review these planned changes in your hosting provider’s DNS Records section, then ask the assistant to start the custom-domain publish for your approval.": "Перегляньте заплановані зміни в розділі записів DNS вашого хостинг-провайдера, а потім попросіть асистента розпочати публікацію на власному домені, щоб ви могли її схвалити.",
     "Remove record": "Видалити запис",
@@ -354,6 +369,7 @@ const DEPLOYMENT_HOST_I18N: DeploymentHostDictionary = {
     "The site needs this to start in production. On your own computer, the AI Assistant screen can't start without it.": "Без цього значення сайт не запуститься в робочому середовищі. На вашому комп’ютері без нього не запуститься екран ШІ-асистента.",
   },
   tr: {
+    "Nothing has been deployed from this screen — and nothing can be yet. Once a host is wired up, every build and deploy will be listed here with its outcome.": "Bu ekrandan henüz hiçbir şey dağıtılmadı — ve henüz dağıtılamaz. Bir barındırma bağlandığında her derleme ve dağıtım sonucu ile burada listelenir.",
     "This tab lists deploys started with the deploy tool.": "Bu sekme, dağıtım aracıyla başlatılan dağıtımları listeler.",
     "Review these planned changes in your hosting provider’s DNS Records section, then ask the assistant to start the custom-domain publish for your approval.": "Barındırma sağlayıcınızın DNS Kayıtları bölümünde planlanan bu değişiklikleri inceleyin. Ardından asistandan özel alan adıyla yayını onayınıza sunmak üzere başlatmasını isteyin.",
     "Remove record": "Kaydı kaldır",
@@ -377,6 +393,7 @@ const DEPLOYMENT_HOST_I18N: DeploymentHostDictionary = {
     "The site needs this to start in production. On your own computer, the AI Assistant screen can't start without it.": "Sitenin üretim ortamında başlaması için bu gereklidir. Kendi bilgisayarınızda Yapay Zekâ Asistanı ekranı bu olmadan başlayamaz.",
   },
   th: {
+    "Nothing has been deployed from this screen — and nothing can be yet. Once a host is wired up, every build and deploy will be listed here with its outcome.": "ยังไม่มีการปรับใช้จากหน้าจอนี้ และยังทำไม่ได้ เมื่อเชื่อมต่อโฮสต์แล้ว ทุกการบิลด์และการปรับใช้จะแสดงที่นี่พร้อมผลลัพธ์",
     "This tab lists deploys started with the deploy tool.": "แท็บนี้แสดงการดีพลอยที่เริ่มด้วยเครื่องมือดีพลอย",
     "Review these planned changes in your hosting provider’s DNS Records section, then ask the assistant to start the custom-domain publish for your approval.": "ตรวจสอบการเปลี่ยนแปลงที่วางแผนไว้ในส่วนระเบียน DNS ของผู้ให้บริการโฮสติ้ง แล้วขอให้ผู้ช่วยเริ่มเผยแพร่ด้วยโดเมนที่กำหนดเองเพื่อให้คุณอนุมัติ",
     "Remove record": "ลบระเบียน",
@@ -400,6 +417,7 @@ const DEPLOYMENT_HOST_I18N: DeploymentHostDictionary = {
     "The site needs this to start in production. On your own computer, the AI Assistant screen can't start without it.": "ไซต์ต้องใช้ค่านี้เพื่อเริ่มทำงานในระบบจริง บนคอมพิวเตอร์ของคุณ หน้าผู้ช่วย AI จะเริ่มไม่ได้หากไม่มีค่านี้",
   },
   it: {
+    "Nothing has been deployed from this screen — and nothing can be yet. Once a host is wired up, every build and deploy will be listed here with its outcome.": "Da questa schermata non è stato distribuito nulla — e non è ancora possibile. Quando un hosting sarà collegato, qui appariranno tutte le build e le distribuzioni con il loro esito.",
     "This tab lists deploys started with the deploy tool.": "Questa scheda elenca i deployment avviati con lo strumento di deploy.",
     "Review these planned changes in your hosting provider’s DNS Records section, then ask the assistant to start the custom-domain publish for your approval.": "Controlla queste modifiche previste nella sezione Record DNS del tuo provider di hosting, poi chiedi all’assistente di avviare la pubblicazione con dominio personalizzato per la tua approvazione.",
     "Remove record": "Rimuovi record",
@@ -423,6 +441,7 @@ const DEPLOYMENT_HOST_I18N: DeploymentHostDictionary = {
     "The site needs this to start in production. On your own computer, the AI Assistant screen can't start without it.": "Il sito ne ha bisogno per avviarsi in produzione. Sul tuo computer, senza di essa la schermata dell'assistente IA non può avviarsi.",
   },
   hi: {
+    "Nothing has been deployed from this screen — and nothing can be yet. Once a host is wired up, every build and deploy will be listed here with its outcome.": "इस स्क्रीन से अभी कुछ भी डिप्लॉय नहीं किया गया है — और अभी किया भी नहीं जा सकता। होस्ट कनेक्ट होने पर हर बिल्ड और डिप्लॉयमेंट उसके परिणाम सहित यहाँ दिखेगा।",
     "This tab lists deploys started with the deploy tool.": "यह टैब डिप्लॉय टूल से शुरू किए गए डिप्लॉयमेंट दिखाता है।",
     "Review these planned changes in your hosting provider’s DNS Records section, then ask the assistant to start the custom-domain publish for your approval.": "अपने होस्टिंग प्रदाता के DNS रिकॉर्ड अनुभाग में इन प्रस्तावित बदलावों की समीक्षा करें। फिर सहायक से कस्टम डोमेन पर प्रकाशन शुरू करने को कहें, ताकि आप उसे मंज़ूरी दे सकें।",
     "Remove record": "रिकॉर्ड हटाएँ",
@@ -446,6 +465,7 @@ const DEPLOYMENT_HOST_I18N: DeploymentHostDictionary = {
     "The site needs this to start in production. On your own computer, the AI Assistant screen can't start without it.": "प्रोडक्शन में साइट शुरू होने के लिए यह ज़रूरी है। आपके कंप्यूटर पर इसके बिना AI सहायक स्क्रीन शुरू नहीं हो सकती।",
   },
   ur: {
+    "Nothing has been deployed from this screen — and nothing can be yet. Once a host is wired up, every build and deploy will be listed here with its outcome.": "اس اسکرین سے ابھی کچھ بھی ڈیپلائے نہیں ہوا — اور ابھی ہو بھی نہیں سکتا۔ ہوسٹ منسلک ہونے پر ہر بلڈ اور ڈیپلائے منٹ نتیجے کے ساتھ یہاں درج ہوگا۔",
     "This tab lists deploys started with the deploy tool.": "یہ ٹیب ڈیپلائے ٹول سے شروع کی گئی ڈیپلائمنٹس دکھاتا ہے۔",
     "Review these planned changes in your hosting provider’s DNS Records section, then ask the assistant to start the custom-domain publish for your approval.": "اپنے ہوسٹنگ فراہم کنندہ کے DNS ریکارڈز کے حصے میں ان مجوزہ تبدیلیوں کا جائزہ لیں، پھر اسسٹنٹ سے کہیں کہ وہ آپ کی منظوری کے لیے حسبِ ضرورت ڈومین پر اشاعت شروع کرے۔",
     "Remove record": "ریکارڈ ہٹائیں",
@@ -469,6 +489,7 @@ const DEPLOYMENT_HOST_I18N: DeploymentHostDictionary = {
     "The site needs this to start in production. On your own computer, the AI Assistant screen can't start without it.": "پروڈکشن میں سائٹ شروع ہونے کے لیے یہ ضروری ہے۔ آپ کے کمپیوٹر پر اس کے بغیر AI معاون کی اسکرین شروع نہیں ہو سکتی۔",
   },
   bn: {
+    "Nothing has been deployed from this screen — and nothing can be yet. Once a host is wired up, every build and deploy will be listed here with its outcome.": "এই স্ক্রিন থেকে এখনও কিছু ডিপ্লয় করা হয়নি — এবং এখনও করা যায় না। হোস্ট সংযুক্ত হলে প্রতিটি বিল্ড ও ডিপ্লয় তার ফলাফলসহ এখানে তালিকাভুক্ত হবে।",
     "This tab lists deploys started with the deploy tool.": "এই ট্যাবে ডিপ্লয় টুল দিয়ে শুরু করা ডিপ্লয়মেন্টগুলো দেখানো হয়।",
     "Review these planned changes in your hosting provider’s DNS Records section, then ask the assistant to start the custom-domain publish for your approval.": "আপনার হোস্টিং প্রদানকারীর DNS রেকর্ড বিভাগে পরিকল্পিত পরিবর্তনগুলো পর্যালোচনা করুন। তারপর আপনার অনুমোদনের জন্য সহকারীকে কাস্টম ডোমেইনে প্রকাশনা শুরু করতে বলুন।",
     "Remove record": "রেকর্ড সরান",

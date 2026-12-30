@@ -28,12 +28,9 @@ describe("HistoryTab", () => {
   it("renders a real empty state — no fabricated build/deploy rows", () => {
     render(<HistoryTab useAdminLocaleHook={useWiredAdminLocale} t={t} historyIcon={<HistoryIcon lineIcon={LINE_ICON} size={22} />} publishHref="/admin/deployment?tab=static-site" agentHandle={agentHandle} classes={HISTORY_TAB_CLASSES} />);
     expect(screen.getByRole("link", { name: "See how to publish today" })).toHaveAttribute("href", "/admin/deployment?tab=static-site");
-    expect(screen.getByText("No deploys yet")).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        "Nothing has been deployed from this screen — and nothing can be yet. Once a host is wired up, every build and deploy will be listed here with its outcome.",
-      ),
-    ).toBeInTheDocument();
+    // Engine 0.7.65: with no history passed in, the shared tab says so instead of "No deploys yet".
+    expect(screen.getByRole("heading", { name: "Publishing history" })).toBeInTheDocument();
+    expect(screen.getByText("Publishing history is unavailable.")).toBeInTheDocument();
     // Still the load-bearing assertion: no table, and now also no placeholder rows of any kind.
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
     expect(screen.queryAllByRole("listitem")).toHaveLength(0);
