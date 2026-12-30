@@ -63,14 +63,6 @@ export function requireCompletedRouteTaps({ directory, tier }: {
   }
 }
 
-/** True for files either gate should evaluate: real `src/server/routes/**` source, excluding test
- *  files (co-located `__tests__/` dirs, `*.test.ts`, `*.spec.ts`) and this repo's established
- *  type-only convention files (`deps.ts` / `execution-deps.ts` / `types.ts` — the 2026-08-16 audit
- *  read three of these and confirmed every export is `export type`, so they can never produce a
- *  measurable line/branch/func number; all 17 of the audit's "zero coverage, non-issue" files match
- *  this exact basename set). A future type-only file under a different name would not be recognized
- *  by this heuristic and would need adding here, or it will read as a false failure on the diff gate.
- */
 /** This repo's existing, established naming convention for the two test tiers (not invented here —
  *  see e.g. `src/server/__tests__/integration/boot-lifecycle-real-deps.integration.test.ts`): a test
  *  file is "integration" when its name ends `.integration.test.ts`, OR it lives under a
@@ -111,6 +103,9 @@ export const MEASURABLE_ROUTE_PREFIXES: readonly string[] = [
   "apps/website/src/server/inbound/public-http/routes/",
 ];
 
+// Add new type-only naming conventions here so both gates verify their source.
+const TYPE_ONLY_ROUTE_BASENAMES = new Set(["deps.ts", "execution-deps.ts", "types.ts", "credentials-deps.ts"]);
+
 export type CoverageSourceReader = (required: { file: string }) => string;
 
 /** Bind the existing AST classifier to this checkout's convention files. A basename is only a
@@ -120,18 +115,11 @@ export type CoverageSourceReader = (required: { file: string }) => string;
 export function hasRuntimeCoverageSource({ file }: { file: string }, {
   readSource = ({ file: sourceFile }) => readFileSync(path.resolve(REPO_ROOT, sourceFile), "utf8"),
 }: { readSource?: CoverageSourceReader } = {}): boolean {
-  if (!["deps.ts", "execution-deps.ts", "types.ts"].includes(path.basename(file))) return true;
+  if (!TYPE_ONLY_ROUTE_BASENAMES.has(path.basename(file))) return true;
   return !analyzeSource({ file, text: readSource({ file }) }).typeOnly;
 }
 
-/** True for files either gate should evaluate: source under the route prefixes above, excluding test
- *  files (co-located `__tests__/` dirs, `*.test.ts`, `*.spec.ts`) and files proven type-only under this repo's established
- *  convention basenames (`deps.ts` / `execution-deps.ts` / `types.ts` — the 2026-08-16 audit
- *  read three of these and confirmed every export is `export type`, so they can never produce a
- *  measurable line/branch/func number; all 17 of the audit's "zero coverage, non-issue" files match
- *  this exact basename set). Dependency adapters with runtime code stay measurable. A future type-only file under a different name would not be recognized
- *  by this heuristic and would need adding here, or it will read as a false failure on the diff gate.
- */
+/** Both gates measure route source, with tests and proven type-only convention files excluded. */
 export function isMeasurableRouteFile({ relPath }: { relPath: string }, optional: { readSource?: CoverageSourceReader } = {}): boolean {
   const normalized = relPath.split(path.sep).join("/");
   const isRoutePath = MEASURABLE_ROUTE_PREFIXES.some((prefix) => normalized.startsWith(prefix));
