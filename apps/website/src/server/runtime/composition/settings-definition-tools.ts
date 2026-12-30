@@ -14,7 +14,7 @@ import { settingsDefinitionRouteDeps } from "./modules/settings.js";
 import { approvalToolHandler } from "#src/contracts/core/human-confirm";
 import type { HumanConfirmSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 
-const REMOVE_ID = "settings_remove_definition";
+const SETTINGS_REMOVE_DEFINITION_TOOL_ID = "settings_remove_definition";
 const ID = "settings_write_definition";
 const PERMISSION = "settings.definitions.manage";
 const DOMAIN = "settings-definitions";
@@ -42,7 +42,7 @@ const tool: AgentToolDefinition = {
   } },
 };
 const removeTool: AgentToolDefinition = {
-  name: REMOVE_ID,
+  name: SETTINGS_REMOVE_DEFINITION_TOOL_ID,
   description: "Permanently remove one site-owned setting definition by namespace and key. Each removal needs the operator’s approval. Its saved values stop applying.",
   sideEffects: "deletes-durable-state", authorization: { permission: PERMISSION },
   inputExample: { namespace: "site.display", key: "banner" },
@@ -205,7 +205,7 @@ function removeDefinitionHandler({ deps, surfaces }: { deps: SettingsRouteDeps; 
       return structuredClone(current);
     },
     describe: ({ prepared }) => ({
-      toolId: REMOVE_ID, errorCode: "SETTINGS_DEFINITION_REMOVE", humanOnly: true, danger: true,
+      toolId: SETTINGS_REMOVE_DEFINITION_TOOL_ID, errorCode: "SETTINGS_DEFINITION_REMOVE", humanOnly: true, danger: true,
       title: "Permanently remove this setting definition?", confirmLabel: "Remove definition",
       details: [{ label: "Setting", value: `${prepared.namespace}.${prepared.key}` }],
       warning: "Saved values for this setting stop applying. The settings ledger retains its records.",
@@ -216,9 +216,9 @@ function removeDefinitionHandler({ deps, surfaces }: { deps: SettingsRouteDeps; 
 
 export function contributeSettingsDefinitionTools(_required = {}, _optional = {}): ToolContributor<SettingsRouteDeps, HumanConfirmSurfaceDeps> {
   const catalog = indexCatalogById({ catalog: settingsDefinitionAgentToolCatalog });
-  const risk = new Map([[ID, "mutates-durable-state"], [REMOVE_ID, "deletes-durable-state"]] as const);
+  const risk = new Map([[ID, "mutates-durable-state"], [SETTINGS_REMOVE_DEFINITION_TOOL_ID, "deletes-durable-state"]] as const);
   return { domain: DOMAIN, risk, build: (deps, surfaces) => buildDomainRegistrations({
     domain: DOMAIN, catalogModule: "server/runtime/composition/settings-definition-tools.ts", catalog, derivedRisk: risk,
-    metadata: settingsDefinitionMetadata, handlers: { [ID]: writeDefinition(deps), [REMOVE_ID]: removeDefinitionHandler({ deps, surfaces }) },
+    metadata: settingsDefinitionMetadata, handlers: { [ID]: writeDefinition(deps), [SETTINGS_REMOVE_DEFINITION_TOOL_ID]: removeDefinitionHandler({ deps, surfaces }) },
   }) };
 }

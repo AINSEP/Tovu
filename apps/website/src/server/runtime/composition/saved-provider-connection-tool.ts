@@ -4,6 +4,7 @@ import { orFallback, orFallbackSync } from "@jini-ai/core/errors/idioms";
 import type { ConnectionTestKind } from "@jini-ai/core/contracts/agents";
 import type { HumanConfirmSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import { assistantTestConnectionRoute, type TestConnectionFn } from "@jini-ai/cms/admin-http/routes/assistant/test-connection";
+import { resolveProbeCredential } from "@jini-ai/cms/admin-http/routes/assistant/stored-credential-probe";
 import { supportedProtocolOrReject } from "@jini-ai/cms/admin-http/routes/assistant/execution-shared";
 import { ADMIN_ASSISTANT_PERMISSION } from "#src/assistant/index";
 import { resolveExecutionCredential } from "#src/assistant/execution-credential-store";
@@ -11,10 +12,10 @@ import { approvalToolHandler } from "#src/contracts/core/human-confirm";
 import type { RouteDeps } from "#src/server/routes/types";
 import { connectionProbeFor } from "./modules/assistant-execution.js";
 
-const ID = "assistant_test_saved_provider_connection";
+const SAVED_PROVIDER_CONNECTION_TOOL_ID = "assistant_test_saved_provider_connection";
 const PERMISSION = ADMIN_ASSISTANT_PERMISSION;
 export const savedProviderConnectionTool: AgentToolDefinition = {
-  name: ID, authorization: { permission: PERMISSION },
+  name: SAVED_PROVIDER_CONNECTION_TOOL_ID, authorization: { permission: PERMISSION },
   description: "Test the selected assistant execution provider using the signed-in operator’s saved credential and saved endpoint. Asks for approval before every probe.",
   sideEffects: "spends-money", inputExample: {},
   inputSchema: { type: "object", additionalProperties: false, properties: {} },
@@ -95,7 +96,10 @@ async function runProbe({ deps, ctx, prepared }: {
     input: { baseUrl, model, protocol, typedKey: "", apiVersion: undefined, useAdminStoredCredential: true, useStoredCredential: false },
     context: { id: ctx.principal.id },
     deps: { manageAssistantPermission: PERMISSION, testConnection: safeProbe({ deps, signal: ctx.signal }),
-      resolveProbeCredential: async () => ({ ok: true, baseUrl, apiKey: current.apiKey }),
+      resolveProbeCredential: input => resolveProbeCredential({
+        input, openAdmin: async () => current, openSite: async () => null,
+        subjects: { admin: "saved execution credential", site: "site assistant credential" },
+      }),
     },
     authorize: () => authorizeProbe({ deps, ctx }),
   });
@@ -117,7 +121,7 @@ export function savedProviderConnectionHandler({ deps, surfaces }: {
       return { saved, target: safeTarget({ saved }) };
     },
     describe: ({ prepared: { target } }) => ({
-      toolId: ID, errorCode: "SAVED_PROVIDER_CONNECTION", humanOnly: true,
+      toolId: SAVED_PROVIDER_CONNECTION_TOOL_ID, errorCode: "SAVED_PROVIDER_CONNECTION", humanOnly: true,
       title: "Test the saved AI provider connection?", confirmLabel: "Test connection",
       description: "This sends a test request to the saved provider using your saved credential.",
       details: [{ label: "Provider", value: target.provider }, { label: "Address", value: target.baseUrl }, { label: "Model", value: target.model }],

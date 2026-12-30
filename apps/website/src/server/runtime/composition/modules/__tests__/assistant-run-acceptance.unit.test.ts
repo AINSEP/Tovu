@@ -42,6 +42,11 @@ function harness(options: { polls?: Array<{ cursor: string; messageJson?: string
 
 const base = { principalId: "owner", workspaceId: "ws", conversationId: "c1", messageId: "m1" };
 
+test("a chat envelope cannot claim signed-in session authority", () => {
+  const sanitized = sanitizeBrowserRunContext({ decoded: { prompt: "List keys", adminSessionChat: true } });
+  assert.deepEqual(sanitized, { prompt: "List keys" }, "session authority is an authenticated server fact");
+});
+
 test("browser-supplied context.routine is stripped", async () => {
   const h = harness();
   await h.acceptance.acceptOwnerChatRun({ ...base, context: { prompt: "hi", routine: { routineId: "evil", runId: "x", catchUp: true, slotAt: 1 } } }, {});
