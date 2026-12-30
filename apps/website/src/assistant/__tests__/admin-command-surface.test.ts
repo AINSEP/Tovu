@@ -1617,9 +1617,9 @@ test("the daemon catalog counts only the registrations visible to the run's prin
   assert.equal(site.registry.has({ toolId: large }), true, "model visibility does not remove host registrations");
   await daemon.start({ runId: "viewer-run", principalId: viewer });
   const roster = daemon.withRun({ runId: "viewer-run", fn: () => daemon.registry.list({}).map(tool => tool.id) });
-  assert.ok(roster.includes(publicTool));
-  assert.ok(!roster.includes(large));
-  assert.ok(!roster.includes(hostOnly));
+  assert.ok(roster.includes(publicTool), "the public tool stays in the model roster");
+  assert.ok(!roster.includes(large), "the oversized hidden tool is left out of the model roster");
+  assert.ok(!roster.includes(hostOnly), "the host-only tool is left out of the model roster");
   daemon.finish({ runId: "viewer-run" });
   await assert.rejects(daemon.start({ runId: "owner-run", principalId: owner }), { name: "SiteCatalogTooLargeError" });
 });

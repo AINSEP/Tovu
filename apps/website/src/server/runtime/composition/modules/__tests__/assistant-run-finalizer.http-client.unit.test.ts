@@ -347,7 +347,7 @@ test("daemon launch records the dispatch outcome without including the run input
   const client = createHttpRunDaemonClient({ observability: { ...observability,
     trackOperation(input) { return { run: work => work(), end: outcome => completed.push({ input, outcome }) }; },
   } }, { ensureReady: async () => {}, currentUrl: () => "http://127.0.0.1:4200", fetch });
-  assert.ok(client.launch);
+  assert.ok(client.launch, "the client exposes a launch port");
   await assert.rejects(client.launch({ run: { runId: "sample-attempt", principalId: "sample-owner" } as never,
     request: { contextRef: "sample-prompt" } }, {}), /continuation rejected/);
   assert.deepEqual(completed.map(({ input, outcome }) => [input.name, outcome.failed]), [["assistant.run.dispatch", true]]);

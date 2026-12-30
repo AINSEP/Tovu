@@ -89,7 +89,7 @@ test("a natural request finds each tool actually registered in the daemon", asyn
   assert.deepEqual(missing, [], "add a natural question when a daemon tool is added");
   const failures = tools.flatMap(({ id }) => {
     const request = requestsByTool[id];
-    assert.ok(request);
+    assert.ok(request, "every dynamic tool has an operator request");
     const hits = search(request);
     return hits.includes(id) ? [] : [`${id}: ${hits.join(", ")}`];
   });
@@ -104,7 +104,7 @@ test("plain words find newly installed and federated tools whose names are camel
     { id: "plugin_calendar__createBookingSlot", description: "Schedules the record.", query: "Booking slot scheduling, please." },
     { id: "mcp__warehouse-desk__getInventoryLevels", description: "Read the current values.", query: "Inventory levels, please." },
   ];
-  for (const { id, query } of dynamic) assert.ok(!search(query).includes(id));
+  for (const { id, query } of dynamic) assert.ok(!search(query).includes(id), "the dynamic tool is absent before the refresh");
   wire.tools.push(...dynamic.map(({ id, description }) => ({ id, description, readOnly: true })));
   await site.refreshTools({ runId });
   const missing = dynamic.filter(({ id, query }) => !search(query).includes(id)).map(({ id }) => id);
@@ -132,8 +132,8 @@ test("every extension registered through the site is searchable from the current
   await site.start({ runId, principalId: "owner" });
   t.after(() => site.finish({ runId }));
   const meetingRequest = extensionRequests.skill_meeting_brief;
-  assert.ok(meetingRequest);
-  assert.ok(!search(meetingRequest).includes("skill_meeting_brief"));
+  assert.ok(meetingRequest, "the meeting skill has an operator request");
+  assert.ok(!search(meetingRequest).includes("skill_meeting_brief"), "the skill is absent before it is installed");
   await installAnotherSkill();
   wire.tools = [...registry.list({})];
   await site.refreshTools({ runId });

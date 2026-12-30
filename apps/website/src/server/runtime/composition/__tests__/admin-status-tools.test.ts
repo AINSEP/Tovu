@@ -665,7 +665,7 @@ test("chat can register, rename, retype and deprecate a site setting definition 
   await assert.rejects(() => call(tool, principalId, { ...retype, defaultJson: "ten" }), /defaultJson/);
   await call(tool, principalId, retype);
   const active = await deps.settingsRepo.findActiveDefinition(address);
-  assert.ok(active);
+  assert.ok(active, "the run has an active record");
   assert.equal(active.defaultValue, 10);
   await assert.rejects(() => call(tool, principalId, { namespace, key: "unknown", op: "deprecate" }), /was not found/);
   await assert.rejects(() => call(tool, principalId, { namespace, key: "announcement", op: "tombstone" }), /tombstone/);
@@ -705,13 +705,13 @@ test("creating and rotating a named publish peer use the existing private creden
   assert.equal(result.peer.label, target.label);
   const address = { workspaceId: deps.workspaceId, id: result.peer.id };
   const original = await deps.publishContentPeerRepo.findById(address);
-  assert.ok(original?.sealed);
+  assert.ok(original?.sealed, "the original credential is sealed");
   const next = await call(rotate, principalId, { peerId: address.id }, answer(crypto.randomUUID(), async () => {
     assert.deepEqual(await deps.publishContentPeerRepo.findById(address), original);
   }));
   assert.deepEqual(next.peer, result.peer);
   const updated = await deps.publishContentPeerRepo.findById(address);
-  assert.ok(updated?.sealed);
+  assert.ok(updated?.sealed, "the updated credential is sealed");
   assert.notDeepEqual(updated.sealed, original.sealed);
   assert.equal(updated.baseUrl, original.baseUrl);
 
@@ -742,7 +742,7 @@ test("adding a policy permission uses the same grant and reserved-permission che
 test("moving a named publishing peer requires a key entered for the new destination", async () => {
   const { call, principalId, id, repo, selected, surfaceExchanges } = await namedPeerHarness();
   const original = await repo.findById(selected);
-  assert.ok(original?.sealed);
+  assert.ok(original?.sealed, "the original credential is sealed");
   const tool = "publish_content_rotate_peer_key";
   const input = { peerId: id, baseUrl: "https://review.example.test", remoteWorkspaceId: "preview-workspace" };
   const replacement = crypto.randomUUID();
@@ -752,8 +752,8 @@ test("moving a named publishing peer requires a key entered for the new destinat
       if (opened) return;
       opened = true;
       const card = JSON.stringify(surface);
-      assert.ok(card.includes(input.baseUrl));
-      assert.ok(card.includes(input.remoteWorkspaceId));
+      assert.ok(card.includes(input.baseUrl), "the approval card shows the address");
+      assert.ok(card.includes(input.remoteWorkspaceId), "the approval card shows the remote workspace");
       assert.equal(card.includes(replacement), false);
       assert.deepEqual(await repo.findById(selected), original);
       const params = save ? { token: replacement } : { __dismissed: true };

@@ -142,7 +142,7 @@ async function frontendBinding({ t, frontendControl, registry }: {
   t.after(() => controller.abort());
   const stream = await fetch(url, { headers: { [RUN_PRINCIPAL_HEADER]: principal.id, "x-frontend-tab-id": "tab" }, signal: controller.signal });
   assert.equal(stream.status, 200);
-  assert.ok(stream.body);
+  assert.ok(stream.body, "the frontend session stream has a body");
   const { value } = await stream.body.getReader().read();
   const frame = new TextDecoder().decode(value);
   const data = /^data: (.*)$/m.exec(frame)?.[1];
@@ -165,7 +165,7 @@ test("every daemon-local tool refuses malformed input when an admin tab is attac
       permissions: { enabled: false, capabilities: {} }, plan: { verdict: "RUN" }, isolation: "none" }),
     contextFor: () => ({}), execute: async () => assert.fail("malformed input reached browser approval"),
   });
-  assert.ok(registry.list({}).length > 1);
+  assert.ok(registry.list({}).length > 1, "the registry holds the composed tools");
   const execute = await frontendBinding({ t, frontendControl, registry });
   await malformedCatalog({ registry, execute });
 });
@@ -181,10 +181,10 @@ test("installed, refreshed, plugin and external tools refuse malformed calls wit
   await setPluginEnabled(false);
   assert.equal(registry.has({ toolId: "agent_plugin_ui_ux_design" }), false);
   await setPluginEnabled(true);
-  assert.ok(registry.has({ toolId: "agent_plugin_ui_ux_design" }));
+  assert.ok(registry.has({ toolId: "agent_plugin_ui_ux_design" }), "the installed Agent Plugin tool is registered");
   assert.equal(registry.has({ toolId: "skill_meeting_brief" }), false);
   await installAnotherSkill();
-  assert.ok(registry.has({ toolId: "skill_meeting_brief" }));
+  assert.ok(registry.has({ toolId: "skill_meeting_brief" }), "the installed skill tool is registered");
   await malformedCatalog({ registry, execute });
   for (const { toolId, input, reason } of [
     { toolId: "mcp__inventory__getStock", input: { sku: "unknown" }, reason: /sku is not a catalog identifier/ },

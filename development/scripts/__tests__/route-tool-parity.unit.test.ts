@@ -356,7 +356,7 @@ test("permission removal is covered and the three outstanding admin operations a
   assert.match(settings?.note ?? "", /settings_write_definition/);
   const savedCredentialProbe = Object.entries(mapping.controls ?? {}).find(([key]) =>
     key.includes("/assistant/execution/test-connection|") && key.endsWith("#stored-credential"));
-  assert.ok(savedCredentialProbe?.[1].gap);
+  assert.ok(savedCredentialProbe?.[1].gap, "the saved credential probe records its gap");
 });
 
 test("strict parity closes the 26 deploy routes against the origin/main debt rules", () => {

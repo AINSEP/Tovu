@@ -125,7 +125,7 @@ test('a failed lowering redacts the exact site capability from the stream failur
       start(controller) { controller.error(new Error(`response reset for ${token}`)); },
     }), { status: 503 }),
   }), error => {
-    assert.ok(error instanceof ToolAccessLoweringError && error.cause instanceof Error);
+    assert.ok(error instanceof ToolAccessLoweringError && error.cause instanceof Error, "the access error keeps its original cause");
     assert.match(error.cause.message, /503.*response reset/);
     assert.doesNotMatch(error.cause.message, /sample-lowering-capability/);
     return true;

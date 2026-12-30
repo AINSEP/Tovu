@@ -515,7 +515,7 @@ test("sqlite root: an assistant edit preserves a video embedded from the Media l
   await deps.mediaRepo.save({ id, slug: "studio-clip", workspaceId, title: "Studio clip",
     source: { sha256 }, alt: "", caption: "", credit: "", status: "active", createdAt: now,
     updatedAt: now, version: 1, width: null, height: null, cssClass: null, htmlAttributes: null, captions: null });
-  assert.ok(deps.mediaContentTypeStore);
+  assert.ok(deps.mediaContentTypeStore, "the composed deps provide the media content-type store");
   await deps.mediaContentTypeStore.set({ workspaceId, sha256, contentType: "video/mp4" });
   const player = '<div data-embed-config=\'{"type":"media","slug":"studio-clip"}\'></div>';
   const canonical = '<div data-embed-config=\'{"type":"media","id":"managed-video"}\'></div>';

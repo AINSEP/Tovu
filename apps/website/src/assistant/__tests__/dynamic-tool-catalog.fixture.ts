@@ -104,7 +104,7 @@ export async function dynamicToolCatalog({ t }: { t: TestContext }, _optional = 
   };
   const installAnotherSkill = async () => {
     await writeSkill({ root: skillsRoot, slug: "meeting-brief", description: "Gather an agenda and carry decisions forward before a meeting." });
-    assert.ok(registry.refreshInstalledSkills);
+    assert.ok(registry.refreshInstalledSkills, "the composed registry can refresh installed skills");
     await registry.refreshInstalledSkills();
   };
   return { registry, installAnotherSkill, setPluginEnabled };
