@@ -52,6 +52,12 @@ function historyText({ locale, key }: { locale: string; key: string }, _optional
   return t({ locale, key: key === "Admin" ? "Site" : key });
 }
 
+function historyHint({ data, locale }: { data?: DeployHistory; locale: string }, _optional = {}): string {
+  const runningCommit = data?.runningBuild?.commitSha;
+  if (runningCommit) return t({ locale, key: "Running commit {commit}" }).replace("{commit}", runningCommit);
+  return t({ locale, key: data?.bootedBuilds?.length ? "Running commit unavailable." : "This tab lists deploys started with the deploy tool." });
+}
+
 function DeploymentHistoryTab({ useAdminLocaleHook = useAdminLocale, useAdminBootScopeHook = useAdminBootScope, useFetchQueryHook = useFetchQuery }: {
   useAdminLocaleHook?: typeof useAdminLocale; useAdminBootScopeHook?: typeof useAdminBootScope; useFetchQueryHook?: typeof useFetchQuery;
 }) {
@@ -61,18 +67,14 @@ function DeploymentHistoryTab({ useAdminLocaleHook = useAdminLocale, useAdminBoo
     { key: ["deployment", "history", scope.queryScope], fetch: deploymentApi.listDeployHistory },
     { enabled: !scope.checking },
   );
-  const data = history.data;
-  const runs = recordedHistoryRuns(data ?? {});
-  const runningCommit = data?.runningBuild?.commitSha;
-  const hint = runningCommit ? t({ locale, key: "Running commit {commit}" }).replace("{commit}", runningCommit)
-    : t({ locale, key: data?.bootedBuilds?.length ? "Running commit unavailable." : "This tab lists deploys started with the deploy tool." });
+  const runs = recordedHistoryRuns(history.data ?? {});
   const error = history.error && describeApiError({
     e: history.error,
     fallback: t({ locale, key: "Couldn't load publishing history." }),
   });
   // History supplies an empty options object where the host hook expects a locale port.
   return <>
-    <p className="field-hint">{hint}</p>
+    <p className="field-hint">{historyHint({ data: history.data, locale })}</p>
     <HistoryTab useAdminLocaleHook={() => locale} t={historyText} historyIcon={<HistoryIcon size={22} lineIcon={LINE_ICON} />}
       runs={runs} loading={scope.checking || history.status === "loading"} error={error}
       publishHref="/admin/deployment?tab=static-site" agentHandle={agentHandle} classes={HISTORY_TAB_CLASSES} />
