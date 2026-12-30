@@ -90,6 +90,38 @@ function aliasTab({ pageId, tab, outward }: { pageId: string; tab: string; outwa
   const aliases = Object.entries(MODULE_TAB_ALIASES[pageId] ?? {});
   return aliases.find(([host, pkg]) => (outward ? pkg : host) === tab)?.[outward ? 0 : 1] ?? tab;
 }
+// why: these lists subscribe to the refresh bus themselves, so the events port on top of that read
+// each list twice per change. Editors learn of changes only through the port and keep it.
+const SELF_REFRESHING_PAGES: Readonly<Record<string, string>> = {
+  'comments.queue': 'commentsEvents', 'redirects.list': 'redirectsEvents', 'forms.list': 'formsEvents',
+  'widgets.library': 'widgetsEvents', 'widgets.regions': 'widgetsEvents',
+};
+const pageAdmins = new WeakMap<Runtime['admin'], Map<string, Runtime['admin']>>();
+
+/** The scope's admin with `portKey` left out of the ports it hands a page. Bound once per scope and
+ * page: a new ports object on every render would resubscribe and reread. */
+function withoutPort({ admin, portKey }: { admin: Runtime['admin']; portKey: string }, _optional = {}): Runtime['admin'] {
+  const byKey = pageAdmins.get(admin) ?? new Map<string, Runtime['admin']>();
+  pageAdmins.set(admin, byKey);
+  const bound = byKey.get(portKey);
+  if (bound) return bound;
+  const scopes = new WeakMap<object, unknown>();
+  const scope = ((required: Parameters<Runtime['admin']['scope']>[0]) => {
+    const ports = admin.scope(required) as unknown as Record<string, unknown>;
+    const narrowed = scopes.get(ports) ?? Object.fromEntries(Object.entries(ports).filter(([key]) => key !== portKey));
+    scopes.set(ports, narrowed);
+    return narrowed;
+  }) as unknown as Runtime['admin']['scope'];
+  const narrowedAdmin = { ...admin, scope };
+  byKey.set(portKey, narrowedAdmin);
+  return narrowedAdmin;
+}
+
+function adminForPage({ admin, pageId }: { admin: Runtime['admin']; pageId: string }, _optional = {}): Runtime['admin'] {
+  const portKey = SELF_REFRESHING_PAGES[pageId];
+  return portKey ? withoutPort({ admin, portKey }) : admin;
+}
+
 /** A page needs both its React binding and the scope's description (path, tabs). */
 function resolveModulePage({ runtime, moduleId, pageId }: { runtime: Runtime; moduleId: string; pageId: string }) {
   const binding = runtime.bindings[moduleId];
@@ -129,7 +161,7 @@ export function useModulePanel(props: ModulePanelProps, { loadingContent }: { lo
     const query = new URLSearchParams(props.route.query); query.set('tab', aliasTab({ pageId: description.id, tab, outward: true }));
     navigate({ routePath: `${MODULE_PAGE_PATHS[description.id] ?? description.path}?${query}` }, { replace: true });
   };
-  return { content: createElement(binding.Provider, { admin: runtime.admin, children:
+  return { content: createElement(binding.Provider, { admin: adminForPage({ admin: runtime.admin, pageId: description.id }), children:
     createElement(Suspense, { fallback: loadingContent ?? createElement('p', { role: 'status' }, 'Loading media…') },
       props.contributions, createElement(view.Page, { tabs: view.tabs, description, requestedTab: requestedTab({ pageId: description.id, query: props.route.query }), onTabChange, ...(props.params === undefined ? {} : { params: props.params }) })) }) };
 }

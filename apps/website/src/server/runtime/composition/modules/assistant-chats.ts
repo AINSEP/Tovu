@@ -193,7 +193,7 @@ function startBootReconcile({ finalizer, options, reporter }: {
 }
 
 function isChatEventRequest(req: Request): boolean {
-  return req.query.watch === "1" && req.get("accept") === "text/event-stream";
+  return req.query?.watch === "1" && req.get("accept") === "text/event-stream";
 }
 
 function watchOwnedChats({ deps, req, res, next, conversationId }: {
