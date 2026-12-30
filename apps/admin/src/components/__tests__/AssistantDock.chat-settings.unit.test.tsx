@@ -275,7 +275,8 @@ describe("AssistantDock Chat settings", () => {
     const modal = await openPermissions(userEvent.setup());
     expect(await within(modal).findByText("Turned off on this computer by TOVU_AGENT_FORBID_BASH.")).toBeInTheDocument();
     const permissions = within(modal).getAllByRole("switch");
-    expect(permissions.length).toBeGreaterThanOrEqual(8); // the master and seven capabilities; subagents is on the behavior tab
+    // Engine 0.7.65 shows one capability, subagents, on the behavior tab; its lock is checked below.
+    expect(permissions.length).toBeGreaterThanOrEqual(8); // the master and its eight capabilities
     for (const toggle of permissions) expect(toggle).toBeDisabled();
     // Always on is not a permission: it has its own host lock, so this env lock leaves it usable.
     await userEvent.setup().click(await within(modal).findByRole("tab", { name: "Agent behavior" }));

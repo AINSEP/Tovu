@@ -64,6 +64,11 @@ function emptyHistoryText({ locale, key }: { locale: string; key: string }, _opt
   return t({ locale, key: EMPTY_HISTORY_KEYS[key] ?? key });
 }
 
+/** Only a loaded, empty history takes the empty copy; loading, errors and runs keep their own. */
+function historyTranslator({ supplied }: { supplied: readonly unknown[] }, _optional = {}): typeof historyText {
+  return supplied.some(Boolean) ? historyText : emptyHistoryText;
+}
+
 function historyHint({ data, locale }: { data?: DeployHistory; locale: string }, _optional = {}): string {
   const runningCommit = data?.runningBuild?.commitSha;
   if (runningCommit) return t({ locale, key: "Running commit {commit}" }).replace("{commit}", runningCommit);
@@ -89,7 +94,7 @@ function DeploymentHistoryTab({ useAdminLocaleHook = useAdminLocale, useAdminBoo
   const loading = scope.checking || history.status === "loading";
   return <>
     <p className="field-hint">{historyHint({ data: history.data, locale })}</p>
-    <HistoryTab useAdminLocaleHook={() => locale} t={runs || loading || error ? historyText : emptyHistoryText} historyIcon={<HistoryIcon size={22} lineIcon={LINE_ICON} />}
+    <HistoryTab useAdminLocaleHook={() => locale} t={historyTranslator({ supplied: [runs, loading, error] })} historyIcon={<HistoryIcon size={22} lineIcon={LINE_ICON} />}
       runs={runs} loading={loading} error={error}
       publishHref="/admin/deployment?tab=static-site" agentHandle={agentHandle} classes={HISTORY_TAB_CLASSES} />
   </>;
