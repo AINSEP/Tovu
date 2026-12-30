@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test, { type TestContext } from "node:test";
 import express from "express";
+import type { ExportReport } from "@tovu/contracts/export-report";
 import { createRouteDeps } from "#src/server/runtime/composition/app";
 import { buildDeploymentsRegistrations } from "#src/features/deployments/tool-registrations";
 import { disableServerForms } from "../server-forms.js";
@@ -77,7 +78,7 @@ test("folder export reports the full count when disabled form references exceed 
   const extraForms = Array.from({ length: 201 }, (_, index) =>
     `<form method="post" action="/forms/fixture-${index}/submit"><button>Send</button></form>`).join("");
   const { deps, outputDir } = await fixture({ t }, { links: extraForms });
-  const report = await deps.runExportSite({ routeDeps: deps, outputDir, clean: true });
+  const report = await deps.runExportSite({ routeDeps: deps, outputDir, clean: true }) as ExportReport;
   const htmlPages = report.routes.succeeded.filter(({ outputFile }) => outputFile.endsWith(".html"));
   assert.ok(htmlPages.length > 0, "the fixture exports pages containing the forms");
   assert.equal(report.droppedReferences.length, 200, "the report retains the existing sample cap");
