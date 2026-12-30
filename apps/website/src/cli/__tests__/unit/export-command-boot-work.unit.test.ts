@@ -67,7 +67,7 @@ test("export: a failed export closes the store only after the legacy tail and cr
 });
 
 
-test("export: dropped references are printed as warnings without failing a completed export", async (t) => {
+test("export: dropped references and their omitted count are printed without failing a completed export", async (t) => {
   const warnings: string[] = [];
   t.mock.method(process.stderr, "write", (chunk: unknown) => { warnings.push(String(chunk)); return true; });
   t.mock.method(process.stdout, "write", () => true);
@@ -82,6 +82,7 @@ test("export: dropped references are printed as warnings without failing a compl
     exportSite: async () => ({ outputDir: routeDeps.exportOutputRootDir,
       routes: { succeeded: [], failed: [] }, assets: { succeeded: [], failed: [] },
       skippedManifestEntries: [], unreferencedThemeFiles: [],
+      droppedReferenceCount: 3,
       droppedReferences: [
         { page: "/", url: "/missing", attribute: "href", reason: "not-exported" },
         { page: "/contact", url: "/api/contact", attribute: "action", reason: "needs-server" },
@@ -92,6 +93,7 @@ test("export: dropped references are printed as warnings without failing a compl
   assert.deepEqual(warnings, [
     "tovu export: warning: dropped href on /: /missing (not-exported)\n",
     "tovu export: warning: dropped action on /contact: /api/contact (needs-server). This route will not work on a static host.\n",
+    "tovu export: warning: showing 2 of 3 dropped references.\n",
   ]);
 });
 

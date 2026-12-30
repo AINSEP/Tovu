@@ -3,9 +3,7 @@ import path from "node:path";
 import { downloadForms } from "@jini-ai/devops/backup/site/static-download-html";
 import type { ExportReport } from "@tovu/contracts/export-report";
 import { downloadHtmlSourceEdits } from "#src/platform/html/download-html-source-edits";
-
-/** The report's own cap on listed references. */
-const MAX_REFERENCES = 200;
+import { appendDroppedExportReferences } from "#src/platform/html/dropped-export-references";
 
 /** The folder rewrite has already prefixed links. Present the site-relative sign-in path to the
  * shared detector while retaining the original link and its source location in the exported HTML. */
@@ -46,6 +44,5 @@ export async function disableServerForms({ report }: { report: ExportReport }, _
     await writeFile(path.join(report.outputDir, route.outputFile), result.html);
     disabled.push(...result.removed);
   }
-  const found = [...disabled, ...signInLinks];
-  return found.length === 0 ? report : { ...report, droppedReferences: [...report.droppedReferences, ...found].slice(0, MAX_REFERENCES) };
+  return appendDroppedExportReferences({ report, added: [...disabled, ...signInLinks] });
 }

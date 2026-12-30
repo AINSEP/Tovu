@@ -72,3 +72,14 @@ test("a folder export under a base path reports and disables its rewritten sign-
   assert.match(html, /<a aria-disabled="true">Sign in<\/a>/);
   assert.doesNotMatch(html, /href="[^"]*\/signin(?:[?"/])/);
 });
+
+test("folder export reports the full count when disabled form references exceed the sample", async t => {
+  const extraForms = Array.from({ length: 201 }, (_, index) =>
+    `<form method="post" action="/forms/fixture-${index}/submit"><button>Send</button></form>`).join("");
+  const { deps, outputDir } = await fixture({ t }, { links: extraForms });
+  const report = await deps.runExportSite({ routeDeps: deps, outputDir, clean: true });
+  const htmlPages = report.routes.succeeded.filter(({ outputFile }) => outputFile.endsWith(".html"));
+  assert.ok(htmlPages.length > 0, "the fixture exports pages containing the forms");
+  assert.equal(report.droppedReferences.length, 200, "the report retains the existing sample cap");
+  assert.equal(report.droppedReferenceCount, htmlPages.length * 203, "the total includes every disabled form");
+});

@@ -1,5 +1,6 @@
 import { downloadForms, withoutExportPrefix } from "@jini-ai/devops/backup/site/static-download-html";
 import { downloadHtmlSourceEdits } from "#src/platform/html/download-html-source-edits";
+import { appendDroppedExportReferences } from "#src/platform/html/dropped-export-references";
 import type { ExportReport } from "@tovu/contracts/export-report";
 
 /** How many broken links the publish result names before counting the rest. */
@@ -40,8 +41,7 @@ function disablePublishPostActions({ report }: { report: ExportReport }): { repo
   });
   if (!actions.length) return { report, actions };
   const routes = { ...report.routes, succeeded };
-  const droppedReferences = [...report.droppedReferences, ...actions].slice(0, 200);
-  return { report: { ...report, routes, droppedReferences }, actions };
+  return { report: appendDroppedExportReferences({ report: { ...report, routes }, added: actions }), actions };
 }
 
 /** A publish result carries only the export's one owner-facing warning, so links that will not work on
