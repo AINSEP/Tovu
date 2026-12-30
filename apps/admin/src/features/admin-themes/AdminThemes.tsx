@@ -2,6 +2,7 @@ import type { CSSProperties, KeyboardEvent } from "react";
 import type { SettingsThemeChoice } from "@jini-ai/ui";
 
 import { agentHandle } from "@jini-ai/core/agent-handles";
+import { distinctRowNames } from "@/lib/distinct-row-names";
 import { useAdminLocale } from "../../hooks/use-admin-locale.hooks";
 import { resolveAdminThemeDocument } from "../../admin-themes/apply";
 import { ADMIN_THEMES, findAdminTheme, type AdminThemeManifest, type AdminThemeScheme } from "../../admin-themes/registry";
@@ -175,6 +176,7 @@ export function AdminThemes({ port, env, themes = ADMIN_THEMES, hooks = { useAdm
   const picker = hooks.useAdminThemePicker({}, { port, env });
   const activeTheme = findAdminTheme({ id: picker.themeId ?? "" }, { themes });
   const matchMedia = previewMatchMedia({ env });
+  const rowNames = distinctRowNames({ rows: themes });
   return (
     <div className="page admin-themes-page">
       <div className="page-header">
@@ -193,12 +195,14 @@ export function AdminThemes({ port, env, themes = ADMIN_THEMES, hooks = { useAdm
       <div className="theme-grid admin-themes-grid" role="radiogroup" aria-label={t({ locale, key: "Admin Themes" })} onKeyDown={handleRadioArrows}>
         {themes.map((theme) => {
           const active = picker.ready && theme.id === activeTheme.id;
+          const rowName = rowNames.get(theme.id);
           const { scheme } = resolveAdminThemeDocument({ choice: { themeId: theme.id, preference: picker.preference ?? "light" } }, { matchMedia, themes });
           return (
             <button
               key={theme.id}
               type="button"
               role="radio"
+              aria-label={rowName === theme.name ? undefined : rowName}
               aria-checked={active}
               tabIndex={active ? 0 : -1}
               disabled={!picker.ready}

@@ -1,0 +1,241 @@
+import { type ReactNode } from "react";
+import { afterEach, expect, it, vi } from "vitest";
+import { render, screen, waitFor } from "./render-with-jini-kits";
+import { inspectRowControls } from "./list-control-names";
+import { Themes } from "@/features/themes/Themes";
+import type { ThemesController } from "@/features/themes/hooks/use-themes.hooks";
+import { ThemePagesTab } from "@/features/pages/ThemePagesTab";
+import { HeldBackThemes } from "@/features/themes/HeldBackThemes";
+import { createFakeHeldBackThemesPort } from "@/features/themes/hooks/held-back-themes-dependencies.hooks";
+import { useHeldBackThemes } from "@/features/themes/hooks/use-held-back-themes.hooks";
+import { Recovery } from "@/features/recovery/recovery-panel";
+import type { AdminRestorePoint } from "@jini-ai/admin/core";
+import { SiteExportTab } from "@/features/sites/SiteExportTab";
+import { SiteImportTab } from "@/features/sites/SiteImportTab";
+import { AllSitesTab, SiteTrashTab } from "@/features/sites/sites-list-tabs";
+import { staticListPrefs } from "@/features/sites/__tests__/site-list-prefs.fixture";
+import { createFakeSiteTransferPort, type SiteImport, type SiteShare } from "@/features/sites/hooks/site-transfer-dependencies.hooks";
+import { useSiteExport, useSiteImport } from "@/features/sites/hooks/use-site-transfer.hooks";
+import type { AdminSitesSnapshot } from "@jini-ai/core/contracts/site/admin-sites";
+import { EmailAutomationsTab } from "@jini-ai/admin/screens/email/EmailAutomationsTab";
+import type { EmailAutomationSummary } from "@jini-ai/core/contracts/mail";
+import { ApiError } from "@/lib/admin-http/request";
+import { Media } from "@jini-ai/admin/screens/media/Media";
+import type { PreviewStage } from "@jini-ai/admin/screens/media/hooks/use-media-preview.hooks";
+import { MEDIA_PROPS } from "@/media-panel";
+import type { AdminMedia } from "@jini-ai/core/contracts/site/cms-admin-media";
+import { fakeGridPage } from "@/features/media/hooks/media-dependencies.hooks";
+import { mediaApi } from "@/features/media/api/media-api";
+import { SitesHomeSetting } from "@/features/sites/SitesHomeSetting";
+import { Pages } from "@/features/pages/Pages";
+import { Posts } from "@/features/posts/Posts";
+import type { AdminPost } from "@jini-ai/admin/posts/api/posts-api.types";
+import { buildPageRowMenuHandleMap } from "@jini-ai/admin/pages/pages-list-rules";
+import { buildPostRowMenuHandleMap } from "@jini-ai/cms/react/posts/posts-list-rules";
+import { Trash } from "@/features/trash/Trash";
+import { useTrash } from "@jini-ai/admin/screens/trash/hooks/use-trash.hooks";
+import { createFakeTrashPort } from "@/features/trash/hooks/trash-dependencies.hooks";
+import { trashHostDeps } from "@/features/trash/hooks/use-trash.hooks";
+import { AdminThemes } from "@/features/admin-themes/AdminThemes";
+import { ADMIN_THEMES } from "@/admin-themes/registry";
+import { DEFAULT_APPEARANCE, DEFAULT_INTERFACE } from "@/lib/admin-settings-defaults";
+import { Menus } from "@/features/menus/menus-panel";
+import { Collections } from "@/features/collections";
+import { Members } from "@jini-ai/user-management/react";
+import { createFakeMembersPort } from "@jini-ai/user-management/react/testing";
+import { membersScreenProps } from "@/features/members/members-screen-props";
+import { useMembers } from "@/features/members/hooks/members-controller.hooks";
+
+const t = (key: string) => key;
+const stamp = "2026-02-03T10:00:00.000Z";
+const ids = ["north", "south"];
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  window.history.replaceState(null, "", "/");
+});
+
+interface ListFixture {
+  name: string;
+  view: () => ReactNode;
+  rowSelector: string;
+  ready: () => Promise<unknown>;
+}
+
+function table({ name, view, tableName }: Pick<ListFixture, "name" | "view"> & { tableName?: string }, _optional = {}): ListFixture {
+  return { name, view, rowSelector: "tbody tr", ready: () => screen.findByRole("table", tableName ? { name: tableName } : {}) };
+}
+
+const themeController: ThemesController = {
+  settings: { workspaceId: "fixture", activeThemeId: "north", updatedAt: stamp },
+  themes: ids, themeNames: { north: "Studio", south: "Studio" }, busyTheme: null, error: null,
+  activate: vi.fn(async () => {}), duplicate: vi.fn(async () => {}), t,
+};
+
+const heldBackPort = createFakeHeldBackThemesPort({ themes: ids.map(id => ({
+  id, name: "Studio", tier: "static", files: 1, bytes: 10, original: false,
+})) });
+
+function HeldBackFixture() {
+  const controller = useHeldBackThemes({ port: heldBackPort, t, onRestored: () => {} });
+  return <HeldBackThemes controller={controller} t={t} />;
+}
+
+const points: AdminRestorePoint[] = ids.map(id => ({ id, trigger: "manual", costClass: "cheap", kind: "full", watermarkAtCapture: 1, createdAt: stamp }));
+const shares: SiteShare[] = ids.map(shareId => ({
+  shareId, file: "site.tovu.zip", bytes: 1, url: `https://static.example.test/${shareId}`, status: "active", createdAt: stamp,
+}));
+const imports: SiteImport[] = ids.map(importId => ({
+  importId, newSiteName: "Studio", source: { url: "https://static.example.test/import" }, state: "needs-owner", createdAt: stamp,
+}));
+const transfer = createFakeSiteTransferPort({ listImports: async () => ({ imports }), listShares: async () => ({ shares }) });
+
+const sites = ids.map(name => ({ name, dir: `/${name}`, displayName: "Studio", active: false, createdAt: stamp }));
+const snapshot: AdminSitesSnapshot = {
+  sites, switchingEnabled: true, persistedSiteName: null,
+  currentSite: { name: "current", dir: "/current", dirOverridden: false, listed: true },
+};
+
+const automations: EmailAutomationSummary[] = ids.map(sourceId => ({
+  senderId: "forms", sourceId, label: "Contact form", eventName: "submitted", configured: true, enabled: true,
+  readiness: { ready: true, blockers: [] },
+}));
+
+const media: AdminMedia[] = ids.map(id => ({
+  id, workspaceId: "fixture", slug: id, title: "Gallery image", alt: "", caption: "", credit: "", sha256: id,
+  status: "active", contentType: "image/png", createdAt: stamp, updatedAt: stamp, version: 1,
+  width: null, height: null, cssClass: null, htmlAttributes: null, publicUrl: `/media/${id}`,
+}));
+
+function mediaView({ stage }: { stage: PreviewStage }, _optional = {}) {
+  vi.spyOn(mediaApi, "listMediaGrid").mockImplementation(async view => fakeGridPage({ ...view, items: media }));
+  return <Media {...MEDIA_PROPS} hooks={{ ...MEDIA_PROPS.hooks,
+    useMediaProviderCatalogHook: () => null,
+    useMediaPreviewHook: asset => ({ stage, src: `/media/${asset.id}/original`, altText: "", shape: null,
+      handleImageError: vi.fn(), handleVideoError: vi.fn(), handleImageLoad: vi.fn(), handleVideoMetadata: vi.fn() }),
+  }} />;
+}
+
+function FoldersFixture() {
+  return <SitesHomeSetting useSettings={() => ({
+    open: true, show: vi.fn(), close: vi.fn(), home: "/sites", setHome: vi.fn(), roots: "", setRoots: vi.fn(),
+    config: { sitesHome: "/sites", siteRoots: [], databases: "inSite", configPath: "/sites/config.json", appData: "/app",
+      overrides: { sitesHome: false, siteRoots: false }, warning: null },
+    rootList: ["/archive/north", "/archive/south"], addedIndex: null, setRootAt: vi.fn(), addRoot: vi.fn(), removeRoot: vi.fn(),
+    databases: "inSite", setDatabases: vi.fn(), save: vi.fn(async () => {}), saving: false, error: null,
+    useAppData: vi.fn(async () => {}), useLocalHome: vi.fn(async () => {}),
+  })} />;
+}
+
+function contentRows({ kind }: { kind: "page" | "post" }, _optional = {}): AdminPost[] {
+  return ids.map(id => ({ id, workspaceId: "fixture", title: "Welcome", slug: id, kind, status: "published", updatedAt: stamp, bodyJson: {}, version: 1 }));
+}
+
+const pages = contentRows({ kind: "page" });
+const posts = contentRows({ kind: "post" });
+const listState = { error: null, creating: false, rowSavingId: null, pendingDelete: null, setPendingDelete: vi.fn() };
+const trashPort = createFakeTrashPort({ items: ids.map(id => ({
+  id, entityId: id, entityType: "post", title: "Welcome", subtitle: `/${id}`, trashedAt: stamp, purgeAfter: stamp, daysRemaining: 1,
+  actorPrincipalId: "fixture-actor", actorPluginId: null, actorUsername: null,
+})) });
+const members = createFakeMembersPort({}, { members: ids.map(id => ({
+  id, workspaceId: "fixture", email: `${id}@example.test`, name: "Studio", status: "active", createdAt: stamp, updatedAt: stamp, version: 1,
+})) });
+
+function AdminThemesFixture() {
+  const [classic] = ADMIN_THEMES;
+  if (!classic) throw new Error("Admin Themes needs the installed default manifest");
+  const themes = [classic, ...ids.map(id => ({ ...classic, id, name: "Studio" }))];
+  return <AdminThemes themes={themes} env={{ root: document.createElement("html") }} port={{
+    loadInterface: async () => DEFAULT_INTERFACE, loadAppearance: async () => DEFAULT_APPEARANCE,
+    saveInterface: vi.fn(async () => []), saveAppearance: vi.fn(async () => []),
+  }} />;
+}
+
+const hostLists: ListFixture[] = [
+  { name: "Themes cards", view: () => <Themes useThemesHook={() => themeController} />, rowSelector: ".theme-grid .theme-card",
+    ready: () => screen.findByRole("group", { name: "Themes" }) },
+  table({ name: "Theme Pages", view: () => <ThemePagesTab activeThemeId="north" error={null} savingPageId={null} setPagePublished={vi.fn()} t={t}
+    pages={ids.map(pageId => ({ pageId, filePath: `pages/${pageId}.html`, published: true, resettable: true, collidingContent: null }))} /> }),
+  { name: "Held-back themes", view: () => <HeldBackFixture />, rowSelector: ".held-back-list > li",
+    ready: () => screen.findByRole("region", { name: "Held back on import" }) },
+  table({ name: "Restore points", view: () => <Recovery useRecoveryHook={() => ({
+    points, locale: "en", t, status: { costClass: "cheap", banner: null }, error: null, creating: false,
+    createRestorePoint: vi.fn(async () => {}), selected: null, setSelected: vi.fn(),
+  })} /> }),
+  table({ name: "Site export history", tableName: "Exports",
+    view: () => <SiteExportTab t={t} useExport={() => useSiteExport({ t, port: transfer })} /> }),
+  table({ name: "Site import history", tableName: "Past imports",
+    view: () => <SiteImportTab t={t} useImport={() => useSiteImport({ t, port: transfer })} /> }),
+  { name: "All sites", rowSelector: ".jini-sites-grid article", ready: () => screen.findByRole("group", { name: "Sites" }),
+    view: () => <AllSitesTab sites={sites} snapshot={snapshot} switchingEnabled activatingName={null} createdName={null}
+      onActivate={vi.fn()} listPrefs={staticListPrefs()} t={t} /> },
+  { name: "Extra site folders", rowSelector: ".sites-settings-roots > li", ready: () => screen.findByRole("button", { name: "Remove folder 2" }),
+    view: () => <FoldersFixture /> },
+  { name: "Admin theme cards", rowSelector: ".admin-themes-grid [role=radio][aria-checked=false]", view: () => <AdminThemesFixture />,
+    ready: () => waitFor(() => expect(screen.getByRole("radio", { name: /Classic/ })).toBeEnabled()) },
+];
+
+const engineLists: (ListFixture & { source: string })[] = [
+  { name: "Email automations", source: "@jini-ai/admin/dist/screens/email/EmailAutomationsTab.js:14", rowSelector: ".jini-admin-email-list > li",
+    view: () => <EmailAutomationsTab locale="en" ApiError={ApiError} load={async () => ({ automations })} open={vi.fn()} />,
+    ready: () => screen.findByRole("list") },
+  { name: "Site Trash", source: "@jini-ai/admin/dist/screens/sites/SiteTrashTab.js:17", rowSelector: ".jini-sites-trash-card",
+    view: () => <SiteTrashTab snapshot={{ ...snapshot, localManagementEnabled: true, trash: ids.map(id => ({ id, name: "studio", displayName: "Studio" })) }}
+      controller={{ checked: { north: true, south: true }, error: null, busyName: null, toggleChecked: vi.fn(), run: vi.fn(async () => {}) }} t={t} />,
+    ready: () => screen.findByRole("group", { name: "Site Trash" }) },
+  ...(["image", "unsupported"] as const).map(stage => ({
+    name: `Media cards (${stage})`, source: "@jini-ai/admin/dist/screens/media/MediaPreview.js:36,57,74", rowSelector: ".media-card",
+    view: () => mediaView({ stage }),
+    ready: () => screen.findAllByRole("button", { name: 'Edit "Gallery image"' }),
+  })),
+  { source: "@jini-ai/admin/dist/pages/Pages.js", ...table({ name: "My Pages", view: () => <Pages
+    usePagesHook={() => ({ ...listState, pages, t, locale: "en", rowMenuHandleById: buildPageRowMenuHandleMap({ pages }),
+      createPage: vi.fn(async () => {}), togglePagePublish: vi.fn(async () => {}), removePage: vi.fn(async () => {}) })}
+    useThemePagesHook={() => ({ pages: [], pageCount: 0, activeThemeId: "north", error: null, savingPageId: null, setPagePublished: vi.fn(async () => {}) })} /> }) },
+  { source: "@jini-ai/admin/dist/posts/Posts.js", ...table({ name: "Posts", view: () => <Posts
+    usePostsHook={() => ({ ...listState, posts, rowMenuHandleById: buildPostRowMenuHandleMap({ posts }),
+      createPost: vi.fn(async () => {}), togglePostPublish: vi.fn(async () => {}), removePost: vi.fn(async () => {}) })} /> }) },
+  { source: "@jini-ai/admin/dist/screens/trash/Trash.js", ...table({ name: "Content Trash",
+    view: () => <Trash useTrashHook={() => useTrash({ port: trashPort, locale: "en", ...trashHostDeps })} /> }) },
+  { source: "@jini-ai/admin/dist/screens/menus/Menus.js", ...table({ name: "Menus", view: () => <Menus useMenusHook={() => ({
+    menus: ids.map(id => ({ id, workspaceId: "fixture", slug: id, title: "Primary nav", status: "published", items: [], locations: [], updatedAt: stamp, version: 1 })),
+    error: null, pendingTrash: null, trashing: false, requestTrash: vi.fn(), confirmTrash: vi.fn(async () => {}), cancelTrash: vi.fn(), t,
+  })} /> }) },
+  { source: "@jini-ai/admin/dist/screens/collections/Collections.js", ...table({ name: "Collections", view: () => <Collections useCollectionsHook={() => ({
+    types: ids.map(key => ({ key, workspaceId: "fixture", label: "Recipe", fields: [], status: "active", version: 1 })),
+    error: null, showNewDialog: false, setShowNewDialog: vi.fn(), pendingLifecycle: null, setPendingLifecycle: vi.fn(),
+    editingFieldsFor: null, setEditingFieldsFor: vi.fn(), actionError: null, load: vi.fn(), runLifecycle: vi.fn(async () => {}),
+    copiedKey: null, copyFallback: null, copyEmbedCode: vi.fn(async () => {}), t: ({ key }) => key, locale: "en",
+  })} /> }) },
+  { source: "@jini-ai/user-management/dist/react/members/Members.js", ...table({ name: "Members",
+    view: () => <Members {...membersScreenProps} useMembersHook={() => useMembers({ port: members })} /> }) },
+];
+
+async function inspect({ fixture }: { fixture: ListFixture }, _optional = {}) {
+  const { container } = render(fixture.view());
+  await fixture.ready();
+  const rows = [...container.querySelectorAll<HTMLElement>(fixture.rowSelector)];
+  expect(rows, `${fixture.name} must render both fixture rows`).toHaveLength(2);
+  const result = inspectRowControls({ root: container, rows });
+  for (const names of result.rowNames) {
+    expect(names, `${fixture.name} must render actions on both rows`).not.toHaveLength(0);
+    expect(names, `${fixture.name} has an unnamed action`).not.toContain("");
+  }
+  return result;
+}
+
+it.each(hostLists)("$name gives controls on similar rows distinct accessible names", async fixture => {
+  expect((await inspect({ fixture })).duplicates).toEqual([]);
+});
+
+for (const fixture of engineLists) {
+  it(`${fixture.name} reports repeated names from the installed engine`, async ({ annotate }) => {
+    const { duplicates } = await inspect({ fixture });
+    if (duplicates.length) {
+      const finding = `${fixture.source} (${fixture.name}) ${duplicates.join(", ")}`;
+      await annotate(finding, "warning");
+      console.info(finding);
+    }
+  });
+}
