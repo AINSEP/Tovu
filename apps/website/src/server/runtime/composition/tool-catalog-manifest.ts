@@ -40,6 +40,7 @@ import { contributeChatBulkTools } from "./chat-bulk-tools.js";
 import { contributeChatConversationTools } from "./chat-conversation-tools.js";
 import { contributeAssistantProviderSettingsTools } from "./assistant-provider-settings-tools.js";
 import { contributeSettingsDefinitionTools } from "./settings-definition-tools.js";
+import { contributeApiKeyTools } from "./api-key-tools.js";
 import { contributeAdminStatusTools } from "./admin-status-tools.js";
 import { contributeLocalAccessTools, type LocalAccessToolHost } from "#src/features/settings/local-access-tools";
 import { contributeRoutineTools, type RoutineToolHost } from "#src/features/routines/routine-tool-registrations";
@@ -616,6 +617,7 @@ function installResourceTools(contributions: AssistantToolContributions, { deplo
   }) });
   contributions.contributors.register({ contribution: contributeFormsTools({ deriveDuplicateName }) });
   contributions.contributors.register({ contribution: contributeIdentityTools() });
+  contributions.contributors.register({ contribution: contributeApiKeyTools() });
   contributions.contributors.register({ contribution: contributeWebhooksTools() });
   installMediaTools({ contributions, mediaVideoPorts, mediaConversionPorts });
   contributions.contributors.register({ contribution: createMembersToolContributor({ catalog: membersAgentToolCatalog, hostReads: contentReadVocabulary, mailTransport: membersMailTransport }, {}) });

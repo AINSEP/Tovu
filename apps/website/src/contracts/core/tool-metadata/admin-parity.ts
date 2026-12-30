@@ -421,3 +421,20 @@ export const themeOriginalReleaseMetadata = {
     mcpUi: { redeemable: true, exchangeOnly: true },
   },
 } as const satisfies ToolMetadataById;
+
+export const apiKeyToolMetadata = {
+  identity_api_key_list: {
+    search: { keywords: "list find lookup API access token keys prefix label status", queries: ["Show the site API keys."] },
+    approval: { class: "read", confirmation: "direct" },
+  },
+  identity_api_key_revoke: {
+    search: { keywords: "revoke disable invalidate API key access token", queries: ["Revoke the API key for the old integration."] },
+    approval: { class: "escalation", confirmation: "plan" },
+    mcpUi: { redeemable: true, exchangeOnly: true },
+  },
+  identity_api_key_create_principal: {
+    search: { keywords: "create prepare API key machine account service principal access token", queries: ["Create an API-key account for the build service."] },
+    approval: { class: "escalation", confirmation: "plan" },
+    mcpUi: { redeemable: true, exchangeOnly: true },
+  },
+} as const satisfies ToolMetadataById;

@@ -1,4 +1,5 @@
 /** Site RPC adapter for the daemon. Remote descriptors never acquire executable registrations. */
+import { SESSION_CHAT_TOOL_IDS } from "#src/contracts/core/admin-session-tool-ids";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod/v3";
@@ -40,7 +41,7 @@ const guidanceOffer = z.object({ offerId: z.string().min(1), fullSections: z.arr
 const offerResponse = preflightResponse.extend({ offer: guidanceOffer.nullable() }).strict();
 const commitResponse = z.object({ pluginIds: z.array(z.string()) }).strict();
 type SiteCatalog = { tools: readonly ToolDescriptor[]; query: ReturnType<typeof buildToolCatalogQuery>; revision: number };
-type LiveRun = { principalId: string; componentsAsked?: number; componentsShown?: number; components?: ReturnType<typeof buildComponentCatalogQuery> };
+type LiveRun = { principalId: string; catalogKey?: string; componentsAsked?: number; componentsShown?: number; components?: ReturnType<typeof buildComponentCatalogQuery> };
 
 type SiteToolsRequired = {
   baseUrl: string; token: string; localRegistry: Pick<ToolRegistry, "list">;
@@ -59,7 +60,7 @@ export function createDaemonSiteTools(required: SiteToolsRequired, optional: Sit
   const state = createDaemonSiteToolsState(required, optional);
   const registry: Pick<ToolRegistry, "list" | "has"> = { list: (_required = {}, _options = {}) => {
     const entry = live(state);
-    const catalog = state.principals.get(entry.principalId);
+    const catalog = state.principals.get(entry.catalogKey ?? "");
     if (!catalog) throw new Error("site tool catalog is unavailable");
     const local = state.localRegistry.list({});
     const localIds = new Set(local.map(tool => tool.id));
@@ -140,7 +141,7 @@ type DaemonSiteToolsState = ReturnType<typeof createDaemonSiteToolsState>;
   async function start(state: DaemonSiteToolsState, { runId, principalId }: { runId: string; principalId: string }, _options = {}): Promise<void> {
     const previous = state.runs.get(runId);
     if (previous && previous.principalId !== principalId) throw new Error("a live run cannot change principal");
-    const entry: LiveRun = { principalId };
+    const entry: LiveRun = { principalId, ...(previous?.catalogKey ? { catalogKey: previous.catalogKey } : {}) };
     state.runs.set(runId, entry);
     try {
       await refreshTools(state, { runId });
@@ -157,9 +158,9 @@ type DaemonSiteToolsState = ReturnType<typeof createDaemonSiteToolsState>;
   /** A live run's poll. Only a tool server's tools change mid-run, so read just those and fetch the
    * whole catalog when they differ from what this principal already holds. */
   async function refreshChangedTools(state: DaemonSiteToolsState, { runId }: { runId: string }, _optional = {}): Promise<void> {
-    const { principalId } = live(state, { runId });
+    const { principalId, catalogKey } = live(state, { runId });
     const { tools } = toolResponse.parse(await read(state, { path: FEDERATED_TOOL_CATALOG_PATH, query: { runId, principalId }, maxResponseBytes: 16 * 1024 * 1024 }, { localToolIds: localCatalogIds(state) }));
-    const held = state.principals.get(principalId)?.tools.filter(tool => tool.id.startsWith(FEDERATED_TOOL_ID_PREFIX));
+    const held = state.principals.get(catalogKey ?? "")?.tools.filter(tool => tool.id.startsWith(FEDERATED_TOOL_ID_PREFIX));
     if (isDeepStrictEqual(held, tools)) return;
     await refreshTools(state, { runId });
   }
@@ -172,37 +173,45 @@ type DaemonSiteToolsState = ReturnType<typeof createDaemonSiteToolsState>;
     const localToolIds = localCatalogIds(state);
     const parsed = toolResponse.parse(await read(state, { path: TOOL_CATALOG_ROUTE_PATH, query: { runId, principalId }, maxResponseBytes: 16 * 1024 * 1024 }, { localToolIds }));
     if (state.runs.get(runId) !== entry) throw new Error("a live run is required for site discovery");
-    const current = state.principals.get(principalId);
-    if (current && current.revision > revision) return;
     const tools = parsed.tools as readonly ToolDescriptor[];
+    // An API-authenticated run must never borrow the same person's signed-in chat roster.
+    const key = JSON.stringify([principalId, tools.some(tool => SESSION_CHAT_TOOL_IDS.has(tool.id))]);
+    const previous = entry.catalogKey;
+    entry.catalogKey = key;
+    releaseCatalog(state, previous);
+    const current = state.principals.get(key);
+    if (current && current.revision > revision) return;
     // Polling a stable server roster should keep the existing search index.
     if (current && isDeepStrictEqual(current.tools, tools)) {
       current.revision = revision;
       return;
     }
-    installCatalog(state, { principalId, tools, revision });
+    installCatalog(state, { key, tools, revision });
   }
 
   /** Replace a principal's catalog: local tools first, site tools only where no local id exists. O(t). */
-  function installCatalog(state: DaemonSiteToolsState, { principalId, tools, revision }: { principalId: string; tools: readonly ToolDescriptor[]; revision: number }, _options = {}): void {
+  function installCatalog(state: DaemonSiteToolsState, { key, tools, revision }: { key: string; tools: readonly ToolDescriptor[]; revision: number }, _options = {}): void {
     const local = state.localRegistry.list({});
     const localIds = new Set(local.map(tool => tool.id));
     const roster = [...local, ...tools.filter(tool => !localIds.has(tool.id))];
     // Admission and Agent Plugin preflight need descriptors only. Stay on this immutable roster
     // until the agent or the startup discovery path actually asks the full-text index a question.
     const query = (state.optional.buildCatalog ?? buildToolCatalogQuery)({ list: () => roster }, { deferIndex: true });
-    state.principals.get(principalId)?.query.dispose();
-    state.principals.set(principalId, { tools, query, revision });
+    state.principals.get(key)?.query.dispose();
+    state.principals.set(key, { tools, query, revision });
   }
 
-  /** Retain catalogs until this principal's final run ends; discard pending component state too.
-   * @complexity O(r) scan of live runs; one bounded map per daemon, no background work. */
+  /** Retain each roster until its final authorized run ends. */
   function finish(state: DaemonSiteToolsState, { runId }: { runId: string }, _options = {}): void {
     const entry = state.runs.get(runId);
     state.runs.delete(runId);
-    if (!entry || [...state.runs.values()].some(run => run.principalId === entry.principalId)) return;
-    state.principals.get(entry.principalId)?.query.dispose();
-    state.principals.delete(entry.principalId);
+    releaseCatalog(state, entry?.catalogKey);
+  }
+
+  function releaseCatalog(state: DaemonSiteToolsState, key: string | undefined): void {
+    if (key === undefined || [...state.runs.values()].some(run => run.catalogKey === key)) return;
+    state.principals.get(key)?.query.dispose();
+    state.principals.delete(key);
   }
 
   /** Refresh before each component request, clearing stale data before I/O. Only wire metadata is
@@ -276,7 +285,7 @@ type DaemonSiteToolsState = ReturnType<typeof createDaemonSiteToolsState>;
   /** The live run's principal catalog, never audited. Fails closed when the run or its catalog is gone. */
   function principalCatalog(state: DaemonSiteToolsState) {
     const entry = live(state);
-    const query = state.principals.get(entry.principalId)?.query;
+    const query = state.principals.get(entry.catalogKey ?? "")?.query;
     if (!query) throw new Error("site tool catalog is unavailable");
     return query;
   }

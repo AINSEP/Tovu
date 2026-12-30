@@ -81,6 +81,9 @@ const ADDED_COMMAND_BYTES = {
   assistant_list_saved_provider_models: 1632,
   settings_write_definition: 2470,
   assistant_test_saved_provider_connection: 1226, // tests the saved endpoint after approval
+  identity_api_key_list: 1165, // discovers only key metadata
+  identity_api_key_revoke: 1407, // discloses the key and requires approval
+  identity_api_key_create_principal: 1470, // creates a grantless account after approval
   settings_remove_definition: 1599, // names the definition and waits for approval
 };
 // A clean install at the upgrade's starting revision emits 135 more bytes than the original

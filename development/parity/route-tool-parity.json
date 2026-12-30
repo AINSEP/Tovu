@@ -7,15 +7,13 @@
     },
     "POST /api/admin/v1/api-keys": {
       "chatless": "secret-once",
-      "note": "The newly issued bearer secret is shown once to the authenticated operator. Principal preparation and token revocation are separately tracked gaps."
+      "note": "The newly issued bearer secret is shown once to the authenticated operator. Account preparation and token revocation have separate approval tools."
     },
     "POST /api/admin/v1/api-keys/:id/revoke": {
-      "gap": "no tool revokes an API key",
-      "issue": "TOVU-PARITY-POST-API-KEYS-ID-REVOKE"
+      "tools": ["identity_api_key_revoke"]
     },
     "POST /api/admin/v1/api-keys/principals": {
-      "gap": "no tool creates an API-key principal",
-      "issue": "TOVU-PARITY-POST-API-KEYS-PRINCIPALS"
+      "tools": ["identity_api_key_create_principal"]
     },
     "POST /api/admin/v1/assistant/ag-ui-run": {
       "chatless": "streaming-transport"
