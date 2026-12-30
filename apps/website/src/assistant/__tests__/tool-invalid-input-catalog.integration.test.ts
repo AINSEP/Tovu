@@ -59,6 +59,19 @@ async function delegatedCalls({ registry, principal, contextRef }: {
   return { lifecycle, run, execute };
 }
 
+test("invalid publishing peer selectors keep the route's reason in chat", async t => {
+  const { registry, catalog, principal } = await realToolCatalog();
+  t.after(() => catalog.dispose());
+  const { execute } = await delegatedCalls({ registry, principal, contextRef: "invalid-publish-peer" });
+  const input = { peerId: "no-such-peer", label: "Review site" };
+  const result = await execute("publish_content_rename_peer", input);
+  assert.equal(result.ok, false);
+  if (!result.ok) {
+    assert.equal(result.error.code, "BAD_REQUEST");
+    assert.match(result.error.message, /publishing peer.*not found/i);
+  }
+});
+
 async function malformedCatalog({ registry, execute }: {
   registry: ToolRegistry; execute: Awaited<ReturnType<typeof delegatedCalls>>["execute"];
 }) {

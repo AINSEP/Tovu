@@ -2,6 +2,7 @@ import {
   adaptLegacyAuthorize, buildDomainRegistrations, indexCatalogById, requireInputRecord, requireString, requireToolPermission,
   ToolInputError, type AgentToolDefinition, type DerivedRiskByToolId, type ToolContributor, type ToolExecutionContext, type ToolExecutionOptions,
 } from "@jini-ai/core";
+import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
 import { peerDeleteRoute, peerUpdateRoute } from "@jini-ai/cms/admin-http/routes/publish-content/peers";
 import type { ChatDeleteSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import { createToolHumanConfirmer } from "#src/assistant/tool-approval-policy";
@@ -48,12 +49,31 @@ function authorizePeer({ ports, ctx }: { ports: Ports; ctx: ToolExecutionContext
   });
 }
 
+const PEER_INPUT_REASONS: ReadonlyMap<number, string> = new Map([
+  [400, "Check that the publishing peer label is non-empty and within the allowed length."],
+  [404, "The publishing peer was not found. Use publish_content_list_peers to find its ID."],
+  [409, "That publishing peer label is already in use. Choose a different label."],
+]);
+
+/** Keep expected route refusals actionable without exposing route bodies to the model. */
+async function withPeerInputRefusals<T>({ run }: { run: () => T | Promise<T> }): Promise<T> {
+  try {
+    return await run();
+  } catch (error) {
+    const message = error instanceof RouteRefusalError ? PEER_INPUT_REASONS.get(error.response.status) : undefined;
+    if (message) throw new ToolInputError({ message }, { cause: error });
+    throw error;
+  }
+}
+
 async function renamePeer({ ports, ctx }: { ports: Ports; ctx: ToolExecutionContext }) {
   const input = requireInputRecord({ input: ctx.input });
   const peerId = requireString({ input, key: "peerId" });
   const label = requireString({ input, key: "label" });
   ctx.signal.throwIfAborted();
-  const result = await peerUpdateRoute.handle({ input: { peerId, fields: { label } }, deps: ports, authorize: authorizePeer({ ports, ctx }) });
+  const result = await withPeerInputRefusals({ run: () => peerUpdateRoute.handle({
+    input: { peerId, fields: { label } }, deps: ports, authorize: authorizePeer({ ports, ctx }),
+  }) });
   if (!result.ok) throw new ToolInputError({ message: "Could not rename the publishing peer." });
   ctx.noteDurableChange?.();
   // The browser summary carries a masked key and full address. Chat needs only the label and status.
@@ -73,7 +93,7 @@ async function deletePeer({ ports, ctx, surfaces }: { ports: Ports; ctx: ToolExe
   } }, options);
   if (!decision.confirmed) return { deleted: false, reason: decision.reason };
   ctx.signal.throwIfAborted();
-  const result = await peerDeleteRoute.handle({ input: { peerId }, deps: ports, authorize });
+  const result = await withPeerInputRefusals({ run: () => peerDeleteRoute.handle({ input: { peerId }, deps: ports, authorize }) });
   if (!result.ok) throw new ToolInputError({ message: "Could not remove the publishing peer." });
   ctx.noteDurableChange?.();
   return { deleted: true };
