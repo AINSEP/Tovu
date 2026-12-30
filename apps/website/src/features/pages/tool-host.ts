@@ -1,6 +1,7 @@
 import { contributePagesTools, type PagesToolDeps as JiniPagesToolDeps } from "@jini-ai/cms/pages/tool-registrations";
 import type { HumanConfirmSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import { bindPageMarkupReview } from "./markup-review-store.js";
+import type { ManagedVideoDeps } from "./managed-video-embeds.js";
 import { isNonArrayRecord, type ToolRegistration } from "@jini-ai/core";
 import { htmlConsentWarning } from "@tovu/contracts/html-consent-warning";
 import type { ChangeSetRepoPort, ExecuteCommandFn, OutboxPort } from "@jini-ai/core/contracts/events";
@@ -15,7 +16,7 @@ import type { PageHtmlOperation } from "@jini-ai/core/contracts/site/page-html-s
 import { scanHtmlRegions } from "@jini-ai/vibecoding/html/node";
 import { handlesMadeAmbiguous, locateRegion, moveRegion, regionHandlesIn, replaceRegionInner, untaggedTopLevelSections } from "@jini-ai/vibecoding/html";
 
-export interface PagesToolDeps extends JiniPagesToolDeps {
+export interface PagesToolDeps extends JiniPagesToolDeps, ManagedVideoDeps {
   /** The command gateway every real assistant HTML change is recorded through (one scoped change set each). */
   executeCommand: ExecuteCommandFn;
   clock: Clock;
@@ -84,7 +85,7 @@ function warnOnPageHtmlWrite({ registration }: { registration: ToolRegistration 
 export function contributeSitePagesTools<D extends PagesToolDeps>({ readTheme }: { readTheme: ReadPageTheme<D> }, _options = {}) {
   const contribution = contributePagesTools<D>({ host: createPagesToolHost({ readTheme }) });
   return { ...contribution, build: (deps: D, surfaces?: HumanConfirmSurfaceDeps) => {
-    const review = bindPageMarkupReview({ pagesHtmlStore: deps.pagesHtmlStore, postRepo: deps.postRepo, surfaces });
+    const review = bindPageMarkupReview({ pagesHtmlStore: deps.pagesHtmlStore, postRepo: deps.postRepo, media: deps, surfaces });
     return contribution.build({ ...deps, pagesHtmlStore: review.store }, undefined)
       .map(registration => review.wrap({ registration }))
       .map(registration => warnOnPageHtmlWrite({ registration }));

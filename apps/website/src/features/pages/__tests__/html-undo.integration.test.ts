@@ -489,3 +489,31 @@ test("sqlite root: an assistant edit preserves existing video and iframe embeds 
   assert.match(String(removed.warning), /Removed 2 video or iframe embeds/);
   assert.doesNotMatch((await row(deps, input.id)).bodyHtml ?? "", /<(?:video|iframe)/);
 });
+
+test("sqlite root: an assistant edit preserves a video embedded from the Media library", async t => {
+  const deps = await sqliteRoot(t);
+  const { workspaceId } = deps;
+  const sha256 = "e".repeat(64);
+  const id = "managed-video";
+  const now = new Date(deps.clock.nowMs()).toISOString();
+  await deps.assetBlobRepo.save({ id: "studio-bytes", workspaceId, sha256, storageKey: "studio.mp4",
+    createdByPrincipal: PRINCIPAL, createdAt: now, status: "active" });
+  await deps.mediaRepo.save({ id, slug: "studio-clip", workspaceId, title: "Studio clip",
+    source: { sha256 }, alt: "", caption: "", credit: "", status: "active", createdAt: now,
+    updatedAt: now, version: 1, width: null, height: null, cssClass: null, htmlAttributes: null, captions: null });
+  assert.ok(deps.mediaContentTypeStore);
+  await deps.mediaContentTypeStore.set({ workspaceId, sha256, contentType: "video/mp4" });
+  const player = '<div data-embed-config=\'{"type":"media","slug":"studio-clip"}\'></div>';
+  const canonical = '<div data-embed-config=\'{"type":"media","id":"managed-video"}\'></div>';
+  const initial = TWO.replace("<p>A</p>", player + "<p>A</p>");
+  const version = await seedPage(deps, "p-managed-video", initial);
+  const input = { id: "p-managed-video", expectedVersion: version, regionId: "a", html: "<p>Updated</p>" };
+  await assert.rejects(() => call(deps, "pages_write_region", input),
+    { name: "ToolInputError", message: /video or iframe.*removeMediaEmbeds/ });
+  assert.equal((await row(deps, input.id)).bodyHtml, initial);
+
+  const kept = await call(deps, "pages_write_region", { ...input, html: canonical + input.html });
+  assert.equal(kept.written, true, "changing a slug reference to the same asset ID preserves the player");
+  const removed = await call(deps, "pages_write_region", { ...input, expectedVersion: kept.version, removeMediaEmbeds: true });
+  assert.match(String(removed.warning), /Removed 1 video or iframe embed/);
+});

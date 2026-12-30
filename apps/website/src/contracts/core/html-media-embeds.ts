@@ -32,19 +32,22 @@ function sourceKey(node: ReturnType<typeof htmlMediaEmbeds>[number]): string {
   return JSON.stringify([node.tagName, src, sources]);
 }
 
-/** Count occurrences so preserving one of two identical players does not hide a removal. */
-export function countRemovedMediaEmbeds({ before, after }: { before: string; after: string }, _optional = {}): number {
+/** Compare occurrences so preserving one of two identical players does not hide a removal. */
+export function countMissingMediaSources({ before, after }: { before: readonly string[]; after: readonly string[] }, _optional = {}): number {
   const available = new Map<string, number>();
-  for (const element of htmlMediaEmbeds({ html: after })) {
-    const key = sourceKey(element);
-    available.set(key, (available.get(key) ?? 0) + 1);
-  }
+  for (const key of after) available.set(key, (available.get(key) ?? 0) + 1);
   let removed = 0;
-  for (const element of htmlMediaEmbeds({ html: before })) {
-    const key = sourceKey(element);
+  for (const key of before) {
     const count = available.get(key) ?? 0;
     if (count === 0) removed++;
     else available.set(key, count - 1);
   }
   return removed;
+}
+
+export function countRemovedMediaEmbeds({ before, after }: { before: string; after: string }, _optional = {}): number {
+  return countMissingMediaSources({
+    before: htmlMediaEmbeds({ html: before }).map(sourceKey),
+    after: htmlMediaEmbeds({ html: after }).map(sourceKey),
+  });
 }

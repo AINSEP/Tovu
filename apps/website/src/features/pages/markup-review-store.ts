@@ -3,6 +3,7 @@ import { isNonArrayRecord, ToolInputError, type ToolRegistration } from "@jini-a
 import type { HumanConfirmSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import type { PagesHtmlDocumentStoreFactory, PagesHtmlDocumentStoreScope } from "@jini-ai/core/contracts/site/page-html-store";
 import type { PagesToolDeps } from "./tool-host.js";
+import { countRemovedManagedVideos, type ManagedVideoDeps } from "./managed-video-embeds.js";
 import { countRemovedMediaEmbeds } from "../../contracts/core/html-media-embeds.js";
 import { addedMarkupResources, requireMarkupApproval } from "../../contracts/core/review-authored-markup.js";
 
@@ -33,7 +34,7 @@ const PAGE_WRITES: ReadonlySet<string> = new Set(["pages_write_html", "pages_wri
  * The shared writer runs its real validation and rolls back before review. On retry its normal
  * version check still applies, and the store accepts only the exact proposed document. */
 export function bindPageMarkupReview(
-  { pagesHtmlStore, postRepo, surfaces }: { pagesHtmlStore: PagesHtmlDocumentStoreFactory; postRepo: PageRows; surfaces?: HumanConfirmSurfaceDeps },
+  { pagesHtmlStore, postRepo, media, surfaces }: { pagesHtmlStore: PagesHtmlDocumentStoreFactory; postRepo: PageRows; media: ManagedVideoDeps; surfaces?: HumanConfirmSurfaceDeps },
   _optional = {},
 ) {
   const calls = new AsyncLocalStorage<PageWriteIntent>();
@@ -41,9 +42,10 @@ export function bindPageMarkupReview(
     const document = pagesHtmlStore(scope, options);
     let before = "";
     let removed = 0;
-    const guard = ({ html }: { html: string }) => {
+    const guard = async ({ html }: { html: string }) => {
       const intent = calls.getStore();
-      removed = countRemovedMediaEmbeds({ before, after: html });
+      removed = countRemovedMediaEmbeds({ before, after: html })
+        + await countRemovedManagedVideos({ deps: media, workspaceId: scope.workspaceId, before, after: html });
       if (removed > 0 && !intent?.removeMediaEmbeds) {
         throw new ToolInputError({ message: "This edit would remove an existing video or iframe embed. Keep it in the edited HTML, or set removeMediaEmbeds: true if the person asked you to remove or replace it." });
       }
@@ -67,11 +69,11 @@ export function bindPageMarkupReview(
       ensureHtmlFormat: async (required, optional) => {
         // The authorized writer already checked the basis; the store still guards that same version.
         if (!calls.getStore()?.convertRichText) await requireExplicitConversion({ postRepo, scope });
-        guard({ html: required.seedHtml });
+        await guard({ html: required.seedHtml });
         await document.ensureHtmlFormat(required, optional);
       },
       write: async (required, optional) => {
-        guard(required);
+        await guard(required);
         await document.write(required, optional);
       },
     };
