@@ -5,15 +5,17 @@ import type { ExportReport } from "@tovu/contracts/export-report";
 import { downloadHtmlSourceEdits as sourceEdits } from "./download-html-source-edits.js";
 
 const DESTINATIONS: ReadonlySet<string> = new Set([newsletterConfirmRoute.path, newsletterUnsubscribeGetRoute.path]);
+const MEMBER_PAGES: ReadonlySet<string> = new Set(["/signin", "/account", "/forgot-password", "/reset-password"]);
 type Reference = ExportReport["droppedReferences"][number];
 type Node = ReturnType<typeof sourceEdits.elements>[number];
 
-function serverDestination({ href, base, basePath }: { href: string; base: URL; basePath?: string }, _optional = {}): string | undefined {
+/** Resolve only local destinations that cannot be served by static files. */
+export function staticServerDestination({ href, base, basePath }: { href: string; base: URL; basePath?: string }, _optional = {}): string | undefined {
   if (!URL.canParse(href, base)) return undefined;
   const url = new URL(href, base);
   if (url.origin !== base.origin) return undefined;
   const pathname = withoutExportPrefix({ url, basePath }).pathname.replace(/\/$/, "").toLowerCase();
-  return DESTINATIONS.has(pathname) ? pathname : undefined;
+  return DESTINATIONS.has(pathname) || MEMBER_PAGES.has(pathname) ? pathname : undefined;
 }
 
 /** Preserve the visible label and remove the navigation, including its private query parameters. */
@@ -34,7 +36,7 @@ export function disableStaticServerNavigation({ html, page, publicOrigin, basePa
   const edits = sourceEdits.elements({ html }).flatMap(node => {
     if (node.tagName !== "a") return [];
     const href = sourceEdits.attribute({ node, name: "href" });
-    const url = href && serverDestination({ href, base, basePath });
+    const url = href && staticServerDestination({ href, base, basePath });
     if (!url) return [];
     found.add(url);
     return disableAnchor({ node });

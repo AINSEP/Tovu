@@ -197,6 +197,25 @@ function renderTab(overrides: {
 }
 
 describe("StaticSiteTab — server form warning", () => {
+  it("warns about disabled features before a direct publish without preview", async () => {
+    const publish = vi.fn().mockResolvedValue(undefined);
+    const checkPreview = vi.fn();
+    const Tab = bindStaticSiteTabWithFormWarning({ props: { ...STATIC_SITE_TAB_PROPS, hooks: {
+      ...STATIC_SITE_TAB_PROPS.hooks,
+      useStaticExportHook: () => exportControllerFixture(),
+      useStaticPublishHook: () => publishControllerFixture({ target: "vercel", projectName: "fixture-site", publish, checkPreview }),
+      usePublishCredentialsHook: () => credentialsControllerFixture(),
+    } } });
+    const user = userEvent.setup();
+    render(<Tab />, { wrapper: FetchQueryProvider });
+
+    expect(screen.getByText(/Comments, newsletter signup, confirmation and unsubscribe, member sign-in and account actions, checkout, and the visitor assistant need a server/)).toBeVisible();
+    expect(screen.getByText(/Forms need a receiver/)).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Publish" }));
+    expect(publish).toHaveBeenCalledTimes(1);
+    expect(checkPreview).not.toHaveBeenCalled();
+  });
+
   it("names the pages whose forms will not send from the finished export", () => {
     const run = { status: "completed", startedAtIso: "t0", finishedAtIso: "t1", outputDir: "out",
       droppedReferences: [{ page: "/contact", url: "/forms/contact/submit", attribute: "action", reason: "needs-server" }] };

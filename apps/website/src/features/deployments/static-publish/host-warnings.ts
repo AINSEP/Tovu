@@ -1,45 +1,18 @@
-import { downloadForms, withoutExportPrefix } from "@jini-ai/devops/backup/site/static-download-html";
-import { disableStaticServerNavigation } from "#src/platform/html/static-server-navigation";
-import { downloadHtmlSourceEdits } from "#src/platform/html/download-html-source-edits";
+import { rewriteStaticServerActions } from "#src/platform/html/static-server-actions";
 import { appendDroppedExportReferences } from "#src/platform/html/dropped-export-references";
 import type { ExportReport } from "@tovu/contracts/export-report";
 
 /** How many broken links the publish result names before counting the rest. */
 const NAMED = 5;
 type Reference = ExportReport["droppedReferences"][number];
-type Page = ExportReport["routes"]["succeeded"][number];
-
-/** Keep the native form endpoint available for the hosting adapter to attach its receiver. */
-function hasHostedReceiverPath({ action, pageUrl, basePath }: { action: string; pageUrl: URL; basePath?: string }): boolean {
-  if (!URL.canParse(action, pageUrl)) return false;
-  const url = new URL(action, pageUrl);
-  return url.origin === pageUrl.origin && /^\/forms\/[\w-]+\/submit$/.test(withoutExportPrefix({ url, basePath }).pathname);
-}
-
-function publishPostActions({ page, report }: { page: Page; report: ExportReport }) {
-  const location = page.path || "/";
-  const pageUrl = new URL((report.basePath ?? "") + location, report.publicOrigin ?? "https://static-copy.invalid");
-  const sourceEdits: typeof downloadHtmlSourceEdits = {
-    ...downloadHtmlSourceEdits,
-    elements: (input) => downloadHtmlSourceEdits.elements(input).filter(node => {
-      if (node.tagName !== "form") return true;
-      const method = downloadHtmlSourceEdits.attribute({ node, name: "method" })?.toLowerCase();
-      const action = downloadHtmlSourceEdits.attribute({ node, name: "action" }) ?? "";
-      return method === "post" && !hasHostedReceiverPath({ action, pageUrl, basePath: report.basePath });
-    }),
-  };
-  return downloadForms({ html: page.data, page: location, publicOrigin: report.publicOrigin, sourceEdits }, { keepSignInLinks: true });
-}
 
 /** Rewrite export bytes before passing them to the hosting adapter. Its receiver only serves native forms. */
-function disablePublishPostActions({ report }: { report: ExportReport }): { report: ExportReport; actions: Reference[] } {
+function disablePublishServerActions({ report }: { report: ExportReport }): { report: ExportReport; actions: Reference[] } {
   const actions: Reference[] = [];
-  const succeeded = report.routes.succeeded.map(page => {
-    if (!/\.html$/i.test(page.outputFile)) return page;
-    const result = publishPostActions({ page, report });
-    const navigation = disableStaticServerNavigation({ html: result.html, page: page.path || "/", publicOrigin: report.publicOrigin, basePath: report.basePath });
-    actions.push(...result.removed, ...navigation.removed);
-    return page.data === navigation.html ? page : { ...page, data: navigation.html };
+  const succeeded = report.routes.succeeded.map(route => {
+    const result = rewriteStaticServerActions({ route, report }, { keepNativeForms: true });
+    actions.push(...result.removed);
+    return result.route;
   });
   if (!actions.length) return { report, actions };
   const routes = { ...report.routes, succeeded };
@@ -75,7 +48,7 @@ function brokenLinkSummary({ links }: { links: Reference[] }, _optional = {}): s
 /** The exporter as a publish run uses it. */
 export function exportForPublish<Options>({ exportSiteBound }: { exportSiteBound: (options: Options) => Promise<ExportReport> }, _optional = {}) {
   return async (options: Options) => {
-    const { report, actions } = disablePublishPostActions({ report: await exportSiteBound(options) });
+    const { report, actions } = disablePublishServerActions({ report: await exportSiteBound(options) });
     return addBrokenLinkWarning({ report }, { actions });
   };
 }

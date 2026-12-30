@@ -61,6 +61,9 @@ const SERVER_WARNINGS = [
   { attribute: "href", key: "Sign-in links on these pages will not work on a static host: {pages}" },
 ];
 
+const PUBLISH_TIMING_KEY = "This is immediately live on the public internet once it finishes — there is no draft or review step.";
+const PUBLISH_SERVER_WARNING = "Comments, newsletter signup, confirmation and unsubscribe, member sign-in and account actions, checkout, and the visitor assistant need a server and will be disabled. Forms need a receiver. The site goes live when the upload finishes.";
+
 /** Pages with a form or link that needs a server, as one comma-separated line. O(n) references. */
 function serverPages({ run, attribute }: { run: ExportRun | undefined; attribute: string }, _options = {}): string {
   const dropped = run?.droppedReferences ?? [];
@@ -86,7 +89,7 @@ export function bindStaticSiteTabWithFormWarning({ props }: { props: TabProps },
       function useReportingPublish() {
         const controller = props.hooks.useStaticPublishHook({}, { currentConnection: target => ({ id: connections.current.get(target) }) });
         useEffect(() => setPreview(controller.preview), [controller.preview]);
-        return controller;
+        return { ...controller, t: (key: string) => controller.t(key === PUBLISH_TIMING_KEY ? PUBLISH_SERVER_WARNING : key) };
       }
       const useCredentials = props.hooks.usePublishCredentialsHook;
       function useReportingCredentials(required: Parameters<typeof useCredentials>[0]) {
