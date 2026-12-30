@@ -4,7 +4,8 @@ import { newsletterUnsubscribeGetRoute } from "@jini-ai/user-management/public-h
 import type { ExportReport } from "@tovu/contracts/export-report";
 import { downloadHtmlSourceEdits as sourceEdits } from "./download-html-source-edits.js";
 
-// Account pages need a session and the admin prefix serves the running app.
+// Member account pages need a session and /admin is the running app. Sign-in links stay with the
+// download's own sign-in policy, which a publish deliberately does not apply.
 const SERVER_PAGES: ReadonlySet<string> = new Set([
   newsletterConfirmRoute.path, newsletterUnsubscribeGetRoute.path,
   "/account", "/forgot-password", "/reset-password", "/admin", "/admin/*",

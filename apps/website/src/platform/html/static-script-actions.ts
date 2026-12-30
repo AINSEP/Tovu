@@ -9,12 +9,14 @@ type Edit = sourceEdits.Edit;
 type Reference = ExportReport["droppedReferences"][number];
 type Target = Pick<Reference, "url" | "attribute">;
 type ScriptContext = { node: Node; base: URL; basePath?: string };
+/** The server address this element leads to, with the edits that stop it leading there. */
 type ScriptedControl = {
   label: string;
   targets: readonly Target[];
   disable(required: ScriptContext): Edit[];
 };
 
+/** The theme hook for a search box that asks the server. Without it the button keeps its `hidden`. */
 const SEARCH_OPENER = "data-site-search-open";
 const CHECKOUT_SCRIPT = "/commerce/checkout.js";
 
