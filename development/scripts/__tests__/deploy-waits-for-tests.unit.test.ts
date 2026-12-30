@@ -7,25 +7,35 @@ import test from 'node:test';
 import { load } from 'js-yaml';
 import { buildPlan } from '../affected-tests.js';
 import { isAncestorOfHead, lastTestedBase } from '../last-tested-base.mjs';
-import { PLANNED_SKIPS, untestedReasons } from '../wait-for-tests.mjs';
+import { completedMainTests, PLANNED_SKIPS, untestedReasons } from '../wait-for-tests.mjs';
 
 const workflows = path.resolve('.github/workflows');
 const workflow = (name: string) => load(readFileSync(path.join(workflows, name), 'utf8')) as any;
 const WAIT = 'node development/scripts/wait-for-tests.mjs';
+const CHECK_FLY = 'node development/scripts/check-fly-deploy-tests.mjs';
 const ships = (step: any) => /\bflyctl deploy\b/.test(step.run ?? '') || (step.uses?.startsWith('docker/build-push-action@') && step.with?.push === true);
 
 test('every job that deploys or publishes an image needs the job that waits for the tests', () => {
   const paths: string[] = [];
   for (const file of readdirSync(workflows).filter(name => name.endsWith('.yml'))) {
     const jobs: Record<string, any> = workflow(file).jobs ?? {};
-    const waiting = Object.keys(jobs).filter(name => jobs[name].steps?.some((step: any) => step.run === WAIT));
+    const command = file === 'fly-deploy.yml' ? CHECK_FLY : WAIT;
+    const waiting = Object.keys(jobs).filter(name => jobs[name].steps?.some((step: any) => step.run === command));
     for (const [name, job] of Object.entries(jobs)) {
       if (!job.steps?.some(ships)) continue;
       paths.push(file);
-      assert.ok([job.needs ?? []].flat().some(need => waiting.includes(need)), `${file} ${name} must need a job that runs ${WAIT}`);
-      assert.doesNotMatch(String(job.if ?? ''), /always\(\)|cancelled\(\)|failure\(\)/, `${file} ${name} must not run past a failed wait`);
+      assert.ok([job.needs ?? []].flat().some(need => waiting.includes(need)), `${file} ${name} must need a job that runs ${command}`);
+      if (file === 'fly-deploy.yml') {
+        // A manual-only prerequisite is skipped on completion events. Explicit results
+        // enforce the two gates even though the job cannot use implicit success().
+        assert.match(job.if, /^!cancelled\(\) && needs\.wait-for-tests\.result == 'success' && needs\.wait-for-tests\.outputs\.sha != '' && \(github\.event_name != 'workflow_dispatch' \|\| needs\.jini-published-typecheck\.result == 'success'\)$/);
+      } else {
+        assert.doesNotMatch(String(job.if ?? ''), /always\(\)|cancelled\(\)|failure\(\)/, `${file} ${name} must not run past a failed wait`);
+      }
     }
-    for (const name of waiting) assert.doesNotMatch(String(jobs[name].if ?? ''), /./, `${file} ${name} must never be skipped`);
+    if (file !== 'fly-deploy.yml') {
+      for (const name of waiting) assert.doesNotMatch(String(jobs[name].if ?? ''), /./, `${file} ${name} must never be skipped`);
+    }
   }
   assert.deepEqual(paths.sort(), ['fly-deploy.yml', 'publish-image.yml']);
 });
@@ -236,4 +246,72 @@ test('an API that keeps failing blocks the deploy', async () => {
   const api = fake({});
   api.getJson = async () => { throw new Error('rate limited'); };
   assert.match((await untestedReasons(api)).join(), /rate limited/);
+});
+
+test('Fly waits for completion events from all required test workflows without running a push waiter', () => {
+  const fly = workflow('fly-deploy.yml');
+  assert.deepEqual(fly.on.workflow_run, {
+    workflows: ['Test a branch', 'Jini Published Typecheck', 'CI'],
+    branches: ['main'],
+    types: ['completed'],
+  });
+  assert.match(fly.jobs['wait-for-tests'].if, /github\.event_name == 'workflow_run' && github\.event\.workflow_run\.event == 'push'/);
+  assert.match(fly.jobs['wait-for-tests'].if, /head_repository\.full_name == github\.repository/);
+  assert.match(fly.jobs['wait-for-tests'].if, /conclusion == 'success' \|\| github\.event_name == 'workflow_dispatch'$/);
+  assert.equal(fly.jobs['jini-published-typecheck'].if, "github.event_name == 'workflow_dispatch'");
+  assert.doesNotMatch(fly.jobs['wait-for-tests'].steps.map((step: any) => step.run ?? '').join(' '), /wait-for-tests\.mjs/);
+});
+
+const SHA = 'a'.repeat(40);
+const REPO = 'example/site';
+const completedPush = {
+  event: 'push', head_sha: SHA, head_branch: 'main', head_repository: { full_name: REPO },
+  run_attempt: 1, status: 'completed', conclusion: 'success',
+};
+
+function completionApi({
+  ci = {}, branch = {}, typecheck = {}, main = SHA, jobs = [job('plan')],
+}: { ci?: Partial<Run>; branch?: Partial<Run>; typecheck?: Partial<Run>; main?: string; jobs?: ReturnType<typeof job>[] } = {}) {
+  const runs = {
+    'ci.yml': { ...completedPush, id: 1, updated_at: '2026-12-15T00:01:00Z', ...ci },
+    'jini-published-typecheck.yml': { ...completedPush, id: 2, updated_at: '2026-12-15T00:02:00Z', ...typecheck },
+    'test-branch.yml': { ...completedPush, id: 3, updated_at: '2026-12-15T00:03:00Z', ...branch },
+  };
+  const reads: string[] = [];
+  const getJson = async (url: string) => {
+    reads.push(url);
+    if (url.endsWith('/git/ref/heads/main')) return { object: { sha: main } };
+    if (url.includes('/jobs?')) return { jobs, total_count: jobs.length };
+    assert.match(url, new RegExp(`head_sha=${SHA}&event=push&branch=main`));
+    const file = /workflows\/([^/]+)\/runs/.exec(url)?.[1] as keyof typeof runs;
+    return { workflow_runs: [runs[file]] };
+  };
+  return { runs, reads, getJson, repo: REPO };
+}
+
+test('an earlier completion makes one check during another test queue and the later completion can deploy', async () => {
+  const pending = completionApi({ ci: { status: 'queued', conclusion: null } });
+  assert.deepEqual(await completedMainTests({ ...pending, run: pending.runs['test-branch.yml'] }), { reasons: [] });
+  assert.equal(pending.reads.length, 4, 'one ref and three run lookups, with no polling or job reads');
+
+  const finished = completionApi();
+  const last = finished.runs['ci.yml'];
+  last.updated_at = '2026-12-15T03:00:00Z';
+  assert.deepEqual(await completedMainTests({ ...finished, run: last }), { sha: SHA, reasons: [] });
+  assert.deepEqual(await completedMainTests({ ...finished, run: finished.runs['test-branch.yml'] }), { reasons: [] });
+  assert.deepEqual(await completedMainTests({ ...finished, run: { ...last, run_attempt: 0 } }), { reasons: [] });
+});
+
+test('a failed run, skipped required job, stale SHA or foreign completion cannot deploy to Fly', async () => {
+  for (const options of [{ ci: { conclusion: 'failure' } }, { main: 'b'.repeat(40) }, { jobs: [job('coverage-integrity', 'skipped')] }]) {
+    const api = completionApi(options);
+    const result = await completedMainTests({ ...api, run: api.runs['test-branch.yml'] });
+    assert.equal(result.sha, undefined);
+    if (options.jobs) assert.match(result.reasons.join(), /ci\.yml: job coverage-integrity ended skipped/);
+  }
+  const api = completionApi();
+  for (const change of [{ event: 'pull_request' }, { head_branch: 'feature' }, { head_repository: { full_name: 'other/site' } }]) {
+    assert.deepEqual(await completedMainTests({ ...api, run: { ...api.runs['test-branch.yml'], ...change } }), { reasons: [] });
+  }
+  assert.deepEqual(api.reads, []);
 });

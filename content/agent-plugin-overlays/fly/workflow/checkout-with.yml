@@ -1,2 +1,2 @@
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ needs.wait-for-tests.outputs.sha }}

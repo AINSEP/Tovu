@@ -88,14 +88,16 @@ async function launch({ context, run, request }: { context: ClientContext; run: 
   const principalId = run.principalId;
   if (!principalId) throw new Error("assistant continuation has no principal id");
   await (optional.ensureReady ?? ensureAssistantDaemonReady)({}, {});
+  let token: string | undefined;
   const response = await fetchWithDaemonParkRecovery({ send: () => {
     const address = origins.current();
+    token = address.token;
     return send(`${address.url}/api/runs`, {
       method: "POST", headers: { ...daemonHeaders({ principalId, token: address.token }), "Content-Type": "application/json" },
       body: JSON.stringify({ ...request, runId: run.runId, idempotencyKey: run.runId }), signal: AbortSignal.timeout(10_000),
     });
   } }, optional);
-  if (!response.ok) throw new Error(`continuation rejected (${response.status})${await responseRefusalReason({ response })}`);
+  if (!response.ok) throw new Error(`continuation rejected (${response.status})${await responseRefusalReason({ response }, { exactSecrets: [token] })}`);
   await response.body?.cancel();
 }
 
@@ -105,6 +107,11 @@ async function cancel({ context, run }: { context: ClientContext; run: RunDaemon
     method: "POST", headers: { ...daemonHeaders({ principalId: run.principalId, token: address.token }), "Content-Type": "application/json" },
     body: JSON.stringify({ reason: "recovery-fence" }), signal: AbortSignal.timeout(5_000),
   });
+  // An absent run no longer needs fencing.
+  if (!response.ok && response.status !== 404) {
+    const reason = await responseRefusalReason({ response }, { exactSecrets: [address.token, run.runId, encodeURIComponent(run.runId)] });
+    throw new Error(`daemon cancellation refused (${response.status})${reason}`);
+  }
   await response.body?.cancel();
 }
 

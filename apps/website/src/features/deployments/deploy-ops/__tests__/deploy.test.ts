@@ -2,6 +2,7 @@ import { resolvePublishHistoryListLimit } from '@tovu/contracts/publish-history-
 import { InMemoryPublishHistoryStore, listPublishDestinations } from "@jini-ai/devops/deploy/site/static-publish/publish-history";
 import { loadBundledDeployTargets } from "../../deploy-targets/__tests__/bundled-deploy-targets.fixture.js";
 import assert from "node:assert/strict";
+import { createNoopObservabilityPort } from "@jini-ai/core/contracts/observability";
 import test from "node:test";
 import { runDeploy, runDeployOps } from '#src/features/deployments/deploy-ops/__tests__/ops-bindings.support';
 import { buildDeployOpsRegistrations } from "../tool-registrations.js";
@@ -193,4 +194,24 @@ test('safe workflow refusal returns started false and never records a successful
   assert.equal(result.started, false);
   assert.equal(records, 0);
   assert.deepEqual(f.calls, []);
+});
+
+test("a deploy tool dispatch records one value-free operation and distinguishes a refusal", async () => {
+  const noop = createNoopObservabilityPort({});
+  const events: unknown[] = [];
+  const observability = { ...noop, trackOperation: (input: Parameters<typeof noop.trackOperation>[0]) => {
+    events.push(input);
+    return { ...noop.trackOperation(input), end: (result: Parameters<ReturnType<typeof noop.trackOperation>["end"]>[0]) => {
+      events.push([result.outcome, result.failed]);
+    } };
+  } };
+  for (const started of [true, false]) {
+    const f = await withDeploy(async () => accepted({ started }));
+    const tool = buildDeployOpsRegistrations({ ...f.deps, observability }).find(r => r.descriptor.id === "deployment_ops_deploy")!;
+    await tool.handler(execution({ platform: "example-host", target: "shop", ref: "main" }));
+  }
+  assert.deepEqual(events, [
+    { name: "site.deploy" }, ["started", false],
+    { name: "site.deploy" }, ["refused", true],
+  ]);
 });

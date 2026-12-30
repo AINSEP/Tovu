@@ -28,11 +28,8 @@ import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
  * ADR-059 Decision 3 (AMENDED): `assistant-transport-ag-ui.ts` now drives a real `@ag-ui/client`
  * `HttpAgent` rather than hand-parsing SSE frames itself. Several of this file's assertions reflect
  * real behavior found by reading that package's compiled source (not guessed): the request body is
- * a real `RunAgentInput` (every message needs an `id`, `agentId` rides in `forwardedProps`, not a
- * top-level field), HTTP error messages come from the package's own `runHttpRequest` in the format
- * `HTTP <status>: <body>`, and a body-read failure while fetching error detail surfaces the RAW
- * rejection unwrapped (no status prefix) — a real behavior difference from the old hand-rolled
- * fallback, not preserved for compatibility.
+ * a real `RunAgentInput` (every message needs an `id`, and `agentId` rides in `forwardedProps`).
+ * Refused HTTP responses go through the host's bounded refusal reader.
  *
  * ADR-059 Decision 6 names one case as a required regression: the interruption sequence (text ->
  * tool_use -> text again) must round-trip through the real AG-UI wire frames without the second
@@ -403,7 +400,7 @@ describe("startAgUiRun — request shape", () => {
     expect(JSON.parse(init.body as string).forwardedProps).toEqual({ frontendBindToken: "current-token", frontendTabId: "current-tab" });
   });
 
-  test("a non-ok response reports the HTTP status and raw detail at the diagnostic sink", async () => {
+  test("a non-ok response reports the HTTP status and safe plain-text reason at the diagnostic sink", async () => {
     fetchMock = vi.fn(async () => new Response("agent daemon rejected the run", { status: 502 }));
     vi.stubGlobal("fetch", fetchMock);
 
@@ -453,7 +450,7 @@ describe("startAgUiRun — request shape", () => {
     expect(record).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ error: expect.objectContaining({ message: "HTTP 500: " }), operation: "chat.stream" }));
   });
 
-  test("a non-ok response whose body stream errors while reading detail reports the raw read error without a status", async () => {
+  test("a non-ok response whose body stream errors keeps the HTTP status and redacted read cause", async () => {
     const brokenBody = new ReadableStream<Uint8Array>({
       start(controller) {
         controller.error(new Error("body read failed"));
@@ -466,7 +463,8 @@ describe("startAgUiRun — request shape", () => {
     const failure = await client.startAgUiRun({ input: { history: HISTORY, signal: new AbortController().signal }, handlers: handlers() }, {}).then(() => undefined, (error: unknown) => error);
     expect(failure).toBeInstanceOf(Error);
     expect(failure).toHaveProperty("message", REPORTED_CONNECTION_FAILURE);
-    expect(record).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ error: expect.objectContaining({ message: "body read failed" }), operation: "chat.stream" }));
+    expect(failure).toHaveProperty("status", 503);
+    expect(record).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ error: expect.objectContaining({ message: "HTTP 503: The site response could not be read. body read failed" }), operation: "chat.stream" }));
   });
 
   test("mints a timestamp-based fallback id when crypto.randomUUID is unavailable", async () => {
@@ -1100,3 +1098,38 @@ describe("an AG-UI attachment reaches the selected agent (client wire)", () => {
   });
 });
 
+
+test("AG-UI rejection records bounded reason, status and the upstream incident reference", async () => {
+  const errorId = "ERR-ABCD-EF01-2345-6789";
+  const hidden = "fixture-only-value";
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({
+    error: { code: "UPSTREAM_UNAVAILABLE", message: `The agent is unavailable. password=${hidden}`, details: { errorId } },
+    diagnostic: "response body must not be copied",
+  }, { status: 503 })));
+  try {
+    const { client, record } = recordingAgUiClient();
+    const failure = await client.startAgUiRun({ input: { history: HISTORY, signal: new AbortController().signal }, handlers: handlers() }, {}).catch((error: unknown) => error);
+    expect(failure).toHaveProperty("status", 503);
+    const recorded = record.mock.calls as unknown as Array<[{ error: Error }]>;
+    const detail = recorded[0]?.[0].error;
+    expect(detail?.message).toMatch(/HTTP 503: UPSTREAM_UNAVAILABLE: The agent is unavailable/);
+    expect(detail?.message).toContain(errorId);
+    expect(detail?.message).not.toContain(hidden);
+    expect(detail?.message).not.toContain("response body must not be copied");
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+test("the normal AG-UI transport displays the server's recorded incident ID", async () => {
+  const errorId = "ERR-ABCD-EF01-2345-6789";
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({
+    error: { code: "UPSTREAM_UNAVAILABLE", message: "The agent could not start.", details: { errorId } },
+  }, { status: 503 })));
+  try {
+    await expect(agUiRunClient.startAgUiRun({ input: { history: HISTORY, signal: new AbortController().signal }, handlers: handlers() }, {}))
+      .rejects.toMatchObject({ status: 503, message: `The assistant connection stopped. Send the message again. (error ${errorId})` });
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

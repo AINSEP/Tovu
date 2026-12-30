@@ -4,6 +4,8 @@
  */
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { HttpAgent } from "@ag-ui/client";
+import { httpRefusalReason, readHttpRefusal } from "@tovu/contracts/http-refusal";
+import { redactAdminErrorText } from "./admin-http/request";
 import { createAgUiApprovalRunClient, type AcceptedAgUiRun, type AgUiDurableLocalCliBinding, type AgUiRunClient } from "@jini-ai/chat/transports/ag-ui";
 import type { AgUiApprovalPoster } from "@jini-ai/chat/core/assistant-client/ag-ui-approval-relay";
 import type { RunHandlers } from "@jini-ai/chat/core";
@@ -79,6 +81,22 @@ function adminAgUiDurableBinding({ ports }: { ports: AdminAgUiDurablePorts }, _o
   };
 }
 
+/** Leave successful event streams with HttpAgent. An HTTP refusal uses the common error
+ * decoder before HttpAgent can hand the raw response body to its diagnostic sink. */
+const fetchAdminAgUi: typeof fetch = async (url, init) => {
+  const response = await fetch(url, { ...init, credentials: "same-origin" });
+  if (response.ok) return response;
+  const failure = await readHttpRefusal({ response }, {
+    signal: init?.signal ?? undefined, plainText: response.headers.get("content-type")?.startsWith("text/plain"),
+  });
+  const reason = httpRefusalReason(failure);
+  const readCause = failure.cause instanceof Error ? redactAdminErrorText({ text: failure.cause.message }) : "";
+  const diagnostic = failure.problem === "unreadable"
+    ? ["The site response could not be read.", readCause].filter(Boolean).join(" ") : reason;
+  throw Object.assign(new Error(`HTTP ${failure.status}: ${diagnostic}`),
+    { status: failure.status, code: failure.code, errorId: failure.errorId });
+};
+
 /** Bind the dock's wire endpoint, owned run ports, and user-facing approval copy. */
 export function createAdminAgUiRunClient(
   { durable }: { durable: AdminAgUiDurablePorts },
@@ -92,7 +110,7 @@ export function createAdminAgUiRunClient(
       customEventNames: CUSTOM_EVENT_NAMES,
       mintId: uniqueId,
       createAgent: ({ url, threadId }) => new HttpAgent({
-        url, threadId, fetch: (url, init) => fetch(url, { ...init, credentials: "same-origin" }),
+        url, threadId, fetch: fetchAdminAgUi,
       }),
       durableLocalCli: adminAgUiDurableBinding({ ports: durable }, {}),
     },

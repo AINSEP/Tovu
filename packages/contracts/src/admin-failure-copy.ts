@@ -59,6 +59,31 @@ export const ADMIN_FAILURE_VOCABULARY = {
     workspaces: { singular: 'workspace', plural: 'workspaces' },
   },
   operations: {
+    'GET fs-files/folder-picker': {
+      message: 'The folder chooser’s availability could not be checked.',
+      action: 'Reload the chat to check again. Copy details and report this problem if it still fails.',
+      step: 'Check folder chooser',
+    },
+    'POST fs-files/folder-picker': {
+      message: 'The folder chooser could not be opened.',
+      action: 'Try opening the chooser again. Copy details and report this problem if it still fails.',
+      step: 'Open folder chooser',
+    },
+    'GET fs-files/custom-root': {
+      message: 'The current file access folder could not be loaded.',
+      action: 'Try loading the folder setting again. Copy details and report this problem if it still fails.',
+      step: 'Load file access folder',
+    },
+    'PUT fs-files/custom-root': {
+      message: 'The file access folder could not be saved.',
+      action: 'Check the current folder setting before saving again. Copy details and report this problem if it still fails.',
+      step: 'Save file access folder',
+    },
+    'DELETE fs-files/custom-root': {
+      message: 'Clearing the file access folder could not be confirmed.',
+      action: 'Check the current folder setting before clearing it again. Copy details and report this problem if it still fails.',
+      step: 'Clear file access folder',
+    },
     // The browser sign-in link is a GET only because a browser opens it; it starts the same OAuth
     // connect operation as `POST oauth/connect`, so it reports that operation, not a list load.
     'GET mcp-servers/:serverId/oauth/sign-in': {

@@ -7,6 +7,7 @@ import { siteKeySourcesForSiteDir } from '#src/features/webhooks/site-key-read-b
 import type { PublishHistoryStore } from '@jini-ai/devops/deploy/site/static-publish/publish-history';
 import type { OperatorLocaleDeps } from '@jini-ai/core/contracts/headless/plugin-host';
 import type { AuthorizeFn } from '@jini-ai/core/contracts/events';
+import type { ObservabilityPort } from '@jini-ai/core/contracts/observability';
 import { issueCredentialSetup } from '#src/contracts/core/tool-failure-diagnostics';
 import { makeCredentialedRequest, resolveRequestTarget, listCustomCredentials, allowedOriginsFor, type CredentialedRequestDeps } from '#src/features/custom-credentials/index';
 import { classifyCredentialedRequestError } from '@jini-ai/integrations/custom-credentials/credential-ports';
@@ -15,6 +16,7 @@ import type { DeployOpsRegistry, DeployOpsRuntime, WaitClock } from '@jini-ai/de
 import { confirmingLandings } from './confirm-landing.js';
 export interface DeployOpsToolDeps extends OperatorLocaleDeps {
   authorize: AuthorizeFn;
+  observability?: ObservabilityPort;
   /** Shared site ledger, injected by production; optional for credential-only consumers. */
   publishHistoryStore?: PublishHistoryStore;
   workspaceId: string;

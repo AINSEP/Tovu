@@ -61,7 +61,7 @@ async function postChatClose({ principalId, body }: { principalId: string; body:
     body: JSON.stringify(body), signal: AbortSignal.timeout(10_000),
   });
   if (response.ok) return null;
-  return `chat close refused (${response.status})${await responseRefusalReason({ response })}`;
+  return `chat close refused (${response.status})${await responseRefusalReason({ response }, { exactSecrets: [assistantDaemonToken({}, {}), principalId] })}`;
 }
 
 export async function closeAssistantChat({ conversationId, principalId }: { conversationId: string; principalId: string }, optional: Pick<DaemonCallOptions, "isReady"> = {}): Promise<void> {

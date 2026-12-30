@@ -208,13 +208,17 @@ test("todo-1495: unmatched requests log the minted response id and a fixed route
   }]);
 });
 
-test("the default binding logs one completion line for a failed request", async (t) => {
+test("the default binding logs one structured completion for a failed request", async (t) => {
   t.mock.method(performance, "now", () => 0);
   const info = t.mock.method(console, "info", () => {});
   const baseUrl = await startTestServer(buildTestApp(createNoopObservabilityPort({})), t);
   const res = await fetch(`${baseUrl}/error`, { method: "POST", headers: { "x-request-id": "default-logger" } });
   await res.text();
-  assert.deepEqual(info.mock.calls.map(call => call.arguments), [["http 500 POST /error 0ms req=default-logger"]]);
+  assert.equal(info.mock.callCount(), 1);
+  assert.deepEqual(JSON.parse(String(info.mock.calls[0]?.arguments[0])), {
+    event: "http.request", level: "info", errorCode: null, message: "http 500 POST /error 0ms req=default-logger",
+    meta: { requestId: "default-logger", method: "POST", routePattern: "/error", statusCode: 500, durationMs: 0 },
+  });
 });
 
 for (const scenario of [
@@ -256,7 +260,10 @@ for (const scenario of [
       `[@jini-ai/http-kit] internal error (GET /boom, correlationId=${body.error.requestId})`, "Error",
     ]]);
     assert.ok(!JSON.stringify(error.mock.calls.map(call => call.arguments)).includes("handler failed"), "the message must not reach the log line");
-    assert.deepEqual(info.mock.calls.map(call => call.arguments), [["http 500 GET /boom 10ms req=failed-request"]]);
+    assert.deepEqual(info.mock.calls.map(call => JSON.parse(String(call.arguments[0]))), [{
+      event: "http.request", level: "info", errorCode: null, message: "http 500 GET /boom 10ms req=failed-request",
+      meta: { requestId: "failed-request", method: "GET", routePattern: "/boom", statusCode: 500, durationMs: 10 },
+    }]);
   });
 }
 
@@ -301,9 +308,11 @@ for (const scenario of [
       input: { method: "GET", path: "http" },
       outcome: { statusCode: scenario.statusCode, routePattern: "/admin/:asset" },
     }]);
-    assert.deepEqual(info.mock.calls.map(call => call.arguments), scenario.logged ? [[
-      `http ${scenario.statusCode} GET /admin/:asset ${scenario.durationMs}ms req=policy-request`,
-    ]] : []);
+    assert.deepEqual(info.mock.calls.map(call => JSON.parse(String(call.arguments[0]))), scenario.logged ? [{
+      event: "http.request", level: "info", errorCode: null,
+      message: `http ${scenario.statusCode} GET /admin/:asset ${scenario.durationMs}ms req=policy-request`,
+      meta: { requestId: "policy-request", method: "GET", routePattern: "/admin/:asset", statusCode: scenario.statusCode, durationMs: scenario.durationMs },
+    }] : []);
   });
 }
 

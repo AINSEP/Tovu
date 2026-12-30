@@ -48,7 +48,7 @@ function presentationGetDeps({ deps }: { deps: ContentRouteDeps }, _optional: Re
     findStoredTheme: ({ id }: { id: string }) => findStoredTheme({ themes: deps.themes, id }),
     isPackageShippedTheme: ({ manifest }: { manifest: { id: string; tier: string } }) => isPackageShippedTheme({ manifest, packageThemesRoot: deps.packageThemesDir }),
     // Captures of each theme's own render where this site can take them (see `routes/themes/preview.ts`).
-    previewCapturesEnabled: () => deps.siteBinding !== undefined && themePreviewServiceForHost({ binding: deps.siteBinding }) !== undefined,
+    previewCapturesEnabled: () => deps.siteBinding !== undefined && themePreviewServiceForHost({ binding: deps.siteBinding }, { tracker: deps.tracker }) !== undefined,
     themeCardPreviewUrl: ({ theme, capturesEnabled }: { theme: { dir: string; id: string; tier: string }; capturesEnabled: boolean }) =>
       themeCardPreviewUrl({ theme, workspaceId: deps.workspaceId }, { capturesEnabled }),
     toPresentationResponse: presentationResponse,
@@ -62,7 +62,9 @@ function presentationGetDeps({ deps }: { deps: ContentRouteDeps }, _optional: Re
  * two cannot be mounted apart (and the route table keeps its order).
  */
 export const registerAdminPresentationGetRoute: ContentRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
-  registerAdminThemePreviewRoute({ errors, app, deps });
+  registerAdminThemePreviewRoute({ errors, app, deps }, {
+    previewServiceForHost: required => themePreviewServiceForHost(required, { tracker: deps.tracker }),
+  });
   mountAdminJsonRoute({ errors, app, spec: presentationGetRoute, deps: presentationGetDeps({ deps }) }, adminRouteMountOptions({ operation: "routes/presentation/get", authorization: "direct" }));
 };
 

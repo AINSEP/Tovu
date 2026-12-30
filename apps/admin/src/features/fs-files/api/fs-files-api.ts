@@ -9,7 +9,16 @@ import { WORKSPACE_ID } from "@jini-ai/admin/shell/lib/admin-http/config";
 import { ApiError, authenticatedAdminRequest } from "../../../lib/admin-http/request";
 
 /** The admin API calls of the fs-files feature. */
-export const fsFilesApi = createFsFilesApi({ request: authenticatedAdminRequest, workspaceId: WORKSPACE_ID }, {});
+export const fsFilesApi = createFsFilesApi({
+  workspaceId: WORKSPACE_ID,
+  request: (required, optional = {}) => {
+    if (required.method !== "POST" || required.path !== `/workspaces/${WORKSPACE_ID}/fs-files/folder-picker`) {
+      return authenticatedAdminRequest(required, optional);
+    }
+    // The chooser closes when the person makes a choice. An untimed signal keeps the usual session transport.
+    return authenticatedAdminRequest(required, { ...optional, signal: optional.signal ?? new AbortController().signal });
+  },
+});
 
 /** The server offers its folder dialog only to a loopback address (the dialog opens on its own screen)
  * and answers 404 elsewhere, so a hosted admin does not ask. A rejection hides the button. */

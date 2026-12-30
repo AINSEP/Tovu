@@ -104,7 +104,7 @@ function resolveSitesPorts({ deps, sitesWorkspace }: { deps: AdminSitesDeps; sit
     warmServer: warmSiteServerForHost({ binding: deps.siteBinding, workspaceId: deps.workspaceId }),
     // HTTP sends its JSON response before the timer fires; only chat needs a reply grace period.
     devRestart: deps.devRestart === undefined ? devRestartPortFromEnv({ delayMs: 0 }) : deps.devRestart,
-    sitePreviews: deps.sitePreviews === undefined ? sitePreviewServiceForHost({ binding: deps.siteBinding }) : deps.sitePreviews ?? undefined,
+    sitePreviews: deps.sitePreviews === undefined ? sitePreviewServiceForHost({ binding: deps.siteBinding }, { tracker: deps.tracker }) : deps.sitePreviews ?? undefined,
     sitesWorkspace,
   };
 }
