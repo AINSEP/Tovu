@@ -184,10 +184,22 @@ for (const [label, makeRoot] of ROOTS) {
     assert.equal((await row(deps, "p-reg")).bodyHtml, TWO);
   });
 
+  test(`${label}: an HTML edit cannot implicitly convert a saved rich-text page`, async (t) => {
+    const deps = await makeRoot(t);
+    const version = await seedPage(deps, "p-rich-text");
+    const before = await row(deps, "p-rich-text");
+    await assert.rejects(
+      () => call(deps, "pages_write_html", { id: "p-rich-text", html: NEXT, expectedVersion: version }),
+      { name: "ToolInputError", message: /rich text.*convertRichText/s },
+    );
+    assert.deepEqual(await row(deps, "p-rich-text"), before);
+    assert.deepEqual(await pageHtmlSets(deps), []);
+  });
+
   test(`${label}: a first full HTML write preserves the prior doc for scoped undo`, async (t) => {
     const deps = await makeRoot(t);
     const version = await seedPage(deps, "p-doc");
-    const written = await call(deps, "pages_write_html", { id: "p-doc", html: NEXT, expectedVersion: version });
+    const written = await call(deps, "pages_write_html", { id: "p-doc", html: NEXT, expectedVersion: version, convertRichText: true });
     assert.equal((await row(deps, "p-doc")).bodyFormat, "html");
     assert.equal((await call(deps, "change_sets_revert", { changeSetId: written.changeSetId })).reverted, true);
     const after = await row(deps, "p-doc");

@@ -1,7 +1,7 @@
 import { contributePagesTools, type PagesToolDeps as JiniPagesToolDeps } from "@jini-ai/cms/pages/tool-registrations";
 import type { HumanConfirmSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import { bindPageMarkupReview } from "./markup-review-store.js";
-import type { ToolRegistration } from "@jini-ai/core";
+import { isNonArrayRecord, type ToolRegistration } from "@jini-ai/core";
 import { htmlConsentWarning } from "@tovu/contracts/html-consent-warning";
 import type { ChangeSetRepoPort, ExecuteCommandFn, OutboxPort } from "@jini-ai/core/contracts/events";
 import type { Clock, IdGenerator } from "@jini-ai/core/primitives";
@@ -33,7 +33,18 @@ export type PageTheme = { id: string; tokens: unknown; tokensLight: unknown };
  *  (`features/theme`'s `readPageTheme`); composition hands it in, so pages never resolves themes itself. */
 export type ReadPageTheme<D> = (required: { deps: D }) => Promise<PageTheme | null>;
 
-export const pagesAgentToolCatalog = createPagesAgentToolCatalog({ editHtmlPermission: PAGES_EDIT_HTML_PERMISSION, authoringContract: PAGE_HTML_CONTRACT, editGuidance: ASSISTANT_CONTENT_EDIT_GUIDANCE });
+export const pagesAgentToolCatalog = createPagesAgentToolCatalog({
+  editHtmlPermission: PAGES_EDIT_HTML_PERMISSION, authoringContract: PAGE_HTML_CONTRACT, editGuidance: ASSISTANT_CONTENT_EDIT_GUIDANCE,
+}).map((tool) => {
+  const properties = { value: tool.inputSchema?.properties };
+  if (tool.name !== "pages_write_html" || !isNonArrayRecord(properties)) return tool;
+  return { ...tool,
+    description: tool.description + " For a page with saved rich text, pass convertRichText: true only when the person asks to convert it to HTML.",
+    inputSchema: { ...tool.inputSchema, properties: { ...properties.value,
+      convertRichText: { type: "boolean", description: "Set true only for an explicit request to convert a page with saved rich text into HTML. An empty page does not need this flag." },
+    } },
+  };
+});
 
 /** Short, HTML-free summaries: change-set summaries are listed to the model and to History. */
 const SUMMARY: Readonly<Record<PageHtmlOperation, string>> = {
@@ -70,7 +81,7 @@ function warnOnPageHtmlWrite({ registration }: { registration: ToolRegistration 
 export function contributeSitePagesTools<D extends PagesToolDeps>({ readTheme }: { readTheme: ReadPageTheme<D> }, _options = {}) {
   const contribution = contributePagesTools<D>({ host: createPagesToolHost({ readTheme }) });
   return { ...contribution, build: (deps: D, surfaces?: HumanConfirmSurfaceDeps) => {
-    const review = bindPageMarkupReview({ pagesHtmlStore: deps.pagesHtmlStore, surfaces });
+    const review = bindPageMarkupReview({ pagesHtmlStore: deps.pagesHtmlStore, postRepo: deps.postRepo, surfaces });
     return contribution.build({ ...deps, pagesHtmlStore: review.store }, undefined)
       .map(registration => review.wrap({ registration }))
       .map(registration => warnOnPageHtmlWrite({ registration }));
