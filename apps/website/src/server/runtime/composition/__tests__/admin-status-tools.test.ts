@@ -673,3 +673,52 @@ test("chat can register, rename, retype and deprecate a site setting definition 
   const saved = await deps.settingsRepo.findDefinitionBySettingId({ settingId: active.settingId, version: active.version });
   assert.equal(saved?.status, "deprecated");
 });
+
+test("creating and rotating a named publish peer use the existing private credential exchange", async () => {
+  const { call, deps, principalId, surfaceExchanges } = await harness();
+  const create = "publish_content_create_peer";
+  const rotate = "publish_content_rotate_peer_key";
+  const target = { label: "Preview destination", baseUrl: "https://preview.example.test", remoteWorkspaceId: "preview-workspace" };
+  const submitted = crypto.randomUUID();
+  const noCard = { emitSurface: async () => assert.fail("the tool must refuse before opening a card") };
+  await assert.rejects(() => call(create, "nobody", target, noCard), /publish_content\.apply/);
+  await assert.rejects(() => call(create, principalId, { ...target, apiKey: submitted }, noCard), /apiKey/);
+  const answer = (token: string | null, beforeAnswer: () => void | Promise<void>) => {
+    let seen = false;
+    return { emitSurface: async (surface: unknown) => {
+      assert.equal(JSON.stringify(surface).includes(submitted), false);
+      if (seen) return;
+      seen = true;
+      await beforeAnswer();
+      const params = token === null ? { __dismissed: true } : { token };
+      const binding = { exchangeId: "exchange-1", principalId, params };
+      assert.equal(surfaceExchanges.deliver(binding, { toolId: create }).ok, false);
+      assert.equal(surfaceExchanges.deliver(binding, { toolId: "credential_save" }).ok, true);
+    } };
+  };
+  const empty = async () => { assert.deepEqual(await deps.publishContentPeerRepo.listByWorkspace({ workspaceId: deps.workspaceId }), []); };
+  const cancelled = await call(create, principalId, target, answer(null, empty));
+  assert.equal(cancelled.status, "cancelled");
+  await empty();
+  const result = await call(create, principalId, target, answer(submitted, empty));
+  assert.deepEqual(Object.keys(result.peer).sort(), ["hasSavedKey", "id", "label"]);
+  assert.equal(result.peer.label, target.label);
+  const address = { workspaceId: deps.workspaceId, id: result.peer.id };
+  const original = await deps.publishContentPeerRepo.findById(address);
+  assert.ok(original?.sealed);
+  const next = await call(rotate, principalId, { peerId: address.id }, answer(crypto.randomUUID(), async () => {
+    assert.deepEqual(await deps.publishContentPeerRepo.findById(address), original);
+  }));
+  assert.deepEqual(next.peer, result.peer);
+  const updated = await deps.publishContentPeerRepo.findById(address);
+  assert.ok(updated?.sealed);
+  assert.notDeepEqual(updated.sealed, original.sealed);
+  assert.equal(updated.baseUrl, original.baseUrl);
+
+  const stale = await call(rotate, principalId, { peerId: address.id }, answer(crypto.randomUUID(), async () => {
+    await call("publish_content_rename_peer", principalId, { peerId: address.id, label: "Renamed while open" });
+  }));
+  assert.equal(stale.status, "failed");
+  assert.match(stale.reason, /changed while/);
+  assert.deepEqual((await deps.publishContentPeerRepo.findById(address))?.sealed, updated.sealed);
+});

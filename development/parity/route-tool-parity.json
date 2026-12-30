@@ -1210,8 +1210,10 @@
       ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/publish-content/peers": {
-      "gap": "no tool adds a named publish peer with its own credential (publish_content_connect covers only the live destination)",
-      "issue": "TOVU-PARITY-POST-PUBLISH-CONTENT-PEERS"
+      "tools": [
+        "publish_content_create_peer"
+      ],
+      "note": "The operator enters the key through the existing secure credential exchange."
     },
     "DELETE /api/admin/v1/workspaces/:workspaceId/publish-content/peers/:peerId": {
       "tools": [
@@ -1219,9 +1221,11 @@
       ]
     },
     "PATCH /api/admin/v1/workspaces/:workspaceId/publish-content/peers/:peerId": {
-      "gap": "Changing the peer connection and stored credential still needs the protected admin form.",
-      "note": "Rename is available through publish_content_rename_peer.",
-      "issue": "TOVU-PARITY-PATCH-PUBLISH-CONTENT-PEERS-PEERID"
+      "tools": [
+        "publish_content_rename_peer",
+        "publish_content_rotate_peer_key"
+      ],
+      "note": "The rotation form binds the replacement key to the current destination. Changing the address or remote workspace uses the protected admin API."
     },
     "POST /api/admin/v1/workspaces/:workspaceId/publish-content/peers/:peerId/pull": {
       "tools": [

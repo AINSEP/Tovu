@@ -310,6 +310,14 @@ export const chatConversationMetadata = {
 } as const satisfies ToolMetadataById;
 
 export const namedPublishPeerMetadata = {
+  publish_content_create_peer: {
+    search: { keywords: "add named destination peer manual setup staging content publishing", queries: ["Set up another site as a destination for my content."] },
+    approval: { class: "edit", confirmation: "direct", input: "human-form" },
+  },
+  publish_content_rotate_peer_key: {
+    search: { keywords: "rotate replace publishing peer API credential staging destination", queries: ["I have a new API key for the staging destination."] },
+    approval: { class: "edit", confirmation: "direct", input: "human-form" },
+  },
   publish_content_rename_peer: {
     search: { keywords: "rename named publishing peer destination label", queries: ["Rename my staging peer."] },
     approval: { class: "edit", confirmation: "direct" },

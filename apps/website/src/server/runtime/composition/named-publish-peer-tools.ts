@@ -6,15 +6,26 @@ import { peerDeleteRoute, peerUpdateRoute } from "@jini-ai/cms/admin-http/routes
 import type { ChatDeleteSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import { createToolHumanConfirmer } from "#src/assistant/tool-approval-policy";
 import { namedPublishPeerMetadata } from "#src/contracts/core/tool-metadata/admin-parity";
+import { requestPeerCredential } from "./publish-peer-credential-card.js";
 import { namedPeerMutationPorts } from "./modules/publish-content-transport.js";
 
 const DOMAIN = "publish-peer-management";
+const CREATE = "publish_content_create_peer";
+const ROTATE = "publish_content_rotate_peer_key";
 const RENAME = "publish_content_rename_peer";
 const DELETE = "publish_content_delete_peer";
 const PERMISSION = "publish_content.apply";
 const selector = { peerId: { type: "string", description: "The peer ID shown by publish_content_list_peers." } } as const;
-const risk: DerivedRiskByToolId = new Map([[RENAME, "mutates-durable-state"], [DELETE, "deletes-durable-state"]]);
+const risk: DerivedRiskByToolId = new Map([[CREATE, "mutates-durable-state"], [ROTATE, "mutates-durable-state"], [RENAME, "mutates-durable-state"], [DELETE, "deletes-durable-state"]]);
 export const namedPublishPeerCatalog = indexCatalogById<AgentToolDefinition>({ catalog: [
+  { name: CREATE, description: "Add a named content publishing peer such as a staging site. Provide its label, base URL and remote workspace ID. The operator enters the publishing API key in the secure credential form. Use publish_content_connect for the keyless live destination handshake.",
+    authorization: { permission: PERMISSION }, sideEffects: "mutates-durable-state",
+    inputSchema: { type: "object", additionalProperties: false, required: ["label", "baseUrl", "remoteWorkspaceId"], properties: {
+      label: { type: "string" }, baseUrl: { type: "string" }, remoteWorkspaceId: { type: "string" },
+    } }, inputExample: { label: "Staging", baseUrl: "https://staging.example.test", remoteWorkspaceId: "staging-site" } },
+  { name: ROTATE, description: "Replace the API key stored for a named publishing peer. Pass its peerId from publish_content_list_peers and let the operator enter the replacement key in the secure credential form. The address and workspace stay fixed.",
+    authorization: { permission: PERMISSION }, sideEffects: "mutates-durable-state",
+    inputSchema: { type: "object", additionalProperties: false, required: ["peerId"], properties: selector }, inputExample: { peerId: "example-peer" } },
   { name: RENAME, description: "Change the label of a named publishing peer. Its saved credential and address stay in place.",
     authorization: { permission: PERMISSION }, sideEffects: "mutates-durable-state",
     inputSchema: { type: "object", additionalProperties: false, required: ["peerId", "label"], properties: { ...selector, label: { type: "string" } } },
@@ -70,7 +81,11 @@ export function contributeNamedPublishPeerTools(_required = {}, _optional = {}):
     const ports = namedPeerMutationPorts({ deps });
     return buildDomainRegistrations({
       domain: DOMAIN, catalogModule: "server/runtime/composition/named-publish-peer-tools.ts", catalog: namedPublishPeerCatalog, metadata: namedPublishPeerMetadata, derivedRisk: risk,
-      handlers: { [RENAME]: ctx => renamePeer({ ports, ctx }), [DELETE]: (ctx, options) => deletePeer({ ports, ctx, surfaces }, options) },
+      handlers: {
+        [CREATE]: (ctx, options) => requestPeerCredential({ deps, surfaces, ctx, mode: "create", authorize: authorizePeer({ ports, ctx }) }, options),
+        [ROTATE]: (ctx, options) => requestPeerCredential({ deps, surfaces, ctx, mode: "rotate", authorize: authorizePeer({ ports, ctx }) }, options),
+        [RENAME]: ctx => renamePeer({ ports, ctx }), [DELETE]: (ctx, options) => deletePeer({ ports, ctx, surfaces }, options),
+      },
     });
   } };
 }
