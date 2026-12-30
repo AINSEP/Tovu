@@ -69,6 +69,8 @@ export const LOCAL_CLI_AGENT_SETTING = { namespace: EXECUTION_NAMESPACE, key: "l
  * real user-entered cap.
  */
 const MAX_TOKENS_UNSET_SENTINEL = 0;
+/** The provider APIs a saved setting may name; the first is the default. */
+const BYOK_PROTOCOLS = ["anthropic", "openai", "azure", "google"] as const;
 
 type ExecutionSettingKey =
   | "mode"
@@ -96,7 +98,7 @@ const EXECUTION_DEFINITIONS: readonly SettingDefinitionSpec<ExecutionSettingKey>
   { key: "mode", schema: { type: "enum", values: ["local-cli", "byok"] }, defaultValue: "local-cli" },
   {
     key: "byok.protocol",
-    schema: { type: "enum", values: ["anthropic", "openai", "azure", "google"] },
+    schema: { type: "enum", values: [...BYOK_PROTOCOLS] },
     defaultValue: "anthropic",
   },
   // `null` selects the custom/manual endpoint rather than a preset (mirrors
@@ -239,7 +241,7 @@ async function readExecutionPreference({ deps, principalId, key }: ExecutionPref
 }
 
 function providerProtocol(value: unknown): ByokProviderSettings["protocol"] {
-  return value === "openai" || value === "google" || value === "azure" ? value : "anthropic";
+  return BYOK_PROTOCOLS.find(protocol => protocol === value) ?? BYOK_PROTOCOLS[0];
 }
 
 /** An absent preference reads as the built-in engine, including sites whose ledger predates it. */

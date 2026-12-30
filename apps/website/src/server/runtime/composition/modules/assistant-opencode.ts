@@ -21,7 +21,7 @@ const WORKER_ENTRY = fileURLToPath(new URL(import.meta.url.endsWith(".ts")
 const INSTALL_MESSAGE = "Reinstall the Tovu desktop app or install the OpenCode 1.19.6 packages for your local Tovu installation.";
 const STARTUP_MESSAGE = `OpenCode could not start. ${INSTALL_MESSAGE}`;
 const HELPER_STOP_GRACE_MS = 10_000;
-const AZURE_MESSAGE = "Use the built-in engine for Azure OpenAI deployments.";
+const AZURE_MESSAGE = "Use the built-in engine for Azure deployments.";
 
 function helperEnvironment({ home }: { home: string }): NodeJS.ProcessEnv {
   const env = process.env;
