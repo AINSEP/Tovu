@@ -91,7 +91,8 @@ yet: a separately editable excerpt remains future work.
   returned `version`. Keep stable `data-agent-element="<handle>"` and `data-agent-role="region"`
   attributes on top-level sections. In a batch, count the page only when that item has `ok: true`
   and `result.written === true`. Report `written: false` and tool errors as not imported. Re-read
-  and reconcile before retrying. Report warnings separately.
+  and reconcile before retrying. Report warnings separately. List each video or iframe embed
+  you could not preserve in the completion report, with its source page and the reason it was omitted.
 
 ## 6. Body conversion (HTML → TipTap document)
 

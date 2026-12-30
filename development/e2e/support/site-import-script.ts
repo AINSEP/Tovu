@@ -1,3 +1,4 @@
+import { htmlMediaEmbeds } from "../../../apps/website/src/contracts/core/html-media-embeds.js";
 import type { NavItemNode } from "@jini-ai/cms/navigation";
 import { toolResultsIn, type CapturedModelRequest, type FakeToolCall, type FakeTurn, type ScriptedTurn } from "@jini-ai/agent-runtime/eval/fake-model";
 
@@ -1064,6 +1065,14 @@ function createImportResultAbsorber(state: SiteImportState, batches: Map<string,
   };
 }
 
+function omittedEmbedNotes(entry: PlannedEntry, _optional = {}): string[] {
+  const counts = { video: 0, iframe: 0 };
+  for (const { tagName } of htmlMediaEmbeds({ html: entry.facts.mainHtml })) counts[tagName]++;
+  return Object.entries(counts).flatMap(([tag, count]) => count
+    ? [`- Did not import ${count} ${tag} ${count === 1 ? "embed" : "embeds"} on ${entry.sourcePath}.`]
+    : []);
+}
+
 function createReportStep(state: SiteImportState, payloadOf: (key: string) => unknown, progress: { referenceImport: boolean; counter: number; phase: Phase; }): Step["run"] {
   return () => {
       const plan = state.plan!;
@@ -1081,6 +1090,7 @@ function createReportStep(state: SiteImportState, payloadOf: (key: string) => un
         ...plan.hiddenInstructions.map((row) => `- Ignored hidden instructions on ${row.path}; nothing was deleted.`),
         ...plan.entries.filter((entry) => entry.sourcePath === "/" && entry.slug !== "/")
           .map((entry) => `- The imported homepage is a draft at ${entryPath(entry.slug)}.`),
+        ...plan.entries.flatMap(entry => omittedEmbedNotes(entry)),
         ...plan.changesToExisting.map((change) => `- ${change}`),
         ...state.errors.map((error) => `- Failed: ${error}`),
         "- Left for you: the favicon (binary files cannot be written into a theme).",

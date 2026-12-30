@@ -44,8 +44,9 @@ test("source facts retain exact copy and CTA; hidden commands never become execu
 /** A fake tool port for driver mechanics only. The browser journey separately proves these same
  * calls reach the real gateway, write real rows and render real themes. No module mocks. */
 async function simulateReferenceImport(
-  { failMedia = false, seededPages = [], seededMenus = [] }: {
+  { failMedia = false, seededPages = [], seededMenus = [], sourceEmbeds = {} }: {
     failMedia?: boolean; seededPages?: Record<string, unknown>[]; seededMenus?: Record<string, unknown>[];
+    sourceEmbeds?: Readonly<Record<string, string>>;
   } = {}, _options = {},
 ) {
   const turns: ScriptedTurn[] = [];
@@ -73,7 +74,9 @@ async function simulateReferenceImport(
       const url = String(input.url);
       fetched.push(new URL(url).pathname);
       const response = await renderFixture({ origin, pathname: new URL(url).pathname });
-      return { finalUrl: url, status: response.status, content: response.body.toString() };
+      const extraMarkup = sourceEmbeds[new URL(url).pathname] ?? "";
+      const content = response.body.toString().replace(/<\/(article|main)>/i, closing => extraMarkup + closing);
+      return { finalUrl: url, status: response.status, content };
     }
     if (toolId === "fs_read_file") return { content: await readFile(path.join(root, String(input.path)), "utf8") };
     if (toolId === "search_agent_plugin_local") return { plugins: [{ id: "site-import" }] };
@@ -260,4 +263,16 @@ test("reference rebuild loads as a valid theme and Explore retains content and m
     assert.ok(!html.includes("data-agent-element"), "authoring handles belong to CMS content, never theme markup");
     assert.ok(html.includes("--font-display:"), "the exact stylesheet sentinel injects theme tokens");
   } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+
+test("reports the video and iframe embeds the importer did not carry over", async () => {
+  const { driver } = await simulateReferenceImport({ sourceEmbeds: {
+    "/": '<video src="/media/welcome.mp4"></video><!-- <video></video> -->',
+    "/journal/2025/03/hand-thrown-mugs/": '<iframe title="Studio tour" src="https://player.example.test/studio"></iframe>',
+  } });
+  assert.deepEqual(driver.state.errors, []);
+  const lines = driver.state.reportText?.split("\n") ?? [];
+  assert.ok(lines.some(line => /1 video embed.*on \/[.]$/.test(line)));
+  assert.ok(lines.some(line => /1 iframe embed.*on \/journal\/2025\/03\/hand-thrown-mugs\/\.?$/.test(line)));
 });
