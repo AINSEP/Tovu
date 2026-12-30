@@ -23,11 +23,11 @@ async function seeded(): Promise<InMemoryPublishHistoryStore> {
   return store;
 }
 
-async function get(store: InMemoryPublishHistoryStore, granted: string[]) {
+async function get(store: InMemoryPublishHistoryStore, granted: string[], { commitSha }: { commitSha?: string } = {}) {
   const app = express();
   registerAdminDeployHistoryRoute({ errors: createRouteIncidentReporter().errors, app, deps: {
     workspaceId: WS, publishHistoryStore: store, authorize: async ({ permission }) => ({ allowed: granted.includes(permission), reason: "no_grant" }),
-  } });
+  } }, { commitSha });
   const { res, capture } = createCapturingResponse();
   res.locals.principal = { id: "owner" };
   await extractRouteHandler(app, "get", PATH)({ query: {}, params: { workspaceId: WS } }, res);
@@ -39,6 +39,17 @@ test("deploy history lists only deploys, newest first, as accepted rather than l
   assert.equal(reply.statusCode, 200);
   const { deploys } = reply.jsonBody as { deploys: Array<Record<string, unknown>> };
   assert.deepEqual(deploys.map(row => [row.projectName, row.status, "reachable" in row]), [["second", "accepted", false], ["first", "accepted", false]]);
+});
+
+test("deploy history returns the booted build ledger and the current process commit", async () => {
+  const commitSha = "b".repeat(40);
+  const bootedBuilds = [{ commitSha: "a".repeat(40), publishedAt: "2026-12-02T00:00:00.000Z" }];
+  const store = Object.assign(await seeded(), { listBootedBuilds: async () => bootedBuilds });
+  const reply = await get(store, ["system.read"], { commitSha });
+  assert.equal(reply.statusCode, 200);
+  const body = reply.jsonBody as { bootedBuilds: unknown; runningBuild: unknown };
+  assert.deepEqual(body.bootedBuilds, bootedBuilds);
+  assert.deepEqual(body.runningBuild, { commitSha });
 });
 
 test("deploy history needs system.read", async () => {

@@ -130,3 +130,17 @@ test("list: newest first, workspace-isolated, optionally target-scoped, and limi
   const otherWorkspace = await store.list({ workspaceId: OTHER_WORKSPACE });
   assert.deepEqual(otherWorkspace.map((r) => r.url), ["other-workspace-row"]);
 });
+
+
+test("booted builds are scoped to the site, deduplicate restarts, and record a rollback", async () => {
+  const store = new SqlitePublishHistoryStore({ store: openSeededDb() });
+  const first = "a".repeat(40);
+  const next = "b".repeat(40);
+  for (const [index, commitSha] of [first, first, next, first].entries()) {
+    await store.recordBootedBuild({ workspaceId: WORKSPACE, commitSha, publishedAt: new Date(Date.UTC(2026, 11, 1, 0, index)).toISOString() });
+  }
+  const builds = await store.listBootedBuilds({ workspaceId: WORKSPACE });
+  assert.deepEqual(builds.map(({ commitSha }) => commitSha), [first, next, first], "each new running build, including a rollback, is recorded once");
+  assert.deepEqual(await store.listBootedBuilds({ workspaceId: OTHER_WORKSPACE }), [], "another site's history is separate");
+  assert.deepEqual(await store.list({ workspaceId: WORKSPACE }), [], "generic host destination history stays compatible");
+});

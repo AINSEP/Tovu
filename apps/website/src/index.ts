@@ -28,6 +28,7 @@ import { runBootLifecycle } from "./server/runtime/lifecycle/boot-lifecycle.js";
 import { buildBootModules, logCriticalBootFailures } from "./server/runtime/boot/bootstrap.js";
 import { warnOnStoredDefaultOwnerPassword } from "./server/runtime/boot/default-owner-password-warning.js";
 import { agentDaemonWanted } from "./server/runtime/boot/agent-daemon-wanted.js";
+import { recordSiteDeployment } from "./server/runtime/boot/site-deployment-history.js";
 import { prepareSiteHttpServing } from "./server/runtime/boot/site-http-readiness.js";
 import { awaitSiteBootReadiness } from "./server/runtime/boot/site-boot-readiness.js";
 import { checkContentDbSchema } from "./server/runtime/boot/content-db-schema-guard.js";
@@ -413,6 +414,7 @@ async function main(): Promise<void> {
     void shutdownLocalSiteHosts({}).catch((error: unknown) => console.error("[local-sites] Could not shut down local site hosts", describeErrorForLog({ err: error })));
   });
   startingHandler.attach(app);
+  await recordSiteDeployment({ deps });
   siteRetention?.listenerReady();
 
   // Forwards Vite's HMR WebSocket through this server's own `upgrade` event when

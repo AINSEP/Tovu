@@ -20,8 +20,14 @@ export interface DeployHistoryRow {
   deploymentId?: string;
 }
 
+export interface DeployHistory {
+  deploys: DeployHistoryRow[];
+  bootedBuilds?: { commitSha: string; publishedAt: string }[];
+  runningBuild?: { commitSha: string };
+}
+
 /** The admin API calls of the deployment feature, over this host's requests. */
 export const deploymentApi = {
   ...createDeploymentApi({ request, authenticatedRequest: authenticatedAdminRequest, workspaceId: WORKSPACE_ID }),
-  listDeployHistory: () => request<{ deploys: DeployHistoryRow[] }>({ path: `/workspaces/${WORKSPACE_ID}/system/deploy-history` }),
+  listDeployHistory: () => request<DeployHistory>({ path: `/workspaces/${WORKSPACE_ID}/system/deploy-history` }),
 };
