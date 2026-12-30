@@ -24,3 +24,11 @@ export const REQUEST_POLICY_PERMISSION_REMOVAL_CAPABILITY = {
   risk: "write",
   surface: "session",
 } as const satisfies CapabilityDef;
+
+export const OPEN_USER_PASSWORD_RESET_CAPABILITY = {
+  id: "admin.open_user_password_reset",
+  description: "Open the Users screen's secure reset-password form for the selected person. Open Users first and pass the principalId from the user list. The person enters and submits the new password in the form. Returns that input is required.",
+  inputSchema: { type: "object", properties: { principalId: { type: "string" } }, required: ["principalId"], additionalProperties: false },
+  risk: "write",
+  surface: "session",
+} as const satisfies CapabilityDef;

@@ -10,8 +10,7 @@
       "note": "The newly issued bearer secret is shown once to the authenticated operator. Principal preparation and token revocation are tracked separately."
     },
     "POST /api/admin/v1/api-keys/:id/revoke": {
-      "gap": "no tool revokes an API key",
-      "issue": "TOVU-PARITY-POST-API-KEYS-ID-REVOKE"
+      "chatless": "intentional:API key revocation immediately invalidates a credential and removes its grants. The admin-session-only route has no existing chat confirmation for this action."
     },
     "POST /api/admin/v1/api-keys/principals": {
       "tools": [
@@ -395,8 +394,12 @@
       ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/assistant/execution/test-connection": {
-      "gap": "No tool tests the selected provider using the saved credential. Pasting a new bearer key is separately human-only.",
-      "issue": "TOVU-PARITY-POST-ASSISTANT-EXECUTION-TEST-CONNECTION"
+      "chatless": "human-act",
+      "reason": "The connection test sends a model completion that may incur a provider charge. Run the existing Test connection action on the AI Assistant screen.",
+      "assistedBy": [
+        "assistant_admin_screen_link",
+        "assistant_list_saved_provider_models"
+      ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/assistant/settings": {
       "tools": [
@@ -1944,8 +1947,11 @@
       ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/users/:principalId/reset-password": {
-      "gap": "no tool resets another user's password (needs an in-chat secret form so the password never reaches the model)",
-      "issue": "TOVU-PARITY-POST-USERS-PRINCIPALID-RESET-PASSWORD"
+      "chatless": "human-act",
+      "reason": "The operator types and submits the new password in the existing private Users form.",
+      "assistedBy": [
+        "admin.open_user_password_reset"
+      ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/users/:principalId/roles": {
       "tools": [
@@ -2779,6 +2785,12 @@
       "surface": "frontend",
       "watch": "ineligible"
     },
+    "frontend:admin.open_user_password_reset": {
+      "toolId": "admin.open_user_password_reset",
+      "input": { "principalId": "editor-user" },
+      "surface": "frontend",
+      "watch": "ineligible"
+    },
     "frontend:admin.request_policy_permission_removal": {
       "toolId": "admin.request_policy_permission_removal",
       "input": { "policyId": "editorial-policy", "policyPermissionId": "post-write-grant" },
@@ -3186,9 +3198,13 @@
     "request:features/ai-assistant/api/ai-assistant-api.ts|POST|/workspaces/${WORKSPACE_ID}/assistant/execution/test-connection|4f53cda18c2b#stored-credential": {
       "transport": "legacy",
       "action": "Test provider connection using the stored credential",
-      "gap": "No tool tests the selected provider using the saved credential. Pasting a new bearer key is separately human-only.",
-      "issue": "TOVU-PARITY-POST-ASSISTANT-EXECUTION-TEST-CONNECTION",
-      "watch": "protected-needs-binding"
+      "chatless": "human-act",
+      "reason": "The connection test sends a model completion that may incur a provider charge. Run the existing Test connection action on the AI Assistant screen.",
+      "assistedBy": [
+        "assistant_admin_screen_link",
+        "assistant_list_saved_provider_models"
+      ],
+      "watch": "ineligible"
     },
     "request:features/ai-assistant/api/ai-assistant-api.ts|POST|/workspaces/${WORKSPACE_ID}/system/assistant-daemon/restart|4f53cda18c2b": {
       "transport": "legacy",

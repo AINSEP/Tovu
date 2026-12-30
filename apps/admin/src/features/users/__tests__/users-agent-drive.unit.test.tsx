@@ -1,3 +1,4 @@
+import { buildAdminCapabilityExecutors } from "@/lib/admin-capability-executors";
 import { useState, type SetStateAction } from "react";
 import { act, fireEvent, render, screen, waitFor } from "@/__tests__/fetch-query-render";
 import { describe, expect, it, vi } from "vitest";
@@ -368,4 +369,35 @@ describe("account-management controls are agent-drivable, like the rest of the p
     await executePageCapability({ driver, capabilityId: "page.click", input: { handle: "users-delete-cancel" } });
     expect(controller.setConfirmingDelete).toHaveBeenCalledWith(null);
   });
+});
+
+it("chat opens the existing private password reset form for an eligible user only", async () => {
+  const eligible: AdminIdentityUser = {
+    principalId: "eligible-user", workspaceId: "ws-1", username: "example-editor", status: "active",
+    createdAt: "2026-09-01T00:00:00.000Z", roleIds: [], policyIds: [],
+  };
+  const protectedUser = { ...eligible, principalId: "protected-user", username: "example-protected" };
+  const confirmResetPassword = vi.fn(async () => {});
+  function useController() {
+    const [resetPasswordFor, setResetPasswordFor] = useState<AdminIdentityUser | null>(null);
+    return usersController({ users: [eligible, protectedUser], resetPasswordFor, setResetPasswordFor,
+      openResetPassword: setResetPasswordFor, confirmResetPassword,
+      rowCapabilities: user => ({ canResetPassword: user.principalId === eligible.principalId, canDelete: false, canDisable: false, canEnable: false }),
+    });
+  }
+  const { container } = render(<Users useUsersHook={useController} />);
+  const execute = buildAdminCapabilityExecutors({ contentEl: null })["admin."];
+  if (!execute) throw new Error("Expected an admin capability executor.");
+  const request = (principalId: string) => execute("admin.open_user_password_reset", { principalId });
+  await expect(request(protectedUser.principalId)).rejects.toThrow(/not available/);
+  expect(screen.queryByRole("dialog")).toBeNull();
+  await act(async () => {
+    await expect(request(eligible.principalId)).resolves.toEqual({ status: "input-required", principalId: eligible.principalId });
+  });
+  expect(await screen.findByRole("dialog", { name: "Reset password?" })).toHaveTextContent(eligible.username);
+  const secureField = container.querySelector("#users-reset-password-input");
+  expect(secureField).toHaveAttribute("data-agent-private");
+  expect(secureField).toHaveValue("");
+  await userEvent.setup().click(screen.getByRole("button", { name: "Cancel" }));
+  expect(confirmResetPassword).not.toHaveBeenCalled();
 });

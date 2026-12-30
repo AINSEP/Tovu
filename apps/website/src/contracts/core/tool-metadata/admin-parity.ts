@@ -95,6 +95,10 @@ export const mediaProviderDeleteMetadata = {
  * is the write. page.batch (from @jini-ai/daemon) only runs those page steps in order, and each step
  * keeps its own approval. NEEDS-JINI: move these into `@jini-ai/core/tool-metadata/frontend-control`. */
 export const pageVerbMetadata = {
+  "admin.open_user_password_reset": {
+    search: { keywords: "reset account password another user open private password form" },
+    approval: { class: "edit", confirmation: "direct" },
+  },
   "admin.request_policy_permission_removal": {
     search: { keywords: "remove revoke access permission grant custom policy row" },
     approval: { class: "edit", confirmation: "direct" },
