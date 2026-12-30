@@ -123,6 +123,7 @@ export const BYOK_TURN_PATH = "/api/admin/v1/assistant/byok-turn";
  */
 interface AssistantByokModuleHandle extends ServerModuleHandle {
   readonly toolSurface: AdminCommandSurface;
+  readonly shutdownNativeApiTurns: (required: Record<string, never>, optional?: Record<string, never>) => Promise<void>;
   readonly shutdownDesktopSiteTools: (required: Record<string, never>, optional?: Record<string, never>) => Promise<void>;
   /** Mounts the agent daemon's tool RPC over `toolSurface` (`assistant-tool-exec.ts`). */
   readonly registerToolExecRoutes: (required: { readonly router: InternalRouteTarget }) => void;
@@ -290,6 +291,11 @@ function byokModuleHandle({ localAccess, context, serverFederation, lowerByokToo
   return {
     name: "assistant-byok",
     toolSurface: resolvedToolSurface,
+    shutdownNativeApiTurns: async (_required, _optional = {}) => {
+      const native = [...context.liveToolRuns.values()].filter(run => run.agentId === LOCAL_BYOK_HARNESS);
+      for (const run of native) run.abort.abort();
+      await Promise.all(native.map(run => run.done));
+    },
     shutdownDesktopSiteTools: async (_required, _optional = {}) => { await desktopTools?.close({}); },
     activateServerFederation: ({ router }) => {
       routeDeps.externalMcpAdmissions = serverFederation.admissions;

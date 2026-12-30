@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
 import type { ChildProcess } from "node:child_process";
+import { orFallback } from "@jini-ai/core/errors/idioms";
 import { redactSecrets } from "@jini-ai/core/redaction";
 import { launchChild } from "@jini-ai/platform/process";
 import { createAgentHarnessByokTurn, type AgentHarnessByokRequest } from "@jini-ai/daemon/http";
@@ -19,6 +20,7 @@ const WORKER_ENTRY = fileURLToPath(new URL(import.meta.url.endsWith(".ts")
   ? "./assistant-opencode-worker.ts" : "./assistant-opencode-worker.js", import.meta.url));
 const INSTALL_MESSAGE = "Reinstall the Tovu desktop app or install the OpenCode 1.19.6 packages for your local Tovu installation.";
 const STARTUP_MESSAGE = `OpenCode could not start. ${INSTALL_MESSAGE}`;
+const HELPER_STOP_GRACE_MS = 10_000;
 const AZURE_MESSAGE = "Use the built-in engine for Azure OpenAI deployments.";
 
 function helperEnvironment({ home }: { home: string }): NodeJS.ProcessEnv {
@@ -63,8 +65,8 @@ function reportStartupFailure({ turn, message }: { turn: ByokExecutionInput; mes
 
 type HelperOptions = { turn: ByokExecutionInput; cwd: string; mcp: Awaited<ReturnType<typeof openByokMcp>> };
 
-function observeHelper({ child, turn, binding, events, cwd }: HelperOptions & {
-  child: ChildProcess; binding: AgentHarnessBinding; events: AgentHarnessTurn;
+function observeHelper({ child, turn, binding, events, cwd, expectExit }: HelperOptions & {
+  child: ChildProcess; binding: AgentHarnessBinding; events: AgentHarnessTurn; expectExit: () => void;
 }) {
   let result: AgentHarnessResult = { reason: "error" };
   const nativeApproval = async (proposal: Extract<WorkerOutput, { type: "delete" }>["proposal"]) => {
@@ -79,7 +81,7 @@ function observeHelper({ child, turn, binding, events, cwd }: HelperOptions & {
   const receive = (message: WorkerOutput) => {
     if (message.type === "delete") return void nativeApproval(message.proposal);
     if (message.type === "event") events.onEvent?.(message.event);
-    else result = message.result;
+    else { result = message.result; expectExit(); }
   };
   child.on("message", receive);
   return () => {
@@ -97,22 +99,48 @@ function helperRequest({ turn, binding, events, mcp }: HelperOptions & { binding
   };
 }
 
+function watchHelperExit({ stopTree, onFailure }: {
+  stopTree: ReturnType<typeof launchChild>["stop"];
+  onFailure: ByokExecutionInput["onFailure"];
+}) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let stopping: Promise<void> | undefined;
+  return {
+    arm: () => {
+      // The native process can still be waiting for readiness when Stop arrives.
+      timer ??= setTimeout(() => {
+        stopping = orFallback({ work: () => stopTree(), fallback: undefined, step: "Stop the assistant process tree" }, {
+          observe: ({ error }) => onFailure({ error }),
+        });
+      }, HELPER_STOP_GRACE_MS);
+    },
+    clear: async () => {
+      clearTimeout(timer);
+      await stopping;
+    },
+  };
+}
+
 async function runHelper(options: HelperOptions & { binding: AgentHarnessBinding; events: AgentHarnessTurn }) {
   const { turn, cwd } = options;
-  const { child, exited } = launchChild({ command: process.execPath, args: [WORKER_ENTRY], cwd, env: helperEnvironment({ home: cwd }),
+  const { child, exited, stop: stopTree } = launchChild({ command: process.execPath, args: [WORKER_ENTRY], cwd, env: helperEnvironment({ home: cwd }),
     stdio: ["ignore", "ignore", "ignore", "ipc"],
   }, { wrapper: "sibling" });
-  const outcome = observeHelper({ child, ...options });
-  const stop = () => send(child, { type: "stop" });
+  const watchdog = watchHelperExit({ stopTree, onFailure: turn.onFailure });
+  const outcome = observeHelper({ child, ...options, expectExit: watchdog.arm });
+  const stop = () => { watchdog.arm(); send(child, { type: "stop" }); };
   const { signal } = turn.abort;
   signal.addEventListener("abort", stop, { once: true });
+  child.once("disconnect", watchdog.arm);
   try {
-    if (signal.aborted) { if (child.connected) child.disconnect(); }
+    if (signal.aborted) stop();
     else send(child, helperRequest(options));
     await exited;
     return outcome();
   } finally {
     signal.removeEventListener("abort", stop);
+    child.off("disconnect", watchdog.arm);
+    await watchdog.clear();
   }
 }
 

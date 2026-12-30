@@ -39,19 +39,32 @@ async function run({ binding, turn, system, mcp }: Start) {
   let result: AgentHarnessResult;
   try { result = await harness.run({ ...turn, signal: abort.signal, onEvent: event => send({ type: "event", event }) }); }
   finally { await harness.dispose?.(); }
-  send({ type: "result", result });
+  return result;
 }
 
-process.on("disconnect", () => abort.abort());
+function finish(result: AgentHarnessResult) {
+  // Let the final IPC frame flush before exiting, even if native handles remain open.
+  if (process.connected && process.send) process.send({ type: "result", result }, () => process.exit(0));
+  else process.exit(0);
+}
+
+let running = false;
+process.on("disconnect", () => {
+  if (!running) process.exit(0);
+  abort.abort();
+});
 process.on("message", (message: WorkerInput) => {
-  if (message.type === "stop") abort.abort();
-  if (message.type === "start") {
-    void orFallback({ work: () => run(message), fallback: undefined, step: "Run the isolated assistant" }, {
+  if (message.type === "stop") {
+    if (!running) return finish({ reason: "cancelled" });
+    abort.abort();
+  }
+  if (message.type === "start" && !running) {
+    running = true;
+    void orFallback({ work: () => run(message), fallback: { reason: "error" } as const, step: "Run the isolated assistant" }, {
       observe: ({ error }) => {
         // The parent owns the turn's redacting reporter and terminal response.
         send({ type: "event", event: { event: "agent", payload: { type: "error", message: error instanceof Error ? error.message : "OpenCode execution failed." } } });
-        send({ type: "result", result: { reason: "error" } });
       },
-    }).finally(() => { if (process.connected) process.disconnect?.(); });
+    }).then(finish);
   }
 });
