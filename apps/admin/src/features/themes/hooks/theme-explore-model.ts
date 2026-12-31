@@ -1,5 +1,61 @@
 import { isOpenFileLoaded } from "./theme-explore-open-file.hooks";
-import type { ThemeExploreFile, ThemeExploreView } from "./use-theme-explore.hooks";
+import type { ThemeFileGroup } from "../api/themes-api.types";
+import type { ThemePageSlugCollision } from "@jini-ai/admin/pages/hooks/theme-pages-port.hooks";
+
+export type ThemeExploreView = "preview" | "html";
+
+/** One entry in the Explore file list. */
+export interface ThemeExploreFile {
+  /** Path relative to the theme root, e.g. `pages/about.html` or `css/styles.css`. */
+  path: string;
+  /** What to show in the list. */
+  label: string;
+  kind: ThemeFileGroup;
+  /** Whether the raw source can be fetched/displayed as text at all. False only for binary assets
+   *  (images, fonts) — `readFileSync(…, "utf8")` on those returns mojibake. Independent of
+   *  `editable`: a script is readable (you can look at it) but not editable (you can't save it). */
+  readable: boolean;
+  /** Whether the file can be SAVED — false for binaries (which are also not `readable`) and for
+   *  read-only groups (`script`, `other`) even though those stay `readable`. 2026-08-11: this used
+   *  to be the same flag as `readable` (`editable`), which meant "make scripts read-only" had no way
+   *  to also keep them viewable without a bigger change than the ask called for — splitting the two
+   *  concepts is what unblocks that. */
+  editable: boolean;
+  /** Inherited bundled template source; the loader supplies it read-only. */
+  inherited?: boolean;
+  /** False for files the author added, which have no original to restore from. */
+  resettable: boolean;
+  /**
+   * Whether the file's bytes differ from its catalog original — `null` exactly when `resettable` is
+   * false, since with no original there is nothing to be modified FROM. Straight from the server's
+   * byte comparison (`explore.ts`'s `describeThemeFile`), so a CRLF-only difference counts. Decides
+   * whether Reset is offered ({@link canResetThemeFile}) and whether the file list marks the file
+   * ({@link isThemeFileModified}).
+   */
+  modified: boolean | null;
+  /**
+   * Whether this file is currently a publicly reachable page — `null` for every file the question
+   * does not apply to at all (every non-page file, plus a page that is `index`/`404` or a declared
+   * Post/Page template shell), so the publish-row control (`ThemeExplore.tsx`) can tell "no publish
+   * state for this file" apart from an actual off state, the same `readable`/`editable` split
+   * pattern this file already uses for a different pair of questions. `true`/`false` for a real
+   * standalone page, straight from the server's own `isStandaloneThemePage` — this can never drift
+   * from what public routing actually does.
+   */
+  published: boolean | null;
+  /**
+   * The live content record occupying this page's own slug, or `null` for every file `published`
+   * is also `null` for (same candidate-page gate) plus a real candidate page with no such record.
+   *
+   * A page can read `published: true` here and STILL not be what a visitor gets — or read
+   * `published: false` and still resolve to someone ELSE's content — because
+   * `resolveMarketingPageOrOverride` (`server/inbound/public-http/routes/site/pages.ts`) lets a live
+   * Post/Page row at the same slug win independent of this toggle. `ThemeExplorePublishToggle`
+   * surfaces this as its own warning precisely BECAUSE toggling this switch does not, by itself,
+   * determine what a visitor sees at this URL.
+   */
+  collidingContent: ThemePageSlugCollision | null;
+}
 
 /** The editor state a content-refresh read of the open file is checked against (see
  *  {@link shouldAdoptRefreshedText}). */

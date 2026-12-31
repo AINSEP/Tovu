@@ -1,11 +1,10 @@
 import {
   hasSameLoadedBuffer, isSameOpenFile, isUnchangedOpenSource, readPathFor, refreshableOpenFilePath,
-  requestedSelectionMove, shouldAdoptRefreshedText, shouldAwaitFileText, type OpenFileSnapshot, type SelectionHoldSnapshot,
+  requestedSelectionMove, shouldAdoptRefreshedText, shouldAwaitFileText, type OpenFileSnapshot, type SelectionHoldSnapshot, type ThemeExploreFile, type ThemeExploreView,
 } from "./theme-explore-model";
 export {
-  requestedSelectionMove, shouldAdoptRefreshedText, shouldAwaitFileText, type RequestedSelectionMove, type SelectionHoldSnapshot,
+  requestedSelectionMove, shouldAdoptRefreshedText, shouldAwaitFileText, type RequestedSelectionMove, type SelectionHoldSnapshot, type ThemeExploreFile, type ThemeExploreView,
 } from "./theme-explore-model";
-import type { ThemePageSlugCollision } from "@jini-ai/admin/pages/hooks/theme-pages-port.hooks";
 import { useFetchQuery, useFetchMutation, useCachedLoader } from "@jini-ai/ui/fetch-query";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
@@ -55,61 +54,6 @@ import { lockedIdentityChangeReason, renameErrorMessage, resetErrorMessage, tran
  * refresh the file list and, when nothing is unsaved, the open file's text. The list follows added,
  * removed and renamed files; a dirty buffer survives even if its file was removed externally.
  */
-
-export type ThemeExploreView = "preview" | "html";
-
-/** One entry in the Explore file list. */
-export interface ThemeExploreFile {
-  /** Path relative to the theme root, e.g. `pages/about.html` or `css/styles.css`. */
-  path: string;
-  /** What to show in the list. */
-  label: string;
-  kind: ThemeFileGroup;
-  /** Whether the raw source can be fetched/displayed as text at all. False only for binary assets
-   *  (images, fonts) — `readFileSync(…, "utf8")` on those returns mojibake. Independent of
-   *  `editable`: a script is readable (you can look at it) but not editable (you can't save it). */
-  readable: boolean;
-  /** Whether the file can be SAVED — false for binaries (which are also not `readable`) and for
-   *  read-only groups (`script`, `other`) even though those stay `readable`. 2026-08-11: this used
-   *  to be the same flag as `readable` (`editable`), which meant "make scripts read-only" had no way
-   *  to also keep them viewable without a bigger change than the ask called for — splitting the two
-   *  concepts is what unblocks that. */
-  editable: boolean;
-  /** Inherited bundled template source; the loader supplies it read-only. */
-  inherited?: boolean;
-  /** False for files the author added, which have no original to restore from. */
-  resettable: boolean;
-  /**
-   * Whether the file's bytes differ from its catalog original — `null` exactly when `resettable` is
-   * false, since with no original there is nothing to be modified FROM. Straight from the server's
-   * byte comparison (`explore.ts`'s `describeThemeFile`), so a CRLF-only difference counts. Decides
-   * whether Reset is offered ({@link canResetThemeFile}) and whether the file list marks the file
-   * ({@link isThemeFileModified}).
-   */
-  modified: boolean | null;
-  /**
-   * Whether this file is currently a publicly reachable page — `null` for every file the question
-   * does not apply to at all (every non-page file, plus a page that is `index`/`404` or a declared
-   * Post/Page template shell), so the publish-row control (`ThemeExplore.tsx`) can tell "no publish
-   * state for this file" apart from an actual off state, the same `readable`/`editable` split
-   * pattern this file already uses for a different pair of questions. `true`/`false` for a real
-   * standalone page, straight from the server's own `isStandaloneThemePage` — this can never drift
-   * from what public routing actually does.
-   */
-  published: boolean | null;
-  /**
-   * The live content record occupying this page's own slug, or `null` for every file `published`
-   * is also `null` for (same candidate-page gate) plus a real candidate page with no such record.
-   *
-   * A page can read `published: true` here and STILL not be what a visitor gets — or read
-   * `published: false` and still resolve to someone ELSE's content — because
-   * `resolveMarketingPageOrOverride` (`server/inbound/public-http/routes/site/pages.ts`) lets a live
-   * Post/Page row at the same slug win independent of this toggle. `ThemeExplorePublishToggle`
-   * surfaces this as its own warning precisely BECAUSE toggling this switch does not, by itself,
-   * determine what a visitor sees at this URL.
-   */
-  collidingContent: ThemePageSlugCollision | null;
-}
 
 /** Heading order for the file list — most-edited first, generated/vendored/catch-all last. */
 export const THEME_FILE_GROUPS: ReadonlyArray<{ key: ThemeFileGroup; label: string }> = [
@@ -743,7 +687,8 @@ export function useThemeExplore(
   // plain `useRef`, not `copyingPath`, because the read-then-write has to be synchronous to be safe
   // against exactly that same-tick case.
   const copyingRef = useRef(false);
-  const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
+  const [deleteRequest, setDeleteTarget] = useState<{ themeId: string; path: string } | null>(null);
+  const deleteTarget = deleteRequest?.themeId === themeId ? deleteRequest.path : null;
   const [deleting, setDeleting] = useState(false);
   const [publishing, setPublishing] = useState(false);
   // `t` as of the last commit, for every toast below. Effects and settlements read it here rather than
@@ -1276,9 +1221,9 @@ export function useThemeExplore(
         return;
       }
       setError(null);
-      setDeleteTarget(path);
+      setDeleteTarget({ themeId, path });
     },
-    [files, detail]
+    [files, detail, themeId]
   );
 
   const closeDeleteConfirm = useCallback(() => setDeleteTarget(null), []);
@@ -1301,6 +1246,7 @@ export function useThemeExplore(
     setError(null);
     try {
       await write.mutate({ input: () => port.deleteThemeFile({ themeId: themeId, path: path }) }) as Awaited<ReturnType<typeof port.deleteThemeFile>>;
+      if (openFileRef.current.themeId !== themeId) return;
       modifiedRefreshSettlement.next();
       // The file is gone from here on, whatever the re-read says — see `refetchAfterMutation`. The
       // dialog closes and the notice says so; a failed re-read drops the file from the list locally
@@ -1309,6 +1255,7 @@ export function useThemeExplore(
       setPendingSelection(null);
       setNotice(translateWith({ t: tRef.current, key: "Deleted {file}", token: "file", value: path }));
       const refetched = await refetchAfterMutation({ themeId, port: cachedReads, t: tRef.current });
+      if (openFileRef.current.themeId !== themeId) return;
       const next = refetched.ok ? refetched : { detail, files: files.filter((f) => f.path !== path) };
       if (refetched.ok) setDetail(refetched.detail);
       else setError(refetched.message);
@@ -1320,11 +1267,11 @@ export function useThemeExplore(
       if (fallback) writeThemeExploreSelectionToUrl(fallback);
       setSelected((current) => (current === path ? fallbackPath : current));
     } catch (e) {
-      setError(e instanceof Error ? e.message : tRef.current("failed to delete file"));
+      reportCurrentThemeWriteError(themeId, () => e instanceof Error ? e.message : tRef.current("failed to delete file"));
     } finally {
       setDeleting(false);
     }
-  }, [themeId, deleteTarget, port, detail, files, modifiedRefreshSettlement]);
+  }, [themeId, deleteTarget, port, detail, files, modifiedRefreshSettlement, reportCurrentThemeWriteError, write, cachedReads]);
 
   /**
    * Select a file, and mirror it into the address bar for shareability — `?page=<label>` for an
