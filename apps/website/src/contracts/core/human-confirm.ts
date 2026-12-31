@@ -33,7 +33,6 @@ import type { HumanConfirmSpec, HumanConfirmAlternative } from "@jini-ai/core/co
 
 // These actions disclose the exact access change or outbound destination in host-owned words.
 const FIXED_APPROVAL_COPY = new Set([
-  "dns_replace_nameservers",
   "identity_api_key_revoke", "identity_api_key_create_principal", "identity_policy_add_permission",
   "assistant_test_saved_provider_connection", "settings_remove_definition",
 ]);

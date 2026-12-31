@@ -7,7 +7,6 @@
  * The binding store is per workspace and exists only where the composition has a content database.
  * The same ports back the due-bindings sweep `createServingApp` schedules ({@link createDomainBindingSweep}).
  */
-import { approvalToolHandler } from "#src/contracts/core/human-confirm";
 import type { HttpClientPort } from "#src/platform/http/index";
 import { createDnsProviderRegistry, type AuthoritativeDnsPort } from "@jini-ai/devops/dns";
 import { sql } from "kysely";
@@ -23,7 +22,7 @@ import type { AssistantToolRegistryDeps } from "#src/assistant/tool-registration
 import type { createDefaultHttpClient } from "#src/platform/http/client";
 import type { ObservabilityPort } from "@jini-ai/core/contracts/observability";
 
-type DnsRouteDeps = Pick<RouteDeps, "workspaceId" | "authorize" | "contentKernel" | "mailDomainRequirements" | "mailSenderDomainVerification" | "registrarFor">;
+type DnsRouteDeps = Pick<RouteDeps, "workspaceId" | "authorize" | "contentKernel" | "mailDomainRequirements" | "mailSenderDomainVerification">;
 type DnsShared = Pick<DnsChangePorts, "registry" | "resolver"> & { now: () => number; httpClient: DnsChangePorts["context"]["httpClient"] };
 
 /** The process-wide resolver, registry, clock and adapted client. */
@@ -64,8 +63,6 @@ export function createDnsChangeDepsFactory(
     workspaceId: routeDeps.workspaceId,
     authorize: routeDeps.authorize,
     ...workspaceDnsPorts(shared, routeDeps),
-    approvalToolHandler,
-    ...(routeDeps.registrarFor ? { registrarFor: routeDeps.registrarFor } : {}),
     // Mail requirements reach DNS only through this port (`include: ["mail"]`).
     ...(routeDeps.mailDomainRequirements ? { mailRequirements: routeDeps.mailDomainRequirements } : {}),
     // The provider's own verdict stays beside, never inside, the DNS check (`mail_dns_status`).
@@ -92,14 +89,21 @@ export function buildDomainDnsContribution({ createHttpClient, observability, bu
   createHttpClient: typeof createDefaultHttpClient;
   observability?: ObservabilityPort;
   bundledPluginsRoot: string;
-}, optional: { resolver?: AuthoritativeDnsPort } = {}) {
+}, _optional = {}) {
   const domainDnsHttpClient = createHttpClient({ policy: DOMAIN_DNS_EGRESS_POLICY }, { observability });
   const domainDnsDiagnostics = { observe: ({ operation, outcome }: { operation: "dns" | "tls"; outcome: string }) => console.info(`[domain-dns] ${operation}: ${outcome}`) };
   const publicDnsResolver = createBundledPublicDnsResolver({ client: domainDnsHttpClient, sourceRoot: bundledPluginsRoot }, domainDnsDiagnostics);
-  return contributeDomainDnsAndChangeTools<AssistantToolRegistryDeps>({ createDnsDeps: createDnsChangeDepsFactory({ httpClient: domainDnsHttpClient }, optional), createDeps: routeDeps => ({
+  const dns = contributeDomainDnsAndChangeTools<AssistantToolRegistryDeps>({ createDnsDeps: createDnsChangeDepsFactory({ httpClient: domainDnsHttpClient }), createDeps: routeDeps => ({
     workspaceId: routeDeps.workspaceId,
     authorize: routeDeps.authorize,
     publicNames: DOMAIN_DNS_PUBLIC_NAMES,
     createChecks: bindDomainDnsChecks({ resolver: publicDnsResolver, probeTls: createTlsProbe(domainDnsHttpClient, domainDnsDiagnostics), listExpectedHosts: () => listSavedHostingHosts(routeDeps) }),
   }) });
+  // This host has no registrar adapter. Keep the currently supported DNS actions discoverable.
+  const needsRegistrar = "dns_replace_nameservers";
+  return {
+    ...dns,
+    risk: new Map([...dns.risk].filter(([id]) => id !== needsRegistrar)),
+    build: (...args: Parameters<typeof dns.build>) => dns.build(...args).filter(({ descriptor }) => descriptor.id !== needsRegistrar),
+  };
 }
