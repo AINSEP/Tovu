@@ -111,6 +111,10 @@ export function bindHostedUpdate(check: SiteUpdateCheckRuntime, deps: RouteDeps,
     check, root: join(deps.siteBinding.dir, ".maintenance"), lock, rehearse,
     capture: owner => capture(deps, owner),
     provider: {
+      async restored(backupId) {
+        const latest = await deps.databaseLedgerRepo.query({ kind: "restore.executed", outcome: "success", limit: 1 });
+        return latest.items[0]?.restorePointId === backupId;
+      },
       destination, healthy: revision => healthy(client, origin, revision),
       deploy: async ref => (await runDeploy({ deps: bindDeployOpsRuntime(deps), input: { platform, target, credentialLabel, ref } }, { signal: AbortSignal.timeout(60000) })).started,
     },

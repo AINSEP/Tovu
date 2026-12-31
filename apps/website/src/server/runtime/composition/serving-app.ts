@@ -138,12 +138,7 @@ export function createServingApp(
   const { siteRetention, siteStorage } = startServingStorage({ routeDeps, reporter: errors.reporter }, optional);
   const bootWork: Promise<void>[] = [];
   const shutdownReleases: Array<() => void | Promise<void>> = [];
-  const backups = siteRetention && backupService(routeDeps);
-  if (backups) shutdownReleases.push(scheduleMaintenance("automatic-backup", 60000, backups.tick,
-    error => errors.reporter.record({ error, operation: "site.backup", step: "Run automatic backup" })));
-  const reconcile = routeDeps.siteUpdateRuntime?.tick;
-  if (siteRetention && reconcile) shutdownReleases.push(scheduleMaintenance("site-update", 15000, reconcile,
-    error => errors.reporter.record({ error, operation: "site.update", step: "Check hosted update" })));
+  if (siteRetention) startMaintenance(routeDeps, shutdownReleases, errors.reporter);
   const formPull = createServingFormPullTrigger({ autoPull: routeDeps.formSubmissionsAutoPull, workspaceId: routeDeps.workspaceId }, { reporter: errors.reporter });
   // Routines (P3-T1a.T): the slot is placed inside createApp's admin routes; the host composes into it
   // after createApp returns. Absent `optional.routines` (tests, hermetic roots) means ineligible and dark.
@@ -345,4 +340,14 @@ function goLiveOutcomeTracker({ tracker }: { tracker: Tracker }, _optional = {})
   };
   // The pinned sweep only opens operation spans, without request or agent options.
   return { ...tracker, trace: trace as Tracker["trace"] };
+}
+
+// Only the owner of the serving lease starts workers. Drain both before shutting down the database.
+function startMaintenance(routeDeps: ServingRouteDeps, shutdownReleases: Array<() => void | Promise<void>>, reporter: ReturnType<typeof siteFailureReporter>) {
+  const backups = backupService(routeDeps);
+  if (backups) shutdownReleases.push(scheduleMaintenance("automatic-backup", 60000, backups.tick,
+    error => reporter.record({ error, operation: "site.backup", step: "Run automatic backup" })));
+  const reconcile = routeDeps.siteUpdateRuntime?.tick;
+  if (reconcile) shutdownReleases.push(scheduleMaintenance("site-update", 15000, reconcile,
+    error => reporter.record({ error, operation: "site.update", step: "Check hosted update" })));
 }

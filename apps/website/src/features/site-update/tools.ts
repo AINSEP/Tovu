@@ -190,7 +190,7 @@ function applyTool({ deps, runtime, surfaces }: { deps: SiteUpdateToolDeps; runt
       const to = plan?.toVersion ?? "";
       return { toolId: SITE_UPDATE_APPLY_TOOL_ID, errorCode: "SITE_UPDATE", title: `Update this site to ${to}?`,
         details: [{ label: "From version", value: plan?.fromVersion ?? "" }, { label: "To version", value: to }, { label: "What changed", value: plan?.notes.trim() || "No notes were published." }],
-        notice: plan && "migrations" in plan ? hostedNotice(plan as import("./hosted-supervisor.js").HostedPlan) : `The site is backed up first and put back on ${plan?.fromVersion ?? "the current version"} if the new version does not work.`,
+        notice: updateNotice(plan),
         confirmLabel: `Update to ${to}` };
     },
     run: ({ ctx, prepared, confirmer }) => runApproved({ deps, runtime, ctx, prepared, approvedBy: confirmer.id }),
@@ -220,4 +220,9 @@ function hostedNotice(plan: import("./hosted-supervisor.js").HostedPlan) {
   return [plan.destination, plan.revision, plan.notesUrl, plan.restart,
     "Data migrations: " + (plan.migrations.join(", ") || "none"),
     "A recovery point is made first. If data may have changed, reverting requires a separate restore approval and can discard newer changes."].join("\n");
+}
+
+function updateNotice(plan: SiteUpdatePlan | null) {
+  if (plan && "migrations" in plan) return hostedNotice(plan as import("./hosted-supervisor.js").HostedPlan);
+  return `The site is backed up first and put back on ${plan?.fromVersion ?? "the current version"} if the new version does not work.`;
 }

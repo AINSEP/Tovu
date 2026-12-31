@@ -96,3 +96,33 @@ test("current release gives no update", async t => {
   const { runtime, plan } = setup(t);
   assert.equal(await runtime.site.checkForUpdate({ runningVersion: plan.toVersion }), null);
 });
+
+test("recovery needs both the approved restore receipt and a healthy previous build", async t => {
+  const { input, plan, start, runtime, calls, later } = setup(t);
+  plan.migrations.push("new column");
+  await start();
+  await runtime.tick();
+  await later().tick();
+  input.provider.healthy = async revision => revision === "old";
+  await later().tick();
+  assert.equal(later().read()?.phase, "restore-required");
+  Object.assign(input.provider, { restored: async (id: string) => id === "copy" });
+  await later().tick();
+  assert.equal(later().read()?.phase, "rolled-back");
+  assert.deepEqual(calls, ["backup", "new"]);
+});
+
+test("stale preparation cannot submit a later operation with the same plan", async t => {
+  const { input, plan, start, later } = setup(t);
+  let resume = () => {};
+  const blocked = new Promise<void>(resolve => { resume = resolve; });
+  input.capture = async () => { await blocked; return { backupId: "old", artifactRef: "private" }; };
+  const first = start();
+  await new Promise(resolve => setImmediate(resolve));
+  await later().tick();
+  const next = later().begin(plan);
+  resume();
+  await assert.rejects(first);
+  assert.equal(later().read()?.id, next.id);
+  assert.equal(later().read()?.phase, "backup");
+});

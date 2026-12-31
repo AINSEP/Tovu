@@ -34,7 +34,7 @@ export function hostedRuntime(input: HostedInputs) {
     let artifact = "";
     let reason = "Preparation stopped. No deployment started.";
     try {
-      const result = await handOffApproved({ plan, approvedBy: owner, handoff: supervisor.handoff, ports: {
+      const result = await handOffApproved({ plan, approvedBy: owner, handoff: supervisor.handoff(job.id), ports: {
         ids: check.ids,
         backup: { createBackup: async () => {
           const copy = await input.capture(owner);
@@ -48,7 +48,7 @@ export function hostedRuntime(input: HostedInputs) {
       return result;
     } finally { supervisor.stop(job, reason); }
   }
-  return { ...check, site, lock, approved, tick: supervisor.tick, readLastAttempt: supervisor.handoff.readLastAttempt,
+  return { ...check, site, lock, approved, tick: supervisor.tick, readLastAttempt: supervisor.readLastAttempt,
     async details(from?: string, to?: string) {
       const job = supervisor.read();
       const attempt = job && { phase: job.phase, backupId: job.backupId, operationId: job.id };

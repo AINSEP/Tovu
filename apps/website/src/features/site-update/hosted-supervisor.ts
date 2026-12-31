@@ -14,6 +14,7 @@ export interface HostedPlan extends SiteUpdatePlan {
 }
 
 export interface HostedProvider {
+  restored?(backupId: string): Promise<boolean>;
   deploy(revision: string): Promise<boolean>;
   healthy(revision: string): Promise<boolean>;
   destination: string;
@@ -66,7 +67,19 @@ export function hostedSupervisor(root: string, provider: HostedProvider, now = D
       return;
     }
     if (job.phase === "queued") return dispatch(job, false);
-    if (job.phase !== "checking" && job.phase !== "reverting") return;
+    if (job.phase === "checking" || job.phase === "reverting") return verify(job);
+    return observeRecovery(job);
+  }
+  // Only observe manual recovery. A receipt alone cannot prove which schema a later boot opened.
+  async function observeRecovery(job: Attempt) {
+    if (await provider.healthy(job.plan.revision)) {
+      move(job, "updated", "The new build recovered and passed its health check.");
+      return;
+    }
+    if (job.phase === "restore-required" && (!job.backupId || !await provider.restored?.(job.backupId))) return;
+    if (await provider.healthy(job.plan.previous)) move(job, "rolled-back", "Recovery complete. The previous build is healthy again.");
+  }
+  async function verify(job: Attempt) {
     const back = job.phase === "reverting";
     if (await provider.healthy(back ? job.plan.previous : job.plan.revision).catch(() => false)) {
       move(job, back ? "rolled-back" : "updated", back ? "The update failed. The previous build is healthy again." : "The new build passed its health check.");
@@ -77,25 +90,28 @@ export function hostedSupervisor(root: string, provider: HostedProvider, now = D
     else if (job.plan.migrations.length) move(job, "restore-required", restore);
     else await dispatch(job, true);
   }
-  const handoff: ApprovedHandoffPorts = {
+  const handoff = (operationId: string): ApprovedHandoffPorts => ({
     async submitPrepared({ prepared }) {
       const job = state.read();
-      if (job?.backupId === prepared.backupId) return { operationId: job.id };
-      if (job?.phase !== "backup" || JSON.stringify(job.plan) !== JSON.stringify(prepared.plan)) throw busy();
+      if (job?.id !== operationId) throw busy();
+      if (job.backupId === prepared.backupId) return { operationId: job.id };
+      if (job.phase !== "backup" || JSON.stringify(job.plan) !== JSON.stringify(prepared.plan)) throw busy();
       move(job, "queued", "Backup complete. Waiting for deployment.", prepared.backupId);
       return { operationId: job.id };
     },
-    async readLastAttempt() {
+    readLastAttempt,
+  });
+  const readLastAttempt: ApprovedHandoffPorts["readLastAttempt"] = async () => {
       const job = state.read();
       if (!job) return undefined;
       const status = job.phase === "updated" || job.phase === "rolled-back" ? job.phase
         : ["failed", "inspect", "restore-required"].includes(job.phase) ? "failed" : "updating";
       return { status, toVersion: job.plan.toVersion, summary: job.summary };
-    },
   };
-  return { tick, handoff, read: state.read, begin,
+  return { tick, handoff, readLastAttempt, read: state.read, begin,
     stop(job: Attempt, summary: string) {
-      if (state.read()?.phase === "backup") move(job, "failed", summary);
+      const current = state.read();
+      if (current?.id === job.id && current.phase === "backup") move(job, "failed", summary);
     },
   };
 }
