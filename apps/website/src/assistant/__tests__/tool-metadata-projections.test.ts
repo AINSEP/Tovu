@@ -92,6 +92,9 @@ const addedAdminProjections = [
 
 // Chat actions and tools that carry any number of example requests, including none.
 const addedChatProjections = [
+  ["dns_replace_nameservers", "change replace nameservers NS registrar delegate delegation move DNS host domain",
+    ["Change the nameservers for my domain.", "Point my domain at new nameservers through the registrar.", "Move my domain's DNS to another host."],
+    { class: 'publish', confirmation: 'plan' }],
   // The key lookup exposes only metadata to the signed-in operator.
   ["identity_api_key_list", "list find lookup API access token keys prefix label status",
     ["Show the site API keys."], { class: 'read', confirmation: 'direct' }],
@@ -120,7 +123,7 @@ const addedCardPolicies = {
 } as const;
 
 // Confirmations can only answer an existing exchange. Staging does not open one.
-const addedExchangeIds = addedAdminProjections
+const addedExchangeIds = [...addedAdminProjections, ...addedChatProjections.filter(([id]) => id === "dns_replace_nameservers")]
   .filter(([, , , approval]) => approval.confirmation === 'plan')
   .map(([id]) => id);
 const baseline = {

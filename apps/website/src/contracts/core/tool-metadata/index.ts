@@ -24,7 +24,7 @@ import { toolMetadata as database } from '@jini-ai/core/tool-metadata/database';
 import { toolMetadata as database_transfer } from '@jini-ai/core/tool-metadata/database-transfer';
 import { createDeployOpsToolMetadata } from '@jini-ai/core/tool-metadata/deploy-ops';
 import { toolMetadata as deployments } from '@jini-ai/core/tool-metadata/deployments';
-import { toolMetadata as jiniDomainDns } from '@jini-ai/core/tool-metadata/domain-dns';
+import { toolMetadata as domainDns } from '@jini-ai/core/tool-metadata/domain-dns';
 import { toolMetadata as external_mcp } from '@jini-ai/core/tool-metadata/external-mcp';
 import { toolMetadata as entries } from '@jini-ai/core/tool-metadata/entries';
 import { toolMetadata as forms } from '@jini-ai/core/tool-metadata/forms';
@@ -168,9 +168,6 @@ const publishStatusSearch = {
   queries: [...publishStatus.search.queries, "Why is my site not updating after I publish?"],
 } as const;
 const commentsSettings = comments.comments_update_settings;
-// The host advertises DNS actions it can perform with the bound adapters.
-const { dns_replace_nameservers: _registrarChange, ...domainDns } = jiniDomainDns;
-
 const DIRECT_SETTING_CHANGE = { class: 'edit', confirmation: 'direct' } as const;
 const listTrash = trash.trash_list_items;
 
