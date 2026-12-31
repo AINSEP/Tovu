@@ -54,7 +54,8 @@ import {
   resolveActivePostTheme,
   resolveEditorSlug,
 } from "@jini-ai/cms/react/posts/hooks/post-editor-state.rules";
-import { buildPostUpdatePatch, keepNewerEdit, savedPostFields, withEverPublished } from "@jini-ai/cms/react/posts/hooks/post-editor-save.rules";
+import { queuedPostUpdate } from "./queued-post-save";
+import { buildPostUpdatePatch, type PostSaveWorkingCopy, keepNewerEdit, savedPostFields, withEverPublished } from "@jini-ai/cms/react/posts/hooks/post-editor-save.rules";
 
 /** A save that also moves the post to this status; `undefined` keeps its current one. */
 
@@ -563,7 +564,7 @@ export function usePostEditor({ postId, deps }: { postId: string; deps: PostEdit
   const savedRouteSlug = useRef<string | null>(null);
   // First Save has no row id for compare-and-set yet. Share its request synchronously so
   // same-tick Save/Publish clicks use one record, then apply the latest intent to its real id.
-  const firstSaveRequest = useRef<{ patch: Parameters<PostEditorPort["updatePost"]>[0]["patch"]; response: Promise<{ post: AdminPost }> } | null>(null);
+  const firstSaveRequest = useRef<{ working: PostSaveWorkingCopy; response: Promise<{ post: AdminPost }> } | null>(null);
 
   const reportUploadFailure = uploadFailureReporter({ setMessage, setError, t });
   const editor = useEditor({
@@ -879,12 +880,8 @@ export function usePostEditor({ postId, deps }: { postId: string; deps: PostEdit
     const nextStatus = statusOverride ?? status;
     try {
       const bodyJson = editor.getJSON() as Record<string, unknown>;
-      const patch = buildPostUpdatePatch({
-        working: { title, slug, followsTitle, status: nextStatus, bodyJson, templateChoice, overridesThemePage, publishAt, featuredMediaId, author, showAuthor, hideCoverImageInBody },
-        original,
-        expectedVersion,
-      });
-      const response = await persistWorkingPost({ patch, generation });
+      const working = { title, slug, followsTitle, status: nextStatus, bodyJson, templateChoice, overridesThemePage, publishAt, featuredMediaId, author, showAuthor, hideCoverImageInBody };
+      const response = await persistWorkingPost({ working, expectedVersion, generation });
       const { post: saved } = response;
       // A newer save/publish was issued after this one — that later call owns the outcome now, so
       // this stale response must not paint over it (root cause 1, 2026-09-05 stale-settlement sweep:
@@ -909,20 +906,23 @@ export function usePostEditor({ postId, deps }: { postId: string; deps: PostEdit
   /** Share creation until a real id is available; only the latest queued intent may update it.
    * Identical double-clicks reuse the create result. Failed creates release the request for retry.
    * @complexity O(snapshot bytes) comparison, at most one create and one subsequent update. */
-  async function persistWorkingPost({ patch, generation }: {
-    patch: Parameters<PostEditorPort["updatePost"]>[0]["patch"]; generation: ReturnType<typeof settlement.next>;
+  async function persistWorkingPost({ working, expectedVersion, generation }: {
+    working: PostSaveWorkingCopy; expectedVersion: number | undefined; generation: ReturnType<typeof settlement.next>;
   }, _options = {}): Promise<{ post: AdminPost }> {
+    const patch = buildPostUpdatePatch({ working, original, expectedVersion });
     if (entryId) return port.updatePost({ target: { id: entryId }, patch });
     const first = firstSaveRequest.current;
     if (first) {
       const created = await first.response;
-      if (!settlement.isCurrent({ generation }) || JSON.stringify(first.patch) === JSON.stringify(patch)) return created;
-      return port.updatePost({ target: { id: created.post.id }, patch: { ...patch, expectedVersion: created.post.version } });
+      if (!settlement.isCurrent({ generation })) return created;
+      const update = queuedPostUpdate({ first: first.working, working, version: created.post.version });
+      if (!update) return created;
+      return port.updatePost({ target: { id: created.post.id }, patch: update });
     }
     // Create derives an automatic slug itself. Do not send a version basis for a row
     // that does not exist, and do not create a blank row followed by a fallible PUT.
     const { expectedVersion: _basis, slugFromTitle: _automatic, ...fields } = patch;
-    const request = { patch, response: port.createPost({ ...fields, title }) };
+    const request = { working, response: port.createPost({ ...fields, title }) };
     firstSaveRequest.current = request;
     try { return await request.response; }
     catch (error) {
