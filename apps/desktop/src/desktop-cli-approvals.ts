@@ -10,7 +10,7 @@ import { createAgentExecutor, type CreateAgentExecutorOptions, type RunLifecycle
 import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
 import { createSurfaceExchangeStore, SURFACE_EXCHANGE_ID_PARAM, type SurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
 import { notConfirmedResult, requireHumanConfirm } from "@jini-ai/daemon/surface-exchanges/human-confirm";
-import { createAgentPermissionApprovals } from "@jini-ai/mcp/federation/approvals";
+import { createSiteAgentPermissionApprovals } from "../../website/src/assistant/personal-connected-tool-approval.ts";
 import type { RunAgentPayload } from "@jini-ai/protocol";
 import { buildConfirmationSurface } from "@jini-ai/ui/mcp-ui/surfaces";
 
@@ -43,7 +43,7 @@ function approvalPorts(
   { surfaces, principal, lifecycle }: { surfaces: SurfaceExchangeStore; principal: ToolExecutionContext["principal"]; lifecycle: Pick<RunLifecycle, "emit"> },
   _optional = {},
 ): Pick<CreateAgentExecutorOptions, "personalToolApproval" | "nativeDeleteApproval"> {
-  return createAgentPermissionApprovals<CardContext, Surfaces>({
+  return createSiteAgentPermissionApprovals<CardContext, Surfaces>({
     surfaceExchanges: { surfaceExchanges: surfaces },
     contextFor: ({ runId, signal }) => {
       const toolUseId = randomUUID();

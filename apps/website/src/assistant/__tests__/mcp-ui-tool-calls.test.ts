@@ -137,6 +137,9 @@ test("custom_credential_write_files runs normally and cannot be executed by a su
  */
 // Each reply can only resolve a confirmation already parked for that one action.
 const ADMIN_PARITY_CONFIRMATION_IDS = [
+  // Access changes, permanent setting removal and the paid provider test: each asks on every call.
+  "identity_api_key_revoke", "identity_api_key_create_principal", "identity_policy_add_permission",
+  "settings_remove_definition", "assistant_test_saved_provider_connection",
   "publish_backstop_send", "publish_backstop_undo", "theme_restore_original_release",
   "assistant_chat_delete",
   "assistant_chats_cleanup",
@@ -199,8 +202,7 @@ const EXPECTED_ALLOWLIST = [
   // so this endpoint only answers the parked card and never starts a restart itself.
   "site_restart",
   "site_share_revoke",
-  // e7b836bd5 — `confirmation: 'policy'`, class `trash` (restorable, no card opens). Policy ids are
-  // exchange-only, so with no parked exchange this endpoint can never run it.
+  // The member goes to Trash after one card. The callback can only answer that exchange.
   "members_delete",
 
   "members_request_magic_link",

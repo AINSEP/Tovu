@@ -1,5 +1,6 @@
+import { QueryClient } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@/__tests__/render-with-jini-kits";
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { FetchQueryProvider } from '@/__tests__/fetch-query-provider.test-helper';
 import type { AdminComment, AdminCommentsPort, AdminCommentsQueuePage } from '@jini-ai/admin/comments';
 import { CommentQueueScopeProvider } from '@jini-ai/admin/comments/react';
@@ -90,12 +91,17 @@ describe('Jini comments host switch', () => {
     await waitFor(() => expect(api.listCommentsQueue).toHaveBeenCalledTimes(1));
     act(() => publishContentRefresh({ resources: ['comments-settings'] }));
     expect(api.listCommentsQueue).toHaveBeenCalledTimes(1);
+    // Count invalidations too: the cache can coalesce two listeners into one read.
+    const invalidate = vi.spyOn(QueryClient.prototype, 'invalidateQueries');
+    onTestFinished(() => invalidate.mockRestore());
     act(() => publishContentRefresh({ resources: ['comments-queue'] }));
     await waitFor(() => expect(api.listCommentsQueue).toHaveBeenCalledTimes(2));
+    expect(invalidate).toHaveBeenCalledTimes(1);
     expect(api.getCommentsSettings).toHaveBeenCalledTimes(1);
     view.unmount();
     act(() => publishContentRefresh({ resources: ['comments-queue'] }));
     expect(api.listCommentsQueue).toHaveBeenCalledTimes(2);
+    expect(invalidate).toHaveBeenCalledTimes(1);
   });
 
   it('keeps cached comments and late cursor responses private after logout/login as another principal', async () => {

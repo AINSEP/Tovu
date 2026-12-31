@@ -40,6 +40,8 @@ import { contributeChatBulkTools } from "./chat-bulk-tools.js";
 import { contributeChatConversationTools } from "./chat-conversation-tools.js";
 import { contributeAssistantProviderSettingsTools } from "./assistant-provider-settings-tools.js";
 import { contributeSettingsDefinitionTools } from "./settings-definition-tools.js";
+import { contributeApiKeyTools } from "./api-key-tools.js";
+import { contributePolicyPermissionTools } from "./policy-permission-tools.js";
 import { contributeAdminStatusTools } from "./admin-status-tools.js";
 import { contributeLocalAccessTools, type LocalAccessToolHost } from "#src/features/settings/local-access-tools";
 import { contributeRoutineTools, type RoutineToolHost } from "#src/features/routines/routine-tool-registrations";
@@ -116,7 +118,7 @@ import { contributeEmailTemplatesTools } from "#src/features/email-templates/too
 import { contributePluginsTools } from "#src/features/plugin-runtime/tool-registrations";
 import { buildRegistrations as buildPluginsInstallRegistrations, derivedRisk as pluginsInstallDerivedRisk } from "#src/features/plugin-runtime/install-tool";
 import { contributePluginSourceTools } from "#src/features/plugin-runtime/source-tools";
-import { contributeSkillsInstallTools } from "@jini-ai/agentic/skills/site/install-tool";
+import { contributeSkillsInstallTools, SKILLS_INSTALL_TOOL_ID } from "@jini-ai/agentic/skills/site/install-tool";
 import { contributeSkillsManageTools } from "#src/features/skills/manage-tools";
 import { contributePluginPreviewTools } from "#src/features/plugin-runtime/preview-tool";
 import { contributeThemeOriginalReleaseTools, contributeThemeSaveOriginalTools } from "#src/features/theme/tool-registrations";
@@ -616,6 +618,8 @@ function installResourceTools(contributions: AssistantToolContributions, { deplo
   }) });
   contributions.contributors.register({ contribution: contributeFormsTools({ deriveDuplicateName }) });
   contributions.contributors.register({ contribution: contributeIdentityTools() });
+  contributions.contributors.register({ contribution: contributeApiKeyTools() });
+  contributions.contributors.register({ contribution: contributePolicyPermissionTools() });
   contributions.contributors.register({ contribution: contributeWebhooksTools() });
   installMediaTools({ contributions, mediaVideoPorts, mediaConversionPorts });
   contributions.contributors.register({ contribution: createMembersToolContributor({ catalog: membersAgentToolCatalog, hostReads: contentReadVocabulary, mailTransport: membersMailTransport }, {}) });
@@ -645,7 +649,13 @@ function installPublishingAndPluginTools(contributions: AssistantToolContributio
     pluginInstallSource: hostPluginInstallSource,
   });
   contributions.contributors.register({ contribution: { ...agentPluginsInstall, build: (deps, surfaces) => agentPluginsInstall.build({ ...deps, bundledAgentPluginsSourceRoot: bundledAgentPluginsDir() }, surfaces) } });
-  contributions.contributors.register({ contribution: contributeSkillsInstallTools() });
+  const skills = contributeSkillsInstallTools();
+  // Skill updates replace installed files and need a host approval policy before admission.
+  contributions.contributors.register({ contribution: {
+    ...skills,
+    risk: new Map([...skills.risk].filter(([id]) => id === SKILLS_INSTALL_TOOL_ID)),
+    build: (deps, surfaces) => skills.build(deps, surfaces).filter(({ descriptor }) => descriptor.id === SKILLS_INSTALL_TOOL_ID),
+  } });
   contributions.contributors.register({ contribution: contributeSkillsManageTools() });
   contributions.contributors.register({ contribution: contributePluginPreviewTools() });
   contributions.contributors.register({ contribution: contributeThemeSaveOriginalTools() });

@@ -21,6 +21,19 @@ const priorBaseline = JSON.parse(readFileSync(new URL('./fixtures/tool-metadata.
 
 // Pin the new admin parity projections alongside the existing fixture, which still checks every old key.
 const addedAdminProjections = [
+  // Access changes require a fresh operator approval from signed-in chat.
+  ['identity_api_key_revoke', 'revoke disable invalidate API key access token',
+    'Revoke the API key for the old integration.', { class: 'escalation', confirmation: 'plan' }],
+  ['identity_api_key_create_principal', 'create prepare API key machine account service principal access token',
+    'Create an API-key account for the build service.', { class: 'escalation', confirmation: 'plan' }],
+  ['identity_policy_add_permission', 'add grant permission custom policy scope access right',
+    'Give the editorial policy permission to read posts.', { class: 'escalation', confirmation: 'plan' }],
+  // Permanent removal disables the setting and every saved value for it.
+  ['settings_remove_definition', 'remove permanently delete tombstone site custom setting definition saved values',
+    'Permanently remove the banner setting definition.', { class: 'delete', confirmation: 'plan' }],
+  // Testing a saved connection sends a request that can incur provider charges.
+  ['assistant_test_saved_provider_connection', 'test check verify AI provider connection connectivity saved credential endpoint model',
+    'Test my saved AI provider connection.', { class: 'publish', confirmation: 'plan' }],
   ['system_ensure_site_key', 'initialize setup generate site key encryption',
     'Can you set up the encryption key for this site?', { class: 'edit', confirmation: 'direct' }],
   ['system_preview_site_key_reset', 'preview site key reset start fresh impact credentials signing',
@@ -79,6 +92,9 @@ const addedAdminProjections = [
 
 // Chat actions and tools that carry any number of example requests, including none.
 const addedChatProjections = [
+  // The key lookup exposes only metadata to the signed-in operator.
+  ["identity_api_key_list", "list find lookup API access token keys prefix label status",
+    ["Show the site API keys."], { class: 'read', confirmation: 'direct' }],
   ["admin.prepare_site_owner_setup", "new site first owner initial startup setup admin password bootstrap create",
     [], { class: 'edit', confirmation: 'direct' }],
   ["admin.open_user_password_reset", "reset account password another user open private password form",

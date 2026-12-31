@@ -35,9 +35,21 @@ export function buildGatedIdentityRegistrations(
     outcomeApp: { appName: "tovu-identity-user-create-outcome", appVersion: "1" },
     notConfirmedResult, approvalToolHandler,
     buildIdentityRegistrations, identityDerivedRisk, normalizeUsername, parseIdentityToolInput, createUsernameChangePort, SelfDeleteError,
-  }, surfaces);
+  }, surfaces).map(registration => withPolicyGrantGuidance({ registration }));
 }
 
+/** Keep the identity catalog accurate for the new approval-gated action. */
+export function policyGrantDescription({ description }: { description: string | undefined }, _optional = {}): string | undefined {
+  return description?.replace(
+    "adding permissions to a policy is human-UI-only, not agent-callable",
+    "use identity_policy_add_permission in signed-in admin chat to request approval for each grant",
+  );
+}
+
+function withPolicyGrantGuidance({ registration }: { registration: ToolRegistration }, _optional = {}): ToolRegistration {
+  if (registration.descriptor.id !== "identity_policy_create") return registration;
+  return { ...registration, descriptor: { ...registration.descriptor, description: policyGrantDescription({ description: registration.descriptor.description }) } };
+}
 export function contributeIdentityTools(): ToolContributor<TovuIdentityToolDeps, ChatDeleteSurfaceDeps> {
   return { domain: "identity", build: buildGatedIdentityRegistrations, risk: identityDerivedRisk };
 }

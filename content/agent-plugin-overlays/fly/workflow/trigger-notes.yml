@@ -1,6 +1,4 @@
-# The last successful completion for main admits the exact tested commit to Fly. The check
-# verifies Test a branch, Jini Published Typecheck and CI for that SHA.
-# Manual dispatch keeps the reusable registry gate and warns that other tests were not checked.
+# Pushes to main deploy the selected commit. Tests run in cloud sessions before merge.
 #
 # ============================================================================
 # One-time manual setup — this workflow cannot do any of this for you
@@ -46,7 +44,6 @@
 # ============================================================================
 # Trigger branch
 # ============================================================================
-# Automatic deploys listen to test completions from pushes to this repository's main branch.
 # The final check reads main again after waiting for the deploy slot.
 #
 # A manual dispatch requires the full SHA the operator expects the selected branch/tag to resolve

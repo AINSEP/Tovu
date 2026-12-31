@@ -1,6 +1,7 @@
+import { QueryClient } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@/__tests__/render-with-jini-kits";
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { FetchQueryProvider } from '@/__tests__/fetch-query-provider.test-helper';
 import { createMemoryRedirectsApi } from '@jini-ai/admin/redirects/adapters/memory';
 import { Redirects } from '@jini-ai/admin/screens/redirects';
@@ -132,10 +133,15 @@ describe('Jini redirects host switch', () => {
     expect(list).toHaveBeenCalledTimes(1);
     act(() => publishContentRefresh({ resources: ['media'] }));
     expect(list).toHaveBeenCalledTimes(1);
+    // Count invalidations too: the cache can coalesce two listeners into one read.
+    const invalidate = vi.spyOn(QueryClient.prototype, 'invalidateQueries');
+    onTestFinished(() => invalidate.mockRestore());
     act(() => publishContentRefresh({ resources: ['redirects'] }));
     await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
+    expect(invalidate).toHaveBeenCalledTimes(1);
     view.unmount();
     act(() => publishContentRefresh({ resources: ['redirects'] }));
     expect(list).toHaveBeenCalledTimes(2);
+    expect(invalidate).toHaveBeenCalledTimes(1);
   });
 });

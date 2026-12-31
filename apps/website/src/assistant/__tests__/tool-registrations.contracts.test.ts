@@ -75,6 +75,9 @@ import { providerStatusAgentToolCatalog } from "../../features/plugin-runtime/pr
 import { catalog as credentialCopyCatalog } from "../../features/custom-credentials/credential-copy-tool.js";
 import { catalog as siteGuideCatalog } from "../../server/runtime/composition/site-guide-tools.js";
 import { catalog as agentPauseCatalog } from "../../server/runtime/composition/agent-pause-tools.js";
+import { policyGrantDescription } from "../../features/identity/tool-registrations.js";
+import { apiKeyToolCatalog } from "../../server/runtime/composition/api-key-tools.js";
+import { policyPermissionAgentToolCatalog } from "../../server/runtime/composition/policy-permission-tools.js";
 import { assistantProviderSettingsCatalog } from "../../server/runtime/composition/assistant-provider-settings-tools.js";
 import { chatConversationCatalog } from "../../server/runtime/composition/chat-conversation-tools.js";
 import { chatBulkCatalog } from "../../server/runtime/composition/chat-bulk-tools.js";
@@ -334,6 +337,8 @@ const CATALOGS_BY_DOMAIN: Record<string, readonly AgentToolDefinition[]> = {
   "content-types": contentTypesAgentToolCatalog,
   forms: formsAgentToolCatalog,
   identity: identityAgentToolCatalog,
+  "api-key-access": apiKeyToolCatalog,
+  "policy-permissions": policyPermissionAgentToolCatalog,
   comments: commentsAgentToolCatalog,
   members: membersAgentToolCatalog,
   // The host's own subscriber import replaces the package's entry of the same name.
@@ -546,7 +551,8 @@ test("every wired registration publishes the inputSchema from its catalog entry 
     if (CATALOG_SCHEMA_OVERRIDE_IDS.has(id)) continue; // deliberate divergence, asserted honestly in the dedicated test below — see CATALOG_SCHEMA_OVERRIDE_IDS's own doc
     const entry = catalogEntry(id);
     const description = id === "trash_list_items" ? trashListDescription({ description: entry.description }) : entry.description;
-    const declared = { ...registration.descriptor, description, inputSchema: entry.inputSchema };
+    const expectedDescription = id === "identity_policy_create" ? policyGrantDescription({ description }) : description;
+    const declared = { ...registration.descriptor, description: expectedDescription, inputSchema: entry.inputSchema };
     // Three tools also accept the version the open panel showed: the same real helper their builds use.
     const catalogDescriptor = isPanelVersionTool(id) ? withPanelVersion({ toolId: id, build: () => [{ ...registration, descriptor: declared }] })[0]!.descriptor : declared;
     // A batchable tool publishes its catalog contract plus `items` — asserted against the REAL
@@ -625,9 +631,12 @@ test("observability_run_self_test publishes the local error-saving check", () =>
   assert.match(published ?? "", /caller lacks admin system\.write permission/);
 });
 
-test("requiresConfirmation is still unset on every wired tool — setting it with no ExecutionDelegate would park the execution forever", () => {
-  for (const [id, registration] of registrationsById()) {
-    assert.equal(registration.descriptor.requiresConfirmation, undefined, `${id} must not request confirmation until a transport exists`);
+test("the only executor confirmation flags belong to reversible member actions and require a delegate", () => {
+  const flagged = [...registrationsById()].filter(([, { descriptor }]) => descriptor.requiresConfirmation !== undefined);
+  assert.deepEqual(flagged.map(([id]) => id).sort(), ["members_delete", "members_disable", "members_enable"]);
+  for (const [id, { descriptor }] of flagged) {
+    assert.equal(descriptor.requiresConfirmation, true, id);
+    assert.equal(descriptor.confirmationNeedsDelegate, true, id);
   }
 });
 
@@ -1183,4 +1192,9 @@ test("the Tovu-owned tools carry the routing rules the overlay used to hold", ()
     assert.match(text, /window\.jiniConsent\.allows/, id);
     assert.match(text, /does not disable the old tag/, id);
   }
+});
+
+test("policy creation directs signed-in chat to request approval for each new grant", () => {
+  const published = wiredRegistration("identity_policy_create").descriptor.description;
+  assert.match(published ?? "", /identity_policy_add_permission in signed-in admin chat to request approval for each grant/, "the tool describes the actual grant workflow");
 });

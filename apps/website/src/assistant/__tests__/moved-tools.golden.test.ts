@@ -80,6 +80,12 @@ const ADDED_COMMAND_BYTES = {
   publish_content_rotate_peer_key: 1823,
   assistant_list_saved_provider_models: 1632,
   settings_write_definition: 2470,
+  assistant_test_saved_provider_connection: 298, // tests the saved endpoint after approval
+  identity_api_key_list: 1165, // discovers only key metadata
+  identity_api_key_revoke: 290, // discloses the key and requires approval
+  identity_api_key_create_principal: 341, // creates a grantless account after approval
+  identity_policy_add_permission: 768, // discloses one policy grant and requires approval
+  settings_remove_definition: 394, // names the definition and waits for approval
 };
 // A clean install at the upgrade's starting revision emits 135 more bytes than the original
 // receipt with the same 375 commands. The reviewed consent copy adds 19 bytes to each page
@@ -96,6 +102,7 @@ const SITE_KEY_STATUS_BYTE_DELTA = -7;
 // Existing commands whose description or schema now says something new, by command.
 const REWORDED_COMMAND_BYTE_DELTAS = {
   assistant_admin_screen_link: 26, // also finds panels by field label
+  identity_policy_create: 26, // points signed-in chat to the approval tool
   pages_write_html: 552, // rich text conversion and keeping media embeds
   pages_write_region: 263, // keeping media embeds
   content_post_update: -245, // requires expectedVersion

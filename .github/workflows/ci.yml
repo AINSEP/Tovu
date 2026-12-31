@@ -1,33 +1,9 @@
 name: CI
 
-# SPEC-022 REQ-11/REQ-12 named `check:boundaries` and `check:inventory` as scripts written for
-# "whoever stands up CI later to wire in as-is" (see .dependency-cruiser.mjs and
-# development/scripts/check-capability-inventory.ts) — this workflow is that wiring. Kept
-# intentionally small per this repo's Constitution Simplicity Gate: one OS, one Node version, no
-# matrix (two jobs as of 2026-08-16, `build-and-test` + `route-coverage`, run in parallel — see
-# `route-coverage`'s own header comment for why that split exists).
-#
-# 2026-08-16: this workflow had NEVER fired for `general-work` before tonight -- triggers only
-# named `main`, and `general-work` was 38+ commits ahead with zero CI runs on any of them,
-# including everything else in this file. Now `push` watches `main` only, and `pull_request`
-# covers PRs into `main` and `general-work`: a branch with no PR is not checked, and a branch with
-# one is not checked twice.
-#
-# 2026-08-31 (`daa74a65`): the `@jini-ai/*` dependencies in package.json, apps/admin/package.json,
-# and apps/site-chat/package.json moved from `file:../Jini/packages/*` sibling-checkout links to
-# published npm registry semver ranges (verified: zero `file:` specifiers remain in any of the
-# three manifests or lockfiles). Every job below now installs them exactly like any other
-# dependency, via `npm ci` against the registry -- no sibling Jini checkout, no `pnpm`, no separate
-# build step. This workflow used to clone and build a sibling `Jini/` checkout before every
-# `npm ci` to satisfy the old `file:` links; that machinery (and the `pnpm/action-setup@v4` step it
-# required, since Jini alone used pnpm) is gone as of this commit. See this file's git history from
-# before 2026-09 if the old sibling-checkout mechanics are ever needed for reference.
+# Run the CI gates on demand. Cloud sessions run checks before merge.
 on:
-  push:
-    branches: [main]
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
-    branches: [main, general-work]
+  workflow_dispatch: {}
+  workflow_call: {}
 
 # Cancel superseded runs on the same branch/PR so pushes don't queue up stale CI runs.
 concurrency:
@@ -74,8 +50,7 @@ jobs:
       - name: Install root dependencies
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
         id: root-install
-        # @jini-ai/* deps resolve straight from the npm registry (see this file's header,
-        # `daa74a65`) -- no sibling Jini checkout, no pnpm, no build step needed first.
+        # Install published packages directly from the npm registry.
         # Website-only: apps/desktop is a root workspace sharing package-lock.json, and its packages
         # (electron, node-pty, ...) must not enter this install; see the script's header.
         run: npm run ci
@@ -555,8 +530,7 @@ jobs:
       - name: Install root dependencies
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
         id: install
-        # @jini-ai/* deps resolve straight from the npm registry (see this file's header,
-        # `daa74a65`) -- no sibling Jini checkout, no pnpm, no build step needed first.
+        # Install published packages directly from the npm registry.
         # Website-only: apps/desktop is a root workspace sharing package-lock.json, and its packages
         # (electron, node-pty, ...) must not enter this install; see the script's header.
         run: npm run ci

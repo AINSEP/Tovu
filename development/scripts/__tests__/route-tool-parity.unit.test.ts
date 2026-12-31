@@ -337,25 +337,24 @@ function deployMapping(): ParityFile {
   return JSON.parse(readFileSync(new URL("../../parity/route-tool-parity.json", import.meta.url), "utf8"));
 }
 
-test("permission removal is covered and the three outstanding admin operations are open gaps", () => {
+test("permission removal and the approval-card admin operations are covered", () => {
   const mapping = deployMapping();
   const permissionRemoval = workspaceRouteId("DELETE /policies/:policyId/permissions/:policyPermissionId");
   assert.deepEqual(mapping.routes[permissionRemoval]?.tools, ["admin.request_policy_permission_removal", "page.click"]);
-  const gaps = [
-    "POST /api/admin/v1/api-keys/:id/revoke",
-    workspaceRouteId("POST /assistant/execution/test-connection"),
-    workspaceRouteId("POST /settings/definitions"),
+  const covered: ReadonlyArray<readonly [string, readonly string[]]> = [
+    ["POST /api/admin/v1/api-keys/:id/revoke", ["identity_api_key_revoke"]],
+    [workspaceRouteId("POST /assistant/execution/test-connection"), ["assistant_test_saved_provider_connection"]],
+    [workspaceRouteId("POST /settings/definitions"), ["settings_write_definition", "settings_remove_definition"]],
   ];
-  for (const route of gaps) {
-    assert.ok(mapping.routes[route]?.gap, route);
+  for (const [route, tools] of covered) {
+    assert.deepEqual(mapping.routes[route]?.tools, tools, route);
+    assert.equal(mapping.routes[route]?.gap, undefined, route);
     assert.equal(mapping.routes[route]?.chatless, undefined, route);
   }
-  const settings = mapping.routes[workspaceRouteId("POST /settings/definitions")];
-  assert.match(settings?.gap ?? "", /permanent removal/i);
-  assert.match(settings?.note ?? "", /settings_write_definition/);
   const savedCredentialProbe = Object.entries(mapping.controls ?? {}).find(([key]) =>
     key.includes("/assistant/execution/test-connection|") && key.endsWith("#stored-credential"));
-  assert.ok(savedCredentialProbe?.[1].gap, "the saved credential probe records its gap");
+  assert.equal(savedCredentialProbe?.[1].toolId, "assistant_test_saved_provider_connection", "the saved credential probe names its tool");
+  assert.equal(savedCredentialProbe?.[1].gap, undefined, "the saved credential probe has no open gap");
 });
 
 test("strict parity closes the 26 deploy routes against the origin/main debt rules", () => {

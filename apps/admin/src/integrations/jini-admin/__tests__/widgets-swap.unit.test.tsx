@@ -1,7 +1,8 @@
+import { QueryClient } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@/__tests__/render-with-jini-kits";
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { FetchQueryProvider } from '@/__tests__/fetch-query-provider.test-helper';
 import { KitProvider } from '@jini-ai/ui-kit/react';
 import { createMemoryWidgetsApi } from '@jini-ai/admin/widgets/adapters/memory';
@@ -186,11 +187,35 @@ describe('Jini widgets host switch', () => {
     await screen.findByRole('heading', { name: 'Widgets' });
     act(() => publishContentRefresh({ resources: ['widgets-regions'] }));
     expect(read).toHaveBeenCalledTimes(1);
+    // Count invalidations too: the cache can coalesce two listeners into one read.
+    const invalidate = vi.spyOn(QueryClient.prototype, 'invalidateQueries');
+    onTestFinished(() => invalidate.mockRestore());
     act(() => publishContentRefresh({ resources: ['widgets-library'] }));
     await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+    expect(invalidate).toHaveBeenCalledTimes(1);
     view.unmount();
     act(() => publishContentRefresh({ resources: ['widgets-library'] }));
     expect(read).toHaveBeenCalledTimes(2);
+    expect(invalidate).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads the mounted regions list once initially and once per matching refresh', async () => {
+    const { api, node, useAdminLocaleHook } = fixture();
+    const read = vi.spyOn(api, 'listWidgetRegions');
+    const view = render(node(<WidgetRegions {...widgetsMount({ useAdminLocaleHook })} />));
+    await screen.findByRole('link', { name: 'footer' });
+    expect(read).toHaveBeenCalledTimes(1);
+    const invalidate = vi.spyOn(QueryClient.prototype, 'invalidateQueries');
+    onTestFinished(() => invalidate.mockRestore());
+    act(() => publishContentRefresh({ resources: ['widgets-library'] }));
+    expect(read).toHaveBeenCalledTimes(1);
+    act(() => publishContentRefresh({ resources: ['widgets-regions'] }));
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+    expect(invalidate).toHaveBeenCalledTimes(1);
+    view.unmount();
+    act(() => publishContentRefresh({ resources: ['widgets-regions'] }));
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(invalidate).toHaveBeenCalledTimes(1);
   });
 
   it('replaces a raw id bookmark with its loaded slug without adding history', async () => {

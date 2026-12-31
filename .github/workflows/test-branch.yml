@@ -5,15 +5,15 @@ name: Test a branch
 # the same suites across parallel jobs. Dispatch it with `gh workflow run test-branch.yml --ref <branch>`.
 # It only reads and tests: no deploy or publish. Artifacts carry builds, coverage inputs and failure logs.
 on:
-  # A small change can use one test runner instead of all root and admin shards.
-  # To preview without running tests use npm run test:affected:plan -- --base origin/main.
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
-    branches: [main, general-work, 'release/**']
   push:
-    branches: [main]
     tags: ['v*', 'desktop-v*']
   workflow_dispatch:
+    inputs:
+      base:
+        description: Compare with this ref for affected tests (leave blank for all suites)
+        type: string
+        default: ''
+  workflow_call:
     inputs:
       base:
         description: Compare with this ref for affected tests (leave blank for all suites)
@@ -61,11 +61,8 @@ jobs:
     if: github.event.pull_request.draft != true
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    # actions: read lists the earlier runs, to find the last commit that passed.
-    permissions: { contents: read, actions: read }
     outputs:
       plan: ${{ steps.tests.outputs.plan }}
-      tested-base: ${{ steps.tests.outputs.tested-base }}
     steps:
       - uses: actions/checkout@v4
         timeout-minutes: 5
@@ -89,17 +86,9 @@ jobs:
         id: tests
         env:
           FORCED: ${{ github.event.forced }}
-          BASE_REF: ${{ steps.gate-base.outputs.sha || inputs.base }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BASE_REF: ${{ inputs.base || steps.gate-base.outputs.sha }}
         run: |
-          # An empty base means a full run, including every release and first push. A push to main
-          # compares with the newest commit that passed, not the previous push: deploys wait for this
-          # run, so it must test again whatever an earlier red or cancelled commit broke.
-          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/main ]]; then
-            BASE_REF="$(node development/scripts/last-tested-base.mjs)"
-            export BASE_REF
-            echo "tested-base=$BASE_REF" >> "$GITHUB_OUTPUT"
-          fi
+          # Release refs always use a full plan.
           if [[ "$GITHUB_REF" == refs/tags/* || "$GITHUB_REF" == refs/heads/release/* || "$GITHUB_BASE_REF" == release/* ||
                 "$FORCED" == true || "$BASE_REF" == 0000000000000000000000000000000000000000 ]]; then
             export BASE_REF=''
@@ -129,12 +118,8 @@ jobs:
           overwrite: true
           retention-days: 7
 
-  # Release 0.1.35 reached main with 46 admin type errors because this run had no typecheck.
   jini-published-typecheck:
-    # PRs and main already trigger this same workflow independently.
-    if: >-
-      github.event.pull_request.draft != true &&
-      (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref != 'refs/heads/main') || startsWith(github.base_ref, 'release/'))
+    if: github.event.pull_request.draft != true
     uses: ./.github/workflows/jini-published-typecheck.yml
 
   route-coverage:
@@ -142,8 +127,8 @@ jobs:
     if: ${{ !cancelled() && github.event.pull_request.draft != true && needs.plan.outputs.plan != '' && fromJSON(needs.plan.outputs.plan).routeCoverage }}
     uses: ./.github/workflows/route-coverage.yml
     with:
-      # On main the route diff gate starts from the same commit as the plan.
-      diff-base: ${{ needs.plan.outputs.tested-base || inputs.base || '' }}
+      diff-base: ${{ inputs.base || '' }}
+      sdk-artifact: test-branch-sdk
 
   # Only plans with CLI integration tests need the reusable server build.
   build-server:
@@ -350,7 +335,7 @@ jobs:
   desktop-tests:
     needs: plan
     if: >-
-      !cancelled() && github.event.pull_request.draft != true && needs.plan.outputs.plan != '' && (github.ref == 'refs/heads/main' || github.event_name == 'pull_request') &&
+      !cancelled() && github.event.pull_request.draft != true && needs.plan.outputs.plan != '' && (github.ref == 'refs/heads/main' || github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && github.ref_type != 'tag')) &&
       fromJSON(needs.plan.outputs.plan).desktop
     name: Desktop tests (shard ${{ matrix.shard }}/4)
     runs-on: ubuntu-latest
@@ -388,7 +373,7 @@ jobs:
   redirects-tool-invoke-journey:
     needs: plan
     if: >-
-      !cancelled() && github.event.pull_request.draft != true && needs.plan.outputs.plan != '' && (github.ref == 'refs/heads/main' || github.event_name == 'pull_request') &&
+      !cancelled() && github.event.pull_request.draft != true && needs.plan.outputs.plan != '' && (github.ref == 'refs/heads/main' || github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && github.ref_type != 'tag')) &&
       fromJSON(needs.plan.outputs.plan).journeys
     name: Redirect edit parity, assistant voice and media filename (browser)
     runs-on: ubuntu-latest

@@ -231,3 +231,49 @@ test("app.ts reaches neither the daemon server nor a disk attachment store", asy
   const bundled = result.outputFiles.map((file) => file.text).join("\n");
   assert.ok(!bundled.includes("createDiskAttachmentStore"), "the server must not construct an attachment store");
 });
+
+
+test("the live tool catalog and executor require a recorded admin session, even for the same owner", async t => {
+  const { deps, baseUrl, owner, cookie } = await boot(t);
+  const sessionRun = "authenticated-chat-run";
+  await acceptToolRun({ deps, principalId: owner.id, runId: sessionRun }, { adminSessionChat: true });
+  const tools = async (runId: string) => {
+    const query = new URLSearchParams({ runId, principalId: owner.id, adminSessionChat: "true" });
+    const res = await fetch(`${baseUrl}/internal/tool-catalog?${query}`, { headers: { authorization: `Bearer ${TOKEN}` } });
+    assert.equal(res.status, 200, "the daemon can list each attempt's catalog");
+    return ((await res.json()) as { tools: Array<{ id: string }> }).tools.map(tool => tool.id);
+  };
+  const signedIn = await tools(sessionRun);
+  const untrusted = await tools("rpc-run");
+  const attempts = [
+    ["identity_api_key_list", {}],
+    ["identity_api_key_revoke", { keyId: "unselected" }],
+    ["identity_api_key_create_principal", { displayName: "Service account" }],
+    ["identity_policy_add_permission", { policyId: "unselected", permission: "content.read" }],
+  ] as const;
+  for (const [id, input] of attempts) {
+    assert.ok(signedIn.includes(id), `${id} is offered to signed-in chat`);
+    assert.ok(!untrusted.includes(id), `${id} is hidden without a recorded session`);
+    const claimed = { ...owner, adminSessionChat: true };
+    const result = await remote(baseUrl).execute(call(claimed, id, input), {
+      emitSurface: async () => assert.fail("wire-supplied authority cannot open a card"),
+    });
+    assert.equal(result.status, "failed", `${id} refuses a request without a recorded session`);
+    assert.match(JSON.stringify(result), /signed-in admin chat/, "the refusal identifies the required session");
+  }
+  const capabilities = await remote(baseUrl).execute(call(owner, "site_describe_capabilities", {}));
+  assert.doesNotMatch(JSON.stringify(capabilities), /identity_api_key_|identity_policy_add_permission/, "the capabilities tool does not advertise session-only tools");
+  const input = { displayName: "Approved worker" };
+  let reply!: (surface: SurfaceEmission) => void;
+  const card = new Promise<SurfaceEmission>(resolve => { reply = resolve; });
+  const pending = remote(baseUrl).execute(call(owner, "identity_api_key_create_principal", input, sessionRun), {
+    emitSurface: async surface => reply(surface),
+  });
+  const exchange = extractExchangeId(await card);
+  const approved = await fetch(`${baseUrl}${MCP_UI_TOOL_CALLS_PATH}`, {
+    method: "POST", headers: { cookie, "content-type": "application/json" },
+    body: JSON.stringify({ toolName: "identity_api_key_create_principal", params: { [SURFACE_EXCHANGE_ID_PARAM]: exchange, decision: "confirm" } }),
+  });
+  assert.equal(approved.status, 202, "the signed-in browser can answer the real card");
+  assert.equal((await pending).status, "completed", "the daemon executes the answered call");
+});

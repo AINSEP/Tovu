@@ -2,10 +2,20 @@ name: Route coverage
 
 # Test a branch calls this workflow whenever its root selection includes server tests.
 on:
+  workflow_dispatch:
+    inputs:
+      diff-base:
+        description: Optional comparison ref for the coverage diff
+        type: string
+        default: ''
   workflow_call:
     inputs:
       diff-base:
         description: Optional comparison ref for a manual branch run
+        type: string
+        default: ''
+      sdk-artifact:
+        description: SDK artifact from the calling workflow, if available
         type: string
         default: ''
 
@@ -71,15 +81,18 @@ jobs:
         # (electron, node-pty, ...) must not enter this install; see the script's header.
         run: npm run ci
 
-      # The server loads the built SDK. Without it nearly every test file fails on import, and some of
-      # those never exit. The admin and site-chat installs match test-branch.yml's root tests.
+      # Reuse the caller's SDK build or build it locally for a standalone run.
       - name: Restore the SDK build
-        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && inputs.sdk-artifact != '' }}
         id: sdk
         uses: actions/download-artifact@v4
         with:
-          name: test-branch-sdk
+          name: ${{ inputs.sdk-artifact }}
           path: packages/sdk/dist
+      - name: Build packages/sdk
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && inputs.sdk-artifact == '' }}
+        id: sdk-build
+        run: npm run build --workspace=packages/sdk
       - id: admin
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
         run: npm ci --prefix apps/admin
@@ -104,7 +117,7 @@ jobs:
         run: psql postgresql://postgres:postgres@localhost:5432/postgres -c 'CREATE DATABASE commerce_test'
 
       - name: Route tests + coverage (${{ matrix.part }})
-        if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.sdk.outcome == 'success' && steps.browser.outcome == 'success' && steps.admin.outcome == 'success' && steps.site-chat.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && (steps.sdk.outcome == 'success' || steps.sdk-build.outcome == 'success') && steps.browser.outcome == 'success' && steps.admin.outcome == 'success' && steps.site-chat.outcome == 'success' }}
         # A red test result still leaves coverage and TAP for the separate route gates.
         env:
           TEST_CONCURRENCY: 2

@@ -2,7 +2,7 @@ import type { ObservabilityPort } from "@jini-ai/core/contracts/observability";
 import { runTracedOperation } from "@jini-ai/core/errors/reporter";
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { redactUserText } from "@jini-ai/chat/core";
-import type { ChatStoreFactory } from "@jini-ai/chat/store/runtime";
+import { RunInputConflictError, type ChatStoreFactory } from "@jini-ai/chat/store/runtime";
 import { collapseSummary, type RoutineRun, type RoutineRunCompletion, type RoutineRunHandler, type RoutineRunHandlerStart, type RoutineRunStarter } from "@jini-ai/daemon";
 import type { AgentSummary } from "@jini-ai/daemon/http";
 import { routineUserTurnId, type RoutineActor, type RoutineRunMarker } from "@tovu/contracts/routines";
@@ -102,7 +102,13 @@ export function createRoutineRunHandler(required: RoutineRunHandlerRequired, { o
         if (!actor || !choice || prompt === undefined) throw new Error("The routine run was not prepared.");
         const run = await required.runStarter.acceptOwnerChatRun({ principalId: actor.principalId, workspaceId: actor.workspaceId,
           conversationId, messageId: assistantMessageId, context: { prompt, conversationId, assistantMessageId, ...(choice.model ? { model: choice.model } : {}) } },
-          { agentId: choice.agentId, routine: marker });
+          { agentId: choice.agentId, routine: marker }).catch((error: unknown) => {
+          if (error instanceof RunInputConflictError) {
+            // The existing run owns this conversation. The scheduler still records the start failure.
+            state.created = false;
+          }
+          throw error;
+        });
         if (!run) throw new Error("The assistant could not start this routine run.");
         state.accepted = true;
         handle.agentRunId = run.runId;

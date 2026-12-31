@@ -55,6 +55,20 @@ test("an older start's catalog arriving after a newer one for the same person is
   assert.deepEqual(site.withRun({ runId: "newer", fn: () => site.registry.list({}).map(tool => tool.id) }), ["newer_tool"]);
 });
 
+test("an API-key run cannot borrow a concurrent signed-in run's tool catalog", async () => {
+  const { held, host, nextTick } = heldSite();
+  const site = host();
+  const session = site.start({ runId: "session", principalId: "member" });
+  const api = site.start({ runId: "api", principalId: "member" });
+  await nextTick();
+  held[0]?.release(Response.json({ tools: [{ id: "identity_api_key_revoke", description: "Revoke a key" }] }));
+  held[1]?.release(Response.json({ tools: [{ id: "ordinary_tool", description: "Read the site" }] }));
+  await Promise.all([session, api]);
+  const ids = (runId: string) => site.withRun({ runId, fn: () => site.registry.list({}).map(tool => tool.id) });
+  assert.deepEqual(ids("session"), ["identity_api_key_revoke"], "the signed-in run keeps its own roster");
+  assert.deepEqual(ids("api"), ["ordinary_tool"], "the API-key run cannot discover session-only commands");
+});
+
 async function startedSite() {
   const fixture = heldSite();
   const site = fixture.host();

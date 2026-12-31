@@ -1,3 +1,5 @@
+import { AsyncLocalStorage } from "node:async_hooks";
+import { adminSessionPrincipal, recordedAdminSessionChat } from "#src/assistant/admin-session-tools";
 import { reportAutomaticPreflightFailure } from "./assistant-plugin-preflight-diagnostics.js";
 import { assistantDaemonToken, delegatedAssistantDaemonConnection } from "../../lifecycle/assistant-daemon-connection.js";
 import type { AssistantDaemonConnection } from "@tovu/contracts/daemon-connection";
@@ -105,13 +107,16 @@ export function registerAssistantToolExecRoutes({ router, reporter, toolSurface,
   const tokenEnv: NodeJS.ProcessEnv = { get [TOOL_EXEC_TOKEN_ENV_VAR]() { return currentToolExecToken(); } };
   if (core) registerAgentDaemonCoreRoutes({ router, deps: core, env: tokenEnv });
   // The routes read their own body after their caller gate, so no parser sits above the list and the raw stream is handed on.
-  const routes = toolExecutionRoutes({ executor: toolSurface.daemonCalls.executor, listToolsFor: omitShadowedSiteTools(toolSurface.daemonCalls.listToolsFor), env: tokenEnv, host: toolRpcRouteHost({ reporter }) }, {
+  const catalogSession = new AsyncLocalStorage<{ authenticated: boolean }>();
+  const listToolsFor: ListSiteTools = ({ principalId }, optional) =>
+    toolSurface.daemonCalls.listToolsFor({ principalId, adminSessionChat: catalogSession.getStore()?.authenticated === true }, optional);
+  const routes = toolExecutionRoutes({ executor: toolSurface.daemonCalls.executor, listToolsFor: omitShadowedSiteTools(listToolsFor), env: tokenEnv, host: toolRpcRouteHost({ reporter }) }, {
     tokenEnvVar: TOOL_EXEC_TOKEN_ENV_VAR,
-    authorizeRun: requireSiteToolRun({ runStore, workspaceId, plugins }),
+    authorizeRun: requireSiteToolRun({ runStore, workspaceId, plugins, catalogSession }),
     runWithContext: ({ context, fn }) => runWithDaemonCallContext({ context: parseDaemonCallContext({ value: context }), fn }),
   });
   const federatedCatalog = federatedCatalogRoute({ reporter, toolSurface, runStore, workspaceId, plugins, env: tokenEnv });
-  mountJiniRoutes({ app: router, routes: [...routes, federatedCatalog].map(bindLocalToolIds) }, { rawBody: true, reporter });
+  mountJiniRoutes({ app: router, routes: [...routes, federatedCatalog].map(route => bindLocalToolIds(route, { catalogSession })) }, { rawBody: true, reporter });
   // Same private caller gate as execution; never mounted through browser-auth routes.
   router.get("/internal/component-catalog", requireToolExecutionCallerExpress({ env: tokenEnv }, { tokenEnvVar: TOOL_EXEC_TOKEN_ENV_VAR }),
     componentCatalogHandler({ runStore, workspaceId, plugins, ...(components ? { components } : {}) }));
@@ -136,11 +141,11 @@ function federatedCatalogRoute({ reporter, toolSurface, runStore, workspaceId, p
 }
 
 /** Carry the narrower wire view only for this request. Jini still owns the caller and run gates. */
-function bindLocalToolIds(route: ServerRoute, _optional = {}): ServerRoute {
+function bindLocalToolIds(route: ServerRoute, { catalogSession }: { catalogSession: AsyncLocalStorage<{ authenticated: boolean }> }): ServerRoute {
   if (route.path !== TOOL_CATALOG_ROUTE_PATH && route.path !== FEDERATED_TOOL_CATALOG_PATH) return route;
   return { ...route, handler: context => {
     const ids = new URLSearchParams(context.request.headers.get(LOCAL_TOOL_IDS_HEADER) ?? "");
-    return runWithDaemonCallContext({ context: { localToolIds: ids.getAll("id") }, fn: async () => route.handler(context) });
+    return runWithDaemonCallContext({ context: { localToolIds: ids.getAll("id") }, fn: async () => catalogSession.run({ authenticated: false }, () => route.handler(context)) });
   } };
 }
 
@@ -319,9 +324,9 @@ function namedRun(request: Parameters<AuthorizeToolRun>[0]): { runId: unknown; p
 /** Binds both RPC routes to this site's current answer attempt. Wire identity and roles confer no
  * authority; only the stored principal is forwarded. A read-only request may still attenuate it.
  * Missing storage fails closed. One indexed lookup per request; O(1) extra space. A storage failure is thrown, so it reaches the host's error path and nothing executes. */
-function requireSiteToolRun({ runStore, workspaceId, plugins }: {
+function requireSiteToolRun({ runStore, workspaceId, plugins, catalogSession }: {
   runStore: Pick<DurableRunStore, "find"> | undefined; workspaceId: string;
-  plugins?: PluginPreflightPorts;
+  plugins?: PluginPreflightPorts; catalogSession?: AsyncLocalStorage<{ authenticated: boolean }>;
 }, _optional = {}): AuthorizeToolRun {
   const refuse = () => ({ allowed: false as const,
     response: jsonResponse({ status: 403, body: { error: { code: "FORBIDDEN", message: "a live site run with its recorded principal is required" } } }) });
@@ -330,10 +335,15 @@ function requireSiteToolRun({ runStore, workspaceId, plugins }: {
     if (!runStore || typeof runId !== "string" || typeof principalId !== "string") return refuse();
     const run = await findLiveSiteToolRun({ runStore, runId, workspaceId, principalId, plugins });
     if (!run) return refuse();
-    if (request.kind === "catalog") return { allowed: true as const };
+    const session = recordedAdminSessionChat({ contextRef: run.request.contextRef });
+    if (request.kind === "catalog") {
+      const scope = catalogSession?.getStore();
+      if (scope) scope.authenticated = session;
+      return { allowed: true as const };
+    }
     // The principal replaces whatever the caller wrote; every other field it sent is dropped. Its id is the stored run's own:
     // `findLiveSiteToolRun` returned the run only because the stored principal equals the one named, so the two cannot differ.
-    return { allowed: true as const, principal: { id: principalId, ...(toolAccess === "read-only" ? { toolAccess: "read-only" as const } : {}) } };
+    return { allowed: true as const, principal: adminSessionPrincipal({ principal: { id: principalId, ...(toolAccess === "read-only" ? { toolAccess: "read-only" as const } : {}) }, authenticated: session }) };
   };
 }
 

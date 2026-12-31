@@ -672,3 +672,31 @@ test("admin MCP does not refuse repeated requests, and the serving setting turns
   const response = await fetch(`${disabled.baseUrl}/api/admin/v1/mcp`, { method: "POST", headers: { cookie } });
   assert.equal(response.status, 404);
 });
+
+
+test("an authenticated external API-key client can neither discover nor call access approval tools", async t => {
+  setAdminMcpSetting(t, undefined);
+  const deps = createRouteDeps();
+  const { server, baseUrl } = await bootServer(deps, { activateAssistantFederation: true });
+  t.after(() => new Promise<void>(resolve => server.close(() => resolve())));
+  const { cookie } = await loginAs(baseUrl, "admin", "tovu-dev");
+  const principalId = await mintPrincipal(baseUrl, cookie, "Automation client");
+  const policy = await builtinPolicyId(baseUrl, cookie, "admin-builtin-policy");
+  const key = await issuedKey(baseUrl, cookie, { principalId, label: "Automation client", policyIds: [policy] });
+  const client = await connectWorkspaceMcp({ endpoint: new URL("/api/admin/v1/mcp", baseUrl), key: key.rawKey });
+  t.after(() => client.close());
+  const roster = (await client.listTools()).tools.map(tool => tool.name);
+  const attempts = [
+    ["identity_api_key_list", {}],
+    ["identity_api_key_revoke", { keyId: key.id }],
+    ["identity_api_key_create_principal", { displayName: "Unapproved account" }],
+    ["identity_policy_add_permission", { policyId: policy, permission: "content.read" }],
+  ] as const;
+  for (const [name, parameters] of attempts) {
+    assert.ok(!roster.includes(name), `${name} is hidden from authenticated external clients`);
+    const result = await client.callTool({ name, arguments: parameters });
+    assert.equal(result.isError, true, `${name} cannot execute by direct call`);
+  }
+  const row = await storedKey(deps, key.id);
+  assert.equal(row.revokedAt, undefined, "the key remains valid after the refused revocation");
+});

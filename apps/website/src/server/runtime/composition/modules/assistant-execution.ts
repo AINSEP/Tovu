@@ -146,8 +146,8 @@ export const registerAdminAssistantDetectAgentsRoute: AssistantExecutionRouteReg
  * Calls `testProviderConnection` with the host's DNS/dispatcher seams, enforcing redirect refusal here.
  * @complexity O(1) plus the outbound probe.
  */
-function connectionProbeFor({ deps }: { deps: AssistantExecutionRouteDeps }, _optional: Record<string, never> = {}): TestConnectionFn {
-  return (request, optional = {}) => {
+export function connectionProbeFor({ deps }: { deps: Pick<AssistantExecutionRouteDeps, "testProviderConnection" | "probeRequestInit" | "probeDnsLookup"> }, _optional: Record<string, never> = {}) {
+  return (request: Parameters<TestConnectionFn>[0], optional: { apiVersion?: string; signal?: AbortSignal } = {}) => {
     // The runtime validates only the initial base URL. A provider redirect must not send
     // this probe (and its credentials) to a destination that never passed that guard.
     // The current runtime types put requestInit in optional argument two and require its dispatcher
