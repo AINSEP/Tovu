@@ -27,7 +27,6 @@ import { createSiteCliApprovals } from "../agent-daemon-cli-approvals.js";
 const PRINCIPAL = "owner";
 const PROPOSAL = { mode: "targets" as const, targets: [{ kind: "file" as const, requestedPath: "pages/old.html",
   realPath: "/site/pages/old.html", exists: true, source: { kind: "native" as const, tool: "Bash" } }] };
-const tick = () => new Promise((resolve) => setImmediate(resolve));
 
 // `null` for no principal: an `undefined` would take the default and name the owner.
 async function harness({ principalId = PRINCIPAL as string | null } = {}) {
@@ -36,7 +35,13 @@ async function harness({ principalId = PRINCIPAL as string | null } = {}) {
   const eventLog = createInMemoryEventLog({});
   const real = createRunLifecycle({ eventLog });
   const notice: string[] = [];
+  const cardEmitted = Promise.withResolvers<void>();
   const lifecycle = { ...real,
+    emit: async (args: Parameters<typeof real.emit>[0]) => {
+      const event = await real.emit(args);
+      if (args.input.event === "agent" && args.input.data.type === "mcp-ui") cardEmitted.resolve();
+      return event;
+    },
     suspendSlowRunNotice: ({ runId }: { runId: string }) => { notice.push(`suspend:${runId}`); },
     resumeSlowRunNotice: ({ runId }: { runId: string }) => { notice.push(`resume:${runId}`); },
   };
@@ -53,18 +58,14 @@ async function harness({ principalId = PRINCIPAL as string | null } = {}) {
   const ask = (controller = new AbortController()) => ports.nativeDeleteApproval!.requestApproval(PROPOSAL,
     { turnId: run.id, signal: controller.signal, workspaceRoot: "/site" });
   async function card() {
-    for (let turn = 0; turn < 100; turn += 1) {
-      const surface = (await agentData()).find((data) => data.type === "mcp-ui") as unknown as
-        { toolUseId: string; resource: { resource: { text?: string } } } | undefined;
-      if (surface) {
-        const html = surface.resource.resource.text ?? "";
-        const exchangeId = html.match(new RegExp(`${SURFACE_EXCHANGE_ID_PARAM}"\\s*:\\s*"([^"]+)"`))?.[1];
-        assert.ok(exchangeId, "the card must carry its exchange id");
-        return { exchangeId, html, toolUseId: surface.toolUseId };
-      }
-      await tick();
-    }
-    return assert.fail("no delete card was shown");
+    await cardEmitted.promise;
+    const surface = (await agentData()).find((data) => data.type === "mcp-ui") as unknown as
+      { toolUseId: string; resource: { resource: { text?: string } } } | undefined;
+    assert.ok(surface, "the emitted card must be in the transcript");
+    const html = surface.resource.resource.text ?? "";
+    const exchangeId = html.match(new RegExp(`${SURFACE_EXCHANGE_ID_PARAM}"\\s*:\\s*"([^"]+)"`))?.[1];
+    assert.ok(exchangeId, "the card must carry its exchange id");
+    return { exchangeId, html, toolUseId: surface.toolUseId };
   }
   const click = async (decision: "confirm" | "cancel") => store.deliver(
     { exchangeId: (await card()).exchangeId, params: { decision }, principalId: PRINCIPAL }, { toolId: "native__delete" });
