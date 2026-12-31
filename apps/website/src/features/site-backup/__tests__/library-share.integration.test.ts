@@ -15,7 +15,7 @@ import Database from "better-sqlite3";
 import express from "express";
 import { createHash } from "node:crypto";
 import { zipFolderFiles } from "@jini-ai/agent-plugins/folder-zip";
-import { LocalFsBlobStore } from "@jini-ai/cms/media/node";
+import { LocalFsBlobStore, SharpImageTransformer } from "@jini-ai/cms/media/node";
 import { computeBlobStorageKey, type BlobStorePort } from "@jini-ai/cms/media";
 import { blobStoreFromObjectStore } from "@jini-ai/cms/media";
 import { createMediaAccessEvidence } from "@jini-ai/cms/media/site/access-evidence";
@@ -374,4 +374,50 @@ for (const variant of ["oversize", "wrong-signature", "secret-sentinel", "destin
   await assert.rejects(h.backend.importBackup({ principalId: "recipient", source: { uploadId: upload.uploadId } }), errors[variant]);
   assert.deepEqual(h.workspace.registry({}).list({}), []); assert.deepEqual(h.started, []);
   assert.equal(fs.readdirSync(h.registry.directory).some(name => name.endsWith(".stage")), false);
+});
+
+test("portable S3 export serves the imported photo anonymously without the source store", async t => {
+  const h = await importFixture(t);
+  const sharp = (await import("sharp")).default;
+  const photo = await sharp({ create: { width: 512, height: 512, channels: 3, background: "red" } }).png({ compressionLevel: 0 }).toBuffer();
+  assert.ok(photo.length > 64 * 1024);
+  const hash = createHash("sha256").update(photo).digest("hex");
+  const key = computeBlobStorageKey({ workspaceId: "ws", sha256: hash });
+  h.files.set("uploads/" + key, photo);
+  h.db.$client.prepare("INSERT INTO asset_blobs (id,workspace_id,sha256,storage_key,created_by_principal,created_at,status) VALUES ('photo','ws',?,?,'source-owner',?,'active')").run(hash, key, stamp);
+  h.db.$client.prepare("UPDATE media SET source_sha256=?,slug='photo',original_filename='photo.png' WHERE id='media'").run(hash);
+  h.db.$client.prepare("INSERT INTO transform_registry (id,workspace_id,name,version,params_json,owner,created_at) VALUES ('public','ws','public',1,?,'core',?)").run('{"format":"webp"}', stamp);
+  const siteDir = path.join(h.root, "source");
+  fs.mkdirSync(siteDir, { recursive: true });
+
+  const plan = await prepareShareContent({ snapshotRoot: h.root, sources: { siteDir, mediaUploadsDir: null, themesDir: path.join(siteDir, "themes"), bundledPluginIds: TOVU_BUNDLED_PLUGIN_IDS, skillsDir: path.join(siteDir, "skills"), agentPlugins: resolveAgentPluginLayout({ siteDir: siteDir }, { env: {} }), tovuVersion: "test" },
+    blobStore: await sourceStore(t, h, "s3"), sanitize: sanitizeShareDatabase, rewriteMedia: rewriteArchiveMedia, imageTransformer: new SharpImageTransformer(),
+    dbOps: { getCapabilities: async () => ({ restorePoint: { costClass: "cheap", kind: "file-snapshot" } }), captureRestorePoint: async () => {
+      const artifactRef = path.join(h.root, "source-snapshot.db"); fs.writeFileSync(artifactRef, h.db.$client.serialize()); return { artifactRef, watermarkAtCapture: 1 };
+    }, restoreFromArtifact: async () => { throw new Error("must never restore source"); } },
+  });
+  const archive = await buildShareZip({ plan, zip: zipFolderFiles });
+  const upload = await h.backend.upload({ principalId: "recipient", archive });
+  const pending = await h.backend.importBackup({ principalId: "recipient", source: { uploadId: upload.uploadId } });
+  await h.backend.completeOwner({ principalId: "recipient", importId: pending.importId, adminPassword: OWNER_PASSWORD });
+  const site = h.workspace.registry({}).list({})[0]; assert.ok(site);
+  const imported = openContentDb({ filePath: resolveSiteDatabasePaths({ dir: site.path }, { workspace: h.workspace }).contentDbPath });
+  t.after(() => imported.$client.close());
+  const { deps: defaults } = libraryFixture();
+  const mediaAccessEvidence = createMediaAccessEvidence();
+  const app = express();
+  const workspaceId = readTemplate({ templateId: "starter" }).seed.workspace.id;
+  await registerTransform({ deps: { transformRepo: defaults.transformDefinitionRepo, clock: defaults.clock, idGen: defaults.idGen },
+    input: { workspaceId, name: "public", params: { format: "webp" }, owner: "core" } });
+  registerPublicMediaRoutes({ app, deps: { ...defaults, workspaceId, mediaAccessEvidence, postRepo: new InMemoryPostRepo({}, { mediaAccessEvidence }),
+    memberSessionRepo: new InMemoryMemberSessionRepo(), memberSubscriptionRepo: new InMemoryMemberSubscriptionRepo(), memberTierRepo: new InMemoryMemberTierRepo(),
+    mediaRepo: new SqliteMediaRepo({ store: imported }), assetBlobRepo: new SqliteAssetBlobRepo({ store: imported }), assetRenditionRepo: new SqliteAssetRenditionRepo({ store: imported }),
+    blobStore: new LocalFsBlobStore({ rootDir: path.join(site.path, "uploads") }) } satisfies MediaRenditionRouteDeps });
+  const response = await fetch(`${await startTestServer(app, t)}/m/media/public.v1/photo.webp`);
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get("content-type") ?? "", /^image\/webp/);
+  const pixels = sharp(Buffer.from(await response.arrayBuffer()));
+  assert.equal((await pixels.metadata()).width, 512);
+  const [red, green, blue] = await pixels.resize(1, 1).raw().toBuffer();
+  assert.ok(red > 240 && green < 15 && blue < 15);
 });
