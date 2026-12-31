@@ -1,5 +1,5 @@
 /** Tovu's private retained-state RPC. The site owns acceptance and provider configuration;
- * this protocol exposes neither acceptance/recovery writes nor a provider settings secret. */
+ * this protocol exposes neither acceptance/recovery writes nor general secret reads. */
 import { redactSecretShapes } from "@tovu/contracts/secret-redaction";
 import { z } from "zod/v3";
 import { ASSISTANT_LIVE_CHATS_NAMESPACE } from "@tovu/contracts/assistant-live-chat-policy";
@@ -22,6 +22,8 @@ const cliConsentKeys = ["enabled", ...ASSISTANT_CLI_CAPABILITIES.map(capability 
 export const DAEMON_SETTINGS_NAMESPACES = ["core.instructions", "core.interface", "core.assistant-full-cli", ASSISTANT_LIVE_CHATS_NAMESPACE] as const;
 export type DaemonSettingsNamespace = (typeof DAEMON_SETTINGS_NAMESPACES)[number];
 export const daemonCoreRequest = createDaemonCoreRequestSchema({ cliConsentKeys, settingsNamespaces: DAEMON_SETTINGS_NAMESPACES });
+export const daemonCliKeysRequest = z.object({ operation: z.literal("cliKeys"), input: z.object({ runId: id, agentId: id }).strict() }).strict();
+export type DaemonCliKeysRequest = z.infer<typeof daemonCliKeysRequest>;
 /** Tovu-only read of the how-tovu-works playbook. The daemon has no plugin lifecycle, so the site
  * resolves it with activation and trust. Jini's request schema has no slot for host operations. */
 export const daemonPlaybookRequest = z.object({ operation: z.literal("playbook"), input: z.object({}).strict() }).strict();

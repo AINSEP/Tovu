@@ -1,3 +1,4 @@
+import { cliKeyStatus } from "#src/assistant/cli-provider-keys";
 import {
   adaptLegacyAuthorize, buildDomainRegistrations, indexCatalogById, requireInputRecord, requireToolPermission, refuseUnexpectedKeysPort, ToolInputError,
   type AgentToolDefinition, type DerivedRiskByToolId, type ToolContributor, type ToolHandler, type ToolRegistration,
@@ -57,7 +58,8 @@ export const adminStatusCatalog = indexCatalogById<AgentToolDefinition>({ catalo
   read(SITE_KEY, SITE_KEY_MANAGE_PERMISSION, "Reads where this site's key comes from (environment variable, key file or nowhere) and whether it is healthy. Never returns the key or any part of it. Showing or entering the key stays on the Secrets screen."),
   { ...read(ENSURE_SITE_KEY, SITE_KEY_MANAGE_PERMISSION, "Set up this site's encryption key using the same safe initialization as the Secrets screen. Reports the existing key or creates one when safe. Refuses if saved credentials need a missing key. Returns the status and fingerprint only."), sideEffects: "mutates-durable-state", inputExample: {} },
   { ...read(PREVIEW_SITE_KEY_RESET, SITE_KEY_MANAGE_PERMISSION, "Preview the impact of starting fresh with the site key. Counts credentials that would be removed, affected two-step sign-ins, and webhooks that would need new signing secrets."), inputExample: {} },
-  read(ASSISTANT_KEYS, "admin.assistant.use", "Reads whether your own assistant key and the visitor chat key are saved, with provider and model. Never returns a key or any part of it; entering or testing a key stays on the settings screen."),
+  { ...read(ASSISTANT_KEYS, "admin.assistant.use", "Read personal and visitor assistant key status. Pass agentId to list a CLI's saved provider IDs and a page of supported providers. Use query and offset to search. Save or replace via credential_save kind cli-provider-key, target <agentId>/<providerId>. Never returns a key or any part of it."),
+    inputSchema: { ...EMPTY_SCHEMA, properties: { agentId: { type: "string" }, query: { type: "string" }, offset: { type: "integer", minimum: 0 } } } },
   { ...read(DESTINATIONS, "system.read", "List prior publish destinations from the Deployment picker, including their hosting target, origin and last publish time. Includes saved peer destinations when you can read them."), inputExample: {} },
   read(PEERS, "publish_content.read", "Lists the publishing destinations: each one's name, address, whether it is the connected site and whether a key is saved for it. Never returns a key or any part of it."),
   {
@@ -176,6 +178,8 @@ function assistantKeysHandler(deps: AdminStatusToolDeps): ToolHandler {
     const principalId = ctx.principal.id;
     await allow(deps, principalId, "admin.assistant.use");
     const h = host(deps, ["adminExecutionCredentialRepo"]);
+    const input = requireInputRecord({ input: ctx.input ?? {} });
+    if (Object.keys(input).length) return cliKeyStatus(h, principalId, input);
     // No sealer: without one the store never opens the key, so there is no hint to leak.
     const own = await getExecutionCredential({ repo: h.adminExecutionCredentialRepo }, { workspaceId: deps.workspaceId, principalId });
     return {
