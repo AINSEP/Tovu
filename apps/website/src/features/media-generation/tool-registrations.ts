@@ -21,7 +21,7 @@ export interface MediaGenerationToolDeps extends Omit<Parameters<typeof buildMed
 
 // Credential discovery runs first. Its fallback also selects the setup card's
 // provider, so honor the catalog flag even when another vendor comes first.
-const defaultModelId = IMAGE_MODELS.find(model => model.default && IMAGE_MODEL_IDS.includes(model.id))?.id ?? IMAGE_MODEL_IDS[0]!;
+const defaultModelId = IMAGE_MODELS.find(model => model.default && IMAGE_MODEL_IDS.includes(model.id))?.id ?? IMAGE_MODEL_IDS[0];
 
 export const { buildMediaGenerationRegistrations, contributeMediaGenerationTools } = bindMediaGenerationTools<MediaProviderRegistry>({
   imageModelIds: IMAGE_MODEL_IDS, imageModelIdsFrom, defaultModelId, mediaAssetReadToolId: "content_read.media_asset",
