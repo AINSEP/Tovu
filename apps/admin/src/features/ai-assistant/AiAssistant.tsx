@@ -167,6 +167,9 @@ interface AdminExecutionModeProps {
   localCliFooter?: ReactNode;
   /** `AiAssistant`'s own `t` — see {@link AdminAssistantSwitchProps.t}'s doc (`@jini-ai/admin`). */
   t?: (key: string) => string;
+  /** The "Tools" tab's body, the third segment next to Local CLI and API key. A view only: opening it
+   *  saves nothing and leaves the saved mode alone. Without it the switch has two segments. */
+  toolsPanel?: ReactNode;
 }
 
 /** Both credential footers and execution settings allow an English-only direct mount. */
@@ -208,6 +211,7 @@ export function AdminExecutionMode(props: AdminExecutionModeProps) {
         config={executionPolicy.config}
         onConfigChange={executionPolicy.onConfigChange}
         localCliUnavailableReason={executionPolicy.unavailableReason}
+        {...(props.toolsPanel ? { extraTab: { title: t("Tools"), meta: t("What the assistant can use"), content: props.toolsPanel } } : {})}
         port={port.current}
         // Without this the CLI cards draw the first letter of each tool's name instead of its mark.
         renderAgentIcon={(agent) => <AgentIcon id={agent.id} />}
@@ -632,20 +636,22 @@ function AiAssistantLocaleSync({
   return null;
 }
 
-/** The "admin" tab's body: the three switches, then execution mode, then the daemon restart. */
+/** The "admin" tab's body: execution mode with the three switches as its third, "Tools" tab, then the daemon restart. */
 function AdminAssistantTabPanel(props: AdminExecutionModeProps & { t: Translate }) {
   const { t } = props;
   return (
     <>
-      {/* The three switches first, in one group (owner, 2026-10-09): subagents and permanent
-          deletes used to sit under the whole CLI grid, a long scroll from the top. */}
-      <div className="assistant-toggles">
-        <AdminAssistantSwitch t={t} InfoTip={InfoTip} useAdminAssistantSwitchHook={useAdminAssistantSwitch} />
-        <AdminSubagents t={t} {...adminSubagentsBindings} />
-        <AdminPermanentDeletes t={t} {...adminPermanentDeletesBindings} />
-      </div>
-      {/* The restart control is about the Local CLI process, so it shows only on that tab (owner, 2026-12-30). */}
-      <AdminExecutionMode {...props} localCliFooter={
+      {/* The three switches are the "Tools" tab of the Local CLI | API key switch (owner, 2026-12-30);
+          they sat in a group above it before. The tab only changes which one is on screen: each
+          switch keeps its own saved value and its own consent. The restart control is about the
+          Local CLI process, so it shows only on that tab (owner, 2026-12-30). */}
+      <AdminExecutionMode {...props} toolsPanel={
+        <div className="assistant-toggles">
+          <AdminAssistantSwitch t={t} InfoTip={InfoTip} useAdminAssistantSwitchHook={useAdminAssistantSwitch} />
+          <AdminSubagents t={t} {...adminSubagentsBindings} />
+          <AdminPermanentDeletes t={t} {...adminPermanentDeletesBindings} />
+        </div>
+      } localCliFooter={
         <AssistantDaemonRestart t={t} useAssistantDaemonRestartHook={useWiredAssistantDaemonRestart}
           useRestartAllowedHook={useHostAssistantRestartAllowed}
           description={t(

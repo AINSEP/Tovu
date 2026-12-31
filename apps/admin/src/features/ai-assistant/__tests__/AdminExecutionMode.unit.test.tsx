@@ -376,6 +376,52 @@ describe("AdminExecutionMode — deployed site", () => {
   });
 });
 
+describe("AdminExecutionMode — Tools tab", () => {
+  const toolsPanel = <p>Tools panel body</p>;
+  const mount = (execution: SettingsSlice<ExecutionConfig>, panel?: typeof toolsPanel) => render(
+    <AdminExecutionMode {...requiredAdminExecutionModeHooks}
+      useAdminExecutionModeHook={() => fakeExecutionModeController({ execution })}
+      useAdminExecutionCredentialHook={() => fakeAdminExecutionCredentialController()}
+      {...(panel ? { toolsPanel: panel } : {})}
+    />,
+  );
+
+  it("has the two tabs it always had when no tools panel is given", () => {
+    mount(makeSlice<ExecutionConfig>(DEFAULT_EXECUTION_CONFIG));
+    expect(screen.getAllByRole("tab")).toHaveLength(2);
+    expect(screen.queryByRole("tab", { name: /^Tools/ })).not.toBeInTheDocument();
+  });
+
+  it("adds a Tools tab that shows the panel and saves nothing, with the saved mode left as it was", async () => {
+    const execution = makeSlice<ExecutionConfig>({ ...DEFAULT_EXECUTION_CONFIG, mode: "local-cli" });
+    mount(execution, toolsPanel);
+    expect(screen.queryByText("Tools panel body")).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("tab", { name: /^Tools/ }));
+    expect(screen.getByText("Tools panel body")).toBeInTheDocument();
+    expect(within(screen.getByRole("tab", { name: /^Tools/ })).getByText("What the assistant can use")).toBeInTheDocument();
+    expect(execution.onChange).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole("tab", { name: /^API key/ }));
+    expect(screen.queryByText("Tools panel body")).not.toBeInTheDocument();
+  });
+
+  it("still reaches the tools when the saved settings failed to load", async () => {
+    // A failed read falls back to the default settings with the error beside them (see `useSettingsSlice`),
+    // so the tabs render and the switches are not stuck behind the loading line.
+    mount(makeSlice<ExecutionConfig>(DEFAULT_EXECUTION_CONFIG, { loadError: "Could not load saved settings." }), toolsPanel);
+    expect(screen.getByText("Could not load saved settings.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("tab", { name: /^Tools/ }));
+    expect(screen.getByText("Tools panel body")).toBeInTheDocument();
+  });
+
+  it("shows only the loading line, with no tabs, while the settings are still loading", () => {
+    mount({ ...makeSlice<ExecutionConfig>(DEFAULT_EXECUTION_CONFIG), value: null }, toolsPanel);
+    expect(screen.getByText("Loading execution settings…")).toBeInTheDocument();
+    expect(screen.queryByRole("tab")).not.toBeInTheDocument();
+  });
+});
+
 describe("AdminExecutionMode — paste-and-Connect and the Local CLI footer", () => {
   const byokConfig: ExecutionConfig = { ...DEFAULT_EXECUTION_CONFIG, mode: "byok" };
   const localCliConfig: ExecutionConfig = { ...DEFAULT_EXECUTION_CONFIG, mode: "local-cli" };
