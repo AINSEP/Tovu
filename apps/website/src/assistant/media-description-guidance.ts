@@ -25,10 +25,51 @@ const viewGuidance = `${describeVisibleContent} ${persistDescription} For inspec
 const saveGuidance = `${describeSavedImage} ${describeVisibleContent} ${persistDescription}`;
 
 /** Add the site's editorial guidance to the shared media tools' model-facing descriptions. */
-export function withMediaDescriptionGuidance({ registration }: { registration: ToolRegistration }, _optional = {}): ToolRegistration {
+export function withMediaDescriptionGuidance({ registration }: { registration: ToolRegistration }, { imageType }: { imageType?: (sha256: string) => Promise<string | undefined> } = {}): ToolRegistration {
   const { descriptor } = registration;
   const guidance = descriptor.id === "media_view_image" ? viewGuidance : saveGuidance;
   // Other tool results have their own contracts and may contain non-media visual evidence.
   if (descriptor.id !== "media_view_image" && !imageSavingTools.has(descriptor.id)) return registration;
-  return { ...registration, descriptor: { ...descriptor, description: `${descriptor.description}\n${guidance}` } };
+  const handler: ToolRegistration["handler"] = !imageType || descriptor.id === "media_view_image"
+    ? registration.handler
+    : async (ctx, options) => {
+      const result = await registration.handler(ctx, options);
+      return describeImageResult(result, imageType);
+    };
+  return { ...registration, handler, descriptor: { ...descriptor, description: `${descriptor.description}\n${guidance}` } };
+}
+
+function record(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function missingDescription(result: Record<string, unknown>) {
+  const asset = result.media;
+  // An empty string is a deliberate editorial choice.
+  if (!record(asset) || asset.description !== undefined || typeof asset.id !== "string") return result;
+  return { ...result, descriptionMissing: true, nextTool: "media_update_metadata", mediaId: asset.id, expectedVersion: asset.version };
+}
+
+/** Decorate each approved save before batching. Keep previews and failed saves intact. */
+export async function describeImageResult(result: unknown, imageType: (sha256: string) => Promise<string | undefined>) {
+  if (!record(result)) return result;
+  try {
+    if (Array.isArray(result.content)) return describePreview(result, result.content);
+    const asset = result.media;
+    if (!record(asset) || typeof asset.sha256 !== "string" || asset.description !== undefined) return result;
+    const type = await imageType(asset.sha256);
+    return type?.startsWith("image/") ? missingDescription(result) : result;
+  } catch {
+    // A metadata lookup must never turn a successful upload into a retry.
+    return result;
+  }
+}
+
+function describePreview(result: Record<string, unknown>, content: unknown[]) {
+  if (!content.some(item => record(item) && item.type === "image")) return result;
+  return { ...result, content: content.map(item => {
+    if (!record(item) || item.type !== "text" || typeof item.text !== "string") return item;
+    const data: unknown = JSON.parse(item.text);
+    return record(data) ? { ...item, text: JSON.stringify(missingDescription(data)) } : item;
+  }) };
 }
