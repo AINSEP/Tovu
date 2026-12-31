@@ -8,6 +8,7 @@ import { eventsRoute } from "#src/server/runtime/composition/modules/integration
 test("directory covers the SDK and public webhook payload, with multi-term search", () => {
   assert.deepEqual(eventDirectory().events.map(event => event.name), [...HOOK_POINTS.map(hook => hook.name), FORM_SUBMISSION_RECEIVED_EVENT]);
   assert.equal(eventDirectory("SUBMISSIONID forms").events.length, 1);
+  assert.equal(eventDirectory("deliveryId").events[0]?.name, FORM_SUBMISSION_RECEIVED_EVENT);
   assert.equal(eventDirectory("plugin title").events[0]?.sender, "content");
   assert.deepEqual(eventDirectory("analyticsProvenance").events, []);
 });

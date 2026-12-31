@@ -1,3 +1,4 @@
+import type { WebhookEventEnvelope } from "@jini-ai/integrations/webhooks";
 import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import { HOOK_POINTS, type ContentEntryDraft } from "@tovu/sdk";
 import { FORM_SUBMISSION_RECEIVED_EVENT } from "@jini-ai/cms/forms";
@@ -14,9 +15,9 @@ export const webhookEvents = [{
   name: FORM_SUBMISSION_RECEIVED_EVENT, sender: "forms", channel: "webhook",
   meaning: "A visitor submitted a form and the site stored the submission.",
   payload: {
-    topic: FORM_SUBMISSION_RECEIVED_EVENT, eventId: "string", workspaceId: "string", occurredAt: "ISO timestamp",
+    deliveryId: "string", topic: FORM_SUBMISSION_RECEIVED_EVENT, eventId: "string", workspaceId: "string", occurredAt: "ISO timestamp",
     data: { workspaceId: "string", formDefinitionId: "string", submissionId: "string" },
-  },
+  } satisfies Record<keyof WebhookEventEnvelope, unknown>,
 }] as const;
 
 export function eventDirectory(query = "") {
