@@ -109,7 +109,9 @@ test("an empty delivery log still resolves the exact subscription, never its URL
 });
 
 function modulePage(child: ReactNode) {
-  const formsApi = createMemoryFormsApi({}, { forms: [{ id: "f1", name: "Contact", slug: "contact", version: 3,
+  const formsApi = createMemoryFormsApi({}, { submissions: [
+    { id: "s2", formDefinitionId: "f1", data: { name: "Selected answer" }, sourceIp: "", submittedAt: updatedAt },
+  ], forms: [{ id: "f1", name: "Contact", slug: "contact", version: 3,
     fields: [], notify: { enabled: true, recipients: [secret] }, status: "active", createdAt: updatedAt, updatedAt }] });
   const widget = { id: "w1", workspaceId: "ws", slug: "note", title: "Note", status: "active", widgetType: "text", config: { body: secret }, updatedAt, version: 4 };
   const widgetsApi = createMemoryWidgetsApi({ widgets: [widget], areas: { footer: {
@@ -159,4 +161,13 @@ test("pressing a placement's title selects it and marks that row only", async ()
   fireEvent.click(rows[0]!.querySelector("span")!);
   expect(await session.panel()).toHaveProperty("selectedPlacementId", "p1");
   expect([...rows].map(row => row.getAttribute("aria-current"))).toEqual(["true", null]);
+});
+
+test("a submission link opens the detail once and Back returns to the list", async () => {
+  mount("/forms/contact/submissions?submission=s2",
+    modulePage(<FormEditor formId="contact" tab="submissions" {...formsMount({ useAdminLocaleHook })} />));
+  const back = await screen.findByRole("button", { name: "Back to submissions" });
+  expect(screen.getByText("Selected answer")).toBeInTheDocument();
+  fireEvent.click(back);
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Back to submissions" })).toBeNull());
 });

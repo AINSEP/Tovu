@@ -3,7 +3,8 @@ import type { createFormEditorController } from "@jini-ai/admin/forms";
 import type { createWidgetInstanceEditorController, createWidgetRegionEditorController } from "@jini-ai/admin/widgets";
 import { buildAgentListHandles } from "@jini-ai/core/agent-handles";
 import type { UseAdminController } from "@jini-ai/core/contracts/admin-module";
-import { useLayoutEffect, useRef } from "react";
+import { navigate, useRouteLocation } from "@jini-ai/admin/shell/lib/router";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { recordPaths, useAdminDetailPanel } from "@/lib/admin-detail-panel.hooks";
 import type { DetailPanel } from "@/lib/admin-live-content";
 
@@ -24,9 +25,41 @@ function isRegionEditor(controller: object): controller is RegionEditor {
   return "setRegionKey" in controller && "moveAt" in controller;
 }
 
+interface SubmissionList {
+  update: (change: { key: "selectedId"; value: string }) => void;
+}
+
+function isSubmissionList(controller: object, snapshot: unknown): controller is SubmissionList {
+  return "update" in controller && typeof snapshot === "object" && snapshot !== null
+    && "selectedId" in snapshot && "morePages" in snapshot;
+}
+
+function useSubmissionLink(controller: object | null, snapshot: unknown) {
+  const list = controller && isSubmissionList(controller, snapshot) ? controller : null;
+  const route = useRouteLocation();
+  useEffect(() => {
+    if (!list) return;
+    const [path, query] = route.split("?");
+    const params = new URLSearchParams(query);
+    const id = params.get("submission");
+    if (!id || !path?.endsWith("/submissions")) return;
+    // The package clears selection on a form change. Apply the link after that reset and
+    // consume it once so Back and the existing delete dialog keep their normal behaviour.
+    let current = true;
+    queueMicrotask(() => {
+      if (!current) return;
+      list.update({ key: "selectedId", value: id });
+      params.delete("submission");
+      navigate({ routePath: params.size ? path + "?" + params.toString() : path }, { replace: true });
+    });
+    return () => { current = false; };
+  }, [list, route]);
+}
+
 const useFormController: UseAdminController = (required, optional) => {
   const result = reactModuleUi.useController(required, optional);
   const controller: object | null = result.controller;
+  useSubmissionLink(controller, result.snapshot);
   const row = controller && isFormEditor(controller) ? controller.getSnapshot().form : null;
   const paths = recordPaths({ base: "/forms", row });
   useAdminDetailPanel({ paths: [...paths, ...paths.map(path => path + "/submissions")],

@@ -11,7 +11,8 @@ import { collectionsApi } from "../features/collections/collections-host-ports";
 import { emailApi } from "../features/email/email-api";
 import { formsHostPorts } from "../integrations/jini-admin/forms-ports";
 import { widgetsHostPorts } from "../integrations/jini-admin/widgets-ports";
-import { ApiError } from "./admin-http/request";
+import { WORKSPACE_ID } from "@jini-ai/admin/shell/lib/admin-http/config";
+import { ApiError, authenticatedAdminRequest } from "./admin-http/request";
 
 /** A read answering 404 is "no such row", which navigation reports as its own refusal; any other
  *  failure (authorization, transport, server) still propagates. Both classes are real here: the
@@ -79,6 +80,12 @@ const lookups: Readonly<Record<string, (required: { id: string }) => Promise<Res
   },
   form: formRoute,
   "form-submissions": formRoute,
+  "form-submission": async ({ id }) => {
+    const parent = await unlessMissing({ read: authenticatedAdminRequest<{ formId: string }>({
+      path: `/workspaces/${WORKSPACE_ID}/form-submissions/${encodeURIComponent(id)}/parent`, method: "GET",
+    }) });
+    return parent ? { params: { formId: parent.formId }, query: { submission: id } } : null;
+  },
   "collection-type": async ({ id }, _options = {}) => {
     const { items } = await collectionsApi.listContentTypes();
     const type = items.find(row => row.key === id);

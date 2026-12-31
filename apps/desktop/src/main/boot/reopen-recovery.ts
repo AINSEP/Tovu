@@ -82,10 +82,32 @@ export function createAppReopen<W extends ReopenWindow & { once: (event: "closed
     relaunch: () => { app.relaunch(); app.exit(0); },
   };
   app.on("activate", () => console.log(describeActivation({ windowCount: windowCount(), quitPhase: quitPhase() })));
+  // Before the first window, boot may be stuck before it registers a mode's activate handler.
+  // Once a window has opened, a deliberate close or a site picker can leave the app empty.
+  let opened = false;
+  let deadline: ReturnType<typeof setTimeout> | undefined;
+  function watchBoot(): void {
+    if (opened || deadline || quitPhase() !== "idle" || windowCount() !== 0) return;
+    deadline = setTimeout(() => {
+      deadline = undefined;
+      if (quitPhase() === "idle" && windowCount() === 0) {
+        reportError({ error: new Error("Tovu could not open a window. Quit Tovu and open it again.") });
+      }
+    }, 30_000);
+  }
   // The self-test hides its windows on purpose.
-  if (!selftest) app.on("activate", () => { reopenApp({ ports }).catch((error: unknown) => reportError({ error })); });
+  if (!selftest) app.on("activate", () => {
+    watchBoot();
+    reopenApp({ ports }).catch((error: unknown) => {
+      clearTimeout(deadline);
+      deadline = undefined;
+      reportError({ error });
+    });
+  });
   return {
     track: ({ window }) => {
+      opened = true;
+      clearTimeout(deadline);
       windows.add(window);
       window.once("closed", () => windows.delete(window));
     },
