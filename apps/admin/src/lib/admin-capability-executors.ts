@@ -6,8 +6,6 @@ import { requestChatFolderPicker } from "../features/fs-files/chat-folder-picker
  * `useAgentPageBridge`): screenshot capture and `admin.publish_content`. Kept out of `App.hooks.ts`
  * as plain functions with no React or `EventSource` involved.
  */
-import { AGENT_PERSONAL_MCP_CAPABILITY } from "@tovu/contracts/assistant-subagents-policy";
-import { requestPersonalMcpChange } from "../features/ai-assistant/personal-mcp-chat";
 import { PUBLISH_CONTENT_CAPABILITY, parsePublishContentToolInput } from "@tovu/publish-content-ui";
 import {
   ADMIN_CAPTURE_SCREENSHOT_CAPABILITY_ID,
@@ -89,7 +87,6 @@ export function buildAdminCapabilityExecutors(
       const screen = SCREEN_ACTIONS.get(capabilityId);
       if (screen) return requestAdminScreenAction({ id: capabilityId, input, screen });
       if (capabilityId === CHOOSE_WORKING_FOLDER_CAPABILITY.id) return requestChatFolderPicker({ input });
-      if (capabilityId === AGENT_PERSONAL_MCP_CAPABILITY.id) return requestPersonalMcpChange({ input });
       if (capabilityId === PUBLISH_CONTENT_CAPABILITY.id) {
         return withFirstPlanTimeout({ publishing: requestPublishFn(parsePublishContentToolInput({ input })) });
       }

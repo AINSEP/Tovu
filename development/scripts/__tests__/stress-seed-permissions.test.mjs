@@ -3,7 +3,7 @@ import test from "node:test";
 import "../seed-stress-ashgrove.mjs";
 
 const permissionPath = "/api/admin/v1/workspaces/workspace-local/system/assistant-full-cli";
-const disabled = { canEdit: true, enabled: false, capabilities: { userMcp: false } };
+const disabled = { canEdit: true, enabled: false, capabilities: { shell: false } };
 
 async function seed(snapshot, calls) {
   return globalThis.seedStressAshgrove({
@@ -30,14 +30,19 @@ test("checks effective CLI permissions before running any seed stage", async () 
 test("blocks seeding when access is enabled or cannot be verified", async () => {
   for (const [snapshot, error] of [
     [{ ...disabled, enabled: true }, /Turn off Full CLI access/],
-    [{ ...disabled, capabilities: { userMcp: true } }, /Turn off personal MCP/],
     [{ ...disabled, byAgent: { local: { enabled: true } } }, /Turn off Full CLI access/],
-    [{ ...disabled, byAgent: { local: { capabilities: { userMcp: true } } } }, /Turn off personal MCP/],
     [{ ...disabled, canEdit: false }, /Could not verify/],
-    [{ canEdit: true, enabled: false }, /Could not verify/],
+    [{ canEdit: true }, /Could not verify/],
   ]) {
     const calls = [];
     await assert.rejects(seed(snapshot, calls), error);
     assert.deepEqual(calls, [["GET", permissionPath]]);
   }
+});
+
+// Personal MCP servers were removed on 2026-12-30 and are always off, so an old saved value is not a blocker.
+test("a personal MCP value saved before the removal does not block seeding", async () => {
+  const calls = [];
+  const snapshot = { ...disabled, capabilities: { userMcp: true }, byAgent: { local: { capabilities: { userMcp: true } } } };
+  assert.deepEqual(await seed(snapshot, calls), { ok: true, stages: ["c4"] });
 });

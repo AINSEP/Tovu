@@ -9,7 +9,12 @@ import { assistantSubagentsPort } from "@/lib/shell-collaborators";
 import { type AssistantSubagentsPort, type AssistantSubagentsSettings } from "@jini-ai/admin/shell/lib/assistant-subagents";
 import { publishSettingsRefresh } from "@jini-ai/admin/shell/lib/settings-refresh-bus";
 
-const ALL_ON = { ...assistantCliPermissions({ enabled: true, capabilities: { userMcp: true } }), canEdit: true };
+const ALL_ON = { ...assistantCliPermissions({ enabled: true }), canEdit: true };
+/** A save carries only the owner's switches; the server refuses the fixed personal-MCP key. */
+function ownerWrite(required: Parameters<typeof assistantCliPermissions>[0]) {
+  const { enabled, capabilities } = assistantCliPermissions(required);
+  return { enabled, capabilities: Object.fromEntries(ASSISTANT_CLI_CAPABILITIES.map(({ key }) => [key, capabilities[key]])), riskAcknowledged: false };
+}
 
 /** Typed fake port; reads or writes can be failed mid-test to reach stale-cache and error states. */
 function fakePort(initial: AssistantSubagentsSettings = ALL_ON) {
@@ -66,11 +71,11 @@ describe("admin subagents controller", () => {
     expect(f.writes).toEqual([]);
   });
 
-  it("a personal-MCP change before the grant loads writes nothing", async () => {
+  it("the leftover personal-MCP handler saves nothing, even to turn it on", async () => {
     const f = fakePort();
-    const port: AssistantSubagentsPort = { ...f.port, read: () => new Promise<AssistantSubagentsSettings>(() => {}) };
-    const { result } = renderHook(() => useAdminSubagents({ port }));
-    await act(async () => { await result.current.setAgentMcp({ agentId: "claude", enabled: false }); });
+    const { result } = renderHook(() => useAdminSubagents({ port: f.port }));
+    await waitFor(() => expect(result.current.settings).not.toBeNull());
+    await act(async () => { await result.current.setAgentMcp({ agentId: "claude", enabled: true }); });
     expect(f.writes).toEqual([]);
   });
 
@@ -79,7 +84,7 @@ describe("admin subagents controller", () => {
     const { result } = renderHook(() => useAdminSubagents({ port: f.port }));
     await waitFor(() => expect(result.current.settings).not.toBeNull());
     await act(async () => { await result.current.setCapability({ key: "shell", enabled: true }); });
-    expect(f.writes).toEqual([{ ...assistantCliPermissions({ enabled: false, capabilities: { web: true, shell: true } }), riskAcknowledged: false }]);
+    expect(f.writes).toEqual([ownerWrite({ enabled: false, capabilities: { web: true, shell: true } })]);
   });
 
   it("an untranslated save failure falls back to the English copy", async () => {
@@ -168,7 +173,7 @@ describe("dock agent permissions", () => {
     const { result } = dock(f.port);
     await waitFor(() => expect(result.current.canEdit).toBe(true));
     act(() => result.current.onChange({ enabled: false }));
-    await waitFor(() => expect(f.writes).toEqual([{ ...assistantCliPermissions({ enabled: false }), riskAcknowledged: false }]));
+    await waitFor(() => expect(f.writes).toEqual([ownerWrite({ enabled: false })]));
   });
 
   it("ignores a change for a capability key it does not know", async () => {
@@ -205,22 +210,9 @@ describe("production bindings", () => {
   });
 });
 
-it("uses the runtime id for confirmation when an agent has no display record", async () => {
-  const f = fakePort({ enabled: false, canEdit: true, agents: [{ id: "claude", name: "Claude", writesPersonalConfig: true }] });
-  const confirm = vi.fn(async () => false);
-  const { result } = renderHook(() => useAdminSubagents({ port: f.port }, { useConfirmation: () => ({
-    confirm,
-    dialog: { open: false, title: "", body: "", confirmLabel: "", onConfirm: () => {}, onCancel: () => {} },
-  }) }));
-  await waitFor(() => expect(result.current.settings?.canEdit).toBe(true));
-  await act(async () => result.current.setAgentMcp({ agentId: "other-runtime", enabled: true }));
-  expect(confirm).toHaveBeenCalledTimes(1);
-  expect(confirm.mock.calls[0]).toEqual([{
-    dialog: {
-      title: "Allow personal MCP servers for other-runtime?",
-      body: "Loads MCP servers set up in other-runtime or this project. Tovu doesn't approve or log them. Applies to other-runtime's other chats on this site.",
-      confirmLabel: "Allow", cancelLabel: "Cancel", tone: "danger",
-    },
-  }]);
-  expect(f.writes).toEqual([]);
+it("the preflight policy always says personal MCP servers are off", async () => {
+  const { result } = renderHook(() => useDockAgentPermissions({ t: key => key, port: fakePort().port }));
+  await waitFor(() => expect(result.current.nativeToolPolicy).toBeDefined());
+  expect(result.current.nativeToolPolicy?.nativeCapabilities?.userMcp).toBe(false);
+  expect(result.current.capabilities.map(item => item.key)).not.toContain("userMcp");
 });

@@ -46,11 +46,11 @@ async function fixture(t: import('node:test').TestContext) {
 test('memory daemon consent reads and writes only the authenticated site owner ledger', async t => {
   const f = await fixture(t);
   const snapshot = await f.client.readToolConsentSnapshot(f.target);
-  // Personal MCP is on by default for the local owner (cloud/mcp-default 134e7ca9); the grant below still writes the ledger.
-  assert.equal(snapshot.allowed, true); assert.equal(snapshot.permissions.capabilities.userMcp, true); assert.equal(snapshot.revisionSeq, 0);
-  assert.equal(await f.client.allowRunTools({ ...f.target, keys: ['userMcp'], expectedRevisionSeq: snapshot.revisionSeq }), true);
+  // Personal MCP servers were removed on 2026-12-30, so the snapshot always reports them off.
+  assert.equal(snapshot.allowed, true); assert.equal(snapshot.permissions.capabilities.userMcp, false); assert.equal(snapshot.revisionSeq, 0);
+  assert.equal(await f.client.allowRunTools({ ...f.target, keys: ['web'], expectedRevisionSeq: snapshot.revisionSeq }), true);
   const layer = await f.layer();
-  assert.equal((layer.raw.byAgent as { antigravity: { capabilities: { userMcp: boolean } } }).antigravity.capabilities.userMcp, true);
+  assert.equal((layer.raw.byAgent as { antigravity: { capabilities: { web: boolean } } }).antigravity.capabilities.web, true);
   assert.equal(await f.client.allowRunTools({ ...f.target, keys: ['shell'], expectedRevisionSeq: 0 }), false, 'stale revision cannot overwrite owner choices');
 });
 
@@ -58,7 +58,7 @@ test('accepted non-owner attempts cannot gain tool access through the private da
   const f = await fixture(t); f.run.principalId = 'other-admin';
   const snapshot = await f.client.readToolConsentSnapshot(f.target);
   assert.equal(snapshot.allowed, false); assert.equal(snapshot.reason, 'not_owner');
-  assert.equal(await f.client.allowRunTools({ ...f.target, keys: ['userMcp'], expectedRevisionSeq: 0 }), false);
+  assert.equal(await f.client.allowRunTools({ ...f.target, keys: ['shell'], expectedRevisionSeq: 0 }), false);
   assert.equal((await f.layer()).revisionSeq, 0);
 });
 
@@ -70,7 +70,7 @@ test('cancellation after the settings append rolls the private RPC grant back be
     f.run.cancelReason = 'user_cancelled';
     return seq;
   };
-  assert.equal(await f.client.allowRunTools({ ...f.target, keys: ['userMcp'], expectedRevisionSeq: 0 }), false);
+  assert.equal(await f.client.allowRunTools({ ...f.target, keys: ['shell'], expectedRevisionSeq: 0 }), false);
   assert.equal((await f.layer()).revisionSeq, 0);
   assert.equal((await f.layer()).raw.byAgent, undefined);
 });
@@ -121,7 +121,7 @@ test('foreign, terminal, cancelled and unknown accepted attempts cannot approve 
   ]) {
     invalid();
     await assert.rejects(f.client.readToolConsentSnapshot(f.target), /RPC refused/);
-    await assert.rejects(f.client.allowRunTools({ ...f.target, keys: ['userMcp'], expectedRevisionSeq: 0 }), /RPC refused/);
+    await assert.rejects(f.client.allowRunTools({ ...f.target, keys: ['shell'], expectedRevisionSeq: 0 }), /RPC refused/);
   }
   await assert.rejects(f.client.readToolConsentSnapshot({ ...f.target, runId: 'unknown-run' }), /RPC refused/);
   assert.equal((await f.layer()).revisionSeq, 0);
@@ -133,7 +133,7 @@ test('consent RPC authenticates before JSON and rejects caller-supplied identiti
   assert.equal((await fetch(endpoint, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{' })).status, 401);
   for (const key of ['principalId', 'workspaceId', 'site']) {
     const response = await fetch(endpoint, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${f.token}` },
-      body: JSON.stringify({ operation: 'cliConsentAllow', input: { ...f.target, keys: ['userMcp'], expectedRevisionSeq: 0, [key]: 'other' } }) });
+      body: JSON.stringify({ operation: 'cliConsentAllow', input: { ...f.target, keys: ['shell'], expectedRevisionSeq: 0, [key]: 'other' } }) });
     assert.equal(response.status, 400);
   }
   assert.equal((await f.layer()).revisionSeq, 0);
@@ -147,7 +147,7 @@ for (const actor of [
 ]) test(`tool consent refuses an ${actor.status} ${actor.kind} before snapshot or grant`, async t => {
   const f = await fixture(t); f.setActor(actor);
   await assert.rejects(f.client.readToolConsentSnapshot(f.target), /RPC refused/);
-  await assert.rejects(f.client.allowRunTools({ ...f.target, keys: ['userMcp'], expectedRevisionSeq: 0 }), /RPC refused/);
+  await assert.rejects(f.client.allowRunTools({ ...f.target, keys: ['shell'], expectedRevisionSeq: 0 }), /RPC refused/);
   assert.equal((await f.layer()).revisionSeq, 0);
 });
 
@@ -155,7 +155,7 @@ test('deactivation after the consent snapshot prevents the private RPC grant', a
   const f = await fixture(t);
   assert.equal((await f.client.readToolConsentSnapshot(f.target)).allowed, true);
   f.setActor({ kind: 'user', status: 'disabled' });
-  await assert.rejects(f.client.allowRunTools({ ...f.target, keys: ['userMcp'], expectedRevisionSeq: 0 }), /RPC refused/);
+  await assert.rejects(f.client.allowRunTools({ ...f.target, keys: ['shell'], expectedRevisionSeq: 0 }), /RPC refused/);
   assert.equal((await f.layer()).revisionSeq, 0);
 });
 
@@ -163,7 +163,7 @@ test('an accepted attempt cannot read or approve consent for an agent the runtim
   const f = await fixture(t);
   const unknownAgent = { ...f.target, agentId: 'no-such-agent' };
   await assert.rejects(f.client.readToolConsentSnapshot(unknownAgent), /RPC refused/);
-  await assert.rejects(f.client.allowRunTools({ ...unknownAgent, keys: ['userMcp'], expectedRevisionSeq: 0 }), /RPC refused/);
+  await assert.rejects(f.client.allowRunTools({ ...unknownAgent, keys: ['shell'], expectedRevisionSeq: 0 }), /RPC refused/);
   assert.deepEqual(f.refusals, ['tool consent names an unknown agent', 'tool consent names an unknown agent']);
   assert.equal((await f.layer()).revisionSeq, 0);
 });
@@ -171,7 +171,7 @@ test('an accepted attempt cannot read or approve consent for an agent the runtim
 test('an accepted attempt with no recorded run status is not live and cannot approve a grant', async t => {
   const f = await fixture(t);
   f.run.message.runStatus = undefined;
-  await assert.rejects(f.client.allowRunTools({ ...f.target, keys: ['userMcp'], expectedRevisionSeq: 0 }), /RPC refused/);
+  await assert.rejects(f.client.allowRunTools({ ...f.target, keys: ['shell'], expectedRevisionSeq: 0 }), /RPC refused/);
   assert.deepEqual(f.refusals, ["tool consent requires this site's live accepted answer"]);
   assert.equal((await f.layer()).revisionSeq, 0);
 });

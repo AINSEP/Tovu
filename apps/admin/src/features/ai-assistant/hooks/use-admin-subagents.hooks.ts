@@ -4,7 +4,7 @@ import { assistantSubagentsPort } from "@/lib/shell-collaborators";
 import { SUBAGENT_DANGERS, type AssistantSubagentsPort, type AssistantSubagentsSettings } from "@jini-ai/admin/shell/lib/assistant-subagents";
 import { useAssistantOwnerGrant, useAssistantOwnerGrantSettings } from "@jini-ai/admin/screens/assistant-settings/use-assistant-owner-grant.hooks";
 import { assistantOwnerGrantDependencies } from "./assistant-owner-grant-dependencies.hooks";
-import { ASSISTANT_CLI_CAPABILITIES, ASSISTANT_SUBAGENTS_NAMESPACE as SUBAGENTS_NAMESPACE, type AssistantCliCapability } from "@tovu/contracts/assistant-subagents-policy";
+import { ASSISTANT_CLI_CAPABILITIES, PERSONAL_MCP_CAPABILITY, ASSISTANT_SUBAGENTS_NAMESPACE as SUBAGENTS_NAMESPACE, type AssistantCliOwnerCapability, type AssistantCliPermissions } from "@tovu/contracts/assistant-subagents-policy";
 import { assistantCliPermissions } from "@tovu/contracts/assistant-native-fallbacks";
 const settingsKey = ["admin-assistant", "subagents"] as const;
 /** The panel and dock share the site-owner grant query. */
@@ -16,21 +16,6 @@ export function useAssistantSubagentsSettings(required: { port: AssistantSubagen
   const tooltipKey = !state.loadError && localAgent && granted ? "This chat can use subagents" : null;
   return { ...state, tooltipKey };
 }
-/** Explain only the selected runtime's declared effects; the existing owner dialog owns consent.
- * @complexity O(1), no reads beyond the current UI snapshot. */
-function personalMcpConfirmation({ agentId, settings, t }: { agentId: string; settings: AssistantSubagentsSettings; t: (key: string) => string }) {
-  const agent = settings.agents?.find(item => item.id === agentId);
-  const name = agent?.name ?? agentId;
-  // Translate the template first and fill the name after: a key with the name in it never matches.
-  const named = (template: string) => t(template).split("{name}").join(name);
-  const body = [
-    "Loads MCP servers set up in {name} or this project. Tovu doesn't approve or log them. Applies to {name}'s other chats on this site.",
-    agent?.writesPersonalConfig ? "Allow also adds a credential-free connector and changes settings outside Tovu. Existing entries are kept and the original file is backed up first." : "",
-    agent?.inheritedRunKey ? "Those servers can see this chat's run key while it runs." : "",
-  ].filter(Boolean).map(named).join("\n");
-  return { title: named("Allow personal MCP servers for {name}?"), body, confirmLabel: t("Allow"), cancelLabel: t("Cancel"), tone: "danger" as const };
-}
-
 /** Subagent-specific copy and boolean payload; the shared hook owns locking and errors. */
 export function useAdminSubagents(required: { port: AssistantSubagentsPort; t?: (key: string) => string }, optional: { useConfirmation?: typeof useConfirmRequest } = {}) {
   const state = useAssistantOwnerGrant({ ...required, ...assistantOwnerGrantDependencies,
@@ -39,17 +24,30 @@ export function useAdminSubagents(required: { port: AssistantSubagentsPort; t?: 
     title: "Enable Full CLI access?", dangers: SUBAGENT_DANGERS,
     confirmLabel: "Enable Full CLI access", failure: required.t?.("failed to save subagent access") ?? "failed to save subagent access",
   }, { confirmEnable: false });
-  return { ...state, setEnabled: async ({ enabled }: { enabled: boolean }, _options = {}) => {
-    await state.save({ settings: assistantCliPermissions({ enabled }) });
-  }, setAgentMcp: async ({ agentId, enabled }: { agentId: string; enabled: boolean }, _options = {}) => {
+  return { ...state, settings: ownerSettings({ settings: state.settings }), setEnabled: async ({ enabled }: { enabled: boolean }, _options = {}) => {
+    await state.save({ settings: ownerSwitches(assistantCliPermissions({ enabled })) });
+  },
+  // The shared settings screen still expects this handler.
+  setAgentMcp: async (_required: { agentId: string; enabled: boolean }, _options = {}) => {},
+  setCapability: async ({ key, enabled }: { key: AssistantCliOwnerCapability; enabled: boolean }, _options = {}) => {
     if (!state.settings) return;
-    await state.save({ settings: { enabled: state.settings.enabled, agentId, capabilities: { userMcp: enabled } },
-      ...(enabled ? { confirmation: personalMcpConfirmation({ agentId, settings: state.settings, t: required.t ?? (key => key) }) } : {}) });
-  }, setCapability: async ({ key, enabled }: { key: AssistantCliCapability; enabled: boolean }, _options = {}) => {
-    if (!state.settings) return;
-    const current = assistantCliPermissions(state.settings);
+    const current = ownerSwitches(assistantCliPermissions(state.settings));
     await state.save({ settings: { enabled: current.enabled, capabilities: { ...current.capabilities, [key]: enabled } } });
   } };
+}
+
+/** Only the owner's switches go to the server, which refuses the fixed personal-MCP key.
+ * @complexity O(c) for the fixed capability list. */
+function ownerSwitches(permissions: AssistantCliPermissions, _optional = {}): { enabled: boolean; capabilities: Record<AssistantCliOwnerCapability, boolean> } {
+  const capabilities = Object.fromEntries(ASSISTANT_CLI_CAPABILITIES.map(({ key }) => [key, permissions.capabilities[key]]));
+  return { enabled: permissions.enabled, capabilities: capabilities as Record<AssistantCliOwnerCapability, boolean> };
+}
+
+/** The shared screen uses a legacy agent list to render personal MCP controls. */
+function ownerSettings({ settings }: { settings: AssistantSubagentsSettings | null }, _optional = {}): AssistantSubagentsSettings | null {
+  if (!settings) return null;
+  const { agents: _legacyMcpAgents, ...owner } = settings;
+  return owner;
 }
 
 type DockGrantState = { settings: AssistantSubagentsSettings | null; loadError: string | null };
@@ -73,7 +71,7 @@ function dockCapabilities(required: { settings: AssistantSubagentsSettings | nul
     capabilities: ASSISTANT_CLI_CAPABILITIES.map(item => ({ ...item, label: required.t(item.label), description: required.t(item.description), enabled: permissions.capabilities[item.key] })) };
 }
 /** Narrows the dialog's free-form key; unknown keys must never reach the grant write. */
-function isCliCapability(key: string): key is AssistantCliCapability {
+function isCliCapability(key: string): key is AssistantCliOwnerCapability {
   return ASSISTANT_CLI_CAPABILITIES.some(item => item.key === key);
 }
 /** Thin host port for Jini's advanced settings dialog; panel and dock share the grant query. */
@@ -87,7 +85,8 @@ export function useDockAgentPermissions(required: { t: (key: string) => string; 
     nativeToolAccess: view.capabilities.some(item => item.enabled),
     cliParity: view.capabilities.some(item => item.enabled),
     permissionMode: state.settings.permissionMode ?? "restricted",
-    nativeCapabilities: Object.fromEntries(view.capabilities.map(item => [item.key, item.enabled])),
+    // Raw settings snapshot. The dock applies the selected CLI’s launch requirement for preflight.
+    nativeCapabilities: { ...Object.fromEntries(view.capabilities.map(item => [item.key, item.enabled])), [PERSONAL_MCP_CAPABILITY]: false },
   } : undefined;
   return { enabled: view.enabled, nativeToolPolicy,
     // Hide the advanced entry until the server confirms the local-owner capability. Hosted and

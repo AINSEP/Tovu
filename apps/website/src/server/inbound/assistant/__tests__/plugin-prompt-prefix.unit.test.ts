@@ -108,10 +108,11 @@ for (const agentId of ['claude', 'codex'] as const) test(`${agentId} launch carr
 
 
 
-for (const agentId of ['aider', 'deepseek', 'codex', 'antigravity']) test(`${agentId} keeps pinned text in the prompt without relying on child IDs or MCP`, async () => {
+// Only the CLIs the site assistant still runs: the rest would load personal MCP servers and are refused.
+for (const agentId of ['aider', 'codex']) test(`${agentId} keeps pinned text in the prompt without relying on child IDs or MCP`, async () => {
   const prefix = 'PINNED_BEGIN\n' + 'theme '.repeat(1000) + '\nPINNED_END';
   const captured = await captureDaemonRun({ prompt: 'USER_REQUEST', pluginRefIds: ['tovu-theme'], agentPluginState: { decision: null, excluded: [] } }, { request: { agentId }, bindings: {
-    ...(agentId !== 'codex' ? { routeDeps: { ownerPrincipalId: Promise.resolve('daemon-test-principal') }, env: {}, readAssistantCliPermissions: async () => assistantCliPermissions({ enabled: true, capabilities: { userMcp: true } }) } : {}),
+    ...(agentId !== 'codex' ? { routeDeps: { ownerPrincipalId: Promise.resolve('daemon-test-principal') }, env: {}, readAssistantCliPermissions: async () => assistantCliPermissions({ enabled: true }) } : {}),
     siteTools: { start: async () => {}, preflight: async () => ({ prefix, refusalPrefix: '', pluginIds: [] }),
       // argv-bound agents prepare through the offer path: its `prefix` carries the pins only.
       offerPluginGuidance: async () => ({ prefix, refusalPrefix: '', pluginIds: [], offer: null }), commitPluginGuidance: async () => ({ pluginIds: [] }), withRun: ({ fn }: { fn: () => unknown }) => fn(), finish() {} },

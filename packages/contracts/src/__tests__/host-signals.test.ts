@@ -66,7 +66,8 @@ test("native CLI grants require an owner, a local runtime and no machine lock", 
 
 test("per-agent capability choices do not leak to other agents or bypass the hosted grant gate", () => {
   const byAgent = { reviewer: { enabled: true, capabilities: { shell: false, web: true } } };
-  const defaults = { shell: false, fileWrite: false, userMcp: true, subagents: false, userSettings: false, web: false, workflows: false, loginEnvironment: false };
+  // A personal MCP value saved before 2026-12-30 reads as off everywhere.
+  const defaults = { shell: false, fileWrite: false, userMcp: false, subagents: false, userSettings: false, web: false, workflows: false, loginEnvironment: false };
   const settings = assistantCliPermissions({ enabled: false, capabilities: { userMcp: true }, byAgent });
   assert.deepEqual(settings, { enabled: false, capabilities: defaults, byAgent });
   assert.deepEqual(resolveAssistantCliPermissions({ isOwner: true, env: {}, settings, agentId: "reviewer" }),
@@ -74,7 +75,7 @@ test("per-agent capability choices do not leak to other agents or bypass the hos
   assert.deepEqual(resolveAssistantCliPermissions({ isOwner: true, env: {}, settings }), settings);
   assert.deepEqual(resolveAssistantCliPermissions({ isOwner: true, env: {}, settings, agentId: "writer" }), settings);
   assert.deepEqual(resolveAssistantCliPermissions({ isOwner: true, env: { TOVU_HOSTED: "1" }, settings, agentId: "reviewer" }),
-    { enabled: false, capabilities: { ...defaults, userMcp: false } });
+    { enabled: false, capabilities: defaults });
 });
 
 test("a granted projection without per-agent choices adds no byAgent key, only the projected capabilities", () => {
@@ -96,8 +97,10 @@ test("the Full CLI settings catalog maps each unique capability to display copy 
   const projected = assistantCliPermissions({ enabled: true }).capabilities;
   assert.deepEqual([ASSISTANT_SUBAGENTS_NAMESPACE, ASSISTANT_SUBAGENTS_KEY, ASSISTANT_CLI_PERMISSIONS_KEY],
     ["core.assistant-full-cli", "enabled", "permissions"]);
-  assert.deepEqual(CLI_CAPABILITY_KEYS, ["shell", "fileWrite", "userMcp", "subagents", "userSettings", "web", "workflows", "loginEnvironment"]);
+  // Personal MCP servers stay in the snapshot, always off, because the CLI runtime reads a missing value as on.
+  assert.deepEqual(CLI_CAPABILITY_KEYS, ["shell", "fileWrite", "subagents", "userSettings", "web", "workflows", "loginEnvironment", "userMcp"]);
   assert.deepEqual(Object.keys(projected), CLI_CAPABILITY_KEYS);
+  assert.equal(projected.userMcp, false);
   for (const { key, label, description } of ASSISTANT_CLI_CAPABILITIES) {
     assert.equal(projected[key], true, key);
     assert.notEqual(label.trim(), "", key);
@@ -105,7 +108,7 @@ test("the Full CLI settings catalog maps each unique capability to display copy 
   }
 });
 
-test("permission snapshots default every capability from the master and remain independent across calls", () => {
+test("permission snapshots default every owner capability from the master, keep personal MCP servers off, and remain independent across calls", () => {
   const disabled = {
     enabled: false,
     capabilities: { shell: false, fileWrite: false, userMcp: false, subagents: false, userSettings: false, web: false, workflows: false, loginEnvironment: false },
@@ -117,7 +120,7 @@ test("permission snapshots default every capability from the master and remain i
   const next = assistantCliPermissions({ enabled: true });
   assert.deepEqual(next, {
     enabled: true,
-    capabilities: { shell: true, fileWrite: true, userMcp: true, subagents: true, userSettings: true, web: true, workflows: true, loginEnvironment: true },
+    capabilities: { shell: true, fileWrite: true, userMcp: false, subagents: true, userSettings: true, web: true, workflows: true, loginEnvironment: true },
   });
   assert.deepEqual(assistantCliPermissions({ enabled: false }), disabled);
 });
@@ -231,7 +234,6 @@ test("Full CLI capability descriptions preserve what each owner-controlled setti
   assert.deepEqual(ASSISTANT_CLI_CAPABILITIES, [
     { key: "shell", label: "Bash/shell", description: "Run terminal commands such as git, npm or scripts." },
     { key: "fileWrite", label: "File edit/write", description: "Create and edit files with the CLI's file tools." },
-    { key: "userMcp", label: "Your MCP servers", description: "Use the MCP servers set up in your own CLI. Off may not block servers added by your organization's policy." },
     { key: "subagents", label: "Subagents/Task", description: "Hand parts of a task to other agents." },
     { key: "userSettings", label: "Your skills and settings", description: "Load your own CLI skills, settings, hooks and plugins." },
     { key: "web", label: "Web fetch/search", description: "Use the CLI's web fetch and web search." },

@@ -13,6 +13,7 @@ import { collectSettledAgents, createCliProbeCache, createCliProbeQueue } from "
 const CLI_PROBE_QUEUE = createCliProbeQueue();
 import { MODEL_NEGATIVE_TTL_MS } from "@jini-ai/agent-runtime/model-discovery";
 import type { AgentSummary } from "@jini-ai/daemon/http";
+import { requiresPersonalMcp } from "@tovu/contracts/assistant-run-personal-mcp";
 
 /**
  * `AgentSummary` plus one extra, Tovu-only field the shared `@jini-ai/daemon/http` wire type doesn't
@@ -25,6 +26,8 @@ import type { AgentSummary } from "@jini-ai/daemon/http";
  */
 export type AssistantAgentSummary = AgentSummary & {
   readonly discoveryPending?: boolean;
+  /** Engine launch requirement, used by the dock's advisory policy. */
+  readonly requiresPersonalMcp?: boolean;
   /** Structural bridge until @jini-ai/agent-runtime publishes declarative failure hints. */
   readonly failureHints?: readonly {
     readonly category: "auth" | "unsupported-client";
@@ -161,6 +164,7 @@ function projectAssistantAgent({ def, launch, modelResult }: {
     // runtime-id list here.
     supportsTools: runtimeSupportsExternalTools({ def }),
     supportsNativeToolAccess: def.supportsNativeToolAccess === true,
+    requiresPersonalMcp: requiresPersonalMcp({ def }),
     ...(def.fullCliAccessOnly ? { fullCliAccessOnly: true } : {}),
     ...(def.fullCliAccessNote ? { fullCliAccessNote: def.fullCliAccessNote } : {}),
     // See `AssistantAgentSummary.carriesOwnMemory`'s own doc — either resume mechanism means

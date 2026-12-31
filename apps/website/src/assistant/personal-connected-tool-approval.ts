@@ -1,5 +1,4 @@
-import { defaultFederationMessages, writeShapedInputNames } from "@jini-ai/mcp/federation";
-import { createAgentPermissionApprovals, createFederatedCallConfirmer, type AgentPermissionApprovalsRequired, type FederatedConfirmationContext } from "@jini-ai/mcp/federation/approvals";
+import { createAgentPermissionApprovals, createFederatedCallConfirmer, defaultFederationMessages, writeShapedInputNames, type AgentPermissionApprovalsRequired, type FederatedConfirmationContext } from "@jini-ai/mcp/federation/approvals";
 import type { PersonalToolCall, PersonalToolDecision } from "@jini-ai/core";
 import { additionalConnectedToolApproval } from "./connected-tool-approval.js";
 

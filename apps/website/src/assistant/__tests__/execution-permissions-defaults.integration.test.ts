@@ -6,7 +6,7 @@ import { readAssistantCliPermissions } from "../subagent-settings.js";
 import { resolveAssistantCliPermissions } from "@tovu/contracts/assistant-native-fallbacks";
 
 const localDefaults = {
-  shell: true, fileWrite: true, userMcp: true, subagents: true,
+  shell: true, fileWrite: true, userMcp: false, subagents: true,
   userSettings: true, web: true, workflows: true, loginEnvironment: true,
 };
 
@@ -25,7 +25,7 @@ async function bootDefinitions() {
   return { deps, read };
 }
 
-test("A4/A6: untouched local owner permissions default every capability ON, personal MCP included", async () => {
+test("A4/A6: untouched local owner permissions default every owner capability ON, and personal MCP servers stay off", async () => {
   const { deps, read } = await bootDefinitions();
   assert.deepEqual(await getEffective({ deps: { repo: deps.settingsRepo }, namespace: "core.assistant-full-cli", key: "permissions", scopeContext: { workspaceId: "site-a", principalId: "owner-a" } }), { value: {}, sourceLayer: "default", defVersion: 1 });
   const settings = await read();

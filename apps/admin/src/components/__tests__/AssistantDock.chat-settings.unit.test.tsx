@@ -135,8 +135,10 @@ describe("AssistantDock Chat settings", () => {
     render(<AssistantDock {...DOCK_DEEP_LINK_OFF} useChats={fakeChats} />);
     await waitFor(() => expect(chatPaneSpy.mock.lastCall?.[0].nativeToolPolicy).toEqual({
       nativeToolAccess: true, cliParity: true, permissionMode: "bypass", nativeCapabilities: {
-        shell: true, fileWrite: true, userMcp: true, subagents: true,
+        shell: true, fileWrite: true, subagents: true,
         userSettings: true, web: true, workflows: true, loginEnvironment: true,
+        // Always explicit: the runtime reads a missing personal-MCP value as on.
+        userMcp: false,
       },
     }));
   });
@@ -252,13 +254,14 @@ describe("AssistantDock Chat settings", () => {
     return modal;
   }
 
-  it("defaults every local-owner permission ON, personal MCP and the master included", async () => {
+  it("defaults every local-owner permission ON, the master included, with no personal MCP switch", async () => {
     const modal = await openPermissions(userEvent.setup());
-    // Owner decision 2026-11-10 ("defaulted to yes") supersedes the 2026-10-23 explicit-grant rule for
-    // personal MCP; the master reads ON because every capability is ON (see assistantCliPermissions).
+    // The master reads ON because every owner switch is ON (see assistantCliPermissions). Personal MCP
+    // servers were removed on 2026-12-30, so the dialog no longer offers them.
     await waitFor(() => expect(within(modal).getByRole("switch", { name: "Bash/shell" })).toBeEnabled());
     expect(within(modal).getByRole("switch", { name: "Full CLI access" })).toBeChecked();
-    for (const name of ["Your MCP servers", "Bash/shell", "File edit/write", "Your skills and settings", "Web fetch/search", "Workflows", "Your shell environment"]) {
+    expect(within(modal).queryByRole("switch", { name: "Your MCP servers" })).toBeNull();
+    for (const name of ["Bash/shell", "File edit/write", "Your skills and settings", "Web fetch/search", "Workflows", "Your shell environment"]) {
       expect(within(modal).getByRole("switch", { name })).toBeChecked();
     }
     for (const toggle of within(modal).getAllByRole("switch")) expect(toggle).toBeEnabled();
@@ -274,10 +277,10 @@ describe("AssistantDock Chat settings", () => {
     fullCliBody = { enabled: false, canEdit: true, unavailableReason: "Turned off on this computer by TOVU_AGENT_FORBID_BASH." };
     const modal = await openPermissions(userEvent.setup());
     expect(await within(modal).findByText("Turned off on this computer by TOVU_AGENT_FORBID_BASH.")).toBeInTheDocument();
-    const permissions = within(modal).getAllByRole("switch");
-    // Engine 0.7.65 shows one capability, subagents, on the behavior tab; its lock is checked below.
-    expect(permissions.length).toBeGreaterThanOrEqual(8); // the master and its eight capabilities
-    for (const toggle of permissions) expect(toggle).toBeDisabled();
+    const names = ["Full CLI access", "Bash/shell", "File edit/write", "Your skills and settings",
+      "Web fetch/search", "Workflows", "Your shell environment"];
+    expect(within(modal).getAllByRole("switch")).toHaveLength(names.length);
+    for (const name of names) expect(within(modal).getByRole("switch", { name })).toBeDisabled();
     // Always on is not a permission: it has its own host lock, so this env lock leaves it usable.
     await userEvent.setup().click(await within(modal).findByRole("tab", { name: "Agent behavior" }));
     expect(await within(modal).findByRole("switch", { name: /Always on/i })).toBeEnabled();

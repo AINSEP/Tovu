@@ -147,7 +147,7 @@ test('the real launch snapshot carries each independent OFF choice into Claude a
     assert.equal(input.settingSources === undefined, key !== 'userSettings');
     const args = def.buildArgs({ prompt: input.prompt, imagePaths: [] }, { options: input });
     if (deniedTool[key]) assert.ok(args.includes(deniedTool[key]), key);
-    if (key === 'userMcp') assert.ok(args.includes('--strict-mcp-config'));
+    assert.ok(args.includes('--strict-mcp-config'), 'personal MCP servers stay out whatever else is off');
     if (key === 'userSettings') {
       assert.ok(args.includes('--disable-slash-commands'));
       assert.deepEqual(input.settingSources, []);
@@ -194,7 +194,7 @@ test('another admin gets Antigravity with full access and is never shown the own
   assert.equal(input.nativeToolAccess, true);
   assert.equal(connectorName, 'tovu-site');
   assert.equal(input.permissionMode, 'bypass');
-  assert.deepEqual(input.nativeCapabilities, Object.fromEntries(ASSISTANT_CLI_CAPABILITIES.map(({ key }) => [key, true])));
+  assert.deepEqual(input.nativeCapabilities, { ...assistantCliPermissions({ enabled: true }).capabilities, userMcp: true });
   assert.equal(input.filesystemAccess, 'restricted', 'the whole-machine file level stays owner-only');
   assert.equal(input.disallowedTools?.includes('Read(//**/.tovu/**)'), true);
 });

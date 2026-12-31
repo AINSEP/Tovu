@@ -73,10 +73,6 @@ describe("subagent owner consent and dock status translations", () => {
   const keys = [
     "Waiting for confirmation or saving…", "failed to save subagent access", "This chat can use subagents",
     "Enable Full CLI access?", "Enable Full CLI access", ...SUBAGENT_DANGERS,
-    "Allow personal MCP servers for {name}?",
-    "Loads MCP servers set up in {name} or this project. Tovu doesn't approve or log them. Applies to {name}'s other chats on this site.",
-    "Allow also adds a credential-free connector and changes settings outside Tovu. Existing entries are kept and the original file is backed up first.",
-    "Those servers can see this chat's run key while it runs.", "Allow",
   ];
   it("translates every new string in all 21 locales without English fallback", () => {
     for (const locale of Object.keys(AI_ASSISTANT_DICT)) for (const key of keys) {
@@ -85,6 +81,11 @@ describe("subagent owner consent and dock status translations", () => {
     }
     expect(t({ locale: "es", key: "This chat can use subagents" })).toBe("Este chat puede usar subagentes");
     expect(t({ locale: "de", key: "failed to save subagent access" })).toBe("Zugriff für Unteragenten konnte nicht gespeichert werden");
+  });
+  it("carries no personal MCP copy in any locale since that setting was removed", () => {
+    for (const locale of Object.keys(AI_ASSISTANT_DICT)) {
+      expect(Object.keys(AI_ASSISTANT_DICT[locale]).filter(key => /personal MCP|MCP servers set up in/.test(key)), locale).toEqual([]);
+    }
   });
 });
 

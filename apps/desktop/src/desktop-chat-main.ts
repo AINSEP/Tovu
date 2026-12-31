@@ -166,7 +166,7 @@ function startDesktopChat(deps: DesktopChatMainDeps, optional: DesktopChatMainOp
   const storage = openDesktopChatStore({ userDataDir: deps.userDataDir, now: clock.nowMs });
   const workDir = path.resolve(deps.userDataDir, "desktop-agent");
   const turn = bindDesktopTurnPolicy({ hostEnv: deps.agentRuntime.hostEnv, readFullCliAccess: deps.readFullCliAccess,
-    readLoginShellEnvironment, resolveSignals: resolveDesktopHostSignals });
+    readLoginShellEnvironment, resolveSignals: resolveDesktopHostSignals, getDef: deps.agentRuntime.getAgentDef });
   const createHost = optional.createHost ?? createAssistantHost;
   const approvals = createDesktopCliApprovals({ principal: DESKTOP_OPERATOR, clock },
     optional.siteTools?.answerSurface ? { answerElsewhere: optional.siteTools.answerSurface } : {});

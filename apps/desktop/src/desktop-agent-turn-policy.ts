@@ -1,3 +1,5 @@
+import { getAgentDef } from "@jini-ai/agent-runtime";
+import { requiresPersonalMcp } from "@tovu/contracts/assistant-run-personal-mcp";
 import type { AssistantHostRequired, TurnInput, TurnPlan } from "@jini-ai/daemon/host";
 import type { readLoginShellEnvironment } from "@jini-ai/platform/child-environment";
 import { desktopLoginShellOptions } from "../../website/src/server/inbound/assistant/desktop-login-shell.ts";
@@ -21,6 +23,7 @@ type DesktopTurnPolicy = TurnPolicy & {
 type TurnReaders = {
   readFullCliAccess?: (required: { addressee: TurnAddressee | null }, optional?: Pad) => Promise<boolean | AssistantCliPermissions>;
   readLoginShellEnvironment: typeof readLoginShellEnvironment;
+  getDef?: typeof getAgentDef;
 };
 
 const DESKTOP_SYSTEM_OVERLAY = [
@@ -56,7 +59,7 @@ function turnOverlay(
 
 /** Re-read owner policy for the selected provider before resolving its login environment. */
 export async function resolveDesktopTurnAccess(
-  { agentId, addressee, hostEnv, hostSignals, readFullCliAccess, readLoginShellEnvironment }: TurnReaders & {
+  { agentId, addressee, hostEnv, hostSignals, readFullCliAccess, readLoginShellEnvironment, getDef = getAgentDef }: TurnReaders & {
     agentId: string; addressee: TurnAddressee | null; hostEnv: HostEnv; hostSignals: HostSignals;
   },
   _optional: Pad = {},
@@ -69,8 +72,10 @@ export async function resolveDesktopTurnAccess(
   let setting: boolean | AssistantCliPermissions | undefined = false;
   if (resolveFullCliAccess(owner, { hostSignals })) setting = await readFullCliAccess?.({ addressee }, {});
   const settings = typeof setting === "object" ? setting : assistantCliPermissions({ enabled: setting ?? true });
-  const { capabilities: nativeCapabilities } = resolveAssistantCliPermissions({ ...owner, settings, agentId }, { hostSignals });
-  const nativeToolAccess = Object.values(nativeCapabilities).some(Boolean);
+  const { enabled, capabilities } = resolveAssistantCliPermissions({ ...owner, settings, agentId }, { hostSignals });
+  const nativeToolAccess = Object.values(capabilities).some(Boolean);
+  const def = getDef({ id: agentId });
+  const nativeCapabilities = { ...capabilities, userMcp: enabled && !!def && requiresPersonalMcp({ def }) };
   let parityEnv: Record<string, string> | undefined;
   if (nativeCapabilities.loginEnvironment) {
     parityEnv = await readLoginShellEnvironment({
@@ -140,6 +145,10 @@ export function bindDesktopTurnPolicy(
     readSignals: ({ scope }, _optional = {}) => (scope && prepared.get(scope)?.signals) || resolveSignals({ env: hostEnv }),
     plan: async ({ input, scope, signals, workDir }, _optional = {}) => {
       const access = (scope ? prepared.get(scope)?.access : undefined) ?? await readAccess({ agentId: input.agentId, scope, signals });
+      const def = (readers.getDef ?? getAgentDef)({ id: input.agentId });
+      if (def && !access.nativeCapabilities.userMcp && requiresPersonalMcp({ def })) {
+        throw new Error(`${def.name} can't run with the current CLI access because it always loads its own MCP servers. Choose another installed agent.`);
+      }
       return planTurn({ input, scope, signals, workDir, hostEnv, access });
     },
   };

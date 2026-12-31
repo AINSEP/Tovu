@@ -13,6 +13,8 @@ import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
 import { createSurfaceExchangeStore, SURFACE_EXCHANGE_ID_PARAM } from "@jini-ai/daemon/surface-exchanges";
 import { createRandomUuidGenerator, createSystemClock } from "@jini-ai/platform/system";
 
+import { assistantCliPermissions } from "@tovu/contracts/assistant-native-fallbacks";
+import { resolveRunPermissions, runFilesystemAccess } from "../assistant-run-tool-policy.js";
 import { createDaemonRuntimePorts } from "../daemon-runtime-ports.js";
 import { createSiteCliApprovals } from "../agent-daemon-cli-approvals.js";
 
@@ -25,7 +27,6 @@ import { createSiteCliApprovals } from "../agent-daemon-cli-approvals.js";
 const PRINCIPAL = "owner";
 const PROPOSAL = { mode: "targets" as const, targets: [{ kind: "file" as const, requestedPath: "pages/old.html",
   realPath: "/site/pages/old.html", exists: true, source: { kind: "native" as const, tool: "Bash" } }] };
-const tick = () => new Promise((resolve) => setImmediate(resolve));
 
 // `null` for no principal: an `undefined` would take the default and name the owner.
 async function harness({ principalId = PRINCIPAL as string | null } = {}) {
@@ -34,7 +35,13 @@ async function harness({ principalId = PRINCIPAL as string | null } = {}) {
   const eventLog = createInMemoryEventLog({});
   const real = createRunLifecycle({ eventLog });
   const notice: string[] = [];
+  const cardEmitted = Promise.withResolvers<void>();
   const lifecycle = { ...real,
+    emit: async (args: Parameters<typeof real.emit>[0]) => {
+      const event = await real.emit(args);
+      if (args.input.event === "agent" && args.input.data.type === "mcp-ui") cardEmitted.resolve();
+      return event;
+    },
     suspendSlowRunNotice: ({ runId }: { runId: string }) => { notice.push(`suspend:${runId}`); },
     resumeSlowRunNotice: ({ runId }: { runId: string }) => { notice.push(`resume:${runId}`); },
   };
@@ -51,22 +58,18 @@ async function harness({ principalId = PRINCIPAL as string | null } = {}) {
   const ask = (controller = new AbortController()) => ports.nativeDeleteApproval!.requestApproval(PROPOSAL,
     { turnId: run.id, signal: controller.signal, workspaceRoot: "/site" });
   async function card() {
-    for (let turn = 0; turn < 100; turn += 1) {
-      const surface = (await agentData()).find((data) => data.type === "mcp-ui") as unknown as
-        { toolUseId: string; resource: { resource: { text?: string } } } | undefined;
-      if (surface) {
-        const html = surface.resource.resource.text ?? "";
-        const exchangeId = html.match(new RegExp(`${SURFACE_EXCHANGE_ID_PARAM}"\\s*:\\s*"([^"]+)"`))?.[1];
-        assert.ok(exchangeId, "the card must carry its exchange id");
-        return { exchangeId, html, toolUseId: surface.toolUseId };
-      }
-      await tick();
-    }
-    return assert.fail("no delete card was shown");
+    await cardEmitted.promise;
+    const surface = (await agentData()).find((data) => data.type === "mcp-ui") as unknown as
+      { toolUseId: string; resource: { resource: { text?: string } } } | undefined;
+    assert.ok(surface, "the emitted card must be in the transcript");
+    const html = surface.resource.resource.text ?? "";
+    const exchangeId = html.match(new RegExp(`${SURFACE_EXCHANGE_ID_PARAM}"\\s*:\\s*"([^"]+)"`))?.[1];
+    assert.ok(exchangeId, "the card must carry its exchange id");
+    return { exchangeId, html, toolUseId: surface.toolUseId };
   }
   const click = async (decision: "confirm" | "cancel") => store.deliver(
     { exchangeId: (await card()).exchangeId, params: { decision }, principalId: PRINCIPAL }, { toolId: "native__delete" });
-  return { ports, run, store, notice, agentData, ask, card, click };
+  return { ports, run, store, notice, agentData, ask, card, click, lifecycle };
 }
 
 test("a native delete shows a card naming the file, and Confirm approves it", async () => {
@@ -110,56 +113,87 @@ test("a run with no known principal is refused without a card", async () => {
   assert.deepEqual(await h.agentData(), []);
 });
 
-/** Claude's side of the live session an owner run with approval ports opens: it accepts each control
- * request, then replays the owner's message and ends the turn. Without answers the launch waits. No
- * `pid`, so ending the session signals no real process. */
+/** Claude's wire peer replays the owner message, requests a delete through the installed hook,
+ * and ends the turn once the hook answers. It never executes the proposed command. */
 function fakeClaudeChild() {
   const child = Object.assign(new EventEmitter(), { pid: undefined, killed: false, stdin: new PassThrough(), stdout: new PassThrough(), stderr: new PassThrough(), kill: () => true });
   const say = (frame: unknown) => { child.stdout.write(`${JSON.stringify(frame)}\n`); };
+  let ownerHook: string | undefined;
+  let deleteAnswer: unknown;
   createInterface({ input: child.stdin }).on("line", (line) => {
-    const frame = JSON.parse(line) as { type: string; request_id?: string };
+    const frame = JSON.parse(line) as {
+      type: string; request_id?: string;
+      request?: { subtype: string; hooks?: { PreToolUse?: { hookCallbackIds: string[] }[] } };
+      response?: { request_id: string; response: unknown };
+    };
     if (frame.type === "control_request") {
+      if (frame.request?.subtype === "initialize") ownerHook = frame.request.hooks?.PreToolUse?.[0]?.hookCallbackIds[0];
       say({ type: "control_response", response: { subtype: "success", request_id: frame.request_id, response: {} } });
     } else if (frame.type === "user") {
-      say(frame);
+      say({ ...frame, isReplay: true });
+      say({ type: "control_request", request_id: "fixture-delete", request: {
+        subtype: "hook_callback", callback_id: ownerHook, tool_use_id: "fixture-delete",
+        input: { hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command: "rm package.json" },
+          tool_use_id: "fixture-delete", cwd: process.cwd() },
+      } });
+    } else if (frame.response?.request_id === "fixture-delete") {
+      deleteAnswer = frame.response.response;
       say({ type: "result", subtype: "success", is_error: false, result: "done", session_id: "fixture-session" });
     }
   });
-  return child;
+  return { child, get deleteAnswer() { return deleteAnswer; } };
 }
 
-/** One real executor launch of Claude with the run options the site chat's owner run states. */
-async function launchOwnerRun(approvals: ReturnType<typeof createSiteCliApprovals> | Record<string, never>) {
-  const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
+/** Launch through the real executor with the local owner's site launch grant. */
+function launchOwnerRun({ h, withApprovals }: { h: Awaited<ReturnType<typeof harness>>; withApprovals: boolean }) {
+  const { lifecycle, run } = h;
   const real = createAgentRuntimeBindings({ runtime: createNativeAgentRuntime({ env: {} }) }) satisfies AgentRuntimePort;
-  const launchPath = "/fake/bin/claude";
+  const launchPath = process.execPath;
   const agentRuntime: AgentRuntimePort = { ...real,
     defs: { ...real.defs, ensureCapabilities: async () => {}, capabilities: () => undefined },
+    // The wire peer stands in for a supported Claude binary; keep the real filesystem staging.
+    filesystem: { ...real.filesystem, localFullSupport: async () => "protected" },
     launch: { ...real.launch, applyEnv: ({ env }) => env,
       resolve: (() => ({ selectedPath: launchPath, pathResolvedPath: launchPath, configuredOverridePath: null, launchPath, launchKind: "selected", childPathPrepend: [], diagnostic: null })) as unknown as AgentRuntimePort["launch"]["resolve"] },
     models: { ...real.models, resolveForLaunch: (async () => ({ model: "fixture-model", catalog: { models: [{ id: "fixture-model", label: "fixture-model", identityKind: "concrete" }], source: "rpc", freshness: "fresh", fetchedAt: "2026-10-06T00:00:00.000Z", expiresAt: "2026-10-06T00:15:00.000Z", coverage: "observed", launchFingerprint: "fixture", diagnostics: [], defaultSelectionId: "fixture-model" }, resolution: { status: "resolved", id: "fixture-model", source: "rpc", resolvedAt: "2026-10-06T00:00:00.000Z", launchFingerprint: "fixture" } })) as unknown as AgentRuntimePort["models"]["resolveForLaunch"] },
   };
-  const child = fakeClaudeChild();
+  const wire = fakeClaudeChild();
   let spawns = 0;
   const spawn = (() => {
-    spawns += 1; queueMicrotask(() => child.emit("spawn")); return child as unknown as ChildProcess;
+    spawns += 1; queueMicrotask(() => wire.child.emit("spawn")); return wire.child as unknown as ChildProcess;
   }) as unknown as Parameters<typeof createSpawnPort>[0]["spawn"];
   const runtime = { ...createDaemonRuntimePorts({ hostEnv: {} }), spawn: createSpawnPort({ spawn }) };
-  const executor = createAgentExecutor({ lifecycle, hostEnv: {}, runtime, agentRuntime }, approvals);
-  const { run } = await lifecycle.start({ contextRef: "owner" });
-  const failure = await executor.run({ runId: run.id, agentId: "claude", prompt: "tidy up", cwd: process.cwd() },
-    { cliParity: true, nativeToolAccess: true, nativeCapabilities: { userMcp: true } })
+  const executor = createAgentExecutor({ lifecycle, hostEnv: {}, runtime, agentRuntime }, withApprovals ? h.ports : {});
+  const def = real.defs.get({ id: "claude" });
+  assert.ok(def);
+  const effective = resolveRunPermissions({ isOwner: true, env: {}, settings: assistantCliPermissions({ enabled: true }),
+    agentId: def.id, def });
+  const filesystemAccess = runFilesystemAccess({ snapshot: { isOwner: true, lock: undefined, effective, def } });
+  const failure = executor.run({ runId: run.id, agentId: "claude", prompt: "tidy up", cwd: process.cwd() },
+    { cliParity: true, nativeToolAccess: true, nativeCapabilities: effective.capabilities,
+      permissionMode: "bypass", filesystemRoot: process.cwd(), filesystemAccess })
     .then(() => null, (error: unknown) => error as Error);
-  if (spawns > 0) { child.emit("close", 0, null); await lifecycle.waitForTerminal({ runId: run.id }); }
-  return { spawns, failure };
+  return { wire, get spawns() { return spawns; }, failure, capabilities: effective.capabilities };
 }
 
-test("the default owner run starts once the site passes its approval ports", { timeout: 10_000 }, async () => {
-  const bare = await launchOwnerRun({});
-  assert.match(String(bare.failure?.message), /DELETE_APPROVAL_UNAVAILABLE/, "the check this guards is in force");
+test("a Full CLI run that can delete refuses to start without approval ports", async (t) => {
+  const bare = launchOwnerRun({ h: await harness(), withApprovals: false });
+  t.after(() => { bare.wire.child.emit("close", 0, null); });
+  assert.match(String((await bare.failure)?.message), /DELETE_APPROVAL_UNAVAILABLE/, "the check this guards is in force");
   assert.equal(bare.spawns, 0);
+});
+
+test("the default owner run starts and waits for a delete card with personal MCP off", { timeout: 10_000 }, async (t) => {
   const h = await harness();
-  const started = await launchOwnerRun(h.ports);
-  assert.equal(started.failure, null);
+  const started = launchOwnerRun({ h, withApprovals: true });
+  t.after(() => { started.wire.child.emit("close", 0, null); });
+  assert.equal(started.capabilities.userMcp, false);
+  assert.equal(await started.failure, null);
+  const card = await h.card();
   assert.equal(started.spawns, 1);
+  assert.ok(card.html.includes("package.json"));
+  assert.equal(started.wire.deleteAnswer, undefined, "the CLI must wait for the owner");
+  await h.click("confirm");
+  await h.lifecycle.waitForTerminal({ runId: h.run.id });
+  assert.deepEqual(started.wire.deleteAnswer, {});
 });

@@ -829,7 +829,9 @@ test('a rejected preflight promise is cleared so the same turn can retry', async
 
 
 
-for (const { agentId, pinned } of [{ agentId: 'deepseek', pinned: false }, { agentId: 'claude', pinned: false }, { agentId: 'deepseek', pinned: true }]) test(`accepted adapter prompt budget preserves preflight delivery (${agentId}, pinned=${pinned})`, async t => {
+// Aider stands in for the argv-bound adapters: it is the one the site assistant still runs, since it has no
+// MCP client to load personal servers with.
+for (const { agentId, pinned } of [{ agentId: 'aider', pinned: false }, { agentId: 'claude', pinned: false }, { agentId: 'aider', pinned: true }]) test(`accepted adapter prompt budget preserves preflight delivery (${agentId}, pinned=${pinned})`, async t => {
   const f = await fixture(t);
   const body = `ARGV_BEGIN\n${'x'.repeat(15_920)}\nARGV_END`;
   await writeFile(path.join(f.workspace.pluginPackagesDir({ pluginId: f.pluginId }), 'a'.repeat(64), 'skills', f.pluginId, 'SKILL.md'), body);
@@ -841,14 +843,14 @@ for (const { agentId, pinned } of [{ agentId: 'deepseek', pinned: false }, { age
     plugins: { controller: f.runs, pinnedPrefix: async () => pinned ? full.promptPrefix : '', emit: async () => {}, refusalPrefix: () => '' } });
   await host.start({ runId: 'daemon-test-run', principalId: 'alice' });
   const result = await host.preflight({ runId: 'daemon-test-run' });
-  if (agentId === 'deepseek' && !pinned) {
+  if (agentId === 'aider' && !pinned) {
     assert.equal(getAgentDef({ id: agentId })?.maxPromptArgBytes, 30_000);
     assert.match(result.prefix ?? '', /load_agent_plugin/);
     assert.doesNotMatch(result.prefix ?? '', /ARGV_BEGIN|ARGV_END/);
     assert.deepEqual(result.pluginIds, []);
     const input = await captureDaemonRun(context, { request: { agentId },
       bindings: { siteTools: host,
-        env: {}, readAssistantCliPermissions: async () => assistantCliPermissions({ enabled: true, capabilities: { userMcp: true } }),
+        env: {}, readAssistantCliPermissions: async () => assistantCliPermissions({ enabled: true }),
         routeDeps: { workspaceId: f.workspaceId, ownerPrincipalId: Promise.resolve('alice'), agentSessions: { getSessionId: async () => null, setSessionId: async () => {} } },
         liveRunTracker: { register() {}, hasConcurrentLiveRun: () => false },
         waitForStoppingRuns: async () => {}, STOPPING_RUN_WAIT_MS: 20_000,
@@ -899,14 +901,14 @@ test('later chat turns retain delivered IDs without repeating primary text', asy
   f.runs.forget({ runId: 'later-turn' });
 });
 
-for (const agentId of ['deepseek', 'claude']) test(`selected adapter chooses plugin preparation and only the spawned variant is committed (${agentId})`, async t => {
+for (const agentId of ['aider', 'claude']) test(`selected adapter chooses plugin preparation and only the spawned variant is committed (${agentId})`, async t => {
   const f = await fixture(t);
   const context = { principalId: 'alice', conversationId: 'chat', prompt: 'Design holography' };
   const host = await pluginPreflightFixture({ t, context, agentId,
     plugins: { controller: f.runs, pinnedPrefix: async () => '', emit: async () => {}, refusalPrefix: () => '' } });
   const input = await captureDaemonRun(context, { request: { agentId },
     bindings: { siteTools: host,
-      env: {}, readAssistantCliPermissions: async () => assistantCliPermissions({ enabled: true, capabilities: { userMcp: true } }),
+      env: {}, readAssistantCliPermissions: async () => assistantCliPermissions({ enabled: true }),
       routeDeps: { workspaceId: f.workspaceId, ownerPrincipalId: Promise.resolve('alice'), agentSessions: { getSessionId: async () => null, setSessionId: async () => {} } },
       liveRunTracker: { register() {}, hasConcurrentLiveRun: () => false },
       waitForStoppingRuns: async () => {}, STOPPING_RUN_WAIT_MS: 20_000,

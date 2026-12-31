@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createInMemoryEventLog, createRunLifecycle } from '@jini-ai/daemon';
+import { getAgentDef } from '@jini-ai/agent-runtime';
+import { InMemorySettingsRepo } from '@jini-ai/core/settings';
+import { assistantCliPermissions } from '@tovu/contracts/assistant-native-fallbacks';
+import { readAssistantRunToolPolicy } from '../assistant-run-tool-policy.js';
 import { prepareRunToolAccess, runToolAccessIsLive } from '../agent-daemon-run-tool-access.js';
 import type { RunPorts } from '../agent-daemon-run-start.js';
 
@@ -81,4 +85,23 @@ test('the same missing write switch on a person\'s run (no routine marker) still
   assert.deepEqual(fake.cards, [['fileWrite']]);
   assert.deepEqual(fake.failures, [], 'the interactive path cancels through the card, not the routine failure');
   assert.deepEqual(fake.finished, ['cancelled']);
+});
+
+test('an owner routine can run Antigravity without requesting additional access', async () => {
+  const fake = fakeRun({ off: [], routine: true });
+  const settings = assistantCliPermissions({ enabled: true });
+  const ports: RunPorts = { ...fake.ports, getAgentDef: ({ id }) => getAgentDef({ id }), readAssistantRunToolPolicy,
+    routeDeps: { ...fake.ports.routeDeps, ownerPrincipalId: Promise.resolve('owner'),
+      settingsRepo: new InMemorySettingsRepo(), settingsUiTabsReady: Promise.resolve(),
+      getEffective: async () => ({ sourceLayer: 'user', defVersion: 1,
+        value: { ...settings, byAgent: { antigravity: { capabilities: { userMcp: false } } } } }),
+    },
+  };
+  const snapshot = await readAssistantRunToolPolicy({ deps: ports.routeDeps, principalId: 'owner',
+    agentId: 'antigravity', env: {}, getDef: getAgentDef });
+  assert.equal(await prepareRunToolAccess({ ports, selectedAgentId: 'antigravity' }), 'antigravity');
+  assert.equal(snapshot.nativeCapabilities.userMcp, true);
+  assert.deepEqual(fake.cards, []);
+  assert.deepEqual(fake.allowed, []);
+  assert.deepEqual(fake.failures, []);
 });

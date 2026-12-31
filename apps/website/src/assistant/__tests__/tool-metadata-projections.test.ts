@@ -103,8 +103,6 @@ const addedChatProjections = [
     [], { class: 'edit', confirmation: 'direct' }],
   ["admin.choose_working_folder", "open browse select local directory folder picker for chat",
     [], { class: 'edit', confirmation: 'direct' }],
-  ["admin.set_agent_personal_mcp", "personal tool servers switch toggle turn enable disable local CLI agent permissions",
-    [], { class: 'edit', confirmation: 'direct' }],
   ["settings_write_definition", "create define setting schema rename retype deprecate custom workspace configuration field",
     ["Can you add a site preference with a default and a workspace scope?"], { class: 'edit', confirmation: 'direct' }],
   ["publish_content_create_peer", "add named destination peer manual setup staging content publishing",

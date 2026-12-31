@@ -380,7 +380,7 @@ test("onStarted registers the conversation synchronously while instruction refre
   }
 });
 
-for (const userMcp of [undefined, false, true]) test(`fresh and resumed in-app launches honor user MCP ${String(userMcp)} and disclose native permissions`, async () => {
+for (const userMcp of [undefined, false, true]) test(`fresh and resumed in-app launches keep personal MCP servers off with a saved ${String(userMcp)} and disclose native permissions`, async () => {
   const capabilitiesContext = new AsyncLocalStorage<ReturnType<typeof assistantCliPermissions>["capabilities"]>();
   const assistantNativeToolsContext = new AsyncLocalStorage<boolean>();
   const assistantRuntimeGuidanceContext = new AsyncLocalStorage();
@@ -412,7 +412,7 @@ for (const userMcp of [undefined, false, true]) test(`fresh and resumed in-app l
       },
     });
     try {
-      assertMcpLaunch({ launched, overlay, resumed, shell, userMcp });
+      assertMcpLaunch({ launched, overlay, resumed, shell });
       overlays.push(overlay);
       assert.equal(capabilitiesContext.getStore(), undefined);
     } finally {
@@ -423,13 +423,13 @@ for (const userMcp of [undefined, false, true]) test(`fresh and resumed in-app l
   assert.equal(overlays[0], overlays[1], "fresh and resumed launches with the same grants must disclose the same native permissions");
 });
 
-function assertMcpLaunch({ launched, overlay, resumed, shell, userMcp }: {
-  launched: AgentExecutorRunInput; overlay: string; resumed: boolean; shell: boolean; userMcp: boolean | undefined;
+function assertMcpLaunch({ launched, overlay, resumed, shell }: {
+  launched: AgentExecutorRunInput; overlay: string; resumed: boolean; shell: boolean;
 }, _optional = {}): void {
   assert.equal(launched.nativeToolAccess, true);
   assert.equal(launched.cliParity, true);
-  const personal = userMcp ?? true; // on by default since 2026-11-10
-  assert.equal(launched.nativeCapabilities?.userMcp, personal);
+  // Claude Code can isolate its own MCP servers on each launch.
+  assert.equal(launched.nativeCapabilities?.userMcp, false);
   assert.equal(launched.nativeCapabilities?.shell, shell);
   assert.equal(launched.resumeSessionId, resumed ? "unused-session-id" : undefined);
   const args = getAgentDef({ id: "claude" })!.buildArgs({ prompt: launched.prompt, imagePaths: [] }, {
@@ -437,16 +437,46 @@ function assertMcpLaunch({ launched, overlay, resumed, shell, userMcp }: {
       ...(launched.resumeSessionId ? { resumeSessionId: launched.resumeSessionId } : {}),
       ...(launched.newSessionId ? { newSessionId: launched.newSessionId } : {}) },
   });
-  assert.equal(args.includes("--strict-mcp-config"), !personal, "the owner MCP opt-in survives both fresh and resumed site launches");
-  assert.equal(overlay.includes("Personal MCP servers are not folder-limited."), personal);
+  assert.equal(args.includes("--strict-mcp-config"), true, "fresh and resumed site launches never load personal MCP servers");
+  assert.doesNotMatch(overlay, /Personal MCP servers/);
   assert.match(overlay, /does not inherit your personal Claude hooks or permissions/);
   assert.equal(args.includes("--resume"), resumed);
   assert.equal(args[args.indexOf("--mcp-config") + 1], "/staged/tovu-mcp.json");
   assert.equal(args.includes("Bash"), !shell, "shell choice must reach actual CLI arguments");
   assert.doesNotMatch(overlay, /Full CLI access is ON/);
   assert.match(overlay, /Native agents\/subagents\/Task are available/);
-  assert.equal(overlay.includes("Your MCP servers"), !personal);
+  assert.doesNotMatch(overlay, /Your MCP servers/);
   // The site-guide pointer moved into the how-tovu-works playbook; the tools-first rule carries this duty now.
   assert.match(overlay, /Use Tovu tools first\./);
   assert.equal(/Disabled native capabilities for this chat: [^.]*Bash\/shell/.test(overlay), !shell);
 }
+
+test("local owner chat and routine launches use the engine's isolation policy regardless of a saved personal MCP value", async () => {
+  for (const [agentId, loadsOwn, unattended] of [["opencode", true], ["antigravity", true], ["hermes", true],
+    ["claude", false], ["codex", false], ["hermes", true, true]] as const) {
+    const fixture = await sessionFixture();
+    const saved = assistantCliPermissions({ enabled: true });
+    const context = unattended ? { conversationId: "routine-slot", routine: { routineId: "routine", runId: "slot", catchUp: false, slotAt: null } }
+      : { conversationId: "owner-chat" };
+    const launched = await captureDaemonRun({ prompt: "Hello", ...context }, {
+      lifecycle: fixture.lifecycle, request: { agentId },
+      bindings: {
+        ...fixture.bindings, getAgentDef,
+        routeDeps: { ...fixture.bindings.routeDeps, ownerPrincipalId: Promise.resolve("daemon-test-principal"),
+          toolAttemptAuditSink: { append: async () => {} } },
+        readAssistantCliPermissions: async () => ({
+          ...saved, byAgent: { [agentId]: { capabilities: { userMcp: !loadsOwn } } },
+        }),
+        requestAssistantToolConsent: async () => { throw new Error("Unexpected tool access card"); },
+      },
+    });
+    try {
+      assert.equal(launched.agentId, agentId);
+      assert.equal(launched.nativeCapabilities?.userMcp, loadsOwn, agentId);
+      assert.equal(launched.approvals, unattended ? "unattended" : undefined);
+    } finally {
+      await fixture.lifecycle.finish({ runId: "daemon-test-run", status: "succeeded", code: 0, signal: null, resumable: false });
+      await new Promise<void>(resolve => setImmediate(resolve));
+    }
+  }
+});

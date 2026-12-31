@@ -85,7 +85,8 @@ function projectAssistantSubagentsRead({ settings, isOwner }: { settings: Assist
   else if (!isOwner) availability = { unavailableReason: "Only the owner can change agent permissions." };
   else if (envLock) availability = { unavailableReason: `Turned off on this computer by ${envLock}.` };
   else availability = {};
-  return { ...permissions, agents: AGENT_DEFS.map(({ id, name, externalMcpInjection }) => ({ id, name, inheritedRunKey: (externalMcpInjection === "opencode-env-content" || externalMcpInjection === "mimo-env-content") || externalMcpInjection === "env-passthrough", writesPersonalConfig: externalMcpInjection === "env-passthrough" })), ...availability, permissionMode: resolveAgentPermissionMode({ env: process.env }, { hostSignals }) };
+  // The settings view only exposes the owner switches.
+  return { ...permissions, ...availability, permissionMode: resolveAgentPermissionMode({ env: process.env }, { hostSignals }) };
 }
 
 /** Tovu's full-CLI catalogue, agent list, layer store, env/hosting policy and tool-access lowering. */

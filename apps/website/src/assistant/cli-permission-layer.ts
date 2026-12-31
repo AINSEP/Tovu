@@ -17,7 +17,5 @@ export function patchCliPermissionLayer(required: {
   raw: Record<string, JsonValue>; defaults: AssistantCliPermissions; agentId?: string;
   capabilities?: Partial<AssistantCliPermissions["capabilities"]>; enabled?: boolean;
 }, _optional = {}): Record<string, JsonValue> {
-  // userMcpDefaultOn marks a site-level save made since personal MCP defaulted on (2026-11-10),
-  // so its userMcp false is the owner's choice; older saves read false as unset.
-  return patchNativePermissionLayer({ ...required, masterSaveFields: { userMcpDefaultOn: true } });
+  return patchNativePermissionLayer(required);
 }

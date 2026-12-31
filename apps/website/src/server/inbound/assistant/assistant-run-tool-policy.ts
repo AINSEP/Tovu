@@ -1,7 +1,8 @@
 import { planRun, resolveNativeToolPolicy } from '@jini-ai/agent-runtime/native-tool-policy';
-import { type RunConsentKey } from '@jini-ai/core/contracts/agents';
+import { type RunConsentKey, type RunPlan } from '@jini-ai/core/contracts/agents';
 import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
-import type { AssistantCliPermissions } from '@tovu/contracts/assistant-subagents-policy';
+import { requiresPersonalMcp } from '@tovu/contracts/assistant-run-personal-mcp';
+import { PERSONAL_MCP_CAPABILITY, type AssistantCliPermissions } from '@tovu/contracts/assistant-subagents-policy';
 import { resolveAssistantCliPermissions, resolveFullCliAccess, fullCliEnvLock, isHostedAssistantRuntime, assistantCliPermissions } from '@tovu/contracts/assistant-native-fallbacks';
 import { resolveHostSignals } from '#src/features/agent-plugins/host-signals';
 import { readAssistantCliPermissions } from '#src/assistant/subagent-settings';
@@ -12,7 +13,7 @@ export interface AssistantRunToolPolicyInput {
   getDef: (required: { id: string }) => RuntimeAgentDef | null;
 }
 
-/** Read selected-agent permissions after the structural host gate; never grant a CLI an implicit switch. */
+/** Read selected-agent permissions after the structural host gate. */
 export async function readAssistantRunToolPolicy(required: AssistantRunToolPolicyInput, _optional = {}) {
   const { deps, env, principalId, agentId } = required;
   const isOwner = principalId === await deps.ownerPrincipalId;
@@ -32,11 +33,15 @@ export async function readAssistantRunToolPolicy(required: AssistantRunToolPolic
  * Hosted and env locks still apply, and every other CLI stays behind the owner gate. */
 export function resolveRunPermissions(required: {
   isOwner: boolean; env: NodeJS.ProcessEnv; settings: AssistantCliPermissions; agentId: string;
-  def: Pick<RuntimeAgentDef, 'fullCliAccessOnly'> | null;
+  def: RuntimeAgentDef | null;
 }, _optional = {}): AssistantCliPermissions {
   const { isOwner, env, settings, agentId, def } = required;
-  if (!isOwner && def?.fullCliAccessOnly && runHostLock({ isOwner: true, env }) === undefined) return assistantCliPermissions({ enabled: true });
-  return resolveAssistantCliPermissions({ isOwner, env, settings, agentId }, { hostSignals: resolveHostSignals({ env }) });
+  // Only authenticated admin chat reaches the non-owner full-access-only exception.
+  const effective = !isOwner && def?.fullCliAccessOnly && runHostLock({ isOwner: true, env }) === undefined
+    ? assistantCliPermissions({ enabled: true })
+    : resolveAssistantCliPermissions({ isOwner, env, settings, agentId }, { hostSignals: resolveHostSignals({ env }) });
+  if (!effective.enabled || !def || !requiresPersonalMcp({ def })) return effective;
+  return { ...effective, capabilities: { ...effective.capabilities, userMcp: true } };
 }
 
 /** Lock reason comes from the same local host inputs used by the launch projection. */
@@ -70,14 +75,23 @@ export async function resolveRunFilesystemAccess(required: AssistantRunToolPolic
   return ownerHasFullMachine({ snapshot: await readAssistantRunToolPolicy(required, {}) }, {}) ? 'local-full' : 'restricted';
 }
 
-/** One source of truth for the selected CLI's prelaunch decision. */
+/** The runtime plan, with a setup refusal where the host cannot grant access to the CLI's own servers. */
+export type AssistantRunPlan = RunPlan | { verdict: 'SETUP'; reason: 'personal_mcp'; keys: readonly RunConsentKey[] };
+
+/** Keep the existing Full CLI approval. A fresh plan after that approval derives MCP access
+ * from the newly enabled grant, so the card only lists switches the owner can change. */
 export function assistantRunPlan(required: {
   snapshot: Awaited<ReturnType<typeof readAssistantRunToolPolicy>>; installed: boolean; auth?: 'ok' | 'missing' | 'unknown';
-}, _optional = {}) {
+}, _optional = {}): AssistantRunPlan {
   const { snapshot } = required;
-  if (!snapshot.def) return { verdict: 'SETUP' as const, reason: 'not_installed' as const };
-  return planRun({ def: snapshot.def, policy: snapshot.policy, host: { installed: required.installed,
+  if (!snapshot.def) return { verdict: 'SETUP', reason: 'not_installed' };
+  const plan = planRun({ def: snapshot.def, policy: snapshot.policy, host: { installed: required.installed,
     ...(required.auth ? { auth: required.auth } : {}), ...(snapshot.lock ? { locked: snapshot.lock } : {}) } });
+  const keys = plan.verdict === 'RUN' ? [] : plan.keys ?? [];
+  if (!keys.includes(PERSONAL_MCP_CAPABILITY)) return plan;
+  const otherKeys = keys.filter(key => key !== PERSONAL_MCP_CAPABILITY);
+  if (plan.verdict === 'ASK' && otherKeys.includes('enabled')) return { ...plan, keys: otherKeys };
+  return { verdict: 'SETUP', reason: 'personal_mcp', keys: otherKeys };
 }
 
 /** Setup copy names the action/host reason while keeping application boot available. */
@@ -85,5 +99,8 @@ export function assistantToolSetupMessage(required: { name: string; reason: stri
   if (required.reason === 'not_installed') return `${required.name} isn't installed. Install it or pick another agent.`;
   if (required.reason === 'not_signed_in') return `${required.name} isn't signed in. Open a terminal on the computer running the assistant and sign in with the CLI. Then send your message again.`;
   const reason = required.lock === 'not_owner' ? 'only the owner can turn them on' : required.lock === 'hosted' ? "they're off on hosted sites" : `${required.lock ?? 'the host policy'} turns them off here`;
-  return `${required.name} needs ${(required.keys ?? []).join(', ')} on, and ${reason}.`;
+  const access = `${required.name} needs ${(required.keys ?? []).join(', ')} on, and ${reason}.`;
+  if (required.reason !== 'personal_mcp') return access;
+  const blocked = `${required.name} can't run here because it always loads its own MCP servers.`;
+  return `${blocked} ${required.keys?.length ? access + ' ' : ''}Choose another installed agent.`;
 }

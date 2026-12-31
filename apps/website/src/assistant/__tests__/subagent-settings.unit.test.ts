@@ -22,23 +22,21 @@ function cliRequired(answers: { snapshot?: Effective | Error; legacy?: Effective
 }
 const userLayer = (value: NonNullable<Effective>["value"]): Effective => ({ value, sourceLayer: "user", defVersion: 1 });
 
-for (const userMcp of [false, true]) test(`a snapshot saved with personal MCP on by default preserves personal MCP ${userMcp}`, async () => {
-  const stored = assistantCliPermissions({ enabled: true, capabilities: { web: false, userMcp } });
-  assert.deepEqual(await readAssistantCliPermissions(cliRequired({ snapshot: userLayer({ enabled: stored.enabled, capabilities: { ...stored.capabilities }, userMcpDefaultOn: true }) })), stored);
-});
-
-test("a snapshot saved before personal MCP defaulted on reads its stored false as the default", async () => {
-  const stored = assistantCliPermissions({ enabled: true, capabilities: { web: false, userMcp: false } });
-  const result = await readAssistantCliPermissions(cliRequired({ snapshot: userLayer({ enabled: true, capabilities: { ...stored.capabilities } }) }));
+// Personal MCP servers were removed on 2026-12-30: whatever an older snapshot saved, it reads as off.
+for (const userMcp of [false, true]) test(`a saved personal MCP value of ${userMcp} reads as off and keeps the owner switches`, async () => {
+  const saved = { enabled: true, capabilities: { ...assistantCliPermissions({ enabled: true, capabilities: { web: false } }).capabilities, userMcp }, userMcpDefaultOn: true };
+  const result = await readAssistantCliPermissions(cliRequired({ snapshot: userLayer(saved) }));
   assert.deepEqual(result, assistantCliPermissions({ enabled: true, capabilities: { web: false } }));
-  assert.equal(result.capabilities.userMcp, true);
+  assert.equal(result.capabilities.userMcp, false);
 });
 
-test("a per-agent personal MCP choice is kept from a snapshot saved before personal MCP defaulted on", async () => {
-  const stored = assistantCliPermissions({ enabled: true, capabilities: { userMcp: false } });
-  const byAgent = { codex: { capabilities: { userMcp: false } } };
-  const result = await readAssistantCliPermissions(cliRequired({ snapshot: userLayer({ enabled: true, capabilities: { ...stored.capabilities }, byAgent }) }));
-  assert.deepEqual(result, assistantCliPermissions({ enabled: true, byAgent }));
+test("a per-agent personal MCP choice saved before the removal is dropped on read", async () => {
+  const byAgent = { codex: { capabilities: { userMcp: true, shell: false } } };
+  const saved = { ...assistantCliPermissions({ enabled: true }), byAgent };
+  const result = await readAssistantCliPermissions(cliRequired({ snapshot: userLayer(saved) }));
+  assert.equal(result.enabled, true);
+  assert.deepEqual(result.byAgent, { codex: { capabilities: { shell: false } } });
+  assert.equal(result.capabilities.userMcp, false);
 });
 
 test("a snapshot from the definition default inherits the legacy boolean", async () => {
@@ -52,10 +50,10 @@ test("a snapshot with a null value inherits the legacy boolean", async () => {
   assert.deepEqual(result, DENIED);
 });
 
-test("no snapshot and no legacy value defaults full CLI access ON with personal MCP ON", async () => {
+test("no snapshot and no legacy value defaults full CLI access ON with personal MCP off", async () => {
   const settings = await readAssistantCliPermissions(cliRequired({}));
   assert.equal(settings.enabled, true);
-  assert.equal(settings.capabilities.userMcp, true);
+  assert.equal(settings.capabilities.userMcp, false);
   assert.equal(settings.capabilities.shell, true);
 });
 
@@ -129,21 +127,25 @@ test("without a warn port the legacy denial is logged through console.warn", asy
 
 test("per-agent choices survive reads and apply only to the selected agent after the host gate", async () => {
   const { resolveAssistantCliPermissions } = await import("@tovu/contracts/assistant-native-fallbacks");
-  const saved = { ...assistantCliPermissions({ enabled: true }), byAgent: { antigravity: { capabilities: { userMcp: true } }, claude: { capabilities: { shell: false } } } };
+  const saved = { ...assistantCliPermissions({ enabled: true }), byAgent: { antigravity: { capabilities: { web: false } }, claude: { capabilities: { shell: false } } } };
   const parsed = await readAssistantCliPermissions(cliRequired({ snapshot: userLayer(saved) }));
   assert.deepEqual(parsed.byAgent, saved.byAgent);
   assert.strictEqual(parsed.byAgent, saved.byAgent);
   const resolve = (agentId: string, isOwner = true) => resolveAssistantCliPermissions({ isOwner, env: {}, settings: parsed, agentId });
-  assert.equal(resolve("antigravity").capabilities.userMcp, true);
-  assert.equal(resolve("claude").capabilities.userMcp, true); // the site default, on since 2026-11-10
+  assert.equal(resolve("antigravity").capabilities.web, false);
+  assert.equal(resolve("antigravity").capabilities.shell, true);
   assert.equal(resolve("claude").capabilities.shell, false);
-  assert.equal(resolve("antigravity", false).capabilities.userMcp, false);
+  assert.equal(resolve("claude").capabilities.web, true);
+  assert.equal(resolve("antigravity", false).capabilities.web, false);
+  // Personal MCP servers stay off for every agent, even with a leftover per-agent "on".
+  const leftover = { ...parsed, byAgent: { antigravity: { capabilities: { userMcp: true } } } };
+  assert.equal(resolveAssistantCliPermissions({ isOwner: true, env: {}, settings: leftover, agentId: "antigravity" }).capabilities.userMcp, false);
 });
 
 test("the permissions source distinguishes a saved snapshot, a saved legacy grant and a default", async () => {
   const saved = assistantCliPermissions({ enabled: true, capabilities: { web: false } });
   for (const { answers, source, enabled } of [
-    { answers: { snapshot: userLayer({ enabled: saved.enabled, capabilities: { ...saved.capabilities }, userMcpDefaultOn: true }), legacy: new Error("legacy must not be read") }, source: "site", enabled: true },
+    { answers: { snapshot: userLayer({ enabled: saved.enabled, capabilities: { ...saved.capabilities } }), legacy: new Error("legacy must not be read") }, source: "site", enabled: true },
     { answers: { legacy: userLayer(false) }, source: "site", enabled: false },
     { answers: {}, source: "default", enabled: true },
   ]) {

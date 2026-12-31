@@ -9,7 +9,7 @@ import type { RunConsentKey } from '@jini-ai/core/contracts/agents';
  * - `enabled` (Full CLI access): the master switch over Bash/Edit/Write and the other native fallbacks.
  * - `shell`, `fileWrite`, `userSettings`, `workflows`: run commands, edit files, change personal
  *   skills/settings, schedule work.
- * - `userMcp`: personal MCP servers Tovu neither approves nor logs; any of them may write.
+ * - `userMcp`: personal MCP servers, which may provide write access. The launch planner derives this capability.
  * - `loginEnvironment`: hands the CLI the owner's shell environment, credentials included.
  * - any key added later: unknown counts as write, so a new switch shows the card until classified here.
  */

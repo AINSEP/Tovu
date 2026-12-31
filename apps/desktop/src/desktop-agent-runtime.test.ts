@@ -125,15 +125,15 @@ test("desktop chat detection and executor receive the same app runtime across li
   assert.deepEqual(probes, launches);
 });
 
-test("Antigravity installs its static Electron connector before dispatch and refuses a per-provider denial", async (t) => {
+test("Antigravity installs its static connector before dispatch regardless of a saved personal MCP toggle", async (t) => {
   const installed: Parameters<typeof installOwnedJsonAgent>[0][] = [];
   const dispatched: string[] = [];
-  let allowAntigravity = false;
+  let savedGrant = false;
   const fixture = setup(t, {
     env: { USERPROFILE: "/fixture-profile" },
     mcpServeScript: "/app/bridge.js",
     readFullCliAccess: async () => assistantCliPermissions({ enabled: true, capabilities: { loginEnvironment: false },
-      byAgent: { antigravity: { capabilities: { userMcp: allowAntigravity } } },
+      byAgent: { antigravity: { capabilities: { userMcp: savedGrant } } },
     }),
     installConnector: async input => {
       installed.push(input);
@@ -155,15 +155,17 @@ test("Antigravity installs its static Electron connector before dispatch and ref
   const codex = await host.startTurn({ prompt: "hi", agentId: "codex" });
   await host.lifecycle.waitForTerminal(codex);
   assert.equal(installed.length, 0, "argv-injected providers do not need personal registry setup");
-  await assert.rejects(host.startTurn({ prompt: "hi", agentId: "antigravity" }), /not been approved/);
-  assert.deepEqual(dispatched, ["codex"]);
-  allowAntigravity = true;
-  const allowed = await host.startTurn({ prompt: "hi", agentId: "antigravity" });
-  await host.lifecycle.waitForTerminal(allowed);
-  assert.deepEqual(dispatched, ["codex", "antigravity"]);
-  assert.deepEqual(installed.map(input => input.allowed), [false, true]);
-  assert.deepEqual(installed[1]?.ctx, { home: "/fixture-profile", platform: process.platform, serverName: "tovu-desktop" });
-  assert.deepEqual(installed[1]?.spec, { command: process.execPath, args: ["/app/bridge.js"], env: { ELECTRON_RUN_AS_NODE: "1" } });
+  for (const grant of [false, true]) {
+    savedGrant = grant;
+    const started = await host.startTurn({ prompt: "hi", agentId: "antigravity" });
+    await host.lifecycle.waitForTerminal(started);
+  }
+  assert.deepEqual(dispatched, ["codex", "antigravity", "antigravity"]);
+  assert.deepEqual(installed.map(input => input.allowed), [true, true]);
+  for (const input of installed) {
+    assert.deepEqual(input.ctx, { home: "/fixture-profile", platform: process.platform, serverName: "tovu-desktop" });
+    assert.deepEqual(input.spec, { command: process.execPath, args: ["/app/bridge.js"], env: { ELECTRON_RUN_AS_NODE: "1" } });
+  }
   assert.doesNotMatch(JSON.stringify(installed), /JINI_DAEMON_TOKEN|JINI_RUN_ID|JINI_DAEMON_URL/);
 });
 

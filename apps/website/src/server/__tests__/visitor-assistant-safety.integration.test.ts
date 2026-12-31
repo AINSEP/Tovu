@@ -74,6 +74,22 @@ test("visitorsafe: Gemini receives a 1024-token budget on the first request and 
   for (const body of requests) assert.equal((body.generationConfig as { maxOutputTokens?: number })?.maxOutputTokens, 1024);
 });
 
+test("visitor chat uses the site provider even when the request names a local CLI and asks for personal servers", async t => {
+  const requests: Record<string, unknown>[] = [];
+  const { baseUrl } = await boot({ t, reply: (_count, body) => {
+    requests.push(body);
+    return googleReply({ parts: [{ text: "Public answer" }] });
+  } });
+  const response = await fetch(baseUrl + "/api/site-assistant/chat", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ message: "Hello", agentId: "antigravity", nativeCapabilities: { userMcp: true } }),
+  });
+  assert.equal(response.status, 200);
+  assert.match(await response.text(), /Public answer/);
+  assert.equal(requests.length, 1);
+  assert.doesNotMatch(JSON.stringify(requests[0]), /antigravity|userMcp/);
+});
+
 for (const categoryNames of [[], ["Travel", "News"]]) {
   test(`visitor category lookup uses the real site's taxonomy: ${categoryNames.length} categories`, async t => {
     let continuation: Record<string, unknown> | undefined;
