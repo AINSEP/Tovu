@@ -7,7 +7,7 @@
 import type { ToolExecutionContext, ToolExecutionOptions } from "@jini-ai/core";
 import type { CreateAgentExecutorOptions, RunLifecycle } from "@jini-ai/daemon";
 import type { SurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
-import { createAgentPermissionApprovals } from "@jini-ai/mcp/federation/approvals";
+import { createSiteAgentPermissionApprovals } from "#src/assistant/personal-connected-tool-approval";
 import type { RunAgentPayload } from "@jini-ai/protocol";
 
 import { askOnConfirmationCard } from "#src/contracts/core/ask-on-confirmation-card";
@@ -22,7 +22,7 @@ export function createSiteCliApprovals({ surfaceExchanges, lifecycle, principalO
 }, _optional = {}): Required<Pick<CreateAgentExecutorOptions, "personalToolApproval" | "nativeDeleteApproval">> {
   const emit = ({ runId, data }: { runId: string; data: RunAgentPayload }) => lifecycle.emit({ runId, input: { event: "agent", data } });
 
-  return createAgentPermissionApprovals<CardContext, { surfaceExchanges: SurfaceExchangeStore }>({
+  return createSiteAgentPermissionApprovals<CardContext, { surfaceExchanges: SurfaceExchangeStore }>({
     surfaceExchanges: { surfaceExchanges },
     contextFor: ({ runId, signal }) => {
       const principal = principalOfRun({ runId });

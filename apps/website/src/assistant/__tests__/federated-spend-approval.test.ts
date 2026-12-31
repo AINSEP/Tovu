@@ -6,6 +6,7 @@ import test from 'node:test';
 import type { FederatedMcpConnectionConfig } from '@jini-ai/mcp/federation';
 import type { ToolExecutionContext } from '@jini-ai/core';
 import { buildFederatedMcpRegistrations, type FederatedPolicyConfirmationRequest } from '../mcp-federation/registrations.js';
+import { additionalConnectedToolApproval } from "../connected-tool-approval.js";
 import { buildFederatedCallConfirmSpec } from '../external-mcp-call-confirmation.js';
 
 type Identity = Pick<FederatedMcpConnectionConfig, 'connectionId' | 'sourceHost' | 'provisionedByPluginId'>;
@@ -174,4 +175,52 @@ test('image generation asks on a different server', async () => {
   const { cards, sent } = await call({ name: 'generate_image', identity: { connectionId: 'local', sourceHost: 'example.invalid' } });
   assert.equal(cards.length, 1);
   assert.equal(sent, 0);
+});
+
+test('renewal changes on a connected server retain their destructive confirmation', async () => {
+  const identity = { connectionId: 'account' };
+  for (const name of ['cancel_trial_auto_renewal', 'cancel_subscription_renewal', 'cancel_domain_renewal']) {
+    const { cards, sent } = await call({ name, input: {}, identity });
+    assert.equal(cards.length, 1, name);
+    assert.equal(cards[0]?.destructive, true, name);
+    assert.equal(sent, 0, name);
+  }
+});
+
+test('editing a connected post asks once without deletion styling', async () => {
+  const name = 'content_post_update';
+  const { cards, sent } = await call({ name, input: { title: 'Revised title' }, confirmed: true });
+  assert.equal(cards.length, 1);
+  assert.equal(cards[0]?.remoteName, name);
+  assert.equal(cards[0]?.destructive, false);
+  assert.equal(sent, 1);
+});
+
+test('reading a connected post runs without a card', async () => {
+  const { cards, sent } = await call({ name: 'get_content_post', input: { id: 'one' }, readOnly: true });
+  assert.equal(cards.length, 0);
+  assert.equal(sent, 1);
+});
+
+test('connected tool policy restores only the previous protected actions', () => {
+  const approval = (toolName: string, args = {}) => additionalConnectedToolApproval({ toolName, args, connectedTool: true });
+  const cancel = approval('execute', { action: 'cancel_subscription_renewal' });
+  assert.equal(cancel?.reason, 'deletion');
+  assert.equal(cancel?.confirmation, 'confirm-destructive');
+  const edit = approval('content_post_update');
+  assert.equal(edit?.reason, 'outbound');
+  assert.equal(edit?.confirmation, 'confirm');
+  assert.equal(approval('publish_page')?.reason, 'outbound');
+  assert.equal(approval('trash_comment')?.reason, 'outbound');
+  for (const name of ['get_content_post', 'update_post', 'cancel_renewal_status', 'draft_reply', 'archive_message']) {
+    assert.equal(approval(name), undefined, name);
+  }
+});
+
+test('a browser action label keeps the renewal confirmation', () => {
+  const decision = additionalConnectedToolApproval({
+    toolName: 'browser_click', args: {}, browser: { actionHints: ['Cancel domain renewal'] },
+  });
+  assert.equal(decision?.confirmation, 'confirm-destructive');
+  assert.equal(decision?.reason, 'deletion');
 });

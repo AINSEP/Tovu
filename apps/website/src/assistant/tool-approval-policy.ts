@@ -1,3 +1,4 @@
+import { additionalConnectedToolApproval } from './connected-tool-approval.js';
 import { spendsCredits, type ConnectionIdentity } from "./metered-server-policy.js";
 import { applyApprovalPolicy, classifyToolCallApproval, createApprovalHandler, isNonArrayRecord, requireInputRecord, ToolInputError, type ApprovalContextPort, type ApprovalPreconditionPort, type ToolRegistration, type ToolExecutionContext, type ToolExecutionOptions } from '@jini-ai/core';
 import { orFallback } from '@jini-ai/core/errors/idioms';
@@ -143,7 +144,10 @@ function pluginDeclaredRisk({ name, description, selected, input }: {
   name: string; description: string; selected: string; input: unknown;
 }, _options = {}): ToolApprovalClass {
   // Check each declaration independently so an edit verb cannot mask a selected send or delete.
-  const risks = [name, selected].map(toolName => classifyToolCallApproval({ toolName, args: input, effect: 'write' }));
+  const risks = [name, selected].map(toolName => {
+    const call = { toolName, args: input, effect: 'write' } as const;
+    return additionalConnectedToolApproval(call) ?? classifyToolCallApproval(call);
+  });
   if (risks.some(({ reason }) => reason === 'deletion')) return 'delete';
   if (risks.some(({ reason }) => reason === 'spending' || reason === 'outbound')) return 'publish';
   if (/^(?:This tool\s+)?(?:posts?\b|purchases?\b|charges?\b|generates? (?:a )?media\b)/i.test(description)) return 'publish';

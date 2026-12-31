@@ -1,10 +1,11 @@
-import { isNonArrayRecord, ToolInputError } from "@jini-ai/core";
+import { classifyToolCallApproval, isNonArrayRecord, ToolInputError } from "@jini-ai/core";
 import { EXTERNAL_MCP_SCREEN } from "#src/contracts/core/external-mcp-screen";
 import { ExternalMcpReauthRequiredError } from "../../features/external-mcp/external-mcp-oauth.js";
 import { federatedApprovalClassFor, type FederatedApprovalClass } from "../tool-approval-policy.js";
+import { additionalConnectedToolApproval } from "../connected-tool-approval.js";
 import { approvalClassAsks } from "../assistant-tool-approval-policy.js";
-import { isKnownFreeMeteredCall, type ConnectionIdentity } from "../metered-server-policy.js";
-import { FEDERATED_ENTITY_TYPE, FEDERATED_TOOL_PERMISSION, federatedCallConfirmationForAction, federatedToolRequiresWriteGrant, writeShapedInputNames } from "@jini-ai/mcp/federation";
+import { isKnownFreeMeteredCall } from "../metered-server-policy.js";
+import { FEDERATED_ENTITY_TYPE, FEDERATED_TOOL_PERMISSION, federatedToolRequiresWriteGrant, writeShapedInputNames } from "@jini-ai/mcp/federation";
 import type { ToolRegistration, ToolExecutionContext, ToolExecutionOptions } from "@jini-ai/core";
 import { adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/cms/core";
 import { type AuthorizeFn } from "@jini-ai/core/contracts/events";
@@ -196,15 +197,12 @@ function createHostApprovalPolicy({ tools, config }: Pick<FederatedRegistrationP
  * person. Reads `hostDeps.confirmCall` per call.
  * @throws ToolInputError `EXTERNAL_MCP_NO_CONFIRMATION_CHANNEL` when a protected action has no confirmer.
  */
-function policyConfirmCall({ policy, hostDeps, connection }: {
-  policy: HostApprovalPolicy; hostDeps: FederationDeps; connection: ConnectionIdentity;
+function policyConfirmCall({ policy, hostDeps }: {
+  policy: HostApprovalPolicy; hostDeps: FederationDeps;
 }): PolicyFederationDeps["confirmCall"] {
   return async (ctx, request) => {
     const call = { name: request.remoteName, input: request.arguments };
     const needsHostApproval = policy.needsApproval(call);
-    // A separate protected operation still asks even when its arguments include a price flag.
-    if (!needsHostApproval && isKnownFreeMeteredCall({ name: call.name, args: call.input, connection })) return { confirmed: true };
-
     // Jini still owns admission, liveness and authorization before this callback, and only calls it
     // when Jini itself requires a card. Host policy may ADD confirmation, never remove one Jini
     // requires: a host-classified ordinary edit (e.g. "restore") still gets this card.
@@ -233,8 +231,11 @@ interface HostPolicyCall {
  */
 async function askHostPolicy(call: HostPolicyCall, _options = {}): Promise<{ readonly result: unknown } | undefined> {
   const { ctx, options, args, admitted, config, deps, hostDeps, policy } = call;
-  const sharedConfirmation = federatedCallConfirmationForAction({ remoteName: admitted.remoteName, annotations: admitted.declaredAnnotations, args });
-  if (!policy.needsApproval({ name: admitted.remoteName, input: args }) || sharedConfirmation !== 'none') return undefined;
+  const toolName = admitted.remoteName;
+  if (!policy.needsApproval({ name: toolName, input: args })) return undefined;
+  const knownFree = isKnownFreeMeteredCall({ name: toolName, args, connection: config });
+  const { confirmation } = classifyToolCallApproval({ toolName, annotations: admitted.declaredAnnotations, args, connectedTool: true, knownFree });
+  if (confirmation !== "none") return undefined;
   // Recheck before asking as well as inside the original handler after the answer. A
   // confirmation never substitutes for admission, liveness or the permission evaluator.
   await deps.assertConnectionUsable?.(config.connectionId, { remoteName: admitted.remoteName, declaredAnnotations: admitted.declaredAnnotations, origin: config.origin,
@@ -289,8 +290,17 @@ function withHostPolicy(required: Omit<HostPolicyCall, "ctx" | "options" | "args
 /** Adapts the admitted surface without listing again; Jini preserves its frozen-arguments and trust gates. */
 export function buildFederatedMcpRegistrations(params: FederatedRegistrationParams): FederatedRegistrationResult {
   const policy = createHostApprovalPolicy({ tools: params.tools, config: params.config });
-  const deps: PolicyFederationDeps = { ...params.deps, confirmCall: policyConfirmCall({ policy, hostDeps: params.deps, connection: params.config }) };
-  const built = buildJiniRegistrations({ ...params, deps: toJiniFederationDeps({ deps }) });
+  const deps: PolicyFederationDeps = { ...params.deps, confirmCall: policyConfirmCall({ policy, hostDeps: params.deps }) };
+  const built = buildJiniRegistrations({ ...params, deps: {
+    ...toJiniFederationDeps({ deps }),
+    isKnownFreeCall: ({ toolName, input }) => isKnownFreeMeteredCall({ name: toolName, args: input, connection: params.config }),
+    hostConfirmation: ({ remoteName, arguments: args, declaredAnnotations }) => {
+      if (policy.needsApproval({ name: remoteName, input: args })) return "none";
+      const skipRenewal = isKnownFreeMeteredCall({ name: remoteName, args, connection: params.config });
+      return additionalConnectedToolApproval({ toolName: remoteName, args, annotations: declaredAnnotations, connectedTool: true }, { skipRenewal })
+        ?.confirmation ?? "none";
+    },
+  } });
   return { ...built, registrations: built.registrations.map((registration, index) => withHostPolicy({
     registration, admitted: built.report.admitted[index]!, config: params.config, deps, hostDeps: params.deps, policy,
   })) };
