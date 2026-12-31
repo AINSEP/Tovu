@@ -18,6 +18,7 @@ import { applyRequestTracking } from "../../../inbound/shared/observability-midd
 import { parsePublicJsonBody } from "../../../inbound/shared/json-body-parsers.js";
 import { applySiteHttpBaseline } from "../../../inbound/shared/site-http-baseline.js";
 import { applyTrustProxy } from "../../../inbound/shared/trust-proxy.js";
+import { SqliteDbOpsAdapter } from "#src/platform/db/sqlite/db-ops";
 import { applySiteServingGate } from "../../../inbound/public-http/middleware/site-serving-gate.js";
 import { createPublicPageSecurityHeaders, isAdminPath } from "../../../inbound/public-http/middleware/public-page-security-headers.js";
 import { applyPublishedWebMcp } from '../../../inbound/public-http/middleware/published-webmcp.js';
@@ -63,7 +64,10 @@ export function applyPublicMiddleware(
   // ADR-041/043/044/045 — must precede the normal traffic handlers so a
   // BLOCKED_PENDING_RECOVERY site refuses normal traffic regardless of which route would have
   // handled it. See site-serving-gate.ts's own header for the allowlist rationale.
-  applySiteServingGate({ app, deps: { siteStatusRepo: routeDeps.siteStatusRepo, workspaceId: routeDeps.workspaceId } });
+  applySiteServingGate({ app, deps: {
+    siteStatusRepo: routeDeps.siteStatusRepo, workspaceId: routeDeps.workspaceId,
+    restorePhase: () => routeDeps.dbOps instanceof SqliteDbOpsAdapter ? routeDeps.dbOps.restorePhase : undefined,
+  } });
   // nosniff + Referrer-Policy + a report-only CSP on every non-admin response, set before any
   // public route runs. See `public-page-security-headers.ts`.
   app.use(createPublicPageSecurityHeaders({ readHeaders: routeDeps.publicPageSecurityHeaders }));
