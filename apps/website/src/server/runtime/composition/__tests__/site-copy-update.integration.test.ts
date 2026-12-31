@@ -1,3 +1,4 @@
+import { readSiteCopyId } from "@jini-ai/devops/backup/site/share-preparation";
 import { readTemplate } from "#src/platform/site-dir/read-template";
 import "#src/platform/site-dir/__tests__/helpers/isolated-catalog-home";
 import assert from "node:assert/strict";
@@ -45,16 +46,17 @@ async function fixture(t: test.TestContext) {
     registerPublishContentImportRoutes({ app, errors, deps });
   }, deps);
   const base = await startTestServer(app, t);
-  async function post(route: string, data = {}) {
+  async function post(route: string, data = {}, expected?: number) {
     const response = await fetch(base + "/api/admin/v1/workspaces/" + deps.workspaceId + "/" + route, {
       method: "POST", headers: { origin: base, "content-type": "application/json", "x-principal": principalId },
       body: JSON.stringify(data),
     });
     const body = await response.json();
-    assert.ok(response.ok, route + " " + JSON.stringify(body));
+    if (expected) assert.equal(response.status, expected, JSON.stringify(body));
+    else assert.ok(response.ok, route + " " + JSON.stringify(body));
     return body;
   }
-  return { deps, h, post, upload: () => upload(principalId) };
+  return { deps, h, post, dir, upload: () => upload(principalId) };
 }
 
 async function execute(post: Awaited<ReturnType<typeof fixture>>["post"], bundleId: string, overwriteEntityKeys: string[]) {
@@ -102,4 +104,55 @@ test("verified copy uses the gated publishing routes and keeps removals and loca
   assert.deepEqual(repeated.changeSetIds, []);
   const again = await post(route + "/plan");
   assert.equal(again.rows.find((row: CopyRow) => row.entityId === "post-2").state, "unchanged");
+});
+
+test("an archive claiming a peer ID cannot use its baseline, and a failed write can resume", async t => {
+  const { deps, h, post, dir, upload } = await fixture(t);
+  const kernel = deps.contentKernel;
+  assert.ok(kernel);
+  const claimed = await readSiteCopyId({ directory: dir });
+  assert.ok(claimed);
+  // Give the matching baseline to a publishing peer alone. A difference must now conflict.
+  await kernel.run(db => db.updateTable("publish_content_baselines").set({ peer_principal_id: claimed })
+    .where("entity_id", "=", "post-2").execute());
+  const key = { workspaceId: deps.workspaceId, peerPrincipalId: claimed, entityType: "post", entityId: "post-2" };
+  const peer = await deps.publishContentBaselineRepo.findOne(key);
+  assert.ok(peer);
+  h.db.$client.exec("UPDATE posts SET title = 'Incoming' WHERE id IN ('post-0','post-1','post-2')");
+  const incoming = await upload();
+  const route = "site-imports/" + incoming.importId + "/update";
+  const { rows, bundleId } = await post(route);
+  assert.equal(rows.find((row: CopyRow) => row.entityId === "post-2").state, "conflict");
+  const input = { bundleId };
+  const root = "publish-content/import/";
+  const { planId, planHash, details } = await post(root + "plan", input);
+  assert.equal(details.rows.find((row: CopyRow) => row.entityId === "post-2").outcome, "conflict");
+  const { confirmationToken } = await post(root + "confirm", { planId, planHash });
+  const repo = deps.publishContentBaselineRepo;
+  const save = repo.upsert.bind(repo);
+  let interrupted = "";
+  const fault = t.mock.method(repo, "upsert", async (write: Parameters<typeof save>[0]) => {
+    if (["post-0", "post-1"].includes(write.record.entityId)) {
+      interrupted = write.record.entityId;
+      throw new Error("Interrupted after content was saved");
+    }
+    return save(write);
+  });
+  await post(root + "execute", { ...input, confirmationToken }, 500);
+  fault.mock.restore();
+  assert.ok(interrupted);
+  const read = (id: string) => deps.postRepo.findById({ workspaceId: deps.workspaceId, id });
+  const written = await read(interrupted);
+  assert.equal(written?.title, "Incoming");
+  const retry = await post(route + "/plan");
+  assert.equal(retry.lastRun.phase, "failed");
+  const run = await deps.publishContentRunRepo.findById({ workspaceId: deps.workspaceId, id: retry.lastRun.id });
+  assert.ok(run?.restorePointId);
+  assert.ok(run.itemsJson?.includes(interrupted));
+  await execute(post, bundleId, []);
+  assert.equal((await read(interrupted))?.version, written?.version);
+  assert.equal((await read("post-0"))?.title, "Incoming");
+  assert.equal((await read("post-1"))?.title, "Incoming");
+  assert.equal((await read("post-2"))?.title, "Title 2");
+  assert.deepEqual(await repo.findOne(key), peer);
 });

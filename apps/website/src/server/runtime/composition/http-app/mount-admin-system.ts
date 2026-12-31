@@ -341,8 +341,8 @@ export function registerAdminSiteImportRoutes(
         requireSession: options => rejectUnlessSessionCredential({ res, ...options }),
         noStore: headers => { res.set(headers); }, json: (body, status) => {
           if (!preview || status !== 201) return res.status(status).json(body);
-          const { rows, code } = body as CopyStage;
-          return res.status(200).json({ rows, code });
+          const { rows, code, lastRun } = body as CopyStage;
+          return res.status(200).json({ rows, code, lastRun });
         },
         failure: (error, options) => sendAdminFailure({ res, error, reporter: errors.reporter }, siteImportFailureOptions({ options })),
         body: () => req.body, query: () => req.query, importId: () => String(req.params.importId),

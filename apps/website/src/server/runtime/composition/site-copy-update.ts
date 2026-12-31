@@ -15,7 +15,11 @@ import { planSiteCopy, type CopyRow } from "./site-copy-plan.js";
 type Destination = Parameters<typeof toPublishContentDeps>[0] & Pick<PublishContentRouteDeps,
   "publishContentBundleRepo" | "authorize" | "blobStore" | "clock" | "idGen">;
 type Stage = Parameters<SiteCopyUpdatePorts["stageContent"]>[0];
-export interface CopyPreview { rows: CopyRow[]; code: string[] }
+export interface CopyPreview {
+  rows: CopyRow[];
+  code: string[];
+  lastRun: { id: string; phase: string; startedAt: string } | null;
+}
 export interface CopyStage extends CopyPreview { bundleId: string; expiresAt: string }
 
 function refuse(message: string): never {
@@ -71,7 +75,13 @@ async function prepare(input: Stage, deps: Destination, directory: string, previ
     input: { workspaceId, sourcePrincipalId: principal, ...bundle, entities: accepted, blobManifest: [...files.keys()] },
     deps: { repo: preview ? new InMemoryPublishContentBundleRepo() : deps.publishContentBundleRepo, clock: deps.clock, idGen: deps.idGen },
   });
-  return { ...staged, rows, code };
+  // A failed HTTP call may not have returned its run ID. Read only the latest summary
+  // for this operator and copy, leaving the detailed item ledger to the run-status route.
+  const lastRun = await kernel.run(db => db.selectFrom("publish_content_runs")
+    .select(["id", "phase", "started_at as startedAt"]).where("workspace_id", "=", workspaceId)
+    .where("peer_principal_id", "=", principal).where("actor_id", "=", input.principalId)
+    .orderBy("started_at", "desc").limit(1).executeTakeFirst());
+  return { ...staged, rows, code, lastRun: lastRun ?? null };
 }
 
 /** The selected site's process owns authorization, publishing and recovery. Never open a
