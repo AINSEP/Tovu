@@ -40,6 +40,38 @@ const redirectBareAdmin: Plugin = {
   },
 };
 
+const redirectDirectAdmin: Plugin = {
+  name: "tovu:redirect-direct-admin",
+  apply: (_config, { command, mode }) => command === "serve" && mode === "tovu-dev",
+  // A localhost bind can resolve to ::1 alone. Bind IPv4 loopback so both browser names work.
+  config: ({ server }) => server?.host === "localhost" ? { server: { host: "127.0.0.1" } } : undefined,
+  configureServer(server) {
+    const api = server.config.server.proxy?.["/api"];
+    if (typeof api !== "object" || typeof api.target !== "string") return;
+    const { origin } = new URL(api.target);
+
+    // Run after Vite serves assets and rewrites SPA routes, but before it serves index.html.
+    return () => server.middlewares.use((req, res, next) => {
+      const { headers, originalUrl } = req;
+      if (req.method !== "GET" || req.url !== "/index.html" || !originalUrl?.startsWith("/admin/") ||
+          headers["sec-fetch-mode"] !== "navigate" || headers["sec-fetch-dest"] !== "document" ||
+          headers["x-tovu-admin-dev-proxy"] === "1") return next();
+
+      const address = origin + originalUrl;
+      res.setHeader("Cache-Control", "no-store");
+      if (headers["sec-fetch-site"] === "none" || headers["sec-fetch-site"] === undefined) {
+        // An HTTP redirect keeps the browser's address-bar navigation metadata on the site request.
+        res.writeHead(302, { Location: address });
+        res.end();
+        return;
+      }
+
+      res.writeHead(403, { "Content-Type": "text/plain; charset=utf-8" });
+      res.end(`This address cannot sign anyone in. Open this address in your browser:\n\n${address}\n`);
+    });
+  },
+};
+
 // Chrome caps a plain-HTTP origin at 6 simultaneous connections; the settings SSE feed, the
 // assistant-run SSE feed, Vite's own HMR socket, and its ESM module burst all share that budget at
 // :5173, so a handful of admin tabs exhausts it and every other request queues silently. HTTP/2
@@ -139,7 +171,7 @@ export default defineConfig({
   },
   // Vite hashes plugin names into its optimizer config hash. Installed Jini upgrades must
   // invalidate prebundles even when npm leaves the lockfile/dependency ranges unchanged.
-  plugins: [{ name: `tovu:jini-deps:${jiniDependencyFingerprint}` }, injectAdminDevPort, redirectBareAdmin, react()],
+  plugins: [{ name: `tovu:jini-deps:${jiniDependencyFingerprint}` }, injectAdminDevPort, redirectBareAdmin, redirectDirectAdmin, react()],
   // Lists the licences of every dependency the bundle inlines; the bundle itself keeps none.
   build: { license: { fileName: "third-party-licenses.md" } },
   resolve: {

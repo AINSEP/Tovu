@@ -41,10 +41,21 @@ export function registerAdminDevProxyUpgrade(server: { on(event: "upgrade", list
   });
 }
 
-/** Both installed Vite delegates synchronously copy the forwarding headers. */
+/** Both installed Vite delegates synchronously copy the request headers. */
 export function forwardWithoutCookie({ req, forward }: { req: IncomingMessage; forward: () => void }, _options = {}): void {
-  const { cookie } = req.headers;
-  delete req.headers.cookie;
+  const { headers } = req;
+  const cookie = headers.cookie;
+  const proxyHeader = "x-tovu-admin-dev-proxy";
+  const previousMarker = headers[proxyHeader];
+  delete headers.cookie;
+  // http-kit replaces Host with Vite's address in both the site and desktop dev paths.
+  if (req.method === "GET" && headers["sec-fetch-mode"] === "navigate" && headers["sec-fetch-dest"] === "document") {
+    headers[proxyHeader] = "1";
+  }
   try { forward(); }
-  finally { if (cookie !== undefined) req.headers.cookie = cookie; }
+  finally {
+    if (cookie !== undefined) headers.cookie = cookie;
+    if (previousMarker === undefined) delete headers[proxyHeader];
+    else headers[proxyHeader] = previousMarker;
+  }
 }

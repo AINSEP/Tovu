@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { once } from "node:events";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { get } from "node:http";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -8,8 +11,9 @@ import { fileURLToPath } from "node:url";
 // not `development/`'s.
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const ADMIN_ROOT = path.join(REPO_ROOT, "apps/admin");
-const ADMIN_VERSION = JSON.parse(readFileSync(path.join(ADMIN_ROOT, "package.json"), "utf8")).version;
-const { resolveConfig } = await import(
+const adminPackage = JSON.parse(readFileSync(path.join(ADMIN_ROOT, "package.json"), "utf8"));
+const ADMIN_VERSION = adminPackage.version;
+const { createServer, resolveConfig } = await import(
   path.join(ADMIN_ROOT, "node_modules/vite/dist/node/index.js")
 );
 
@@ -97,4 +101,124 @@ test("the real dev plugin redirects bare /admin, preserves the query, and passes
     }, () => trace.push("next"));
     assert.deepEqual(trace, location === null ? ["next"] : [{ status: 301, headers: { Location: location } }, "end"]);
   }
+});
+
+test("interactive Vite sends a typed document through site admission and serves proxied documents", async (t) => {
+  const { tsImport } = await import("tsx/esm/api");
+  const { default: express } = await import("express");
+  const { applyLocalAdmission } = await tsImport("../../../apps/website/src/server/inbound/shared/local-admission.ts", import.meta.url);
+  const { registerAdminStatic } = await tsImport("../../../apps/website/src/server/inbound/admin-http/admin-static.ts", import.meta.url);
+  const app = express();
+  const site = app.listen(0, "127.0.0.1");
+  t.after(() => new Promise((resolve) => site.close(resolve)));
+  await once(site, "listening");
+  const api = `http://127.0.0.1:${site.address().port}`;
+  const mode = / --mode (\S+)/.exec(adminPackage.scripts.dev)?.[1];
+  assert.ok(mode);
+  const cacheDir = mkdtempSync(path.join(tmpdir(), "tovu-vite-navigation-"));
+  let vite;
+  t.after(async () => {
+    await vite?.close();
+    rmSync(cacheDir, { recursive: true, force: true });
+  });
+  vite = await createServer({
+    configFile: path.join(ADMIN_ROOT, "vite.config.ts"), root: ADMIN_ROOT, mode, logLevel: "silent", cacheDir,
+    optimizeDeps: { noDiscovery: true, include: [] },
+    server: {
+      port: 0, host: "127.0.0.1", https: false, ws: false, watch: { persistent: false },
+      proxy: { "/api": { target: api } },
+    },
+  });
+  await vite.listen();
+  const viteOrigin = `http://127.0.0.1:${vite.httpServer.address().port}`;
+  const priorProxy = process.env.TOVU_ADMIN_DEV_PROXY_URL;
+  process.env.TOVU_ADMIN_DEV_PROXY_URL = viteOrigin;
+  try {
+    applyLocalAdmission({
+      app, listener: () => ({ origin: api, address: "127.0.0.1" }),
+      localAccess: { owned: () => true, mode: () => "open", hasCookie: () => false },
+    });
+    app.get(["/api/probe", "/api/admin/v1/probe"], (_req, res) => res.send("site API"));
+    registerAdminStatic({ app, distDir: "" });
+  } finally {
+    if (priorProxy === undefined) delete process.env.TOVU_ADMIN_DEV_PROXY_URL;
+    else process.env.TOVU_ADMIN_DEV_PROXY_URL = priorProxy;
+  }
+
+  const document = {
+    accept: "text/html,application/xhtml+xml,*/*;q=0.8",
+    "sec-fetch-site": "none",
+    "sec-fetch-mode": "navigate",
+    "sec-fetch-dest": "document",
+    "sec-fetch-user": "?1",
+  };
+  const request = (url, headers = document) => new Promise((resolve, reject) => {
+    get(url, { headers }, async (response) => {
+      try {
+        const body = (await Array.fromAsync(response)).map(chunk => chunk.toString()).join("");
+        resolve({ status: response.statusCode, location: response.headers.location, body });
+      } catch (error) { reject(error); }
+    }).on("error", reject);
+  });
+
+  const slash = await request(viteOrigin + "/admin?tab=drafts");
+  assert.equal(slash.status, 301);
+  assert.equal(slash.location, "/admin/?tab=drafts");
+
+  const route = "/admin/pages?tab=drafts&sort=recent";
+  const direct = await request(viteOrigin + route);
+  assert.equal(direct.status, 302);
+  assert.equal(direct.location, api + route);
+  const admitted = await request(direct.location);
+  assert.equal(admitted.status, 200, admitted.body);
+  assert.match(admitted.body, /src=["']\/admin\/@vite\/client/);
+  assert.equal((await request(api + route, { ...document, "sec-fetch-site": "same-origin" })).status, 200);
+  assert.equal((await request(api + route, { ...document, "sec-fetch-site": "same-site" })).status, 403);
+
+  for (const fetchSite of ["same-site", "cross-site", "same-origin"]) {
+    const linked = await request(viteOrigin + route, { ...document, "sec-fetch-site": fetchSite });
+    assert.equal(linked.status, 403);
+    assert.equal(linked.location, undefined);
+    assert.match(linked.body, /cannot sign anyone in/i);
+    assert.ok(linked.body.includes(api + route));
+    assert.doesNotMatch(linked.body, /<form|<script/);
+  }
+
+  const embedded = await request(viteOrigin + route, { ...document, "sec-fetch-dest": "iframe" });
+  assert.equal(embedded.status, 200);
+  assert.match(embedded.body, /src=["']\/admin\/@vite\/client/);
+  const module = await request(viteOrigin + "/admin/@vite/client", {
+    accept: "*/*", "sec-fetch-site": "same-origin", "sec-fetch-mode": "cors", "sec-fetch-dest": "script",
+  });
+  assert.equal(module.status, 200);
+  assert.match(module.body, /import /);
+  assert.equal((await request(viteOrigin + "/api/probe", { "sec-fetch-site": "none" })).body, "site API");
+  assert.equal((await request(api + "/api/admin/v1/probe", { "sec-fetch-site": "same-origin" })).body, "site API");
+});
+
+test("interactive Vite keeps the configured site's HTTPS origin and binds IPv4 loopback", async () => {
+  const api = "https://127.0.0.1:4431";
+  const config = await resolveAdminConfig({ mode: "tovu-dev", server: { proxy: { "/api": { target: api } } } });
+  assert.equal(config.server.host, "127.0.0.1");
+  const plugin = config.plugins.find(({ name }) => name === "tovu:redirect-direct-admin");
+  assert.ok(plugin);
+  const registered = [];
+  plugin.configureServer({ config, middlewares: { use: middleware => registered.push(middleware) } })();
+  const originalUrl = "/admin/pages?tab=drafts";
+  const trace = [];
+  registered[0]({
+    method: "GET", url: "/index.html", originalUrl,
+    headers: { "sec-fetch-mode": "navigate", "sec-fetch-dest": "document", "sec-fetch-site": "none" },
+  }, {
+    setHeader: (name, value) => trace.push([name, value]),
+    writeHead: (status, headers) => trace.push([status, headers.Location]),
+    end: () => trace.push("end"),
+  }, () => trace.push("next"));
+  assert.deepEqual(trace, [["Cache-Control", "no-store"], [302, api + originalUrl], "end"]);
+});
+
+test("bare Vite keeps its HTML entry on the dev server", async () => {
+  assert.equal(adminPackage.scripts["dev:proxy"], "vite");
+  const config = await resolveAdminConfig({ server: { port: 7852 } });
+  assert.ok(!config.plugins.some(({ name }) => name === "tovu:redirect-direct-admin"));
 });
