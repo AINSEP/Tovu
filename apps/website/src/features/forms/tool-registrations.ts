@@ -1,3 +1,4 @@
+import { routingDescriptor, routingRepo, ownerRoutingView } from "./notification-routing.js";
 /**
  * @file Forms' half of ADR-049 Decision 4, the host binding: the catalog, the nine handlers, the
  * authored risk map, the typed-error mapping and the `content_duplicate` form copy live in
@@ -64,7 +65,7 @@ function toPackageDeps({ routeDeps, deriveDuplicateName }: { routeDeps: FormsToo
     get idGen() { return routeDeps.idGen; },
     get changeSets() { return routeDeps.changeSets; },
     get outbox() { return routeDeps.outbox; },
-    get formDefinitionRepo() { return routeDeps.formDefinitionRepo; },
+    get formDefinitionRepo() { return routingRepo(routeDeps.formDefinitionRepo); },
     get formSubmissionRepo() { return routeDeps.formSubmissionRepo; },
     get formSubmissionsPull() { return routeDeps.formSubmissionsPull; },
     get formDeliveryStatus() { return routeDeps.formDeliveryStatus; },
@@ -109,7 +110,8 @@ export function buildFormsRegistrations(routeDeps: FormsToolDeps, { deriveDuplic
   } });
   return registrations.map(registration => ({
     ...registration,
-    handler: async (ctx, options) => withEditorPointers(await registration.handler(ctx, options)),
+    descriptor: routingDescriptor(registration.descriptor),
+    handler: async (ctx, options) => withEditorPointers(await ownerRoutingView(() => registration.handler(ctx, options))),
   }));
 }
 

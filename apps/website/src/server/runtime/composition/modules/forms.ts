@@ -1,3 +1,4 @@
+import { notificationPorts } from "#src/features/forms/notification-routing";
 import type { Request } from "express";
 /**
  * @file `registerFormNotifySubscriber` — the Forms-owned outbox subscriber (SPEC-010 REQ-12,
@@ -74,6 +75,7 @@ export function createFormsModule(deps: FormsModuleDeps): ServerModuleHandle {
       const senderIdentity = mailSenderIdentityFor({ mailer: deps.mailer }, { senderIdentity: deps.senderIdentity });
       void registerFormNotifySubscriber({
         ...deps,
+        ...notificationPorts(deps),
         // The Jini subscriber takes one fixed sender, but the From is per workspace and read fresh
         // per send, so the mailer seam below replaces it. A `SenderIdentityNotConfiguredError` thrown
         // there is logged by the subscriber as a failed send, like any other send failure.
