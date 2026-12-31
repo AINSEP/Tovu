@@ -67,6 +67,17 @@ async function execute(post: Awaited<ReturnType<typeof fixture>>["post"], bundle
   return post(root + "execute", { ...input, confirmationToken });
 }
 
+function checkPlan(preview: { rows: CopyRow[] }) {
+  const rows = new Map<string, CopyRow>(preview.rows.map((row: CopyRow) => [row.entityId, row]));
+  assert.equal(rows.get("added")?.state, "new");
+  assert.equal(rows.get("post-0")?.state, "there");
+  assert.equal(rows.get("post-1")?.state, "here");
+  assert.equal(rows.get("post-2")?.state, "conflict");
+  assert.equal(rows.get("post-3")?.state, "removed");
+  assert.equal(rows.get("post-3")?.trash?.tool, "trash_item");
+  assert.equal(rows.get("media")?.state, "there");
+}
+
 test("verified copy uses the gated publishing routes and keeps removals and local edits", async t => {
   const { h, deps, post, upload } = await fixture(t);
   const kernel = deps.contentKernel;
@@ -80,14 +91,7 @@ test("verified copy uses the gated publishing routes and keeps removals and loca
   const route = "site-imports/" + incoming.importId + "/update";
   const preview = await post(route + "/plan");
   assert.equal(preview.bundleId, undefined);
-  const rows = new Map<string, CopyRow>(preview.rows.map((row: CopyRow) => [row.entityId, row]));
-  assert.equal(rows.get("added")?.state, "new");
-  assert.equal(rows.get("post-0")?.state, "there");
-  assert.equal(rows.get("post-1")?.state, "here");
-  assert.equal(rows.get("post-2")?.state, "conflict");
-  assert.equal(rows.get("post-3")?.state, "removed");
-  assert.equal(rows.get("post-3")?.trash?.tool, "trash_item");
-  assert.equal(rows.get("media")?.state, "there");
+  checkPlan(preview);
   const read = (id: string) => deps.postRepo.findById({ workspaceId: deps.workspaceId, id });
   assert.equal((await read("post-0"))?.title, "Title 0");
   const staged = await post(route);

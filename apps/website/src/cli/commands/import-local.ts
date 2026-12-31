@@ -27,7 +27,7 @@ const IMPORT_BUSY = "Another import is still running. Wait for it to finish, the
 const NOT_A_ZIP = "That file is not a usable .tovu.zip. It is damaged, cut short, or not a zip file. No website was created.";
 
 export interface ImportLocalResult { dir: string; name: string; siteId: string; warnings: readonly string[] }
-interface ImportLocalRequest { file?: string; url?: string; tidy?: true; choice?: "new" }
+interface ImportLocalRequest { file?: string; url?: string; tidy?: true; choice?: "new"; importId?: string }
 
 const MAX_REQUEST_BYTES = 16 * 1024;
 const STOPPED = "The import was stopped. No website was created.";
@@ -83,24 +83,30 @@ export async function runImportLocalCommand(
     return null;
   }
   const signal = optional.signal ?? terminationSignal({ stop });
+  const print = optional.writeStdout ?? ((line: string) => process.stdout.write(line));
   const { backend, staged } = await inPlainWords({ stage: "verify", errors, run: async () => {
     const backend = backendFor();
+    if (request.importId) return { backend, staged: backend.get({ principalId: LOCAL_PRINCIPAL, importId: request.importId }) as CopyImportView };
     const source = await resolveSource({ request, backend });
     const staged: CopyImportView = await backend.importBackup({ principalId: LOCAL_PRINCIPAL, source }, { signal });
     return { backend, staged };
   } }, { signal });
-  if (staged.matches?.length && request.choice !== "new") {
-    const result = { status: "choose", matches: staged.matches, choices: staged.choices };
-    (optional.writeStdout ?? ((line: string) => process.stdout.write(line)))(`${JSON.stringify(result)}\n`);
-    return null;
-  }
+  if (reportMatches(staged, request, print)) return null;
   const done = await inPlainWords({ stage: "restore", errors, run: () => backend.completeOwner({
     principalId: LOCAL_PRINCIPAL, importId: staged.importId,
     adminPassword: (optional.mintOwnerPassword ?? mintOwnerPassword)(),
   }, { signal }) }, { signal });
   const result = localResult({ view: done, home: workspace.home({}) });
-  (optional.writeStdout ?? ((line: string) => process.stdout.write(line)))(`${JSON.stringify(result)}\n`);
+  print(`${JSON.stringify(result)}\n`);
   return result;
+}
+
+/** Owner setup can reuse the private stage. Updates require the selected site's own session. */
+function reportMatches(staged: CopyImportView, request: ImportLocalRequest, print: (text: string) => void) {
+  if (!staged.matches?.length || request.choice === "new") return false;
+  const result = { status: "choose", importId: staged.importId, matches: staged.matches, choices: staged.choices };
+  print(`${JSON.stringify(result)}\n`);
+  return true;
 }
 
 /**
@@ -141,9 +147,21 @@ function parseRequest({ text }: { text: string }, _optional = {}): ImportLocalRe
     invalid: () => new ValidationError({ message: "import-local: stdin must contain one JSON request object." }),
   });
   if (raw.tidy === true && Object.keys(raw).length === 1) return { tidy: true };
+  if (raw.importId !== undefined) return resumeNewSite(raw);
   if (Object.keys(raw).some(key => !["file", "url", "choice"].includes(key)) || (raw.file === undefined) === (raw.url === undefined)) {
     throw new ValidationError({ message: "import-local: provide exactly one of file or url." });
   }
+  return checkedSource(raw);
+}
+
+function resumeNewSite(raw: ImportLocalRequest) {
+  if (Object.keys(raw).length !== 2 || raw.choice !== "new" || typeof raw.importId !== "string" || !raw.importId) {
+    throw new ValidationError({ message: "Choose a new site or open the matching website to review updates." });
+  }
+  return raw;
+}
+
+function checkedSource(raw: ImportLocalRequest) {
   if (raw.choice !== undefined && raw.choice !== "new") throw new ValidationError({ message: "Choose a new site here, or open the matching website to review updates." });
   if (raw.file !== undefined && (typeof raw.file !== "string" || !path.isAbsolute(raw.file))) throw new ValidationError({ message: "import-local: file must be an absolute path." });
   return raw;
