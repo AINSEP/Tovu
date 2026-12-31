@@ -392,6 +392,7 @@
     "sites_restore_site": "restore recover local site from trash",
     "sites_delete_trashed_site": "purge permanently delete trashed local site folder database",
     "media_delete_provider_credential": "remove delete media generation provider credential API key",
+    "theme_plan_bundle": "theme bundle plugin requirements dependencies preview install plan",
     "theme_list_held_back": "list held back quarantined import themes",
     "theme_check_held_back": "check validate held back quarantined theme digest restore plan",
     "theme_restore_held_back": "restore recover quarantined held back imported theme",
@@ -4382,6 +4383,10 @@
     "media_delete_provider_credential": {
       "class": "delete",
       "confirmation": "plan"
+    },
+    "theme_plan_bundle": {
+      "class": "read",
+      "confirmation": "direct"
     },
     "theme_list_held_back": {
       "class": "read",

@@ -1,3 +1,6 @@
+import { planBundle, runBundle } from "./theme-bundle.js";
+import { bundlePorts, type BundleHost } from "./theme-bundle-ports.js";
+import { findStoredTheme } from "./theme-discovery.js";
 import { isReservedThemePreviewPath } from "./preview-policy.js";
 import type { Tracker } from "@jini-ai/core/contracts/site/diagnostics-observability";
 import { toolMetadata } from '../../contracts/core/tool-metadata/theme.js';
@@ -91,13 +94,30 @@ export function themeSelectionApproval(
   };
 }
 
+const pluginSources = {
+  type: "object", description: "Map each missing plugin id to the same source used by plugins_install. Use kind folder or zip with path, or zip with attachmentRef.",
+  additionalProperties: {
+    type: "object", required: ["kind"], additionalProperties: false,
+    properties: { kind: { enum: ["folder", "zip"] }, path: { type: "string" }, attachmentRef: { type: "string" } },
+  },
+};
+const PLAN: AgentToolDefinition = {
+  name: "theme_plan_bundle",
+  description: "Check a discovered theme's required plugins before activation. Review the plan, then pass planId and the same pluginSources to theme_set_active.",
+  sideEffects: "none", authorization: { permission: "theme.set" },
+  inputExample: { themeId: "studio" },
+  inputSchema: { type: "object", additionalProperties: false, required: ["themeId"],
+    properties: { themeId: { type: "string", minLength: 1 }, pluginSources } },
+};
+
 const SET_ACTIVE_THEME_CATALOG: AgentToolDefinition = {
   name: "theme_set_active",
   description:
     "Switches which theme the live site uses. Pass 'none' to turn the theme off. The person confirms the switch on a card when Ask before switching the site theme is enabled. Returns the " +
     "previous theme id, so the switch can be undone by calling this again with it. " +
     "Send only 'themeId' with the discovered theme id; do not also send id or activeThemeId. " +
-    "Legacy id and activeThemeId spellings are aliases, not additional settings; differing values are refused.",
+    "Legacy id and activeThemeId spellings are aliases, not additional settings; differing values are refused. " +
+    "For themes requiring plugins, first use theme_plan_bundle and include its planId and pluginSources.",
   sideEffects: "mutates-durable-state",
   authorization: { permission: "theme.set" },
   inputExample: { themeId: "studio" },
@@ -106,6 +126,8 @@ const SET_ACTIVE_THEME_CATALOG: AgentToolDefinition = {
     additionalProperties: false,
     required: ["themeId"],
     properties: {
+      pluginSources,
+      planId: { type: "string", description: "The reviewed theme_plan_bundle plan." },
       themeId: {
         type: "string",
         aliases: ["id", "activeThemeId"],
@@ -117,13 +139,13 @@ const SET_ACTIVE_THEME_CATALOG: AgentToolDefinition = {
 };
 
 /** This domain's full catalog — read by `tool-registrations.contracts.test.ts`'s `CATALOGS_BY_DOMAIN`. */
-export const setActiveThemeAgentToolCatalog: AgentToolDefinition[] = [SET_ACTIVE_THEME_CATALOG];
+export const setActiveThemeAgentToolCatalog: AgentToolDefinition[] = [SET_ACTIVE_THEME_CATALOG, PLAN];
 
-const CATALOG_BY_ID = indexCatalogById({ catalog: setActiveThemeAgentToolCatalog });
+
 
 /** This wiring layer's own risk classification — `setActiveTheme` writes
  *  `presentation_settings.active_theme_id`, a real, disk-affecting durable-state mutation. */
-export const setActiveThemeDerivedRisk: DerivedRiskByToolId = new Map([["theme_set_active", "mutates-durable-state"]]);
+export const setActiveThemeDerivedRisk: DerivedRiskByToolId = new Map([["theme_set_active", "mutates-durable-state"], [PLAN.name, "none"]]);
 
 /** Keep readiness and validation refusals actionable at the tool boundary; other failures propagate. */
 function activationInputError(required: { error: unknown; routeDeps: SetActiveThemeToolDeps }): unknown {
@@ -186,22 +208,38 @@ export async function applyActiveTheme(
   return { previousThemeId, activeThemeId };
 }
 
-export function buildSetActiveThemeRegistrations(routeDeps: SetActiveThemeToolDeps, _optional: Record<string, never> = {}): ToolRegistration[] {
-  return buildDomainRegistrations({ metadata: toolMetadata,
-    domain: "theme-set-active",
-    catalogModule: "features/theme/set-active-theme-tool.ts",
-    catalog: CATALOG_BY_ID,
-    handlers: {
-      theme_set_active: async (ctx) => {
-        const input = requireInputRecord({ input: ctx.input });
-        const themeId = requireString({ input: input, key: "themeId" });
+function plainThemePlan(theme: DiscoveredTheme | undefined, themeId: string) {
+  if (!theme) throw new ToolInputError({ message: "The theme could not be found." });
+  return { themeId, steps: [], ready: theme.status === "valid" };
+}
 
-        await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }), workspaceId: routeDeps.workspaceId, principalId: ctx.principal.id, permission: "theme.set" }, { entityType: "presentation" });
+function bundleHandler(routeDeps: SetActiveThemeToolDeps, host: BundleHost | undefined, preview: boolean): ToolHandler {
+  return async (ctx, options) => {
+    const input = requireInputRecord({ input: ctx.input });
+    const themeId = requireString({ input, key: "themeId" });
+    await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }),
+      workspaceId: routeDeps.workspaceId, principalId: ctx.principal.id, permission: "theme.set" }, { entityType: "presentation" });
+    if (routeDeps.themesDir) syncThemeRoster({ ...themeRosterPorts, themes: routeDeps.themes, themesDir: routeDeps.themesDir });
+    const theme = findStoredTheme({ themes: routeDeps.themes, id: themeId });
+    const activate = () => applyActiveTheme({ routeDeps, themeId, actorId: ctx.principal.id });
+    if (!theme?.manifest.plugins?.length) {
+      return preview ? plainThemePlan(theme, themeId) : activate();
+    }
+    if (!host || !writableThemeIds(routeDeps).includes(themeId)) throw new ToolInputError({ message: "The theme bundle cannot be activated on this site." });
+    const ports = await bundlePorts(host, ctx, options, input.pluginSources);
+    const plan = await planBundle(theme.manifest, ports);
+    if (preview || typeof input.planId !== "string") return plan;
+    return runBundle(plan, input.planId, ports, activate);
+  };
+}
 
-        return applyActiveTheme({ routeDeps, themeId, actorId: ctx.principal.id });
-      },
-    } satisfies Record<string, ToolHandler>,
-    derivedRisk: setActiveThemeDerivedRisk,
+export function buildSetActiveThemeRegistrations(routeDeps: SetActiveThemeToolDeps, host?: BundleHost): ToolRegistration[] {
+  const catalog = host ? setActiveThemeAgentToolCatalog : [SET_ACTIVE_THEME_CATALOG];
+  const handlers: Record<string, ToolHandler> = { theme_set_active: bundleHandler(routeDeps, host, false) };
+  if (host) handlers[PLAN.name] = bundleHandler(routeDeps, host, true);
+  return buildDomainRegistrations({ metadata: toolMetadata, domain: "theme-set-active",
+    catalogModule: "features/theme/set-active-theme-tool.ts", catalog: indexCatalogById({ catalog }),
+    handlers, derivedRisk: setActiveThemeDerivedRisk,
   });
 }
 
