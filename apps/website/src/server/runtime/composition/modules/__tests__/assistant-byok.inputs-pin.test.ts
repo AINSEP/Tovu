@@ -1,4 +1,5 @@
 import { assertRecordedIncidentId, createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
+import { adminSessionPrincipal } from "#src/assistant/admin-session-tools";
 import { resolveSiteRoot } from "#src/platform/site-dir/index";
 import "#src/platform/site-dir/__tests__/helpers/isolated-catalog-home";
 import assert from "node:assert/strict";
@@ -451,7 +452,9 @@ test("the route dispatches the provider's exact command call with the turn's sur
   assert.match(wire, /event: end\ndata: \{"reason":"stop"\}/);
   assert.equal(calls.length, 1);
   assert.deepEqual((calls[0] as { call: unknown }).call, { id: "legacy-call", name: "search_tools", input: { query: "notes" } });
-  assert.deepEqual((calls[0] as { principal: unknown }).principal, { id: await deps.ownerPrincipalId });
+  // A browser session's turn carries the server's session mark, which the access commands require.
+  assert.deepEqual((calls[0] as { principal: unknown }).principal,
+    adminSessionPrincipal({ principal: { id: await deps.ownerPrincipalId }, authenticated: true }));
   assert.match((calls[0] as { run: { id: string } }).run.id, /^[0-9a-f-]{36}$/);
   assert.equal(signals[0]?.aborted, false);
   assert.equal(requests.length, 2);

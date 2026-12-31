@@ -46,11 +46,16 @@ async function catalogWithPluginTools(t: TestContext) {
   return { registry, surfaceExchanges, ran };
 }
 
+// These draw the site card from their own handler, so the card can quote what will be sent.
+// `admin-access-approval.test.ts` proves each one asks and that only a yes runs it.
+const HANDLER_CARD_SPENDERS = new Set(['assistant_test_saved_provider_connection']);
+
 function parksOrNeverAsks({ descriptor }: { descriptor: ReturnType<ToolRegistry['list']>[number] }): boolean {
   if (descriptor.requiresConfirmation === true) return true;
   if (descriptor.sideEffects !== 'spends-money' && !descriptor.scheduledSpendApproval) return false;
   const policy = toolApprovalPolicyFor({ registration: { descriptor } as ToolRegistration });
-  return policy.confirmation !== 'policy' || !approvalClassAsks({ class: policy.class });
+  const card = HANDLER_CARD_SPENDERS.has(descriptor.id) ? 'plan' : 'policy';
+  return policy.confirmation !== card || !approvalClassAsks({ class: policy.class });
 }
 
 test('no wired tool waits on the executor, and every one that spends money asks on the site card', async (t) => {

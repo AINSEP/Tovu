@@ -102,6 +102,7 @@ export const CROSS_SITE_EXCLUDED: Readonly<Record<string, string>> = {
   'media-providers': 'Provider configuration is credential-bearing.',
   'system-mail': 'Mail status belongs to the active process and provider credentials.',
   'system-mail-providers': 'Mail provider configuration is credential-bearing and belongs to the active process.',
+  'api-key-access': 'API keys are credentials of the active site; the lookup answers only the operator signed in to it.',
   'system-mail-delivery': 'Mail readiness and send history belong to the active process and its own mail ledgers.',
   'system-storage': 'Storage measurement and cleanup belong to the process serving that site, and only its owner may run them.',
   'agent-plugin-search': 'Search reads installed plugin packages and activation state.',

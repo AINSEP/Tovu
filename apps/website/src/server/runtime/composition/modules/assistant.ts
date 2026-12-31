@@ -187,7 +187,8 @@ async function proxyAcceptedRun(
   if (!acceptance || typeof decoded.conversationId !== "string" || typeof decoded.assistantMessageId !== "string") return false;
   const run = await acceptance.acceptOwnerChatRun({ principalId: principal.id, workspaceId: deps.workspaceId,
     conversationId: decoded.conversationId, messageId: decoded.assistantMessageId, context: decoded },
-    typeof body.agentId === "string" ? { agentId: body.agentId } : {});
+    { ...(typeof body.agentId === "string" ? { agentId: body.agentId } : {}),
+      adminSessionChat: res.locals.authCredentialKind === "session" && principal.kind === "user" });
   if (!run) { respondToApiError({ res, code: "NOT_FOUND", message: "not found" }, { status: 404 }); return true; }
   res.status(201).json({ run: { id: run.runId }, messageId: run.messageId, conversationId: run.conversationId });
   return true;

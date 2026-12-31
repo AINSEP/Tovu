@@ -1,3 +1,4 @@
+import { adminSessionPrincipal } from "#src/assistant/admin-session-tools";
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { respondToApiError } from "#src/server/error-mapping/respond";
 import { COMMAND_SURFACE_GUIDANCE } from "@jini-ai/mcp";
@@ -195,7 +196,7 @@ async function resolveTurnInputsOrRespond(
   if (refuseAzureWithoutBaseUrl({ req, res, credential })) return null;
 
   if (!await attachTurnMessagesOrRespond({ attachmentIds: body.attachmentIds, messages, principalId: authed.id, routeDeps, res, reporter })) return null;
-  return { messages, principal: { id: authed.id }, credential, execute, nativeAgentId };
+  return { messages, principal: adminSessionPrincipal({ principal: { id: authed.id }, authenticated: res.locals.authCredentialKind === "session" && authed.kind === "user" }), credential, execute, nativeAgentId };
 }
 
 /** Validates attachment references and adds the owner-scoped byte preparation to the newest message.

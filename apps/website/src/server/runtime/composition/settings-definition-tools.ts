@@ -1,15 +1,20 @@
+import { isDeepStrictEqual } from "node:util";
 import {
   adaptLegacyAuthorize, buildDomainRegistrations, indexCatalogById, isNonArrayRecord, refuseUnexpectedKeysPort,
   requireInputRecord, requireString, requireToolPermission, ToolInputError, type AgentToolDefinition, type ToolContributor, type ToolHandler,
 } from "@jini-ai/core";
 import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
-import { DefinitionNotFoundError, SCOPE_BIT, validateValueAgainstSchema, type SettingValueSchema } from "@jini-ai/core/settings";
+import { DefinitionNotFoundError, SCOPE_BIT, validateValueAgainstSchema, type SettingDefinitionRecord, type SettingValueSchema } from "@jini-ai/core/settings";
 import type { JsonValue } from "@jini-ai/core/primitives";
 import { settingsRegisterDefinitionsRoute } from "@jini-ai/cms/admin-http/routes/settings/register-definitions";
 import { settingsDefinitionMetadata } from "#src/contracts/core/tool-metadata/admin-parity";
 import type { SettingsRouteDeps } from "#src/server/inbound/admin-http/routes/settings/deps";
 import { settingsDefinitionRouteDeps } from "./modules/settings.js";
 
+import { approvalToolHandler } from "#src/contracts/core/human-confirm";
+import type { HumanConfirmSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
+
+const SETTINGS_REMOVE_DEFINITION_TOOL_ID = "settings_remove_definition";
 const ID = "settings_write_definition";
 const PERMISSION = "settings.definitions.manage";
 const DOMAIN = "settings-definitions";
@@ -36,7 +41,16 @@ const tool: AgentToolDefinition = {
     scopes: { type: "array", minItems: 1, uniqueItems: true, items: { type: "string", enum: Object.keys(SCOPES) } },
   } },
 };
-export const settingsDefinitionAgentToolCatalog: readonly AgentToolDefinition[] = [tool];
+const removeTool: AgentToolDefinition = {
+  name: SETTINGS_REMOVE_DEFINITION_TOOL_ID,
+  description: "Permanently remove one site-owned setting definition by namespace and key. Each removal needs the operator’s approval. Its saved values stop applying.",
+  sideEffects: "deletes-durable-state", authorization: { permission: PERMISSION },
+  inputExample: { namespace: "site.display", key: "banner" },
+  inputSchema: { type: "object", additionalProperties: false, required: ["namespace", "key"], properties: {
+    namespace: { type: "string", minLength: 1 }, key: { type: "string", minLength: 1 },
+  } },
+};
+export const settingsDefinitionAgentToolCatalog: readonly AgentToolDefinition[] = [tool, removeTool];
 
 function readDefinitionValue(input: Record<string, unknown>) {
   const parsed = { value: input.schemaJson };
@@ -78,7 +92,7 @@ function definitionItem(input: Record<string, unknown>) {
     case "deprecate":
       return item;
     default:
-      throw new ToolInputError({ message: "Choose register, rename, retype or deprecate. A tombstone requires an operator in the admin API." });
+      throw new ToolInputError({ message: "Choose register, rename, retype or deprecate. To tombstone a definition, request permanent removal with settings_remove_definition." });
   }
 }
 
@@ -115,11 +129,96 @@ function writeDefinition(deps: SettingsRouteDeps): ToolHandler {
   };
 }
 
-export function contributeSettingsDefinitionTools(_required = {}, _optional = {}): ToolContributor<SettingsRouteDeps, unknown> {
+function assertSameDefinition({ current, prepared }: { current: SettingDefinitionRecord | null; prepared: SettingDefinitionRecord }) {
+  if (!isDeepStrictEqual(current, prepared)) {
+    throw new ToolInputError({ message: "The setting definition changed after approval was requested. Review it and try again." });
+  }
+}
+
+function approvedDefinitionPorts({ deps, prepared }: { deps: SettingsRouteDeps; prepared: SettingDefinitionRecord }) {
+  const ports = settingsDefinitionRouteDeps({ deps });
+  return { ...ports, writeServiceDeps: () => {
+    const write = ports.writeServiceDeps();
+    const original = write.repo;
+    const repo = Object.create(original) as typeof original;
+    // Recheck inside the route's own transaction, before the row and revision are written.
+    repo.saveDefinition = async record => {
+      const current = await original.findActiveDefinition({ namespace: prepared.namespace, key: prepared.key, workspaceId: prepared.workspaceId });
+      assertSameDefinition({ current, prepared });
+      await original.saveDefinition(record);
+    };
+    repo.transaction = work => original.transaction(work);
+    repo.appendRevision = revision => original.appendRevision(revision);
+    repo.findActiveDefinition = query => original.findActiveDefinition(query);
+    return { ...write, repo };
+  } };
+}
+
+function definitionPermission({ deps, ctx }: { deps: SettingsRouteDeps; ctx: Parameters<ToolHandler>[0] }) {
+  return requireToolPermission({
+    authorize: adaptLegacyAuthorize({ authorize: deps.authorize }), principalId: ctx.principal.id, workspaceId: deps.workspaceId, permission: PERMISSION,
+  }, { entityType: "setting-definition" });
+}
+
+async function currentDefinition({ deps, namespace, key }: { deps: SettingsRouteDeps; namespace: string; key: string }) {
+  await deps.settingsReady;
+  return deps.settingsRepo.findActiveDefinition({ workspaceId: deps.workspaceId, namespace, key });
+}
+
+async function removeDefinition({ deps, ctx, prepared }: {
+  deps: SettingsRouteDeps; ctx: Parameters<ToolHandler>[0]; prepared: SettingDefinitionRecord;
+}) {
+  await definitionPermission({ deps, ctx });
+  const { namespace, key } = prepared;
+  const current = await currentDefinition({ deps, namespace, key });
+  assertSameDefinition({ current, prepared });
+  ctx.signal.throwIfAborted();
+  try {
+    const result = await settingsRegisterDefinitionsRoute.handle({
+      input: { body: { definitions: [{ op: "tombstone", ownerKind: "site", namespace, key }] }, query: {} },
+      context: { id: ctx.principal.id }, deps: approvedDefinitionPorts({ deps, prepared }),
+      authorize: () => definitionPermission({ deps, ctx }),
+    });
+    if (!result.ok) throw new ToolInputError({ message: "The settings ledger refused to remove the definition." });
+    ctx.noteDurableChange?.();
+    return { removed: true };
+  } catch (error) {
+    return definitionRefusal(error);
+  }
+}
+
+function removeDefinitionHandler({ deps, surfaces }: { deps: SettingsRouteDeps; surfaces: HumanConfirmSurfaceDeps }): ToolHandler {
+  return approvalToolHandler({ surfaces,
+    prepare: async ({ ctx }) => {
+      await definitionPermission({ deps, ctx });
+      const input = requireInputRecord({ input: ctx.input });
+      refuseUnexpectedKeysPort(input, ["namespace", "key"]);
+      const namespace = requireString({ input, key: "namespace" });
+      const key = requireString({ input, key: "key" });
+      const current = await currentDefinition({ deps, namespace, key });
+      if (current?.ownerKind !== "site" || current.workspaceId !== deps.workspaceId) {
+        throw new ToolInputError({ message: "Only a setting definition owned by this site can be removed." });
+      }
+      if (current.status === "alias" || current.status === "tombstone") {
+        throw new ToolInputError({ message: "Choose a setting definition that is still in use." });
+      }
+      return structuredClone(current);
+    },
+    describe: ({ prepared }) => ({
+      toolId: SETTINGS_REMOVE_DEFINITION_TOOL_ID, errorCode: "SETTINGS_DEFINITION_REMOVE", humanOnly: true, danger: true,
+      title: "Permanently remove this setting definition?", confirmLabel: "Remove definition",
+      details: [{ label: "Setting", value: `${prepared.namespace}.${prepared.key}` }],
+      warning: "Saved values for this setting stop applying. The settings ledger retains its records.",
+    }),
+    run: ({ ctx, prepared }) => removeDefinition({ deps, ctx, prepared }),
+  }, { batch: false, declined: ({ reason }) => ({ removed: false, reason }) });
+}
+
+export function contributeSettingsDefinitionTools(_required = {}, _optional = {}): ToolContributor<SettingsRouteDeps, HumanConfirmSurfaceDeps> {
   const catalog = indexCatalogById({ catalog: settingsDefinitionAgentToolCatalog });
-  const risk = new Map([[ID, "mutates-durable-state"]] as const);
-  return { domain: DOMAIN, risk, build: deps => buildDomainRegistrations({
+  const risk = new Map([[ID, "mutates-durable-state"], [SETTINGS_REMOVE_DEFINITION_TOOL_ID, "deletes-durable-state"]] as const);
+  return { domain: DOMAIN, risk, build: (deps, surfaces) => buildDomainRegistrations({
     domain: DOMAIN, catalogModule: "server/runtime/composition/settings-definition-tools.ts", catalog, derivedRisk: risk,
-    metadata: settingsDefinitionMetadata, handlers: { [ID]: writeDefinition(deps) },
+    metadata: settingsDefinitionMetadata, handlers: { [ID]: writeDefinition(deps), [SETTINGS_REMOVE_DEFINITION_TOOL_ID]: removeDefinitionHandler({ deps, surfaces }) },
   }) };
 }

@@ -1,3 +1,5 @@
+import { hasAdminSessionChat } from "./admin-session-tools.js";
+import { SESSION_CHAT_TOOL_IDS } from "#src/contracts/core/admin-session-tool-ids";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { CommandRefusal, createCommandSurface, META_TOOLS, type CommandSurfaceHost } from "@jini-ai/mcp";
 import { createFederatedMcpPresetRegistry, readFrozenFederationToolNames, type FederationRuntime, type McpSessionPort, type ResolvedFederatedConnection } from "@jini-ai/mcp/federation";
@@ -61,6 +63,7 @@ type CallContext = {
  * {@link createSurfaceDaemonCalls}. The file tools read it through `FsFilesToolDeps.filesystemAccess`;
  * outside a scope (BYOK, hosted, non-owner, direct tests) they stay root-bound.
  */
+const sessionAccessByCall = new AsyncLocalStorage<boolean>();
 const filesystemAccessByCall = new AsyncLocalStorage<"local-full" | "restricted">();
 
 type JiniSurface = ReturnType<typeof createCommandSurface<CallContext>>;
@@ -81,7 +84,7 @@ export interface AdminCommandSurface {
   readonly awaitFederation: ReturnType<typeof createSurfaceFederationLifecycle>["awaitFederation"];
   readonly daemonCalls: {
     readonly executor: ToolExecutor;
-    readonly listToolsFor: (required: { readonly principalId: string }, optional?: Record<string, never>) => Promise<readonly ToolDescriptor[]>;
+    readonly listToolsFor: (required: { readonly principalId: string; readonly adminSessionChat?: boolean }, optional?: Record<string, never>) => Promise<readonly ToolDescriptor[]>;
   };
 }
 
@@ -520,16 +523,17 @@ function bindCommandSurface({ registry, visibleRegistry, deleteScope, executor, 
     return surface;
   }
   return {
-    providerTools: surfaceFor({ hidden: new Set(), readOnly: false }).providerTools,
+    providerTools: surfaceFor({ hidden: SESSION_CHAT_TOOL_IDS, readOnly: false }).providerTools,
     async executeTool({ principal, run, call }, { signal, emitSurface } = {}) {
       const normalized = normalizeProviderCall(call);
       if (!normalized.ok) return { content: normalized.message, isError: true };
       await syncInstalled();
       const hidden = await hiddenOwnerTools({ options, principalId: principal.id });
-      return deleteScope.fresh({ principalId: principal.id, run: () =>
+      if (!hasAdminSessionChat({ principal })) for (const id of SESSION_CHAT_TOOL_IDS) hidden.add(id);
+      return sessionAccessByCall.run(hasAdminSessionChat({ principal }), () => deleteScope.fresh({ principalId: principal.id, run: () =>
         disabledDeleteRefusal({ call: normalized.call, registry, policy: deleteScope.policy() })
         ?? surfaceFor({ hidden, readOnly: principalIsReadOnlyConstrained({ principal }) })
-          .executeTool({ ...normalized.call, signal }, { context: { principal, run, hidden, emitSurface } }) });
+          .executeTool({ ...normalized.call, signal }, { context: { principal, run, hidden, emitSurface } }) }));
     },
   };
 }
@@ -544,16 +548,17 @@ function createSurfaceDaemonCalls({ executor, visibleRegistry, deleteScope, sync
             const access = options.filesystemAccessForRun
               ? await options.filesystemAccessForRun({ principalId: call.principal.id, runId: call.run?.id ?? "" })
               : "restricted";
-            return filesystemAccessByCall.run(access, () => executor.execute(call, optional));
+            return filesystemAccessByCall.run(access, () =>
+              sessionAccessByCall.run(hasAdminSessionChat({ principal: call.principal }), () => executor.execute(call, optional)));
           } });
         },
       },
-      listToolsFor: async ({ principalId }) => {
+      listToolsFor: async ({ principalId, adminSessionChat }) => {
         await syncInstalled();
         const hidden = await hiddenOwnerTools({ options, principalId });
         return deleteScope.fresh({ principalId, run: async () => {
           const visible = await visibleRegistry.listForModel({ principal: { id: principalId } });
-          return visible.filter(tool => !hidden.has(tool.id));
+          return visible.filter(tool => !hidden.has(tool.id) && (adminSessionChat || !SESSION_CHAT_TOOL_IDS.has(tool.id)));
         } });
       },
     };
@@ -564,7 +569,8 @@ function createSurfaceRegistryDeps({ routeDeps, magicLinkPerEmailLimiter, visibl
     ...routeDeps,
     filesystemAccess: () => filesystemAccessByCall.getStore() ?? "restricted",
     magicLinkPerEmailLimiter,
-    listCatalogTools: () => withDaemonLocalTools({ entries: listToolCatalogEntries(visibleRegistry).filter(entry => !LOCAL_ACCESS_TOOL_IDS.has(entry.id)) }),
+    listCatalogTools: () => withDaemonLocalTools({ entries: listToolCatalogEntries(visibleRegistry).filter(entry => !LOCAL_ACCESS_TOOL_IDS.has(entry.id)) })
+      .filter(entry => sessionAccessByCall.getStore() === true || !SESSION_CHAT_TOOL_IDS.has(entry.id)),
   };
 }
 

@@ -22,7 +22,9 @@ const ADMIN_PARITY_COMMANDS = [
   "system_ensure_site_key", "system_preview_site_key_reset",
   "publish_content_create_peer", "publish_content_rotate_peer_key", "assistant_list_saved_provider_models", "settings_write_definition",
 ] as const;
-const EXPECTED_ADMIN_COMMANDS = 424;
+const EXPECTED_ADMIN_COMMANDS = 426;
+// Offered only to a signed-in admin chat.
+const SESSION_COMMANDS = ["identity_api_key_create_principal", "identity_api_key_list", "identity_api_key_revoke", "identity_policy_add_permission"];
 
 test("full admin registry conforms to Jini's command surface without quarantined commands", async () => {
   const deps = createRouteDeps();
@@ -51,6 +53,9 @@ test("full admin registry conforms to Jini's command surface without quarantined
   assert.ok(commands.some(({ id }) => id === "routine_list"));
   const quarantined = commands.flatMap(({ id, unavailableReason }) => unavailableReason ? [{ id, reason: unavailableReason }] : []);
   assert.equal(commands.length, EXPECTED_ADMIN_COMMANDS);
+  const signedIn = await surface.daemonCalls.listToolsFor({ principalId: principal.id, adminSessionChat: true });
+  const unsigned = new Set(descriptors.map(({ id }) => id));
+  assert.deepEqual(signedIn.map(({ id }) => id).filter(id => !unsigned.has(id)).sort(), SESSION_COMMANDS, "only a signed-in chat adds these");
   for (const id of ADMIN_PARITY_COMMANDS) {
     assert.ok(commands.some(command => command.id === id), `missing admin parity command: ${id}`);
   }

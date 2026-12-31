@@ -13,6 +13,8 @@ type Approval = NonNullable<NonNullable<Descriptor["metadata"]>["approval"]>;
 const EXISTING_CARDS_WITH_GENERIC_EFFECTS = new Set([
   "database_transfer_run", "deployment_ops_set_secret", "agent_plugins_update",
   "publish_content_execute_pull", "backup_execute_restore", "change_sets_revert",
+  // Access changes: revoking a key, adding an account and widening a policy.
+  "identity_api_key_revoke", "identity_api_key_create_principal", "identity_policy_add_permission",
 ]);
 
 // These tools update state on this site; their publication and moderation are reversible.

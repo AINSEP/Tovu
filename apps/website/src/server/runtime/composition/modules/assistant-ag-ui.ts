@@ -212,7 +212,8 @@ async function handleDurableAgUiRun(
   const principalId = getAuthedPrincipal(res).id;
   const accepted = await acceptOwnedAssistantRun({ principalId, workspaceId: deps.workspaceId, ports,
     conversationId: identity.conversationId, messageId: identity.assistantMessageId,
-    request: { ...(run.agentId ? { agentId: run.agentId } : {}), contextRef: agUiContextRef({ run, principalId }, { identity }) } }, {});
+    request: { ...(run.agentId ? { agentId: run.agentId } : {}), contextRef: agUiContextRef({ run, principalId }, { identity }) } },
+    { adminSessionChat: res.locals.authCredentialKind === "session" && getAuthedPrincipal(res).kind === "user" });
   if (!accepted) { respondToApiError({ res, code: "NOT_FOUND", message: "not found" }); return; }
   if (accepted.message.runStatus === "canceled") { answerStoppedAgUiRun({ req, res, run, accepted }, {}); return; }
   await followDaemonRun({ req, res, requestId: run.requestId, threadId: accepted.conversationId, runId: accepted.runId, daemonRunId: accepted.runId,
