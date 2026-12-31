@@ -12,7 +12,7 @@ import { issueCredentialSetup } from '#src/contracts/core/tool-failure-diagnosti
 import { makeCredentialedRequest, resolveRequestTarget, listCustomCredentials, allowedOriginsFor, type CredentialedRequestDeps } from '#src/features/custom-credentials/index';
 import { classifyCredentialedRequestError } from '@jini-ai/integrations/custom-credentials/credential-ports';
 import { EgressRefusedError } from '#src/platform/http/index';
-import type { DeployOpsRegistry, DeployOpsRuntime, WaitClock } from '@jini-ai/devops/deploy';
+import { runDeployOps, type DeployOpsRegistry, type DeployOpsRuntime, type WaitClock } from '@jini-ai/devops/deploy';
 import { confirmingLandings } from './confirm-landing.js';
 export interface DeployOpsToolDeps extends OperatorLocaleDeps {
   authorize: AuthorizeFn;
@@ -51,9 +51,9 @@ function defaultReadSiteKey(deps: DeployOpsToolDeps): string | undefined {
 }
 
 
-export const bindDeployOpsRuntime = (deps:DeployOpsToolDeps):DeployOpsRuntime =>
+const baseRuntime = (deps: DeployOpsToolDeps): DeployOpsRuntime =>
   bindRuntimeWithPorts({ deps, makeCredentialedRequest, runtime: {
-    workspaceId:deps.workspaceId,clock:deps.clock,...confirmingLandings({loadDeployOps:deps.loadDeployOps,publishHistoryStore:deps.publishHistoryStore},{workspaceId:deps.workspaceId}),
+    workspaceId: deps.workspaceId, clock: deps.clock, loadDeployOps: deps.loadDeployOps,
     loadDeployWorkflowFiles:deps.loadDeployWorkflowFiles,waitClock:deps.waitClock,
     credentials:{
       available:!!deps.deployOpsHttpClient,
@@ -67,3 +67,13 @@ export const bindDeployOpsRuntime = (deps:DeployOpsToolDeps):DeployOpsRuntime =>
     toolIds:{status:'deployment_ops_status',logs:'deployment_ops_logs',wait:'deployment_ops_wait',listTargets:'deployment_ops_list_targets',deploy:'deployment_ops_deploy',listSecrets:'deployment_ops_list_secrets',setSecret:'deployment_ops_set_secret',unsetSecret:'deployment_ops_unset_secret',credentialVerify:'custom_credential_verify'},
     messages:{noUsableSiteKey:"This site has no usable site key to copy. Check Security > Site key in the admin first.",severalCredentials:({host,labels})=>`Several saved custom credentials match '${host}'. Set credentialLabel to one of: ${labels.join(", ")}.`,noSavedCredential:({label})=>`No saved custom credential labeled '${label}'. Choose another credentialLabel.`},
   } });
+
+export function bindDeployOpsRuntime(deps: DeployOpsToolDeps): DeployOpsRuntime {
+  const runtime = baseRuntime(deps);
+  const landing = confirmingLandings({ loadDeployOps: deps.loadDeployOps, publishHistoryStore: deps.publishHistoryStore }, {
+    workspaceId: deps.workspaceId,
+    // Use the normal status runner and fresh provider bindings. Only the follow-up owns this ledger write.
+    readStatus: (input, signal) => runDeployOps({ deps: runtime, input, operation: "status" }, { signal }),
+  });
+  return { ...runtime, ...landing };
+}

@@ -141,6 +141,16 @@ describeEachDialect("SqlPublishHistoryStore", { tables: ["workspaces", "publish_
     assert.deepEqual((await store.listDestinationHistory({ workspaceId: WS })).map((row) => row.url), [STATIC.url]);
   });
 
+  test("a failed or stopped run retires only its own pending destination", async () => {
+    const { store } = makeStore();
+    const entry = { ...FULL, reachable: false, status: "started" };
+    for (const target of ["failed", "stopped", "pending"]) {
+      await store.recordSuccess({ workspaceId: WS, entry: { ...entry, target } });
+      if (target !== "pending") await store.recordSuccess({ workspaceId: WS, entry: { ...entry, target, status: target } });
+    }
+    assert.deepEqual((await store.listDestinationHistory({ workspaceId: WS })).map(row => row.target), ["pending"]);
+  });
+
   test("listDestinationHistory skips unreachable rows unless they are a started deploy", async () => {
     const { store } = makeStore();
     await store.recordSuccess({ workspaceId: WS, entry: { ...STATIC, reachable: false } });
