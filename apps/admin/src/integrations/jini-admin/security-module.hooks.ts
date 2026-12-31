@@ -11,7 +11,7 @@ import { ownerMfaPort, ownerPasskeySettingsPort, ownerRecoveryPort, ownerRecover
 import { createSecurityTranslator, describeSecurityError, onSecurityCredentialsChanged, securityRefreshSignal } from './security-ports';
 import { tSecurity as translateSecurity } from "../../lib/i18n-common";
 import { AccessTokensIcon, SiteKeyIcon } from './security-visuals';
-import { useModulePanel } from './modules.hooks';
+import { useModulePanel } from './module-panel.hooks';
 
 /** The owner account controls shown above the tabs; the host's real clients by default. */
 export interface SecurityOwnerPorts { mfa: TotpSettingsPort; recovery: OwnerRecoveryPort; passkeys: PasskeySettingsPort }
