@@ -1,3 +1,4 @@
+import { useMediaItemLinkWithScreenEntry } from "../hooks/use-media-item-screen-entry.hooks";
 import { afterEach, describe, expect, it } from "vitest";
 import { renderHook } from "@testing-library/react";
 import type { AdminMedia } from "@jini-ai/core/contracts/site/cms-admin-media";
@@ -17,9 +18,20 @@ function render({ editingId, media }: { editingId: string | null; media: AdminMe
 }
 
 describe("the open media asset in the assistant's page context", () => {
+  it("publishes the same entry through both media link adapters", () => {
+    render({ editingId: ASSET.id, media: [ASSET] });
+    const panelEntry = readAgentScreenContext()?.entry;
+    resetAgentScreenContext();
+    publishAgentScreenRoute({ path: "/media", section: "media", view: null });
+    renderHook(() => useMediaItemLinkWithScreenEntry({
+      itemId: ASSET.id, activeTab: "all", editingId: ASSET.id, media: [ASSET], setEditingId: () => {},
+    }));
+    expect(readAgentScreenContext()?.entry).toEqual(panelEntry);
+  });
+
   it("names the asset whose detail dialog is open", () => {
     render({ editingId: ASSET.id, media: [ASSET] });
-    expect(readAgentScreenContext()?.entry).toEqual({ kind: "media", id: "media-7", title: "harbour.jpg" });
+    expect(readAgentScreenContext()?.entry).toEqual({ kind: "media-asset", id: "media-7", title: "harbour.jpg" });
   });
 
   it("names no asset while the grid is shown or the list has not loaded", () => {
