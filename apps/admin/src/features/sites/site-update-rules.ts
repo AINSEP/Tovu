@@ -75,3 +75,18 @@ export function updateRefusalKey({ error }: { error: unknown }, _optional = {}):
 export function mayHaveSaved({ error }: { error: unknown }, _optional = {}): boolean {
   return !(error instanceof ApiError && error.status >= 400 && error.status < 500);
 }
+
+/** The server's refusals name row IDs and "this destination"; here the destination is the owner's own
+ *  site. The publishing screen has its own table, but its sentences speak about "the live site". */
+const BLOCKED_REASONS: ReadonlyArray<{ pattern: RegExp; text: string }> = [
+  { pattern: /^(?:[\w-]+ )?'.+' is in the trash at this destination|^ENTITY_IN_TRASH: /, text: "It's in your Trash. Restore it, then check again." },
+  { pattern: /permanently (?:removed|deleted)|is tombstoned|^ENTITY_TOMBSTONED: /, text: "You permanently deleted it, so it can't be brought back." },
+  { pattern: /(?:slug|name|key) '.+' is already held by a different /, text: "Another item on your site already uses this name." },
+  { pattern: /which is missing at this destination/, text: "It uses something that isn't on your site." },
+  { pattern: /^required blob '.+' is not available/, text: "A file it needs is missing from this copy." },
+];
+
+/** Why an item can't be updated. An unknown refusal keeps the server's own words, never a vague line. */
+export function blockedReasonText({ reason, t }: { reason: string; t: Translate }, _optional = {}): string {
+  return t(BLOCKED_REASONS.find(({ pattern }) => pattern.test(reason))?.text ?? reason);
+}

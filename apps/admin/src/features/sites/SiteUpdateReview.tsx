@@ -7,7 +7,7 @@ import { distinctRowNames, rowControlName } from "../../lib/distinct-row-names";
 import type { SiteCopyMatch } from "./hooks/site-transfer-dependencies.hooks";
 import type { SiteUpdateRow } from "./hooks/site-update-port.hooks";
 import { useWiredSiteUpdate, type SiteUpdateController } from "./hooks/use-site-update.hooks";
-import { groupUpdateRows, isUpToDate, updateItemName, updateTypeName, type SiteUpdateGroup } from "./site-update-rules";
+import { blockedReasonText, groupUpdateRows, isUpToDate, updateItemName, updateTypeName, type SiteUpdateGroup } from "./site-update-rules";
 
 /**
  * @file "Update my copy or make a new site", shown when an uploaded archive is a copy of a site on
@@ -117,7 +117,7 @@ function UpdateGroup({ group, controller, busy, t }: { group: SiteUpdateGroup; c
               <div className="site-update-item">
                 <span className="site-update-name">{updateItemName({ row, t })}</span>
                 {row.label === null ? null : <span className="site-update-type">{updateTypeName({ entityType: row.entityType, t })}</span>}
-                {row.state === "blocked" && row.reason ? <p className="site-update-reason">{t(row.reason)}</p> : null}
+                {row.state === "blocked" && row.reason ? <p className="site-update-reason">{blockedReasonText({ reason: row.reason, t })}</p> : null}
               </div>
               {row.state === "conflict" ? <ConflictChoice row={row} rowName={rowName} controller={controller} busy={busy} t={t} /> : null}
               {row.state === "removed" ? <TrashAction row={row} rowName={rowName} handle={handles[index]!} controller={controller} busy={busy} t={t} /> : null}

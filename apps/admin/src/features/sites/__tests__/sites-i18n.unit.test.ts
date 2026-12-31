@@ -91,6 +91,11 @@ it("carries every Export/Import key in all 21 locales", async () => {
   for (const locale of locales) expect(Object.keys(SITE_TRANSFER_DICT[locale]!).sort()).toEqual(keys);
 });
 
+it("shows the update review in Spanish and falls back to English elsewhere", () => {
+  expect(t({ locale: "es", key: "Update my copy" })).toBe("Actualizar mi copia");
+  expect(t({ locale: "de", key: "Update my copy" })).toBe("Update my copy");
+});
+
 // English uses the key itself; every translated locale must own the new branded label.
 it.each(Object.keys(SITE_TRANSFER_DICT))("renames the Tovu export action in locale %s", locale => {
   const dictionary = SITE_TRANSFER_DICT[locale]!;

@@ -165,3 +165,17 @@ describe("items the other copy removed", () => {
     expect(screen.queryByText("Moved to Trash")).toBeNull();
   });
 });
+
+describe("items that can't be updated", () => {
+  it("say why without row IDs or the server's internal words", async () => {
+    await openReview(workingPort([
+      row("a", "blocked", { reason: "post 'a' is in the trash at this destination — restore it before publishing over it, or publishing would resurrect it as live content" }),
+      row("b", "blocked", { reason: "slug 'menu' is already held by a different post at this destination" }),
+      row("c", "blocked", { reason: "A reason this screen has never seen." }),
+    ]));
+    expect(screen.getByText("It's in your Trash. Restore it, then check again.")).toBeTruthy();
+    expect(screen.getByText("Another item on your site already uses this name.")).toBeTruthy();
+    expect(screen.getByText("A reason this screen has never seen.")).toBeTruthy();
+    expect(screen.queryByText(/destination/)).toBeNull();
+  });
+});

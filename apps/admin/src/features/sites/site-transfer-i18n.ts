@@ -477,7 +477,7 @@ addTransferCopy({ dictionary: SITE_TRANSFER_DICT, rows: SHARE_EXPIRY_COPY, keys:
 
 /** Updating a site from a newer copy of it. Spanish first (owner, 2026-12-31): a locale without a row
  *  here falls back to the English key, so other languages can be added without touching the screen. */
-Object.assign(SITE_TRANSFER_DICT.es!, {
+export const SITE_UPDATE_DICT: Record<string, Record<string, string>> = { es: {
   "You already have a copy of this site": "Ya tienes una copia de este sitio",
   "Bring its changes into {name}, or keep it separate as a new site.": "Trae sus cambios a {name} o guárdalo aparte como un sitio nuevo.",
   "Make a new site from this file, or open the copy you want to update.": "Crea un sitio nuevo con este archivo o abre la copia que quieres actualizar.",
@@ -501,6 +501,11 @@ Object.assign(SITE_TRANSFER_DICT.es!, {
   "These stay on your site unless you move them to Trash.": "Se quedan en tu sitio salvo que los muevas a la papelera.",
   "Can't update this item": "No se puede actualizar este elemento",
   "These stay as they are.": "Se quedan como están.",
+  "It's in your Trash. Restore it, then check again.": "Está en tu papelera. Restáuralo y vuelve a comprobar.",
+  "You permanently deleted it, so it can't be brought back.": "Lo eliminaste de forma permanente, así que no se puede recuperar.",
+  "Another item on your site already uses this name.": "Otro elemento de tu sitio ya usa este nombre.",
+  "It uses something that isn't on your site.": "Usa algo que no está en tu sitio.",
+  "A file it needs is missing from this copy.": "Falta en esta copia un archivo que necesita.",
   "Changed in my copy": "Cambiado en mi copia",
   "Your version stays.": "Se conserva tu versión.",
   "Review changes for {name}": "Revisar los cambios de {name}",
@@ -527,4 +532,4 @@ Object.assign(SITE_TRANSFER_DICT.es!, {
   "Post": "Entrada", "Page": "Página", "Media": "Archivo multimedia", "Menu": "Menú", "Form": "Formulario", "Taxonomy": "Taxonomía", "Term": "Término",
   "Content type": "Tipo de contenido", "Collection entry": "Elemento de colección", "Widget": "Widget", "Widget area": "Área de widgets",
   "Site setting": "Ajuste del sitio", "Redirect": "Redirección",
-});
+} };
