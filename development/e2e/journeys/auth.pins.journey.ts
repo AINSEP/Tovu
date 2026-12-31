@@ -269,7 +269,7 @@ test.describe("admin session-expiry login kickback", () => {
     await response;
 
     // Wait for the screen to consume the rejected request before asserting shell state.
-    await expect(page.locator(".jini-load-failure-detail")).toHaveText("forbidden");
+    await expect(page.locator(".jini-load-failure-detail")).toHaveText("forbidden (FORBIDDEN)");
     await expect(page.locator(".jini-admin-layout")).toBeVisible();
     await expect(page.locator(LOGIN_CARD_SELECTOR)).toHaveCount(0);
   });
@@ -326,7 +326,7 @@ test.describe("admin login when the API is unreachable (symptom reproduction)", 
     // because an unparseable 5xx is also what a genuine server-side crash looks like on the wire;
     // see `apps/admin/src/lib/api.ts`'s `request()` header for why it cannot distinguish them.
     await expect.poll(() => page.evaluate(() => (window as unknown as { __bannerTexts: string[] }).__bannerTexts),
-      { timeout: 90_000 }).toContain("Can't reach the Tovu server. It will retry when you try again.");
+      { timeout: 90_000 }).toContain("Can't reach the server. Try again to reconnect.");
 
     // Never reaches the authenticated shell, and stays on the login screen rather than redirecting
     // anywhere or leaving a blank page.
@@ -375,7 +375,7 @@ function registerLoginCredentialPins() {
     expect((await response).status()).toBe(401);
     expect(await (await response).json()).toEqual({ error: "invalid username or password", code: "UNAUTHENTICATED" });
     await expect(page.locator(LOGIN_ERROR_SELECTOR)).toBeVisible();
-    await expect(page.locator(LOGIN_ERROR_SELECTOR)).toHaveText("invalid username or password");
+    await expect(page.locator(LOGIN_ERROR_SELECTOR)).toHaveText("Invalid username or password.");
     await expect(page.locator(".jini-admin-layout")).toHaveCount(0);
     // Still on the login form, not silently redirected anywhere.
     await expect(page.locator(LOGIN_CARD_SELECTOR)).toBeVisible();
@@ -387,7 +387,7 @@ function registerLoginCredentialPins() {
     expect((await response).status()).toBe(401);
     expect(await (await response).json()).toEqual({ error: "invalid username or password", code: "UNAUTHENTICATED" });
     await expect(page.locator(LOGIN_ERROR_SELECTOR)).toBeVisible();
-    await expect(page.locator(LOGIN_ERROR_SELECTOR)).toHaveText("invalid username or password");
+    await expect(page.locator(LOGIN_ERROR_SELECTOR)).toHaveText("Invalid username or password.");
     await expect(page.locator(".jini-admin-layout")).toHaveCount(0);
   });
 
