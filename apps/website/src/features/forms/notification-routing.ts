@@ -4,7 +4,7 @@ import { FORM_SUBMISSION_RECEIVED_EVENT, FormFieldValidationError, MAX_NOTIFY_RE
   type FormDefinitionRecord, type NotifyConfig, type RegisterFormNotifySubscriberDeps } from "@jini-ai/cms/forms";
 import type { FormDefinitionRepoPort } from "@jini-ai/core/contracts/site/cms-forms";
 import type { ToolDescriptor } from "@jini-ai/core";
-import { answers, matches, type Condition } from "./condition-predicate.js";
+import { answers, matches, validateCondition, type Condition } from "./conditions.js";
 
 type Route = { when: Condition; recipients: string[] };
 export type RoutedNotify = NotifyConfig & { routes?: Route[] };
@@ -14,16 +14,6 @@ const presence = ["empty", "notEmpty"];
 function invalid(): never {
   const reason = "Use declared fields, valid conditions and recipient addresses within the form recipient limit.";
   throw new FormFieldValidationError({ message: reason, fieldErrors: [{ field: "notify.routes", reason }] });
-}
-
-function checkCondition(when: Condition, ids: Set<string>) {
-  if (!["all", "any"].includes(when?.match)) invalid();
-  if (!Array.isArray(when.rules) || !when.rules.length) invalid();
-  for (const rule of when.rules) {
-    if (!ids.has(rule?.field)) invalid();
-    if (presence.includes(rule.op)) continue;
-    if (!comparisons.includes(rule.op) || typeof rule.value !== "string") invalid();
-  }
 }
 
 function unique(addresses: string[]) {
@@ -42,7 +32,7 @@ export function validateRoutes({ notify, fields }: Pick<FormDefinitionRecord, "f
   if (!notify.routes.length) return;
   const ids = new Set(fields.map(field => field.id));
   for (const route of notify.routes) {
-    checkCondition(route?.when, ids);
+    validateCondition(route?.when, "notify.routes", ids);
     if (!Array.isArray(route.recipients) || !route.recipients.length) invalid();
   }
   if (unique(notify.routes.flatMap(route => route.recipients)).length > MAX_NOTIFY_RECIPIENTS) invalid();
