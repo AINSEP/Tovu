@@ -27,8 +27,7 @@ export function useAdminSubagents(required: { port: AssistantSubagentsPort; t?: 
   return { ...state, setEnabled: async ({ enabled }: { enabled: boolean }, _options = {}) => {
     await state.save({ settings: ownerSwitches(assistantCliPermissions({ enabled })) });
   },
-  // Personal MCP servers were removed on 2026-12-30 and are always off. The shared settings screen still
-  // asks for this handler, but the server sends no agent list, so no checkbox calls it; it saves nothing.
+  // The shared settings screen expects this handler. The server supplies no personal MCP settings.
   setAgentMcp: async (_required: { agentId: string; enabled: boolean }, _options = {}) => {},
   setCapability: async ({ key, enabled }: { key: AssistantCliOwnerCapability; enabled: boolean }, _options = {}) => {
     if (!state.settings) return;
@@ -79,7 +78,7 @@ export function useDockAgentPermissions(required: { t: (key: string) => string; 
     nativeToolAccess: view.capabilities.some(item => item.enabled),
     cliParity: view.capabilities.some(item => item.enabled),
     permissionMode: state.settings.permissionMode ?? "restricted",
-    // Explicit false: the runtime reads a missing personal-MCP value as on.
+    // Raw settings snapshot. The dock applies the selected CLI’s launch requirement for preflight.
     nativeCapabilities: { ...Object.fromEntries(view.capabilities.map(item => [item.key, item.enabled])), [PERSONAL_MCP_CAPABILITY]: false },
   } : undefined;
   return { enabled: view.enabled, nativeToolPolicy,

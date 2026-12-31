@@ -85,7 +85,7 @@ function projectAssistantSubagentsRead({ settings, isOwner }: { settings: Assist
   else if (!isOwner) availability = { unavailableReason: "Only the owner can change agent permissions." };
   else if (envLock) availability = { unavailableReason: `Turned off on this computer by ${envLock}.` };
   else availability = {};
-  // No per-agent list: it only fed the personal MCP checkboxes, removed 2026-12-30 (always off now).
+  // The settings view only exposes the owner switches.
   return { ...permissions, ...availability, permissionMode: resolveAgentPermissionMode({ env: process.env }, { hostSignals }) };
 }
 

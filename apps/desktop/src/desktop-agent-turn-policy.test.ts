@@ -172,7 +172,7 @@ test("desktop turn access propagates a login environment read failure", async ()
   }), error => error === failure);
 });
 
-test("the same owner settings project per-provider login env, and personal MCP servers stay off for every provider", async () => {
+test("the same owner settings project per-provider login env and derive personal MCP from isolation", async () => {
   const settings = assistantCliPermissions({ enabled: true, byAgent: {
     codex: { capabilities: { userMcp: false, loginEnvironment: false } },
     // A per-agent personal MCP grant saved before 2026-12-30 is ignored.
@@ -186,7 +186,7 @@ test("the same owner settings project per-provider login env, and personal MCP s
   for (const [agentId, allowed] of [["codex", false], ["antigravity", true]] as const) {
     const required = { agentId, addressee: null, hostEnv: {} };
     const access = await readAccess(required, options);
-    assert.equal(access.nativeCapabilities.userMcp, false);
+    assert.equal(access.nativeCapabilities.userMcp, agentId === "antigravity");
     assert.equal(access.nativeCapabilities.loginEnvironment, allowed);
     assert.deepEqual(access.parityEnv, allowed ? { PATH: "/operator/bin" } : undefined);
   }
@@ -224,7 +224,7 @@ test("a turn snapshots the tracked site and projects fresh owner grants into Cla
     const args = getAgentDef({ id: "claude" })!.buildArgs({ prompt: "", imagePaths: [] }, {
       options: opts, runtimeContext: { mcpJsonPath: "/staged/desktop-mcp.json" },
     });
-    assert.equal(args.includes("--strict-mcp-config"), true, "the desktop never loads personal MCP servers");
+    assert.equal(args.includes("--strict-mcp-config"), true, "desktop Claude launches exclude their own MCP servers");
     assert.equal(args[args.indexOf("--mcp-config") + 1], "/staged/desktop-mcp.json");
     assert.deepEqual(opts.env, grant ? { PATH: "/operator/bin" } : undefined);
     for (const tool of ["Bash", "Edit", "Write", "Task", "Workflow"]) assert.equal(opts.disallowedTools?.includes(tool), !grant);

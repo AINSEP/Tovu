@@ -2,10 +2,8 @@ import { fillNativePermissions, projectNativePermissions } from "@jini-ai/agent-
 import { CLI_CAPABILITY_KEYS, PERSONAL_MCP_CAPABILITY, type AssistantCliCapability, type AssistantCliPermissions } from "./assistant-subagents-policy.js";
 import { CORE_HOST_SIGNAL_FALLBACK, evaluateHostSignals, type HostSignalOptions } from "./host-signals.js";
 
-/** The master supplies every owner switch's default. Personal MCP servers are always off (owner
- * 2026-12-30, replacing the 2026-11-10 default-on rule): the key is written as an explicit false,
- * because the CLI runtime treats a missing value as on. Hosted, visitor and non-owner runs stay off
- * through resolveAssistantCliPermissions, which forces the master off before this projection.
+/** The master supplies every owner switch's default. Settings snapshots carry an explicit MCP deny.
+ * The selected CLI's launch policy is resolved separately, after checking the host grant.
  * @param required - The master default and any explicit per-capability owner choices.
  * @returns A fresh, fixed-size permissions snapshot; pure, with no I/O or errors.
  * @complexity O(a) time/space for a per-agent entries; the capability list is fixed.
@@ -89,7 +87,7 @@ export const resolveAssistantNativeFallbacks = resolveFullCliAccess;
 
 /** Apply the structural owner/host gate before projecting any persisted per-capability choice.
  * The master is a default, not a second veto: individual toggles can be turned back on below it.
- * Personal MCP servers stay off whatever was saved, for every agent.
+ * The returned settings projection carries an explicit MCP deny, independent of saved values.
  * The host supplies matched facts so the projection shares the launch's host decision.
  * @complexity O(1), a fixed number of permissions. No I/O.
  */

@@ -13,7 +13,7 @@ export async function readAssistantToolConsentSnapshot(required: AssistantRunToo
   const layer = await readCliPermissionLayer({ ...required.deps, principalId: required.principalId });
   // The card describes switches this person may change; a full-access-only CLI's run grant is not one.
   const switches = policy.lock === 'not_owner' ? assistantCliPermissions({ enabled: false }) : policy.effective;
-  return { permissions: { enabled: switches.enabled, capabilities: switches.capabilities },
+  return { permissions: { enabled: switches.enabled, capabilities: { ...switches.capabilities, userMcp: false } },
     revisionSeq: layer.revisionSeq, allowed: policy.lock === undefined, ...(policy.lock ? { reason: policy.lock } : {}) };
 }
 

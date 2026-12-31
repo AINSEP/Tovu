@@ -14,9 +14,8 @@ export const ASSISTANT_CLI_CAPABILITIES = [
   { key: "workflows", label: "Workflows", description: "Use scheduled tasks, worktrees and remote workflows." },
   { key: "loginEnvironment", label: "Your shell environment", description: "Start runs with your login shell's PATH and environment." },
 ] as const;
-/** Owner 2026-12-30: the site assistant never loads the MCP servers a person set up in their own CLI.
- * The key stays in every snapshot, always false, because the CLI runtime reads a missing value as on.
- * It is not an owner switch: no screen, route, chat tool or consent card can turn it on. */
+/** Launch-only capability. Settings snapshots keep it false, and the CLI planner decides
+ * whether starting a selected CLI under its existing grant requires access to its own servers. */
 export const PERSONAL_MCP_CAPABILITY = "userMcp";
 /** Owner switches plus the fixed personal-MCP key, so every stored and projected snapshot is complete. */
 export const CLI_CAPABILITY_KEYS: readonly AssistantCliCapability[] = [...ASSISTANT_CLI_CAPABILITIES.map(({ key }) => key), PERSONAL_MCP_CAPABILITY];
@@ -28,4 +27,3 @@ export type AssistantCliCapabilityKeysMatch = Assert<[Exclude<AssistantCliCapabi
 export interface AssistantCliAgentPermissions { enabled?: boolean; capabilities?: Partial<Record<AssistantCliCapability, boolean>> }
 export interface AssistantCliPermissions { enabled: boolean; capabilities: Record<AssistantCliCapability, boolean>; byAgent?: Record<string, AssistantCliAgentPermissions> }
 export const ASSISTANT_SUBAGENTS_WRITE_REASON = "Only the owner can change Full CLI access through Admin AI Assistant settings.";
-

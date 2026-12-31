@@ -21,13 +21,13 @@ async function readFreshInstall() {
 const LOCAL_DEFAULTS = assistantCliPermissions({ enabled: true });
 
 async function snapshot({ def, principalId, saved, env = {} }: {
-  def: (typeof AGENT_DEFS)[number]; principalId: string; saved: boolean; env?: NodeJS.ProcessEnv;
+  def: (typeof AGENT_DEFS)[number]; principalId: string; saved?: boolean; env?: NodeJS.ProcessEnv;
 }) {
   return readAssistantRunToolPolicy({
     deps: {
       settingsRepo: new InMemorySettingsRepo(), settingsUiTabsReady: Promise.resolve(),
       workspaceId: "site", ownerPrincipalId: Promise.resolve("owner"),
-      getEffective: async () => ({ value: { ...LOCAL_DEFAULTS,
+      getEffective: async () => saved === undefined ? null : ({ value: { ...LOCAL_DEFAULTS,
         capabilities: { ...LOCAL_DEFAULTS.capabilities, userMcp: saved },
         byAgent: { [def.id]: { capabilities: { userMcp: saved } } } },
       sourceLayer: "user", defVersion: 1 }),
@@ -47,7 +47,7 @@ test("every registered CLI can run with the default owner permissions, independe
   for (const def of AGENT_DEFS) {
     const isolated = planRun({ def, policy: resolveNativeToolPolicy({ def, policy: { nativeCapabilities: { userMcp: false } } }) });
     const loadsOwn = isolated.verdict === "ASK" && isolated.keys.includes("userMcp");
-    for (const saved of [false, true]) {
+    for (const saved of [undefined, false, true]) {
       const access = await snapshot({ def, principalId: "owner", saved });
       assert.equal(access.nativeCapabilities.userMcp, loadsOwn, def.id);
       assert.deepEqual(assistantRunPlan({ snapshot: access, installed: true }), {
@@ -57,8 +57,9 @@ test("every registered CLI can run with the default owner permissions, independe
   }
 });
 
-test("host and Full CLI restrictions refuse a CLI that needs access to its own servers", async () => {
-  const def = AGENT_DEFS.find(def => def.id === "antigravity")!;
+test("a hosted owner cannot run a CLI that needs access to its own servers", async () => {
+  const def = AGENT_DEFS.find(def => def.id === "antigravity");
+  assert.ok(def);
   const denied = await snapshot({ def, principalId: "owner", saved: true, env: { TOVU_HOSTED: "1" } });
   assert.equal(denied.nativeCapabilities.userMcp, false);
   assert.equal(assistantRunPlan({ snapshot: denied, installed: true }).verdict, "SETUP");

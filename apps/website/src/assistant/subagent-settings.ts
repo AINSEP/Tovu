@@ -30,7 +30,7 @@ function parseCliPermissionsSnapshot(required: { value: unknown }): AssistantCli
   const validated = validateNativePermissionSnapshot({ value: required.value, capabilityKeys: CLI_CAPABILITY_KEYS }, { message: "Invalid CLI permissions" });
   const { enabled, capabilities } = validated;
   const { byAgent } = required.value as Partial<AssistantCliPermissions>;
-  // A saved personal-MCP value, from before it was removed, is read and then forced off by assistantCliPermissions.
+  // Normalize legacy snapshots so stored personal MCP values never reach a launch decision.
   return assistantCliPermissions({ enabled, capabilities, ...(byAgent ? { byAgent } : {}) });
 }
 

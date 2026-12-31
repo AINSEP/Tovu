@@ -176,7 +176,7 @@ test("an owner's disabled write switch still requires consent without offering a
       settingsRepo: new InMemorySettingsRepo(), settingsUiTabsReady: Promise.resolve(),
       workspaceId: 'site-one', ownerPrincipalId: Promise.resolve('owner'),
       getEffective: async () => ({ sourceLayer: 'user', defVersion: 1,
-        value: assistantCliPermissions({ enabled: true, capabilities: { fileWrite: false } }) }),
+        value: { enabled: true, capabilities: assistantCliPermissions({ enabled: true, capabilities: { fileWrite: false } }).capabilities } }),
     },
     principalId: 'owner', agentId: 'opencode', env: {}, getDef: getAgentDef,
   });

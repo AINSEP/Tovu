@@ -451,12 +451,14 @@ function assertMcpLaunch({ launched, overlay, resumed, shell }: {
   assert.equal(/Disabled native capabilities for this chat: [^.]*Bash\/shell/.test(overlay), !shell);
 }
 
-test("local owner chat launches use the engine's isolation policy regardless of a saved personal MCP value", async () => {
-  for (const [agentId, loadsOwn] of [["opencode", true], ["antigravity", true], ["hermes", true],
-    ["claude", false], ["codex", false]] as const) {
+test("local owner chat and routine launches use the engine's isolation policy regardless of a saved personal MCP value", async () => {
+  for (const [agentId, loadsOwn, unattended] of [["opencode", true], ["antigravity", true], ["hermes", true],
+    ["claude", false], ["codex", false], ["hermes", true, true]] as const) {
     const fixture = await sessionFixture();
     const saved = assistantCliPermissions({ enabled: true });
-    const launched = await captureDaemonRun({ prompt: "Hello", conversationId: "owner-chat" }, {
+    const context = unattended ? { conversationId: "routine-slot", routine: { routineId: "routine", runId: "slot", catchUp: false, slotAt: null } }
+      : { conversationId: "owner-chat" };
+    const launched = await captureDaemonRun({ prompt: "Hello", ...context }, {
       lifecycle: fixture.lifecycle, request: { agentId },
       bindings: {
         ...fixture.bindings, getAgentDef,
@@ -471,6 +473,7 @@ test("local owner chat launches use the engine's isolation policy regardless of 
     try {
       assert.equal(launched.agentId, agentId);
       assert.equal(launched.nativeCapabilities?.userMcp, loadsOwn, agentId);
+      assert.equal(launched.approvals, unattended ? "unattended" : undefined);
     } finally {
       await fixture.lifecycle.finish({ runId: "daemon-test-run", status: "succeeded", code: 0, signal: null, resumable: false });
       await new Promise<void>(resolve => setImmediate(resolve));

@@ -44,8 +44,7 @@ function consentNextStep({ def }: { def: ConsentDef }): string {
   return `If you cancel, this message won't run and nothing changes. To let ${def.name} use these tools later, turn them on in Settings → AI assistant, then send again.`;
 }
 
-// Personal MCP servers are never asked for here: they were removed on 2026-12-30 and a run that
-// would load them is refused before this card (see assistantRunPlan).
+// The launch planner derives personal MCP access. Consent only changes the owner's switches.
 function consentWarning({ def }: { def: ConsentDef }): string {
   return [
     def.externalMcpInjection === 'env-passthrough' ? `Allow also adds a credential-free connector to ${def.name}'s personal settings outside Tovu. Other entries are kept and the original is backed up first.` : '',

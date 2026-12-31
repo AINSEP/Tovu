@@ -82,7 +82,7 @@ async function prepareRoutineToolChoice(ports: RunPorts, { selected, snapshot, p
 }): Promise<string | null> {
   if (plan.verdict === 'ASK' && snapshot.def && await grantReadOnlyRunTools(ports, { snapshot, keys: plan.keys })) return selected;
   const name = snapshot.def?.name ?? selected;
-  // No person can allow personal MCP servers either, so say what to change instead.
+  // A host restriction on personal servers needs a different CLI.
   const message = plan.verdict === 'SETUP' && plan.reason === 'personal_mcp'
     ? `This routine could not run: ${runToolSetupMessage({ name, plan, snapshot })}`
     : `This routine could not run: ${name} needs tool access that only a person can approve. Open the assistant, allow it there, then run the routine again.`;
@@ -193,6 +193,5 @@ function qualifyRunAlternative(ports: RunPorts, { agent, snapshot }: {
     const def = getAgentDef({ id: agent.id });
     const effective = resolveRunPermissions({ isOwner: snapshot.isOwner, env, settings: snapshot.settings, def, agentId: agent.id });
     const policy = resolveNativeToolPolicy({ def: def ?? {}, policy: { nativeToolAccess: effective.enabled, nativeCapabilities: effective.capabilities } });
-    const candidate = { ...snapshot, def, effective, policy, nativeCapabilities: effective.capabilities };
-  return candidate;
+    return { ...snapshot, def, effective, policy, nativeCapabilities: effective.capabilities };
 }

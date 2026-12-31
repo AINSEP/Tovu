@@ -26,3 +26,15 @@ it("offers execution settings when inventory settles without a usable agent", as
   await user.click(settings);
   expect(navigate).toHaveBeenCalledWith({ routePath: "/settings?tab=execution" });
 });
+
+it("does not warn the owner to enable personal MCP for a CLI covered by Full CLI access", async () => {
+  const agents = [{ id: "opencode", name: "OpenCode", available: true,
+    supportsNativeToolAccess: false, requiresPersonalMcp: true }];
+  render(<JiniChatProvider transport={transport}>
+    <ChatPaneWithAgentSettings transport={transport} agents={agents} selection={{ agentId: "opencode" }}
+      nativeToolPolicy={{ nativeToolAccess: true, cliParity: true, permissionMode: "bypass",
+        nativeCapabilities: { userMcp: false } }} useI18nHook={useI18n} />
+  </JiniChatProvider>);
+  await screen.findByRole("button", { name: "Choose AI runtime" });
+  expect(screen.queryByRole("button", { name: "Agent permissions required" })).not.toBeInTheDocument();
+});

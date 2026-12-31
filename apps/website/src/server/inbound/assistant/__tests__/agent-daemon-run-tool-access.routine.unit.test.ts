@@ -90,7 +90,7 @@ test('the same missing write switch on a person\'s run (no routine marker) still
 test('an owner routine can run Antigravity without requesting additional access', async () => {
   const fake = fakeRun({ off: [], routine: true });
   const settings = assistantCliPermissions({ enabled: true });
-  const ports: RunPorts = { ...fake.ports, getAgentDef, readAssistantRunToolPolicy,
+  const ports: RunPorts = { ...fake.ports, getAgentDef: ({ id }) => getAgentDef({ id }), readAssistantRunToolPolicy,
     routeDeps: { ...fake.ports.routeDeps, ownerPrincipalId: Promise.resolve('owner'),
       settingsRepo: new InMemorySettingsRepo(), settingsUiTabsReady: Promise.resolve(),
       getEffective: async () => ({ sourceLayer: 'user', defVersion: 1,
