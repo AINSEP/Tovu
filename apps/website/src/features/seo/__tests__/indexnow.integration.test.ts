@@ -70,4 +70,27 @@ test("opt-in key, coalesced outbox, robots, access, removal, private DNS and tra
     await processOutbox({ outbox, bus, clock: later });
   }
   assert.equal(requests.length, 7, "one successful batch plus six attempts for the failing URL");
+
+  status = 403;
+  const warning = t.mock.method(console, "warn", () => {});
+  await publish("two");
+  await processOutbox({ outbox, bus, clock });
+  assert.equal(warning.mock.callCount(), 1);
+  const log = JSON.stringify(warning.mock.calls[0].arguments);
+  assert.match(log, /403/);
+  assert.ok(!log.includes(site.key));
+  const retryClock = createFakeClock({ startIso: clock.nowIso() });
+  retryClock.advanceMs(86_400_000);
+  assert.equal(await processOutbox({ outbox, bus, clock: retryClock }), 0);
+  assert.equal(requests.length, 8);
+
+  status = 429;
+  await publish("one");
+  await processOutbox({ outbox, bus, clock });
+  assert.equal(warning.mock.callCount(), 2);
+  const throttled = JSON.stringify(warning.mock.calls[1].arguments);
+  assert.match(throttled, /429/);
+  assert.ok(!throttled.includes(site.key));
+  assert.equal(await processOutbox({ outbox, bus, clock: retryClock }), 0);
+  assert.equal(requests.length, 9);
 });

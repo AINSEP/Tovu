@@ -1,3 +1,4 @@
+import { createServerLogger } from "#src/platform/observability/server-logger";
 import { createHash } from "node:crypto";
 import { lookup } from "node:dns/promises";
 import { isPrivateAddress } from "@jini-ai/platform/net";
@@ -11,6 +12,7 @@ import { publicContent } from "./public-content.js";
 
 export const indexNowNamespace = "site.indexnow";
 const eventName = "seo.indexnow.submit";
+const logger = createServerLogger({ event: eventName });
 type Site = { workspaceId: string; seoDeps: SeoHostBindings; seoReady: Promise<void>; settingsRepo: SettingsRepoPort };
 type Deps = Site & { postRepo: Pick<PostRepoPort, "listRevisions">; outbox: OutboxPort; bus: EventBusPort; idGen: { newId(): string } };
 type Change = { entryId: string; removedAt?: string };
@@ -79,7 +81,8 @@ async function submit(deps: Deps, changes: Change[], client: HttpClientPort, add
     url: "https://api.indexnow.org/indexnow", method: "POST", headers: { "content-type": "application/json" },
     body: JSON.stringify({ host, key, keyLocation, urlList }), idleTimeoutMs: 3000, totalDeadlineMs: 5000,
   }, { redirect: "error" });
-  if (response.status === 429 || response.status >= 500) throw new Error("IndexNow temporarily unavailable");
+  if (response.status >= 500) throw new Error("IndexNow temporarily unavailable");
+  if (response.status >= 400) logger.warn({ message: `IndexNow rejected the submission (HTTP ${response.status}).` });
 }
 
 async function resolveAddresses(host: string) {
