@@ -1,3 +1,4 @@
+import { copyUpdatePorts } from "../site-copy-update.js";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import type { composeAgentPluginBootstrap } from "./agent-plugin-bootstrap.js";
 import type { providerPluginBoot } from "./provider-identity.js";
@@ -34,6 +35,7 @@ export function configureSiteImports(
       // Wait for the new site to answer, so the import's "Open" link never points at a port still booting.
       startSite: async input => importSupervisor ? startLocalSiteWhenRunning({ supervisor: importSupervisor, name: input.name }) : { adminUrl: null, status: "stopped" },
     }, { tracker, observability, reporter,
+      copyUpdates: preview => copyUpdatePorts(routeDeps, resolvedSiteBinding.dir, preview),
       setupBase: "/api/admin/v1/workspaces/" + encodeURIComponent(workspaceId) + "/site-imports",
       report: ({ importId, status }) => console.info("[site-import]", importId, status) });
   }
