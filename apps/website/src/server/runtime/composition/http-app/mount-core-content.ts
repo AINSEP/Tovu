@@ -8,6 +8,7 @@ import { registerThemePreviewRefresh } from "../../../inbound/public-http/middle
 import { registerContentPostGetRoute } from "../../../inbound/public-http/routes/content/posts/get-by-slug.js";
 import { createCoreModule } from "../modules/core.js";
 import { createContentModule } from "../modules/content.js";
+import { createThemeBundlesModule } from "../modules/theme-bundles.js";
 import { createThemeHeldBackModule } from "../modules/theme-held-back.js";
 import { createPublishContentModule } from "../modules/publish-content.js";
 import type { CreateAppOptions } from "../create-app-options.js";
@@ -33,6 +34,7 @@ export function mountCoreContent({ app, routeDeps, errors, reporter }: ErrorBoun
   // A452: the Themes screen's "Held back on import" routes, right after content. Their path is
   // `held-back-themes`, so `themes/:themeId` (registered earlier) can never swallow them.
   mountRoutes({ app, errors, mod: createThemeHeldBackModule(routeDeps) });
+  mountRoutes({ app, errors, mod: createThemeBundlesModule(routeDeps) });
   registerContentPostGetRoute({ errors, app, deps: routeDeps });
 
   // Task 4 of the publish-content (Publish Content) feature (`ADS-memory/reports/

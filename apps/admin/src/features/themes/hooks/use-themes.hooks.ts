@@ -11,6 +11,10 @@ import { themeActivationFailure } from "../theme-activation-failure";
 import { defaultThemesPort } from "./themes-dependencies.hooks";
 import type { ThemesPort } from "./themes-port.hooks";
 import { subscribeThemePreviewRefresh } from "../theme-preview-refresh";
+import { tPlugins } from "@/lib/i18n-common";
+import { translateThemeBundle } from "../theme-bundle-i18n";
+import { defaultThemeBundlePort } from "./theme-bundle-dependencies.hooks";
+import { useThemeBundle, type ThemeBundleController } from "./use-theme-bundle.hooks";
 
 import { interpolate, type Translate } from '@jini-ai/core/text';
 /**
@@ -104,6 +108,9 @@ export interface ThemesController {
   /** "Moved … to Trash" after a successful delete, or `null`. */
   trashNotice?: string | null;
   dismissTrashNotice?: () => void;
+  /** The review a theme that needs plugins opens before it is switched on. Optional for the same
+   *  reason `rescanning` is; without it `activate` is the ordinary switch. */
+  bundle?: ThemeBundleController;
   /** Bound translator — `Themes.tsx`'s only source of UI copy; see this file's own header. */
   t: Translate;
 }
@@ -345,7 +352,19 @@ function presentationView({ data }: { data: Presentation | undefined }, _options
 export function useWiredThemes(): ThemesController {
   const locale = useAdminLocale();
   const t = (key: string): string => translateThemes({ locale: locale, key: key });
-  return useThemes({ port: defaultThemesPort, t });
+  const controller = useThemes({ port: defaultThemesPort, t });
+  const invalidate = useInvalidate();
+  const [checkError, setCheckError] = useState<string | null>(null);
+  const bundle = useThemeBundle({
+    port: defaultThemeBundlePort,
+    t: (key) => translateThemeBundle({ locale, key }),
+    tPlugins: (key) => tPlugins({ locale, key }),
+    activate: controller.activate,
+    onActivated: () => invalidate({ key: ["themes"] }),
+    onCheckFailed: ({ message }) => setCheckError(message),
+  });
+  // Every Activate goes through the plugin check; the grid's own busy state covers it.
+  return { ...controller, error: controller.error ?? checkError, busyTheme: bundle.busyTheme ?? controller.busyTheme, activate: bundle.requestActivate, bundle };
 }
 
 /**

@@ -163,7 +163,8 @@ function activationInputError(required: { error: unknown; routeDeps: SetActiveTh
  * Switch the active theme and report the previous one — `theme_set_active`'s body after its
  * permission check, exported so `theme_duplicate`'s `activate: true` (`duplicate-theme-tool.ts`)
  * switches through the exact same validation, preview refresh, and error shape instead of a copy.
- * Callers check `theme.set` first; this function performs no authorization.
+ * Callers check `theme.set` first; this function performs no authorization. `source` says who switched:
+ * the assistant (default) or a person on the Themes screen (`theme-bundles.ts`).
  *
  * With `themesDir` (the real site), the roster is synced with the folder first — a theme another
  * process created since boot is activatable — and the switch is verified afterwards
@@ -176,7 +177,7 @@ function activationInputError(required: { error: unknown; routeDeps: SetActiveTh
  */
 export async function applyActiveTheme(
   required: { routeDeps: SetActiveThemeToolDeps; themeId: string; actorId?: string },
-  _optional: Record<string, never> = {}
+  { source = "assistant" }: { source?: "assistant" | "admin" } = {}
 ): Promise<{ previousThemeId: string; activeThemeId: string }> {
   const { routeDeps, themeId } = required;
   if (routeDeps.themesDir) syncThemeRoster({ ...themeRosterPorts, themes: routeDeps.themes, themesDir: routeDeps.themesDir });
@@ -192,7 +193,7 @@ export async function applyActiveTheme(
         availableThemeIds: writableThemeIds(routeDeps, { requestedThemeId: themeId }),
       },
       input: { workspaceId: routeDeps.workspaceId, activeThemeId: themeId },
-    }, { actorId: required.actorId, source: "assistant", capture: false });
+    }, { actorId: required.actorId, source, capture: false });
     activeThemeId = result.settings.activeThemeId;
   } catch (err) {
     throw activationInputError({ error: err, routeDeps });
@@ -202,7 +203,7 @@ export async function applyActiveTheme(
     await verifyActiveThemeResolves({ deps: { ...routeDeps, themesDir: routeDeps.themesDir }, activeThemeId, previousThemeId });
   }
   if (previousThemeId !== activeThemeId) {
-    try { void routeDeps.tracker?.capture({ name: "theme_changed", userId: required.actorId ?? `system:${routeDeps.workspaceId}` }, { properties: { themeId: activeThemeId, source: "assistant" } }); }
+    try { void routeDeps.tracker?.capture({ name: "theme_changed", userId: required.actorId ?? `system:${routeDeps.workspaceId}` }, { properties: { themeId: activeThemeId, source } }); }
     catch { /* Capture follows verification and cannot fail the active-theme operation. */ }
   }
   return { previousThemeId, activeThemeId };
