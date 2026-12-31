@@ -1,3 +1,4 @@
+import { createDraft } from "../support/new-post.js";
 // @unrun: authored 2026-10-04 by an agent, NEVER EXECUTED; selectors and flows unverified.
 import path from "node:path";
 import type { APIRequestContext, Page } from "@playwright/test";
@@ -218,14 +219,12 @@ test.describe.serial("AW-7 Tier 2: Content Analyzer", () => {
     await page.goto("/admin/addons/plugins?tab=installed");
     await expect(page.getByRole("listitem", { name: "Content Analyzer" })).toBeVisible();
 
-    await page.goto("/admin/posts");
-    await page.getByRole("button", { name: "New Post" }).click();
-    await expect(page).toHaveURL(/\/admin\/posts\/[^/]+$/);
+    await createDraft(page);
     const editorUrl = page.url();
     await page.getByRole("textbox", { name: "Post title" }).fill("A reasonably long title for the analyzer to check");
     await page.locator('[data-agent-element="post-body"] .ProseMirror').click();
     await page.keyboard.type("An unsaved paragraph with enough words to count.");
-    const card = page.locator("section.content-analysis");
+    const card = page.getByRole("region", { name: "Content analysis", exact: true });
     let analyzeCalls = 0;
     page.on("request", (r) => {
       if (r.method() === "POST" && /\/plugins\/content-analyzer\/preview$/.test(new URL(r.url()).pathname)) analyzeCalls += 1;

@@ -1,3 +1,4 @@
+import { createDraft } from "../support/new-post.js";
 import { test, expect, type Locator, type Page } from "../support/bug-pin-fixtures.js";
 import { loginAsAdmin } from "../support/bug-pin-auth.js";
 import { WS_API } from "./_fixtures.js";
@@ -89,9 +90,7 @@ test("widget Select portals within the modal and consumes only its own Escape", 
   expect(created.status()).toBe(201);
   cleanup.track({ type: "widget", id: (await created.json()).widget.id });
   // Posts are created by New Post; /posts/new would look up a nonexistent post named "new".
-  await page.goto("/admin/posts");
-  await page.getByRole("button", { name: "New Post", exact: true }).click();
-  await expect(page).toHaveURL(/\/admin\/posts\/[^/]+$/);
+  await createDraft(page);
   const opener = page.getByRole("button", { name: "Embed", exact: true });
   await opener.click();
   await page.getByRole("menuitem", { name: "Widget…", exact: true }).click();

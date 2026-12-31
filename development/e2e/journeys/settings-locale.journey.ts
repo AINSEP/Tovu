@@ -1,3 +1,4 @@
+import { createDraft, openDraft } from "../support/new-post.js";
 // @unrun: authored 2026-10-04 by an agent, NEVER EXECUTED; selectors and flows unverified.
 import type { Page } from "@playwright/test";
 
@@ -56,7 +57,7 @@ test.afterEach(async ({ page }) => {
 });
 
 for (const { locale, overview, longLabel } of [
-  { locale: "de", overview: "Übersicht", longLabel: "Benachrichtigungen" },
+  { locale: "de", overview: "Übersicht", longLabel: "Rollen & Berechtigungen" },
   { locale: "hu", overview: "Áttekintés", longLabel: "Szerepkörök és jogosultságok" },
 ]) {
   test(`${locale}: long translated labels fit the expanded sidebar and no key screen scrolls sideways`, { tag: ["@unrun"] }, async ({ page }) => {
@@ -114,7 +115,7 @@ test("Arabic mobile navigation opens from inline start", async ({ page }) => {
   await setLocale(page, "ar");
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
-  const toggle = page.locator(".admin-topbar-toggle");
+  const toggle = page.locator('.admin-topbar-toggle[aria-controls="admin-sidebar"]');
   await toggle.click();
   const nav = page.locator(".cms-nav.is-open");
   await expect(nav).toBeVisible();
@@ -168,7 +169,7 @@ test.describe("phone width (390 px)", () => {
     await expect(page.getByRole("button", { name: "New Post" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Baseline draft post", exact: true })).toBeVisible();
     await expect(page).toHaveScreenshot("phone-posts-list.png");
-    await page.getByRole("button", { name: "New Post" }).click();
+    await openDraft(page);
     await expect(page.getByRole("textbox", { name: "Post title" })).toBeVisible();
     expect(await hasHorizontalScroll(page)).toBe(false);
     await expect(page).toHaveScreenshot("phone-post-editor.png", { mask: [page.getByLabel("URL slug")] });
@@ -186,9 +187,7 @@ test.describe("keyboard only", () => {
   registerKeyboardNavigationTests();
 
   test("a confirm dialog traps focus and Escape closes it without acting", { tag: ["@unrun"] }, async ({ page }) => {
-    await page.goto("/admin/posts");
-    await page.getByRole("button", { name: "New Post" }).click();
-    await expect(page).toHaveURL(/\/admin\/posts\/[^/]+$/);
+    await createDraft(page);
     const editorUrl = page.url();
     await page.getByRole("button", { name: "Delete" }).focus();
     await page.keyboard.press("Enter");
@@ -208,7 +207,7 @@ test.describe("keyboard only", () => {
   test("the post status select has an accessible name", { tag: ["@unrun"] }, async ({ page }) => {
     // INTENDED (likely bug today: only a data-agent label, no aria name).
     await page.goto("/admin/posts");
-    await page.getByRole("button", { name: "New Post" }).click();
+    await openDraft(page);
     const status = page.locator('[data-agent-element="post-status"]');
     await expect(status).toBeVisible();
     await expect(status).toHaveAccessibleName(/status/i);
@@ -250,8 +249,7 @@ function registerKeyboardNavigationTests() {
     const newPost = page.getByRole("button", { name: "New Post" });
     for (let i = 0; i < 80 && !(await newPost.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press("Tab");
     await expect(newPost).toBeFocused();
-    await page.keyboard.press("Enter");
-    await expect(page).toHaveURL(/\/admin\/posts\/[^/]+$/);
+    await openDraft(page, "keyboard");
     await expect(page.getByRole("textbox", { name: "Post title" })).toBeVisible();
   });
 }
