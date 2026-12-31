@@ -107,3 +107,12 @@ describe("permanent-delete owner grant translations", () => {
     expect(t({ locale: "de", key: "Select none" })).toBe("Keine auswählen");
   });
 });
+
+describe("Tools tab translations", () => {
+  it("translates the tab's title and caption in every shipped locale", () => {
+    for (const locale of Object.keys(AI_ASSISTANT_DICT)) for (const key of ["Tools", "What the assistant can use"]) {
+      expect(AI_ASSISTANT_DICT[locale][key], `${locale}: ${key}`).toBeTruthy();
+      expect(t({ locale, key })).not.toBe(key);
+    }
+  });
+});
