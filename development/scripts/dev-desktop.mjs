@@ -548,7 +548,7 @@ async function resolveAdminVite() {
  * no API there (or, with `npm run dev` also up, it is the WEB stack's API, not a desktop site's).
  */
 function startDesktopAdminVite(port, adminViteGone) {
-  start("admin vite", ["--prefix", "apps/admin", "run", "dev", "--", "--mode", "development"], {
+  start("admin vite", ["--prefix", "apps/admin", "run", "dev:proxy"], {
     cwd: REPO_ROOT,
     fatal: false,
     env: { TOVU_ADMIN_DEV_PORT: String(port) },

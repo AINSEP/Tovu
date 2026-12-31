@@ -8,7 +8,8 @@ import { fileURLToPath } from "node:url";
 // not `development/`'s.
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const ADMIN_ROOT = path.join(REPO_ROOT, "apps/admin");
-const ADMIN_VERSION = JSON.parse(readFileSync(path.join(ADMIN_ROOT, "package.json"), "utf8")).version;
+const adminPackage = JSON.parse(readFileSync(path.join(ADMIN_ROOT, "package.json"), "utf8"));
+const ADMIN_VERSION = adminPackage.version;
 const { resolveConfig } = await import(
   path.join(ADMIN_ROOT, "node_modules/vite/dist/node/index.js")
 );
@@ -105,7 +106,9 @@ test("the interactive dev document redirects only a top-level page on Vite's own
     const oldTarget = process.env.TOVU_API_URL;
     process.env.TOVU_API_URL = apiOrigin;
     try {
-      const config = await resolveAdminConfig({ mode: "tovu-dev", server: { port: 7852 } });
+      const mode = / --mode (\S+)/.exec(adminPackage.scripts.dev)?.[1];
+      assert.ok(mode, "the package dev command opts into the redirect");
+      const config = await resolveAdminConfig({ mode, server: { port: 7852 } });
       const plugin = config.plugins.find(({ name }) => name === "tovu:redirect-direct-admin");
       assert.ok(plugin, "the interactive dev config installs a redirect on its HTML entry");
       const [script] = plugin.transformIndexHtml("", { server: { config } });
@@ -134,6 +137,7 @@ test("the interactive dev document redirects only a top-level page on Vite's own
 });
 
 test("bare Vite keeps its HTML entry on the dev server", async () => {
+  assert.equal(adminPackage.scripts["dev:proxy"], "vite");
   const config = await resolveAdminConfig({ server: { port: 7852 } });
   assert.ok(!config.plugins.some(({ name }) => name === "tovu:redirect-direct-admin"));
 });
