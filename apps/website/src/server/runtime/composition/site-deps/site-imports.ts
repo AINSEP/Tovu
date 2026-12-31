@@ -36,6 +36,7 @@ export function configureSiteImports(
       startSite: async input => importSupervisor ? startLocalSiteWhenRunning({ supervisor: importSupervisor, name: input.name }) : { adminUrl: null, status: "stopped" },
     }, { tracker, observability, reporter,
       copyUpdates: preview => copyUpdatePorts(routeDeps, resolvedSiteBinding.dir, preview),
+      servedDir: resolvedSiteBinding.dir,
       setupBase: "/api/admin/v1/workspaces/" + encodeURIComponent(workspaceId) + "/site-imports",
       report: ({ importId, status }) => console.info("[site-import]", importId, status) });
   }

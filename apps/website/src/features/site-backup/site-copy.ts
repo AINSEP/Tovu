@@ -12,6 +12,8 @@ import type { SitesWorkspace } from "#src/platform/site-dir/sites-home";
 export interface CopyMatch {
   siteId: string;
   name: string;
+  /** The site this process serves: the only match its own session may update. */
+  current?: true;
 }
 export interface CopyChoices {
   matches: CopyMatch[];
@@ -32,16 +34,19 @@ async function candidateId(dir: string, marker: string | undefined, reporter: Re
   }
 }
 
-/** Read only candidate markers. listSites would also update the desktop catalog. */
-export async function matchingSites(workspace: SitesWorkspace, root: string, reporter: Reporter): Promise<CopyMatch[]> {
+/** Read only candidate markers. listSites would also update the desktop catalog.
+ * `servedDir` marks the match that this process serves; a one-shot command serves none. */
+export async function matchingSites(workspace: SitesWorkspace, root: string, reporter: Reporter, servedDir?: string): Promise<CopyMatch[]> {
   const source = readStagedSiteCopyId({ root });
   if (!source) return [];
+  const served = servedDir === undefined ? undefined : realpathSync(servedDir);
   const found = new Map<string, CopyMatch>();
   for (const dir of candidateSiteDirs({ workspace })) {
     const site = readSiteCandidate({ dir });
     if (!site) continue;
     if (await candidateId(dir, site.meta.sharedSiteId, reporter) !== source) continue;
-    found.set(realpathSync(dir), { siteId: site.meta.siteId, name: site.config.name });
+    const path = realpathSync(dir);
+    found.set(path, { siteId: site.meta.siteId, name: site.config.name, ...(path === served ? { current: true } : {}) });
   }
   return [...found.values()];
 }
