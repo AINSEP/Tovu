@@ -279,7 +279,7 @@ async function expectLivePageToolResult({ baseURL, OWNER_TEST_VALUE, OWNER_FIELD
     expect(resultText.includes(OWNER_FIELD_HANDLE), `expected the real handle in the tool result; got: ${resultText}`).toBe(true);
 }
 
-function registerPageControlLevels({ STATIC_SITE_TAB_PATH, CREDENTIALS_SECTION_HANDLE, TOKEN_FIELD_HANDLE, SAVE_BUTTON_HANDLE, OWNER_TEST_VALUE, OWNER_FIELD_HANDLE }: { STATIC_SITE_TAB_PATH: string; CREDENTIALS_SECTION_HANDLE: string; TOKEN_FIELD_HANDLE: string; SAVE_BUTTON_HANDLE: string; OWNER_TEST_VALUE: string; OWNER_FIELD_HANDLE: string }) {
+function registerPageControlLevels({ STATIC_SITE_TAB_PATH, CREDENTIALS_SECTION_HANDLE, TOKEN_FIELD_ID, SAVE_BUTTON_HANDLE, OWNER_TEST_VALUE, OWNER_FIELD_HANDLE }: { STATIC_SITE_TAB_PATH: string; CREDENTIALS_SECTION_HANDLE: string; TOKEN_FIELD_ID: string; SAVE_BUTTON_HANDLE: string; OWNER_TEST_VALUE: string; OWNER_FIELD_HANDLE: string }) {
 
   test("LEVEL 1: DOM page-driver mechanics work against the real rendered SPA — existence, current value, and a React-safe write", async ({ page }) => {
     await loginAsAdmin(page);
@@ -294,9 +294,13 @@ function registerPageControlLevels({ STATIC_SITE_TAB_PATH, CREDENTIALS_SECTION_H
     await expect(section, "the restored credentials-section region tag must render on a real client-rendered page").toBeVisible();
     await expect(section).toHaveAttribute("data-agent-role", "region");
 
-    const tokenField = page.locator(`[data-agent-element="${TOKEN_FIELD_HANDLE}"]`);
+    const tokenField = section.locator(`#${TOKEN_FIELD_ID}`);
     await expect(tokenField).toBeVisible();
-    await expect(tokenField).toHaveAttribute("data-agent-role", "field");
+    await expect(tokenField).toHaveAttribute("data-agent-private", "");
+    await expect(tokenField).not.toHaveAttribute("data-agent-element");
+    const owner = page.locator(`[data-agent-element="${OWNER_FIELD_HANDLE}"]`);
+    await expect(owner).toBeVisible();
+    await expect(owner).toHaveAttribute("data-agent-role", "field");
 
     const saveButton = page.locator(`[data-agent-element="${SAVE_BUTTON_HANDLE}"]`);
     await expect(saveButton).toBeVisible();
@@ -307,17 +311,17 @@ function registerPageControlLevels({ STATIC_SITE_TAB_PATH, CREDENTIALS_SECTION_H
 
     // ---- Read the current value the way `describeState()` reads it: `control.value`. ----
     const typedValue = "test-probe-typed-via-playwright-fill";
-    await tokenField.fill(typedValue);
-    const readBack = await tokenField.evaluate((el: HTMLInputElement) => el.value);
+    await owner.fill(typedValue);
+    const readBack = await owner.evaluate((el: HTMLInputElement) => el.value);
     expect(readBack, "reading .value after a real fill must return what was typed").toBe(typedValue);
-    await tokenField.fill("");
+    await owner.fill("");
     await expect(saveButton, "the driver write must start from blank React state").toBeDisabled();
 
     // ---- Write the way `dom-page-driver.ts`'s real `fill()` writes: through the prototype setter,
     // dispatching real `input`/`change` events — not a bare assignment, which the driver's own
     // source comments say React would silently ignore. Mirrors that function's exact technique. ----
     const driverWriteValue = "test-probe-written-via-prototype-setter-dance";
-    await tokenField.evaluate((el: HTMLInputElement, value: string) => {
+    await owner.evaluate((el: HTMLInputElement, value: string) => {
       const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
       if (setter) setter.call(el, value);
       else el.value = value;
@@ -325,20 +329,15 @@ function registerPageControlLevels({ STATIC_SITE_TAB_PATH, CREDENTIALS_SECTION_H
       el.dispatchEvent(new Event("change", { bubbles: true }));
     }, driverWriteValue);
 
-    // The DOM attribute changed immediately —
-    await expect(tokenField).toHaveValue(driverWriteValue);
-
-    // — but the decisive check is whether REACT's own state changed, not just the DOM. Give React a
-    // frame to re-render (mirrors the driver's own `settle()`, two animation frames), then check a
-    // state-DERIVED side effect: `publishCredentialRowReadyToSave` gates Save on a non-blank token,
-    // which is real React state (`row.token`), not the raw input's own value. If the prototype-setter
-    // write only touched the DOM and React never saw it, `row.token` stays "" and Save stays
-    // disabled regardless of what `.value` shows.
+    await expect(owner).toHaveValue(driverWriteValue);
+    // A sibling field change forces a controlled render. A DOM-only owner write reverts here.
+    // Only Playwright fills the private field with synthetic text. Never submit the credential.
+    await tokenField.fill("fixture-only");
+    await expect(saveButton).toBeEnabled();
     await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-    await expect(saveButton, "React's own state must have absorbed the driver-style write — Save should now be enabled").toBeEnabled();
-    // And the value must still be what was written — not reverted by a stale-render fight, and not
-    // silently cleared.
-    await expect(tokenField).toHaveValue(driverWriteValue);
+    await expect(owner).toHaveValue(driverWriteValue);
+    await tokenField.fill("");
+    await expect(saveButton).toBeDisabled();
   });
 
   test("LEVEL 2: the SSE bridge from browser to daemon attaches with a real bind token", async ({ page, request, baseURL }) => {
@@ -353,11 +352,11 @@ function registerPageControlLevels({ STATIC_SITE_TAB_PATH, CREDENTIALS_SECTION_H
 });
 }
 
-function registerPageControlSuite({ STATIC_SITE_TAB_PATH, CREDENTIALS_SECTION_HANDLE, TOKEN_FIELD_HANDLE, SAVE_BUTTON_HANDLE, OWNER_TEST_VALUE, OWNER_FIELD_HANDLE }: { STATIC_SITE_TAB_PATH: string; CREDENTIALS_SECTION_HANDLE: string; TOKEN_FIELD_HANDLE: string; SAVE_BUTTON_HANDLE: string; OWNER_TEST_VALUE: string; OWNER_FIELD_HANDLE: string }) {
+function registerPageControlSuite({ STATIC_SITE_TAB_PATH, CREDENTIALS_SECTION_HANDLE, TOKEN_FIELD_ID, SAVE_BUTTON_HANDLE, OWNER_TEST_VALUE, OWNER_FIELD_HANDLE }: { STATIC_SITE_TAB_PATH: string; CREDENTIALS_SECTION_HANDLE: string; TOKEN_FIELD_ID: string; SAVE_BUTTON_HANDLE: string; OWNER_TEST_VALUE: string; OWNER_FIELD_HANDLE: string }) {
 
 
 test.describe.serial("Agent page-control — live verification", () => {
-registerPageControlLevels({ STATIC_SITE_TAB_PATH, CREDENTIALS_SECTION_HANDLE, TOKEN_FIELD_HANDLE, SAVE_BUTTON_HANDLE, OWNER_TEST_VALUE, OWNER_FIELD_HANDLE });
+registerPageControlLevels({ STATIC_SITE_TAB_PATH, CREDENTIALS_SECTION_HANDLE, TOKEN_FIELD_ID, SAVE_BUTTON_HANDLE, OWNER_TEST_VALUE, OWNER_FIELD_HANDLE });
 });
 }
 
@@ -374,7 +373,7 @@ configurePageControlPins();
  * ## LEVEL 1 — the DOM page driver's exact mechanics, against the real rendered SPA
  *
  * Targets the Static Site tab's `deployment-static-site-credentials-section` region tag (the one
- * `StaticSiteTab.tsx` just had restored) and its `role: "field"` access-token input — the exact
+ * `StaticSiteTab.tsx` just had restored) and the public `role: "field"` owner input — the exact
  * handles a future repo picker would drive. Proves three things `@jini-ai/agentic`'s
  * `createDomPageDriver` (`dom-page-driver.ts`) would need to be true for a real client-rendered SPA,
  * using the driver's OWN documented techniques rather than a re-invented approximation:
@@ -387,8 +386,7 @@ configurePageControlPins();
  *    driver's own source comments call out by name ("React tracks the previous value on the node
  *    and ignores an input event whose value it believes it already has, so a plain `control.value =
  *    text` updates the DOM but leaves React state stale") — proven here by checking a REAL,
- *    state-derived side effect (`publishCredentialRowReadyToSave`'s Save-button gate) actually
- *    flips, not just that the attribute changed.
+ *    controlled render after the Save-button gate flips.
  *
  * ## LEVEL 2 — the SSE bridge, browser to daemon, with a real bind token
  *
@@ -407,7 +405,7 @@ configurePageControlPins();
 
 const STATIC_SITE_TAB_PATH = "/admin/deployment?tab=static-site";
 const CREDENTIALS_SECTION_HANDLE = "deployment-static-site-credentials-section";
-const TOKEN_FIELD_HANDLE = "deployment-static-site-credentials-token-github-pages";
+const TOKEN_FIELD_ID = "deployment-static-site-credentials-token-github-pages";
 const SAVE_BUTTON_HANDLE = "deployment-static-site-credentials-save-github-pages";
 // The exact field a future repo picker would replace — chosen for LEVEL 3 specifically because it
 // carries no secret (no `type="password"`, no suspicious name), so a real value can be asserted on
@@ -415,6 +413,6 @@ const SAVE_BUTTON_HANDLE = "deployment-static-site-credentials-save-github-pages
 // deterministically elsewhere — see this file's own report appendix for that result).
 const OWNER_FIELD_HANDLE = "deployment-static-site-publish-owner";
 const OWNER_TEST_VALUE = "octocat-live-verification-probe";
-registerPageControlSuite({ STATIC_SITE_TAB_PATH, CREDENTIALS_SECTION_HANDLE, TOKEN_FIELD_HANDLE, SAVE_BUTTON_HANDLE, OWNER_TEST_VALUE, OWNER_FIELD_HANDLE });
+registerPageControlSuite({ STATIC_SITE_TAB_PATH, CREDENTIALS_SECTION_HANDLE, TOKEN_FIELD_ID, SAVE_BUTTON_HANDLE, OWNER_TEST_VALUE, OWNER_FIELD_HANDLE });
 });
 }

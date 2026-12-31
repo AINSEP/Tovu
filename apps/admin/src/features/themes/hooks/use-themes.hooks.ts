@@ -1,3 +1,4 @@
+import { themeRequestError } from "../theme-request-error";
 import { useFetchQuery, useFetchMutation, useCachedLoader, useInvalidate } from "@jini-ai/ui/fetch-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -122,7 +123,7 @@ function useThemesPresentation({ port, t }: { port: ThemesDependencies["port"]; 
     try { return await port.getPresentation(); }
     catch (error) {
       if (error instanceof Error) throw error;
-      throw new Error(t("failed to load themes"));
+      throw new Error(themeRequestError({ error, key: "failed to load themes", t }), { cause: error });
     }
   }, [port, t]);
   const query = useFetchQuery({ key, fetch: fetchPresentation }, { staleTime: 0 });
@@ -162,7 +163,7 @@ function useThemeRescan({ port, t, write, loader, setError }: ThemeWriteContext)
       setRescanNotice(describeRescan(r, { t }));
       setRescanHasDuplicates(r.duplicateIds.length > 0);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t("failed to rescan themes"));
+      setError(themeRequestError({ error: e, key: "failed to rescan themes", t: t }));
     } finally {
       setRescanning(false);
     }
@@ -193,7 +194,7 @@ function useThemeDuplicate({ port, t, write, loader, setError, themeNames }: The
       loader.replace({ value: await loader.load() });
       setDuplicateNotice(interpolate({ template: t("Duplicated as \"{name}\""), vars: { name: r.theme.name } }));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t("failed to duplicate theme"));
+      setError(themeRequestError({ error: e, key: "failed to duplicate theme", t: t }));
     } finally {
       duplicatingRef.current = false;
       setDuplicatingTheme(null);
@@ -222,7 +223,7 @@ function useThemeTrash({ port, t, write, loader, setError, themeNames }: ThemeWr
       loader.replace({ value: await loader.load() });
       setTrashNotice(interpolate({ template: t("Moved \"{name}\" to Trash"), vars: { name } }));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t("failed to delete theme"));
+      setError(themeRequestError({ error: e, key: "failed to delete theme", t: t }));
     } finally {
       setTrashingTheme(null);
     }

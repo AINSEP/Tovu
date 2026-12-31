@@ -680,7 +680,7 @@ function armQuitSignals(): void {
 function registerAppWideIpc(): void {
   const shellUrl = pathToFileURL(SITES_RENDERER_PATH).href;
   registerAppWideIpcWith({ shellUrl, desktopReporter, desktopSiteUi, recoverDesktopWindow, isShellPage, openSitesHomeWindows, saveMaximumLiveSiteViews, siteThemePreviews,
-    storageSheetDeps: () => desktopStorageSheetDeps({ shellUrl, payloadRoot: PAYLOAD_ROOT, cliMode: resolveCliMode, desktopReporter,
+    storageSheetDeps: () => desktopStorageSheetDeps({ runningLease: ({ dir }) => sharedSites.running({ path: dir }).peek({}), shellUrl, payloadRoot: PAYLOAD_ROOT, cliMode: resolveCliMode, desktopReporter,
       storage: { desktopPartitions, desktopRetirement, cacheMeasure }, openSites, siteTransitions, serializer }) });
 }
 

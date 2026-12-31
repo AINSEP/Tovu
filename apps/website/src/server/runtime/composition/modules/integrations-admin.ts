@@ -1,3 +1,6 @@
+import { eventDirectory } from "#src/features/webhooks/event-directory";
+import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
+import { authorizeIntegrations } from "@jini-ai/cms/admin-http/routes/integrations/shared";
 import { trashWebhookSubscription } from "#src/features/webhooks/webhook-trash";
 import { getAuthedPrincipal } from "#src/server/inbound/admin-http/admin-request-auth";
 import { adminRouteMountOptions, adminRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
@@ -143,6 +146,7 @@ export function createIntegrationsAdminModule(deps: IntegrationsRouteDeps): Serv
     name: "integrations-admin",
     registerRoutes: ({ app, errors }, _options = {}) => {
       registerAdminIntegrationsListRoute({ app, deps, errors });
+      mountAdminJsonRoute({ app, errors, spec: eventsRoute, deps: adminRoutePortDeps({ deps }) }, adminRouteMountOptions({ operation: "routes/integrations/events", authorization: "direct" }));
       registerAdminIntegrationsCreateRoute({ app, deps, errors });
       registerAdminIntegrationsPauseRoute({ app, deps, errors });
       registerAdminIntegrationsDeleteRoute({ app, deps, errors });
@@ -150,3 +154,13 @@ export function createIntegrationsAdminModule(deps: IntegrationsRouteDeps): Serv
     },
   };
 }
+
+export const eventsRoute = defineJsonRoute<{ query: string }, ReturnType<typeof eventDirectory>, { workspaceId: string }, unknown>({
+  method: "get",
+  path: "/api/admin/v1/workspaces/:workspaceId/integrations/events",
+  parse: raw => ok({ value: { query: typeof raw.query.q === "string" ? raw.query.q : "" } }),
+  handle: async ({ input, authorize }) => {
+    await authorizeIntegrations({ authorize });
+    return ok({ value: eventDirectory(input.query) });
+  },
+});

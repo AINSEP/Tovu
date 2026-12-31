@@ -1,3 +1,5 @@
+import { installOfflineChatInventory } from "../support/offline-chat.js";
+import { createDraft } from "../support/new-post.js";
 // Todo 11: original bug pins consolidated by area. Browser execution is pending.
 import { test } from "../support/bug-pin-fixtures.js";
 import { PUBLIC_URL as PIN_PUBLIC_URL } from "../support/bug-pin-fixtures.js";
@@ -278,6 +280,7 @@ const SEND_BUTTON_SELECTOR = "button.jini-composer-send";
 
 test.describe("admin chat FAB does not intercept the composer's send button (Bug 5)", () => {
   test("at desktop width, with the dock open, the send button is fully clickable and unobstructed", async ({ page }) => {
+    await installOfflineChatInventory(page);
     await loginAsAdmin(page);
     await keepOpenDockFabVisible({ page });
 
@@ -690,7 +693,7 @@ function registerThemesScrollPin({ PROBE_ID }: { PROBE_ID: string }) {
     await loginAsAdmin(page);
     await page.goto("/admin/themes");
     await expect(page.locator(".jini-admin-content").first()).toBeVisible();
-    await expect(page.locator(".tab-bar").first()).toBeVisible();
+    await expect(page.locator("#main-content").getByRole("tablist").first()).toBeVisible();
 
     const probeTop = await injectVisuallyHiddenProbe(page, PROBE_ID);
     expect(probeTop).toBeGreaterThan(page.viewportSize()!.height);
@@ -785,10 +788,10 @@ async function seedFlatParityTaxonomy({ page }: { page: Page }) {
   await page.getByRole("button", { name: "New taxonomy" }).click();
   await page.getByLabel("New taxonomy").fill("Category");
   await page.getByRole("button", { name: "Create taxonomy" }).click();
-  await page.locator(".settings-namespace-group", { hasText: "Category" }).waitFor({ state: "visible", timeout: 10_000 });
+  await page.locator(".jini-settings-namespace-group", { hasText: "Category" }).waitFor({ state: "visible", timeout: 10_000 });
 
   // Two flat terms.
-  const categoryGroup = page.locator(".settings-namespace-group", { hasText: "Category" });
+  const categoryGroup = page.locator(".jini-settings-namespace-group", { hasText: "Category" });
   for (const term of ["News", "Guides"]) {
     await categoryGroup.getByRole("button", { name: "+ Add term" }).click();
     await categoryGroup.getByPlaceholder("Term name").fill(term);
@@ -801,9 +804,9 @@ async function seedFlatParityTaxonomy({ page }: { page: Page }) {
   await page.getByLabel("New taxonomy").fill("Topic");
   await page.getByRole("checkbox", { name: "Hierarchical" }).check();
   await page.getByRole("button", { name: "Create taxonomy" }).click();
-  await page.locator(".settings-namespace-group", { hasText: "Topic" }).waitFor({ state: "visible", timeout: 10_000 });
+  await page.locator(".jini-settings-namespace-group", { hasText: "Topic" }).waitFor({ state: "visible", timeout: 10_000 });
 
-  const topicGroup = page.locator(".settings-namespace-group", { hasText: "Topic" });
+  const topicGroup = page.locator(".jini-settings-namespace-group", { hasText: "Topic" });
   await topicGroup.getByRole("button", { name: "+ Add term" }).click();
   await topicGroup.getByPlaceholder("Term name").fill("Engineering");
   await topicGroup.getByRole("button", { name: "Add term" }).click();
@@ -872,7 +875,7 @@ function registerParityTaxonomyPins({ shoot }: { shoot: ReturnType<typeof create
     // SPEC-044 moved Workspace into Settings; the legacy route redirects and omits its old h1.
     await expect(page).toHaveURL(/\/admin\/settings\?tab=workspace$/, { timeout: 10_000 });
     await expect(page.getByRole("button", { name: "Workspace", exact: true })).toHaveAttribute("aria-pressed", "true", { timeout: 10_000 });
-    await expect(page.locator(".workspace-page").getByLabel("Name", { exact: true })).toBeVisible({ timeout: 10_000 });
+    await expect(page.locator(".jini-workspace-page").getByLabel("Name", { exact: true })).toBeVisible({ timeout: 10_000 });
     await shoot(page, "03-workspace");
   });
 
@@ -881,13 +884,13 @@ function registerParityTaxonomyPins({ shoot }: { shoot: ReturnType<typeof create
     await seedParityTaxonomies(page);
     await page.goto("/admin/taxonomy");
     await expect(page.getByRole("heading", { name: "Categories & Tags", exact: true })).toBeVisible({ timeout: 10_000 });
-    await page.locator(".settings-namespace-group", { hasText: "Topic" }).waitFor({ state: "visible", timeout: 10_000 });
+    await page.locator(".jini-settings-namespace-group", { hasText: "Topic" }).waitFor({ state: "visible", timeout: 10_000 });
     await shoot(page, "04-taxonomy");
 
     // Also capture the term detail panel open (the two-pane state), since that's a second layout
     // the owner would actually see, not just the list-only resting state.
     await page.getByText("Backend", { exact: true }).click();
-    await page.locator(".settings-detail-panel").waitFor({ state: "visible", timeout: 10_000 });
+    await page.locator(".jini-settings-detail-panel").waitFor({ state: "visible", timeout: 10_000 });
     await shoot(page, "04b-taxonomy-detail-open");
   });
 
@@ -905,7 +908,7 @@ function registerParityMenuPin({ shoot }: { shoot: ReturnType<typeof createParit
   test("captures Menus (control)", async ({ page }) => {
     await loginAsAdmin(page);
     await page.goto("/admin/menus");
-    await page.locator(".page-title", { hasText: "Menus" }).waitFor({ state: "visible" });
+    await page.getByRole("heading", { name: "Menus", exact: true }).waitFor({ state: "visible" });
     await shoot(page, "06-menus");
   });
 }
@@ -997,9 +1000,7 @@ async function openExpandedPostPreview({ page }: { page: Page }) {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await loginAsAdmin(page);
   await keepOpenDockFabVisible({ page });
-  await page.goto("/admin/posts", { waitUntil: "domcontentloaded" });
-  await page.getByRole("button", { name: "New Post" }).click();
-  await expect(page).toHaveURL(/\/admin\/posts\/[^/]+$/);
+  await createDraft(page);
 
   const fab = page.locator(".chat-fab");
   const dock = page.locator(".admin-chat-dock");
@@ -1020,7 +1021,7 @@ async function openExpandedPostPreview({ page }: { page: Page }) {
     if (!surface || !shell || !frame || !iframe) return false;
     const panelHeight = element.getBoundingClientRect().height;
     const surfaceHeight = surface.getBoundingClientRect().height;
-    const notice = element.querySelector(".editor-preview-notice");
+    const notice = shell.querySelector(".editor-preview-note");
     const noticeStyle = notice && getComputedStyle(notice);
     const noticeHeight = notice && noticeStyle ? notice.getBoundingClientRect().height
       + parseFloat(noticeStyle.marginTop) + parseFloat(noticeStyle.marginBottom) : 0;
@@ -1028,7 +1029,7 @@ async function openExpandedPostPreview({ page }: { page: Page }) {
     const frameHeight = frame.getBoundingClientRect().height;
     const iframeHeight = iframe.getBoundingClientRect().height;
     return panelHeight > 300 && surfaceHeight >= panelHeight - 2
-      && shellHeight >= surfaceHeight - noticeHeight - 2 && frameHeight >= shellHeight - 2
+      && shellHeight >= surfaceHeight - 2 && frameHeight >= shellHeight - noticeHeight - 2
       && iframeHeight >= frameHeight - 2;
   })).toBe(true);
   return { page, fab, dock, expanded };
@@ -1362,7 +1363,7 @@ function registerConnectionPoolPins({ SCREENS, holdExtraConnections, EXTRA_HELD_
       const navLink = page.locator("nav").first().getByRole("link", { name: screen.navLabel, exact: true });
       await navLink.click();
 
-      const errorNotice = page.locator(".notice.error");
+      const errorNotice = page.getByRole("main").getByText("The Tovu API did not respond within 60s");
       await expect(errorNotice).toBeVisible({ timeout: 75_000 });
       await expect(errorNotice).toContainText("The Tovu API did not respond within 60s");
 
@@ -1596,10 +1597,10 @@ function registerAuthenticationHeaderPin() {
     // Authentication.tsx records the owner's "take Authentication out of the UI card" request.
     // The visible heading belongs to the page now; the shell's duplicate stays hidden.
     await gotoSection(page, "/admin/authentication");
-    const header = page.locator(".page-header");
-    await expect(header.locator(".page-kicker")).toHaveText("People");
+    const header = page.locator(".jini-page-header");
+    await expect(header.locator(".jini-page-kicker")).toHaveText("People");
     await expect(header.getByRole("heading", { name: "Authentication", exact: true })).toBeVisible();
-    await expect(header.locator(".page-description")).toHaveText("Review current sign-in support and future provider requirements.");
+    await expect(header.locator(".jini-page-description")).toHaveText("Review current sign-in support and future provider requirements.");
     const dialog = page.locator(".jini-tabbed-dialog");
     await expect(dialog.locator(".jini-tabbed-dialog-head")).toBeHidden();
     const tabs = dialog.locator(".jini-tabbed-dialog-sidebar");
@@ -1742,7 +1743,7 @@ test("MCP Remove and Tools dialogs contain native Tab navigation and Escape dele
     await expect(dialog).toBeVisible();
     if (modal === "Tools") {
       await expect(dialog.getByText("This server advertises no tools.", { exact: true })).toBeVisible();
-      await expect(dialog.locator(".external-mcp-tool-refresh")).toBeEnabled();
+      await expect(dialog.locator(".jini-external-mcp-tool-refresh")).toBeEnabled();
     }
     const controls = dialog.locator("button:not([disabled]), input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex='0']");
     expect(await controls.count()).toBeGreaterThanOrEqual(2);

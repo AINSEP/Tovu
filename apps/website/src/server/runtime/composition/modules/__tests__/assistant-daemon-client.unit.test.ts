@@ -613,7 +613,7 @@ test("a failed start keeps its specific advice when the desktop also reports a l
     details: { failure: {
       message: "The assistant did not start in time.",
       action: "Restart the site. If it fails again, copy the error ID and report the problem.",
-      step: "Start the assistant", cause: "The error ID identifies the server report.",
+      errorId, step: "Start the assistant", cause: "The error ID identifies the server report.",
     } },
   });
 });

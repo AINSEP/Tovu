@@ -1,3 +1,5 @@
+import { statfs } from "node:fs/promises";
+import { dirname } from "node:path";
 import { registerAuthRoutes, registerMcpConnectionRoute, requireAdminSession, setPathScopedSession, type AuthRouteOptions } from "#src/server/inbound/admin-http/dev-auth";
 import { closeAssistantLiveChats } from "./assistant-daemon-client.js";
 import { registerSignInHandoffRoutes } from "#src/server/inbound/admin-http/sign-in-handoff";
@@ -66,10 +68,16 @@ export function createCoreModule({ deps, errors }: { deps: RouteDeps; errors: Ro
     registerRoutes: ({ app }, _options = {}) => {
       registerHealthRoute({ errors, app });
       mountPublicJsonRoute({ errors, app, spec: healthzRoute, deps: {}, failure: { operation: "ops:healthz", visitorError: "The server couldn’t answer the health check." } });
-      registerReadyzRoute({ app }, { databaseReadable: createDatabaseProbe(
-        { read: () => deps.workspaceRepo.findById({ id: deps.workspaceId }) },
-        { reportError: ({ error }) => { console.error("[readyz] database read failed", describeErrorForLog({ err: error })); } },
-      ) });
+      registerReadyzRoute({ app }, {
+        freeDiskBytes: async () => {
+          const { bavail, bsize } = await statfs(dirname(deps.siteStoragePaths.contentDbPath));
+          return bavail * bsize;
+        },
+        databaseReadable: createDatabaseProbe(
+          { read: () => deps.workspaceRepo.findById({ id: deps.workspaceId }) },
+          { reportError: ({ error }) => { console.error("[readyz] database read failed", describeErrorForLog({ err: error })); } },
+        ),
+      });
 
       // Unauthenticated by design and deliberately NOT under `/api/admin`: a source that has not
       // yet proved possession has no credential to present. See `handshake.ts`'s own header for

@@ -80,11 +80,42 @@ test('the status tool says whether a payment provider is set up, by name, withou
   const read = async (configured: boolean) => {
     const f = await fixture(t, { active: false, configured });
     const tool = f.runtime().commerce.toolRegistrations({ authorize, askHuman }).find(item => item.descriptor.id === 'commerce_get_status')!;
-    return await tool.handler({ ...context, input: {} }) as { providers: { displayName: string }[]; paymentProvider: unknown };
+    return await tool.handler({ ...context, input: {} }) as { providers: { displayName: string }[]; paymentProvider: unknown; paymentProviders: unknown };
   };
-  assert.deepEqual((await read(false)).paymentProvider, { configured: false, provider: null });
+  const unset = await read(false);
+  assert.deepEqual(unset.paymentProvider, { configured: false, provider: null });
+  const available = { name: 'Stripe', installed: false, configured: false };
+  assert.deepEqual(unset.paymentProviders, [
+    { name: unset.providers[0]!.displayName, installed: true, configured: false }, available,
+  ]);
   const set = await read(true);
+  assert.deepEqual(set.paymentProviders, [
+    { name: set.providers[0]!.displayName, installed: true, configured: true }, available,
+  ]);
   assert.deepEqual(set.paymentProvider, { configured: true, provider: set.providers[0]!.displayName });
+});
+
+test('status counts a disabled payment plugin once and keeps the saved choice if discovery fails', async t => {
+  const f = await fixture(t, { active: false });
+  await f.stop();
+  let unavailable = false;
+  const runtime = f.boot({ providers: { ...f.ports.providers, installedPayments: async () => {
+    if (unavailable) throw new Error('discovery unavailable');
+    return [{ pluginId: 'payments-stripe', id: 'stripe', name: 'Stripe' }];
+  } } });
+  const tool = runtime.commerce.toolRegistrations({ authorize, askHuman }).find(item => item.descriptor.id === 'commerce_get_status')!;
+  const read = async () => await tool.handler({ ...context, input: {} }) as {
+    providers: { displayName: string }[]; paymentProvider: unknown; paymentProviders?: unknown;
+  };
+  const status = await read();
+  assert.deepEqual(status.paymentProviders, [
+    { name: status.providers[0]!.displayName, installed: true, configured: true },
+    { name: 'Stripe', installed: true, configured: false },
+  ]);
+  unavailable = true;
+  const degraded = await read();
+  assert.deepEqual(degraded.paymentProvider, status.paymentProvider);
+  assert.equal(degraded.paymentProviders, undefined);
 });
 
 test('the real dormant runtime registers four tools and resolution refuses before absent-table storage', async t => {

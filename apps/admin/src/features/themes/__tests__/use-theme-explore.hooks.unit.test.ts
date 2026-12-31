@@ -1108,7 +1108,7 @@ describe("useThemeExplore — initial load failure", () => {
     port.getThemeDetail = () => Promise.reject("nope");
     const { result } = renderHook(() => useThemeExplore({ themeId: "ghost", dependencies: { port, t: (k) => k } }));
 
-    await waitFor(() => expect(result.current.error).toBe("failed to load theme"));
+    await waitFor(() => expect(result.current.error).toBe("The theme did not load. No details were returned. Check your connection to the site."));
   });
 
   it("surfaces a 'not a page or file' toast when a requested ?page=/?file= misses, without failing the load", async () => {
@@ -1289,7 +1289,7 @@ describe("useThemeExplore — file-content effect failure", () => {
     port.getThemeFile = () => Promise.reject("nope");
     const { result } = renderHook(() => useThemeExplore({ themeId: "basic", dependencies: { port, t: (k) => k } }));
 
-    await waitFor(() => expect(result.current.error).toBe("failed to read file"));
+    await waitFor(() => expect(result.current.error).toBe("The file did not open. No details were returned. Check your connection to the site."));
   });
 
   it("drops a stale FAILED getThemeFile response for a selection the operator has already navigated away from", async () => {
@@ -1438,7 +1438,7 @@ describe("useThemeExplore — save", () => {
       await result.current.save();
     });
 
-    expect(result.current.error).toBe("failed to save file");
+    expect(result.current.error).toBe("The site did not confirm saving the file. No details were returned. Check your connection to the site.");
   });
 
   it("does not write the previous file's buffer into a newly selected file whose read failed", async () => {
@@ -1730,7 +1730,7 @@ describe("useThemeExplore — reset", () => {
       await result.current.reset();
     });
 
-    expect(result.current.error).toBe("failed to reset file");
+    expect(result.current.error).toBe("The site did not confirm resetting the file. No details were returned. Check your connection to the site.");
   });
 });
 
@@ -1907,7 +1907,7 @@ describe("useThemeExplore — modified state after Save and Reset", () => {
       await result.current.reset();
     });
 
-    expect(result.current.error).toBe("failed to refresh file list");
+    expect(result.current.error).toBe("The file list did not refresh. No details were returned. Check your connection to the site.");
     expect(result.current.notice).toBe("Reset pages/index.html to the original");
     expect(result.current.resetting).toBe(false);
   });
@@ -2145,7 +2145,7 @@ describe("useThemeExplore — a failed re-read after a successful Delete, Copy o
     });
 
     expect(result.current.notice).toBe("Copied to css/a-1.css");
-    expect(result.current.error).toBe("failed to refresh file list");
+    expect(result.current.error).toBe("The file list did not refresh. No details were returned. Check your connection to the site.");
   });
 
   it("Rename: the notice says Renamed and the read failure is its own error", async () => {
@@ -2215,7 +2215,7 @@ describe("useThemeExplore — performRename failure and the non-selected-file te
       result.current.commitRename();
     });
 
-    await waitFor(() => expect(result.current.error).toBe("failed to rename file"));
+    await waitFor(() => expect(result.current.error).toBe("The site did not confirm renaming the file. No details were returned. Check your connection to the site."));
   });
 
   it("updates selection to the new path when the renamed file WAS the one open", async () => {
@@ -2449,7 +2449,7 @@ describe("useThemeExplore — copyFile failure", () => {
       await result.current.copyFile("pages/about.html");
     });
 
-    expect(result.current.error).toBe("failed to copy file");
+    expect(result.current.error).toBe("The site did not confirm copying the file. No details were returned. Check your connection to the site.");
   });
 });
 
@@ -2503,7 +2503,7 @@ describe("useThemeExplore — confirmDelete failure, non-Error rejection", () =>
       await result.current.confirmDelete();
     });
 
-    expect(result.current.error).toBe("failed to delete file");
+    expect(result.current.error).toBe("The site did not confirm deleting the file. No details were returned. Check your connection to the site.");
   });
 });
 
@@ -2554,7 +2554,7 @@ describe("useThemeExplore — setPagePublished, the remaining notice/error branc
       await result.current.setPagePublished(false);
     });
 
-    expect(result.current.error).toBe("failed to update publish state");
+    expect(result.current.error).toBe("The site did not confirm the publishing change. No details were returned. Check your connection to the site.");
   });
 });
 
@@ -3934,7 +3934,7 @@ describe("useThemeExplore — content refresh bus (agent writes while Explore is
 
     act(() => publishContentRefresh());
 
-    await waitFor(() => expect(result.current.error).toBe("failed to read file"));
+    await waitFor(() => expect(result.current.error).toBe("The file did not open. No details were returned. Check your connection to the site."));
   });
 
   it("reports a failed read shared by two overlapping refreshes", async () => {
@@ -4195,7 +4195,7 @@ describe("useThemeExplore — toasts go through t()", () => {
         p.putThemeFile = () => Promise.reject("nope");
       },
       (c) => c.save(),
-      "«failed to save file»",
+      "«failed to save file». «No details were returned. Check your connection to the site.»",
     ],
     [
       "reset",
@@ -4203,7 +4203,7 @@ describe("useThemeExplore — toasts go through t()", () => {
         p.resetThemeFile = () => Promise.reject("nope");
       },
       (c) => c.reset(),
-      "«failed to reset file»",
+      "«failed to reset file». «No details were returned. Check your connection to the site.»",
     ],
     [
       "copy",
@@ -4211,7 +4211,7 @@ describe("useThemeExplore — toasts go through t()", () => {
         p.copyThemeFile = () => Promise.reject("nope");
       },
       (c) => c.copyFile(CSS),
-      "«failed to copy file»",
+      "«failed to copy file». «No details were returned. Check your connection to the site.»",
     ],
     [
       "publish",
@@ -4219,7 +4219,7 @@ describe("useThemeExplore — toasts go through t()", () => {
         p.setPagePublished = () => Promise.reject("nope");
       },
       (c) => c.setPagePublished(false),
-      "«failed to update publish state»",
+      "«failed to update publish state». «No details were returned. Check your connection to the site.»",
     ],
     [
       "post-save refresh",
@@ -4227,7 +4227,7 @@ describe("useThemeExplore — toasts go through t()", () => {
         p.getThemeDetail = () => Promise.reject("nope");
       },
       (c) => c.save(),
-      "«failed to refresh file list»",
+      "«failed to refresh file list». «No details were returned. Check your connection to the site.»",
     ],
   ])("translates the generic %s failure", async (_name, arrange, run, expected) => {
     const port = toastPort();
@@ -4250,25 +4250,25 @@ describe("useThemeExplore — toasts go through t()", () => {
     act(() => result.current.startRename(CSS));
     act(() => result.current.setRenameDraft("site.css"));
     act(() => result.current.commitRename());
-    await waitFor(() => expect(result.current.error).toBe("«failed to rename file»"));
+    await waitFor(() => expect(result.current.error).toBe("«failed to rename file». «No details were returned. Check your connection to the site.»"));
 
     act(() => result.current.openDeleteConfirm(CSS));
     await act(async () => {
       await result.current.confirmDelete();
     });
-    expect(result.current.error).toBe("«failed to delete file»");
+    expect(result.current.error).toBe("«failed to delete file». «No details were returned. Check your connection to the site.»");
   });
 
   it("translates the generic load and read failures", async () => {
     const loadPort = toastPort();
     loadPort.getThemeDetail = () => Promise.reject("nope");
     const load = renderHook(() => useThemeExplore({ themeId: "basic", dependencies: { port: loadPort, t: marked } }));
-    await waitFor(() => expect(load.result.current.error).toBe("«failed to load theme»"));
+    await waitFor(() => expect(load.result.current.error).toBe("«failed to load theme». «No details were returned. Check your connection to the site.»"));
 
     const readPort = toastPort();
     readPort.getThemeFile = () => Promise.reject("nope");
     const read = renderHook(() => useThemeExplore({ themeId: "basic", dependencies: { port: readPort, t: marked } }));
-    await waitFor(() => expect(read.result.current.error).toBe("«failed to read file»"));
+    await waitFor(() => expect(read.result.current.error).toBe("«failed to read file». «No details were returned. Check your connection to the site.»"));
   });
 });
 
@@ -4396,7 +4396,7 @@ describe("useThemeExplore — save as original (owner 2026-10-08)", () => {
     await act(async () => {
       await result.current.saveOriginal();
     });
-    expect(result.current.error).toBe("failed to save the original");
+    expect(result.current.error).toBe("The site did not confirm saving the original. No details were returned. Check your connection to the site.");
   });
 
   it("reports a failed re-read without calling the save a failure", async () => {

@@ -1,3 +1,5 @@
+import { syncBuiltinESMExports } from "node:module";
+import fs from "node:fs/promises";
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -210,4 +212,39 @@ test("folder forms without a method use GET for exported pages under a base path
   const folder = await disableServerForms({ report: reportFor({ outputDir }, { data }) });
   assert.equal(await readFile(path.join(outputDir, "index.html"), "utf8"), data);
   assert.deepEqual(folder.droppedReferences, []);
+});
+
+test("a short disk write preserves the last complete export until retry", async t => {
+  const outputDir = await mkdtemp(path.join(tmpdir(), "static-short-write-"));
+  t.after(() => rm(outputDir, { recursive: true, force: true }));
+  const file = path.join(outputDir, "index.html");
+  await writeFile(file, html);
+  const report = reportFor({ outputDir });
+  const original = fs.writeFile;
+  const write = t.mock.method(fs, "writeFile", async (target: string) => {
+    await original(target, "partial");
+    throw new Error("disk full");
+  });
+  const open = fs.open;
+  const opened = t.mock.method(fs, "open", async (...args: Parameters<typeof open>) => {
+    const handle = await open(...args);
+    const writeBytes = handle.writeFile.bind(handle);
+    t.mock.method(handle, "writeFile", async () => {
+      await writeBytes("partial");
+      throw new Error("disk full");
+    });
+    return handle;
+  });
+  syncBuiltinESMExports();
+  try {
+    await assert.rejects(disableServerForms({ report }), /disk full/);
+  } finally {
+    opened.mock.restore();
+    write.mock.restore();
+    syncBuiltinESMExports();
+  }
+  assert.equal(await readFile(file, "utf8"), html);
+  assert.deepEqual(await fs.readdir(outputDir), ["index.html"]);
+  const retry = await disableServerForms({ report });
+  assert.equal(await readFile(file, "utf8"), retry.routes.succeeded[0]?.data);
 });

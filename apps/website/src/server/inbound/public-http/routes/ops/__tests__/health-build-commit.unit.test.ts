@@ -24,3 +24,17 @@ test("readiness reports the full packaged commit when one is available", async (
     assert.deepEqual(await response.json(), { ready: true });
   }
 });
+
+test("disk space is advisory even when full or unavailable", async t => {
+  for (const bytes of [0, 123456, null]) {
+    const app = express();
+    registerReadyzRoute({ app }, { freeDiskBytes: async () => {
+      if (bytes === null) throw new Error("volume unavailable");
+      return bytes;
+    } });
+    const response = await fetch(`${await startTestServer(app, t)}/readyz`);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("X-Disk-Free-Bytes"), bytes === null ? null : String(bytes));
+    assert.deepEqual(await response.json(), { ready: true });
+  }
+});

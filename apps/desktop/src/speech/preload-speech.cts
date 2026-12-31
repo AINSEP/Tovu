@@ -98,7 +98,12 @@ function exposeGuestRecovery(_required = {}, _optional = {}): void {
 }
 
 if (pathname === ADMIN_PATH_PREFIX || pathname.startsWith(`${ADMIN_PATH_PREFIX}/`)) {
-  if (process.isMainFrame) exposeGuestRecovery();
+  if (process.isMainFrame) {
+    exposeGuestRecovery();
+    contextBridge.exposeInMainWorld("tovuRunAlerts", {
+      finished: (failed: boolean) => ipcRenderer.invoke("assistant:run-finished", failed === true),
+    });
+  }
   contextBridge.exposeInMainWorld("tovuFiles", {
     getPathForFile: (file: File): string => webUtils.getPathForFile(file),
   });

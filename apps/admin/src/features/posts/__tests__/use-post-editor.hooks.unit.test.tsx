@@ -1209,7 +1209,7 @@ describe("usePostEditor — delete", () => {
       await result.current.remove();
     });
 
-    expect(result.current.error).toBe("delete failed");
+    expect(result.current.error).toBe("The site did not confirm the deletion. Check the list before trying again.");
     expect(result.current.deleting).toBe(false);
     expect(result.current.confirmingDelete).toBe(false);
     expect(navigate).not.toHaveBeenCalled();
@@ -2098,7 +2098,7 @@ describe("usePostEditor coverage boundaries", () => {
         if (operation === "delete") await result.current.remove();
         else await result.current.save({}, { statusOverride: operation === "publish" ? "published" : undefined });
       });
-      expect(result.current.error).toBe(operation === "publish" ? "publish failed" : `${operation} failed`);
+      expect(result.current.error).toBe(operation === "delete" ? "You are offline. Reconnect and check the list before trying to delete again." : `${operation} failed`);
       expect(result.current.saving).toBe(false);
       expect(result.current.deleting).toBe(false);
       expect(port.post).toEqual(before);
