@@ -375,3 +375,16 @@ test("holding the granted permission is not enough without the role permission",
   assert.deepEqual(card.seen, [], "a reader gets no card");
   assert.equal(await count(), 0, "nothing was granted");
 });
+
+test("a definition this site does not own gets no removal card", async t => {
+  const h = await setup(t);
+  const { input } = await remove(h);
+  const { settingsRepo, workspaceId } = h.deps;
+  const definition = await settingsRepo.findActiveDefinition({ namespace: String(input.namespace), key: String(input.key), workspaceId });
+  assert.ok(definition, "the fixture definition exists");
+  await settingsRepo.saveDefinition({ ...definition, ownerKind: "plugin" });
+  const card = refuseCard(h, REMOVE);
+  const result = await h.execute(REMOVE, input, { emitSurface: card.emitSurface });
+  assert.equal(result.status, "failed", "a plugin's definition cannot be removed from chat");
+  assert.deepEqual(card.seen, [], "no card opens for it");
+});
