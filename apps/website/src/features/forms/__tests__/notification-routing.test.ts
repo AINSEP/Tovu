@@ -46,3 +46,32 @@ test("concurrent accepted submissions enqueue isolated, deduplicated jobs", asyn
   }));
   assert.deepEqual(jobs.sort(), ["forms:notify:0:sales@example.org", "forms:notify:1:other@example.org"]);
 });
+
+test("the same rule controls visibility and delivery without putting recipients in visitor markup", async () => {
+  const { visibleDefinition } = await import("../conditions.js");
+  const { createContactFormResolver } = await import("@jini-ai/cms/widgets/resolvers");
+  const { renderWidgetIr } = await import("#src/server/inbound/public-http/http/site/render/content-html");
+  const formDefinitionRepo = new InMemoryFormDefinitionRepo();
+  const when = route("equals", "sales@example.org").when;
+  const definition = {
+    id: "f", workspaceId: "w", slug: "contact", name: "Contact", version: 1, status: "active" as const,
+    createdAt: new Date(0).toISOString(), updatedAt: new Date(0).toISOString(), notify,
+    fields: [...fields, { id: "detail", type: "text" as const, label: "Detail", required: false,
+      attributes: { "data-show-when": JSON.stringify(when) } }],
+  };
+  await formDefinitionRepo.create(definition);
+  const body = { topic: "", detail: "sales" };
+  const visible = visibleDefinition(definition, body);
+  assert.deepEqual(visible.fields, fields);
+  assert.deepEqual(body, { topic: "" });
+  assert.deepEqual(recipients(notify, body), ["other@example.org"]);
+  const resolver = createContactFormResolver({ formDefinitionRepo, crypto: globalThis.crypto });
+  const forms = await resolver.resolveMany([{ id: "contact", widgetType: "contact-form", config: { formDefinitionId: "f" } }],
+    { workspaceId: "w", preview: false });
+  const result = forms.get("contact");
+  assert.ok(result?.ok);
+  assert.doesNotMatch(JSON.stringify(result.ir), /@example\.org/i);
+  const html = renderWidgetIr(result.ir);
+  assert.match(html, /name="topic"/);
+  assert.doesNotMatch(html, /@example\.org/i);
+});
