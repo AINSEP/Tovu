@@ -149,7 +149,7 @@ import type { RouteRegistration, ServerModuleHandle } from "./types.js";
  *   bigger and differently-shaped widening than anything else this type carries. It stays registered
  *   directly in `app.ts` against full `RouteDeps` instead — see that route's own file header.
  */
-export type ContentRouteDeps = Pick<
+export type ContentRouteDeps = import("./plugins.js").PluginsRouteDeps & Pick<
   RouteDeps,
   | "workspaceId"
   | "authorize"

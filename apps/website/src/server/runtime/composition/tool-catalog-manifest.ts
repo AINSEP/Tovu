@@ -141,7 +141,7 @@ import { contributeRecoveryTools } from "./recovery-tools.js";
 import { contributeTaxonomyTools } from "#src/features/taxonomy/tool-registrations";
 import { actorForMutation } from "./mutation-actor.js";
 import { contributeThemesTools } from "#src/features/theme/tool-registrations";
-import { contributeSetActiveThemeTools } from "#src/features/theme/set-active-theme-tool";
+import { contributeSetActiveThemeTools, buildSetActiveThemeRegistrations } from "#src/features/theme/set-active-theme-tool";
 import { contributePreviewSwitcherTools } from "#src/features/theme/preview-switcher-tools";
 import { contributeDuplicateThemeTools } from "#src/features/theme/duplicate-theme-tool";
 import { contributeImportThemeFileTools } from "#src/features/theme/import-theme-file-tool";
@@ -460,7 +460,7 @@ export function installFirstPartyToolContributors(
   } });
   const { findCandidate: findPublishCandidate, provisioning: publishTrustProvisioning } = composePublishDestination({ sourceRoot: () => bundledPluginsRoot, order: "candidates-first" });
   installCredentialSaveTools(contributions);
-  installWorkspaceToolContributors(contributions);
+  installWorkspaceToolContributors(contributions, readInstallAttachment);
   installAdminParityTools({ contributions });
   contributions.contributors.register({ contribution: contributeLocalAccessTools({ host: localAccess }) });
   if (routines) contributions.contributors.register({ contribution: contributeRoutineTools({ ...routines, requireHumanConfirm: requireRoutineHumanConfirm }) });
@@ -750,7 +750,7 @@ function installCredentialSaveTools(contributions: AssistantToolContributions) {
   } });
 }
 
-function installWorkspaceToolContributors(contributions: AssistantToolContributions) {
+function installWorkspaceToolContributors(contributions: AssistantToolContributions, readInstallAttachment: InstallAttachmentReader) {
 
   contributions.contributors.register({ contribution: {
     domain: "project-keys", risk: projectKeysRisk,
@@ -777,7 +777,12 @@ function installWorkspaceToolContributors(contributions: AssistantToolContributi
   // `theme_set_active` (F7a, 2026-09-24) — a SEPARATE contributor, own domain key
   // (`"theme-set-active"`), because re-registering under `contributeThemesTools()`'s own `"theme"`
   // key would replace that domain's four file-operation tools instead of adding a fifth.
-  contributions.contributors.register({ contribution: contributeSetActiveThemeTools() });
+  const themeSwitch = contributeSetActiveThemeTools();
+  contributions.contributors.register({ contribution: { ...themeSwitch,
+    build: (deps, surfaces) => buildSetActiveThemeRegistrations(deps, {
+      surfaces, deps: { ...deps, readInstallAttachment, get hostSignals() { return resolveHostSignals({ env: process.env }); } },
+    }),
+  } });
   contributions.contributors.register({ contribution: contributePreviewSwitcherTools() });
   // `theme_duplicate` (2026-10-08) — own domain key (`"theme-duplicate"`) for the same reason.
   contributions.contributors.register({ contribution: contributeDuplicateThemeTools() });

@@ -142,8 +142,8 @@ async function recordSiteApproval({ deps, record }: { deps: Pick<PluginsRouteDep
  * `enabled` with its 400 before reading the principal, and a valid body still fails closed in the
  * spec's `pluginActorId` before discovery or the gateway runs.
  */
-export const registerPluginSetEnabledRoute: PluginsRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
-  const setEnabledDeps = {
+export function pluginActivationDeps(deps: PluginsRouteDeps) {
+  return {
     ...adminRoutePortsWithoutEntity({ deps }), clock: deps.clock, idGen: deps.idGen, changeSets: deps.changeSets, outbox: deps.outbox,
     authorizeCommand: (params: Parameters<PluginsRouteDeps["authorize"]>[0]) => deps.authorize(params),
     pluginActivationRepo: deps.pluginActivationRepo, discoverPlugins: () => deps.discoverPlugins(),
@@ -162,6 +162,10 @@ export const registerPluginSetEnabledRoute: PluginsRouteRegistrar = ({ errors, a
       invalid: PluginInvalidError, conflict: PluginConflictError, load: PluginLoadError,
     },
   };
+}
+
+export const registerPluginSetEnabledRoute: PluginsRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
+  const setEnabledDeps = pluginActivationDeps(deps);
   mountAdminJsonRoute({ errors, app, spec: pluginSetEnabledRoute, deps: setEnabledDeps }, adminRouteMountOptions({ operation: "routes/plugins/set-enabled", authorization: "direct" }, { deferMissingPrincipal: true }));
 };
 
