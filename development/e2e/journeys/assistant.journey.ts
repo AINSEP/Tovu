@@ -1,3 +1,4 @@
+import { installOfflineChatInventory } from "../support/offline-chat.js";
 // @unrun: authored 2026-10-04 by an agent, NEVER EXECUTED; selectors and flows unverified.
 import { buildConfirmationSurface, buildFormSurface } from "@jini-ai/ui/mcp-ui/surfaces";
 
@@ -39,6 +40,10 @@ import { createAdminChatDriver } from "../support/admin-chat-driver.js";
  */
 // In live mode, leave time for a genuine CLI turn; the default journey budget stays unchanged.
 if (CODEX_JOURNEY) test.setTimeout(6 * 60_000);
+
+test.beforeEach(async ({ page }) => {
+  if (!CODEX_JOURNEY) await installOfflineChatInventory(page);
+});
 
 function askChoicePayloads(): Payload[] {
   const resource = buildFormSurface({
@@ -84,7 +89,7 @@ function registerTypedAnswerPins() {
     await chat.open({ navigate: true });
     await chat.newConversation();
     await chat.send({ text: "Help me choose" });
-    await expect(page.frameLocator('[data-mcpui-host][aria-label^="ui://tovu/ask-choice/"] iframe').locator("h1.mcpui-title")).toHaveText("Pick a plan");
+    await expect(page.frameLocator('[data-mcpui-host][aria-label="Pick a plan"] iframe').locator("h1.mcpui-title")).toHaveText("Pick a plan");
     // While streaming, Send turns into Stop run, so Enter is the only send path.
     await expect(chat.ui.stop).toBeVisible();
 
@@ -105,7 +110,7 @@ function registerTypedAnswerPins() {
     await chat.open({ navigate: true });
     await chat.newConversation();
     await chat.send({ text: "Help me choose" });
-    await expect(page.frameLocator('[data-mcpui-host][aria-label^="ui://tovu/ask-choice/"] iframe').locator("h1.mcpui-title")).toBeVisible();
+    await expect(page.frameLocator('[data-mcpui-host][aria-label="Pick a plan"] iframe').locator("h1.mcpui-title")).toBeVisible();
     const draft = uniq("late answer");
     const textarea = chat.ui.composer;
     await chat.send({ text: draft }, { submission: "enter" });
@@ -130,7 +135,7 @@ function registerDeliveryAndBaselinePins() {
     await chat.open({ navigate: true });
     await chat.newConversation();
     await chat.send({ text: "Help me choose" });
-    await expect(page.frameLocator('[data-mcpui-host][aria-label^="ui://tovu/ask-choice/"] iframe').locator("h1.mcpui-title")).toBeVisible();
+    await expect(page.frameLocator('[data-mcpui-host][aria-label="Pick a plan"] iframe').locator("h1.mcpui-title")).toBeVisible();
     const textarea = chat.ui.composer;
     await chat.send({ text: "retry me" }, { submission: "enter" });
     await expect(chat.ui.paneErrors).toHaveText("Your answer could not be delivered. Try sending it again.");
@@ -156,7 +161,7 @@ function registerDeliveryAndBaselinePins() {
     await chat.open({ navigate: true });
     await chat.newConversation();
     await chat.send({ text: "Help me choose" });
-    await expect(page.frameLocator('[data-mcpui-host][aria-label^="ui://tovu/ask-choice/"] iframe').locator("h1.mcpui-title")).toBeVisible();
+    await expect(page.frameLocator('[data-mcpui-host][aria-label="Pick a plan"] iframe').locator("h1.mcpui-title")).toBeVisible();
     await expect(chat.ui.dock).toHaveScreenshot("dock-ask-choice-card.png");
   });
 }
@@ -178,7 +183,7 @@ function registerConfirmationInputPins() {
     await chat.open({ navigate: true });
     await chat.newConversation();
     await chat.send({ text: "Help me choose" });
-    const card = page.frameLocator('[data-mcpui-host][aria-label^="ui://tovu/content-post-delete/"] iframe');
+    const card = page.frameLocator('[data-mcpui-host][aria-label="Delete post?"] iframe');
     await expect(card.locator('[data-mcpui-action="confirm"]')).toBeVisible();
 
     // A text-only message sent mid-run goes INTO the running run (Jini `31ca33d8`, `f9d06757`
@@ -199,7 +204,7 @@ function registerConfirmationInputPins() {
     await chat.open({ navigate: true });
     await chat.newConversation();
     await chat.send({ text: "Help me choose" });
-    const confirm = page.frameLocator('[data-mcpui-host][aria-label^="ui://tovu/content-post-delete/"] iframe').locator('[data-mcpui-action="confirm"]');
+    const confirm = page.frameLocator('[data-mcpui-host][aria-label="Delete post?"] iframe').locator('[data-mcpui-action="confirm"]');
     await expect(confirm).toBeEnabled({ timeout: 5_000 }); // disabled for its first 1500 ms (CONFIRM_DWELL_MS)
     await confirm.dblclick();
     await expect.poll(() => stub.toolCalls.length).toBe(1);
@@ -234,7 +239,7 @@ function registerConfirmationExpiryPin() {
     await expect(timer).toHaveCount(0);
     const closed = page.locator(".mcpui-surface-card-closed[role=status]");
     await expect(closed).toContainText("This question expired");
-    await expect(page.locator('[data-mcpui-host][aria-label^="ui://tovu/content-post-delete/"] iframe'), "an expired card shows no live form").toHaveCount(0);
+    await expect(page.locator('[data-mcpui-host][aria-label="Delete post?"] iframe'), "an expired card shows no live form").toHaveCount(0);
     await expect(chat.ui.dock).toHaveScreenshot("dock-confirm-card-expired.png");
     expect(stub.toolCalls, "expiry must not auto-confirm").toEqual([]);
   });
