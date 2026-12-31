@@ -208,3 +208,21 @@ test("the server binds launch identity, process data and a crash report to the l
   const { rows: samples } = await trace.reader.readResourceSamples();
   assert.ok(samples.some(sample => sample.pid === process.pid && (sample.rss ?? 0) > 0), "a process sample records its pid and RSS");
 });
+
+test("a wrapped failure keeps the cause and aggregate locations under one saved reference", async t => {
+  const { path, boot } = fixture(t);
+  const { ports, reporter } = await boot({ TOVU_AI_TRACE_PATH: path });
+  function readRecord() { return new TypeError("private input"); }
+  function readIndex() { return new RangeError("private index"); }
+  const error = new AggregateError([readIndex()], "Page unavailable", { cause: readRecord() });
+  const { errorId } = reporter.record({ error, step: "Render", operation: "public.home.render" });
+  await ports.dispose({});
+  const { events } = await readTestTrace({ path, incidentId: errorId });
+  const rows = events.filter(event => event.kind === "error");
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0]?.error_id, errorId);
+  const stack = String(rows[0]?.stack);
+  assert.match(stack, /TypeError[\s\S]*readRecord/);
+  assert.match(stack, /RangeError[\s\S]*readIndex/);
+  assert.doesNotMatch(stack, /private input|private index/);
+});
