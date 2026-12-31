@@ -13,6 +13,7 @@ import { SqlSecretsVaultRepo, type SecretsVaultDatabase } from "@jini-ai/db/secr
 import { SqlExternalMcpServerRepo } from "@jini-ai/mcp/federation/hosted/external-mcp-repo";
 import type { ExternalMcpServerRecord } from "@jini-ai/core/contracts/hosted-mcp";
 import { externalMcpVaultPorts } from "#src/features/external-mcp/external-mcp-vault";
+import { createPageHtmlStatements } from "#src/features/pages/html-document-store.sqlite";
 import { contentTypeRepoFor } from "#src/features/content-types/content-type-repo";
 import { schemaErasedKernel, type ContentKernel } from "../content-kernel.js";
 import { DOMAIN_BINDINGS_STATEMENTS } from "../migrations/0024_domain_bindings.js";
@@ -159,4 +160,27 @@ test("postgres: only the first external server edit commits", async t => {
   await race(db, (store, label) => serverRepo(store).updateIfVersion({ record: { ...original, label }, ...basis, replaces }), "boolean", "advisory");
   const saved = await serverRepo(db.second).findByServerId(key);
   assert.deepEqual([saved?.label, saved?.version], ["first", 2]);
+});
+
+test("postgres: a waiting HTML page edit cannot replace the first body", async t => {
+  const db = await fixture(t, "html");
+  const scope = { workspaceId, postId: "page" };
+  await db.first.run(query => query.insertInto("posts").values({
+    workspace_id: workspaceId, id: scope.postId, slug: "page", title: "Page", kind: "page", status: "draft",
+    body_format: "html", body_json: null, body_html: "<p>Original</p>", version: 1, updated_at: now,
+  }).execute());
+  const { pending } = await db.first.transaction(async () => {
+    const edit = (kernel: ContentKernel, html: string) => createPageHtmlStatements({ kernel }).update({
+      scope, allowedKinds: new Set(["page"]), guard: { version: 1, liveHtmlOnly: true },
+      set: { body_html: html, version: 2, updated_at: now },
+    });
+    assert.equal(await edit(db.first, "<p>First</p>"), 1);
+    const pending = edit(db.second, "<p>Second</p>");
+    void pending.catch(() => {});
+    await waitForPostgresLock({ observer: db.observer, event: "transactionid" });
+    return { pending };
+  });
+  assert.equal(await pending, 0);
+  const saved = await createPageHtmlStatements({ kernel: db.second }).readBody({ scope });
+  assert.deepEqual([saved?.body_html, saved?.version], ["<p>First</p>", 2]);
 });
