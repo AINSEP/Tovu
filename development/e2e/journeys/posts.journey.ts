@@ -60,7 +60,7 @@ test.describe("W2 post lifecycle", () => {
     await page.getByRole("button", { name: "Delete" }).click();
     await page.getByRole("button", { name: "Move to trash" }).click();
     await expect(page).toHaveURL(/\/admin\/posts$/);
-    await expect(page.getByText(title)).toHaveCount(0);
+    await expect(page.getByRole("link", { name: title, exact: true })).toHaveCount(0);
 
     await page.goto("/admin/trash");
     const row = page.getByRole("row", { name: new RegExp(title) });
@@ -69,7 +69,7 @@ test.describe("W2 post lifecycle", () => {
     await page.getByRole("button", { name: "Restore", exact: true }).click();
     await expect(page.getByText("Restored.")).toBeVisible();
     await page.goto("/admin/posts");
-    await expect(page.getByText(title)).toBeVisible();
+    await expect(page.getByRole("link", { name: title, exact: true })).toBeVisible();
     expect((await readPost(page, id)).title).toBe(title);
   });
 
@@ -118,12 +118,14 @@ test.describe("posts stress", () => {
       expect(res.status()).toBe(201);
     }
     await page.goto("/admin/posts");
+    // The cell truncates long titles visually. Its link keeps the full accessible name.
+    const postLink = (n: string) => page.getByRole("link", { name: `${prefix} ${n}`, exact: true });
     const loadMore = page.getByRole("button", { name: /load more|next/i });
-    for (let guard = 0; guard < 10 && (await page.getByText(`${prefix} 00`).count()) === 0; guard++) {
+    for (let guard = 0; guard < 10 && (await postLink("00").count()) === 0; guard++) {
       if (!(await loadMore.isVisible())) break;
       await loadMore.click();
     }
-    for (const n of ["00", "30", "59"]) await expect(page.getByText(`${prefix} ${n}`)).toBeVisible();
+    for (const n of ["00", "30", "59"]) await expect(postLink(n)).toBeVisible();
   });
 });
 

@@ -1679,4 +1679,3 @@ return function bodyParagraph(page: Page) {
  * Exercise both current paths with a controlled embed response that requires origin storage,
  * avoiding external player traffic: blocked in the draft preview, ready on the public site.
  */
-
