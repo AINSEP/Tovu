@@ -420,10 +420,15 @@ function createDraftPost(): AdminPost {
   };
 }
 
+/** Locales with a translated "delete failed" keep it, because the longer advice has no translations. */
 function describeDeleteFailure(error: unknown, t: (key: string) => string): string {
-  if (error === "offline") return t("You are offline. Reconnect and check the list before trying to delete again.");
+  const label = t("delete failed");
   const cause = error instanceof Error && redactAdminErrorText({ text: error.message });
-  return cause && cause !== "delete failed" ? cause : t("The site did not confirm the deletion. Check the list before trying again.");
+  if (cause && cause !== "delete failed") return cause;
+  if (label !== "delete failed") return label;
+  return error === "offline"
+    ? "You are offline. Reconnect and check the list before trying to delete again."
+    : "The site did not confirm the deletion. Check the list before trying again.";
 }
 
 /**

@@ -40,7 +40,8 @@ export function useWiredWidgetAddControl(props: WidgetAddControlProps) {
 }
 
 // A newly created widget already has tailored recovery instructions. Only an existing widget needs this line.
+// A translated message stays as it is: this advice has no translations.
 function withPlacementAdvice(control: ReturnType<typeof useJiniWidgetAddControl>) {
-  if (control.error !== control.t("failed to place widget")) return control;
+  if (control.error !== "failed to place widget") return control;
   return { ...control, error: "The editor could not insert the widget here. Choose another position." };
 }
