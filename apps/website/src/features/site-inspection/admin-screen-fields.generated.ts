@@ -67,6 +67,7 @@ export const ADMIN_SCREEN_FIELDS: readonly { screenId: string; path: string; fie
   { screenId: "ai-assistant", path: "/ai-assistant", fields: [
   ] },
   { screenId: "ai-assistant", path: "/ai-assistant?tab=admin", fields: [
+    {"handle":"agent Handle-simple-key","label":"API key"},
     {"handle":"api-key","label":"API key"},
     {"handle":"base-url","label":"Base URL"},
     {"handle":"agent Handle-custom-model","label":"Custom model id"},
@@ -300,6 +301,7 @@ export const ADMIN_SCREEN_FIELDS: readonly { screenId: string; path: string; fie
   { screenId: "settings", path: "/settings", fields: [
   ] },
   { screenId: "settings", path: "/settings?tab=execution", fields: [
+    {"handle":"agent Handle-simple-key","label":"API key"},
     {"handle":"api-key","label":"API key"},
     {"handle":"base-url","label":"Base URL"},
     {"handle":"agent Handle-custom-model","label":"Custom model id"},

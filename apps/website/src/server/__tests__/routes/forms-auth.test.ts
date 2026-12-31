@@ -188,6 +188,13 @@ test("admin forms routes: AC-23 — a principal lacking admin.forms.submissions.
   assert.equal(deleteRes.status, 403);
   assert.equal((await deleteRes.json()).details.permission, "admin.forms.submissions.delete");
   const readCookie = await loginWithPermissions(deps, baseUrl, ["admin.forms.submissions.read"]);
+  const parentUrl = baseUrl + "/api/admin/v1/workspaces/workspace-local/form-submissions/" + submission.id + "/parent";
+  assert.equal((await fetch(parentUrl, { headers: { cookie: bareCookie } })).status, 403);
+  const parent = await fetch(parentUrl, { headers: { cookie: readCookie } });
+  assert.equal(parent.status, 200);
+  assert.deepEqual(await parent.json(), { formId: definition.id });
+  const missing = parentUrl.replace(submission.id + "/parent", "missing/parent");
+  assert.equal((await fetch(missing, { headers: { cookie: readCookie } })).status, 404);
   const readOnlyDelete = await fetch(`${baseUrl}/api/admin/v1/workspaces/workspace-local/forms/${definition.id}/submissions/${submission.id}`, {
     method: "DELETE", headers: { cookie: readCookie },
   });
