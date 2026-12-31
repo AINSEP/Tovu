@@ -64,17 +64,16 @@ export function createTovuStoreVault(required: {
   repo: { vault?: VaultRepoPort }; kind: "media-provider" | "vendor" | "custom" | "site-assistant" | "personal-execution"; sealer: SecretSealerPort;
   keyring?: KeyringPort; clock?: Clock; storageError: (required: {}, options?: { error?: unknown }) => Error;
   /** Assistant stores constrain the full session/site scope and mint stable singleton IDs. */
-  cliAgentId?: string;
   context?: VaultContext; newId?: (input: VaultOptions) => string;
 }, _options = {}): SecretsVaultService {
   if (!required.repo.vault) throw new VaultError({ code: "invalid-record" });
+  const binding = required.kind === "personal-execution" ? required.context?.binding ?? null : null;
   const protect = <T>({ operation }: { operation: () => Promise<T> }, _optional = {}): Promise<T> => protectStorage({ operation, source: required });
   return new SecretsVaultService({ repo: required.repo.vault, metaParsers: storeMetaParsers,
     authorize: async ({ context }) => {
       if (required.context && context.workspaceId !== required.context.workspaceId) throw new VaultError({ code: "context" });
-      const owner = required.kind === "personal-execution" && required.cliAgentId ? `cli-provider-key/${required.cliAgentId}` : "tovu";
-      const invalidOwner = context.kind !== required.kind || context.ownerKey !== owner;
-      const invalidScope = context.principalId !== (required.context?.principalId ?? null) || ("binding" in context && context.binding !== null);
+      const invalidOwner = context.kind !== required.kind || context.ownerKey !== "tovu";
+      const invalidScope = context.principalId !== (required.context?.principalId ?? null) || ("binding" in context && context.binding !== binding);
       if (invalidOwner || invalidScope) throw new VaultError({ code: "context" });
     },
     keyring: createStoreKeyring({ source: required }),

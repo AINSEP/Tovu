@@ -17,7 +17,8 @@ export function executionVaultContext(scope: ExecutionCredentialScope, _optional
 export async function readExecutionCredentialRows(
   { repo, scope }: { repo: AssistantVaultRepo; scope: ExecutionCredentialScope }, _optional = {},
 ): Promise<VaultRecord[]> {
-  return repo.list(executionVaultContext(scope));
+  // CLI-bound fields share this personal vault but must never supply the API fallback.
+  return (await repo.list(executionVaultContext(scope))).filter(row => row.binding === null);
 }
 
 export function selectExecutionCredentialRow(
