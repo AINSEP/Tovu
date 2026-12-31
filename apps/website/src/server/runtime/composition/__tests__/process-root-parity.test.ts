@@ -226,7 +226,7 @@ async function buildByokRole(routeDeps: ReturnType<typeof createRouteDeps>, aske
   // Asked by a principal, BYOK answers with that principal's view: the same per-principal discovery
   // (permanent-delete grant, owner-only controls) a BYOK turn searches inside.
   const unscopedIds = new Set(byok.toolSurface.registry.list({}).map((d) => d.id));
-  const ids = asked ? new Set((await byok.toolSurface.daemonCalls.listToolsFor({ principalId: asked.principalId })).map((d) => d.id)) : unscopedIds;
+  const ids = asked ? new Set((await byok.toolSurface.daemonCalls.listToolsFor({ principalId: asked.principalId, adminSessionChat: true })).map((d) => d.id)) : unscopedIds;
   return { ids, unscopedIds, publishContentTypes: currentPublishContentTypes(), duplicateResources: currentDuplicateResources() };
 }
 
@@ -258,7 +258,7 @@ const OWNER_LOCAL_ACCESS: NonNullable<NonNullable<Parameters<typeof createAssist
   appendCookie: () => {},
 };
 
-/** (b2) The same BYOK root as the daemon asks it: per-principal discovery as the owner. Since
+/** (b2) The same BYOK root as the daemon asks it: per-principal discovery as the owner's signed-in chat. Since
  *  d1c1fbd9ae3/9825994693b an owner's discovery includes the permanent-delete tools (their human
  *  card still gates every effect), while the static `registry.list({})` view above hides them under
  *  the default OFF policy. Daemon-vs-BYOK drift is only meaningful between like views. */
@@ -269,7 +269,7 @@ async function buildByokOwnerToolIds(routeDeps: ReturnType<typeof createRouteDep
   await routeDeps.identityReady;
   const byok = createAssistantByokModule({ reporter: testToolReporter(), routeDeps }, { localAccess: OWNER_LOCAL_ACCESS });
   await byok.toolSurface.ready;
-  const tools = await byok.toolSurface.daemonCalls.listToolsFor({ principalId: await routeDeps.ownerPrincipalId });
+  const tools = await byok.toolSurface.daemonCalls.listToolsFor({ principalId: await routeDeps.ownerPrincipalId, adminSessionChat: true });
   return new Set(tools.map((d) => d.id));
 }
 

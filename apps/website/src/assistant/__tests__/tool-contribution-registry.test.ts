@@ -217,6 +217,9 @@ test("installFirstPartyToolContributors installs exactly the converted domains â
     "files-copy",
     "forms",
     "identity",
+    // Signed-in chat access commands, installed right after identity.
+    "api-key-access",
+    "policy-permissions",
     "integrations",
     "media",
     // 2026-10-01 (82d2be726): `media_view_image`, its own key so it does not replace `media`'s
