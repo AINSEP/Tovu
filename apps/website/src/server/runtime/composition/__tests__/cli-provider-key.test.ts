@@ -75,3 +75,21 @@ test("only the matching CLI and principal receive the current key on launch", as
   await save("replacement-fake-key");
   assert.deepEqual(await env("opencode"), { OPENAI_API_KEY: "replacement-fake-key" });
 });
+
+test("key status lists CLI providers without opening a secret and removal requires the existing delete card", async () => {
+  const { save, call } = await fixture();
+  const agentId = "opencode";
+  const status = async () => {
+    const result = await call("assistant_get_key_status", { agentId, query: "openai" });
+    assert.ok(!JSON.stringify(result).includes("fake-personal-key"));
+    return (result as { providers: { providerId: string; saved: boolean }[] }).providers.find(p => p.providerId === "openai")?.saved;
+  };
+  assert.equal(await status(), false);
+  await save("fake-personal-key");
+  assert.equal(await status(), true);
+  const clear = (decision: string) => call("assistant_clear_execution_credential", { agentId, providerId: "openai" }, { decision });
+  await clear("cancel");
+  assert.equal(await status(), true);
+  assert.deepEqual(await clear("confirm"), { saved: false });
+  assert.equal(await status(), false);
+});
