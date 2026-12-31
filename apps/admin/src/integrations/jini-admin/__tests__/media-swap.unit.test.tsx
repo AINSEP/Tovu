@@ -1,6 +1,8 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, fireEvent, waitFor, cleanup, within } from "@/__tests__/fetch-query-render";
+import { QueryClient } from "@tanstack/react-query";
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { act, render, screen, fireEvent, waitFor, cleanup, within } from "@/__tests__/fetch-query-render";
 import { useState } from 'react';
+import { publishContentRefresh } from '@jini-ai/admin/shell/lib/content-refresh-bus';
 import { KitProvider } from '@jini-ai/ui-kit/react';
 import type { UseAdminLocaleHook } from '@jini-ai/admin/react/kit';
 import { AdminModulesProvider } from '../AdminModulesProvider';
@@ -40,6 +42,26 @@ describe('Jini media host integration', () => {
     await screen.findByText('Permission denied');
     expect(screen.queryByRole('button', { name: 'Publish media' })).toBeNull();
   }, 20000);
+  it('reads the mounted media library once initially and once per matching refresh', async () => {
+    const read = vi.fn(async () => new Response(JSON.stringify({ media: [item] })));
+    vi.stubGlobal('fetch', (url: string) => new URL(url, window.location.origin).pathname === '/api/admin/v1/workspaces/workspace-local/media'
+      ? read()
+      : Promise.resolve(new Response('{}')));
+    const view = render(<Fixture permissions={['media.read']} />);
+    await screen.findByRole('heading', { name: 'Photo' }, { timeout: 10000 });
+    expect(read).toHaveBeenCalledTimes(1);
+    const invalidate = vi.spyOn(QueryClient.prototype, 'invalidateQueries');
+    onTestFinished(() => invalidate.mockRestore());
+    act(() => publishContentRefresh({ resources: ['forms'] }));
+    expect(read).toHaveBeenCalledTimes(1);
+    act(() => publishContentRefresh({ resources: ['media'] }));
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+    expect(invalidate).toHaveBeenCalledTimes(1);
+    view.unmount();
+    act(() => publishContentRefresh({ resources: ['media'] }));
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(invalidate).toHaveBeenCalledTimes(1);
+  }, 15000);
   it('renders the HTTP library with the host kit, writes partial metadata and refreshes', async () => {
     let current = { ...item };
     const fetch = vi.fn(async (_url: string, init: RequestInit) => {

@@ -143,7 +143,7 @@ async function boot(t: import("node:test").TestContext) {
   const me = (await (await fetch(`${baseUrl}/api/admin/v1/auth/me`, { headers: { cookie } })).json()) as { user: { id: string } };
   // The owner's conversation exists first, as the admin chat creates it before any run starts.
   const history = deps.chatHistory({ kind: "user", workspaceId: deps.workspaceId, userId: me.user.id });
-  for (const id of ["conv-attach-1", "conv-attach-2", "conv-attach-3", "conv-durable-1", "conv-durable-2", "conv-stop-1", "conv-stop-2", "conv-stop-3", "conv-stop-4", "conv-agent-1", "conv-agent-2", "conv-legacy-1", "conv-detach-1"]) await history.create({ id });
+  for (const id of ["conv-attach-1", "conv-attach-2", "conv-attach-3", "conv-durable-1", "conv-durable-2", "conv-stop-1", "conv-stop-2", "conv-stop-3", "conv-stop-4", "conv-agent-1", "conv-agent-2", "conv-legacy-1", "conv-detach-1", "conv-conflict-direct", "conv-conflict-ag-ui"]) await history.create({ id });
   return { baseUrl, cookie, deps };
 }
 
@@ -181,6 +181,43 @@ test("reopening an AG-UI conversation follows its actual run without duplicate d
     assert.equal(events.filter((e) => e.type === "TEXT_MESSAGE_CONTENT" && e.delta === "Durable answer.").length, 1, "each stream carries each delta once");
   }
 });
+
+for (const transport of ["direct", "ag-ui"] as const) {
+  test(`the ${transport} endpoint returns a conflict when a reply ID is reused with different attachments`, { timeout: 60_000 }, async (t) => {
+    const { baseUrl, cookie, deps } = await boot(t);
+    const conversationId = `conv-conflict-${transport}`;
+    const assistantMessageId = `reply-${transport}`;
+    const userMessage = { id: `question-${transport}`, role: "user", content: "Review this file.",
+      attachments: [{ kind: "file", name: "Notes", path: "attachment:notes" }] };
+    const post = (message: typeof userMessage) => {
+      const body = transport === "direct"
+        ? { contextRef: JSON.stringify({ conversationId, assistantMessageId, userMessage: message, prompt: message.content }) }
+        : { messages: [{ role: "user", content: message.content }], forwardedProps: { durableRun: { conversationId, assistantMessageId, userMessage: message } } };
+      const path = transport === "direct" ? "/api/runs" : "/api/admin/v1/assistant/ag-ui-run";
+      return fetch(baseUrl + path, { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify(body) });
+    };
+    const startingStatus = transport === "direct" ? 201 : 200;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const response = await post(userMessage);
+      assert.equal(response.status, startingStatus, await response.text());
+    }
+    const ledger = deps.chatRunLedger.durable;
+    assert.ok(ledger);
+    const original = await ledger.load({ messageId: assistantMessageId }, {});
+    assert.ok(original);
+    const launchCount = launches.length;
+    assert.deepEqual([...new Set(launches.map(({ idempotencyKey }) => idempotencyKey))], [original.runId]);
+    const conflict = await post({ ...userMessage, attachments: [] });
+    assert.equal(conflict.status, 409);
+    assert.deepEqual(await conflict.json(), { error: {
+      code: "run_input_conflict", message: "This reply ID already belongs to a different request. Send it again as a new message.",
+    } });
+    const retained = await ledger.load({ messageId: assistantMessageId }, {});
+    assert.equal(retained?.runId, original.runId);
+    assert.equal(retained?.request.contextRef, original.request.contextRef);
+    assert.equal(launches.length, launchCount);
+  });
+}
 
 test("a durable AG-UI reader disconnect is a detach: it closes its subscription and never cancels the run", { timeout: 60_000 }, async (t) => {
   const { baseUrl, cookie, deps } = await boot(t);

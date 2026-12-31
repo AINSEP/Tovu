@@ -1,3 +1,4 @@
+import { RunInputConflictError } from "@jini-ai/chat/store/runtime";
 import assert from "node:assert/strict";
 import test from "node:test";
 
@@ -274,4 +275,22 @@ test("a canceled assistant run settles as canceled and retains its partial summa
   await handle.start!();
 
   assert.deepEqual(await handle.completion, { status: "canceled", summary: "Stopped by owner" });
+});
+
+
+test("a conflicting reply ID fails the routine without deleting the accepted conversation", async () => {
+  const { deps, calls, row } = harness();
+  const conflict = new RunInputConflictError({ runId: "accepted-run" });
+  const start = createRoutineRunHandler({ ...deps, runStarter: {
+    ...deps.runStarter, acceptOwnerChatRun: async () => { throw conflict; },
+  } });
+  const handle = await start(fire());
+  assert.ok(handle.prepare && handle.start && handle.discard);
+  await handle.prepare(row());
+  const startRun = handle.start;
+  await assert.rejects(async () => startRun(), { code: "run_input_conflict" });
+  handle.discard();
+  assert.equal(calls.created.length, 1);
+  assert.deepEqual(calls.deleted, []);
+  assert.deepEqual(calls.watched, []);
 });

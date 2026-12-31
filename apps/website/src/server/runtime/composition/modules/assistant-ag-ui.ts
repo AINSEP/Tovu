@@ -1,6 +1,7 @@
+import { RunInputConflictError } from "@jini-ai/chat/store/runtime";
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { CREDENTIAL_MESSAGE_BLOCKED } from "@tovu/contracts/credential-message-policy";
-import { shouldBlockCredentialMessage } from "#src/assistant/credential-chat-intake";
+import { redactAdminRunContextRef, shouldBlockCredentialMessage } from "#src/assistant/credential-chat-intake";
 import type { TrackerSpan } from "@jini-ai/core/contracts/site/diagnostics-observability";
 import type { AgentRunTrackingOutcome } from "@jini-ai/core/contracts/observability";
 /**
@@ -169,16 +170,23 @@ function beginAgUiStream({ req, res, requestId }: { req: Request; res: Response;
 
 /** The durable identity a durable-aware client sends in `forwardedProps.durableRun`: the
  *  conversation and the assistant message it already created. Bounded here, before acceptance. */
-interface AgUiDurableIdentity { readonly conversationId: string; readonly assistantMessageId: string; readonly launch: AgUiLaunchFields<RunPageContext> }
+interface AgUiDurableIdentity {
+  readonly conversationId: string;
+  readonly assistantMessageId: string;
+  readonly launch: AgUiLaunchFields<RunPageContext>;
+  readonly userMessage?: unknown;
+}
 const DURABLE_ID = /^[A-Za-z0-9_.:-]{1,128}$/;
 
 function readDurableIdentity({ body }: { body: AgUiRunBody }, _optional = {}): AgUiDurableIdentity | undefined {
   const props = body.forwardedProps;
   const durable = typeof props === "object" && props !== null ? (props as { durableRun?: unknown }).durableRun : undefined;
   if (typeof durable !== "object" || durable === null) return undefined;
-  const { conversationId, assistantMessageId } = durable as Record<string, unknown>;
+  const { conversationId, assistantMessageId, userMessage } = durable as Record<string, unknown>;
   if (typeof conversationId !== "string" || typeof assistantMessageId !== "string") return undefined;
-  return DURABLE_ID.test(conversationId) && DURABLE_ID.test(assistantMessageId) ? { conversationId, assistantMessageId, launch: readAgUiLaunchFields({ durable, readPageContext: readRunPageContext }) } : undefined;
+  return DURABLE_ID.test(conversationId) && DURABLE_ID.test(assistantMessageId)
+    ? { conversationId, assistantMessageId, userMessage, launch: readAgUiLaunchFields({ durable, readPageContext: readRunPageContext }) }
+    : undefined;
 }
 
 /** The daemon context, built only from server-parsed fields: the verified principal is stamped
@@ -188,7 +196,9 @@ function agUiContextRef({ run, principalId }: { run: AgUiRunInput; principalId: 
   const prompt = flattenMessagesToPrompt({ messages: run.messages });
   return JSON.stringify({ prompt, userPrompt: run.messages.at(-1)?.content, principalId,
     // Bounded launch fields only (attachments, plugins, model, reasoning); never browser authority.
-    ...(identity ? { ...identity.launch, conversationId: identity.conversationId, assistantMessageId: identity.assistantMessageId } : {}),
+    ...(identity ? { ...identity.launch, conversationId: identity.conversationId, assistantMessageId: identity.assistantMessageId,
+      // The durable store compares the same accepted user turn as the direct endpoint.
+      userMessage: identity.userMessage } : {}),
     ...(run.frontendBindToken ? { frontendBindToken: run.frontendBindToken } : {}),
     ...(run.frontendTabId ? { frontendTabId: run.frontendTabId } : {}),
     ...(run.secretRedacted ? { secretRedacted: true } : {}) });
@@ -210,9 +220,15 @@ async function handleDurableAgUiRun(
   { approvals }: { approvals?: AdminAgUiApprovals } = {},
 ): Promise<void> {
   const principalId = getAuthedPrincipal(res).id;
+  const contextRef = redactAdminRunContextRef({ contextRef: agUiContextRef({ run, principalId }, { identity }) });
+  const { secretRedacted } = JSON.parse(contextRef) as { secretRedacted?: boolean };
+  if (await shouldBlockCredentialMessage({ detected: secretRedacted, deps })) {
+    res.status(422).json(CREDENTIAL_MESSAGE_BLOCKED);
+    return;
+  }
   const accepted = await acceptOwnedAssistantRun({ principalId, workspaceId: deps.workspaceId, ports,
     conversationId: identity.conversationId, messageId: identity.assistantMessageId,
-    request: { ...(run.agentId ? { agentId: run.agentId } : {}), contextRef: agUiContextRef({ run, principalId }, { identity }) } }, {});
+    request: { ...(run.agentId ? { agentId: run.agentId } : {}), contextRef } }, {});
   if (!accepted) { respondToApiError({ res, code: "NOT_FOUND", message: "not found" }); return; }
   if (accepted.message.runStatus === "canceled") { answerStoppedAgUiRun({ req, res, run, accepted }, {}); return; }
   await followDaemonRun({ req, res, requestId: run.requestId, threadId: accepted.conversationId, runId: accepted.runId, daemonRunId: accepted.runId,
@@ -540,12 +556,12 @@ async function handleAgUiRun(req: Request, res: Response, deps: AgUiRouteDeps, {
     respondToApiError({ res, code: "VALIDATION_ERROR", message: "'messages' must end with a non-empty user message" }, { status: 400 });
     return undefined;
   }
+  const durable = resolveDurableStart({ body, res, deps }, {});
+  if (durable) return handleDurableAgUiRun({ req, res, run, identity: durable.identity, ports: durable.ports, deps }, approvals ? { approvals } : {});
   if (await shouldBlockCredentialMessage({ detected: run.secretRedacted, deps })) {
     res.status(422).json(CREDENTIAL_MESSAGE_BLOCKED);
     return;
   }
-  const durable = resolveDurableStart({ body, res, deps }, {});
-  if (durable) return handleDurableAgUiRun({ req, res, run, identity: durable.identity, ports: durable.ports, deps }, approvals ? { approvals } : {});
   return handleLegacyAgUiRun({ req, res, run, deps, reporter }, {});
 }
 
@@ -728,6 +744,10 @@ export function createAssistantAgUiModule(routeDeps: RouteDeps & AgUiRouteDeps, 
       app.use(AG_UI_RUN_PATH, requireAdminSession(routeDeps));
       app.post(AG_UI_RUN_PATH, (req: Request, res: Response, next: NextFunction) => {
         void handleAgUiRun(req, res, routeDeps, { reporter, ...(approvals ? { approvals } : {}) }).catch((error: unknown) => {
+          if (!res.headersSent && error instanceof RunInputConflictError) {
+            respondToApiError({ res, code: error.code, message: error.message }, { status: 409 });
+            return;
+          }
           if (!res.headersSent) return next(error);
           answerAgUiStreamFailure({ res, reporter, error });
         });

@@ -68,7 +68,8 @@ function adminAgUiDurableBinding({ ports }: { ports: AdminAgUiDurablePorts }, _o
       const forwarded = typeof wire.forwardedProps === "object" && wire.forwardedProps !== null ? wire.forwardedProps as Record<string, unknown> : {};
       // The prepared launch's agent selection is the one the Local CLI acceptance would send.
       return { ...wire, forwardedProps: { ...forwarded, ...(launch.agentId ? { agentId: launch.agentId } : {}),
-        durableRun: { conversationId: launch.conversationId, assistantMessageId: launch.messageId, launch: projectAgUiLaunchFields({ contextRef: launch.contextRef }, {}) } } };
+        durableRun: { conversationId: launch.conversationId, assistantMessageId: launch.messageId,
+          userMessage: launch.contextRef.userMessage, launch: projectAgUiLaunchFields({ contextRef: launch.contextRef }, {}) } } };
     },
     readAcceptedRun: ({ event, input }) => {
       const durable = durableRunProps(input.forwardedProps);
