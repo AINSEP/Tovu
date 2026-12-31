@@ -32,7 +32,9 @@ for (const userMcp of [false, true]) test(`a saved personal MCP value of ${userM
 
 test("a per-agent personal MCP choice saved before the removal is dropped on read", async () => {
   const byAgent = { codex: { capabilities: { userMcp: true, shell: false } } };
-  const result = await readAssistantCliPermissions(cliRequired({ snapshot: userLayer({ enabled: true, capabilities: {}, byAgent }) }));
+  const saved = { ...assistantCliPermissions({ enabled: true }), byAgent };
+  const result = await readAssistantCliPermissions(cliRequired({ snapshot: userLayer(saved) }));
+  assert.equal(result.enabled, true);
   assert.deepEqual(result.byAgent, { codex: { capabilities: { shell: false } } });
   assert.equal(result.capabilities.userMcp, false);
 });

@@ -24,10 +24,10 @@ export function useAdminSubagents(required: { port: AssistantSubagentsPort; t?: 
     title: "Enable Full CLI access?", dangers: SUBAGENT_DANGERS,
     confirmLabel: "Enable Full CLI access", failure: required.t?.("failed to save subagent access") ?? "failed to save subagent access",
   }, { confirmEnable: false });
-  return { ...state, setEnabled: async ({ enabled }: { enabled: boolean }, _options = {}) => {
+  return { ...state, settings: ownerSettings({ settings: state.settings }), setEnabled: async ({ enabled }: { enabled: boolean }, _options = {}) => {
     await state.save({ settings: ownerSwitches(assistantCliPermissions({ enabled })) });
   },
-  // The shared settings screen expects this handler. The server supplies no personal MCP settings.
+  // The shared settings screen still expects this handler.
   setAgentMcp: async (_required: { agentId: string; enabled: boolean }, _options = {}) => {},
   setCapability: async ({ key, enabled }: { key: AssistantCliOwnerCapability; enabled: boolean }, _options = {}) => {
     if (!state.settings) return;
@@ -41,6 +41,13 @@ export function useAdminSubagents(required: { port: AssistantSubagentsPort; t?: 
 function ownerSwitches(permissions: AssistantCliPermissions, _optional = {}): { enabled: boolean; capabilities: Record<AssistantCliOwnerCapability, boolean> } {
   const capabilities = Object.fromEntries(ASSISTANT_CLI_CAPABILITIES.map(({ key }) => [key, permissions.capabilities[key]]));
   return { enabled: permissions.enabled, capabilities: capabilities as Record<AssistantCliOwnerCapability, boolean> };
+}
+
+/** The shared screen uses a legacy agent list to render personal MCP controls. */
+function ownerSettings({ settings }: { settings: AssistantSubagentsSettings | null }, _optional = {}): AssistantSubagentsSettings | null {
+  if (!settings) return null;
+  const { agents: _legacyMcpAgents, ...owner } = settings;
+  return owner;
 }
 
 type DockGrantState = { settings: AssistantSubagentsSettings | null; loadError: string | null };

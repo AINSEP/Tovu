@@ -244,7 +244,7 @@ test("selected-agent updates keep site defaults and sibling agents", async () =>
   const f = await fixture();
   const approved = await f.request("put", settingPath, { body: { enabled: true, agentId: "antigravity", capabilities: { web: false } } });
   assert.equal(approved.statusCode, 200);
-  assert.equal((approved.jsonBody as { capabilities: { web: boolean } }).capabilities.web, false);
+  assert.equal((approved.jsonBody as { capabilities: { web: boolean } }).capabilities.web, true, "the response reports site defaults separately from per-agent overrides");
   assert.deepEqual((approved.jsonBody as { byAgent: unknown }).byAgent, { antigravity: { capabilities: { web: false } } });
   assert.equal((await f.request("put", settingPath, { body: { enabled: true, agentId: "claude", capabilities: { shell: false } } })).statusCode, 200);
   const saved = await readAssistantCliPermissions({ ...f.deps, principalId: "owner", settingsReady: f.deps.settingsUiTabsReady });

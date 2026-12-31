@@ -277,10 +277,10 @@ describe("AssistantDock Chat settings", () => {
     fullCliBody = { enabled: false, canEdit: true, unavailableReason: "Turned off on this computer by TOVU_AGENT_FORBID_BASH." };
     const modal = await openPermissions(userEvent.setup());
     expect(await within(modal).findByText("Turned off on this computer by TOVU_AGENT_FORBID_BASH.")).toBeInTheDocument();
-    const permissions = within(modal).getAllByRole("switch");
-    // Engine 0.7.65 shows one capability, subagents, on the behavior tab; its lock is checked below.
-    expect(permissions.length).toBeGreaterThanOrEqual(8); // the master and its eight capabilities
-    for (const toggle of permissions) expect(toggle).toBeDisabled();
+    const names = ["Full CLI access", "Bash/shell", "File edit/write", "Your skills and settings",
+      "Web fetch/search", "Workflows", "Your shell environment"];
+    expect(within(modal).getAllByRole("switch")).toHaveLength(names.length);
+    for (const name of names) expect(within(modal).getByRole("switch", { name })).toBeDisabled();
     // Always on is not a permission: it has its own host lock, so this env lock leaves it usable.
     await userEvent.setup().click(await within(modal).findByRole("tab", { name: "Agent behavior" }));
     expect(await within(modal).findByRole("switch", { name: /Always on/i })).toBeEnabled();
