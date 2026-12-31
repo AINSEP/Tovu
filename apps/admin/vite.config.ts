@@ -40,6 +40,35 @@ const redirectBareAdmin: Plugin = {
   },
 };
 
+// Both site and desktop requests reach Vite through the same proxy, which replaces Host with
+// Vite's Host and adds no forwarding headers. The browser can still see the actual page port.
+const redirectDirectAdmin: Plugin = {
+  name: "tovu:redirect-direct-admin",
+  apply: (_config, { command, mode }) => command === "serve" && mode === "tovu-dev",
+  transformIndexHtml(_html, { server }) {
+    if (!server) return;
+    const { port, proxy } = server.config.server;
+    const api = proxy?.["/api"];
+    if (typeof api !== "object" || typeof api.target !== "string") return;
+    const origin = new URL(api.target).origin;
+    return [{
+      tag: "script",
+      injectTo: "head-prepend",
+      children: `
+        (() => {
+          const { location } = window;
+          if (window.top !== window || location.port !== ${JSON.stringify(String(port))}) return;
+          const site = new URL(${JSON.stringify(origin)});
+          site.pathname = location.pathname;
+          site.search = location.search;
+          site.hash = location.hash;
+          if (site.href !== location.href) location.replace(site.href);
+        })();
+      `,
+    }];
+  },
+};
+
 // Chrome caps a plain-HTTP origin at 6 simultaneous connections; the settings SSE feed, the
 // assistant-run SSE feed, Vite's own HMR socket, and its ESM module burst all share that budget at
 // :5173, so a handful of admin tabs exhausts it and every other request queues silently. HTTP/2
@@ -139,7 +168,7 @@ export default defineConfig({
   },
   // Vite hashes plugin names into its optimizer config hash. Installed Jini upgrades must
   // invalidate prebundles even when npm leaves the lockfile/dependency ranges unchanged.
-  plugins: [{ name: `tovu:jini-deps:${jiniDependencyFingerprint}` }, injectAdminDevPort, redirectBareAdmin, react()],
+  plugins: [{ name: `tovu:jini-deps:${jiniDependencyFingerprint}` }, injectAdminDevPort, redirectBareAdmin, redirectDirectAdmin, react()],
   // Lists the licences of every dependency the bundle inlines; the bundle itself keeps none.
   build: { license: { fileName: "third-party-licenses.md" } },
   resolve: {

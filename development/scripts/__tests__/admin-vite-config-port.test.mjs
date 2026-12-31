@@ -98,3 +98,42 @@ test("the real dev plugin redirects bare /admin, preserves the query, and passes
     assert.deepEqual(trace, location === null ? ["next"] : [{ status: 301, headers: { Location: location } }, "end"]);
   }
 });
+
+test("the interactive dev document redirects only a top-level page on Vite's own port", async () => {
+  const { runInNewContext } = await import("node:vm");
+  for (const apiOrigin of ["http://localhost:3301", "https://127.0.0.1:4431"]) {
+    const oldTarget = process.env.TOVU_API_URL;
+    process.env.TOVU_API_URL = apiOrigin;
+    try {
+      const config = await resolveAdminConfig({ mode: "tovu-dev", server: { port: 7852 } });
+      const plugin = config.plugins.find(({ name }) => name === "tovu:redirect-direct-admin");
+      assert.ok(plugin, "the interactive dev config installs a redirect on its HTML entry");
+      const [script] = plugin.transformIndexHtml("", { server: { config } });
+      assert.equal(script.tag, "script");
+      assert.equal(script.injectTo, "head-prepend");
+
+      for (const { port, embedded, expected } of [
+        { port: 7852, embedded: false, expected: apiOrigin + "/admin/pages?tab=drafts#recent" },
+        { port: 3301, embedded: false },
+        { port: 5272, embedded: false },
+        { port: 7852, embedded: true },
+      ]) {
+        const destinations = [];
+        const location = new URL(`http://localhost:${port}/admin/pages?tab=drafts#recent`);
+        location.replace = (url) => destinations.push(String(url));
+        const window = { location };
+        window.top = embedded ? {} : window;
+        runInNewContext(script.children, { window, URL });
+        assert.deepEqual(destinations, expected ? [expected] : []);
+      }
+    } finally {
+      if (oldTarget === undefined) delete process.env.TOVU_API_URL;
+      else process.env.TOVU_API_URL = oldTarget;
+    }
+  }
+});
+
+test("bare Vite keeps its HTML entry on the dev server", async () => {
+  const config = await resolveAdminConfig({ server: { port: 7852 } });
+  assert.ok(!config.plugins.some(({ name }) => name === "tovu:redirect-direct-admin"));
+});
