@@ -136,3 +136,23 @@ for (const replacement of [false, true]) test(`late vanilla failure cannot reviv
   assert.equal(f.strip.querySelector('span')!.textContent, replacement ? `${next.title} ${next.summary}` : '', 'late failure adds no notice to the replacement or expired prompt');
   f.show({ directive: null });
 });
+
+test('a rejected vanilla decision shows failure and releases the send lock for an explicit retry', async t => {
+  let sends = 0;
+  const f = fixture(async () => {
+    if (++sends === 1) throw new TypeError('approval connection closed');
+    return true;
+  });
+  t.after(() => { f.show({ directive: null }); f.dom.window.close(); });
+  f.show({ directive });
+  f.strip.querySelector('button')!.click();
+  await new Promise<void>(resolve => setImmediate(resolve));
+  assert.equal(f.strip.hidden, false);
+  assert.equal(f.strip.querySelector('span')!.textContent,
+    `${directive.title} ${directive.summary} Couldn't send your decision. Try again.`);
+  assert.equal(sends, 1, 'rejection never retries automatically');
+  f.strip.querySelector('button')!.click();
+  await new Promise<void>(resolve => setImmediate(resolve));
+  assert.equal(sends, 2);
+  assert.equal(f.strip.hidden, true);
+});
