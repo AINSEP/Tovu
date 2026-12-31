@@ -38,3 +38,29 @@ test("disk space is advisory even when full or unavailable", async t => {
     assert.deepEqual(await response.json(), { ready: true });
   }
 });
+
+test("a frozen daemon is advisory and readiness never waits for the probe", async t => {
+  const daemon = express();
+  let requests = 0;
+  daemon.use((_req, res) => {
+    requests++;
+    if (requests > 1) res.sendStatus(204);
+  });
+  const origin = await startTestServer(daemon, t);
+  const app = express();
+  let running = true;
+  registerReadyzRoute({ app }, { runningDaemon: () => running ? origin : undefined });
+  const url = (await startTestServer(app, t)) + "/readyz";
+  const read = async () => {
+    const response = await fetch(url);
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { ready: true });
+    return response.headers.get("X-Assistant-Daemon");
+  };
+  assert.equal(await read(), null);
+  await new Promise(resolve => setTimeout(resolve, 400));
+  assert.equal(await read(), "unresponsive");
+  assert.equal(requests, 1);
+  running = false;
+  assert.equal(await read(), null);
+});
