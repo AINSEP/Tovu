@@ -42,10 +42,10 @@ async function readHistoryPage(
   { kind }: { kind?: "deploy" } = {},
 ): Promise<{ rows: PublishHistoryRow[]; pageFull: boolean }> {
   const entries = await store.list({ workspaceId, limit: MAX_PUBLISH_HISTORY_LIST_LIMIT });
-  // The ledger is append-only, so a confirmed deploy still has its earlier acceptance row.
-  const confirmed = new Set(entries.filter(entry => entry.status === "confirmed").map(deployKey));
+  // The ledger is append-only, so a finished deploy still has its earlier acceptance row.
+  const finished = new Set(entries.filter(entry => ["confirmed", "failed", "stopped"].includes(entry.status)).map(deployKey));
   const rows = entries.filter(entry => kind === undefined || entry.kind === kind)
-    .filter(entry => !(entry.status === "started" && entry.deploymentId && confirmed.has(deployKey(entry)))).map(toRow);
+    .filter(entry => !(entry.status === "started" && entry.deploymentId && finished.has(deployKey(entry)))).map(toRow);
   return { rows, pageFull: entries.length >= MAX_PUBLISH_HISTORY_LIST_LIMIT };
 }
 

@@ -111,6 +111,16 @@ export class SqlPublishHistoryStore implements PublishHistoryStore, BootedBuildH
         .select(eb => eb.fn.max<number>("id").as("id"))
         .where("workspace_id", "=", input.workspaceId)
         .where(eb => eb.or([eb("reachable", "=", true), eb.and([eb("kind", "=", "deploy"), eb("status", "=", "started")])]))
+        // Failed runs are not replayable. Their original acceptance must also stop looking pending.
+        .where(eb => eb.or([eb("reachable", "=", true), eb.not(eb.exists(
+          eb.selectFrom("publish_history as outcome").select("outcome.id")
+            .whereRef("outcome.workspace_id", "=", "publish_history.workspace_id")
+            .whereRef("outcome.target", "=", "publish_history.target")
+            .whereRef("outcome.project_name", "=", "publish_history.project_name")
+            .whereRef("outcome.deployment_id", "=", "publish_history.deployment_id")
+            .whereRef("outcome.id", ">", "publish_history.id")
+            .where("outcome.kind", "=", "deploy").where("outcome.status", "in", ["failed", "stopped"])
+        ))]))
         .where(eb => eb.or([eb("config_fields_json", "is not", null), eb("kind", "in", ["tovu-peer", "deploy"])]))
         .groupBy(eb => [eb.fn.coalesce("kind", eb.val("static")), "target", "project_name"]))
       .orderBy("id", "desc").limit(201).execute());
