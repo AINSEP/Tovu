@@ -1607,3 +1607,31 @@ for (const [status, guidance] of [
     assert.equal(frames.at(-1)?.payload.reason, "error");
   });
 }
+
+test("API chat uses the selected model after Save key and reload", async t => {
+  const deps = createRouteDeps();
+  const { baseUrl, cookie } = await bootAuthenticated(createApp(deps), t);
+  const endpoint = await stubProvider(t, (_count, body, request) => {
+    assert.equal(body.model, "codex");
+    assert.ok(request.headers.authorization === "Bearer made-up-local-key");
+    return sseBody(openAiTextChunk("Ready"), openAiFinishChunk("stop"), openAiDone());
+  });
+  const selection = { protocol: "openai", baseUrl: endpoint };
+  const saved = await fetch(`${baseUrl}/api/admin/v1/workspaces/${deps.workspaceId}/assistant/execution-credential?providerId=openai`, {
+    method: "PUT", headers: { cookie, "content-type": "application/json" },
+    body: JSON.stringify({ ...selection, providerId: "openai", apiKey: "made-up-local-key" }),
+  });
+  assert.equal(saved.status, 200);
+  await saved.body?.cancel();
+  const turn = (baseUrlOverride: string) => postByokTurn(baseUrl, cookie, {
+    messages: [{ role: "user", content: "Continue the draft." }],
+    byok: { ...selection, baseUrl: baseUrlOverride, apiKey: "", model: "codex" },
+  });
+  const other = await turn(`${endpoint}/other`);
+  assert.equal(other.status, 400);
+  await other.body?.cancel();
+  const reply = await turn(endpoint);
+  assert.equal(reply.status, 200);
+  const frames = parseSseFrames(await reply.text());
+  assert.deepEqual(frames.filter(f => f.payload.type === "text_delta").map(f => f.payload.delta), ["Ready"]);
+});
