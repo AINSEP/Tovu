@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -184,4 +184,30 @@ test("the capped report lists disabled forms before links, so a link never pushe
   assert.equal(folder.droppedReferences.length, 200);
   assert.deepEqual(folder.droppedReferences.filter(entry => entry.attribute !== "action"), []);
   assert.equal(folder.droppedReferenceCount, 201);
+});
+
+test("a failed folder write leaves every page available for retry and reporting", async t => {
+  const outputDir = await mkdtemp(path.join(tmpdir(), "static-retry-"));
+  t.after(() => rm(outputDir, { recursive: true, force: true }));
+  const data = '<form method="post" action="/handbook/forms/first/submit"></form>';
+  const second = '<form method="post" action="/handbook/forms/second/submit"></form>';
+  const report = reportFor({ outputDir }, { data });
+  report.routes.succeeded.push({ path: "/second", outputFile: "second/index.html", kind: "page", data: second });
+
+  await assert.rejects(disableServerForms({ report }), { code: "ENOENT" });
+  await mkdir(path.join(outputDir, "second"));
+  await writeFile(path.join(outputDir, "second/index.html"), second);
+  const retried = await disableServerForms({ report });
+  assert.match(await readFile(path.join(outputDir, "second/index.html"), "utf8"), /method="dialog"/);
+  assert.deepEqual(retried.droppedReferences.map(ref => ref.url), ["/forms/first/submit", "/forms/second/submit"]);
+});
+
+test("folder forms without a method use GET for exported pages under a base path", async t => {
+  const outputDir = await mkdtemp(path.join(tmpdir(), "static-default-get-"));
+  t.after(() => rm(outputDir, { recursive: true, force: true }));
+  const data = '<form action="/handbook/about"><button>About</button></form>';
+  await writeFile(path.join(outputDir, "index.html"), data);
+  const folder = await disableServerForms({ report: reportFor({ outputDir }, { data }) });
+  assert.equal(await readFile(path.join(outputDir, "index.html"), "utf8"), data);
+  assert.deepEqual(folder.droppedReferences, []);
 });

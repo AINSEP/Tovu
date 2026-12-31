@@ -41,7 +41,8 @@ function needsRewrite({ node, base, basePath, keepNativeForms, exportedPages }: 
   const method = sourceEdits.attribute({ node, name: "method" })?.toLowerCase();
   if (staticServerDestination({ href: action, base, basePath })) return true;
   if (keepNativeForms) return method === "post" && publishForm({ action, base, basePath });
-  if (method !== "get") return true;
+  // Browsers submit an ordinary form with no method as GET.
+  if ((method ?? "get") !== "get") return true;
   return exportedPages !== undefined && folderGetNeedsServer({ action, base, basePath, exportedPages });
 }
 
