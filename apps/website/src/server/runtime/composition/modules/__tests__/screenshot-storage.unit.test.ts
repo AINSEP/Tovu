@@ -17,7 +17,7 @@ import { adminSameOriginWrites } from "#src/server/inbound/shared/admin-route-mo
 import { captureWriterFence, createScreenshotStorageModule, mountScreenshotCleanup, refusalForCleanupError, screenshotOwnerFrom } from "../screenshot-storage.js";
 
 const WS = "ws";
-const BASE = `/api/workspaces/${WS}/storage/screenshots`;
+const BASE = `/api/admin/v1/workspaces/${WS}/storage/screenshots`;
 
 /** Real captures on disk, the real binding and fence, behind the real admin ports. */
 async function harness() {
