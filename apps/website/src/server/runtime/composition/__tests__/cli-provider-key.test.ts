@@ -61,3 +61,17 @@ test("the card seals a personal CLI key independently of API mode and refuses mu
   assert.deepEqual(await save("invalid\nmade-up-cli-key"), { saved: false, reason: "error", message: "That is not a usable key. Paste it on one line." });
   assert.deepEqual(await repo.list({ ...scope, ownerKey: "cli-provider-key/opencode" }), rows);
 });
+
+test("only the matching CLI and principal receive the current key on launch", async () => {
+  const { deps, principalId, save } = await fixture();
+  const { cliCredentialEnv } = await import("#src/assistant/cli-provider-keys");
+  const env = (agentId: string, owner = principalId) => cliCredentialEnv(deps, { agentId, principalId: owner });
+  assert.deepEqual(await env("opencode"), {});
+  await save("first-fake-key");
+  assert.deepEqual(await env("opencode"), { OPENAI_API_KEY: "first-fake-key" });
+  assert.deepEqual(await env("opencode-acp"), {});
+  assert.deepEqual(await env("codex"), {});
+  assert.deepEqual(await env("opencode", "someone-else"), {});
+  await save("replacement-fake-key");
+  assert.deepEqual(await env("opencode"), { OPENAI_API_KEY: "replacement-fake-key" });
+});

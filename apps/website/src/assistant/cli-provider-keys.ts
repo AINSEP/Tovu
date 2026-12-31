@@ -1,3 +1,4 @@
+import { createProviderEnvResolver } from "@jini-ai/agent-runtime/provider-env";
 import { ToolInputError } from "@jini-ai/core";
 import type { CliProviderKeySaveDeps } from "@jini-ai/agent-plugins/connect";
 import { createTovuStoreVault } from "#src/platform/secrets/vault-kinds";
@@ -39,4 +40,25 @@ export function cliKeyWriter(deps: Deps): CliProviderKeySaveDeps["save"] {
       provider: providerId, label: envName, expectedRevision: existing?.revision ?? null,
       isDefault: false, meta: {}, payload: { apiKey: value } });
   };
+}
+
+/** Resolve at the site, where the vault lives. Only values selected by the runtime cross to the daemon. */
+export async function cliCredentialEnv(deps: Deps, { principalId, agentId }: { principalId: string; agentId: string }) {
+  const resolver = createProviderEnvResolver({ cliProviderKeys: {}, baseEnv: {}, loginShell: null }, {
+    savedKeys: async ({ agentId, names }, { signal }) => {
+      const { repo, context, provider, vault } = cliVault(deps, { principalId, agentId });
+      const selected = new Map(names.map(name => [provider(name), name]));
+      const env: Record<string, string> = {};
+      for (const row of await repo.list(context)) {
+        const name = row.provider && selected.get(row.provider);
+        if (!name || !row.sealed) continue;
+        signal.throwIfAborted();
+        const entry = await vault.get({ ...context, id: row.id }, { provider: provider(name) });
+        if (typeof entry?.payload?.apiKey !== "string") throw new Error("Saved CLI key unavailable.");
+        env[name] = entry.payload.apiKey;
+      }
+      return env;
+    },
+  });
+  return (await resolver.credentialEnv({ agentId }, { strict: true })).env;
 }
