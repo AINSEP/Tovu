@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -81,4 +81,25 @@ test("staging links raw files locally and copies files across devices", t => {
   const original = sourceReport({ cwd, output: "original.info" });
   assert.match(original, /BRH:2/);
   assert.equal(sourceReport({ cwd, output: "merged.info" }), original);
+});
+
+test("integrity rejects interrupted collections and missing or truncated artifacts", t => {
+  const cwd = mkdtempSync(join(tmpdir(), "coverage-integrity-"));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  writeFileSync(join(cwd, "work.test.mjs"), "import assert from 'node:assert'; assert.ok(true);");
+  const raw = join(cwd, "raw");
+  collect({ cwd, output: "part.info", files: ["work.test.mjs"], raw });
+  const run = (...args) => execFileSync(process.execPath, ["--expose-internals", merger, ...args], { cwd, stdio: "pipe" });
+  const verify = () => run("--integrity", "merged.info", raw);
+  // Valid raw files can remain after an interrupted run.
+  assert.throws(verify, /completion manifest/);
+  run("--complete", raw);
+  verify();
+  const files = readdirSync(raw).filter(name => name.startsWith("coverage-"));
+  const file = join(raw, files[0]);
+  const original = readFileSync(file);
+  writeFileSync(file, original.subarray(0, 10));
+  assert.throws(verify, /Incomplete coverage/);
+  rmSync(file);
+  assert.throws(verify, /Incomplete coverage/);
 });
