@@ -47,6 +47,23 @@ function repairItem({ item, index }: { item: NavItemNode; index: PageIndex }): {
   };
 }
 
+// Old rows can predate the tree format. Leave the entire document alone if
+// any branch cannot be traversed, so repair never discards an author's data.
+function hasMenuItems(items: unknown): boolean {
+  return Array.isArray(items) && items.every(item =>
+    item?.target != null && (item.children === undefined || hasMenuItems(item.children)));
+}
+
+function readFooter(raw: string): NavMenuDoc | undefined {
+  try {
+    const doc = JSON.parse(raw) as NavMenuDoc | null;
+    return hasMenuItems(doc?.items) ? doc ?? undefined : undefined;
+  } catch (error) {
+    if (error instanceof SyntaxError) return undefined;
+    throw error;
+  }
+}
+
 /** Only the untouched seeded footer menus participate. Unmatched/external links stay author-controlled.
  * Menus already persist JSON-in-text/jsonb; this data repair needs no schema migration. */
 function pageItems({ items, index }: { items: readonly NavItemNode[]; index: PageIndex }): { items: NavItemNode[]; converted: number } {
@@ -71,11 +88,12 @@ export async function migrateFooterPageLinks(
       .where("version", "=", 1).where("status", "!=", "trash").execute());
     let converted = 0;
     for (const menu of menus) {
+      const doc = readFooter(menu.doc_json);
+      if (!doc) continue;
       const pages = await kernel.run((db) => db.selectFrom("posts").select(["id", "slug"])
         .where("workspace_id", "=", menu.workspace_id).where("kind", "=", "page").execute());
       const byPath = new Map(pages.map((page) => [postPublicPath({ slug: page.slug }), page.id]));
       const byId = new Map(pages.map((page) => [page.id, postPublicPath({ slug: page.slug })]));
-      const doc = JSON.parse(menu.doc_json) as NavMenuDoc;
       const result = pageItems({ items: doc.items, index: { pages: byPath, paths: byId } });
       if (!result.converted) continue;
       const written = await kernel.run((db) => db.updateTable("menus")
