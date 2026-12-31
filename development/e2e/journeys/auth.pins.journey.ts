@@ -269,7 +269,7 @@ test.describe("admin session-expiry login kickback", () => {
     await response;
 
     // Wait for the screen to consume the rejected request before asserting shell state.
-    await expect(page.locator(".jini-load-failure-detail")).toHaveText("forbidden (FORBIDDEN)");
+    await expect(page.getByText("forbidden (FORBIDDEN)", { exact: true })).toBeVisible();
     await expect(page.locator(".jini-admin-layout")).toBeVisible();
     await expect(page.locator(LOGIN_CARD_SELECTOR)).toHaveCount(0);
   });
