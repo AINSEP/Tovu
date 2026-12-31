@@ -1,6 +1,6 @@
 import { isolatedCatalogHome } from "../../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -140,8 +140,6 @@ const SERVER_ONLY: Readonly<Record<string, string>> = {
   "get /mcp-ui/sandbox-proxy.html": NOT_LINKED,
   "get /theme-explore/:themeId/:pageId": NOT_LINKED,
   "get /theme-explore/:themeId/partial/:partialId": NOT_LINKED,
-  "post /api/workspaces/:workspaceId/storage/screenshots/preview": NOT_LINKED,
-  "post /api/workspaces/:workspaceId/storage/screenshots/apply": NOT_LINKED,
   "get /internal/component-catalog": NOT_LINKED,
   "post /internal/agent-daemon-core": NOT_LINKED,
   "post /internal/agent-plugin-preflight": NOT_LINKED,
@@ -158,7 +156,10 @@ async function survivingLinks({ addresses }: { addresses: string[] }, _optional 
       outputDir, routes: { succeeded: [page], failed: [] }, assets: { succeeded: [], failed: [] },
       skippedManifestEntries: [], unreferencedThemeFiles: [], droppedReferences: [],
     } as never });
-    return new Set(addresses.filter(address => report.routes.succeeded[0]!.data.includes(`href="${address}"`)));
+    // Rewrites return a new report so a failed disk write can be retried from the original.
+    const html = report.routes.succeeded[0]!.data;
+    assert.equal(await readFile(path.join(outputDir, page.outputFile), "utf8"), html);
+    return new Set(addresses.filter(address => html.includes(`href="${address}"`)));
   } finally {
     await rm(outputDir, { recursive: true, force: true });
   }
@@ -199,8 +200,10 @@ test("the site search button is taken out of a static copy", async () => {
       outputDir, routes: { succeeded: [page], failed: [] }, assets: { succeeded: [], failed: [] },
       skippedManifestEntries: [], unreferencedThemeFiles: [], droppedReferences: [],
     } as never });
-    assert.doesNotMatch(report.routes.succeeded[0]!.data, /data-site-search-open/);
-    assert.match(report.routes.succeeded[0]!.data, /<button type="button"\s+hidden\s+disabled>Search<\/button>/);
+    const html = report.routes.succeeded[0]!.data;
+    assert.equal(await readFile(path.join(outputDir, page.outputFile), "utf8"), html);
+    assert.doesNotMatch(html, /data-site-search-open/);
+    assert.match(html, /<button type="button"\s+hidden\s+disabled>Search<\/button>/);
     assert.deepEqual(report.droppedReferences.map(({ url }) => url), ["/api/search"]);
   } finally {
     await rm(outputDir, { recursive: true, force: true });
@@ -210,4 +213,8 @@ test("the site search button is taken out of a static copy", async () => {
 test("the handled lists name only routes the app still has", () => {
   const present = new Set(endpoints.map(entry => entry.key));
   assert.deepEqual([...Object.keys(HANDLED), ...Object.keys(SERVER_ONLY)].filter(key => !present.has(key)), []);
+});
+
+test("screenshot cleanup belongs only to the admin API", () => {
+  assert.deepEqual(endpoints.filter(entry => entry.path.includes("/storage/screenshots/")), []);
 });
