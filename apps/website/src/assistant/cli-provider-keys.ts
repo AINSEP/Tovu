@@ -1,4 +1,7 @@
 import { createProviderEnvResolver } from "@jini-ai/agent-runtime/provider-env";
+import { AGENT_DEFS } from "@jini-ai/agent-runtime";
+import { listProviderKeys, providerKeyFields, isProviderKeySaved } from "@jini-ai/core/provider-keys";
+import { z } from "zod/v3";
 import { ToolInputError } from "@jini-ai/core";
 import type { CliProviderKeySaveDeps } from "@jini-ai/agent-plugins/connect";
 import { createTovuStoreVault } from "#src/platform/secrets/vault-kinds";
@@ -17,16 +20,22 @@ type Deps = {
 
 // The vault indexes personal providers across owners. Namespace the provider as well as
 // the owner so neither API-mode selection nor its default row can claim a CLI field.
-function cliVault(deps: Deps, { principalId, agentId }: { principalId: string; agentId: string }) {
+type Scope = { principalId: string; agentId: string };
+type InventoryDeps = Pick<Deps, "workspaceId" | "adminExecutionCredentialRepo">;
+function cliRows(deps: InventoryDeps, { principalId, agentId }: Scope) {
   if (!deps.adminExecutionCredentialRepo) throw new ToolInputError({ message: "Assistant credentials are unavailable." });
   const repo = assistantVaultRepo({ repo: deps.adminExecutionCredentialRepo });
   const ownerKey = `cli-provider-key/${agentId}`;
   const context = { ...executionVaultContext({ workspaceId: deps.workspaceId, principalId }), ownerKey };
   const provider = (name: string) => `${ownerKey}/${name}`;
+  return { repo, context, provider };
+}
+
+function cliVault(deps: Deps, { principalId, agentId }: Scope) {
+  const { repo, context, provider } = cliRows(deps, { principalId, agentId });
   const vault = createTovuStoreVault({ repo: { vault: repo }, context, kind: "personal-execution", cliAgentId: agentId,
     sealer: deps.siteAssistantSecretSealer, keyring: deps.siteAssistantSecretKeyring, clock: deps.clock,
     storageError: () => new Error("Could not access the saved CLI key."),
-    newId: () => { throw new Error("Missing CLI credential identity."); },
   });
   return { repo, context, vault, provider };
 }
@@ -61,4 +70,46 @@ export async function cliCredentialEnv(deps: Deps, { principalId, agentId }: { p
     },
   });
   return (await resolver.credentialEnv({ agentId }, { strict: true })).env;
+}
+
+const picker = z.object({ agentId: z.string(), query: z.string().optional(), offset: z.number().int().nonnegative().optional() }).strict();
+const removal = z.object({ agentId: z.string(), providerId: z.string() }).strict();
+
+function providerTable(agentId: string) {
+  const cli = AGENT_DEFS.find(def => def.id === agentId);
+  if (!cli?.providerKeys?.length) throw new ToolInputError({ message: "This CLI has no provider key card." });
+  return { name: cli.name, providers: cli.providerKeys };
+}
+
+export async function cliKeyStatus(deps: InventoryDeps, principalId: string, input: unknown) {
+  const parsed = picker.safeParse(input);
+  if (!parsed.success) throw new ToolInputError({ message: "Pass an agentId and optionally a provider query and offset." });
+  const { agentId, query, offset } = parsed.data;
+  const { providers } = providerTable(agentId);
+  const { repo, context, provider } = cliRows(deps, { principalId, agentId });
+  const present = new Set((await repo.list(context)).filter(row => row.sealed).map(row => row.provider));
+  const fields = providers.flatMap(item => providerKeyFields({ provider: item }));
+  const savedNames = new Set(fields.map(field => field.envName).filter(name => present.has(provider(name))));
+  const savedProviderIds = providers.filter(provider => isProviderKeySaved({ provider, savedNames })).map(item => item.providerId);
+  return { agentId, savedProviderIds, ...listProviderKeys({ providers, savedNames }, { query, offset }) };
+}
+
+/** Capture revisions before the approval so a concurrent replacement cannot be deleted. */
+export async function prepareCliRemoval(deps: InventoryDeps, principalId: string, input: unknown) {
+  const parsed = removal.safeParse(input);
+  if (!parsed.success) throw new ToolInputError({ message: "Choose a CLI and a provider to remove." });
+  const { agentId, providerId } = parsed.data;
+  const { name, providers } = providerTable(agentId);
+  const selected = providers.find(item => item.providerId === providerId);
+  if (!selected) throw new ToolInputError({ message: "Unknown provider for this CLI." });
+  const { repo, context, provider } = cliRows(deps, { principalId, agentId });
+  const ids = new Set(providerKeyFields({ provider: selected }).map(field => provider(field.envName)));
+  const rows = (await repo.list(context)).filter(row => row.provider && ids.has(row.provider) && row.sealed);
+  if (!rows.length) return null;
+  const affected = providers.filter(item => providerKeyFields({ provider: item }).some(field =>
+    rows.some(row => row.provider === provider(field.envName))));
+  return { name, providers: affected.map(item => item.label).join(", "), remove: async () => {
+    if (!repo.applyBatch) throw new ToolInputError({ message: "CLI key removal is unavailable." });
+    await repo.applyBatch({ ops: rows.map(row => ({ delete: { workspaceId: context.workspaceId, id: row.id, expectedRevision: row.revision } })) });
+  } };
 }

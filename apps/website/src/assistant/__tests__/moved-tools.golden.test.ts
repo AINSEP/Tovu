@@ -70,7 +70,7 @@ const ADDED_COMMAND_BYTES = {
   content_autosave_clear: 340,
   assistant_detect_execution_agents: 1210,
   assistant_test_execution_agent: 1533,
-  assistant_clear_execution_credential: 360,
+  assistant_clear_execution_credential: 466,
   assistant_clear_visitor_credential: 246,
   assistant_chat_create: 1233,
   assistant_chat_update: 1458,
@@ -105,6 +105,7 @@ const SITE_KEY_STATUS_BYTE_DELTA = -7;
 // Existing commands whose description or schema now says something new, by command.
 const REWORDED_COMMAND_BYTE_DELTAS = {
   credential_save: 513, // expose the CLI key card and target
+  assistant_get_key_status: 193, // search CLI providers and list saved keys
   deployment_preview_static_publish: 407,
   taxonomy_rename_term: -392,
   theme_set_active: 559,
