@@ -228,3 +228,5 @@ Re-running `plan.mjs` against the updated `stays-in-tovu.md` would drop them fro
 1. `extension-capability-vocabulary.ts` is held (STOP 5, above).
 2. Add the BREAKS rows above to `plans/P9-BREAKS.md` on the plan branch. I did not push to it.
 3. Jini `check:cross-package` XP4 is red on base and flags every runtime statement under `contracts/**`. The P9 destination `contracts/site/*` adds 40 rows of that class. Whether `contracts/site` should be on that rule's allow-list is an owner or plan call.
+
+> Note, 2026-12-31: most of the raw command output this write-up points to was removed from the repository. Commit `cdcbfd286f` still has every file.

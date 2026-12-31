@@ -273,3 +273,5 @@ Jini `d80000c8` + Tovu `0b5e2090`, with Jini linked. Build, typecheck, cross-pac
 No main, combine, localhost-1109 or extract-s10 ref was touched. Nothing was published or force-pushed. Nothing from `cloud/parity-argv` is included. All test, server and Postgres processes were stopped at the end.
 
 INTEG-1110 DONE
+
+> Note, 2026-12-31: most of the raw command output this write-up points to was removed from the repository. Commit `cdcbfd286f` still has every file.

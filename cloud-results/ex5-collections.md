@@ -122,3 +122,5 @@ PARTIAL f217bed94 da51ac5f: K5-entries-1 (repo.sqlite, publish-content, unreadab
   - **The fix:** the test now also imports `@jini-ai/admin/screens/{collections,taxonomy}/*-i18n` into its module set. The moved copy stays under the same check. No assertion or allowance changed.
   - **After:** 68/68. Admin tsc still shows only the 4 base-red errors.
 - **Net: no new red in admin.**
+
+> Note, 2026-12-31: most of the raw command output this write-up points to was removed from the repository. Commit `cdcbfd286f` still has every file.

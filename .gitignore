@@ -235,3 +235,9 @@ chat.db
 
 # Local AI trace databases and journals
 .tovu-trace/
+
+# Raw command output from cloud jobs. Put the result in the job's write-up; a file somebody has to
+# read later can still be added with `git add -f`. The raw files already tracked stay tracked.
+/cloud/**/raw/
+/cloud-results/*-raw/
+/cloud-results/*/raw/
