@@ -449,6 +449,14 @@ describe("reattachRun — daemon path", () => {
 });
 
 describe("fetchRunStatus — daemon path", () => {
+  test("calls browser fetch without a ports object as its receiver", async () => {
+    vi.stubGlobal("fetch", async function (this: unknown) {
+      if (this !== undefined && this !== globalThis && this !== window) throw new TypeError("Illegal invocation");
+      return Response.json({ run: { state: "running" } });
+    });
+    await expect(createLocalCliTransport().fetchRunStatus("run-1")).resolves.toBe("running");
+  });
+
   test.each([
     ["pending", "queued"],
     ["running", "running"],
