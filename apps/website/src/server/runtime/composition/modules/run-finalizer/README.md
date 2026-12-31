@@ -14,3 +14,9 @@ Both coordinators already use the same durable recovery and checkpoint engines. 
 - Configurable write count (default one), full replay by default, optional successor ownership retention, injected ID minting, separate checkpoint timers and structured log port including write retries.
 - Optional queue timestamps and timing collection (on by default), with special retention of timing extensions during replay. It initializes frame carry at watch creation and omits absent cursor keys.
 - Its shared helper requires an already constructed daemon. Tovu can defer client creation until a ledger first needs a coordinator.
+
+### Remaining adapter
+
+Jini should apply `writeAttempts`, the reconnect delay, injected scheduler and `write-retry` diagnostics to the durable recovery binding's ledger settlement as well as the follower's settlement and handoff checkpoint. Retry only the fenced write, never the cancellation, probe, launch or whole recovery decision. Propagate the last rejection. Leave progress checkpoint backoff alone.
+
+Until then Tovu applies one three-attempt budget at the ledger port and sets factory attempts to one to avoid multiplying retries. Checkpoints carrying a persistence callback go directly to the ledger. The shared Tovu registry keeps the original ledger as the identity and installs late ports without constructing an extra HTTP client.

@@ -121,3 +121,19 @@ test("a live silent reply outlasts the idle deadline and its committed end survi
   assert.equal(message.content, "part done");
   assert.equal(probes, 1);
 });
+
+test("a persistent recovery write failure stops after three attempts without repeating cancellation", async () => {
+  const { ledger, message } = saved({ cancelReason: "user" });
+  let writes = 0;
+  let cancels = 0;
+  const engine = createAssistantRunFinalizer({
+    ledger: { ...ledger, settle: async () => { writes++; throw new Error("busy"); } },
+    now, reconnectDelayMs: 0, daemon: {
+      runStatus: async () => 404, openEvents: async () => ended(), cancel: async () => { cancels++; },
+    },
+  });
+  await assert.rejects(engine.recover(boot, {}), /busy/);
+  assert.equal(writes, 3);
+  assert.equal(cancels, 1);
+  assert.equal(message.runStatus, "running");
+});
