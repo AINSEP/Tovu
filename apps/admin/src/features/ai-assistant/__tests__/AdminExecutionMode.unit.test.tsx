@@ -29,7 +29,6 @@ import {
   GOOGLE,
   GOOGLE_ADMIN_KEY,
   OPENAI,
-  apiKeyField,
   createServerPinnedProbes,
   formOn,
   presetFor,
@@ -276,8 +275,12 @@ describe("AdminExecutionMode — OpenAI selected while the saved key is Google's
     await settle();
     probes.listModels.mockClear();
 
+    const advanced = screen.getByText("Advanced");
+    await user.click(advanced);
     await user.click(screen.getByRole("tab", { name: presetFor(OPENAI).title }));
-    await user.click(apiKeyField());
+    const details = advanced.closest("details");
+    if (!details) throw new Error("Missing Advanced key form");
+    await user.click(within(details).getByLabelText(/^API key/));
     await user.paste("sk-openai-typed");
     await settle();
 
@@ -377,13 +380,19 @@ describe("AdminExecutionMode — deployed site", () => {
 });
 
 describe("AdminExecutionMode — the two tabs and the Local CLI side", () => {
-  const mount = (execution: SettingsSlice<ExecutionConfig>, extra: { localCliFooter?: ReactNode } = {}) => render(
-    <AdminExecutionMode {...requiredAdminExecutionModeHooks}
-      useAdminExecutionModeHook={() => fakeExecutionModeController({ execution })}
-      useAdminExecutionCredentialHook={() => fakeAdminExecutionCredentialController()}
-      {...extra}
-    />,
-  );
+  function mount(execution: SettingsSlice<ExecutionConfig>, extra: { localCliFooter?: ReactNode } = {}) {
+    function useLiveExecutionMode(): AdminExecutionModeController {
+      const [value, setValue] = useState(execution.value);
+      return fakeExecutionModeController({ execution: { ...execution, value, onChange: setValue } });
+    }
+    return render(
+      <AdminExecutionMode {...requiredAdminExecutionModeHooks}
+        useAdminExecutionModeHook={useLiveExecutionMode}
+        useAdminExecutionCredentialHook={() => fakeAdminExecutionCredentialController()}
+        {...extra}
+      />,
+    );
+  }
 
   it("has only the Local CLI and API key tabs", () => {
     mount(makeSlice<ExecutionConfig>(DEFAULT_EXECUTION_CONFIG));
