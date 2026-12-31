@@ -46,7 +46,7 @@ test("post formatting controls stay visible and keyboard-reachable on a phone", 
     await expect.poll(() => toolbar.evaluate((element) => {
       const bounds = element.getBoundingClientRect();
       const rects = Array.from(element.querySelectorAll("button, select, input"))
-        .map((control) => ({ more: control.classList.contains("tb-more"), rect: control.getBoundingClientRect() }))
+        .map((control) => ({ more: control.hasAttribute("data-toolbar-more"), rect: control.getBoundingClientRect() }))
         .filter(({ rect }) => rect.width > 0 && rect.height > 0);
       const last = rects.reduce((right, item) => (item.rect.right > right.rect.right ? item : right), rects[0]);
       return rects.length > 1

@@ -57,7 +57,7 @@ test.afterEach(async ({ page }) => {
 });
 
 for (const { locale, overview, longLabel } of [
-  { locale: "de", overview: "Übersicht", longLabel: "Benachrichtigungen" },
+  { locale: "de", overview: "Übersicht", longLabel: "Rollen & Berechtigungen" },
   { locale: "hu", overview: "Áttekintés", longLabel: "Szerepkörök és jogosultságok" },
 ]) {
   test(`${locale}: long translated labels fit the expanded sidebar and no key screen scrolls sideways`, { tag: ["@unrun"] }, async ({ page }) => {

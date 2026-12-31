@@ -30,14 +30,19 @@ async function answerUrlDialog(page: Page, { title, url }: { title: string; url:
   await expect(dialog).toHaveCount(0);
 }
 
-/** Wait for the real live-site navigation, not the iframe's initial about:blank document. */
-async function waitForLivePostFrame({ page, slug }: { page: Page; slug: string }, _options = {}): Promise<Frame> {
-  const liveUrl = new URL(`/${slug}`, page.url()).href;
-  const matches = (url: URL) => withoutPreviewRevision(url.href, page.url()) === liveUrl;
+/** Saved previews use the authenticated theme renderer so consent stays out of the opaque
+ * sandbox. Verify both the exact frame navigation and the independently served public slug. */
+async function savedPostFrame(page: Page, post: Awaited<ReturnType<typeof createDraft>>): Promise<Frame> {
+  const preview = new URL(`/api/admin/v1/workspaces/workspace-local/posts/${post.id}/template-preview`, page.url());
+  preview.searchParams.set("templateChoice", "posts-default.html");
+  const matches = (url: URL) => withoutPreviewRevision(url.href, page.url()) === preview.href;
   await expect.poll(() => page.frame({ url: matches }) !== null).toBe(true);
-  return page.frame({ url: matches })!;
+  const live = await page.request.get(`${PIN_PUBLIC_URL}/${post.slug}`, { maxRedirects: 0 });
+  expect(live.status()).toBe(200);
+  const frame = page.frame({ url: matches })!;
+  await expect(frame.locator("body")).toBeVisible();
+  return frame;
 }
-
 
 // Preserve the retired configs' effective Chromium viewport (Desktop Chrome or browser default).
 // Nested test.use and explicit resizes still win.
@@ -539,7 +544,7 @@ return function registerMentionNavigationTest() {
     // Source post: publish once clean, then dirty its content (the owner's own repro shape — see
     // `post-editor-preview-branches.spec.ts` for why `contentDirty` on an already-published post is
     // exactly what routes the Preview tab into branch 3).
-    const { slug: sourceSlug } = await openFreshPost(page);
+    const source = await openFreshPost(page);
     await bodyParagraph(page).click();
     await page.keyboard.type("hello world");
     await publishAndWaitForConfirmation(page);
@@ -553,7 +558,7 @@ return function registerMentionNavigationTest() {
     // that way).
     await page.getByRole("tab", { name: "Preview" }).click();
     const siteOrigin = new URL(page.url()).origin;
-    const liveFrame = await waitForLivePostFrame({ page, slug: sourceSlug });
+    const liveFrame = await savedPostFrame(page, source);
     await liveFrame.locator("body").waitFor({ state: "attached" });
     const liveBodyBackground = await liveFrame.locator("body").evaluate((el) => getComputedStyle(el).backgroundColor);
 
@@ -838,7 +843,7 @@ return function registerFormattedPostPreviewTest() {
 function createPostPreviewReadPublishedPostBackground({ openFreshPost, bodyParagraph, publishAndWaitForConfirmation }: { openFreshPost: typeof createDraft; bodyParagraph: ReturnType<typeof createPostPreviewBodyParagraph>; publishAndWaitForConfirmation: ReturnType<typeof createPostPreviewPublishAndWaitForConfirmation> }) {
 
 return async function readPublishedPostBackground(page: Page) {
-    const { slug } = await openFreshPost(page);
+    const post = await openFreshPost(page);
     await bodyParagraph(page).click();
     await page.keyboard.type("Sample text");
     await publishAndWaitForConfirmation(page);
@@ -846,8 +851,8 @@ return async function readPublishedPostBackground(page: Page) {
     // BEFORE state matches the owner's own report: it looked fine before he touched it. Also the
     // reference point for the theme-CSS-parity assertion below.
     await page.getByRole("tab", { name: "Preview" }).click();
-    expect(withoutPreviewRevision((await previewIframeState(page)).src, page.url())).toBe(new URL(`/${slug}`, page.url()).href);
-    const liveFrame = await waitForLivePostFrame({ page, slug });
+    const liveFrame = await savedPostFrame(page, post);
+    expect(withoutPreviewRevision((await previewIframeState(page)).src, page.url())).toBe(withoutPreviewRevision(liveFrame.url(), page.url()));
     await liveFrame.locator("body").waitFor({ state: "attached" });
     const liveBodyBackground = await liveFrame.locator("body").evaluate((el) => getComputedStyle(el).backgroundColor);
     return { liveBodyBackground };
@@ -931,20 +936,20 @@ return function registerDraftAndPublishedPreviewTests() {
     await expectNoPreviewNotice(page);
   });
 
-  test("INTENDED: a published, unedited post's Preview tab shows the real live site through an actual navigable iframe, with NO notice", async ({
+  test("INTENDED: a published, unedited post opens its saved theme preview in a navigable iframe without a draft notice", async ({
     page,
   }) => {
-    const { slug } = await openFreshPost(page);
+    const post = await openFreshPost(page);
     await bodyParagraph(page).click();
     await page.keyboard.type("Published body");
     await publishAndWaitForConfirmation(page);
 
     await page.getByRole("tab", { name: "Preview" }).click();
-    const { src, srcdoc } = await previewIframeState(page);
+    const { srcdoc } = await previewIframeState(page);
 
     expect(srcdoc, "a clean published post must not fall back to the raw sandbox").toBeNull();
-    expect(withoutPreviewRevision(src, page.url())).toBe(new URL(`/${slug}`, page.url()).href);
-    const liveFrame = await waitForLivePostFrame({ page, slug });
+    const liveFrame = await savedPostFrame(page, post);
+    expect(withoutPreviewRevision((await previewIframeState(page)).src, page.url())).toBe(withoutPreviewRevision(liveFrame.url(), page.url()));
     await expect(liveFrame.locator("body")).toContainText("Published body");
 
     // `canShowLiveSite` renders NO notice element at all (`{canShowLiveSite ? null : (...)}`) — not
