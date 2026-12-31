@@ -1,1 +1,1 @@
-  group: fly-deploy-check-${{ github.run_id }}
+  group: fly-deploy-tovu-ai-cms

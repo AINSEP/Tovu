@@ -1,7 +1,3 @@
-  workflow_run:
-    workflows: [Test a branch, Jini Published Typecheck, CI]
-    branches: [main]
-    types: [completed]
   workflow_dispatch:
     inputs:
       expected_sha:
