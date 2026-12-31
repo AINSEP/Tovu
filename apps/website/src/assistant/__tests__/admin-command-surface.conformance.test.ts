@@ -1,3 +1,5 @@
+import { toolDiscoveryMetadata, type ToolDescriptor } from "@jini-ai/core";
+import { adminSessionPrincipal, hasAdminSessionChat } from "../admin-session-tools.js";
 import "../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -26,7 +28,7 @@ const EXPECTED_ADMIN_COMMANDS = 426;
 // Offered only to a signed-in admin chat.
 const SESSION_COMMANDS = ["identity_api_key_create_principal", "identity_api_key_list", "identity_api_key_revoke", "identity_policy_add_permission"];
 
-test("full admin registry conforms to Jini's command surface without quarantined commands", async () => {
+async function composedCommands() {
   const deps = createRouteDeps();
   const principal = { id: (await deps.ownerPrincipalId) ?? "conformance-owner" };
   const run = { id: "admin-command-conformance" };
@@ -41,6 +43,11 @@ test("full admin registry conforms to Jini's command surface without quarantined
     copy: ROUTINE_TOOL_COPY,
   };
   const { toolSurface: surface } = createAssistantByokModule({ routeDeps: deps, reporter: testToolReporter() }, { routines });
+  return { surface, principal, run };
+}
+
+test("full admin registry conforms to Jini's command surface without quarantined commands", async () => {
+  const { surface, principal, run } = await composedCommands();
   const call = (request: { name: string; input?: Record<string, unknown> }) =>
     surface.executeTool({ principal, run, call: { name: request.name, input: request.input } });
 
@@ -69,4 +76,59 @@ test("full admin registry conforms to Jini's command surface without quarantined
     assert.equal(definition.callAs, "gateway", `${id} is not callable`);
     assert.equal(definition.unavailableReason, undefined, id);
   }
+});
+
+function policy(descriptor: ToolDescriptor) {
+  return {
+    ...toolDiscoveryMetadata({ descriptor }),
+    approval: descriptor.metadata?.approval,
+    confirmation: descriptor.requiresConfirmation,
+  };
+}
+
+test("discovered commands route to the same principal and registered policy", async t => {
+  const { surface, principal, run } = await composedCommands();
+
+  const dispatched: { id: string; principalId: string; session: boolean; target?: ToolDescriptor }[] = [];
+  // Exercise the gateway without invoking any real handler or approval surface.
+  t.mock.method(surface.executor, "execute", async ({ toolId, principal }: Parameters<typeof surface.executor.execute>[0]) => {
+    // The registry reflects the caller's current policy only inside the dispatch scope.
+    const target = surface.registry.list({}).find(tool => tool.id === toolId);
+    dispatched.push({ id: toolId, principalId: principal.id, session: hasAdminSessionChat({ principal }), target });
+    throw new Error("Stopped at test executor");
+  });
+  await surface.ready;
+  const failures: string[] = [];
+  for (const caller of [
+    principal,
+    adminSessionPrincipal({ principal, authenticated: true }),
+    { id: "conformance-member" },
+  ]) {
+    const authenticated = hasAdminSessionChat({ principal: caller });
+    const tools = await surface.daemonCalls.listToolsFor({ principalId: caller.id, adminSessionChat: authenticated });
+    const commands = tools.filter(tool => tool.metadata?.callerScope !== "host-only");
+    assert.ok(commands.length > 0);
+    for (const command of commands) {
+      const { id } = command;
+      const described = await surface.executeTool({ principal: caller, run, call: { name: META_TOOLS.describe, input: { id } } });
+      if (described.isError) {
+        failures.push(id + " description");
+        continue;
+      }
+      const definition = JSON.parse(String(described.content));
+      const name = definition.readOnly ? META_TOOLS.executeReadonly : META_TOOLS.execute;
+      dispatched.length = 0;
+      await surface.executeTool({ principal: caller, run, call: { name, input: { toolId: id, input: command.inputExample ?? {} } } });
+      const target = dispatched[0]?.target;
+      if (!target) {
+        failures.push(id + " dispatch");
+        continue;
+      }
+      assert.deepEqual(dispatched, [{ id, principalId: caller.id, session: authenticated, target }], id);
+      assert.deepEqual(policy(command), policy(target), id);
+      if (definition.readOnly !== target.readOnly) failures.push(id + " readOnly");
+      assert.deepEqual(toolDiscoveryMetadata({ descriptor: definition }), toolDiscoveryMetadata({ descriptor: target }), id);
+    }
+  }
+  assert.deepEqual(failures, []);
 });
