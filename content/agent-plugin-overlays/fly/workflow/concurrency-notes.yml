@@ -1,2 +1,1 @@
-# Independent completion checks cannot cancel each other. Only the deploy job serializes
-# access to the production volume, and an active Fly deploy is allowed to finish.
+# Serialize access to the production volume and allow an active deploy to finish.

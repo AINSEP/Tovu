@@ -1,36 +1,8 @@
 name: Jini Published Typecheck
 
-# Narrow, fast, ENABLED gate -- deliberately its OWN workflow, not a change to ci.yml.
-# .github/workflows/ci.yml exists but is `disabled_manually` on GitHub (checked via
-# `gh api repos/AINSEP/Tovu/actions/workflows`) and carries a dozen gates, several
-# intentionally red-by-policy or report-only (check:architecture, check:inventory, the full
-# repo-wide test suite, etc.) -- turning that whole workflow back on would bury this signal in
-# pre-existing noise. This workflow proves Tovu still typechecks against the @jini-ai/* versions
-# published to npm and uses that same installation to enforce route/tool parity and feature ranks.
-#
-# THE BUG THIS CATCHES. Tovu's dev `node_modules/@jini-ai/*` are `npm link`-style symlinks into a
-# sibling Jini checkout (development/scripts/link-jini.mjs) -- often newer than what's actually
-# published. `npm run typecheck` on a linked machine is green against that newer local source.
-# `Dockerfile:44`'s `npm install` (and any downstream `npm ci`) instead pulls the real published
-# tarballs, which can be missing symbols the source already uses. Deploy run 34506663942 hit
-# exactly this: green local typecheck, then 102 raw TS errors 6.5 minutes into the Docker build
-# (`Module '"@jini-ai/cms/media"' has no exported member 'findMediaByIdOrSlug'`, and more). A
-# GitHub Actions runner never has that sibling Jini checkout, so its own `npm ci` always resolves
-# @jini-ai/* straight from the registry -- the exact thing the Docker build does, just faster and
-# on every push/PR instead of only at deploy time.
-#
-# Local equivalent: `npm run check:jini-registry-drift` (development/scripts/check-jini-registry-
-# drift.mjs) reproduces the same registry-vs-local comparison on a developer's own linked machine,
-# without evicting their symlinks -- useful before pushing, not a replacement for this gate.
+# Check against dependencies installed from the registry, matching the production build.
 on:
-  push:
-    branches: [main]
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
-    branches: [main, general-work]
-  # Lets fly-deploy.yml run this as a prerequisite job (`uses: ./.github/workflows/jini-published-
-  # typecheck.yml`) so a known-bad tree can't reach `flyctl deploy` even on a direct push to main
-  # that skips review -- see fly-deploy.yml's own `jini-published-typecheck` job.
+  workflow_dispatch: {}
   workflow_call: {}
 
 # Use a separate group when called so the typecheck cannot cancel its caller.

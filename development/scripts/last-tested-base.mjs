@@ -1,3 +1,5 @@
+// Legacy main-push planner. The current branch test plan uses the selected base.
+
 /**
  * The base a push to main compares with: the newest ancestor whose own push run of "Test a branch"
  * passed. Comparing with the previous push would let a docs commit pass over the failure before it.

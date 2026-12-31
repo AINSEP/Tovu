@@ -1,3 +1,5 @@
+// Legacy test-run waiter. The current deploy and image workflows do not call it.
+
 /**
  * On a push, holds a deploy or image publish until the tests for its exact commit have passed.
  * It reuses the push runs. Manual dispatch skips the wait with a warning. Runs on Node alone.

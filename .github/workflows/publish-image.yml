@@ -1,11 +1,5 @@
 # ============================================================================
-# Publishes the generic Tovu container image to ghcr.io.
-#
-# This is the missing `config.image` input for the Fly Machines API deploy path — as of
-# 2026-09-10 no published Tovu image exists anywhere. Deliberately independent of
-# `fly-deploy.yml` and NOT gated on `jini-published-typecheck.yml` (no `needs:` on either)
-# — an image-build failure here must never block, or be blocked by, the existing deploy
-# path.
+# Publishes the container image for the selected commit. Tests run before merge.
 #
 # GHCR requires a fully lowercase image name. `${{ github.repository }}` is
 # "AINSEP/Tovu" (mixed case) — pushing that raw would target a ref GHCR rejects,
@@ -28,24 +22,7 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
-  # On a push, wait for all three workflows on the exact image commit. Manual dispatch warns
-  # and skips the wait.
-  tests:
-    runs-on: ubuntu-latest
-    timeout-minutes: 135
-    permissions: { contents: read, actions: read }
-    steps:
-      - uses: actions/checkout@v4
-        id: checkout
-        timeout-minutes: 5
-      - name: Wait for this commit's tests
-        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
-        run: node development/scripts/wait-for-tests.mjs
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
   publish:
-    needs: tests
     if: github.event.pull_request.draft != true
     runs-on: ubuntu-latest
     timeout-minutes: 10

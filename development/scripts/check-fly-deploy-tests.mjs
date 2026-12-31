@@ -1,3 +1,5 @@
+// Legacy completion-event checker. The current deploy uses the event SHA directly.
+
 import { appendFileSync, readFileSync } from "node:fs";
 import { completedMainTests, githubGetJson } from "./wait-for-tests.mjs";
 

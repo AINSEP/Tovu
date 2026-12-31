@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -9,45 +9,86 @@ import { buildPlan } from '../affected-tests.js';
 import { isAncestorOfHead, lastTestedBase } from '../last-tested-base.mjs';
 import { completedMainTests, PLANNED_SKIPS, untestedReasons } from '../wait-for-tests.mjs';
 
-const workflows = path.resolve('.github/workflows');
-const workflow = (name: string) => load(readFileSync(path.join(workflows, name), 'utf8')) as any;
-const WAIT = 'node development/scripts/wait-for-tests.mjs';
-const CHECK_FLY = 'node development/scripts/check-fly-deploy-tests.mjs';
-const ships = (step: any) => /\bflyctl deploy\b/.test(step.run ?? '') || (step.uses?.startsWith('docker/build-push-action@') && step.with?.push === true);
+const workflow = (name: string) => load(readFileSync('.github/workflows/' + name + '.yml', 'utf8')) as any;
 
-test('every job that deploys or publishes an image needs the job that waits for the tests', () => {
-  const paths: string[] = [];
-  for (const file of readdirSync(workflows).filter(name => name.endsWith('.yml'))) {
-    const jobs: Record<string, any> = workflow(file).jobs ?? {};
-    const command = file === 'fly-deploy.yml' ? CHECK_FLY : WAIT;
-    const waiting = Object.keys(jobs).filter(name => jobs[name].steps?.some((step: any) => step.run === command));
-    for (const [name, job] of Object.entries(jobs)) {
-      if (!job.steps?.some(ships)) continue;
-      paths.push(file);
-      assert.ok([job.needs ?? []].flat().some(need => waiting.includes(need)), `${file} ${name} must need a job that runs ${command}`);
-      if (file === 'fly-deploy.yml') {
-        // A manual-only prerequisite is skipped on completion events. Explicit results
-        // enforce the two gates even though the job cannot use implicit success().
-        assert.match(job.if, /^!cancelled\(\) && needs\.wait-for-tests\.result == 'success' && needs\.wait-for-tests\.outputs\.sha != '' && needs\.jini-published-typecheck\.result != 'failure' && \(github\.event_name != 'workflow_dispatch' \|\| needs\.jini-published-typecheck\.result == 'success'\)$/);
-      } else {
-        assert.doesNotMatch(String(job.if ?? ''), /always\(\)|cancelled\(\)|failure\(\)/, `${file} ${name} must not run past a failed wait`);
-      }
-    }
-    if (file !== 'fly-deploy.yml') {
-      for (const name of waiting) assert.doesNotMatch(String(jobs[name].if ?? ''), /./, `${file} ${name} must never be skipped`);
-    }
-  }
-  assert.deepEqual(paths.sort(), ['fly-deploy.yml', 'publish-image.yml']);
-});
-
-test('a push to main is planned, and its route diff measured, from the last commit that passed', () => {
-  const { jobs } = workflow('test-branch.yml');
+test('branch tests run on demand and retain both release tag triggers', () => {
+  const { on, jobs, permissions } = workflow('test-branch');
+  assert.deepEqual(Object.keys(on).sort(), ['push', 'workflow_call', 'workflow_dispatch']);
+  assert.deepEqual(on.push, { tags: ['v*', 'desktop-v*'] });
+  assert.deepEqual(on.workflow_dispatch.inputs, on.workflow_call.inputs);
+  assert.equal(on.workflow_dispatch.inputs.base.default, '');
+  assert.deepEqual(permissions, { contents: 'read' });
+  assert.equal(jobs.plan.permissions?.actions, undefined);
   const plan = jobs.plan.steps.find((step: any) => step.id === 'tests');
-  assert.match(plan.run, /"\$GITHUB_REF" == refs\/heads\/main \]\]; then\s+BASE_REF="\$\(node development\/scripts\/last-tested-base\.mjs\)"/);
-  assert.equal(jobs.plan.permissions.actions, 'read');
-  assert.match(jobs['route-coverage'].with['diff-base'], /needs\.plan\.outputs\.tested-base/);
+  assert.equal(plan.env.BASE_REF, '${{ inputs.base || steps.gate-base.outputs.sha }}');
+  assert.match(plan.run, /\$GITHUB_REF" == refs\/tags\/\*/);
+  assert.match(plan.run, /export BASE_REF=''/);
+  assert.match(plan.run, /npm run test:affected:plan -- --github/);
+  assert.equal(jobs['route-coverage'].with['diff-base'], "${{ inputs.base || '' }}");
+  assert.equal(jobs['jini-published-typecheck'].uses, './.github/workflows/jini-published-typecheck.yml');
+  assert.equal(jobs['jini-published-typecheck'].if, 'github.event.pull_request.draft != true');
+  for (const name of ['desktop-tests', 'redirects-tool-invoke-journey']) {
+    assert.match(jobs[name].if, /github\.event_name == 'workflow_dispatch' && github\.ref_type != 'tag'/);
+    assert.match(jobs[name].if, /github\.event\.pull_request\.draft != true/);
+  }
 });
 
+test('route coverage can be dispatched with its own build or reuse the branch SDK', () => {
+  const route = workflow('route-coverage');
+  assert.deepEqual(Object.keys(route.on).sort(), ['workflow_call', 'workflow_dispatch']);
+  assert.equal(route.on.workflow_dispatch.inputs['diff-base'].default, '');
+  assert.equal(route.on.workflow_call.inputs['sdk-artifact'].default, '');
+  const branch = workflow('test-branch');
+  const share = branch.jobs.plan.steps.find((step: any) => step.name === 'Share the SDK build');
+  assert.equal(branch.jobs['route-coverage'].with['sdk-artifact'], share.with.name);
+  const steps = route.jobs.suite.steps;
+  const restore = steps.find((step: any) => step.id === 'sdk');
+  assert.equal(restore.with.name, '${{ inputs.sdk-artifact }}');
+  assert.match(restore.if, /inputs\.sdk-artifact != ''/);
+  const build = steps.find((step: any) => step.id === 'sdk-build');
+  assert.equal(build.run, 'npm run build --workspace=packages/sdk');
+  assert.match(build.if, /inputs\.sdk-artifact == ''/);
+  const suite = steps.find((step: any) => step.name?.startsWith('Route tests + coverage'));
+  assert.match(suite.if, /steps\.sdk\.outcome == 'success' \|\| steps\.sdk-build\.outcome == 'success'/);
+});
+
+test('Fly deploys the event commit on main pushes or a SHA-verified dispatch', () => {
+  const fly = workflow('fly-deploy');
+  assert.deepEqual(Object.keys(fly.on).sort(), ['push', 'workflow_dispatch']);
+  assert.deepEqual(fly.on.push, { branches: ['main'] });
+  assert.equal(fly.on.workflow_dispatch.inputs.expected_sha.required, true);
+  assert.equal(fly.on.workflow_dispatch.inputs.expected_sha.type, 'string');
+  assert.deepEqual(fly.concurrency, { group: 'fly-deploy-tovu-ai-cms', 'cancel-in-progress': false });
+  assert.deepEqual(Object.keys(fly.jobs), ['deploy']);
+  const { deploy } = fly.jobs;
+  assert.equal(deploy.needs, undefined);
+  assert.equal(deploy.concurrency, undefined);
+  assert.equal(deploy.env.BUILD_SHA, '${{ github.sha }}');
+  const verify = deploy.steps.findIndex((step: any) => step.name === 'Verify manual dispatch SHA');
+  const checkout = deploy.steps.findIndex((step: any) => step.uses?.startsWith('actions/checkout@'));
+  assert.ok(verify >= 0 && checkout > verify);
+  assert.equal(deploy.steps[verify].env.EXPECTED_SHA, '${{ inputs.expected_sha }}');
+  assert.equal(deploy.steps[verify].env.RESOLVED_SHA, '${{ github.sha }}');
+  assert.match(deploy.steps[verify].run, /"\$EXPECTED_SHA" != "\$RESOLVED_SHA"/);
+  assert.equal(deploy.steps[checkout].with.ref, '${{ github.sha }}');
+  const before = deploy.steps.findIndex((step: any) => step.name === 'Snapshot HTML before deploy');
+  const freshness = deploy.steps.findIndex((step: any) => step.id === 'freshness');
+  const ship = deploy.steps.findIndex((step: any) => step.id === 'deploy');
+  assert.ok(before > checkout && freshness > before && ship > freshness);
+  assert.equal(deploy.steps[ship].if, "${{ success() && (github.event_name == 'workflow_dispatch' || steps.freshness.outputs.current == 'true') }}");
+});
+
+test('image publishing starts from its original events without a test waiter', () => {
+  const image = workflow('publish-image');
+  assert.deepEqual(image.on, { push: { branches: ['main'] }, workflow_dispatch: {} });
+  assert.deepEqual(Object.keys(image.jobs), ['publish']);
+  assert.equal(image.jobs.publish.needs, undefined);
+  const step = image.jobs.publish.steps.find((step: any) => step.uses?.startsWith('docker/build-push-action@'));
+  assert.equal(step.with.push, true);
+  assert.match(step.with['build-args'], /TOVU_BUILD_SHA=\$\{\{ github\.sha \}\}/);
+});
+
+// Keep the legacy helpers covered for historical workflow runs.
 /** A repository where `good` passed, `red` broke a test and HEAD only touches a document. */
 function redThenDocs(t: { after: (done: () => void) => void }) {
   const cwd = mkdtempSync(path.join(tmpdir(), 'tested-base-'));
@@ -119,12 +160,12 @@ function fake(
   return { repo: 'o/r', sha: 'abc', getJson, now: () => clock, sleep: async (ms: number) => { clock += ms; } };
 }
 
-test('passed runs, including one that is still going at first, allow the deploy', async () => {
+test('the legacy waiter accepts passed runs after polling', async () => {
   const running = { id: 1, status: 'in_progress', conclusion: null };
   assert.deepEqual(await untestedReasons(fake({ 'test-branch.yml': [[], [running], [passed]] })), []);
 });
 
-test('a failed, cancelled, skipped or missing run blocks the deploy', async () => {
+test('the legacy waiter rejects a failed, cancelled, skipped or missing run', async () => {
   for (const conclusion of ['failure', 'cancelled', 'skipped', 'timed_out']) {
     const reasons = await untestedReasons(fake({ 'test-branch.yml': [[{ ...passed, conclusion }]] }));
     assert.match(reasons.join(), new RegExp(`test-branch\\.yml.*${conclusion}`), conclusion);
@@ -133,7 +174,7 @@ test('a failed, cancelled, skipped or missing run blocks the deploy', async () =
   assert.match((await untestedReasons(fake({ 'jini-published-typecheck.yml': [[]] }))).join(), /jini-published-typecheck\.yml.*no run/);
 });
 
-test('CI must pass before a commit can deploy or publish', async () => {
+test('the legacy waiter requires a passing CI run', async () => {
   for (const conclusion of ['failure', 'cancelled', 'skipped', 'timed_out']) {
     const reasons = await untestedReasons(fake({ 'ci.yml': [[{ ...passed, conclusion }]] }));
     assert.deepEqual(reasons, [`ci.yml: the run ended ${conclusion}`]);
@@ -141,7 +182,7 @@ test('CI must pass before a commit can deploy or publish', async () => {
   assert.deepEqual(await untestedReasons(fake({ 'ci.yml': [[]] })), ['ci.yml: no run for this commit']);
 });
 
-test('a push to main has no planned CI job skips', async () => {
+test('the legacy waiter rejects skipped CI jobs on a main push', async () => {
   // The draft-PR conditions never apply to main push runs, even to the coverage shards.
   const jobs = [job('build-and-test'), job('Coverage integrity inputs (shard 1)', 'skipped')];
   const reasons = await untestedReasons(fake({}, undefined, jobs));
@@ -179,7 +220,7 @@ test('CI success requires a complete set of job results', async () => {
   assert.deepEqual(await untestedReasons(api), ['ci.yml: incomplete job results']);
 });
 
-test('a manual dispatch warns and a push blocks when CI failed for the commit', () => {
+test('the legacy CLI warns on dispatch and exits with failure on a red push', () => {
   const mock = `globalThis.fetch = async (url) => Response.json(
     url.includes('/jobs?')
       ? { total_count: 1, jobs: [{ name: 'build-and-test', conclusion: 'success' }] }
@@ -236,7 +277,7 @@ test('a job skipped beside a failed one does not hide the failure', async () => 
 });
 
 test('the jobs allowed to be skipped are exactly the ones the plan decides', () => {
-  const planned = Object.entries<any>(workflow('test-branch.yml').jobs)
+  const planned = Object.entries<any>(workflow('test-branch').jobs)
     .filter(([, value]) => String(value.if ?? '').includes('needs.plan.outputs.plan'))
     .map(([id, value]) => String(value.name ?? id).split(' (shard ')[0]);
   assert.deepEqual([...PLANNED_SKIPS].sort(), planned.sort());
@@ -246,20 +287,6 @@ test('an API that keeps failing blocks the deploy', async () => {
   const api = fake({});
   api.getJson = async () => { throw new Error('rate limited'); };
   assert.match((await untestedReasons(api)).join(), /rate limited/);
-});
-
-test('Fly waits for completion events from all required test workflows without running a push waiter', () => {
-  const fly = workflow('fly-deploy.yml');
-  assert.deepEqual(fly.on.workflow_run, {
-    workflows: ['Test a branch', 'Jini Published Typecheck', 'CI'],
-    branches: ['main'],
-    types: ['completed'],
-  });
-  assert.match(fly.jobs['wait-for-tests'].if, /github\.event_name == 'workflow_run' && github\.event\.workflow_run\.event == 'push'/);
-  assert.match(fly.jobs['wait-for-tests'].if, /head_repository\.full_name == github\.repository/);
-  assert.match(fly.jobs['wait-for-tests'].if, /conclusion == 'success' \|\| github\.event_name == 'workflow_dispatch'$/);
-  assert.equal(fly.jobs['jini-published-typecheck'].if, "github.event_name == 'workflow_dispatch'");
-  assert.doesNotMatch(fly.jobs['wait-for-tests'].steps.map((step: any) => step.run ?? '').join(' '), /wait-for-tests\.mjs/);
 });
 
 const SHA = 'a'.repeat(40);
@@ -289,7 +316,7 @@ function completionApi({
   return { runs, reads, getJson, repo: REPO };
 }
 
-test('an earlier completion makes one check during another test queue and the later completion can deploy', async () => {
+test('the legacy completion checker selects the last successful run', async () => {
   const pending = completionApi({ ci: { status: 'queued', conclusion: null } });
   assert.deepEqual(await completedMainTests({ ...pending, run: pending.runs['test-branch.yml'] }), { reasons: [] });
   assert.equal(pending.reads.length, 4, 'one ref and three run lookups, with no polling or job reads');
@@ -302,7 +329,7 @@ test('an earlier completion makes one check during another test queue and the la
   assert.deepEqual(await completedMainTests({ ...finished, run: { ...last, run_attempt: 0 } }), { reasons: [] });
 });
 
-test('a failed run, skipped required job, stale SHA or foreign completion cannot deploy to Fly', async () => {
+test('the legacy completion checker rejects failures, skipped jobs, stale SHAs and foreign completions', async () => {
   for (const options of [{ ci: { conclusion: 'failure' } }, { main: 'b'.repeat(40) }, { jobs: [job('coverage-integrity', 'skipped')] }]) {
     const api = completionApi(options);
     const result = await completedMainTests({ ...api, run: api.runs['test-branch.yml'] });

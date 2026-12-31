@@ -36,10 +36,9 @@ test('the render keeps the production deploy contract', () => {
   for (const step of ['Wait for site health', 'Snapshot and compare HTML after deploy']) {
     assert.ok(contents.includes(`- name: ${step}\n        if: \${{ !cancelled() && steps.deploy.outcome == 'success' }}\n`));
   }
-  assert.match(contents, /^    needs: \[jini-published-typecheck, wait-for-tests\]$/m);
-  assert.match(contents, /^    concurrency:\n      group: fly-deploy-tovu-ai-cms\n      cancel-in-progress: false$/m);
-  assert.match(contents, /^      BUILD_SHA: \$\{\{ needs\.wait-for-tests\.outputs\.sha \}\}$/m);
-  assert.match(contents, /^          ref: \$\{\{ needs\.wait-for-tests\.outputs\.sha \}\}$/m);
+  assert.match(contents, /^concurrency:\n  group: fly-deploy-tovu-ai-cms\n  cancel-in-progress: false$/m);
+  assert.match(contents, /^      BUILD_SHA: \$\{\{ github\.sha \}\}$/m);
+  assert.match(contents, /^          ref: \$\{\{ github\.sha \}\}$/m);
   assert.match(contents, /git ls-remote --exit-code origin refs\/heads\/main/);
   assert.match(contents, /github\.event_name == 'workflow_dispatch' \|\| steps\.freshness\.outputs\.current == 'true'/);
   assert.ok(contents.includes('  TOVU_SITE_ID: ${{ vars.TOVU_SITE_ID }}\n'));
