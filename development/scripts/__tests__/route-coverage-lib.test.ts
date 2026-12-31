@@ -119,8 +119,13 @@ test("isMeasurableRouteFile: legacy prefix, type-only basenames and sibling pref
   assert.equal(isMeasurableRouteFile({ relPath: "apps/website/src/server/routes-legacy/pages.ts" }), false);
 });
 
+test("the real credentials-deps.ts is excluded while it only declares types", () => {
+  const relPath = "apps/website/src/server/routes/route-deps/credentials-deps.ts";
+  assert.equal(isMeasurableRouteFile({ relPath }), false);
+});
+
 test("convention filenames keep runtime imports, factories and side effects in coverage", () => {
-  for (const basename of ["deps.ts", "execution-deps.ts", "types.ts"]) {
+  for (const basename of ["deps.ts", "execution-deps.ts", "types.ts", "credentials-deps.ts"]) {
     const file = `apps/website/src/server/routes/${basename}`;
     for (const text of ["import 'runtime';", "export const deps = () => ({ siteId: 'site' });", "console.log('boot');"]) {
       assert.equal(isMeasurableRouteFile({ relPath: file }, { readSource: () => text }), true, `${basename}: ${text}`);
