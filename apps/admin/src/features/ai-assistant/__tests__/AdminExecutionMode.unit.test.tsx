@@ -406,6 +406,30 @@ describe("AdminExecutionMode — Tools tab", () => {
     expect(screen.queryByText("Tools panel body")).not.toBeInTheDocument();
   });
 
+  it("keeps the save line and the Local CLI controls off the Tools tab while Local CLI is the saved mode", async () => {
+    // They belong to the Local CLI tab. They used to follow the saved mode, so they also showed under Tools.
+    render(
+      <AdminExecutionMode {...requiredAdminExecutionModeHooks}
+        useAdminExecutionModeHook={() => fakeExecutionModeController({
+          execution: makeSlice<ExecutionConfig>({ ...DEFAULT_EXECUTION_CONFIG, mode: "local-cli" }, { saveState: { status: "saved" } }),
+        })}
+        useAdminExecutionCredentialHook={() => fakeAdminExecutionCredentialController()}
+        localCliFooter={<p>CLI process controls</p>}
+        toolsPanel={toolsPanel}
+      />,
+    );
+    expect(screen.getByText("CLI process controls")).toBeInTheDocument();
+    expect(screen.getByText("Saved.", { selector: "p.assistant-save-line" })).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("tab", { name: /^Tools/ }));
+    expect(screen.getByText("Tools panel body")).toBeInTheDocument();
+    expect(screen.queryByText("CLI process controls")).not.toBeInTheDocument();
+    expect(screen.queryByText("Saved.")).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("tab", { name: /^Local CLI/ }));
+    expect(screen.getByText("CLI process controls")).toBeInTheDocument();
+  });
+
   it("still reaches the tools when the saved settings failed to load", async () => {
     // A failed read falls back to the default settings with the error beside them (see `useSettingsSlice`),
     // so the tabs render and the switches are not stuck behind the loading line.

@@ -16,9 +16,6 @@
 /* Admin tab, "Tools" tab body: the three switches as one block. No rule or bottom padding: the
    tab strip already sets it apart, and "Local CLI process" below brings its own top margin. */
 .assistant-toggles { display: flex; flex-direction: column; gap: 0.9rem; }
-/* The "Saved." line under the tabs reports the Local CLI choice, which the Tools tab never changes.
-   Left in view it would read as the confirmation for the checkbox just above it. */
-.assistant-execution:has(.jini-settings-extra) > .assistant-save-line { display: none; }
 .assistant-toggles .assistant-switch { gap: 0.35rem; }
 .assistant-toggles .muted-cell, .assistant-toggles .jini-assistant-grant-note { margin: 0 0 0 1.6rem; font-size: 12px; }
 /* The per-tool checklist opens under its switch, indented to the label's text edge. */

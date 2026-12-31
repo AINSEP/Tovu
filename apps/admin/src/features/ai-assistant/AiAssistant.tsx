@@ -163,7 +163,7 @@ interface AdminExecutionModeProps {
   useAdminExecutionCredentialHook: typeof useWiredAdminExecutionCredential;
   /** Remove key on the paste-and-Connect form. Injected so a unit test never reaches the server. */
   removeAdminExecutionKeyFn?: typeof removeAdminExecutionKey;
-  /** Shown under the tab only while Local CLI is selected: the CLI process's own controls. */
+  /** Shown on the Local CLI side of the tab only, under the save line: the CLI process's own controls. */
   localCliFooter?: ReactNode;
   /** `AiAssistant`'s own `t` — see {@link AdminAssistantSwitchProps.t}'s doc (`@jini-ai/admin`). */
   t?: (key: string) => string;
@@ -237,28 +237,27 @@ export function AdminExecutionMode(props: AdminExecutionModeProps) {
         // Advanced. Same controller as the two footers, so it is the same save. Settings > AI agent
         // keeps the full form.
         simpleKeyConnect={{ ...adminCredential, removeKey: () => removeKey({ providerId: executionPolicy.config.byok.providerId }) }}
-      />
-      {/*
-        Save feedback for the ledger's OWN debounced auto-save — `SettingsUi.tsx` gets the equivalent
-        from its page chrome (`mergeSaveStates` across six slices); this screen has no such chrome, so
-        without a line here Local CLI edits (mode switch, agent pick, env change — none of which have
-        an explicit save button) would be completely silent. Local CLI mode ONLY: every BYOK field
-        edit routes through this SAME `execution.onChange` (see `ByokProviderForm`'s `onConfigChange`),
-        so while BYOK is selected this line used to fire in parallel with whichever of the two footers
-        above just confirmed its own save — two stacked "Saved." lines under one button press (owner-
-        reported). BYOK mode's two explicit buttons already own all user-facing save confirmation for
-        their fields, so this generic line has nothing left to say there.
-      */}
-      {executionPolicy.config.mode === "local-cli" ? (
-        <>
+        // Drawn by the tab on its Local CLI side only. It used to follow the SAVED mode below the whole tab,
+        // so it also showed under Tools whenever Local CLI was the saved mode.
+        localCliFooter={<>
+          {/*
+            Save feedback for the ledger's OWN debounced auto-save — `SettingsUi.tsx` gets the equivalent
+            from its page chrome (`mergeSaveStates` across six slices); this screen has no such chrome, so
+            without a line here Local CLI edits (mode switch, agent pick, env change — none of which have
+            an explicit save button) would be completely silent. Local CLI side ONLY: every BYOK field
+            edit routes through this SAME `execution.onChange` (see `ByokProviderForm`'s `onConfigChange`),
+            so on the API key side this line would fire in parallel with whichever of the two footers
+            above just confirmed its own save — two stacked "Saved." lines under one button press (owner-
+            reported). Those two explicit buttons own all user-facing save confirmation for their fields.
+          */}
           <p className="assistant-save-line" role="status">
             {execution.saveState.status === "saving" ? t("Saving…") : null}
             {execution.saveState.status === "saved" ? t("Saved.") : null}
           </p>
           {execution.saveState.status === "error" ? <div className="save-error">{execution.saveState.message}</div> : null}
           {props.localCliFooter}
-        </>
-      ) : null}
+        </>}
+      />
     </section>
   );
 }
