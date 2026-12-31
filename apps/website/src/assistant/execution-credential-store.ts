@@ -225,9 +225,8 @@ export async function resolveExecutionCredential({ deps, input, endpoint }: { de
     const context = executionVaultContext(input);
     const repo = assistantVaultRepo({ repo: deps.repo });
     const rows = await readExecutionCredentialRows({ repo, scope: input });
-    const selected = selectExecutionCredentialRow({ rows, providerId: input.providerId });
-    const row = endpoint === undefined ? selected : findExecutionCredentialForEndpoint({ rows, selected, endpoint });
-    if (!row || keptKeyDestination({ meta: row.meta })) return null;
+    const row = selectUsableExecutionRow({ rows, providerId: input.providerId, endpoint });
+    if (!row) return null;
     // Open the selected snapshot, so rotation cannot change the endpoint after selection.
     const snapshot = Object.create(repo) as typeof repo;
     snapshot.find = async () => row;
@@ -238,6 +237,14 @@ export async function resolveExecutionCredential({ deps, input, endpoint }: { de
       baseUrl: summary.meta.baseUrl as string | null, model: summary.meta.model as string | null,
       maxTokens: summary.meta.maxTokens as number | null, };
   } catch (error) { onDecryptFailure({ error }); return null; }
+}
+
+function selectUsableExecutionRow({ rows, providerId, endpoint }: {
+  rows: VaultRecord[]; providerId: ExecutionCredentialSelection["providerId"]; endpoint: string | undefined;
+}): VaultRecord | null {
+  const selected = selectExecutionCredentialRow({ rows, providerId });
+  const row = endpoint === undefined ? selected : findExecutionCredentialForEndpoint({ rows, selected, endpoint });
+  return row && !keptKeyDestination({ meta: row.meta }) ? row : null;
 }
 
 /** Use the active credential on its own endpoint. An inactive credential is eligible only when
