@@ -57,7 +57,7 @@ export function updateTypeName({ entityType, t }: { entityType: string; t: Trans
   return name === undefined ? entityType : t(name);
 }
 
-/** What the owner sees for one item. A removed item has no title left, so its ID stands in. */
+/** What the owner sees for one item. An item with no name of its own is shown by its type and ID. */
 export function updateItemName({ row, t }: { row: SiteUpdateRow; t: Translate }, _optional = {}): string {
   return row.label ?? `${updateTypeName({ entityType: row.entityType, t })} ${row.entityId}`;
 }

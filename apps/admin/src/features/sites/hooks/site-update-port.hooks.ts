@@ -1,4 +1,6 @@
 import { WORKSPACE_ID } from "@jini-ai/admin/shell/lib/admin-http/config";
+import { mediaApi } from "@/features/media/api/media-api";
+import { postsApi } from "@/features/posts/posts-host-ports";
 import { trashApi } from "@/features/trash/api/trash-api";
 import { authenticatedAdminRequest } from "@/lib/admin-http/request";
 
@@ -50,6 +52,15 @@ const ROOT = `/workspaces/${WORKSPACE_ID}`;
 const PUBLISH = `${ROOT}/publish-content`;
 const updatePath = (importId: string) => `${ROOT}/site-imports/${encodeURIComponent(importId)}/update`;
 
+/** Posts, pages and images are moved to Trash by their own routes; the shared one refuses them. */
+function moveToTrash({ entityType, entityId }: { entityType: string; entityId: string }): Promise<unknown> {
+  switch (entityType) {
+    case "post": return postsApi.deletePost({ id: entityId });
+    case "media": return mediaApi.trashMedia({ id: entityId });
+    default: return trashApi.trash({ type: entityType, id: entityId });
+  }
+}
+
 export const defaultSiteUpdatePort: SiteUpdatePort = {
   preview: ({ importId }) => authenticatedAdminRequest({ method: "POST", path: `${updatePath(importId)}/plan`, body: {} }),
   stage: ({ importId }) => authenticatedAdminRequest({ method: "POST", path: updatePath(importId), body: {} }),
@@ -57,7 +68,7 @@ export const defaultSiteUpdatePort: SiteUpdatePort = {
   confirm: (plan) => authenticatedAdminRequest({ method: "POST", path: `${PUBLISH}/import/confirm`, body: plan }),
   execute: (input) => authenticatedAdminRequest({ method: "POST", path: `${PUBLISH}/import/execute`, body: input }),
   readRun: ({ runId }) => authenticatedAdminRequest({ method: "GET", path: `${PUBLISH}/runs/${encodeURIComponent(runId)}` }),
-  trash: ({ entityType, entityId }) => trashApi.trash({ type: entityType, id: entityId }),
+  trash: moveToTrash,
 };
 
 /** An in-memory {@link SiteUpdatePort} for tests; an operation the test did not describe rejects. */

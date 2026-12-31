@@ -21,6 +21,7 @@ function checkPlan(preview: { rows: CopyRow[] }) {
   assert.equal(rows.get("post-1")?.state, "here");
   assert.equal(rows.get("post-2")?.state, "conflict");
   assert.equal(rows.get("post-3")?.state, "removed");
+  assert.equal(rows.get("post-3")?.label, "slug-3");
   assert.equal(rows.get("post-3")?.trash?.tool, "trash_item");
   assert.equal(rows.get("media")?.state, "there");
 }

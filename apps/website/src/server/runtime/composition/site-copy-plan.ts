@@ -1,5 +1,5 @@
 import { CONTENT_HASH_VERSION } from "@jini-ai/cms/publish/content/content-hash";
-import { entityKey, type PublishContentBundle, type PublishContentOutcomeRow } from "@jini-ai/cms/publish/content/plan-rows";
+import { entityKey, packedEntityLabel, type PublishContentBundle, type PublishContentOutcomeRow } from "@jini-ai/cms/publish/content/plan-rows";
 import { planImport } from "@jini-ai/cms/publish/content/planner";
 import { buildPublishContentCatalog, type PublishContentDeps } from "#src/features/publish-content/type-registry";
 import type { ContentKernel } from "#src/platform/db/content-kernel";
@@ -45,6 +45,25 @@ function displayRow(row: PublishContentOutcomeRow, baseline: Map<string, Agreeme
   return { key, state, entityType: row.entityType, entityId: row.entityId, label: row.entityLabel, reason: state === "blocked" ? row.reason ?? "This item was removed here. Restore it from Trash before updating it." : null };
 }
 
+/** The incoming copy no longer names a removed item, so its name comes from this site's own row.
+ * One streamed pass per type that has a removal, ending once every removal is named. */
+async function nameRemovals(rows: CopyRow[], handlerByType: ReturnType<typeof buildPublishContentCatalog>["handlerByType"]) {
+  const byType = new Map<string, Map<string, CopyRow>>();
+  for (const row of rows) {
+    const ofType = byType.get(row.entityType) ?? new Map<string, CopyRow>();
+    byType.set(row.entityType, ofType.set(row.entityId, row));
+  }
+  for (const [entityType, unnamed] of byType) {
+    for await (const entity of handlerByType.get(entityType)?.pack() ?? []) {
+      const row = unnamed.get(entity.id);
+      if (!row) continue;
+      row.label = packedEntityLabel({ entity });
+      unnamed.delete(entity.id);
+      if (!unnamed.size) break;
+    }
+  }
+}
+
 function removal({ entityType, entityId }: Address): CopyRow {
   const kind = entityType === "page" ? "post" : entityType === "collection-entry" ? "entry" : entityType;
   const row: CopyRow = { entityType, entityId, key: entityKey({ entityType, entityId }), state: "removed", label: null, reason: null };
@@ -77,9 +96,11 @@ export async function planSiteCopy(input: {
   const incoming = new Map(bundle.entities.map(e => [entityKey({ entityType: e.entityType, entityId: e.id }), e.contentHash]));
   const rows = report.rows.map(row => displayRow(row, baseline, incoming));
   const { handlerByType } = buildPublishContentCatalog(publish);
+  const removals: CopyRow[] = [];
   for (const [key, previous] of baseline) {
     if (incoming.has(key) || !copyTypes.has(previous.entityType)) continue;
-    if (await handlerByType.get(previous.entityType)?.inspect({ id: previous.entityId })) rows.push(removal(previous));
+    if (await handlerByType.get(previous.entityType)?.inspect({ id: previous.entityId })) removals.push(removal(previous));
   }
-  return rows;
+  await nameRemovals(removals, handlerByType);
+  return [...rows, ...removals];
 }
