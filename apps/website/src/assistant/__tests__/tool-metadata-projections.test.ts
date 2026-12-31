@@ -114,7 +114,7 @@ const baseline = {
   keywords: { ...priorBaseline.keywords, ...Object.fromEntries([...addedAdminProjections, ...addedChatProjections].map(([id, words]) => [id, words])) },
   queries: { ...priorBaseline.queries, ...Object.fromEntries(addedAdminProjections.map(([id, , query]) => [id, [query]])),
     ...Object.fromEntries(addedChatProjections.filter(([, , queries]) => queries.length > 0).map(([id, , queries]) => [id, [...queries]])) },
-  approvals: { ...priorBaseline.approvals, ...Object.fromEntries([...addedAdminProjections, ...addedChatProjections].map(([id, , , approval]) => [id, approval])), ...addedCardPolicies },
+  approvals: { ...priorBaseline.approvals, members_delete: { class: 'delete', confirmation: 'policy' }, ...Object.fromEntries([...addedAdminProjections, ...addedChatProjections].map(([id, , , approval]) => [id, approval])), ...addedCardPolicies },
   policyConfirmationIds: [...priorBaseline.policyConfirmationIds, ...addedExchangeIds, ...Object.keys(addedCardPolicies)],
   redeemableIds: [...priorBaseline.redeemableIds, ...addedExchangeIds, ...Object.keys(addedCardPolicies)],
   exchangeOnlyIds: [...priorBaseline.exchangeOnlyIds, ...addedExchangeIds, ...Object.keys(addedCardPolicies)],

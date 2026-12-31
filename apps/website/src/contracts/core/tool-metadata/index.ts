@@ -24,7 +24,7 @@ import { toolMetadata as database } from '@jini-ai/core/tool-metadata/database';
 import { toolMetadata as database_transfer } from '@jini-ai/core/tool-metadata/database-transfer';
 import { createDeployOpsToolMetadata } from '@jini-ai/core/tool-metadata/deploy-ops';
 import { toolMetadata as deployments } from '@jini-ai/core/tool-metadata/deployments';
-import { toolMetadata as domain_dns } from '@jini-ai/core/tool-metadata/domain-dns';
+import { toolMetadata as jiniDomainDns } from '@jini-ai/core/tool-metadata/domain-dns';
 import { toolMetadata as external_mcp } from '@jini-ai/core/tool-metadata/external-mcp';
 import { toolMetadata as entries } from '@jini-ai/core/tool-metadata/entries';
 import { toolMetadata as forms } from '@jini-ai/core/tool-metadata/forms';
@@ -65,7 +65,7 @@ import { toolMetadata as site_inspection } from '@jini-ai/core/tool-metadata/sit
 import { toolMetadata as site_update } from './site-update.js';
 import { toolMetadata as storage } from './storage.js';
 import { toolMetadata as sites } from '@jini-ai/core/tool-metadata/sites';
-import { toolMetadata as skills } from '@jini-ai/core/tool-metadata/skills';
+import { toolMetadata as jiniSkills } from '@jini-ai/core/tool-metadata/skills';
 import { toolMetadata as source_control } from '@jini-ai/core/tool-metadata/source-control';
 import { toolMetadata as taxonomy } from '@jini-ai/cms/taxonomy/site/tool-metadata';
 import { toolMetadata as theme } from './theme.js';
@@ -168,6 +168,9 @@ const publishStatusSearch = {
   queries: [...publishStatus.search.queries, "Why is my site not updating after I publish?"],
 } as const;
 const commentsSettings = comments.comments_update_settings;
+// The host advertises DNS actions it can perform with the bound adapters.
+const { dns_replace_nameservers: _registrarChange, ...domainDns } = jiniDomainDns;
+
 const DIRECT_SETTING_CHANGE = { class: 'edit', confirmation: 'direct' } as const;
 const listTrash = trash.trash_list_items;
 
@@ -213,7 +216,7 @@ export const nativeToolMetadata = projectToolMetadata<HostToolApprovalPolicy>({ 
   { domain: 'database-transfer', tools: database_transfer },
   { domain: 'deploy-ops', tools: deployOpsToolMetadata },
   { domain: 'deployments', tools: { ...deployments, ...publishCredentialVerifyMetadata, ...publishHistoryMetadata } },
-  { domain: 'domain-dns', tools: domain_dns },
+  { domain: 'domain-dns', tools: domainDns },
   { domain: 'email-templates', tools: { ...email_templates, ...emailTemplateRenameMetadata } },
   { domain: 'external-mcp', tools: external_mcp },
   { domain: 'entries', tools: {
@@ -241,7 +244,8 @@ export const nativeToolMetadata = projectToolMetadata<HostToolApprovalPolicy>({ 
   { domain: 'media-import', tools: media_import },
   { domain: 'media-video-conversion', tools: media_video_conversion },
   { domain: 'members', tools: { ...members,
-    // Engine 0.7.65 reclassed these two with no card to draw. This site keeps running them directly.
+    members_delete: { ...members.members_delete, approval: { class: 'delete', confirmation: 'policy' } },
+    // These reversible access changes retain the site’s direct policy.
     members_disable: { ...members.members_disable, approval: DIRECT_SETTING_CHANGE },
     members_enable: { ...members.members_enable, approval: DIRECT_SETTING_CHANGE },
   } },
@@ -289,7 +293,7 @@ export const nativeToolMetadata = projectToolMetadata<HostToolApprovalPolicy>({ 
   { domain: 'site-inspection', tools: site_inspection },
   { domain: 'site-update', tools: site_update },
   { domain: 'sites', tools: { ...sites, ...sitesAdminMetadata } },
-  { domain: 'skills', tools: { ...skills, ...skillsManageMetadata } },
+  { domain: 'skills', tools: { skills_install: jiniSkills.skills_install, ...skillsManageMetadata } },
   { domain: 'source-control', tools: source_control },
   { domain: 'system-storage', tools: storage },
   { domain: 'taxonomy', tools: {

@@ -171,7 +171,7 @@ test("one domain-dns contributor builds the diagnostics and the DNS change tools
   });
   assert.equal(contributor.domain, "domain-dns");
   const ids = contributor.build({} as never, {} as never).map(registration => registration.descriptor.id);
-  assert.deepEqual(ids, ["domain_lookup_dns", "domain_check_dns", "domain_tls_status", "dns_plan", "dns_instructions", "dns_verify", "mail_dns_status", "mail_dns_verify"]);
+  assert.deepEqual(ids, ["domain_lookup_dns", "domain_check_dns", "domain_tls_status", "dns_plan", "dns_instructions", "dns_verify", "mail_dns_status", "mail_dns_verify", "dns_replace_nameservers"]);
   assert.deepEqual([...contributor.risk.keys()], ids);
 });
 

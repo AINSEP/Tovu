@@ -14,10 +14,8 @@ import { registerInstalledExtensionTools } from '../../server/runtime/compositio
 import { approvalClassAsks, toolApprovalPolicyFor } from '../assistant-tool-approval-policy.js';
 
 /**
- * @file The executor holds a `requiresConfirmation` call for its own approval, which nothing on this
- * site answers: the call would sit until it times out. So no wired tool may carry that flag, and one
- * that spends money must ask on the site's card instead. External MCP tools never carry the flag;
- * `federated-spend-approval.test.ts` covers their card.
+ * @file The site has no executor delegate. Only the reviewed reversible member actions can keep
+ * a delegate-only flag. Deletes and sends that require approval ask on the site's card.
  */
 
 const WORKSPACE_ID = 'ws-gate';
@@ -46,8 +44,12 @@ async function catalogWithPluginTools(t: TestContext) {
   return { registry, surfaceExchanges, ran };
 }
 
+const DELEGATE_ONLY_MEMBER_ACTIONS = new Set(['members_disable', 'members_enable']);
+
 function parksOrNeverAsks({ descriptor }: { descriptor: ReturnType<ToolRegistry['list']>[number] }): boolean {
-  if (descriptor.requiresConfirmation === true) return true;
+  if (descriptor.requiresConfirmation === true) {
+    return descriptor.confirmationNeedsDelegate !== true || !DELEGATE_ONLY_MEMBER_ACTIONS.has(descriptor.id);
+  }
   if (descriptor.sideEffects !== 'spends-money' && !descriptor.scheduledSpendApproval) return false;
   const policy = toolApprovalPolicyFor({ registration: { descriptor } as ToolRegistration });
   return policy.confirmation !== 'policy' || !approvalClassAsks({ class: policy.class });

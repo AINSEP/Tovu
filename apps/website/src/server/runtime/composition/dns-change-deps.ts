@@ -93,10 +93,17 @@ export function buildDomainDnsContribution({ createHttpClient, observability, bu
   const domainDnsHttpClient = createHttpClient({ policy: DOMAIN_DNS_EGRESS_POLICY }, { observability });
   const domainDnsDiagnostics = { observe: ({ operation, outcome }: { operation: "dns" | "tls"; outcome: string }) => console.info(`[domain-dns] ${operation}: ${outcome}`) };
   const publicDnsResolver = createBundledPublicDnsResolver({ client: domainDnsHttpClient, sourceRoot: bundledPluginsRoot }, domainDnsDiagnostics);
-  return contributeDomainDnsAndChangeTools<AssistantToolRegistryDeps>({ createDnsDeps: createDnsChangeDepsFactory({ httpClient: domainDnsHttpClient }), createDeps: routeDeps => ({
+  const dns = contributeDomainDnsAndChangeTools<AssistantToolRegistryDeps>({ createDnsDeps: createDnsChangeDepsFactory({ httpClient: domainDnsHttpClient }), createDeps: routeDeps => ({
     workspaceId: routeDeps.workspaceId,
     authorize: routeDeps.authorize,
     publicNames: DOMAIN_DNS_PUBLIC_NAMES,
     createChecks: bindDomainDnsChecks({ resolver: publicDnsResolver, probeTls: createTlsProbe(domainDnsHttpClient, domainDnsDiagnostics), listExpectedHosts: () => listSavedHostingHosts(routeDeps) }),
   }) });
+  // This host has no registrar adapter. Keep the currently supported DNS actions discoverable.
+  const needsRegistrar = "dns_replace_nameservers";
+  return {
+    ...dns,
+    risk: new Map([...dns.risk].filter(([id]) => id !== needsRegistrar)),
+    build: (...args: Parameters<typeof dns.build>) => dns.build(...args).filter(({ descriptor }) => descriptor.id !== needsRegistrar),
+  };
 }

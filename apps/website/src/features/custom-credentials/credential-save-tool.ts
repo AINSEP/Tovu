@@ -1,3 +1,4 @@
+import { type AgentToolDefinition } from '@jini-ai/core';
 import { createCredentialSaveTools } from '@jini-ai/agent-plugins/connect';
 import { customCredentialToolMetadata } from '../../contracts/core/tool-metadata/index.js';
 import { CREDENTIAL_SAVE_TOOL_ID } from '../../contracts/headless/index.js';
@@ -12,9 +13,27 @@ const credentialSave = createCredentialSaveTools({ metadata: customCredentialToo
 
 // Keep the search purpose specific to the requested action and the full shared card contract available.
 const purpose = "Save an API key, token or password, or rotate a workspace credential, through a secure human form.";
-export const credentialSaveCatalog = credentialSave.credentialSaveCatalog.map(tool => ({ ...tool, purpose }));
+/** Publish the credential kinds whose adapters are bound by this host. */
+function hostCredentialSaveTool({ tool }: { tool: AgentToolDefinition }, _optional = {}): AgentToolDefinition {
+  const inputSchema = structuredClone(tool.inputSchema) as {
+    properties: { kind: { enum: string[] }; target: { description: string } };
+  };
+  inputSchema.properties.kind.enum = inputSchema.properties.kind.enum.filter(kind => kind !== 'cli-provider-key');
+  inputSchema.properties.target.description = inputSchema.properties.target.description.replace(', or "<cli id>/<provider id>" for a CLI provider key', '');
+  const description = tool.description
+    .replace('saving (or replacing) a provider API key for a chat CLI, ', '')
+    .replace(" | 'cli-provider-key'", '')
+    .replace(/ For 'cli-provider-key', target is [^.]+\. /, ' ')
+    .replace('; cli-provider-key: target', '')
+    .replace('unavailable provider settings, CLI provider keys or card authorization, an unknown CLI or provider (the message lists the valid targets)', 'unavailable provider settings or card authorization');
+  return { ...tool, purpose, description, inputSchema };
+}
+
+export const credentialSaveCatalog = credentialSave.credentialSaveCatalog.map(tool => hostCredentialSaveTool({ tool }));
 export const credentialSaveDerivedRisk = credentialSave.credentialSaveDerivedRisk;
 export const buildCredentialSaveRegistrations: typeof credentialSave.buildCredentialSaveRegistrations = (required, optional) =>
-  credentialSave.buildCredentialSaveRegistrations(required, optional).map(registration => ({
-    ...registration, descriptor: { ...registration.descriptor, purpose },
-  }));
+  credentialSave.buildCredentialSaveRegistrations(required, optional).map(registration => {
+    const tool = credentialSaveCatalog.find(entry => entry.name === registration.descriptor.id);
+    if (!tool?.inputSchema) throw new Error("Credential save has no host input contract.");
+    return { ...registration, descriptor: { ...registration.descriptor, purpose, description: tool.description, inputSchema: tool.inputSchema } };
+  });
