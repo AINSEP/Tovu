@@ -2,8 +2,7 @@ import { adminRouteMountOptions, adminRoutePortDeps } from "#src/server/inbound/
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 import { presentationGetRoute, type PresentationResponseFields } from "@jini-ai/cms/admin-http/routes/presentation/get";
 import { themeRescanRoute } from "@jini-ai/cms/admin-http/routes/presentation/rescan-themes";
-import { bundlePatchRoute } from "./theme-bundle.js";
-import { type PresentationPatchResponseFields } from "@jini-ai/cms/admin-http/routes/presentation/patch";
+import { presentationPatchRoute, type PresentationPatchResponseFields } from "@jini-ai/cms/admin-http/routes/presentation/patch";
 import { requestThemePreviewRefresh } from "@jini-ai/cms/themes/preview/refresh";
 import { setActiveTheme } from "#src/features/presentation/index";
 import { isReservedThemePreviewPath } from "#src/features/theme/preview-policy";
@@ -125,7 +124,7 @@ function presentationPatchDeps({ deps }: { deps: ContentRouteDeps }, _optional: 
 /** PATCH the active theme, gated by `theme.set` (`authorizeDirectOrRespond`, so `"direct"`). */
 export const registerAdminPresentationPatchRoute: ContentRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
   mountAdminJsonRoute(
-    { errors, app, spec: bundlePatchRoute(deps), deps: presentationPatchDeps({ deps }) },
+    { errors, app, spec: presentationPatchRoute, deps: presentationPatchDeps({ deps }) },
     // No `code`: the hand-written route called `adminFailureResponse` with its operation only.
     { authorization: "direct", failure: { operation: "routes/presentation/patch-active-theme" }, failureCopy: "operation" },
   );

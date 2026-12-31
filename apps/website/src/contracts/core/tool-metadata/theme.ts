@@ -10,10 +10,6 @@ export const THEME_CONTENT_REPLACEMENT_TOOL_IDS = ['theme_write_file', 'theme_ed
 
 /** theme registration declarations; shared placement rationale is in ./index.ts. */
 export const toolMetadata = {
-  theme_plan_bundle: {
-    search: { keywords: "theme bundle plugin requirements dependencies preview install plan" },
-    approval: { class: "read", confirmation: "direct" },
-  },
   theme_list_held_back: {
     search: { keywords: "list held back quarantined import themes" },
     approval: { class: "read", confirmation: "direct" },
