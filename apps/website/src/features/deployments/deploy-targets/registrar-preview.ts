@@ -29,13 +29,38 @@ function nameserverList(value: unknown): value is string[] {
 }
 
 const UNDELEGATED_ZONE_STATES = new Set(["pending", "initializing", "moved"]);
+const REGISTRAR_NAME_MAX = 80;
+
+/** The nameservers the domain used when it was added at the provider, so possibly out of date. A
+ * malformed list is dropped whole rather than trimmed. A server that is also in the new set stays out,
+ * so the person is never told to remove one they must keep. An empty result still says the provider
+ * reported a list, so the panel can tell "nothing to remove" from "not known". */
+function previousNameservers({ value, assigned }: { value: unknown; assigned: readonly string[] }, _optional = {}): string[] | undefined {
+  if (!nameserverList(value)) return;
+  const keep = new Set(assigned.map(name => name.toLowerCase()));
+  return [...new Map(value.map(name => [name.toLowerCase(), name])).values()].filter(name => !keep.has(name.toLowerCase()));
+}
+
+/** The registrar name arrives from the provider, so it is display text only: a trimmed single line
+ * without control or invisible formatting characters, capped in length. */
+function registrarName(value: unknown): string | undefined {
+  if (typeof value !== "string") return;
+  const text = Array.from(value.replace(/[\p{Cc}\p{Cf}\s]+/gu, " ").trim()).slice(0, REGISTRAR_NAME_MAX).join("").trim();
+  return text || undefined;
+}
 
 function pendingDelegation({ result, hostname, accountId }: { result: unknown; hostname: string; accountId: unknown }, _optional = {}) {
   const zone = recordOf(result);
   if (zone?.type !== "full" || !UNDELEGATED_ZONE_STATES.has(String(zone.status))) return;
   const { name, name_servers: names, account } = zone;
   if (!validDnsName(name) || !ownsZone({ account, name, accountId, hostname }) || !nameserverList(names)) return;
-  return { domain: name, nameservers: [...new Set(names)], where: "registrar-nameservers", next: "save-wait-preview" } as const;
+  const nameservers = [...new Set(names)];
+  const previous = previousNameservers({ value: zone.original_name_servers, assigned: nameservers });
+  const registrar = registrarName(zone.original_registrar);
+  return {
+    domain: name, nameservers, ...(previous && { previousNameservers: previous }), ...(registrar && { registrar }),
+    where: "registrar-nameservers", next: "save-wait-preview",
+  } as const;
 }
 
 /** The pinned provider reads these assigned values but drops them on an inactive zone. Pick up
