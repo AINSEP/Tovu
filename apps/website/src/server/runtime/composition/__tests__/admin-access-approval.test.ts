@@ -382,9 +382,9 @@ test("a definition this site does not own gets no removal card", async t => {
   const { settingsRepo, workspaceId } = h.deps;
   const definition = await settingsRepo.findActiveDefinition({ namespace: String(input.namespace), key: String(input.key), workspaceId });
   assert.ok(definition, "the fixture definition exists");
-  await settingsRepo.saveDefinition({ ...definition, ownerKind: "plugin" });
+  await settingsRepo.saveDefinition({ ...definition, ownerKind: "theme" });
   const card = refuseCard(h, REMOVE);
   const result = await h.execute(REMOVE, input, { emitSurface: card.emitSurface });
-  assert.equal(result.status, "failed", "a plugin's definition cannot be removed from chat");
+  assert.equal(result.status, "failed", "a theme's definition cannot be removed from chat");
   assert.deepEqual(card.seen, [], "no card opens for it");
 });
