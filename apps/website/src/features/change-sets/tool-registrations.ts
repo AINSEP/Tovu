@@ -1,3 +1,4 @@
+import { getChangeSetsAgentToolCatalog as getPackageCatalog } from "@jini-ai/cms/change-sets/agent-tools";
 import { contributeChangeSetsTools as contributeWithPorts } from "@jini-ai/cms/change-sets/tool-registrations";
 
 const listPurpose = "List recent recorded changes in this workspace.";
@@ -30,14 +31,23 @@ const descriptions = {
   },
 } as const;
 
-/** The package supplies the handlers. Describe the change types supported by this host's registry. */
+/** The package supplies the schemas. Describe the change types supported by this host's registry. */
+export function getChangeSetsAgentToolCatalog() {
+  return getPackageCatalog().map(entry => ({
+    ...entry,
+    ...descriptions[entry.name as keyof typeof descriptions],
+  }));
+}
 export function contributeChangeSetsTools() {
   const contribution = contributeWithPorts();
+  const catalog = getChangeSetsAgentToolCatalog();
   return {
     ...contribution,
-    build: (...args: Parameters<typeof contribution.build>) => contribution.build(...args).map(registration => ({
-      ...registration,
-      descriptor: { ...registration.descriptor, ...descriptions[registration.descriptor.id as keyof typeof descriptions] },
-    })),
+    build: (...args: Parameters<typeof contribution.build>) => contribution.build(...args).map(registration => {
+      const entry = catalog.find(tool => tool.name === registration.descriptor.id);
+      if (!entry) return registration;
+      const { description, purpose } = entry;
+      return { ...registration, descriptor: { ...registration.descriptor, description, purpose } };
+    }),
   };
 }
