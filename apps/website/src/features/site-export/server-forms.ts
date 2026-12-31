@@ -18,15 +18,17 @@ import { exportedHtmlPaths } from "#src/platform/html/static-page-paths";
 export async function disableServerForms({ report }: { report: ExportReport }, _options: Record<string, never> = {}): Promise<ExportReport> {
   const disabled: ExportReport["droppedReferences"] = [];
   const exportedPages = exportedHtmlPaths({ routes: report.routes.succeeded });
+  // A failed write must leave the original HTML available to regenerate every warning on retry.
+  const succeeded: ExportReport["routes"]["succeeded"] = [];
   for (const route of report.routes.succeeded) {
     const result = rewriteStaticServerActions({ route, report }, { exportedPages });
+    succeeded.push(result.route);
     if (route === result.route) continue;
-    route.data = result.route.data;
-    await writeFile(path.join(report.outputDir, route.outputFile), route.data);
+    await writeFile(path.join(report.outputDir, route.outputFile), result.route.data);
     disabled.push(...result.removed);
   }
   const formsFirst = [...disabled].sort((a, b) => Number(a.attribute !== "action") - Number(b.attribute !== "action"));
-  const withReferences = appendDroppedExportReferences({ report, added: formsFirst });
+  const withReferences = appendDroppedExportReferences({ report: { ...report, routes: { ...report.routes, succeeded } }, added: formsFirst });
   if (disabled.length === 0) return withReferences;
   return { ...withReferences, warnings: [...(report.warnings ?? []), {
     code: "STATIC_HOST_SERVER_ROUTES", message: "These routes need a server and are disabled in this export.",
