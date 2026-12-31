@@ -30,12 +30,17 @@ async function answerUrlDialog(page: Page, { title, url }: { title: string; url:
   await expect(dialog).toHaveCount(0);
 }
 
+function savedPostPreviewUrl(page: Page, post: Awaited<ReturnType<typeof createDraft>>): string {
+  const preview = new URL(`/api/admin/v1/workspaces/workspace-local/posts/${post.id}/template-preview`, page.url());
+  preview.searchParams.set("templateChoice", "posts-default.html");
+  return preview.href;
+}
+
 /** Saved previews use the authenticated theme renderer so consent stays out of the opaque
  * sandbox. Verify both the exact frame navigation and the independently served public slug. */
 async function savedPostFrame(page: Page, post: Awaited<ReturnType<typeof createDraft>>): Promise<Frame> {
-  const preview = new URL(`/api/admin/v1/workspaces/workspace-local/posts/${post.id}/template-preview`, page.url());
-  preview.searchParams.set("templateChoice", "posts-default.html");
-  const matches = (url: URL) => withoutPreviewRevision(url.href, page.url()) === preview.href;
+  const expected = savedPostPreviewUrl(page, post);
+  const matches = (url: URL) => withoutPreviewRevision(url.href, page.url()) === expected;
   await expect.poll(() => page.frame({ url: matches }) !== null).toBe(true);
   const live = await page.request.get(`${PIN_PUBLIC_URL}/${post.slug}`, { maxRedirects: 0 });
   expect(live.status()).toBe(200);
@@ -852,7 +857,7 @@ return async function readPublishedPostBackground(page: Page) {
     // reference point for the theme-CSS-parity assertion below.
     await page.getByRole("tab", { name: "Preview" }).click();
     const liveFrame = await savedPostFrame(page, post);
-    expect(withoutPreviewRevision((await previewIframeState(page)).src, page.url())).toBe(withoutPreviewRevision(liveFrame.url(), page.url()));
+    expect(withoutPreviewRevision((await previewIframeState(page)).src, page.url())).toBe(savedPostPreviewUrl(page, post));
     await liveFrame.locator("body").waitFor({ state: "attached" });
     const liveBodyBackground = await liveFrame.locator("body").evaluate((el) => getComputedStyle(el).backgroundColor);
     return { liveBodyBackground };
@@ -949,7 +954,7 @@ return function registerDraftAndPublishedPreviewTests() {
 
     expect(srcdoc, "a clean published post must not fall back to the raw sandbox").toBeNull();
     const liveFrame = await savedPostFrame(page, post);
-    expect(withoutPreviewRevision((await previewIframeState(page)).src, page.url())).toBe(withoutPreviewRevision(liveFrame.url(), page.url()));
+    expect(withoutPreviewRevision((await previewIframeState(page)).src, page.url())).toBe(savedPostPreviewUrl(page, post));
     await expect(liveFrame.locator("body")).toContainText("Published body");
 
     // `canShowLiveSite` renders NO notice element at all (`{canShowLiveSite ? null : (...)}`) — not
