@@ -40,8 +40,9 @@ function fromBody({ body }: { body: unknown }, { exactSecrets = [], redact = red
   return {
     code: code && /^[A-Z][A-Z0-9_]{0,63}$/.test(code) ? clean(code) : undefined,
     message: clean(message),
-    errorId: safeReference({ value: errorId, secrets: exactSecrets }) ?? safeReference({ value: requestId, secrets: exactSecrets })
-      ?? safeReference({ value: reportedId({ details }), secrets: exactSecrets }),
+    errorId: safeReference({ value: errorId, secrets: exactSecrets })
+      ?? safeReference({ value: reportedId({ details }), secrets: exactSecrets })
+      ?? safeReference({ value: requestId, secrets: exactSecrets }),
   };
 }
 
