@@ -735,6 +735,7 @@ interface ObservabilityDeps {
   visitorAnalyticsDeliveryAllowed?: import('@jini-ai/analytics/site/contracts').VisitorAnalyticsDeps<Request>['visitorAnalyticsDeliveryAllowed'];
   /** Infrastructure integration only; request, error and feature signals use the facade below. */
   observability: ObservabilityPort;
+  traceTimings?: import("@jini-ai/core/contracts/observability").TraceTimingsReader;
   /** One facade for product events, redacted/deduplicated errors and scoped tracing.
    * How owners use Tovu (product analytics, not site-visitor analytics): a configured provider
    * plugin behind `withProductAnalyticsGuards` (operator consent `core.privacy.telemetry.metrics`

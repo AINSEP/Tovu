@@ -36,6 +36,7 @@ import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-r
 import type { RouteDeps } from "#src/server/routes/types";
 import { observabilityStatusRoute, observabilitySelfTestRoute } from "@jini-ai/cms/admin-http/routes/system/observability-status";
 import { registerAdminBrowserTelemetryRoute } from "../modules/system-telemetry.js";
+import { timingsRoute, timingExamplesRoute, timingLaunchesRoute, timingSpansRoute } from "@jini-ai/cms/admin-http/routes/system/timings";
 import { serverLogsRoute } from "@jini-ai/cms/admin-http/routes/system/server-logs";
 import { processServerLogSource } from "#src/features/server-logs/process-source";
 import { parseServerLogFilters, readServerLogs, ServerLogFilterError, type ServerLogSourcePort } from "@jini-ai/observability/server-logs/read-server-logs";
@@ -164,9 +165,21 @@ function mountAnalyticsAndSiteAssistant({ app, routeDeps, errors, reporter }: Er
   mountRoutes({ app, errors, mod: siteAssistantModule });
 }
 
+/** These workspace paths match the admin client. Each spec checks system.read before reading. */
+function mountTimingReads({ app, routeDeps, errors }: ErrorBoundMountInput): void {
+  const { workspaceId, authorize, traceTimings: timings } = routeDeps;
+  const deps = { workspaceId, authorize, timings };
+  const options = { authorization: "direct", failure: { operation: "routes/system/timings", code: "INTERNAL_ERROR" } } as const;
+  mountAdminJsonRoute({ errors, app, spec: timingsRoute, deps }, options);
+  mountAdminJsonRoute({ errors, app, spec: timingExamplesRoute, deps }, options);
+  mountAdminJsonRoute({ errors, app, spec: timingLaunchesRoute, deps }, options);
+  mountAdminJsonRoute({ errors, app, spec: timingSpansRoute, deps }, options);
+}
+
 /** Module status, observability, browser telemetry, tool gaps and server logs routes. */
 function mountObservability({ app, routeDeps, errors }: ErrorBoundMountInput, _optional = {}): void {
   registerAdminModuleStatusRoute({ errors, app, deps: routeDeps });
+  mountTimingReads({ app, routeDeps, errors });
   // Observability admin page, Overview tab (`development/todos.md` 2026-09-09 owner ask) — same
   // `system.read`-gated shape as the module-status route just above.
   registerAdminObservabilityStatusRoute({ errors, app, deps: routeDeps });
