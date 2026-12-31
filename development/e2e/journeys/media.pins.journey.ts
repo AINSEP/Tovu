@@ -241,16 +241,16 @@ test("Media lightbox enters modal focus, routes real arrow keys, and restores fo
 
   await page.keyboard.press("ArrowRight");
   await expect(dialog.getByRole("heading")).toHaveText("Second photo");
-  await expect(dialog.locator(".media-lightbox-counter")).toHaveText("2 / 2");
+  await expect(dialog.locator(".jini-lightbox-counter")).toHaveText("2 / 2");
   await page.keyboard.press("ArrowRight");
   await expect(dialog.getByRole("heading")).toHaveText("Second photo");
-  await expect(dialog.locator(".media-lightbox-counter")).toHaveText("2 / 2");
+  await expect(dialog.locator(".jini-lightbox-counter")).toHaveText("2 / 2");
   await page.keyboard.press("ArrowLeft");
   await expect(dialog.getByRole("heading")).toHaveText("First photo");
-  await expect(dialog.locator(".media-lightbox-counter")).toHaveText("1 / 2");
+  await expect(dialog.locator(".jini-lightbox-counter")).toHaveText("1 / 2");
   await page.keyboard.press("ArrowLeft");
   await expect(dialog.getByRole("heading")).toHaveText("First photo");
-  await expect(dialog.locator(".media-lightbox-counter")).toHaveText("1 / 2");
+  await expect(dialog.locator(".jini-lightbox-counter")).toHaveText("1 / 2");
   await page.keyboard.press("Escape");
   await expect(dialog).not.toBeVisible();
   await expect(expand).toBeFocused();
