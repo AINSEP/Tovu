@@ -316,6 +316,9 @@ async function startBootListener({ runningLease }: { runningLease: Awaited<Retur
   return { startingHandler, server };
 }
 
+// Only a boot that reached the site tracker has a local recording to drain.
+let bootIncidents: ReturnType<typeof bindProcessIncidents> | undefined;
+
 async function main(): Promise<void> {
   const incidents = bindProcessIncidents({ logger: consoleLogger, clock: { nowMs: Date.now }, versions: processBuildConstants() });
   installProcessErrorReporting({ tracker: incidents.tracker, processRole: "server" }, { reporter: incidents.reporter, flush: incidents.flush });
@@ -327,6 +330,7 @@ async function main(): Promise<void> {
 
   const { deps, opened } = await openSiteDeps();
   incidents.admit({ tracker: deps.tracker, flush: deps.flushTelemetry });
+  bootIncidents = incidents;
   if (!useMemory) await completeDevSiteMetaOrWarn({ dir: siteDir() });
   // Boot passes the composition starts and never awaits, which read the store: the legacy
   // publish-credential tail here, `createServingApp`'s BYOK pass below. The store close waits for
@@ -473,4 +477,4 @@ function onSiteListening(
 // process-group-detachment, and stdio-piping behavior this function used to, unchanged — see that
 // file's own header for the full rationale on each.
 
-void main().catch((error: unknown) => reportFatalBootFailure({ error }));
+void main().catch((error: unknown) => reportFatalBootFailure({ error }, { incidents: bootIncidents }));
