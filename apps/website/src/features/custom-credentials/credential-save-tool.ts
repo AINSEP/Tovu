@@ -1,4 +1,4 @@
-import { type AgentToolDefinition } from '@jini-ai/core';
+import { ToolInputError, type AgentToolDefinition, type ToolRegistration } from '@jini-ai/core';
 import { createCredentialSaveTools } from '@jini-ai/agent-plugins/connect';
 import { customCredentialToolMetadata } from '../../contracts/core/tool-metadata/index.js';
 import { CREDENTIAL_SAVE_TOOL_ID } from '../../contracts/headless/index.js';
@@ -29,11 +29,24 @@ function hostCredentialSaveTool({ tool }: { tool: AgentToolDefinition }, _option
   return { ...tool, purpose, description, inputSchema };
 }
 
+/** The package's unknown-kind refusal lists every kind, so name only the ones bound here. */
+function hostKindRefusal({ handler }: { handler: ToolRegistration['handler'] }, _optional = {}): ToolRegistration['handler'] {
+  return async (ctx, options) => {
+    try {
+      return await handler(ctx, options);
+    } catch (error) {
+      if (!(error instanceof ToolInputError) || !error.message.startsWith('Unknown credential kind.')) throw error;
+      throw new ToolInputError({ message: error.message.replace(', provider-settings or cli-provider-key.', ' or provider-settings.') }, { cause: error });
+    }
+  };
+}
+
 export const credentialSaveCatalog = credentialSave.credentialSaveCatalog.map(tool => hostCredentialSaveTool({ tool }));
 export const credentialSaveDerivedRisk = credentialSave.credentialSaveDerivedRisk;
 export const buildCredentialSaveRegistrations: typeof credentialSave.buildCredentialSaveRegistrations = (required, optional) =>
   credentialSave.buildCredentialSaveRegistrations(required, optional).map(registration => {
     const tool = credentialSaveCatalog.find(entry => entry.name === registration.descriptor.id);
     if (!tool?.inputSchema) throw new Error("Credential save has no host input contract.");
-    return { ...registration, descriptor: { ...registration.descriptor, purpose, description: tool.description, inputSchema: tool.inputSchema } };
+    return { ...registration, handler: hostKindRefusal({ handler: registration.handler }),
+      descriptor: { ...registration.descriptor, purpose, description: tool.description, inputSchema: tool.inputSchema } };
   });
