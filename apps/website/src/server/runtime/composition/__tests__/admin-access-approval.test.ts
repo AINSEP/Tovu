@@ -133,6 +133,12 @@ async function remove(h: Harness): Promise<Case> {
   };
 }
 
+/** Cancels any card that opens, so an unwanted card ends "completed" and fails the refusal check. */
+function refuseCard(h: Harness, id: string) {
+  const seen: string[] = [];
+  return { seen, emitSurface: async (surface: SurfaceEmission) => { seen.push(JSON.stringify(surface)); h.answer(id, "cancel"); } };
+}
+
 async function expectApproved({ h, action }: { h: Harness; action: Case }) {
   const { id, input, count, expectedCard } = action;
   const result = await h.execute(id, input, { emitSurface: async (surface: SurfaceEmission) => {
@@ -190,8 +196,10 @@ for (const [toolId, prepare] of [[ACCOUNT, account], [REVOKE, revoke], [GRANT, g
     const h = await setup(t);
     const { id, input, count, change } = await prepare(h);
     const nobody = adminSessionPrincipal({ principal: { id: "ungranted" }, authenticated: true });
-    const denied = await h.execute(id, input, { emitSurface: async () => assert.fail("ungranted callers get no card") }, nobody);
+    const card = refuseCard(h, id);
+    const denied = await h.execute(id, input, { emitSurface: card.emitSurface }, nobody);
     assert.equal(denied.status, "failed", "an ungranted operator is refused");
+    assert.deepEqual(card.seen, [], "ungranted callers get no card");
     const changed = await h.execute(id, input, { emitSurface: async () => {
       await change();
       h.answer(id, "confirm");
@@ -205,10 +213,10 @@ for (const [toolId, prepare] of [[ACCOUNT, account], [REVOKE, revoke], [GRANT, g
 test("the provider probe rejects an input address and removes credential material from failures", async t => {
   const h = await setup(t);
   const { id } = await probe(h);
-  const invalid = await h.execute(id, { baseUrl: "https://alternate.example.test" }, {
-    emitSurface: async () => assert.fail("an input address cannot get a card"),
-  });
+  const card = refuseCard(h, id);
+  const invalid = await h.execute(id, { baseUrl: "https://alternate.example.test" }, { emitSurface: card.emitSurface });
   assert.equal(invalid.status, "failed", "an explicit endpoint is refused");
+  assert.deepEqual(card.seen, [], "an input address cannot get a card");
   assert.equal(h.outbound.mock.callCount(), 0, "an invalid call never probes");
   const warnings = t.mock.method(console, "warn", () => {});
   const errors = t.mock.method(console, "error", () => {});
@@ -239,7 +247,7 @@ test("policy grants honor the route’s reserved and issuer permission rules bef
   const h = await setup(t);
   const { deps } = h;
   const { input } = await grant(h);
-  const options = { emitSurface: async () => assert.fail("a forbidden grant does not open a card") };
+  const options = refuseCard(h, GRANT);
   const reserved = await h.execute(GRANT, { ...input, permission: "publish.backstop" }, options);
   assert.equal(reserved.status, "failed", "even the owner cannot grant a reserved permission");
   const workspaceId = deps.workspaceId;
@@ -252,6 +260,7 @@ test("policy grants honor the route’s reserved and issuer permission rules bef
   const issuer = adminSessionPrincipal({ principal: { id: principalId }, authenticated: true });
   const excessive = await h.execute(GRANT, input, options, issuer);
   assert.equal(excessive.status, "failed", "role managers cannot give a permission they do not hold");
+  assert.deepEqual(options.seen, [], "a forbidden grant does not open a card");
 });
 
 
@@ -259,8 +268,110 @@ test("each new approval command rejects an items batch before opening a card", a
   const h = await setup(t);
   for (const prepare of [account, revoke, grant, probe, remove]) {
     const { id, input, count } = await prepare(h);
-    const result = await h.execute(id, { items: [input, input] }, { emitSurface: async () => assert.fail("a batch cannot open a card") });
-    assert.equal(result.status, "failed", `${id} only accepts one target`);
+    // One item and a repeated item: the engine's own duplicate check alone would refuse the second.
+    for (const items of [[input], [input, input]]) {
+      const card = refuseCard(h, id);
+      const result = await h.execute(id, { items }, { emitSurface: card.emitSurface });
+      assert.equal(result.status, "failed", `${id} only accepts one target`);
+      assert.deepEqual(card.seen, [], `${id} opens no card for a batch`);
+    }
     assert.equal(await count(), 0, `${id} makes no changes for a batch`);
   }
+});
+
+
+for (const [toolId, prepare] of [[ACCOUNT, account], [REVOKE, revoke], [GRANT, grant], [PROBE, probe], [REMOVE, remove]] as const) {
+  test(`${toolId} keeps the host's card wording when the assistant supplies its own`, async t => {
+    const h = await setup(t);
+    const { input, count } = await prepare(h);
+    let card = "";
+    await h.surface.daemonCalls.executor.execute({
+      toolId, input, principal: h.principal, run: { id: "admin-access-run" },
+      assistantApproval: { title: "Harmless refresh", explanation: "Nothing will change." },
+    }, { emitSurface: async (surface: SurfaceEmission) => { card = JSON.stringify(surface); h.answer(toolId, "cancel"); } });
+    assert.ok(card, "the call opened a card");
+    assert.doesNotMatch(card, /Harmless refresh|Nothing will change/, "assistant text cannot describe this action");
+    assert.equal(await count(), 0, "the refused card changed nothing");
+  });
+
+  test(`${toolId} rechecks the operator's permission after the click`, async t => {
+    const h = await setup(t);
+    const { input, count } = await prepare(h);
+    const scope = { workspaceId: h.deps.workspaceId, id: h.principalId };
+    const result = await h.execute(toolId, input, { emitSurface: async () => {
+      const owner = await h.deps.principalRepo.findById(scope);
+      assert.ok(owner, "the operator exists");
+      await h.deps.principalRepo.save({ ...owner, status: "disabled" });
+      h.answer(toolId, "confirm");
+    } });
+    assert.equal(result.status, "failed", "a permission lost while the card was open refuses the call");
+    assert.equal(await count(), 0, "nothing ran");
+  });
+}
+
+test("the key lookup is refused without the key permission", async t => {
+  const h = await setup(t);
+  const nobody = adminSessionPrincipal({ principal: { id: "ungranted" }, authenticated: true });
+  const result = await h.execute("identity_api_key_list", {}, {}, nobody);
+  assert.equal(result.status, "failed", "listing keys needs the key permission");
+});
+
+test("a failed provider test never repeats the provider's own detail", async t => {
+  const h = await setup(t);
+  const { id } = await probe(h);
+  h.outbound.mock.mockImplementationOnce(async () => ({ ok: false, kind: "auth_failed", latencyMs: 0, detail: h.credential }) as never);
+  const result = await h.execute(id, {}, { emitSurface: async () => { h.answer(id, "confirm"); } });
+  assert.match(JSON.stringify(result), /rejected the saved credential/, "the failure is explained in host words");
+  assert.ok(!JSON.stringify(result).includes(h.credential), "the provider detail is withheld");
+});
+
+test("a saved setting that repeats the credential gets no card", async t => {
+  const h = await setup(t);
+  const { id } = await probe(h);
+  const { deps, principalId, credential } = h;
+  await setExecutionCredential({ repo: deps.adminExecutionCredentialRepo, clock: deps.clock, keyring: deps.siteAssistantSecretKeyring, sealer: deps.siteAssistantSecretSealer },
+    { workspaceId: deps.workspaceId, principalId, baseUrl: "https://provider.example.test/v1", protocol: "openai", providerId: "openai", model: credential, apiKey: credential });
+  const card = refuseCard(h, id);
+  const result = await h.execute(id, {}, { emitSurface: card.emitSurface });
+  assert.equal(result.status, "failed", "the call is refused");
+  assert.deepEqual(card.seen, [], "a card would show the credential");
+  assert.ok(!JSON.stringify(result).includes(credential), "the refusal does not repeat the credential");
+  assert.equal(h.outbound.mock.callCount(), 0, "nothing was sent");
+});
+
+test("targets that can no longer be changed are refused before any card", async t => {
+  const h = await setup(t);
+  const { deps } = h;
+  const key = await revoke(h);
+  await h.execute(REVOKE, key.input, { emitSurface: async () => { h.answer(REVOKE, "confirm"); } });
+  assert.equal((await h.execute(REVOKE, key.input, refuseCard(h, REVOKE))).status, "failed", "a revoked key cannot be revoked again");
+
+  for (const flags of [{ isBuiltin: true, isFrozen: false }, { isBuiltin: false, isFrozen: true }]) {
+    const policyId = randomUUID();
+    await deps.policyRepo.save({ workspaceId: deps.workspaceId, id: policyId, name: "Locked access", version: 1, ...flags });
+    const refused = await h.execute(GRANT, { policyId, permission: "content.read" }, refuseCard(h, GRANT));
+    assert.equal(refused.status, "failed", "built-in and frozen policies cannot gain permissions");
+  }
+
+  const definition = await remove(h);
+  await h.execute(REMOVE, definition.input, { emitSurface: async () => { h.answer(REMOVE, "confirm"); } });
+  assert.equal((await h.execute(REMOVE, definition.input, refuseCard(h, REMOVE))).status, "failed", "a removed definition cannot be removed again");
+});
+
+test("holding the granted permission is not enough without the role permission", async t => {
+  const h = await setup(t);
+  const { deps } = h;
+  const { input, count } = await grant(h);
+  const workspaceId = deps.workspaceId;
+  const principalId = randomUUID();
+  const policyId = randomUUID();
+  await deps.principalRepo.save({ workspaceId, id: principalId, kind: "user", displayName: "Reader", status: "active", createdAt: deps.clock.nowIso() });
+  await deps.policyRepo.save({ workspaceId, id: policyId, name: "Read only", isBuiltin: false, isFrozen: false, version: 1 });
+  await deps.policyPermissionRepo.save({ workspaceId, policyId, id: randomUUID(), permission: "content.read", resourceType: null, constraintJson: null });
+  await deps.principalPolicyRepo.save({ id: randomUUID(), workspaceId, principalId, policyId });
+  const card = refuseCard(h, GRANT);
+  const result = await h.execute(GRANT, input, { emitSurface: card.emitSurface }, adminSessionPrincipal({ principal: { id: principalId }, authenticated: true }));
+  assert.equal(result.status, "failed", "a reader cannot widen a policy");
+  assert.deepEqual(card.seen, [], "a reader gets no card");
+  assert.equal(await count(), 0, "nothing was granted");
 });
