@@ -40,32 +40,35 @@ const redirectBareAdmin: Plugin = {
   },
 };
 
-// Both site and desktop requests reach Vite through the same proxy, which replaces Host with
-// Vite's Host and adds no forwarding headers. The browser can still see the actual page port.
 const redirectDirectAdmin: Plugin = {
   name: "tovu:redirect-direct-admin",
   apply: (_config, { command, mode }) => command === "serve" && mode === "tovu-dev",
-  transformIndexHtml(_html, { server }) {
-    if (!server) return;
-    const { port, proxy } = server.config.server;
-    const api = proxy?.["/api"];
+  // A localhost bind can resolve to ::1 alone. Bind IPv4 loopback so both browser names work.
+  config: ({ server }) => server?.host === "localhost" ? { server: { host: "127.0.0.1" } } : undefined,
+  configureServer(server) {
+    const api = server.config.server.proxy?.["/api"];
     if (typeof api !== "object" || typeof api.target !== "string") return;
-    const origin = new URL(api.target).origin;
-    return [{
-      tag: "script",
-      injectTo: "head-prepend",
-      children: `
-        (() => {
-          const { location } = window;
-          if (window.top !== window || location.port !== ${JSON.stringify(String(port))}) return;
-          const site = new URL(${JSON.stringify(origin)});
-          site.pathname = location.pathname;
-          site.search = location.search;
-          site.hash = location.hash;
-          if (site.href !== location.href) location.replace(site.href);
-        })();
-      `,
-    }];
+    const { origin } = new URL(api.target);
+
+    // Run after Vite serves assets and rewrites SPA routes, but before it serves index.html.
+    return () => server.middlewares.use((req, res, next) => {
+      const { headers, originalUrl } = req;
+      if (req.method !== "GET" || req.url !== "/index.html" || !originalUrl?.startsWith("/admin/") ||
+          headers["sec-fetch-mode"] !== "navigate" || headers["sec-fetch-dest"] !== "document" ||
+          headers["x-tovu-admin-dev-proxy"] === "1") return next();
+
+      const address = origin + originalUrl;
+      res.setHeader("Cache-Control", "no-store");
+      if (headers["sec-fetch-site"] === "none" || headers["sec-fetch-site"] === undefined) {
+        // An HTTP redirect keeps the browser's address-bar navigation metadata on the site request.
+        res.writeHead(302, { Location: address });
+        res.end();
+        return;
+      }
+
+      res.writeHead(403, { "Content-Type": "text/plain; charset=utf-8" });
+      res.end(`This address cannot sign anyone in. Open this address in your browser:\n\n${address}\n`);
+    });
   },
 };
 
