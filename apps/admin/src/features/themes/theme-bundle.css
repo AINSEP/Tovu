@@ -1,0 +1,16 @@
+/* The "theme needs plugins" review. Mobile-first: rows and buttons stack, then sit side by side from
+   600px. Colours come from the admin's tokens; only layout lives here. */
+.theme-bundle__intro { margin: 0; color: var(--fg-2); max-width: 65ch; }
+.theme-bundle__plugins { list-style: none; margin: 1rem 0; padding: 0; border-block: 1px solid var(--border); }
+.theme-bundle__plugin { display: flex; flex-direction: column; gap: 0.25rem; padding: 0.75rem 0; }
+.theme-bundle__plugin + .theme-bundle__plugin { border-top: 1px solid var(--border); }
+.theme-bundle__name { font-weight: 600; overflow-wrap: anywhere; }
+.theme-bundle__status { color: var(--fg-2); }
+.theme-bundle__plugin[data-settled="false"] .theme-bundle__status { color: var(--fg); }
+.theme-bundle__actions { display: flex; flex-direction: column-reverse; gap: 0.5rem; margin-top: 1rem; }
+
+@media (min-width: 600px) {
+  .theme-bundle__plugin { flex-direction: row; align-items: baseline; justify-content: space-between; gap: 1.5rem; }
+  .theme-bundle__status { text-align: end; }
+  .theme-bundle__actions { flex-direction: row; justify-content: flex-end; }
+}

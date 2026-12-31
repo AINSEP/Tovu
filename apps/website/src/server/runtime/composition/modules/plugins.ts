@@ -133,17 +133,11 @@ async function recordSiteApproval({ deps, record }: { deps: Pick<PluginsRouteDep
   if (record.manifest && deps.pluginSource) await deps.pluginSource.recordApproval({ id: record.id, capabilities: pluginCapabilitySet({ manifest: record.manifest }) }, {});
 }
 
-/**
- * `PLUGIN_SET_ENABLED` (PATCH). The gateway (`executeCommand`) asks the RAW host authorizer with the
- * activation entity and answers its own 403, so `authorizeCommand` is `deps.authorize` read per
- * request — not the port's entity-dropping wrapper. The port authorizer is never asked, so the mount
- * is `"direct"` (the hand-written route never consulted a publishing credential's grant either).
- * It defers a missing session (`deferMissingPrincipal`): the hand-written route answered a malformed
- * `enabled` with its 400 before reading the principal, and a valid body still fails closed in the
- * spec's `pluginActorId` before discovery or the gateway runs.
- */
-export const registerPluginSetEnabledRoute: PluginsRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
-  const setEnabledDeps = {
+/** Everything the audited on/off command reads. The PATCH below and the theme bundle activation
+ *  (`theme-bundles.ts`) both run that one command, so permission, audit and approval cannot differ.
+ *  @complexity O(1). */
+export function pluginSetEnabledDeps({ deps }: { deps: PluginsRouteDeps }, _optional: Record<string, never> = {}) {
+  return {
     ...adminRoutePortsWithoutEntity({ deps }), clock: deps.clock, idGen: deps.idGen, changeSets: deps.changeSets, outbox: deps.outbox,
     authorizeCommand: (params: Parameters<PluginsRouteDeps["authorize"]>[0]) => deps.authorize(params),
     pluginActivationRepo: deps.pluginActivationRepo, discoverPlugins: () => deps.discoverPlugins(),
@@ -162,7 +156,19 @@ export const registerPluginSetEnabledRoute: PluginsRouteRegistrar = ({ errors, a
       invalid: PluginInvalidError, conflict: PluginConflictError, load: PluginLoadError,
     },
   };
-  mountAdminJsonRoute({ errors, app, spec: pluginSetEnabledRoute, deps: setEnabledDeps }, adminRouteMountOptions({ operation: "routes/plugins/set-enabled", authorization: "direct" }, { deferMissingPrincipal: true }));
+}
+
+/**
+ * `PLUGIN_SET_ENABLED` (PATCH). The gateway (`executeCommand`) asks the RAW host authorizer with the
+ * activation entity and answers its own 403, so `authorizeCommand` is `deps.authorize` read per
+ * request — not the port's entity-dropping wrapper. The port authorizer is never asked, so the mount
+ * is `"direct"` (the hand-written route never consulted a publishing credential's grant either).
+ * It defers a missing session (`deferMissingPrincipal`): the hand-written route answered a malformed
+ * `enabled` with its 400 before reading the principal, and a valid body still fails closed in the
+ * spec's `pluginActorId` before discovery or the gateway runs.
+ */
+export const registerPluginSetEnabledRoute: PluginsRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
+  mountAdminJsonRoute({ errors, app, spec: pluginSetEnabledRoute, deps: pluginSetEnabledDeps({ deps }) }, adminRouteMountOptions({ operation: "routes/plugins/set-enabled", authorization: "direct" }, { deferMissingPrincipal: true }));
 };
 
 /** `PLUGIN_PREVIEW_STATUS` (GET) then `PLUGIN_PREVIEW` (POST), same order as before. The hook-failure
