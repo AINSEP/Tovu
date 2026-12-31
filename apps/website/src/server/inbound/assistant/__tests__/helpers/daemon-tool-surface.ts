@@ -10,7 +10,7 @@ import { testToolReporter } from "#src/assistant/__tests__/helpers/tool-reporter
  * injected: the daemon must discover server-owned descriptors without registering handlers.
  * Return a detached descriptor view and dispose the principal's native search index immediately.
  * The server filters discovery per principal, so owner-only controls appear only when the caller
- * supplies the Desktop host and asks as the owner.
+ * supplies the Desktop host and asks as the owner. The view is a signed-in admin chat's.
  */
 export async function buildDaemonToolSurface(
   routeDeps: Parameters<typeof createAssistantByokModule>[0]["routeDeps"],
@@ -27,7 +27,7 @@ export async function buildDaemonToolSurface(
     createDaemonSiteTools: (required: Parameters<typeof createDaemonSiteTools>[0]) => createDaemonSiteTools(required, {
       fetch: async url => {
         assert.equal(new URL(String(url)).pathname, "/internal/tool-catalog");
-        return Response.json({ tools: await server.toolSurface.daemonCalls.listToolsFor({ principalId }) });
+        return Response.json({ tools: await server.toolSurface.daemonCalls.listToolsFor({ principalId, adminSessionChat: true }) });
       },
     }),
   });

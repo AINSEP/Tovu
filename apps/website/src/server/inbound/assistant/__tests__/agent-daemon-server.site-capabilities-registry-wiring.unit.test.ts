@@ -1,4 +1,5 @@
 import "../../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
+import { SESSION_CHAT_TOOL_IDS } from "#src/contracts/core/admin-session-tool-ids";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createRouteDeps } from "#src/server/runtime/composition/app";
@@ -37,8 +38,10 @@ test("the server's actual catalog reader exposes a late tool and applies the dae
   const registered = toolSurface.registry.list({});
   const aliasesOf = (tool: (typeof registered)[number]) => (tool.metadata?.search as { aliases?: readonly string[] } | undefined)?.aliases ?? [];
   const folded = new Set(registered.flatMap(aliasesOf));
-  // The owner-only local-access controls are never listed in the site's capability report.
-  assert.deepEqual([...ids].sort(), registered.map(tool => tool.id).filter(id => !folded.has(id) && !LOCAL_ACCESS_TOOL_IDS.has(id)).sort());
+  // The owner-only local-access controls are never listed in the site's capability report, and the
+  // access commands are listed only to a signed-in admin chat, which this caller is not.
+  for (const id of SESSION_CHAT_TOOL_IDS) assert.ok(!ids.includes(id), `${id} is hidden without a signed-in session`);
+  assert.deepEqual([...ids].sort(), registered.map(tool => tool.id).filter(id => !folded.has(id) && !LOCAL_ACCESS_TOOL_IDS.has(id) && !SESSION_CHAT_TOOL_IDS.has(id)).sort());
   assert.ok(folded.size > 0, "the registry carries folded legacy verbs");
   for (const tool of registered) for (const alias of aliasesOf(tool)) assert.ok(ids.includes(tool.id), `${alias}'s canonical ${tool.id} is listed`);
   for (const toolId of ALL_CHAT_DELETE_TOOLS.allowedToolIds) assert.equal(ids.includes(toolId), false, `${toolId} stays hidden without a fresh grant`);

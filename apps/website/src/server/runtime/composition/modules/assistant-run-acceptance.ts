@@ -81,7 +81,7 @@ interface OwnerChatAcceptancePorts {
 /** The browser's run-start envelope with every server-owned field removed (recovery choices and the routine marker). */
 export function sanitizeBrowserRunContext({ decoded }: { decoded: Record<string, unknown> }, _optional = {}): Record<string, unknown> {
   // Recovery session choices are server decisions, never client-controlled launch fields.
-  const { recoveryMode: _mode, recoverySessionId: _session, routine: _routine, ...rest } = decoded;
+  const { recoveryMode: _mode, recoverySessionId: _session, routine: _routine, adminSessionChat: _sessionAuthority, ...rest } = decoded;
   return rest;
 }
 
@@ -135,8 +135,9 @@ export function createOwnerChatAcceptance(ports: OwnerChatAcceptancePorts, _opti
   const acceptance = createRunAcceptance({ store: ports.store, now: ports.now, mintRunId: ports.mintRunId, launch: ports.launch,
     attach: (run) => ports.attach(run, {}), ...(ports.onAccepted ? { onAccepted: ports.onAccepted } : {}) }, {});
 
-  async function acceptOwnerChatRun(required: AcceptOwnerChatRunRequired, optional: { agentId?: string; routine?: RoutineRunMarker } = {}): Promise<DurableRun | null> {
+  async function acceptOwnerChatRun(required: AcceptOwnerChatRunRequired, optional: { agentId?: string; routine?: RoutineRunMarker; adminSessionChat?: boolean } = {}): Promise<DurableRun | null> {
     const context = sanitizeBrowserRunContext({ decoded: required.context }, {});
+    if (optional.adminSessionChat && !optional.routine) context.adminSessionChat = true;
     if (optional.routine) context.routine = { routineId: optional.routine.routineId, runId: optional.routine.runId, catchUp: optional.routine.catchUp, slotAt: optional.routine.slotAt };
     return acceptance.accept({ principalId: required.principalId, workspaceId: required.workspaceId,
       conversationId: required.conversationId, messageId: required.messageId,
@@ -216,12 +217,13 @@ export async function acceptOwnedAssistantRun(
     principalId: string; workspaceId: string; conversationId: string; messageId: string;
     request: { agentId?: string; contextRef: string }; ports: AssistantRunAcceptancePorts;
   },
-  _optional = {},
+  { adminSessionChat }: { adminSessionChat?: boolean } = {},
 ): Promise<DurableRun | null> {
   const acceptance = createRunAcceptance({ store: ports.store, now: ports.now, mintRunId: ports.mintRunId,
     onAccepted: ports.onAccepted, launch: ports.launch, attach: (run) => ports.watch(run, {}) }, {});
   // Browser-fed: strip any routine marker / recovery choice before it becomes the accepted contextRef.
-  const contextRef = JSON.stringify(sanitizeBrowserRunContext({ decoded: parseContextRef({ contextRef: request.contextRef }) }, {}));
+  const context = sanitizeBrowserRunContext({ decoded: parseContextRef({ contextRef: request.contextRef }) }, {});
+  const contextRef = JSON.stringify(adminSessionChat ? { ...context, adminSessionChat: true } : context);
   return acceptance.accept({ principalId, workspaceId, conversationId, messageId, request: { ...request, contextRef } }, {});
 }
 

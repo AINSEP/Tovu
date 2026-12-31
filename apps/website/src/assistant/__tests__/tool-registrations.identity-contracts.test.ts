@@ -1,3 +1,4 @@
+import { policyGrantDescription } from "../../features/identity/tool-registrations.js";
 import { assertVersionedWrite } from "@jini-ai/core/optimistic-concurrency";
 import { ALL_CHAT_DELETE_TOOLS } from "../permanent-delete-tool-gate.js";
 import { withChatDeleteGrant } from "./fixtures/chat-delete-grant.js";
@@ -183,7 +184,9 @@ test("every wired registration publishes the inputSchema and description from it
     // identity_user_create is the one deliberate exception: Tovu drops `password` from the model's
     // schema (the human types it into the dialog) and says so in the description.
     if (id === "identity_user_create") continue;
-    const catalog = catalogEntry(id);
+    const entry = catalogEntry(id);
+    // The host exposes a review card for adding grants to newly created policies.
+    const catalog = id === "identity_policy_create" ? { ...entry, description: policyGrantDescription(entry) ?? entry.description } : entry;
     const descriptor = { id, inputSchema: catalog.inputSchema, description: catalog.description };
     // d1c1fbd9a added one-card delete plans; 13138e356 normalizes their items in Jini.
     const plan = ["identity_user_delete", "identity_role_delete", "identity_policy_delete"].includes(id);

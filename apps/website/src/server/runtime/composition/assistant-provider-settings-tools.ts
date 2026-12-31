@@ -15,6 +15,8 @@ import { createToolHumanConfirmer } from "#src/assistant/tool-approval-policy";
 import type { ChatDeleteSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import { executionCredentialClearPorts, executionCredentialWritePorts, siteCredentialClearPorts, siteCredentialWritePorts } from "./modules/assistant-settings.js";
 
+import { savedProviderConnectionHandler, savedProviderConnectionTool, type SavedProviderConnectionDeps } from "./saved-provider-connection-tool.js";
+
 const DOMAIN = "assistant-provider-settings";
 const EXECUTION = "assistant_set_execution_provider_settings";
 const VISITOR = "assistant_set_visitor_provider_settings";
@@ -25,6 +27,7 @@ const string = { type: "string" } as const;
 const executionFields = { providerId: { type: ["string", "null"] }, protocol: string, model: string } as const;
 const visitorFields = { provider: string, model: string } as const;
 export const assistantProviderSettingsCatalog: readonly AgentToolDefinition[] = [
+  savedProviderConnectionTool,
   { name: EXECUTION, sideEffects: "mutates-durable-state", authorization: { permission: USE_ASSISTANT },
     description: "Update the signed-in operator's assistant execution provider, protocol or model using saved credentials. Pass only the settings you want to change. Use AI Assistant settings to change an endpoint or enter a key.",
     inputSchema: { type: "object", additionalProperties: false, properties: executionFields },
@@ -42,10 +45,11 @@ export const assistantProviderSettingsCatalog: readonly AgentToolDefinition[] = 
 ];
 
 const risk: DerivedRiskByToolId = new Map([
+  [savedProviderConnectionTool.name, "spends-money"],
   [EXECUTION, "mutates-durable-state"], [VISITOR, "mutates-durable-state"],
   [CLEAR_EXECUTION, "deletes-durable-state"], [CLEAR_VISITOR, "deletes-durable-state"],
 ]);
-type Deps = Pick<RouteDeps, "workspaceId" | "authorize" | "clock" | "siteAssistantSecretSealer" | "siteAssistantSecretKeyring">
+type Deps = SavedProviderConnectionDeps & Pick<RouteDeps, "workspaceId" | "authorize" | "clock" | "siteAssistantSecretSealer" | "siteAssistantSecretKeyring">
   & Partial<Pick<RouteDeps, "adminExecutionCredentialRepo" | "siteAssistantCredentialRepo">>;
 
 function readPatch({ input, fields }: { input: unknown; fields: object }): Record<string, unknown> {
@@ -174,6 +178,7 @@ export function contributeAssistantProviderSettingsTools(_required = {}, _option
     domain: DOMAIN, catalogModule: "server/runtime/composition/assistant-provider-settings-tools.ts",
     catalog: indexCatalogById({ catalog: assistantProviderSettingsCatalog }), derivedRisk: risk, metadata: assistantProviderSettingsMetadata,
     handlers: {
+      [savedProviderConnectionTool.name]: savedProviderConnectionHandler({ deps, surfaces }),
       [EXECUTION]: ctx => saveSettings({ work: () => saveExecution({ deps, ctx }) }),
       [VISITOR]: ctx => saveSettings({ work: () => saveVisitor({ deps, ctx }) }),
       [CLEAR_EXECUTION]: (ctx, options) => clearExecution({ deps, ctx, surfaces }, options),

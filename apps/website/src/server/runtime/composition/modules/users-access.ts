@@ -103,10 +103,14 @@ export const registerAdminPolicyDeleteRoute: UsersRouteRegistrar = ({ errors, ap
   mountAdminJsonRoute({ errors, app, spec: policyDeleteRoute, deps: { ...accessDeps({ deps }), deletePolicy } }, adminRouteMountOptions({ operation: "routes/users/delete-policy", authorization: "direct" }));
 };
 
-export const registerAdminPolicyWritePermissionRoute: UsersRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
-  const writeDeps = {
+export function policyPermissionWriteDeps({ deps }: { deps: UsersRouteDeps }, _optional = {}) {
+  return {
     ...accessDeps({ deps }), writePolicyPermission,
     ungrantablePermissions: UNGRANTABLE_ROLE_PERMISSIONS, ungrantablePermissionRefusal: UNGRANTABLE_ROLE_PERMISSION_REFUSAL,
   };
+}
+
+export const registerAdminPolicyWritePermissionRoute: UsersRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
+  const writeDeps = policyPermissionWriteDeps({ deps });
   mountAdminJsonRoute({ errors, app, spec: policyPermissionWriteRoute, deps: writeDeps }, adminRouteMountOptions({ operation: "routes/users/write-policy-permission", authorization: "direct" }));
 };

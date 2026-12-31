@@ -158,6 +158,7 @@ export type AssistantToolRegistryDeps = import("@jini-ai/cookie-consent/site/too
     pluginRuntimeReady?: Promise<void>; siteTitleReady?: Promise<void>;
   } &
   AssistantHistoryHostDeps &
+  Pick<import("../features/identity/wiring.js").IdentityRouteDepsSlice, "apiKeyRepo" | "apiKeySecretHasher"> &
   import("@jini-ai/cms/posts/content-stats-tool").ContentStatsToolDeps &
   import("../features/mail-status/tool-registrations.js").MailStatusToolDeps &
   Pick<import("@jini-ai/platform/mail/feedback-setup").MailFeedbackSetupDeps, "listCustomCredentials" | "mailWebhookSecretLabels"> &
