@@ -1,9 +1,16 @@
 import assert from "node:assert/strict";
-import type { ChildProcess } from "node:child_process";
-import { EventEmitter } from "node:events";
+import { AsyncLocalStorage } from "node:async_hooks";
+import { spawn, type ChildProcess } from "node:child_process";
+import { EventEmitter, once } from "node:events";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { createInterface } from "node:readline";
 import { PassThrough } from "node:stream";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 
 import { createAgentExecutor, createInMemoryEventLog, createRunLifecycle } from "@jini-ai/daemon";
 import { createAgentRuntimeBindings, createNativeAgentRuntime } from "@jini-ai/agent-runtime";
@@ -13,10 +20,16 @@ import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
 import { createSurfaceExchangeStore, SURFACE_EXCHANGE_ID_PARAM } from "@jini-ai/daemon/surface-exchanges";
 import { createRandomUuidGenerator, createSystemClock } from "@jini-ai/platform/system";
 
-import { assistantCliPermissions } from "@tovu/contracts/assistant-native-fallbacks";
-import { resolveRunPermissions, runFilesystemAccess } from "../assistant-run-tool-policy.js";
+import { InMemorySettingsRepo } from "@jini-ai/core/settings";
+import { failRunBeforeStart } from "@jini-ai/daemon/session-coordination";
+import { resolveMcpJsonInjection, SITE_MCP_SERVER_NAME } from "#src/assistant/mcp-injection";
+import { assistantCliPermissions, resolveAssistantDisallowedTools } from "@tovu/contracts/assistant-native-fallbacks";
+import { readAssistantRunToolPolicy, resolveRunPermissions, runFilesystemAccess } from "../assistant-run-tool-policy.js";
 import { createDaemonRuntimePorts } from "../daemon-runtime-ports.js";
 import { createSiteCliApprovals } from "../agent-daemon-cli-approvals.js";
+import { launchAgentRun } from "../agent-daemon-run-launch.js";
+import { resolveAssistantRunSettings } from "../assistant-system-overlay.js";
+import { catalog as siteGuideCatalog } from "#src/server/runtime/composition/site-guide-tools";
 
 /**
  * @file The site chat's approval cards for a CLI run with full access: the executor starts the run
@@ -48,11 +61,13 @@ async function harness({ principalId = PRINCIPAL as string | null } = {}) {
   const { run } = await real.start({ contextRef: "approvals" });
   const ports = createSiteCliApprovals({ surfaceExchanges: store, lifecycle, randomUUID: () => "tool-use-1",
     principalOfRun: ({ runId }) => (runId === run.id && principalId ? { id: principalId } : undefined) });
-  /** The `agent` rows the run's transcript received. */
-  async function agentData() {
+  async function transcript() {
     const replay = await eventLog.replay({ runId: run.id, afterCursor: null });
     assert.equal(replay.kind, "ok");
-    return (replay.kind === "ok" ? replay.entries : []).filter((entry) => entry.event === "agent")
+    return replay.entries;
+  }
+  async function agentData() {
+    return (await transcript()).filter((entry) => entry.event === "agent")
       .map((entry) => entry.data as Record<string, unknown>);
   }
   const ask = (controller = new AbortController()) => ports.nativeDeleteApproval!.requestApproval(PROPOSAL,
@@ -69,7 +84,7 @@ async function harness({ principalId = PRINCIPAL as string | null } = {}) {
   }
   const click = async (decision: "confirm" | "cancel") => store.deliver(
     { exchangeId: (await card()).exchangeId, params: { decision }, principalId: PRINCIPAL }, { toolId: "native__delete" });
-  return { ports, run, store, notice, agentData, ask, card, click, lifecycle };
+  return { ports, run, store, notice, agentData, ask, card, click, lifecycle, transcript };
 }
 
 test("a native delete shows a card naming the file, and Confirm approves it", async () => {
@@ -144,9 +159,8 @@ function fakeClaudeChild() {
   return { child, get deleteAnswer() { return deleteAnswer; } };
 }
 
-/** Launch through the real executor with the local owner's site launch grant. */
-function launchOwnerRun({ h, withApprovals }: { h: Awaited<ReturnType<typeof harness>>; withApprovals: boolean }) {
-  const { lifecycle, run } = h;
+/** The scripted CLIs stand in for installed binaries and do no live model discovery. */
+function cliFixtureRuntime() {
   const real = createAgentRuntimeBindings({ runtime: createNativeAgentRuntime({ env: {} }) }) satisfies AgentRuntimePort;
   const launchPath = process.execPath;
   const agentRuntime: AgentRuntimePort = { ...real,
@@ -157,6 +171,13 @@ function launchOwnerRun({ h, withApprovals }: { h: Awaited<ReturnType<typeof har
       resolve: (() => ({ selectedPath: launchPath, pathResolvedPath: launchPath, configuredOverridePath: null, launchPath, launchKind: "selected", childPathPrepend: [], diagnostic: null })) as unknown as AgentRuntimePort["launch"]["resolve"] },
     models: { ...real.models, resolveForLaunch: (async () => ({ model: "fixture-model", catalog: { models: [{ id: "fixture-model", label: "fixture-model", identityKind: "concrete" }], source: "rpc", freshness: "fresh", fetchedAt: "2026-10-06T00:00:00.000Z", expiresAt: "2026-10-06T00:15:00.000Z", coverage: "observed", launchFingerprint: "fixture", diagnostics: [], defaultSelectionId: "fixture-model" }, resolution: { status: "resolved", id: "fixture-model", source: "rpc", resolvedAt: "2026-10-06T00:00:00.000Z", launchFingerprint: "fixture" } })) as unknown as AgentRuntimePort["models"]["resolveForLaunch"] },
   };
+  return { real, agentRuntime };
+}
+
+/** Launch through the real executor with the local owner's site launch grant. */
+function launchOwnerRun({ h, withApprovals }: { h: Awaited<ReturnType<typeof harness>>; withApprovals: boolean }) {
+  const { lifecycle, run } = h;
+  const { real, agentRuntime } = cliFixtureRuntime();
   const wire = fakeClaudeChild();
   let spawns = 0;
   const spawn = (() => {
@@ -196,4 +217,124 @@ test("the default owner run starts and waits for a delete card with personal MCP
   await h.click("confirm");
   await h.lifecycle.waitForTerminal({ runId: h.run.id });
   assert.deepEqual(started.wire.deleteAnswer, {});
+});
+
+type SiteLaunch = Parameters<typeof launchAgentRun>[0];
+type OpenCodeScenario = "reply" | "delete" | "missing-hook";
+const openCodeFixture = fileURLToPath(new URL("./fixtures/scripted-opencode.ts", import.meta.url));
+
+/** Stand in for the daemon's catalog route while the real run-owned MCP bridge serves the CLI. */
+async function openCodeSiteBridge(t: TestContext) {
+  const id = "site_guide";
+  const definition = siteGuideCatalog.get(id);
+  assert.ok(definition);
+  const descriptor = { id, description: definition.description, inputSchema: definition.inputSchema, readOnly: true };
+  const credential = "fixture-run-credential";
+  const server = createServer((request, response) => {
+    if (request.url === "/api/tools/site_guide" && request.headers.authorization === `Bearer ${credential}`) {
+      response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(descriptor));
+    } else {
+      response.writeHead(404).end();
+    }
+  }).listen(0, "127.0.0.1");
+  t.after(() => { server.close(); server.closeAllConnections(); });
+  await once(server, "listening");
+  const { port } = server.address() as AddressInfo;
+  const injection = resolveMcpJsonInjection({ daemonUrl: `http://127.0.0.1:${port}`, mintRunCredential: () => credential });
+  return { descriptor, injection: { ...injection, startupToolIds: () => [id], httpPolicy: "required" as const } };
+}
+
+async function launchOpenCode(t: TestContext, scenario: OpenCodeScenario) {
+  const h = await harness();
+  const cwd = await mkdtemp(join(tmpdir(), "tovu-opencode-"));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  const target = join(cwd, "obsolete.html");
+  await writeFile(target, "fixture file");
+  const env = { HOME: cwd, XDG_CONFIG_HOME: cwd, XDG_DATA_HOME: cwd, XDG_STATE_HOME: cwd, XDG_CACHE_HOME: cwd };
+  const { agentRuntime } = cliFixtureRuntime();
+  const runtime = createDaemonRuntimePorts({ hostEnv: env });
+  const spawnScript: Parameters<typeof createSpawnPort>[0]["spawn"] = (command, args, options) =>
+    spawn(command, [openCodeFixture, scenario, target, ...args], options);
+  const { injection, descriptor } = await openCodeSiteBridge(t);
+  const executor = createAgentExecutor({
+    lifecycle: h.lifecycle, hostEnv: env, runtime: { ...runtime, spawn: createSpawnPort({ spawn: spawnScript }) }, agentRuntime,
+  }, {
+    liveChats: { allow: true, mailbox: false }, mcpJsonInjection: injection,
+    mcpServerName: SITE_MCP_SERVER_NAME, ...h.ports,
+  });
+  t.after(() => executor.closeLiveChats?.({ shutdown: true }));
+  const launch = {
+    env, run: h.run, runLifecycle: h.lifecycle, principal: { id: PRINCIPAL },
+    conversationId: "owner-chat", durableMessageId: "owner-message",
+    sessionBinding: { agentId: "opencode", sessionFields: {} },
+    attachmentRunFields: {}, pluginIds: [], pluginRefIds: [], pluginAbort: new AbortController(),
+    runState: { agentId: "opencode", prompt: "Check the site", attemptedResumeSessionId: null, startupStage: "" },
+    state: { revokedToolRuns: new Set(), noToolsNotices: new Set(), toolAccessRuns: new Map(), chatSettingsByRunId: new Map() },
+    routeDeps: {
+      ownerPrincipalId: Promise.resolve(PRINCIPAL), settingsRepo: new InMemorySettingsRepo(),
+      getEffective: async () => null, settingsUiTabsReady: Promise.resolve(), siteTitleReady: Promise.resolve(),
+      workspaceId: "site", siteBinding: { name: "Test site", dir: cwd },
+    },
+    siteTools: { withRun: ({ fn }: { fn: () => unknown }) => fn() },
+    visibleRegistry: { list: () => [descriptor] },
+    agentExecutor: {
+      run: (required, options) => {
+        assert.deepEqual(options?.liveChat, { workspaceId: "site", principalId: PRINCIPAL, chatId: "owner-chat", label: "Test site", alwaysOn: true });
+        assert.equal(options?.cliParity, true);
+        assert.equal(options?.nativeCapabilities?.shell, true);
+        assert.equal(options?.nativeCapabilities?.fileWrite, true);
+        assert.equal(options?.approvals, undefined);
+        return executor.run(required, options);
+      },
+    } satisfies SiteLaunch["agentExecutor"],
+    assistantCliCapabilitiesContext: new AsyncLocalStorage(),
+    assistantNativeToolsContext: new AsyncLocalStorage(),
+    assistantRuntimeGuidanceContext: new AsyncLocalStorage(),
+    getAgentDef: agentRuntime.defs.get, resolveAgentLaunch: agentRuntime.launch.resolve,
+    readAssistantRunToolPolicy, failRunBeforeStart, resolveAssistantRunSettings, resolveAssistantDisallowedTools,
+    resolvePermissionMode: () => "bypass", isDisposed: () => false, getCustomFsRoot: () => undefined,
+    probeAssistantChrome: async () => false, readLoginShellEnvironment: async () => env,
+    createToolGapCollector: () => ({ observe() {} }), existsSync: () => false, platform: process.platform, console,
+  };
+  // Only the ports read by launchAgentRun are needed; request preparation happened before this seam.
+  await launchAgentRun(launch as unknown as SiteLaunch);
+  async function diagnostics() {
+    const rows = (await h.transcript()).filter(row => row.event === "error" || row.event === "stderr");
+    return JSON.stringify(rows.map(row => row.data));
+  }
+  return { ...h, target, diagnostics, terminal: h.lifecycle.waitForTerminal({ runId: h.run.id }, { signal: t.signal }) };
+}
+
+test("the owner's OpenCode turn starts and finishes with Full CLI access, site MCP and both approval ports", { timeout: 35_000 }, async t => {
+  const h = await launchOpenCode(t, "reply");
+  assert.equal((await h.terminal).state, "succeeded", await h.diagnostics());
+  assert.ok((await h.agentData()).some(row => row.type === "text_delta" && row.delta === "OpenCode replied"));
+  assert.equal((await h.transcript()).some(row => row.event === "error"), false);
+});
+
+for (const decision of ["confirm", "cancel"] as const) {
+  test(`OpenCode leaves a native delete waiting for the owner and honors ${decision}`, { timeout: 35_000 }, async t => {
+    const h = await launchOpenCode(t, "delete");
+    const card = await Promise.race([h.card(), h.terminal.then(async run => {
+      throw new Error(`Run ended before its delete card (${run.state}): ${await h.diagnostics()}`);
+    })]);
+    assert.match(card.html, /obsolete\.html/);
+    assert.equal(await readFile(h.target, "utf8"), "fixture file");
+    await h.click(decision);
+    assert.equal((await h.terminal).state, "succeeded", await h.diagnostics());
+    if (decision === "confirm") {
+      await assert.rejects(readFile(h.target), { code: "ENOENT" });
+    } else {
+      assert.equal(await readFile(h.target, "utf8"), "fixture file");
+      assert.ok((await h.agentData()).some(row => row.type === "text_delta" && row.delta === "Delete refused"));
+    }
+  });
+}
+
+test("OpenCode fails clearly and deletes nothing if the native delete hook does not load", { timeout: 35_000 }, async t => {
+  const h = await launchOpenCode(t, "missing-hook");
+  assert.equal((await h.terminal).state, "failed");
+  assert.equal(await readFile(h.target, "utf8"), "fixture file");
+  assert.ok((await h.transcript()).some(row => row.event === "error" &&
+    /could not load its native delete approval hook/i.test(String((row.data as { message?: string }).message))), await h.diagnostics());
 });

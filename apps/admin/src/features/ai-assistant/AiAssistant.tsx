@@ -29,7 +29,6 @@ import { useAdminAssistantSwitch } from "@jini-ai/admin/screens/assistant-settin
 import { AssistantDaemonRestart } from "@jini-ai/admin/screens/assistant-settings/AssistantDaemonRestart";
 import { AdminPermanentDeletes } from "@jini-ai/admin/screens/assistant-settings/AdminPermanentDeletes";
 import { AdminSubagents } from "@jini-ai/admin/screens/assistant-settings/AdminSubagents";
-import { AssistantToggleRow } from "@jini-ai/admin/screens/assistant-settings/AssistantToggleRow";
 import { VisitorAssistantPanel } from "@jini-ai/admin/screens/assistant-settings/VisitorAssistantPanel";
 import { useVisitorAssistantPanel } from "@jini-ai/admin/screens/assistant-settings/use-visitor-assistant-panel.hooks";
 import type { VisitorCredentialFormController } from "@jini-ai/admin/screens/assistant-settings/visitor-credential-form-port";
