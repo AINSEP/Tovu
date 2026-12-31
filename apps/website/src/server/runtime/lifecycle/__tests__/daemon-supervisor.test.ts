@@ -237,7 +237,7 @@ test("the crash-loop cap trips after the configured number of failures and latch
   }
   assert.deepEqual(responses, Array(3).fill(responses[0]));
   const incident = responses[0] as { errorId: string; details: { failure: { errorId: string; message: string; action: string } } };
-  assert.ok(incident.errorId);
+  assert.ok(incident.errorId, "The daemon failure incident needs an error ID for correlation");
   assert.equal(incident.details.failure.errorId, incident.errorId);
   assert.equal(incident.details.failure.message, "The assistant keeps stopping while it starts.");
   assert.equal(incident.details.failure.action, "Copy the error ID and report the problem.");
