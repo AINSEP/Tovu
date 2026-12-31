@@ -1,3 +1,6 @@
+import { cliKeyWriter } from "#src/assistant/cli-provider-keys";
+import { AGENT_DEFS } from "@jini-ai/agent-runtime";
+import { createCliProviderKeySaveAdapter } from "@jini-ai/agent-plugins/connect";
 import { installAdminParityTools } from "./tool-catalog-admin.js";
 import { redactedTovuError } from "@tovu/contracts/diagnostics-redaction";
 import { installPostTools } from "./post-tool-contributor.js";
@@ -715,6 +718,12 @@ function installCredentialSaveTools(contributions: AssistantToolContributions) {
         const api = buildApiCredentialSaveHandlers({ routeDeps, surfaces });
         return {
           apiCreate: api.create, apiRotate: api.rotate,
+          cliProviderKey: createCliProviderKeySaveAdapter({ toolId: tovuProviderSettingsCardIdentity.toolId,
+            app: tovuProviderSettingsCardIdentity.formApp, cards: { defineSecretCardTool }, askThenReport,
+            surfaceExchanges: surfaces.surfaceExchanges, clis: () => AGENT_DEFS, save: cliKeyWriter(originalDeps),
+            authorize: ({ ctx }) => requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: originalDeps.authorize }),
+              workspaceId: originalDeps.workspaceId, principalId: ctx.principal.id, permission: "admin.assistant.use" }),
+          }),
           mediaProvider: (ctx, optional = {}) => saveMediaCredential({ ctx, deps: routeDeps, surfaces, host: mediaProviderHost }, optional),
           sourceControl: buildSourceControlCredentialHandler({ deps: routeDeps, surfaces }),
           publishHost: buildPublishHostCredentialHandler({ deps: routeDeps, surfaces }),
