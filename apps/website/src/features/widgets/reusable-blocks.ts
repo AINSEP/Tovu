@@ -1,3 +1,5 @@
+import { scanEmbedMarkers, withElementKeptIfAttributed, embedMarkerSnippetFromConfig } from "@jini-ai/cms/widgets/markers";
+import type { WidgetsRouteDeps } from "./deps.js";
 import type { JsonObject } from "@jini-ai/core/primitives";
 import { createWidgetInstance, getWidgetInstance, reorderWidgetEmbeds, requireWidgetPermission,
   WidgetConfigValidationError, WidgetVersionConflictError, type EmbedServiceDeps, type WidgetWriteServiceDeps } from "@jini-ai/cms/widgets";
@@ -88,4 +90,22 @@ export async function separateBlock(deps: EmbedServiceDeps & WidgetWriteServiceD
     input: { ...input, orderedWidgetEntryIds: placements.map(item => String(item.widgetEntryId)) },
   });
   return { ...copy, entryVersion: result.entry.version, placementId: input.placementId };
+}
+
+// A standalone media marker keeps local media links live without retaining a widget reference.
+// Source offsets let the rest of the authored page survive byte for byte.
+export async function separateHtmlBlock(deps: Pick<WidgetsRouteDeps, "entryRepo" | "postRepo" | "authorize">,
+  input: Omit<Separate, "placementId"> & { occurrence: number }) {
+  const { workspaceId, actor, widgetInstanceId, occurrence } = input;
+  const { instance } = await getWidgetInstance({ deps, input: { workspaceId, actor, widgetInstanceId } });
+  if (instance.id !== widgetInstanceId || !instance.slug.startsWith(BLOCK_PREFIX)) invalid("Choose a reusable block.");
+  const page = await deps.postRepo.findById({ workspaceId, id: input.hostEntryId });
+  if (page?.bodyFormat !== "html" || !page.bodyHtml || page.deletedAt) invalid("Choose an HTML page.");
+  if (page.version !== input.baseVersion) throw new WidgetVersionConflictError({ message: "Reload the page before separating this block.", currentVersion: page.version });
+  const html = page.bodyHtml;
+  const marker = scanEmbedMarkers({ html }).markers.find(row => row.occurrence === occurrence);
+  if (marker?.type !== "widget" || marker.id !== instance.id) invalid("Choose the block marker by id and occurrence.");
+  const config = { ...instance.config, ...marker.config.content as JsonObject };
+  const inner = embedMarkerSnippetFromConfig({ config: { type: "media", content: { mode: "html", html: blockHtml(config.html) } } });
+  return html.slice(0, marker.index) + withElementKeptIfAttributed({ marker, inner }) + html.slice(marker.index + marker.whole.length);
 }

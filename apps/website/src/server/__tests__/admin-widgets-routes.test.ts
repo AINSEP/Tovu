@@ -1691,3 +1691,31 @@ test("a page can keep an independent copy before the shared block goes to Trash"
   const page = await deps.postRepo.findById({ workspaceId: deps.workspaceId, id: hostEntryId });
   assert.ok(JSON.stringify(page?.bodyJson).includes(copy.instance.id));
 });
+
+test("separating one HTML block retains authored attributes and leaves its sibling linked", async t => {
+  const { app, deps } = buildTestApp();
+  const { baseUrl, cookie } = await bootAuthenticated(app, t);
+  const send = (path: string, body: unknown) => fetch(baseUrl + BASE + "/widgets/" + path, {
+    method: "POST", headers: { "content-type": "application/json", cookie }, body: JSON.stringify(body),
+  });
+  const created = await send("blocks", { title: "Details", html: "<h2>Details</h2><p>Weekdays</p>" });
+  assert.equal(created.status, 200);
+  const { instance } = await created.json() as { instance: { id: string } };
+  const hostEntryId = randomUUID();
+  const marker = '<div class="column" data-embed-config=\'{"type":"widget","id":"' + instance.id + '"}\'></div>';
+  await deps.postRepo.save({
+    id: hostEntryId, title: "Details", slug: "details", workspaceId: deps.workspaceId,
+    bodyJson: { type: "doc", content: [] }, bodyFormat: "html", bodyHtml: marker + marker, status: "draft",
+    kind: "page", updatedAt: deps.clock.nowIso(), version: 1, deletedAt: null,
+  });
+  const response = await send(instance.id + "/separate", { hostEntryId, occurrence: 2, baseVersion: 1 });
+  assert.equal(response.status, 200, await response.clone().text());
+  const page = await deps.postRepo.findById({ workspaceId: deps.workspaceId, id: hostEntryId });
+  assert.ok(page?.bodyHtml);
+  assert.ok(page?.bodyHtml?.startsWith(marker));
+  const { scanEmbedMarkers } = await import("@jini-ai/cms/widgets/markers");
+  const markers = scanEmbedMarkers({ html: page.bodyHtml }).markers;
+  assert.deepEqual(markers.map(m => m.type), ["widget", "media"]);
+  assert.deepEqual(markers[1]?.config.content, { mode: "html", html: "<h2>Details</h2><p>Weekdays</p>" });
+  assert.equal(page.bodyHtml.split('class="column"').length, 3);
+});
