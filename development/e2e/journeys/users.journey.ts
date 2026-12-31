@@ -1,3 +1,4 @@
+import { createDraft } from "../support/new-post.js";
 // @unrun: authored 2026-10-04 by an agent, NEVER EXECUTED; selectors and flows unverified.
 import type { APIRequestContext, Browser, BrowserContext, Page } from "@playwright/test";
 
@@ -172,9 +173,7 @@ async function verifyEditorPermissionsAndSession(page: Page, request: APIRequest
       expect((await users.json()).code).toBe("FORBIDDEN");
 
       // And the editor can do the work the role is for: write a post through the editor UI.
-      await editorSide.page.goto("/admin/posts");
-      await editorSide.page.getByRole("button", { name: "New Post" }).click();
-      await expect(editorSide.page).toHaveURL(/\/admin\/posts\/[^/]+$/);
+      await createDraft(editorSide.page);
       const postId = editorSide.page.url().split("/").pop()!;
       const post = await browserGet(editorSide.page, `${WS_API}/posts/${postId}`);
       await expectStatus(post, 200, "editor-created post read");

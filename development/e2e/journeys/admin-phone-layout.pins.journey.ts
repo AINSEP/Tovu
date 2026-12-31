@@ -1,3 +1,4 @@
+import { createDraft } from "../support/new-post.js";
 import { test, expect } from "../support/bug-pin-fixtures.js";
 
 /**
@@ -29,13 +30,7 @@ test("site-key fingerprint stays inside its card on a phone", async ({ page }) =
 });
 
 test("post formatting controls stay visible and keyboard-reachable on a phone", async ({ page }) => {
-  await page.goto("/admin/posts");
-  const created = page.waitForResponse((response) =>
-    response.request().method() === "POST"
-    && new URL(response.url()).pathname === "/api/admin/v1/workspaces/workspace-local/posts",
-  );
-  await page.getByRole("button", { name: "New Post", exact: true }).click();
-  expect((await created).status()).toBe(201);
+  await createDraft(page);
   const toolbar = page.getByRole("toolbar", { name: "Formatting", exact: true });
   await expect(toolbar).toBeVisible();
 

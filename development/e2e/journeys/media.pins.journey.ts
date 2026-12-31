@@ -1,3 +1,4 @@
+import { createDraft } from "../support/new-post.js";
 // Todo 11: original bug pins consolidated by area. Browser execution is pending.
 import { test } from "../support/bug-pin-fixtures.js";
 import { PUBLIC_URL as PIN_PUBLIC_URL } from "../support/bug-pin-fixtures.js";
@@ -45,18 +46,6 @@ test.use({ viewport: { width: 1280, height: 720 } });
 const WORKSPACE_ID = "workspace-local";
 const API_BASE = "/api/admin/v1";
 const SEED_COUNT = 20;
-
-/** Opens a brand-new post and waits for its editor route — same shape
- *  `post-editor-image-sizing.spec.ts` already uses in this directory (duplicated, not imported,
- *  per that file's own precedent for small per-suite scenario setup). */
-async function openFreshPost(page: Page): Promise<void> {
-  // `domcontentloaded`, not the default `load` — same trap `access-tokens.spec.ts`'s own header
-  // documents for `networkidle` turned out to also bite plain `load` here (measured live: a bare
-  // `page.goto("/admin/posts")` timed out at 30s against this admin's open SSE settings feed).
-  await page.goto("/admin/posts", { waitUntil: "domcontentloaded" });
-  await page.getByRole("button", { name: "New Post" }).click();
-  await expect(page).toHaveURL(/\/admin\/posts\/[^/]+$/);
-}
 
 /**
  * Uploads `count` real, distinctly-colored 300x200 PNGs through the authenticated admin upload API,
@@ -138,7 +127,7 @@ function registerMediaOrdering() {
   test("Media's Order by label and dropdown share a row with visible spacing", async ({ page }) => {
     await loginAsAdmin(page);
     await page.goto("/admin/media", { waitUntil: "domcontentloaded" });
-    const control = page.locator(".media-order-control");
+    const control = page.locator('.media-order-control[data-agent-element="media-order-by"]');
     await expect(control).toBeVisible();
 
     // Measure the served page so an unloaded stylesheet or a later override fails this guard.
@@ -162,7 +151,7 @@ function registerPickerCancelReachability() {
     });
 
     test("Cancel stays fully inside the viewport and closes the dialog when clicked, with real media loaded", async ({ page }) => {
-      await openFreshPost(page);
+      await createDraft(page);
 
       await page.getByRole("button", { name: "Embed" }).click();
       await page.getByRole("menuitem", { name: "Media" }).click();

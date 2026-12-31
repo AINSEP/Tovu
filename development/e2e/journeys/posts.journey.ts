@@ -1,3 +1,4 @@
+import { createDraft, openDraft, saveFirstDraft } from "../support/new-post.js";
 // @unrun: authored 2026-10-04 by an agent, NEVER EXECUTED; selectors and flows unverified.
 import type { Page } from "@playwright/test";
 
@@ -18,17 +19,6 @@ import { LOGIN_CARD_SELECTOR } from "../support/login-screen.js";
 const POSTS_COLLECTION = new RegExp(`${WS_API}/posts$`);
 const POST_ITEM = new RegExp(`${WS_API}/posts/[^/?]+$`);
 
-/** The id is the row's UUID from the create response, not the URL segment: since `0e8ca8ac7` the slug
- *  follows the title until first publish, so the first save moves the editor to a new slug URL. */
-async function newPost(page: Page): Promise<{ id: string }> {
-  await page.goto("/admin/posts");
-  const created = page.waitForResponse((r) => r.request().method() === "POST" && POSTS_COLLECTION.test(new URL(r.url()).pathname));
-  await page.getByRole("button", { name: "New Post" }).click();
-  const { post } = (await (await created).json()) as { post: { id: string } };
-  await expect(page).toHaveURL(/\/admin\/posts\/[^/]+$/);
-  return { id: post.id };
-}
-
 async function typeBody(page: Page, text: string): Promise<void> {
   await page.locator('[data-agent-element="post-body"] .ProseMirror').click();
   await page.keyboard.insertText(text);
@@ -48,7 +38,7 @@ test.describe("W2 post lifecycle", () => {
   test("create, publish, see it public, unpublish hides it, trash and restore bring it back", { tag: ["@unrun"] }, async ({ page, request }) => {
     const title = uniq("Journey post");
     const body = `Body for ${title}`;
-    const { id } = await newPost(page);
+    const { id } = await createDraft(page);
     await titleInput(page).fill(title);
     await typeBody(page, body);
     await page.getByRole("button", { name: "Publish" }).click();
@@ -76,7 +66,7 @@ test.describe("W2 post lifecycle", () => {
     const row = page.getByRole("row", { name: new RegExp(title) });
     await expect(row).toBeVisible();
     await row.getByRole("checkbox").check();
-    await page.getByRole("button", { name: "Restore" }).click();
+    await page.getByRole("button", { name: "Restore", exact: true }).click();
     await expect(page.getByText("Restored.")).toBeVisible();
     await page.goto("/admin/posts");
     await expect(page.getByText(title)).toBeVisible();
@@ -89,7 +79,7 @@ test.describe("W2 post lifecycle", () => {
     await expect(page.getByRole("button", { name: "New Post" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Baseline draft post", exact: true })).toBeVisible();
     await expect(page).toHaveScreenshot("posts-list.png");
-    await newPost(page);
+    await createDraft(page);
     await expect(titleInput(page)).toBeVisible();
     await expect(page).toHaveScreenshot("post-editor-empty.png", { mask: [page.getByLabel("URL slug")] });
   });
@@ -104,7 +94,7 @@ test.describe("posts stress", () => {
     const title = `Ünïcødé 🚀 مرحبا 漢字 Ελληνικά — ${uniq("long")}`;
     const paragraph = "Grüße, naïve café, 😀👍🏽, שלום, ✓ <not-a-tag> & ampersand. ";
     const body = paragraph.repeat(400); // ~25k characters
-    await newPost(page);
+    await createDraft(page);
     await titleInput(page).fill(title);
     await typeBody(page, body);
     await page.getByRole("button", { name: "Publish" }).click();
@@ -140,7 +130,7 @@ test.describe("posts stress", () => {
 function registerPostInterruptedSaveTests() {
 
   test("reload while a save is in flight never silently loses the typed title", { tag: ["@unrun"] }, async ({ page }) => {
-    const { id } = await newPost(page);
+    const { id } = await createDraft(page);
     const title = uniq("Mid-save reload");
     // Let the debounced standing draft land first. Without this the draft is only written by the
     // exit flush's keepalive PUT during the reload, which came back cancelled under this test's
@@ -163,7 +153,7 @@ function registerPostInterruptedSaveTests() {
   });
 
   test("offline save shows an error and keeps the text in the editor", { tag: ["@unrun"] }, async ({ page, context }) => {
-    await newPost(page);
+    await createDraft(page);
     const title = uniq("Offline save");
     await titleInput(page).fill(title);
     await context.setOffline(true);
@@ -179,7 +169,7 @@ function registerPostInterruptedSaveTests() {
 function registerPostConcurrentSaveTests() {
 
   test("simultaneous saves from two tabs: one 200, one 409, never two silent overwrites", { tag: ["@unrun"] }, async ({ page, context }) => {
-    await newPost(page);
+    await createDraft(page);
     await titleInput(page).fill(uniq("Race base"));
     await page.getByRole("button", { name: /^Save/ }).click();
     await expect(page.locator(".save-ok")).toBeVisible();
@@ -203,15 +193,13 @@ function registerPostConcurrentSaveTests() {
     page.on("request", (r) => {
       if (r.method() === "POST" && POSTS_COLLECTION.test(new URL(r.url()).pathname)) creates += 1;
     });
-    await page.goto("/admin/posts");
-    await page.getByRole("button", { name: "New Post" }).dblclick();
-    await expect(page).toHaveURL(/\/admin\/posts\/[^/]+$/);
+    await createDraft(page, "dblclick");
     await expect(titleInput(page)).toBeVisible();
     expect(creates).toBe(1);
   });
 
   test("double-clicking Publish publishes once and leaves one Published notice", { tag: ["@unrun"] }, async ({ page }) => {
-    await newPost(page);
+    await createDraft(page);
     await titleInput(page).fill(uniq("Double publish"));
     let puts = 0;
     page.on("request", (r) => {
@@ -226,7 +214,7 @@ function registerPostConcurrentSaveTests() {
 
 function registerPostConflictTest() {
   test("two tabs save the same post: exactly one wins, the other sees the version-conflict banner and keeps its text", { tag: ["@unrun"] }, async ({ page, context }) => {
-    const { id } = await newPost(page);
+    const { id } = await createDraft(page);
     await titleInput(page).fill(uniq("Conflict base"));
     await page.getByRole("button", { name: /^Save/ }).click();
     await expect(page.locator(".save-ok")).toBeVisible();
@@ -251,7 +239,7 @@ function registerPostConflictTest() {
     await other.getByRole("button", { name: /^Save/ }).click();
 
     const banner = other.locator('[data-agent-element="post-version-conflict"]');
-    await expect(banner).toContainText("Someone else saved this while you were editing");
+    await expect(banner).toContainText("Someone else saved this post while you were editing");
     await expect(titleInput(other), "the losing tab keeps its own unsaved text").toHaveValue(titleB);
     expect(statuses.sort()).toEqual([200, 409]);
     expect((await readPost(page, id)).title).toBe(titleA);
@@ -269,7 +257,7 @@ test.describe("session expiry mid-edit", () => {
   test("a revoked session kicks to login on save, and the typed draft is offered back after re-login", { tag: ["@unrun"] }, async ({ page }) => {
     await attemptLoginAsAdmin(page, { username: JOURNEY_ADMIN_USER, password: JOURNEY_ADMIN_PASSWORD });
     await expect(page.locator(".jini-admin-layout")).toBeVisible();
-    const { id } = await newPost(page);
+    const { id } = await createDraft(page);
     const editorUrl = page.url();
     const typed = uniq("Typed before expiry");
     await typeBody(page, typed);
@@ -306,10 +294,10 @@ test.describe.serial("Content analysis card (AW-7 Tier 2)", () => {
     // Wait for the card's only gate, the analyzer's preview-status read (`content-analysis-port`),
     // first: before it arrives the card is hidden too.
     const pluginList = page.waitForResponse((r) => r.request().method() === "GET" && new URL(r.url()).pathname === `${WS_API}/plugins/content-analyzer/preview` && r.ok());
-    await newPost(page);
+    await createDraft(page);
     await pluginList;
     await expect(titleInput(page)).toBeVisible();
-    await expect(page.locator("section.content-analysis")).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "Content analysis", exact: true })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Analyze now" })).toHaveCount(0);
   });
 
@@ -319,7 +307,7 @@ test.describe.serial("Content analysis card (AW-7 Tier 2)", () => {
     await page.goto("/admin/addons/plugins?tab=installed");
     await expect(page.getByRole("listitem", { name: "Content Analyzer" })).toBeVisible();
 
-    await newPost(page);
+    await createDraft(page);
     await titleInput(page).fill("A title long enough to pass the length check nicely");
     await page.locator('[data-agent-element="post-body"] .ProseMirror').click();
     await page.keyboard.type("Intro paragraph with a few words.");
@@ -330,7 +318,7 @@ test.describe.serial("Content analysis card (AW-7 Tier 2)", () => {
     await page.getByRole("button", { name: /^Save/ }).click();
     await expect(page.locator(".save-ok")).toBeVisible();
 
-    const card = page.locator("section.content-analysis");
+    const card = page.getByRole("region", { name: "Content analysis", exact: true });
     await expect(card).toContainText("From the last save.");
     await expect(card).toContainText("Score");
     await expect(card).toContainText("out of 100");
@@ -348,12 +336,10 @@ test.describe("post preview sandbox", () => {
   test("every post preview iframe is sandboxed without top navigation", async ({ page }) => {
     // The server-rendered preview needs the post created by the editor's first save.
     await page.goto("/admin/posts");
-    await page.getByRole("button", { name: "New Post" }).click();
+    await openDraft(page);
     await titleInput(page).fill(uniq("Preview sandbox"));
     await typeBody(page, "Preview sandbox body");
-    const created = page.waitForResponse((response) => response.request().method() === "POST" && POSTS_COLLECTION.test(new URL(response.url()).pathname));
-    await page.getByRole("button", { name: "Save", exact: true }).click();
-    expect((await created).ok()).toBe(true);
+    await saveFirstDraft(page);
     await page.getByRole("tab", { name: "Preview" }).click();
     const frame = page.getByTitle("Post preview", { exact: true });
     await expect(frame).toBeVisible();
