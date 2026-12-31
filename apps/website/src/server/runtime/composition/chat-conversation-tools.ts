@@ -3,6 +3,7 @@ import {
   type AgentToolDefinition, type DerivedRiskByToolId, type ToolContributor, type ToolExecutionContext, type ToolExecutionOptions,
 } from "@jini-ai/core";
 import type { ChatDeleteSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
+import { buildForkSeed, ForkMessageError, planMessageFork } from "@jini-ai/chat/core";
 import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
 import { createToolHumanConfirmer } from "#src/assistant/tool-approval-policy";
 import { deleteOwnedConversation, type ChatDeletionPorts } from "./chat-conversation-deletion.js";
@@ -11,6 +12,7 @@ import type { RouteDeps } from "#src/server/routes/types";
 import { createOwnedConversation, ownedConversationPatchStore, readChatPatch } from "./chat-conversation-ports.js";
 
 const DOMAIN = "assistant-conversation-settings";
+const FORK = "assistant_chat_fork";
 const CREATE = "assistant_chat_create";
 const UPDATE = "assistant_chat_update";
 const DELETE = "assistant_chat_delete";
@@ -21,6 +23,10 @@ export const chatConversationCatalog: readonly AgentToolDefinition[] = [
   { name: CREATE, authorization, sideEffects: "mutates-durable-state",
     description: "Create a saved conversation without starting a run. Optionally pass firstMessage to derive a title. The seed is used only to name the conversation.",
     inputSchema: { type: "object", additionalProperties: false, properties: { firstMessage: string } }, inputExample: {} },
+  { name: FORK, authorization, sideEffects: "mutates-durable-state",
+    description: "Fork your own saved chat through a message, without sending a turn. Find id with assistant_chats_list and messageId with assistant_chat_read. To open any of your saved chats, use page.navigate on ai-assistant with query.conversation set to its id.",
+    inputSchema: { type: "object", additionalProperties: false, required: ["id", "messageId"], properties: { id: string, messageId: string } },
+    inputExample: { id: "conversation-id", messageId: "message-id" } },
   { name: UPDATE, authorization, sideEffects: "mutates-durable-state",
     description: "Rename, pin or unpin a saved conversation. Find the conversation id with assistant_chats_list, then pass title, pinned, or both.",
     inputSchema: { type: "object", additionalProperties: false, required: ["id"],
@@ -32,7 +38,7 @@ export const chatConversationCatalog: readonly AgentToolDefinition[] = [
     inputExample: { id: "conversation-id" } },
 ];
 const risk: DerivedRiskByToolId = new Map([
-  [CREATE, "mutates-durable-state"], [UPDATE, "mutates-durable-state"], [DELETE, "deletes-durable-state"],
+  [FORK, "mutates-durable-state"], [CREATE, "mutates-durable-state"], [UPDATE, "mutates-durable-state"], [DELETE, "deletes-durable-state"],
 ]);
 type Deps = Pick<RouteDeps, "workspaceId" | "authorize" | "chatHistory"> & Partial<ChatDeletionPorts>;
 
@@ -53,6 +59,39 @@ async function createConversation({ deps, ctx }: { deps: Deps; ctx: ToolExecutio
   const { id, title } = await createOwnedConversation({ deps, principalId: ctx.principal.id, body: { firstMessage } });
   ctx.noteDurableChange?.();
   return { id, title };
+}
+
+async function forkConversation({ deps, ctx }: { deps: Deps; ctx: ToolExecutionContext }) {
+  await authorize({ deps, ctx });
+  const { id, messageId, ...extra } = requireInputRecord({ input: ctx.input });
+  if (typeof id !== "string" || !id.trim() || typeof messageId !== "string" || !messageId.trim() || Object.keys(extra).length) {
+    throw new ToolInputError({ message: "assistant_chat_fork needs a chat id and a messageId from assistant_chat_read." });
+  }
+  const principalId = ctx.principal.id;
+  const store = deps.chatHistory({ kind: "user", workspaceId: deps.workspaceId, userId: principalId });
+  if (!await store.get({ id })) throw new ToolInputError({ message: "Conversation not found. Use assistant_chats_list to find the id." });
+  const messages = await store.messages({ conversationId: id }, { includeEvents: "user" });
+  const plan = planFork({ messages, messageId });
+  ctx.signal.throwIfAborted();
+  const conversation = await createOwnedConversation({ deps, principalId, body: { firstMessage: plan.title } });
+  ctx.noteDurableChange?.();
+  const conversationId = conversation.id;
+  const message = buildForkSeed({ conversationId, summary: plan.summary });
+  const saved = await store.appendMessage({ conversationId, message });
+  if (!saved) throw new ToolInputError({ message: "The new chat could not save its opening context. Check your conversation list." });
+  return { id: conversationId, title: conversation.title };
+}
+
+function planFork(input: Parameters<typeof planMessageFork>[0]) {
+  try {
+    // Match the dock's fork budget and stop at the selected visible input, even inside a queued batch.
+    return planMessageFork(input, { boundedScan: true, limits: {
+      maxMessages: 12, maxMessageChars: 2_000, maxSummaryChars: 2_000, maxIntentChars: 300,
+    } });
+  } catch (error) {
+    if (error instanceof ForkMessageError) throw new ToolInputError({ message: error.message }, { cause: error });
+    throw error;
+  }
 }
 
 function updateFields(input: unknown) {
@@ -124,6 +163,7 @@ export function contributeChatConversationTools(_required = {}, _optional = {}):
     domain: DOMAIN, catalogModule: "server/runtime/composition/chat-conversation-tools.ts",
     catalog: indexCatalogById({ catalog: chatConversationCatalog }), metadata: chatConversationMetadata, derivedRisk: risk,
     handlers: {
+      [FORK]: ctx => forkConversation({ deps, ctx }),
       [CREATE]: ctx => createConversation({ deps, ctx }),
       [UPDATE]: ctx => updateConversation({ deps, ctx }),
       [DELETE]: (ctx, options) => deleteConversation({ deps, ctx, surfaces }, options ?? {}),

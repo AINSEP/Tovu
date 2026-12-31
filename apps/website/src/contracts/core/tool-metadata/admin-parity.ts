@@ -310,9 +310,20 @@ export const chatBulkMetadata = {
   },
 } as const satisfies ToolMetadataById;
 
+export const eventDirectoryMetadata = {
+  integrations_list_events: {
+    search: { keywords: "events plugin hooks webhook topics payload sender", queries: ["Which events can plugins and webhooks receive?"] },
+    approval: { class: "read", confirmation: "direct" },
+  },
+} as const satisfies ToolMetadataById;
+
 export const chatConversationMetadata = {
   assistant_chat_create: {
     search: { keywords: "create new saved conversation chat", queries: ["Start a new saved conversation."] },
+    approval: { class: "edit", confirmation: "direct" },
+  },
+  assistant_chat_fork: {
+    search: { keywords: "fork branch split saved chat conversation from message", queries: ["Fork my conversation from this message."] },
     approval: { class: "edit", confirmation: "direct" },
   },
   assistant_chat_update: {
