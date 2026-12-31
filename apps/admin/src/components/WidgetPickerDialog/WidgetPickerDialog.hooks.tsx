@@ -5,7 +5,7 @@ import {
   useWidgetAddControl as useJiniWidgetAddControl,
 } from "@jini-ai/cms/react/widgets/WidgetPickerDialog/WidgetPickerDialog.hooks";
 import { widgetTypeLabel } from "@jini-ai/admin/widgets";
-import { describeApiError } from "../../lib/admin-http/request";
+import { describeWidgetError as describeApiError } from "../../lib/widget-request-error";
 import { DEFAULT_LOCALE } from "../../hooks/admin-locale-dependencies.hooks";
 import { useAdminLocale } from "../../hooks/use-admin-locale.hooks";
 import { t as translateWidgets } from "../../features/widgets/widgets-i18n";
@@ -30,9 +30,17 @@ export function useWidgetPickerDialog(props: WidgetPickerDialogProps,
 export function useWidgetAddControl(props: WidgetAddControlProps,
   deps: { port?: WidgetPickerPort; locale?: string } = {},
 ) {
-  return useJiniWidgetAddControl({ props, deps: { port: deps.port ?? defaultWidgetPickerPort, useAdminLocaleHook: () => deps.locale ?? DEFAULT_LOCALE, sharedComponentsT, describeApiError, useState } }, {});
+  const control = useJiniWidgetAddControl({ props, deps: { port: deps.port ?? defaultWidgetPickerPort, useAdminLocaleHook: () => deps.locale ?? DEFAULT_LOCALE, sharedComponentsT, describeApiError, useState } }, {});
+  return withPlacementAdvice(control);
 }
 
 export function useWiredWidgetAddControl(props: WidgetAddControlProps) {
-  return useJiniWidgetAddControl({ props, deps: { port: defaultWidgetPickerPort, useAdminLocaleHook: useAdminLocale, sharedComponentsT, describeApiError, useState } }, {});
+  const control = useJiniWidgetAddControl({ props, deps: { port: defaultWidgetPickerPort, useAdminLocaleHook: useAdminLocale, sharedComponentsT, describeApiError, useState } }, {});
+  return withPlacementAdvice(control);
+}
+
+// A newly created widget already has tailored recovery instructions. Only an existing widget needs this line.
+function withPlacementAdvice(control: ReturnType<typeof useJiniWidgetAddControl>) {
+  if (control.error !== control.t("failed to place widget")) return control;
+  return { ...control, error: "The editor could not insert the widget here. Choose another position." };
 }

@@ -2,7 +2,7 @@ import { mintEditorRevision } from "@/lib/admin-live-content";
 import { usePostLiveContent } from "./use-post-live-content.hooks";
 import { standingDraftLocalBackup } from "@/lib/shell-collaborators";
 import { isUnexpectedServerFailure } from "@jini-ai/admin/shell/lib/server-failure";
-import { ApiError } from "@/lib/admin-http/request";
+import { ApiError, redactAdminErrorText } from "@/lib/admin-http/request";
 import { publishLocalAdminFailure } from "@/lib/admin-failure-channel";
 import { readVersionConflict } from "../../../lib/shell-collaborators";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -418,6 +418,12 @@ function createDraftPost(): AdminPost {
     bodyJson: { type: "doc", content: [{ type: "paragraph" }] },
     bodyFormat: "doc", status: "draft", updatedAt: "", version: 0,
   };
+}
+
+function describeDeleteFailure(error: unknown, t: (key: string) => string): string {
+  if (error === "offline") return t("You are offline. Reconnect and check the list before trying to delete again.");
+  const cause = error instanceof Error && redactAdminErrorText({ text: error.message });
+  return cause && cause !== "delete failed" ? cause : t("The site did not confirm the deletion. Check the list before trying again.");
 }
 
 /**
@@ -1030,7 +1036,7 @@ export function usePostEditor({ postId, deps }: { postId: string; deps: PostEdit
       await port.deletePost({ id: entryId });
       navigate(post.kind === "page" ? "/pages" : "/posts");
     } catch (e) {
-      setError(e instanceof Error ? e.message : t("delete failed"));
+      setError(describeDeleteFailure(e, t));
       setDeleting(false);
       setConfirmingDelete(false);
     }

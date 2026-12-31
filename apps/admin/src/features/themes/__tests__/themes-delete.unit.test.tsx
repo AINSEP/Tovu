@@ -146,7 +146,7 @@ describe("useThemes — trash", () => {
     await act(async () => {
       await result.current.trash?.({ themeId: "basic" });
     });
-    expect(result.current.error).toBe("failed to delete theme");
+    expect(result.current.error).toBe("The site did not confirm moving the theme to Trash. No details were returned. Check your connection to the site.");
   });
 });
 
