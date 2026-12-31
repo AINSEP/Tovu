@@ -113,8 +113,11 @@ async function stubLightboxMedia(page: Page) {
     htmlAttributes: null,
     publicUrl: null,
   }));
-  await page.route(`**${API_BASE}/workspaces/${WORKSPACE_ID}/media`, (route) =>
-    route.fulfill({ json: { media } })
+  await page.route(`**${API_BASE}/workspaces/${WORKSPACE_ID}/media/grid?tab=all&orderBy=created&limit=50`, (route) =>
+    route.fulfill({ json: {
+      media, nextCursor: null, hasUntypedActive: false,
+      counts: { all: media.length, images: media.length, videos: 0, trash: 0 },
+    } })
   );
   await page.route(`**${API_BASE}/workspaces/${WORKSPACE_ID}/media/*/original`, (route) =>
     route.fulfill({

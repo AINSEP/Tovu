@@ -246,7 +246,7 @@ function registerPostConflictTest() {
     expect(statuses.sort()).toEqual([200, 409]);
     expect((await readPost(page, id)).title).toBe(titleA);
 
-    await other.getByRole("button", { name: "Save anyway" }).click();
+    await banner.getByRole("button", { name: "Replace their version", exact: true }).click();
     await expect(banner).toHaveCount(0);
     expect((await readPost(page, id)).title).toBe(titleB);
     await other.close();
