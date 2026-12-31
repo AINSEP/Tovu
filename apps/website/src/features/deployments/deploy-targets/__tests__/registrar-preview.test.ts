@@ -50,17 +50,19 @@ test("a pending zone also reports the previous nameservers and registrar when th
   });
 });
 
-test("missing or null previous values leave the delegation exactly as before", async () => {
+test("missing, null or empty previous values leave the delegation exactly as before", async () => {
   const plain = { domain: "example.com", nameservers: names, where: "registrar-nameservers", next: "save-wait-preview" };
   assert.deepEqual(await delegationFor({}), plain);
   assert.deepEqual(await delegationFor({ original_name_servers: null, original_registrar: null }), plain);
+  assert.deepEqual(await delegationFor({ original_name_servers: [], original_registrar: "" }), plain);
 });
 
 test("a previous nameserver that is also assigned is never listed to remove", async () => {
   const overlap = await delegationFor({ original_name_servers: ["NS1.DNS.EXAMPLE", "ns9.old.example", "ns9.old.example"] });
   assert.deepEqual(overlap.previousNameservers, ["ns9.old.example"]);
+  // Known but nothing left to remove stays an empty list, so the panel does not claim the servers are unknown.
   const same = await delegationFor({ original_name_servers: ["ns1.dns.example", "ns2.dns.example"], original_registrar: "Example Registrar" });
-  assert.equal("previousNameservers" in same, false);
+  assert.deepEqual(same.previousNameservers, []);
   assert.equal(same.registrar, "Example Registrar");
 });
 
@@ -71,7 +73,7 @@ test("malformed previous values are dropped, and the registrar is trimmed displa
     assert.equal("previousNameservers" in delegation, false, JSON.stringify(original_name_servers));
     assert.equal("registrar" in delegation, false);
   }
-  assert.equal("registrar" in await delegationFor({ original_registrar: "   " }), false);
+  for (const original_registrar of ["", "   ", "\n\t"]) assert.equal("registrar" in await delegationFor({ original_registrar }), false);
   const noisy = await delegationFor({ original_registrar: `Line one\n\u202eLine\u0007 two ${"x".repeat(200)}` });
   assert.equal(noisy.registrar.startsWith("Line one Line two x"), true);
   assert.equal(noisy.registrar.length <= 80, true);

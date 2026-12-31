@@ -31,14 +31,14 @@ function nameserverList(value: unknown): value is string[] {
 const UNDELEGATED_ZONE_STATES = new Set(["pending", "initializing", "moved"]);
 const REGISTRAR_NAME_MAX = 80;
 
-/** The provider's note of the nameservers the domain used before it was added. A malformed list is
- * dropped whole rather than trimmed. A server that is also in the new set stays out, so the person is
- * never told to remove one they must keep. Nothing is shown when no old server is left to remove. */
+/** The nameservers the domain used when it was added at the provider, so possibly out of date. A
+ * malformed list is dropped whole rather than trimmed. A server that is also in the new set stays out,
+ * so the person is never told to remove one they must keep. An empty result still says the provider
+ * reported a list, so the panel can tell "nothing to remove" from "not known". */
 function previousNameservers({ value, assigned }: { value: unknown; assigned: readonly string[] }, _optional = {}): string[] | undefined {
   if (!nameserverList(value)) return;
   const keep = new Set(assigned.map(name => name.toLowerCase()));
-  const remove = [...new Map(value.map(name => [name.toLowerCase(), name])).values()].filter(name => !keep.has(name.toLowerCase()));
-  return remove.length > 0 ? remove : undefined;
+  return [...new Map(value.map(name => [name.toLowerCase(), name])).values()].filter(name => !keep.has(name.toLowerCase()));
 }
 
 /** The registrar name arrives from the provider, so it is display text only: a trimmed single line

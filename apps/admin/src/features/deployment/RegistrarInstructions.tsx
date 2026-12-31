@@ -23,9 +23,11 @@ function delegation(input: unknown) {
   if (typeof value?.domain !== "string") return;
   const nameservers = stringList(value.nameservers);
   if (!nameservers.length) return;
-  // A server that is also to be entered is never listed as one to remove.
+  // undefined = the provider did not say; an empty list = it did, and none is left to remove. A server
+  // that is also to be entered is never listed as one to remove.
   const entered = new Set(nameservers.map(name => name.toLowerCase()));
-  const remove = stringList(value.previousNameservers).filter(name => !entered.has(name.toLowerCase()));
+  const remove = Array.isArray(value.previousNameservers)
+    ? stringList(value.previousNameservers).filter(name => !entered.has(name.toLowerCase())) : undefined;
   const registrar = typeof value.registrar === "string" ? value.registrar.trim() : "";
   return { domain: value.domain, nameservers, remove, registrar };
 }
@@ -85,18 +87,24 @@ function NameserverList({ names }: { names: string[] }) {
   return <ul>{names.map(name => <li key={name}><code>{name}</code></li>)}</ul>;
 }
 
-/** Names the registrar and the servers to remove only when the provider reported them. Without the
- * old servers the person gets the plain "replace the current nameservers" wording and nothing is guessed. */
+/** The registrar and the old servers were recorded when the domain was added to the hosting provider,
+ * so the panel says so and does not call them current. When the provider did not report one, the panel
+ * says plainly that Tovu does not know it and nothing is guessed. */
 function Delegation({ change, locale }: { change: RegistrarChange; locale: string }) {
   const { domain, nameservers, remove, registrar } = change;
   return <>
-    {registrar ? <p>{t({ locale, key: "Registrar on record: {registrar}" }).replace("{registrar}", () => registrar)}</p> : null}
-    {remove.length ? <>
+    <p>{registrar
+      ? t({ locale, key: "Registrar recorded when the domain was added to your hosting provider: {registrar}" }).replace("{registrar}", () => registrar)
+      : t({ locale, key: "Tovu doesn’t know your registrar." })}</p>
+    {remove?.length ? <>
       <p>{t({ locale, key: "At your registrar, open Nameservers for {domain}." }).replace("{domain}", () => domain)}</p>
-      <p>{t({ locale, key: "Remove these nameservers:" })}</p>
+      <p>{t({ locale, key: "Remove these nameservers. They were recorded when the domain was added to your hosting provider and may be out of date:" })}</p>
       <NameserverList names={remove} />
       <p>{t({ locale, key: "Enter these nameservers:" })}</p>
-    </> : <p>{t({ locale, key: "At your registrar, open Nameservers for {domain} and replace the current nameservers with these values." }).replace("{domain}", () => domain)}</p>}
+    </> : <>
+      {remove ? null : <p>{t({ locale, key: "Tovu doesn’t know the nameservers this domain used before." })}</p>}
+      <p>{t({ locale, key: "At your registrar, open Nameservers for {domain} and replace the current nameservers with these values." }).replace("{domain}", () => domain)}</p>
+    </>}
     <NameserverList names={nameservers} />
   </>;
 }
