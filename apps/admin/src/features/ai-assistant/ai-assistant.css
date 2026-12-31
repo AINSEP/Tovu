@@ -13,9 +13,13 @@
 .jini-assistant-toggle-head > input { flex-shrink: 0; margin: 2px 0 0; }
 .jini-assistant-toggle-head .jini-ui-info-tip { margin-inline-start: 0.3rem; }
 
-/* Admin tab, "Tools" tab body: the three switches as one block. No rule or bottom padding: the
-   tab strip already sets it apart, and "Local CLI process" below brings its own top margin. */
-.assistant-toggles { display: flex; flex-direction: column; gap: 0.9rem; }
+/* Admin tab: `.assistant-toggles` styles each group of owner switches. "Full CLI access" sits on the Local CLI
+   side; "Open the assistant panel" and "Allow permanent deletes from chat" apply to either side, so they sit
+   under the Local CLI | API key block (`-below`), ruled off from it. */
+.assistant-toggles {
+  display: flex; flex-direction: column; gap: 0.9rem;
+}
+.assistant-toggles-below { margin-top: 1.25rem; padding-top: 1.25rem; border-top: 1px solid var(--jini-border, var(--border)); }
 .assistant-toggles .assistant-switch { gap: 0.35rem; }
 .assistant-toggles .muted-cell, .assistant-toggles .jini-assistant-grant-note { margin: 0 0 0 1.6rem; font-size: 12px; }
 /* The per-tool checklist opens under its switch, indented to the label's text edge. */

@@ -10,8 +10,3 @@ body:has([data-tovu-local-cli="hidden"][data-testid="admin-chat-driver-root"]) .
 [data-tovu-local-cli="hidden"] .jini-seg-control {
   --seg-cols: 1 !important;
 }
-
-/* With the host's extra tab as a third segment, hiding Local CLI leaves two columns, not one. */
-[data-tovu-local-cli="hidden"] .jini-seg-control:has(> .jini-seg-btn:nth-child(3)) {
-  --seg-cols: 2 !important;
-}

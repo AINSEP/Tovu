@@ -35,8 +35,6 @@ export const AI_ASSISTANT_LAYOUT_DICT: Record<string, Record<string, string>> = 
     "React is the full widget. Pure JS is smaller and loads faster.": "React es el widget completo. JS puro es más pequeño y carga más rápido.",
     "When off, your site loads no assistant code and has no chat endpoint.": "Desactivado, tu sitio no carga código del asistente ni tiene endpoint de chat.",
     "Pure JS": "JS puro",
-    "Tools": "Herramientas",
-    "What the assistant can use": "Lo que el asistente puede usar",
   },
   id: {
     "Loading saved settings…": "Memuat pengaturan tersimpan…",
@@ -66,8 +64,6 @@ export const AI_ASSISTANT_LAYOUT_DICT: Record<string, Record<string, string>> = 
     "React is the full widget. Pure JS is smaller and loads faster.": "React adalah widget lengkap. JS murni lebih kecil dan dimuat lebih cepat.",
     "When off, your site loads no assistant code and has no chat endpoint.": "Saat nonaktif, situs Anda tidak memuat kode asisten dan tidak punya endpoint obrolan.",
     "Pure JS": "JS murni",
-    "Tools": "Alat",
-    "What the assistant can use": "Yang dapat digunakan asisten",
   },
   de: {
     "Loading saved settings…": "Gespeicherte Einstellungen werden geladen…",
@@ -97,8 +93,6 @@ export const AI_ASSISTANT_LAYOUT_DICT: Record<string, Record<string, string>> = 
     "React is the full widget. Pure JS is smaller and loads faster.": "React ist das vollständige Widget. Reines JS ist kleiner und lädt schneller.",
     "When off, your site loads no assistant code and has no chat endpoint.": "Ausgeschaltet lädt Ihre Website keinen Assistenten-Code und hat keinen Chat-Endpunkt.",
     "Pure JS": "Reines JS",
-    "Tools": "Werkzeuge",
-    "What the assistant can use": "Was der Assistent nutzen kann",
   },
   "zh-CN": {
     "Loading saved settings…": "正在加载已保存的设置…",
@@ -128,8 +122,6 @@ export const AI_ASSISTANT_LAYOUT_DICT: Record<string, Record<string, string>> = 
     "React is the full widget. Pure JS is smaller and loads faster.": "React 是完整组件。纯 JS 更小，加载更快。",
     "When off, your site loads no assistant code and has no chat endpoint.": "关闭时，你的网站不加载任何助手代码，也没有聊天端点。",
     "Pure JS": "纯 JS",
-    "Tools": "工具",
-    "What the assistant can use": "助手可以使用的内容",
   },
   "zh-TW": {
     "Loading saved settings…": "正在載入已儲存的設定…",
@@ -159,8 +151,6 @@ export const AI_ASSISTANT_LAYOUT_DICT: Record<string, Record<string, string>> = 
     "React is the full widget. Pure JS is smaller and loads faster.": "React 是完整元件。純 JS 更小，載入更快。",
     "When off, your site loads no assistant code and has no chat endpoint.": "關閉時，你的網站不載入任何助理程式碼，也沒有聊天端點。",
     "Pure JS": "純 JS",
-    "Tools": "工具",
-    "What the assistant can use": "助理可以使用的內容",
   },
   "pt-BR": {
     "Loading saved settings…": "Carregando configurações salvas…",
@@ -190,8 +180,6 @@ export const AI_ASSISTANT_LAYOUT_DICT: Record<string, Record<string, string>> = 
     "React is the full widget. Pure JS is smaller and loads faster.": "React é o widget completo. JS puro é menor e carrega mais rápido.",
     "When off, your site loads no assistant code and has no chat endpoint.": "Desligado, seu site não carrega código do assistente nem tem endpoint de chat.",
     "Pure JS": "JS puro",
-    "Tools": "Ferramentas",
-    "What the assistant can use": "O que o assistente pode usar",
   },
   ru: {
     "Loading saved settings…": "Загрузка сохранённых настроек…",
@@ -221,8 +209,6 @@ export const AI_ASSISTANT_LAYOUT_DICT: Record<string, Record<string, string>> = 
     "React is the full widget. Pure JS is smaller and loads faster.": "React — полный виджет. Чистый JS меньше и загружается быстрее.",
     "When off, your site loads no assistant code and has no chat endpoint.": "В выключенном состоянии сайт не загружает код ассистента и не имеет чат-эндпоинта.",
     "Pure JS": "Чистый JS",
-    "Tools": "Инструменты",
-    "What the assistant can use": "Что может использовать ассистент",
   },
   fa: {
     "Loading saved settings…": "در حال بارگذاری تنظیمات ذخیره‌شده…",
@@ -252,8 +238,6 @@ export const AI_ASSISTANT_LAYOUT_DICT: Record<string, Record<string, string>> = 
     "React is the full widget. Pure JS is smaller and loads faster.": "React ابزارک کامل است. JS خالص کوچک‌تر است و سریع‌تر بارگذاری می‌شود.",
     "When off, your site loads no assistant code and has no chat endpoint.": "در حالت خاموش، سایت شما هیچ کد دستیاری بارگذاری نمی‌کند و نقطهٔ پایانی گفتگو ندارد.",
     "Pure JS": "JS خالص",
-    "Tools": "ابزارها",
-    "What the assistant can use": "آنچه دستیار می‌تواند استفاده کند",
   },
   ar: {
     "Loading saved settings…": "جارٍ تحميل الإعدادات المحفوظة…",
@@ -283,8 +267,6 @@ export const AI_ASSISTANT_LAYOUT_DICT: Record<string, Record<string, string>> = 
     "React is the full widget. Pure JS is smaller and loads faster.": "React هي الأداة الكاملة. JS الخالص أصغر ويُحمَّل أسرع.",
     "When off, your site loads no assistant code and has no chat endpoint.": "عند الإيقاف، لا يحمّل موقعك أي كود للمساعد ولا توجد نقطة نهاية للدردشة.",
     "Pure JS": "JS خالص",
-    "Tools": "الأدوات",
-    "What the assistant can use": "ما يمكن للمساعد استخدامه",
   },
   ja: {
     "Loading saved settings…": "保存済みの設定を読み込み中…",
@@ -314,8 +296,6 @@ export const AI_ASSISTANT_LAYOUT_DICT: Record<string, Record<string, string>> = 
     "React is the full widget. Pure JS is smaller and loads faster.": "React はフル機能のウィジェットです。純粋な JS は小さく、読み込みが速いです。",
     "When off, your site loads no assistant code and has no chat endpoint.": "オフのとき、サイトはアシスタントのコードを読み込まず、チャット用エンドポイントもありません。",
     "Pure JS": "純粋な JS",
-    "Tools": "ツール",
-    "What the assistant can use": "アシスタントが使えるもの",
   },
   ko: {
     "Loading saved settings…": "저장된 설정을 불러오는 중…",
@@ -345,8 +325,6 @@ export const AI_ASSISTANT_LAYOUT_DICT: Record<string, Record<string, string>> = 
     "React is the full widget. Pure JS is smaller and loads faster.": "React는 전체 위젯입니다. 순수 JS는 더 작고 더 빨리 로드됩니다.",
     "When off, your site loads no assistant code and has no chat endpoint.": "꺼져 있으면 사이트는 어시스턴트 코드를 불러오지 않으며 채팅 엔드포인트도 없습니다.",
     "Pure JS": "순수 JS",
-    "Tools": "도구",
-    "What the assistant can use": "어시스턴트가 사용할 수 있는 것",
   },
   pl: {
     "Loading saved settings…": "Wczytywanie zapisanych ustawień…",
@@ -376,8 +354,6 @@ export const AI_ASSISTANT_LAYOUT_DICT: Record<string, Record<string, string>> = 
     "React is the full widget. Pure JS is smaller and loads faster.": "React to pełny widżet. Czysty JS jest mniejszy i ładuje się szybciej.",
     "When off, your site loads no assistant code and has no chat endpoint.": "Po wyłączeniu witryna nie ładuje kodu asystenta i nie ma punktu końcowego czatu.",
     "Pure JS": "Czysty JS",
-    "Tools": "Narzędzia",
-    "What the assistant can use": "Z czego może korzystać asystent",
   },
   hu: {
     "Loading saved settings…": "Mentett beállítások betöltése…",
@@ -407,8 +383,6 @@ export const AI_ASSISTANT_LAYOUT_DICT: Record<string, Record<string, string>> = 
     "React is the full widget. Pure JS is smaller and loads faster.": "A React a teljes widget. A tiszta JS kisebb és gyorsabban betölt.",
     "When off, your site loads no assistant code and has no chat endpoint.": "Kikapcsolva az oldal nem tölt be asszisztenskódot, és nincs csevegési végpontja.",
     "Pure JS": "Tiszta JS",
-    "Tools": "Eszközök",
-    "What the assistant can use": "Amit az asszisztens használhat",
   },
   fr: {
     "Loading saved settings…": "Chargement des paramètres enregistrés…",
@@ -438,8 +412,6 @@ export const AI_ASSISTANT_LAYOUT_DICT: Record<string, Record<string, string>> = 
     "React is the full widget. Pure JS is smaller and loads faster.": "React est le widget complet. Le JS pur est plus léger et se charge plus vite.",
     "When off, your site loads no assistant code and has no chat endpoint.": "Désactivé, votre site ne charge aucun code d’assistant et n’a aucun point de terminaison de chat.",
     "Pure JS": "JS pur",
-    "Tools": "Outils",
-    "What the assistant can use": "Ce que l'assistant peut utiliser",
   },
   uk: {
     "Loading saved settings…": "Завантаження збережених налаштувань…",
@@ -469,8 +441,6 @@ export const AI_ASSISTANT_LAYOUT_DICT: Record<string, Record<string, string>> = 
     "React is the full widget. Pure JS is smaller and loads faster.": "React — повний віджет. Чистий JS менший і завантажується швидше.",
     "When off, your site loads no assistant code and has no chat endpoint.": "У вимкненому стані сайт не завантажує код асистента й не має чат-ендпоінта.",
     "Pure JS": "Чистий JS",
-    "Tools": "Інструменти",
-    "What the assistant can use": "Що може використовувати асистент",
   },
   tr: {
     "Loading saved settings…": "Kaydedilen ayarlar yükleniyor…",
@@ -500,8 +470,6 @@ export const AI_ASSISTANT_LAYOUT_DICT: Record<string, Record<string, string>> = 
     "React is the full widget. Pure JS is smaller and loads faster.": "React tam bileşendir. Saf JS daha küçüktür ve daha hızlı yüklenir.",
     "When off, your site loads no assistant code and has no chat endpoint.": "Kapalıyken siteniz hiçbir asistan kodu yüklemez ve sohbet uç noktası yoktur.",
     "Pure JS": "Saf JS",
-    "Tools": "Araçlar",
-    "What the assistant can use": "Asistanın kullanabilecekleri",
   },
   th: {
     "Loading saved settings…": "กำลังโหลดการตั้งค่าที่บันทึกไว้…",
@@ -531,8 +499,6 @@ export const AI_ASSISTANT_LAYOUT_DICT: Record<string, Record<string, string>> = 
     "React is the full widget. Pure JS is smaller and loads faster.": "React คือวิดเจ็ตแบบเต็ม JS ล้วนมีขนาดเล็กกว่าและโหลดเร็วกว่า",
     "When off, your site loads no assistant code and has no chat endpoint.": "เมื่อปิด เว็บไซต์จะไม่โหลดโค้ดผู้ช่วยและไม่มีปลายทางแชต",
     "Pure JS": "JS ล้วน",
-    "Tools": "เครื่องมือ",
-    "What the assistant can use": "สิ่งที่ผู้ช่วยใช้ได้",
   },
   it: {
     "Loading saved settings…": "Caricamento delle impostazioni salvate…",
@@ -562,8 +528,6 @@ export const AI_ASSISTANT_LAYOUT_DICT: Record<string, Record<string, string>> = 
     "React is the full widget. Pure JS is smaller and loads faster.": "React è il widget completo. JS puro è più leggero e si carica più velocemente.",
     "When off, your site loads no assistant code and has no chat endpoint.": "Quando è spento, il sito non carica codice dell’assistente e non ha alcun endpoint di chat.",
     "Pure JS": "JS puro",
-    "Tools": "Strumenti",
-    "What the assistant can use": "Cosa può usare l'assistente",
   },
   hi: {
     "Loading saved settings…": "सहेजी गई सेटिंग लोड हो रही हैं…",
@@ -593,8 +557,6 @@ export const AI_ASSISTANT_LAYOUT_DICT: Record<string, Record<string, string>> = 
     "React is the full widget. Pure JS is smaller and loads faster.": "React पूरा विजेट है। शुद्ध JS छोटा है और तेज़ी से लोड होता है।",
     "When off, your site loads no assistant code and has no chat endpoint.": "बंद होने पर आपकी साइट कोई सहायक कोड लोड नहीं करती और कोई चैट एंडपॉइंट नहीं होता।",
     "Pure JS": "शुद्ध JS",
-    "Tools": "टूल",
-    "What the assistant can use": "सहायक क्या उपयोग कर सकता है",
   },
   ur: {
     "Loading saved settings…": "محفوظ ترتیبات لوڈ ہو رہی ہیں…",
@@ -624,8 +586,6 @@ export const AI_ASSISTANT_LAYOUT_DICT: Record<string, Record<string, string>> = 
     "React is the full widget. Pure JS is smaller and loads faster.": "React مکمل ویجیٹ ہے۔ خالص JS چھوٹا ہے اور تیزی سے لوڈ ہوتا ہے۔",
     "When off, your site loads no assistant code and has no chat endpoint.": "بند ہونے پر آپ کی سائٹ کوئی اسسٹنٹ کوڈ لوڈ نہیں کرتی اور کوئی چیٹ اینڈپوائنٹ نہیں ہوتا۔",
     "Pure JS": "خالص JS",
-    "Tools": "ٹولز",
-    "What the assistant can use": "اسسٹنٹ کیا استعمال کر سکتا ہے",
   },
   bn: {
     "Loading saved settings…": "সংরক্ষিত সেটিংস লোড হচ্ছে…",
@@ -655,7 +615,5 @@ export const AI_ASSISTANT_LAYOUT_DICT: Record<string, Record<string, string>> = 
     "React is the full widget. Pure JS is smaller and loads faster.": "React হলো পূর্ণ উইজেট। বিশুদ্ধ JS ছোট এবং দ্রুত লোড হয়।",
     "When off, your site loads no assistant code and has no chat endpoint.": "বন্ধ থাকলে আপনার সাইট কোনো সহকারী কোড লোড করে না এবং কোনো চ্যাট এন্ডপয়েন্ট থাকে না।",
     "Pure JS": "বিশুদ্ধ JS",
-    "Tools": "টুল",
-    "What the assistant can use": "সহকারী যা ব্যবহার করতে পারে",
   },
 };

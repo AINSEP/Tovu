@@ -163,13 +163,11 @@ interface AdminExecutionModeProps {
   useAdminExecutionCredentialHook: typeof useWiredAdminExecutionCredential;
   /** Remove key on the paste-and-Connect form. Injected so a unit test never reaches the server. */
   removeAdminExecutionKeyFn?: typeof removeAdminExecutionKey;
-  /** Shown on the Local CLI side of the tab only, under the save line: the CLI process's own controls. */
+  /** Shown on the Local CLI side of the tab only, under the save line: what the assistant may do through the CLI
+   *  and the CLI process's own controls. */
   localCliFooter?: ReactNode;
   /** `AiAssistant`'s own `t` — see {@link AdminAssistantSwitchProps.t}'s doc (`@jini-ai/admin`). */
   t?: (key: string) => string;
-  /** The "Tools" tab's body, the third segment next to Local CLI and API key. A view only: opening it
-   *  saves nothing and leaves the saved mode alone. Without it the switch has two segments. */
-  toolsPanel?: ReactNode;
 }
 
 /** Both credential footers and execution settings allow an English-only direct mount. */
@@ -211,7 +209,6 @@ export function AdminExecutionMode(props: AdminExecutionModeProps) {
         config={executionPolicy.config}
         onConfigChange={executionPolicy.onConfigChange}
         localCliUnavailableReason={executionPolicy.unavailableReason}
-        {...(props.toolsPanel ? { extraTab: { title: t("Tools"), meta: t("What the assistant can use"), content: props.toolsPanel } } : {})}
         port={port.current}
         // Without this the CLI cards draw the first letter of each tool's name instead of its mark.
         renderAgentIcon={(agent) => <AgentIcon id={agent.id} />}
@@ -238,7 +235,7 @@ export function AdminExecutionMode(props: AdminExecutionModeProps) {
         // keeps the full form.
         simpleKeyConnect={{ ...adminCredential, removeKey: () => removeKey({ providerId: executionPolicy.config.byok.providerId }) }}
         // Drawn by the tab on its Local CLI side only. It used to follow the SAVED mode below the whole tab,
-        // so it also showed under Tools whenever Local CLI was the saved mode.
+        // so it also showed under the API key side whenever Local CLI was the saved mode.
         localCliFooter={<>
           {/*
             Save feedback for the ledger's OWN debounced auto-save — `SettingsUi.tsx` gets the equivalent
@@ -635,28 +632,31 @@ function AiAssistantLocaleSync({
   return null;
 }
 
-/** The "admin" tab's body: execution mode with the three switches as its third, "Tools" tab, then the daemon restart. */
+/** The "admin" tab's body: execution mode, then the two switches that belong to the whole assistant. */
 function AdminAssistantTabPanel(props: AdminExecutionModeProps & { t: Translate }) {
   const { t } = props;
   return (
     <>
-      {/* The three switches are the "Tools" tab of the Local CLI | API key switch (owner, 2026-12-30);
-          they sat in a group above it before. The tab only changes which one is on screen: each
-          switch keeps its own saved value and its own consent. The restart control is about the
-          Local CLI process, so it shows only on that tab (owner, 2026-12-30). */}
-      <AdminExecutionMode {...props} toolsPanel={
-        <div className="assistant-toggles">
-          <AdminAssistantSwitch t={t} InfoTip={InfoTip} useAdminAssistantSwitchHook={useAdminAssistantSwitch} />
-          <AdminSubagents t={t} {...adminSubagentsBindings} />
-          <AdminPermanentDeletes t={t} {...adminPermanentDeletesBindings} />
-        </div>
-      } localCliFooter={
-        <AssistantDaemonRestart t={t} useAssistantDaemonRestartHook={useWiredAssistantDaemonRestart}
-          useRestartAllowedHook={useHostAssistantRestartAllowed}
-          description={t(
-            "The Local CLI mode above runs as its own process on the server. Tovu already retries it automatically after a crash — use this only if you don't want to wait for that."
-          )} />
+      {/* "Full CLI access" (and the per-agent tools under it) and the daemon restart are about the Local CLI
+          process, so they sit on the Local CLI side only (owner, 2026-12-30). "Open the assistant panel" and
+          "Allow permanent deletes from chat" apply whichever side is chosen, so they sit below the tabbed
+          block. Each switch keeps its own saved value and its own consent. */}
+      <AdminExecutionMode {...props} localCliFooter={
+        <>
+          <div className="assistant-toggles">
+            <AdminSubagents t={t} {...adminSubagentsBindings} />
+          </div>
+          <AssistantDaemonRestart t={t} useAssistantDaemonRestartHook={useWiredAssistantDaemonRestart}
+            useRestartAllowedHook={useHostAssistantRestartAllowed}
+            description={t(
+              "The Local CLI mode above runs as its own process on the server. Tovu already retries it automatically after a crash — use this only if you don't want to wait for that."
+            )} />
+        </>
       } />
+      <div className="assistant-toggles assistant-toggles-below">
+        <AdminAssistantSwitch t={t} InfoTip={InfoTip} useAdminAssistantSwitchHook={useAdminAssistantSwitch} />
+        <AdminPermanentDeletes t={t} {...adminPermanentDeletesBindings} />
+      </div>
     </>
   );
 }

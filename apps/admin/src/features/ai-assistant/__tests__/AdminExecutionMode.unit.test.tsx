@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ByokConfig, ExecutionConfig } from "@jini-ai/core/contracts/execution";
 
 import { AdminExecutionMode as RealAdminExecutionMode } from "../AiAssistant";
-import type { ComponentProps } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { useTovuExecutionPolicy } from "@/hooks/use-tovu-execution-policy.hooks";
 
 // These existing scenarios exercise a local host; runtime IO remains behind the policy seam.
@@ -376,53 +376,33 @@ describe("AdminExecutionMode — deployed site", () => {
   });
 });
 
-describe("AdminExecutionMode — Tools tab", () => {
-  const toolsPanel = <p>Tools panel body</p>;
-  const mount = (execution: SettingsSlice<ExecutionConfig>, panel?: typeof toolsPanel) => render(
+describe("AdminExecutionMode — the two tabs and the Local CLI side", () => {
+  const mount = (execution: SettingsSlice<ExecutionConfig>, extra: { localCliFooter?: ReactNode } = {}) => render(
     <AdminExecutionMode {...requiredAdminExecutionModeHooks}
       useAdminExecutionModeHook={() => fakeExecutionModeController({ execution })}
       useAdminExecutionCredentialHook={() => fakeAdminExecutionCredentialController()}
-      {...(panel ? { toolsPanel: panel } : {})}
+      {...extra}
     />,
   );
 
-  it("has the two tabs it always had when no tools panel is given", () => {
+  it("has only the Local CLI and API key tabs", () => {
     mount(makeSlice<ExecutionConfig>(DEFAULT_EXECUTION_CONFIG));
-    expect(screen.getAllByRole("tab")).toHaveLength(2);
-    expect(screen.queryByRole("tab", { name: /^Tools/ })).not.toBeInTheDocument();
+    expect(screen.getAllByRole("tab").map(tab => tab.textContent)).toEqual([
+      expect.stringMatching(/^Local CLI/),
+      expect.stringMatching(/^API key/),
+    ]);
   });
 
-  it("adds a Tools tab that shows the panel and saves nothing, with the saved mode left as it was", async () => {
-    const execution = makeSlice<ExecutionConfig>({ ...DEFAULT_EXECUTION_CONFIG, mode: "local-cli" });
-    mount(execution, toolsPanel);
-    expect(screen.queryByText("Tools panel body")).not.toBeInTheDocument();
-
-    await userEvent.click(screen.getByRole("tab", { name: /^Tools/ }));
-    expect(screen.getByText("Tools panel body")).toBeInTheDocument();
-    expect(within(screen.getByRole("tab", { name: /^Tools/ })).getByText("What the assistant can use")).toBeInTheDocument();
-    expect(execution.onChange).not.toHaveBeenCalled();
-
-    await userEvent.click(screen.getByRole("tab", { name: /^API key/ }));
-    expect(screen.queryByText("Tools panel body")).not.toBeInTheDocument();
-  });
-
-  it("keeps the save line and the Local CLI controls off the Tools tab while Local CLI is the saved mode", async () => {
-    // They belong to the Local CLI tab. They used to follow the saved mode, so they also showed under Tools.
-    render(
-      <AdminExecutionMode {...requiredAdminExecutionModeHooks}
-        useAdminExecutionModeHook={() => fakeExecutionModeController({
-          execution: makeSlice<ExecutionConfig>({ ...DEFAULT_EXECUTION_CONFIG, mode: "local-cli" }, { saveState: { status: "saved" } }),
-        })}
-        useAdminExecutionCredentialHook={() => fakeAdminExecutionCredentialController()}
-        localCliFooter={<p>CLI process controls</p>}
-        toolsPanel={toolsPanel}
-      />,
+  it("keeps the save line and the Local CLI controls off the API key tab while Local CLI is the saved mode", async () => {
+    // They belong to the Local CLI tab. They used to follow the saved mode, so they also showed on the other tab.
+    mount(
+      makeSlice<ExecutionConfig>({ ...DEFAULT_EXECUTION_CONFIG, mode: "local-cli" }, { saveState: { status: "saved" } }),
+      { localCliFooter: <p>CLI process controls</p> },
     );
     expect(screen.getByText("CLI process controls")).toBeInTheDocument();
     expect(screen.getByText("Saved.", { selector: "p.assistant-save-line" })).toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole("tab", { name: /^Tools/ }));
-    expect(screen.getByText("Tools panel body")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("tab", { name: /^API key/ }));
     expect(screen.queryByText("CLI process controls")).not.toBeInTheDocument();
     expect(screen.queryByText("Saved.")).not.toBeInTheDocument();
 
@@ -430,17 +410,16 @@ describe("AdminExecutionMode — Tools tab", () => {
     expect(screen.getByText("CLI process controls")).toBeInTheDocument();
   });
 
-  it("still reaches the tools when the saved settings failed to load", async () => {
+  it("still shows both tabs when the saved settings failed to load", () => {
     // A failed read falls back to the default settings with the error beside them (see `useSettingsSlice`),
-    // so the tabs render and the switches are not stuck behind the loading line.
-    mount(makeSlice<ExecutionConfig>(DEFAULT_EXECUTION_CONFIG, { loadError: "Could not load saved settings." }), toolsPanel);
+    // so the tabs render and nothing is stuck behind the loading line.
+    mount(makeSlice<ExecutionConfig>(DEFAULT_EXECUTION_CONFIG, { loadError: "Could not load saved settings." }));
     expect(screen.getByText("Could not load saved settings.")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("tab", { name: /^Tools/ }));
-    expect(screen.getByText("Tools panel body")).toBeInTheDocument();
+    expect(screen.getAllByRole("tab")).toHaveLength(2);
   });
 
   it("shows only the loading line, with no tabs, while the settings are still loading", () => {
-    mount({ ...makeSlice<ExecutionConfig>(DEFAULT_EXECUTION_CONFIG), value: null }, toolsPanel);
+    mount({ ...makeSlice<ExecutionConfig>(DEFAULT_EXECUTION_CONFIG), value: null });
     expect(screen.getByText("Loading execution settings…")).toBeInTheDocument();
     expect(screen.queryByRole("tab")).not.toBeInTheDocument();
   });
