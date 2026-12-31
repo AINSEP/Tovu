@@ -278,6 +278,7 @@ export const adminStatusMetadata = {
 export const settingsDefinitionMetadata = {
   settings_remove_definition: {
     title: "Permanently remove a setting definition",
+    summary: "Permanently removes one of this site's own setting definitions, so its saved values stop applying.",
     search: { keywords: "remove permanently delete tombstone site custom setting definition saved values", queries: ["Permanently remove the banner setting definition."] },
     approval: { class: "delete", confirmation: "plan" },
     mcpUi: { redeemable: true, exchangeOnly: true },
@@ -353,6 +354,7 @@ export const namedPublishPeerMetadata = {
 export const assistantProviderSettingsMetadata = {
   assistant_test_saved_provider_connection: {
     title: "Test the saved AI provider connection",
+    summary: 'Sends a test request to your saved AI provider using your saved credential.',
     search: { keywords: "test check verify AI provider connection connectivity saved credential endpoint model", queries: ["Test my saved AI provider connection."] },
     approval: { class: "publish", confirmation: "plan" },
     mcpUi: { redeemable: true, exchangeOnly: true },
@@ -428,11 +430,15 @@ export const apiKeyToolMetadata = {
     approval: { class: "read", confirmation: "direct" },
   },
   identity_api_key_revoke: {
+    title: 'Revoke API key',
+    summary: 'Revokes one API key, so services using it immediately lose access.',
     search: { keywords: "revoke disable invalidate API key access token", queries: ["Revoke the API key for the old integration."] },
     approval: { class: "escalation", confirmation: "plan" },
     mcpUi: { redeemable: true, exchangeOnly: true },
   },
   identity_api_key_create_principal: {
+    title: 'Create API-key account',
+    summary: 'Creates a machine account with no permissions, ready to be issued a key.',
     search: { keywords: "create prepare API key machine account service principal access token", queries: ["Create an API-key account for the build service."] },
     approval: { class: "escalation", confirmation: "plan" },
     mcpUi: { redeemable: true, exchangeOnly: true },
@@ -441,6 +447,8 @@ export const apiKeyToolMetadata = {
 
 export const policyPermissionMetadata = {
   identity_policy_add_permission: {
+    title: 'Add permission to policy',
+    summary: 'Adds one permission to a custom access policy and to everyone who uses it.',
     search: { keywords: "add grant permission custom policy scope access right", queries: ["Give the editorial policy permission to read posts."] },
     approval: { class: "escalation", confirmation: "plan" },
     mcpUi: { redeemable: true, exchangeOnly: true },
