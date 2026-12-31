@@ -1,3 +1,5 @@
+import { indexNowSite } from "#src/features/seo/indexnow";
+import { asyncRoute } from "#src/platform/express/async-route";
 import { registerTermArchive } from "./term-archive.js";
 import type { RouteRegistrar } from "#src/server/routes/types";
 import { registerEntryRoute } from "./pages/handlers/entry.js";
@@ -17,5 +19,10 @@ export const registerSiteRoutes: RouteRegistrar = (required, _options = {}) => {
   registerEntryRoute(required, {});
   registerTermArchive(required, {});
   registerNestedPathRoute(required, {});
+  required.app.get(/^\/[a-f0-9]{64}\.txt$/, asyncRoute({ handler: async (req, res, next) => {
+    const site = await indexNowSite(required.deps);
+    if (!site || req.path !== "/" + site.key + ".txt") return next();
+    res.type("text/plain").send(site.key);
+  } }));
   registerSlugRoute(required, {});
 };

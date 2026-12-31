@@ -1,3 +1,4 @@
+import { indexNowNamespace } from "#src/features/seo/indexnow";
 /**
  * @file The serial boot chain that registers Tovu's settings definitions. Moved verbatim out of `app.ts`;
  * both composition roots (`app.ts`'s in-memory root, `deps.ts`'s SQLite root) call it.
@@ -33,7 +34,12 @@ export function startSettingsRegistration(required: {
   // `BEGIN IMMEDIATE` transaction; two independent async chains racing to BEGIN on one connection
   // throws "cannot start a transaction within a transaction" (caught directly, not theoretical).
   const seoReady = settingsReady.then(() =>
-    ensureSeoSettingDefinitions({ ...deps, ...seoSettingsHostBindings }, { workspaceId, systemPrincipalId }).then(() => undefined)
+    ensureSeoSettingDefinitions({ ...deps, ...seoSettingsHostBindings }, { workspaceId, systemPrincipalId }).then(async () => {
+      await ensureSettingDefinitions(deps, {
+        namespace: indexNowNamespace, ownerKind: "site", workspaceId, systemPrincipalId,
+        definitions: [{ key: "enabled", schema: { type: "boolean" }, defaultValue: false }],
+      });
+    })
   );
 
   // SPEC-035 (ADR-028 Settings Layered Ledger wiring for Comments) — idempotently registers the 6

@@ -1,3 +1,6 @@
+import { subscribeIndexNow } from "#src/features/seo/indexnow";
+import { createDefaultHttpClient } from "#src/platform/http/client";
+import { SINGLE_HOP_HTTPS_EGRESS_POLICY } from "#src/platform/http/egress-policies";
 /**
  * @file The site's outbox event handlers, attached once per bus. `busesWithSiteEventHandlers` is the one guard cell and stays a
  * single module instance. Moved verbatim out of `app.ts`; the split into per-family functions is the next commit.
@@ -77,6 +80,7 @@ function subscribeContentEvents(required: { routeDeps: NewsletterRouteDeps }, _o
   // Site search (lots S3/S4): the indexer re-loads each post/page an entry event names and writes the
   // current truth (document or tombstone) to every current index. Errors propagate so the outbox
   // redelivers. A composition without `siteSearch` subscribes nothing (`modules/site-search.ts`).
+  subscribeIndexNow(routeDeps, createDefaultHttpClient({ policy: SINGLE_HOP_HTTPS_EGRESS_POLICY }));
   subscribeSiteSearchIndexer({ bus: routeDeps.bus, runtime: routeDeps.siteSearch });
 }
 
