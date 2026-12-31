@@ -50,16 +50,8 @@ export function enableRegionWrites(tools: ToolRegistration[]) {
   return tools.map((tool): ToolRegistration => {
     const { descriptor, handler } = tool;
     if (descriptor.id !== "content_post_update") return tool;
-    const schema = descriptor.inputSchema as { properties: Record<string, unknown> };
     return {
       ...tool,
-      descriptor: {
-        ...descriptor,
-        usageNotes: "Send expectedVersion. With region, bodyJson contains just one replacement block in a doc. Without region it replaces the whole document.",
-        inputSchema: { ...schema, properties: { ...schema.properties, region: {
-          type: "string", pattern: "^block-[1-9][0-9]*$", description: "Post block handle from content_read.content_post with region=list. Send a one-block bodyJson.",
-        } } },
-      },
       async handler(ctx, options) {
         const input = ctx.input as Record<string, unknown>;
         if (input?.region === undefined) return handler(ctx, options);
