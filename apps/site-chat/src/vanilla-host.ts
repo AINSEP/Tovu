@@ -3,7 +3,7 @@ import { micromark } from 'micromark';
 import { gfm, gfmHtml } from 'micromark-extension-gfm';
 import { createSiteAssistantTransport } from './site-assistant-transport';
 import type { SiteAssistantTransport } from './site-assistant-transport';
-import { siteAssistantSessionStore } from './session-store';
+import { readVisitorDraft, siteAssistantSessionStore, trackVisitorDraft } from './session-store';
 import { installEmbedSendBridge } from '@jini-ai/chat/browser/embed-send-bridge';
 import { isSiteChatComparisonRoot, SITE_CHAT_COMPARISON_COPY, SITE_CHAT_COMPARISON_NAMES } from './site-chat-comparison';
 import { createSiteChatI18n } from './site-chat-i18n';
@@ -67,6 +67,13 @@ export function mountSiteVanillaChat({ mount }: { mount: (args: ReturnType<typeo
   const element = document.getElementById('tovu-site-assistant-root');
   if (!element) return;
   const widget = mount(createSiteVanillaArgs({ element }), element.dataset.chatOpen === 'true' ? { initialOpen: true } : {});
+  const draft = readVisitorDraft();
+  const field = element.querySelector('textarea');
+  if (draft && field) {
+    field.value = draft;
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+  trackVisitorDraft({ root: element });
   const { requestEventName, readyMessageType } = SITE_CHAT_COMPARISON_NAMES;
   installEmbedSendBridge({ root: element, enabled: isSiteChatComparisonRoot({ root: element }), requestEventName, readyMessageType, send: async ({ text }) => {
     if (widget.controller.getState({}).busy) throw new Error(SITE_CHAT_COMPARISON_COPY.busyMessage);
