@@ -32,6 +32,10 @@ const REGISTRAR_KEYS = [
   "In your hosting dashboard, attach {hostname} to {project} before changing DNS.",
   "Save the changes, wait for DNS to update, then run Preview again.",
   "Could not inspect the custom domain. Check your domain setup and read permissions, then run Preview again.",
+  "Registrar on record: {registrar}",
+  "At your registrar, open Nameservers for {domain}.",
+  "Remove these nameservers:",
+  "Enter these nameservers:",
 ];
 
 describe("deployment host dictionary", () => {

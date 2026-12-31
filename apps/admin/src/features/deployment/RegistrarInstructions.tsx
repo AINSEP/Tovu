@@ -14,11 +14,20 @@ function recordRow(input: unknown): input is RegistrarRecord {
     typeof value.value === "string" && typeof value.where === "string";
 }
 
+function stringList(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((name): name is string => typeof name === "string") : [];
+}
+
 function delegation(input: unknown) {
   const value = recordOf(input);
-  if (typeof value?.domain !== "string" || !Array.isArray(value.nameservers)) return;
-  const nameservers = value.nameservers.filter((name): name is string => typeof name === "string");
-  if (nameservers.length) return { domain: value.domain, nameservers };
+  if (typeof value?.domain !== "string") return;
+  const nameservers = stringList(value.nameservers);
+  if (!nameservers.length) return;
+  // A server that is also to be entered is never listed as one to remove.
+  const entered = new Set(nameservers.map(name => name.toLowerCase()));
+  const remove = stringList(value.previousNameservers).filter(name => !entered.has(name.toLowerCase()));
+  const registrar = typeof value.registrar === "string" ? value.registrar.trim() : "";
+  return { domain: value.domain, nameservers, remove, registrar };
 }
 
 function attachment(input: unknown) {
@@ -70,6 +79,28 @@ function noChanges({ change, records, managedRecords }: { change: unknown; recor
   return !change && records.length === 0 && managedRecords.length === 0;
 }
 
+type RegistrarChange = NonNullable<ReturnType<typeof delegation>>;
+
+function NameserverList({ names }: { names: string[] }) {
+  return <ul>{names.map(name => <li key={name}><code>{name}</code></li>)}</ul>;
+}
+
+/** Names the registrar and the servers to remove only when the provider reported them. Without the
+ * old servers the person gets the plain "replace the current nameservers" wording and nothing is guessed. */
+function Delegation({ change, locale }: { change: RegistrarChange; locale: string }) {
+  const { domain, nameservers, remove, registrar } = change;
+  return <>
+    {registrar ? <p>{t({ locale, key: "Registrar on record: {registrar}" }).replace("{registrar}", () => registrar)}</p> : null}
+    {remove.length ? <>
+      <p>{t({ locale, key: "At your registrar, open Nameservers for {domain}." }).replace("{domain}", () => domain)}</p>
+      <p>{t({ locale, key: "Remove these nameservers:" })}</p>
+      <NameserverList names={remove} />
+      <p>{t({ locale, key: "Enter these nameservers:" })}</p>
+    </> : <p>{t({ locale, key: "At your registrar, open Nameservers for {domain} and replace the current nameservers with these values." }).replace("{domain}", () => domain)}</p>}
+    <NameserverList names={nameservers} />
+  </>;
+}
+
 export function RegistrarInstructions({ preview, locale }: { preview: unknown; locale: string }) {
   const instructions = domainInstructions(preview);
   if (!instructions) return null;
@@ -83,10 +114,7 @@ export function RegistrarInstructions({ preview, locale }: { preview: unknown; l
   }
   return (
     <section className="notice warning" aria-label={t({ locale, key: "Custom domain setup" })} role="status">
-      {change && <>
-        <p>{t({ locale, key: "At your registrar, open Nameservers for {domain} and replace the current nameservers with these values." }).replace("{domain}", () => change.domain)}</p>
-        <ul>{change.nameservers.map(name => <li key={name}><code>{name}</code></li>)}</ul>
-      </>}
+      {change && <Delegation change={change} locale={locale} />}
       {attachFirst && <p>{t({ locale, key: "In your hosting dashboard, attach {hostname} to {project} before changing DNS." })
         .replace("{hostname}", () => attachFirst.hostname).replace("{project}", () => attachFirst.projectName)}</p>}
       <RecordList records={records} locale={locale} />

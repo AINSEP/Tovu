@@ -30,6 +30,54 @@ test("a pending zone returns its assigned nameservers from the same read-only pr
   assert.equal(mismatch.domains, domain);
 });
 
+async function delegationFor(zoneExtra: Record<string, unknown>) {
+  const kit = createDeployHostKit({ fetchFn: async () => Response.json({ success: true, result: {
+    name: "example.com", name_servers: names, account: { id: "owner" }, type: "full", status: "pending", ...zoneExtra,
+  } }) });
+  const preview = withRegistrarInstructions({ preview: async ({ kit: port }) => {
+    await port.fetch(zoneUrl, { method: "GET" }, { timeoutMs: 1000 });
+    return { resourceName: "fixture", targetId: "example-host", hostingChanges: [], domains: domain };
+  } });
+  const result = await preview({ projectName: "fixture", credential: { token: "fixture", accountId: "owner" }, kit, config });
+  return Reflect.get(result.domains ?? {}, "registrarInstructions").delegation;
+}
+
+test("a pending zone also reports the previous nameservers and registrar when the provider gives them", async () => {
+  const delegation = await delegationFor({ original_name_servers: ["ns1.old.example", "NS2.old.example"], original_registrar: "  Example Registrar  " });
+  assert.deepEqual(delegation, {
+    domain: "example.com", nameservers: names, previousNameservers: ["ns1.old.example", "NS2.old.example"],
+    registrar: "Example Registrar", where: "registrar-nameservers", next: "save-wait-preview",
+  });
+});
+
+test("missing or null previous values leave the delegation exactly as before", async () => {
+  const plain = { domain: "example.com", nameservers: names, where: "registrar-nameservers", next: "save-wait-preview" };
+  assert.deepEqual(await delegationFor({}), plain);
+  assert.deepEqual(await delegationFor({ original_name_servers: null, original_registrar: null }), plain);
+});
+
+test("a previous nameserver that is also assigned is never listed to remove", async () => {
+  const overlap = await delegationFor({ original_name_servers: ["NS1.DNS.EXAMPLE", "ns9.old.example", "ns9.old.example"] });
+  assert.deepEqual(overlap.previousNameservers, ["ns9.old.example"]);
+  const same = await delegationFor({ original_name_servers: ["ns1.dns.example", "ns2.dns.example"], original_registrar: "Example Registrar" });
+  assert.equal("previousNameservers" in same, false);
+  assert.equal(same.registrar, "Example Registrar");
+});
+
+test("malformed previous values are dropped, and the registrar is trimmed display text with a length cap", async () => {
+  const badList = [["ns1.old.example", "not a host name"], [], "ns1.old.example", [42], Array.from({ length: 21 }, (_, index) => `ns${index}.old.example`)];
+  for (const original_name_servers of badList) {
+    const delegation = await delegationFor({ original_name_servers, original_registrar: 7 });
+    assert.equal("previousNameservers" in delegation, false, JSON.stringify(original_name_servers));
+    assert.equal("registrar" in delegation, false);
+  }
+  assert.equal("registrar" in await delegationFor({ original_registrar: "   " }), false);
+  const noisy = await delegationFor({ original_registrar: `Line one\n\u202eLine\u0007 two ${"x".repeat(200)}` });
+  assert.equal(noisy.registrar.startsWith("Line one Line two x"), true);
+  assert.equal(noisy.registrar.length <= 80, true);
+  assert.equal(/[\p{Cc}\p{Cf}]/u.test(noisy.registrar), false);
+});
+
 test("the preview passes the external DNS record values and the attachment step through together", async () => {
   const domains = { ...domain, inventoryStatus: "complete" as const, dnsMode: "external", status: "not-attached",
     registrarRecords: [
