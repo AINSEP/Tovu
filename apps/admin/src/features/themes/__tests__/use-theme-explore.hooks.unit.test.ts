@@ -3058,6 +3058,21 @@ describe("useThemeExplore — switching files in the HTML view never shows the e
     expect(result.current.highlightedPath).toBe("pages/about.html");
   });
 
+  it("keeps edits made after a file switch starts when the read lands", async () => {
+    const port = createFakeThemeExplorePort({ files: TWO_PAGES, contents: TWO_CONTENTS });
+    const about = holdReads(port, "pages/about.html");
+    const { result } = renderHook(() => useThemeExplore({ themeId: "basic", dependencies: { port, t: (k) => k } }));
+    await waitFor(() => expect(result.current.source).toBe("<h1>Home</h1>"));
+    act(() => result.current.setView("html"));
+    act(() => result.current.select("pages/about.html"));
+    act(() => result.current.setSource("new draft"));
+    await act(async () => { about.release(); });
+    await waitFor(() => expect(result.current.highlightedPath).toBe("pages/index.html"));
+    expect(result.current.selected).toBe("pages/index.html");
+    expect(result.current.source).toBe("new draft");
+    expect(result.current.dirty).toBe(true);
+  });
+
   it("saves the file still open, never the incoming one, when Save lands while the next file's text is in flight", async () => {
     const port = createFakeThemeExplorePort({ files: TWO_PAGES, contents: TWO_CONTENTS });
     holdReads(port, "pages/about.html");
