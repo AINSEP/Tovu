@@ -17,7 +17,7 @@ function uploadAction({ deps }: { deps: MediaRouteDeps }, _optional: Record<stri
   let handler!: (req: Request, res: Response) => Promise<void>;
   const app = { post(_path: string, action: typeof handler) { handler = action; } } as unknown as Express;
   registerAdminMediaUploadRoute({ errors: routeErrors, app, deps });
-  return async () => {
+  return async (dataBase64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=") => {
     const result = { status: 200, body: {} as Record<string, unknown> };
     const res = {
       locals: { principal: { id: "test-principal" } },
@@ -28,7 +28,7 @@ function uploadAction({ deps }: { deps: MediaRouteDeps }, _optional: Record<stri
       params: { workspaceId: deps.workspaceId },
       body: {
         filename: "pixel.png", contentType: "image/png",
-        dataBase64: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+        dataBase64,
       },
     } as unknown as Request;
     await handler(req, res);
@@ -40,6 +40,7 @@ test("concurrent upload: a real SQLite slug race returns 409 with the exact conf
   const kernel = freshSqliteContentKernel();
   t.after(() => kernel.close());
   const repo = new SqlMediaRepo(kernel);
+  // Different PNG bytes let both requests reach the slug lookup under separate content-hash locks.
   // Both callers observe the same free slug before either saves it. The actual database
   // unique constraint decides the winner; no fake constraint error or module mock.
   const findBySlug = repo.findBySlug.bind(repo);
@@ -54,7 +55,9 @@ test("concurrent upload: a real SQLite slug race returns 409 with the exact conf
   };
   const base = createRouteDeps();
   const action = uploadAction({ deps: { ...base, mediaRepo: repo, authorize: async () => ({ allowed: true, reason: "matched" }) } });
-  const results = await Promise.all([action(), action()]);
+  const otherPixel = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNoAAAAggCBd81ytgAAAABJRU5ErkJggg==";
+  const results = await Promise.all([action(), action(otherPixel)]);
+  assert.equal(lookups, 2);
   assert.deepEqual(results.map((result) => result.status).sort(), [201, 409]);
   assert.deepEqual(results.find((result) => result.status === 409)?.body, {
     error: "slug 'pixel' is already used by another media asset in this workspace",
