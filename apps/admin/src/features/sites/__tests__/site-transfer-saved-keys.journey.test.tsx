@@ -24,23 +24,18 @@ function service({ matched = false, owner = true, seededOwner = owner, carriesKe
   let exported = false;
   let polled = false;
   let completed = false;
-  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
-    const path = String(url);
-    const body = init?.body instanceof Blob ? await init.body.text() : init?.body as string | undefined;
-    const method = init?.method ?? "GET";
-    calls.push({ path, method, body, credentials: init?.credentials });
-    if (path.endsWith("/auth/me")) return Response.json({ user: { id: "caller", username: "admin" } });
-    if (path.endsWith("/users")) return Response.json({ users: [{ principalId: "caller", isOwner: owner, canRename: !seededOwner }] });
-    if (path.endsWith("/static/options")) return Response.json({ activeThemeId: "", themes: [] });
+  function shareResponse({ path, method, body }: Call) {
     if (path.endsWith("/site-shares/share-1/password")) return revealFails
       ? Response.json({ code: "FORBIDDEN", message: "Only the owner can reveal passwords." }, { status: 403 })
       : Response.json({ password: archivePassword }, { headers: { "Cache-Control": "no-store" } });
     if (path.endsWith("/site-shares") && method === "POST") {
       if (!polled) { polled = true; return Response.json({ jobId: "job-1", phase: "preparing" }); }
       exported = true;
-      return Response.json({ ...share, hasEncryptedKeys: JSON.parse(body!).includeSavedKeys ?? calls.some(call => call.body === '{"includeSavedKeys":true}') });
+      return Response.json({ ...share, hasEncryptedKeys: JSON.parse(String(body)).includeSavedKeys ?? calls.some(call => call.body === '{"includeSavedKeys":true}') });
     }
     if (path.endsWith("/site-shares")) return Response.json({ shares: exported ? [share] : [] });
+  }
+  function importResponse(path: string) {
     if (path.endsWith("/site-imports/import-1/owner")) {
       completed = true;
       return Response.json({ ...pending, state: "ready", warnings: [omission, "Saved keys were left out: incorrect password."] });
@@ -48,6 +43,20 @@ function service({ matched = false, owner = true, seededOwner = owner, carriesKe
     if (path.endsWith("/site-imports")) return Response.json({ imports: completed
       ? [{ ...pending, state: "ready", warnings: [omission, "Saved keys were left out: incorrect password."] }]
       : [{ ...pending, hasEncryptedKeys: carriesKeys, ...(matched ? { matches: [{ siteId: "existing", name: "Copy" }], choices: ["update", "new"] } : {}) }] });
+  }
+  function accountResponse(path: string) {
+    if (path.endsWith("/auth/me")) return Response.json({ user: { id: "caller", username: "admin" } });
+    if (path.endsWith("/users")) return Response.json({ users: [{ principalId: "caller", isOwner: owner, canRename: !seededOwner }] });
+    if (path.endsWith("/static/options")) return Response.json({ activeThemeId: "", themes: [] });
+  }
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+    const path = String(url);
+    const body = init?.body instanceof Blob ? await init.body.text() : init?.body as string | undefined;
+    const method = init?.method ?? "GET";
+    const call = { path, method, body, credentials: init?.credentials };
+    calls.push(call);
+    const response = accountResponse(path) ?? shareResponse(call) ?? importResponse(path);
+    if (response) return response;
     throw new Error(`Unexpected HTTP request: ${method} ${path}`);
   });
   return calls;
