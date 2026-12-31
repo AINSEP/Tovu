@@ -1,3 +1,5 @@
+import { submitForm } from "../index.js";
+import type { DomainEvent } from "@jini-ai/core/contracts/events";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { InMemoryEventBus } from "@jini-ai/infra/events/memory-bus";
@@ -74,4 +76,56 @@ test("the same rule controls visibility and delivery without putting recipients 
   const html = renderWidgetIr(result.ir);
   assert.match(html, /name="topic"/);
   assert.doesNotMatch(html, /@example\.org/i);
+});
+
+async function notificationFixture(routed: boolean) {
+  const bus = new InMemoryEventBus();
+  const formDefinitionRepo = new InMemoryFormDefinitionRepo();
+  const formSubmissionRepo = new InMemoryFormSubmissionRepo();
+  const workspaceId = "w", formDefinitionId = "f", now = new Date(0).toISOString();
+  await formDefinitionRepo.create({ workspaceId, id: formDefinitionId, name: "Contact", slug: "contact",
+    fields: fields.map(field => ({ ...field, required: true })),
+    notify: routed ? notify : { enabled: true, recipients: notify.recipients },
+    status: "active", createdAt: now, updatedAt: now, version: 1 });
+  const jobs: DomainEvent<unknown>[] = [];
+  const sent: unknown[] = [];
+  const outbox = { enqueue: async (event: DomainEvent<unknown>) => { jobs.push(event); },
+    claimPending: async () => [], markDelivered: async () => {}, markFailed: async () => {} };
+  await registerFormNotifySubscriber({
+    ...notificationPorts({ bus, formDefinitionRepo, formSubmissionRepo }),
+    sender: { email: "forms@example.org" }, logger: { warn: () => {} }, outbox,
+    mailer: { send: async message => { sent.push(message); return { ok: true, providerMessageId: "mock", acceptedAt: now }; } },
+  });
+  return { bus, formDefinitionRepo, formSubmissionRepo, workspaceId, formDefinitionId, now, jobs, sent, outbox };
+}
+
+test("failed validation produces no submission or notification with or without routes", async () => {
+  for (const routed of [false, true]) {
+    const f = await notificationFixture(routed);
+    await assert.rejects(submitForm({ deps: {
+      crypto: globalThis.crypto, definitionRepo: f.formDefinitionRepo, submissionRepo: f.formSubmissionRepo,
+      clock: { nowMs: () => 1000 }, idGen: { newId: () => "id" }, bus: f.bus, outbox: f.outbox,
+      rateLimiter: { check: async () => ({ allowed: true }) },
+    }, input: { workspaceId: f.workspaceId, slug: "contact", body: {}, sourceIp: "127.0.0.1" } }), /validation|required|invalid/i);
+    const rows = await f.formSubmissionRepo.listByDefinition({ workspaceId: f.workspaceId, formDefinitionId: f.formDefinitionId, limit: 10 });
+    assert.deepEqual(rows.items, []);
+    assert.deepEqual(f.jobs, []);
+    assert.deepEqual(f.sent, []);
+  }
+});
+
+test("removing a submission before delivery suppresses queued and replayed mail with or without routes", async () => {
+  for (const routed of [false, true]) {
+    const { bus, workspaceId, formDefinitionId, now, jobs, sent, formSubmissionRepo } = await notificationFixture(routed);
+    const submissionId = "s";
+    const event = { id: "received", workspaceId, name: "form.submission.received", occurredAt: now,
+      payload: { workspaceId, formDefinitionId, submissionId } };
+    await formSubmissionRepo.create({ workspaceId, id: submissionId, formDefinitionId, data: { topic: "sales" }, sourceIp: null, submittedAt: now });
+    await bus.publish(event);
+    assert.deepEqual(jobs.map(job => job.id), ["forms:notify:s:" + (routed ? "sales" : "other") + "@example.org"]);
+    await formSubmissionRepo.hardDelete({ workspaceId, id: submissionId });
+    await bus.publish(event);
+    for (const job of jobs) await bus.publish(job);
+    assert.deepEqual(sent, []);
+  }
 });
