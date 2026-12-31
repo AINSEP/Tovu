@@ -163,7 +163,7 @@ export function registerAdminPublishTriggerRoute({ app, context, errors }: { app
     snapshot: () => getPublishRunSnapshot(),
     siteConsent: deps.siteConsent,
     consentUnavailable: () => deploymentRefusal({ problems: [{ code: 'CONSENT_UNAVAILABLE', message: 'Cookie consent readiness is unavailable. No publish was started.' }] }),
-    domainConfirmationText: "Review and confirm the exact domain changes through deployment_execute_static_publish in chat. This HTTP request cannot stand in for that human confirmation.",
+    domainConfirmationText: "Review and approve the exact domain changes in the assistant chat before publishing.",
     onBlocked: ({ principalId, reasonClass }) => {
       void deps.tracker.capture({ name: "site_publish_blocked", userId: principalId }, { properties: { reasonClass, source: "admin" } });
     },

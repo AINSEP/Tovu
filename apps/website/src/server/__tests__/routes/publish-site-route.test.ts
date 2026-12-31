@@ -267,7 +267,7 @@ test("publish-site: trigger starts a real run (202), and — with no GITHUB_TOKE
   const result = finalStatusBody.result as { ok: boolean; code?: string; message?: string };
   assert.equal(result.ok, false);
   assert.equal(result.code, "NO_CREDENTIALS_CONFIGURED");
-  assert.match(result.message ?? "", /GITHUB_TOKEN/);
+  assert.equal(result.message, "No publish key is configured. Add or choose a key in the Static Site tab.");
   // The whole polled body, serialized, must never carry anything token-shaped — this run never had
   // a token to leak, and this assertion is the proof of that, not an assumption.
   assert.doesNotMatch(JSON.stringify(finalStatusBody), /Bearer |ghp_|["']token["']?\s*:\s*["'][^"']{4,}/i);
@@ -973,16 +973,7 @@ test("publish-site: a trigger naming a credential this workspace does not own is
   const result = finalStatusBody.result as { ok: boolean; code?: string; message?: string };
   assert.equal(result.ok, false);
   assert.equal(result.code, "NO_CREDENTIALS_CONFIGURED");
-  // Jini 0.7.5's publish adapter appends the agent's key-picker guidance to every missing-credential reason.
-  assert.equal(
-    result.message,
-    "the selected publish credential is not available in this workspace — reload the Static Site tab and choose a connection again"
-      + " If no key is saved for this site, call credential_copy_from_project FIRST to choose from Shared Keys or keys saved on other sites;"
-      + " the picker includes 'Enter a new key'. Call credential_save directly only if credential_copy_from_project is unavailable."
-      + " Never ask the person to create a token before showing the picker."
-  );
-  // The discriminating half: without the id threaded through, this run would have gone looking for
-  // the provider's default and then the env var, and the message would name GITHUB_TOKEN instead.
+  assert.equal(result.message, "The selected publish key is unavailable. Reload the Static Site tab and choose a key again.");
   assert.doesNotMatch(result.message ?? "", /GITHUB_TOKEN/);
   assert.doesNotMatch(result.message ?? "", /cred-from-another-workspace/, "never echo caller-supplied input back into an error message");
 });
@@ -1160,7 +1151,7 @@ test('publish-site HTTP cannot substitute a request flag for exact human domain 
   assert.equal(response.status, 409);
   const body = await response.json() as { code: string; error: string };
   assert.equal(body.code, 'DOMAIN_CONFIRMATION_REQUIRED');
-  assert.match(body.error, /exact domain changes.*chat/);
+  assert.equal(body.error, 'Review and approve the exact domain changes in the assistant chat before publishing.');
 });
 
 

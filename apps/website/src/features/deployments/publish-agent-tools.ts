@@ -87,7 +87,9 @@ const GENERATE_BUCKET_HOSTING_SETUP_SCHEMA = {
 export const staticPublishAgentToolCatalog: AgentToolDefinition[] = [
   {
     name: "deployment_get_static_publish_status",
-    description: "Read a static-publish job's progress and final result. Pass the jobId returned by deployment_execute_static_publish, or executionId for an interrupted tool call; omit both to recover this site's most recent job after a lost response. Poll no more often than every 5 seconds. Read the job before retrying a timed-out publish; a public site's 200 may belong to an older deployment. Jobs survive call timeouts and are retained in this process for the last 20 completed publishes; a server restart loses these snapshots, so inspect the hosting dashboard then.",
+    description: "Read a static-publish job's progress and final result. Pass the jobId returned by deployment_execute_static_publish, or executionId for an interrupted tool call; omit both to recover this site's most recent job after a lost response. Poll no more often than every 5 seconds. Read the job before retrying a timed-out publish; a public site's 200 may belong to an older deployment. Jobs survive call timeouts and are retained in this process for the last 20 completed publishes; a server restart loses these snapshots, so inspect the hosting dashboard then. " +
+      "If no key is saved for this site, call credential_copy_from_project FIRST to choose from Shared Keys or keys saved on other sites. The picker includes 'Enter a new key'. Call credential_save directly only if credential_copy_from_project is unavailable. Never ask the person to create a token before showing the picker. " +
+      "If site files could not be exported, call deployment_diagnose_static_export for the full list.",
     sideEffects: "none",
     authorization: { permission: DEPLOYMENTS_READ_PERMISSION },
     inputSchema: { type: "object", additionalProperties: false, properties: { jobId: { type: "string", minLength: 1 }, executionId: { type: "string", minLength: 1 } } },
