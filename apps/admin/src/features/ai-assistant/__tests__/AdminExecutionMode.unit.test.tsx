@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ByokConfig, ExecutionConfig } from "@jini-ai/core/contracts/execution";
 
 import { AdminExecutionMode as RealAdminExecutionMode } from "../AiAssistant";
-import type { ComponentProps } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { useTovuExecutionPolicy } from "@/hooks/use-tovu-execution-policy.hooks";
 
 // These existing scenarios exercise a local host; runtime IO remains behind the policy seam.
@@ -373,5 +373,104 @@ describe("AdminExecutionMode — deployed site", () => {
       />,
     );
     expect(await screen.findByText("Local CLI is hidden on deployed sites for now. BYOK is used; your saved choice is unchanged.")).toHaveAttribute("role", "status");
+  });
+});
+
+describe("AdminExecutionMode — the two tabs and the Local CLI side", () => {
+  const mount = (execution: SettingsSlice<ExecutionConfig>, extra: { localCliFooter?: ReactNode } = {}) => render(
+    <AdminExecutionMode {...requiredAdminExecutionModeHooks}
+      useAdminExecutionModeHook={() => fakeExecutionModeController({ execution })}
+      useAdminExecutionCredentialHook={() => fakeAdminExecutionCredentialController()}
+      {...extra}
+    />,
+  );
+
+  it("has only the Local CLI and API key tabs", () => {
+    mount(makeSlice<ExecutionConfig>(DEFAULT_EXECUTION_CONFIG));
+    expect(screen.getAllByRole("tab").map(tab => tab.textContent)).toEqual([
+      expect.stringMatching(/^Local CLI/),
+      expect.stringMatching(/^API key/),
+    ]);
+  });
+
+  it("keeps the save line and the Local CLI controls off the API key tab while Local CLI is the saved mode", async () => {
+    // They belong to the Local CLI tab. They used to follow the saved mode, so they also showed on the other tab.
+    mount(
+      makeSlice<ExecutionConfig>({ ...DEFAULT_EXECUTION_CONFIG, mode: "local-cli" }, { saveState: { status: "saved" } }),
+      { localCliFooter: <p>CLI process controls</p> },
+    );
+    expect(screen.getByText("CLI process controls")).toBeInTheDocument();
+    expect(screen.getByText("Saved.", { selector: "p.assistant-save-line" })).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("tab", { name: /^API key/ }));
+    expect(screen.queryByText("CLI process controls")).not.toBeInTheDocument();
+    expect(screen.queryByText("Saved.")).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("tab", { name: /^Local CLI/ }));
+    expect(screen.getByText("CLI process controls")).toBeInTheDocument();
+  });
+
+  it("still shows both tabs when the saved settings failed to load", () => {
+    // A failed read falls back to the default settings with the error beside them (see `useSettingsSlice`),
+    // so the tabs render and nothing is stuck behind the loading line.
+    mount(makeSlice<ExecutionConfig>(DEFAULT_EXECUTION_CONFIG, { loadError: "Could not load saved settings." }));
+    expect(screen.getByText("Could not load saved settings.")).toBeInTheDocument();
+    expect(screen.getAllByRole("tab")).toHaveLength(2);
+  });
+
+  it("shows only the loading line, with no tabs, while the settings are still loading", () => {
+    mount({ ...makeSlice<ExecutionConfig>(DEFAULT_EXECUTION_CONFIG), value: null });
+    expect(screen.getByText("Loading execution settings…")).toBeInTheDocument();
+    expect(screen.queryByRole("tab")).not.toBeInTheDocument();
+  });
+});
+
+describe("AdminExecutionMode — paste-and-Connect and the Local CLI footer", () => {
+  const byokConfig: ExecutionConfig = { ...DEFAULT_EXECUTION_CONFIG, mode: "byok" };
+  const localCliConfig: ExecutionConfig = { ...DEFAULT_EXECUTION_CONFIG, mode: "local-cli" };
+  const footer = <p>CLI process controls</p>;
+
+  it.each([
+    ["byok", byokConfig, false],
+    ["local-cli", localCliConfig, true],
+  ] as const)("shows the Local CLI footer only on the Local CLI tab (%s)", (_mode, config, shown) => {
+    render(
+      <AdminExecutionMode {...requiredAdminExecutionModeHooks}
+        useAdminExecutionModeHook={() => fakeExecutionModeController({ execution: makeSlice<ExecutionConfig>(config) })}
+        useAdminExecutionCredentialHook={() => fakeAdminExecutionCredentialController()}
+        localCliFooter={footer}
+      />,
+    );
+    expect(screen.queryByText("CLI process controls") !== null).toBe(shown);
+  });
+
+  it("puts the key box and Connect on the API key tab, with the full form under Advanced", () => {
+    render(
+      <AdminExecutionMode {...requiredAdminExecutionModeHooks}
+        useAdminExecutionModeHook={() => fakeExecutionModeController({ execution: makeSlice<ExecutionConfig>(byokConfig) })}
+        useAdminExecutionCredentialHook={() => fakeAdminExecutionCredentialController()}
+      />,
+    );
+    expect(screen.getByLabelText("Paste your API key")).toHaveValue("");
+    expect(screen.getByRole("button", { name: "Connect" })).toBeDisabled();
+    expect(screen.getByText("Advanced").closest("details")).not.toHaveAttribute("open");
+  });
+
+  it("removes the key for the selected provider through the injected removal", async () => {
+    const removeAdminExecutionKeyFn = vi.fn(async () => {});
+    const config: ExecutionConfig = { ...byokConfig, byok: { ...byokConfig.byok, model: "chosen-model" } };
+    render(
+      <AdminExecutionMode {...requiredAdminExecutionModeHooks}
+        useAdminExecutionModeHook={() => fakeExecutionModeController({ execution: makeSlice<ExecutionConfig>(config) })}
+        useAdminExecutionCredentialHook={() => fakeAdminExecutionCredentialController({
+          stored: { isSet: true, masked: "••••0000", protocol: config.byok.protocol, providerId: config.byok.providerId,
+            baseUrl: config.byok.baseUrl, model: "chosen-model", maxTokens: null, updatedAt: null },
+        })}
+        removeAdminExecutionKeyFn={removeAdminExecutionKeyFn}
+      />,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Remove key" }));
+    await userEvent.click(screen.getByRole("button", { name: "Remove" }));
+    expect(removeAdminExecutionKeyFn).toHaveBeenCalledExactlyOnceWith({ providerId: config.byok.providerId });
   });
 });
