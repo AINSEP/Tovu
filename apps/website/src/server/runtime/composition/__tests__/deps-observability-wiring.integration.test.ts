@@ -280,7 +280,9 @@ test("a production route failure is saved with the code and the same reference r
   assert.doesNotMatch(found.row?.message ?? "", /fixture\.reader/);
 });
 
-test("production serves health checks when the failure record directory is read-only", async t => {
+test("production serves health checks when the failure record directory is read-only", {
+  skip: process.geteuid?.() === 0 && "Root can write through mode 0500, so this fixture cannot enforce read-only storage.",
+}, async t => {
   useProductionMode({ t });
   const deps = await siteDeps(t, {}, dir => {
     const folder = path.join(dir, "failure-records");

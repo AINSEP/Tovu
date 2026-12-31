@@ -1,3 +1,4 @@
+import { createDraft } from "../support/new-post.js";
 // Todo 11: original bug pins consolidated by area. Browser execution is pending.
 import { test } from "../support/bug-pin-fixtures.js";
 import { PUBLIC_URL as PIN_PUBLIC_URL } from "../support/bug-pin-fixtures.js";
@@ -29,14 +30,24 @@ async function answerUrlDialog(page: Page, { title, url }: { title: string; url:
   await expect(dialog).toHaveCount(0);
 }
 
-/** Wait for the real live-site navigation, not the iframe's initial about:blank document. */
-async function waitForLivePostFrame({ page, slug }: { page: Page; slug: string }, _options = {}): Promise<Frame> {
-  const liveUrl = new URL(`/${slug}`, page.url()).href;
-  const matches = (url: URL) => withoutPreviewRevision(url.href, page.url()) === liveUrl;
-  await expect.poll(() => page.frame({ url: matches }) !== null).toBe(true);
-  return page.frame({ url: matches })!;
+function savedPostPreviewUrl(page: Page, post: Awaited<ReturnType<typeof createDraft>>): string {
+  const preview = new URL(`/api/admin/v1/workspaces/workspace-local/posts/${post.id}/template-preview`, page.url());
+  preview.searchParams.set("templateChoice", "posts-default.html");
+  return preview.href;
 }
 
+/** Saved previews use the authenticated theme renderer so consent stays out of the opaque
+ * sandbox. Verify both the exact frame navigation and the independently served public slug. */
+async function savedPostFrame(page: Page, post: Awaited<ReturnType<typeof createDraft>>): Promise<Frame> {
+  const expected = savedPostPreviewUrl(page, post);
+  const matches = (url: URL) => withoutPreviewRevision(url.href, page.url()) === expected;
+  await expect.poll(() => page.frame({ url: matches }) !== null).toBe(true);
+  const live = await page.request.get(`${PIN_PUBLIC_URL}/${post.slug}`, { maxRedirects: 0 });
+  expect(live.status()).toBe(200);
+  const frame = page.frame({ url: matches })!;
+  await expect(frame.locator("body")).toBeVisible();
+  return frame;
+}
 
 // Preserve the retired configs' effective Chromium viewport (Desktop Chrome or browser default).
 // Nested test.use and explicit resizes still win.
@@ -47,9 +58,7 @@ test.describe("Bug pin: post-editor-autosave-teardown", () => {
 // Uses the post-editor config's real server and durable autosave endpoint.
 test("reload recovers the newest draft while an earlier autosave PUT is pending", async ({ page }) => {
   await loginAsAdmin(page);
-  await page.goto("/admin/posts");
-  await page.getByRole("button", { name: "New Post" }).click();
-  await expect(page).toHaveURL(/\/admin\/posts\/[^/]+$/);
+  await createDraft(page);
   const editorUrl = page.url();
   // aa4241019 / 8d93a65c9 intentionally route editors by slug; autosave still sends the UUID.
   // Resolve the persisted post before intercepting, otherwise the pending PUT is never held.
@@ -104,7 +113,7 @@ test("reload recovers the newest draft while an earlier autosave PUT is pending"
 
 // Migrated from post-editor-image-sizing.spec.ts; original pin intent and why comments follow.
 test.describe("Bug pin: post-editor-image-sizing", () => {
-const openFreshPost = createImageSizingOpenFreshPost();
+const openFreshPost = createDraft;
 const registerUploadedImageSizingTest = createImageSizingUploadedImageSizingTest({ openFreshPost });
 /** Absolute — `addStyleTag`'s `path` option resolves against `process.cwd()` at test-run time,
  *  which varies by how the suite is invoked; anchoring to `import.meta.dirname` (this file's own directory,
@@ -172,7 +181,7 @@ registerPublicPageImageTest({ openFreshPost });
 registerImageActionSpacingTest({ openFreshPost });
 });
 
-function registerImageActionSpacingTest({ openFreshPost }: { openFreshPost: ReturnType<typeof createImageSizingOpenFreshPost> }) {
+function registerImageActionSpacingTest({ openFreshPost }: { openFreshPost: typeof createDraft }) {
 
 test.describe("media image node — Replace/Remove button spacing (owner-reported, same dispatch)", () => {
   test.beforeEach(async ({ page }) => {
@@ -223,7 +232,7 @@ test.describe("media image node — Replace/Remove button spacing (owner-reporte
 });
 }
 
-function registerPublicPageImageTest({ openFreshPost }: { openFreshPost: ReturnType<typeof createImageSizingOpenFreshPost> }) {
+function registerPublicPageImageTest({ openFreshPost }: { openFreshPost: typeof createDraft }) {
 
 /**
  * Second owner-reported bug, same dispatch, next escalation (2026-08-12): "the actual image is not
@@ -361,7 +370,7 @@ test.describe("public theme — post body image sizing (the second bug this disp
 });
 }
 
-function createImageSizingLegacyImageSizingTest({ openFreshPost, API_BASE, WORKSPACE_ID, BIG_SVG_DATA_URI }: { openFreshPost: ReturnType<typeof createImageSizingOpenFreshPost>; API_BASE: string; WORKSPACE_ID: string; BIG_SVG_DATA_URI: string }) {
+function createImageSizingLegacyImageSizingTest({ openFreshPost, API_BASE, WORKSPACE_ID, BIG_SVG_DATA_URI }: { openFreshPost: typeof createDraft; API_BASE: string; WORKSPACE_ID: string; BIG_SVG_DATA_URI: string }) {
 
 return function registerLegacyImageSizingTest() {
   test.beforeEach(async ({ page }) => {
@@ -430,7 +439,7 @@ return function registerLegacyImageSizingTest() {
 }
 }
 
-function createImageSizingUploadedImageSizingTest({ openFreshPost }: { openFreshPost: ReturnType<typeof createImageSizingOpenFreshPost> }) {
+function createImageSizingUploadedImageSizingTest({ openFreshPost }: { openFreshPost: typeof createDraft }) {
 
 return function registerUploadedImageSizingTest() {
 
@@ -506,26 +515,12 @@ async function measureImage(locator: Locator) {
   });
 }
 
-function createImageSizingOpenFreshPost() {
-
-/** Copied (not imported) from `post-editor-preview-branches.spec.ts` — see that file's own header
- *  for why this directory duplicates small scenario setup instead of sharing it. */
-return async function openFreshPost(page: Page): Promise<{ id: string; slug: string }> {
-  await page.goto("/admin/posts");
-  await page.getByRole("button", { name: "New Post" }).click();
-  await expect(page).toHaveURL(/\/admin\/posts\/[^/]+$/);
-  const id = page.url().split("/").pop()!;
-  const slug = await page.getByLabel("URL slug").inputValue();
-  return { id, slug };
-}
-}
-
 // Migrated from post-editor-mention-preview-link.spec.ts; original pin intent and why comments follow.
 test.describe("Bug pin: post-editor-mention-preview-link", () => {
 const waitForPendingContentFrame = createMentionPreviewWaitForPendingContentFrame();
 const publishAndWaitForConfirmation = createMentionPreviewPublishAndWaitForConfirmation();
 const bodyParagraph = createMentionPreviewBodyParagraph();
-const openFreshPost = createMentionPreviewOpenFreshPost();
+const openFreshPost = createDraft;
 const registerMentionNavigationTest = createMentionPreviewMentionNavigationTest({ publishAndWaitForConfirmation, openFreshPost, bodyParagraph, waitForPendingContentFrame });
 
 test.describe("Post editor Preview tab — mention link regression (2026-08-12)", () => {
@@ -533,7 +528,7 @@ test.describe("Post editor Preview tab — mention link regression (2026-08-12)"
 });
 });
 
-function createMentionPreviewMentionNavigationTest({ publishAndWaitForConfirmation, openFreshPost, bodyParagraph, waitForPendingContentFrame }: { publishAndWaitForConfirmation: ReturnType<typeof createMentionPreviewPublishAndWaitForConfirmation>; openFreshPost: ReturnType<typeof createMentionPreviewOpenFreshPost>; bodyParagraph: ReturnType<typeof createMentionPreviewBodyParagraph>; waitForPendingContentFrame: ReturnType<typeof createMentionPreviewWaitForPendingContentFrame> }) {
+function createMentionPreviewMentionNavigationTest({ publishAndWaitForConfirmation, openFreshPost, bodyParagraph, waitForPendingContentFrame }: { publishAndWaitForConfirmation: ReturnType<typeof createMentionPreviewPublishAndWaitForConfirmation>; openFreshPost: typeof createDraft; bodyParagraph: ReturnType<typeof createMentionPreviewBodyParagraph>; waitForPendingContentFrame: ReturnType<typeof createMentionPreviewWaitForPendingContentFrame> }) {
 
 return function registerMentionNavigationTest() {
   test.beforeEach(async ({ page }) => {
@@ -544,9 +539,7 @@ return function registerMentionNavigationTest() {
     page,
   }) => {
     // Target post to mention.
-    await page.goto("/admin/posts");
-    await page.getByRole("button", { name: "New Post" }).click();
-    await expect(page).toHaveURL(/\/admin\/posts\/[^/]+$/);
+    await createDraft(page);
     await page.getByLabel("Title").fill("Mention Target");
     await publishAndWaitForConfirmation(page);
     // STALE PIN UPDATED: since `0e8ca8ac7` an untitled slug follows the title until first publish, so
@@ -556,7 +549,7 @@ return function registerMentionNavigationTest() {
     // Source post: publish once clean, then dirty its content (the owner's own repro shape — see
     // `post-editor-preview-branches.spec.ts` for why `contentDirty` on an already-published post is
     // exactly what routes the Preview tab into branch 3).
-    const { slug: sourceSlug } = await openFreshPost(page);
+    const source = await openFreshPost(page);
     await bodyParagraph(page).click();
     await page.keyboard.type("hello world");
     await publishAndWaitForConfirmation(page);
@@ -570,7 +563,7 @@ return function registerMentionNavigationTest() {
     // that way).
     await page.getByRole("tab", { name: "Preview" }).click();
     const siteOrigin = new URL(page.url()).origin;
-    const liveFrame = await waitForLivePostFrame({ page, slug: sourceSlug });
+    const liveFrame = await savedPostFrame(page, source);
     await liveFrame.locator("body").waitFor({ state: "attached" });
     const liveBodyBackground = await liveFrame.locator("body").evaluate((el) => getComputedStyle(el).backgroundColor);
 
@@ -646,7 +639,6 @@ return function bodyParagraph(page: Page) {
 }
 }
 
-function createMentionPreviewOpenFreshPost() {
 /**
  * @file Owner-reported bug (2026-08-12), with the owner's own exact repro evidence: clicking a
  * mention link "took me to this blank screen with this message in preview: 'The server is
@@ -675,20 +667,6 @@ function createMentionPreviewOpenFreshPost() {
  * being written up as the RED state this test started from.
  */
 
-
-
-/** Copied (not imported) from `post-editor-preview-branches.spec.ts` — see that file's own header
- *  for why this directory duplicates small scenario setup instead of sharing it. */
-return async function openFreshPost(page: Page): Promise<{ id: string; slug: string }> {
-  await page.goto("/admin/posts");
-  await page.getByRole("button", { name: "New Post" }).click();
-  await expect(page).toHaveURL(/\/admin\/posts\/[^/]+$/);
-  const id = page.url().split("/").pop()!;
-  const slug = await page.getByLabel("URL slug").inputValue();
-  return { id, slug };
-}
-}
-
 // Migrated from post-editor-open-redirect-link.spec.ts; original pin intent and why comments follow.
 test.describe("Bug pin: post-editor-open-redirect-link", () => {
 /**
@@ -713,15 +691,7 @@ test.describe("Bug pin: post-editor-open-redirect-link", () => {
 
  // must match playwright.post-editor.config.ts's API_PORT
 
-/** Copied from `post-editor-toolbar.spec.ts` — see that file's own header for why. */
-async function openFreshPost(page: Page): Promise<{ id: string; slug: string }> {
-  await page.goto("/admin/posts");
-  await page.getByRole("button", { name: "New Post" }).click();
-  await expect(page).toHaveURL(/\/admin\/posts\/[^/]+$/);
-  const id = page.url().split("/").pop()!;
-  const slug = await page.getByLabel("URL slug").inputValue();
-  return { id, slug };
-}
+const openFreshPost = createDraft;
 
 /** Copied from `post-editor-toolbar.spec.ts` — see that file's own header for why. */
 function bodyParagraph(page: Page) {
@@ -787,7 +757,7 @@ test.describe("Bug pin: post-editor-preview-branches", () => {
 const waitForPendingContentFrame = createPostPreviewWaitForPendingContentFrame();
 const publishAndWaitForConfirmation = createPostPreviewPublishAndWaitForConfirmation();
 const bodyParagraph = createPostPreviewBodyParagraph();
-const openFreshPost = createPostPreviewOpenFreshPost();
+const openFreshPost = createDraft;
 const readPublishedPostBackground = createPostPreviewReadPublishedPostBackground({ openFreshPost, bodyParagraph, publishAndWaitForConfirmation });
 const registerFormattedPostPreviewTest = createPostPreviewFormattedPostPreviewTest({ readPublishedPostBackground, bodyParagraph, waitForPendingContentFrame });
 const registerUntouchedDraftPreviewTest = createPostPreviewUntouchedDraftPreviewTest({ openFreshPost, waitForPendingContentFrame });
@@ -875,10 +845,10 @@ return function registerFormattedPostPreviewTest() {
 }
 }
 
-function createPostPreviewReadPublishedPostBackground({ openFreshPost, bodyParagraph, publishAndWaitForConfirmation }: { openFreshPost: ReturnType<typeof createPostPreviewOpenFreshPost>; bodyParagraph: ReturnType<typeof createPostPreviewBodyParagraph>; publishAndWaitForConfirmation: ReturnType<typeof createPostPreviewPublishAndWaitForConfirmation> }) {
+function createPostPreviewReadPublishedPostBackground({ openFreshPost, bodyParagraph, publishAndWaitForConfirmation }: { openFreshPost: typeof createDraft; bodyParagraph: ReturnType<typeof createPostPreviewBodyParagraph>; publishAndWaitForConfirmation: ReturnType<typeof createPostPreviewPublishAndWaitForConfirmation> }) {
 
 return async function readPublishedPostBackground(page: Page) {
-    const { slug } = await openFreshPost(page);
+    const post = await openFreshPost(page);
     await bodyParagraph(page).click();
     await page.keyboard.type("Sample text");
     await publishAndWaitForConfirmation(page);
@@ -886,15 +856,15 @@ return async function readPublishedPostBackground(page: Page) {
     // BEFORE state matches the owner's own report: it looked fine before he touched it. Also the
     // reference point for the theme-CSS-parity assertion below.
     await page.getByRole("tab", { name: "Preview" }).click();
-    expect(withoutPreviewRevision((await previewIframeState(page)).src, page.url())).toBe(new URL(`/${slug}`, page.url()).href);
-    const liveFrame = await waitForLivePostFrame({ page, slug });
+    const liveFrame = await savedPostFrame(page, post);
+    expect(withoutPreviewRevision((await previewIframeState(page)).src, page.url())).toBe(savedPostPreviewUrl(page, post));
     await liveFrame.locator("body").waitFor({ state: "attached" });
     const liveBodyBackground = await liveFrame.locator("body").evaluate((el) => getComputedStyle(el).backgroundColor);
     return { liveBodyBackground };
   }
 }
 
-function createPostPreviewUntouchedDraftPreviewTest({ openFreshPost, waitForPendingContentFrame }: { openFreshPost: ReturnType<typeof createPostPreviewOpenFreshPost>; waitForPendingContentFrame: ReturnType<typeof createPostPreviewWaitForPendingContentFrame> }) {
+function createPostPreviewUntouchedDraftPreviewTest({ openFreshPost, waitForPendingContentFrame }: { openFreshPost: typeof createDraft; waitForPendingContentFrame: ReturnType<typeof createPostPreviewWaitForPendingContentFrame> }) {
 
 return function registerUntouchedDraftPreviewTest() {
   test.beforeEach(async ({ page }) => {
@@ -940,7 +910,7 @@ return function registerUntouchedDraftPreviewTest() {
 }
 }
 
-function createPostPreviewDraftAndPublishedPreviewTests({ openFreshPost, bodyParagraph, waitForPendingContentFrame, publishAndWaitForConfirmation }: { openFreshPost: ReturnType<typeof createPostPreviewOpenFreshPost>; bodyParagraph: ReturnType<typeof createPostPreviewBodyParagraph>; waitForPendingContentFrame: ReturnType<typeof createPostPreviewWaitForPendingContentFrame>; publishAndWaitForConfirmation: ReturnType<typeof createPostPreviewPublishAndWaitForConfirmation> }) {
+function createPostPreviewDraftAndPublishedPreviewTests({ openFreshPost, bodyParagraph, waitForPendingContentFrame, publishAndWaitForConfirmation }: { openFreshPost: typeof createDraft; bodyParagraph: ReturnType<typeof createPostPreviewBodyParagraph>; waitForPendingContentFrame: ReturnType<typeof createPostPreviewWaitForPendingContentFrame>; publishAndWaitForConfirmation: ReturnType<typeof createPostPreviewPublishAndWaitForConfirmation> }) {
 
 return function registerDraftAndPublishedPreviewTests() {
 
@@ -971,20 +941,20 @@ return function registerDraftAndPublishedPreviewTests() {
     await expectNoPreviewNotice(page);
   });
 
-  test("INTENDED: a published, unedited post's Preview tab shows the real live site through an actual navigable iframe, with NO notice", async ({
+  test("INTENDED: a published, unedited post opens its saved theme preview in a navigable iframe without a draft notice", async ({
     page,
   }) => {
-    const { slug } = await openFreshPost(page);
+    const post = await openFreshPost(page);
     await bodyParagraph(page).click();
     await page.keyboard.type("Published body");
     await publishAndWaitForConfirmation(page);
 
     await page.getByRole("tab", { name: "Preview" }).click();
-    const { src, srcdoc } = await previewIframeState(page);
+    const { srcdoc } = await previewIframeState(page);
 
     expect(srcdoc, "a clean published post must not fall back to the raw sandbox").toBeNull();
-    expect(withoutPreviewRevision(src, page.url())).toBe(new URL(`/${slug}`, page.url()).href);
-    const liveFrame = await waitForLivePostFrame({ page, slug });
+    const liveFrame = await savedPostFrame(page, post);
+    expect(withoutPreviewRevision((await previewIframeState(page)).src, page.url())).toBe(savedPostPreviewUrl(page, post));
     await expect(liveFrame.locator("body")).toContainText("Published body");
 
     // `canShowLiveSite` renders NO notice element at all (`{canShowLiveSite ? null : (...)}`) — not
@@ -1056,7 +1026,6 @@ return function bodyParagraph(page: Page) {
 }
 }
 
-function createPostPreviewOpenFreshPost() {
 /**
  * @file The Posts editor's Preview tab (`PostEditor.tsx`'s `PostPreview`) — which of its THREE
  * branches renders, and whether the explanatory notice that is supposed to accompany the non-live
@@ -1128,27 +1097,11 @@ function createPostPreviewOpenFreshPost() {
  * alike) as tests. Each test below states which branch it targets.
  */
 
-
-
-/** Clicks "New Post", waits for the editor route, and returns the new post's id and slug. Copied
- *  (not imported) from `post-editor-toolbar.spec.ts` — small enough that duplicating it keeps this
- *  file readable on its own, matching this directory's own DAMP-over-shared-helper convention for
- *  scenario-adjacent setup (`test-design` skill: "avoid shared setup for the scenario logic itself"). */
-return async function openFreshPost(page: Page): Promise<{ id: string; slug: string }> {
-  await page.goto("/admin/posts");
-  await page.getByRole("button", { name: "New Post" }).click();
-  await expect(page).toHaveURL(/\/admin\/posts\/[^/]+$/);
-  const id = page.url().split("/").pop()!;
-  const slug = await page.getByLabel("URL slug").inputValue();
-  return { id, slug };
-}
-}
-
 // Migrated from post-editor-toolbar.spec.ts; original pin intent and why comments follow.
 test.describe("Bug pin: post-editor-toolbar", () => {
 const saveAndWaitForConfirmation = createToolbarSaveAndWaitForConfirmation();
 const bodyParagraph = createToolbarBodyParagraph();
-const openFreshPost = createToolbarOpenFreshPost();
+const openFreshPost = createDraft;
 /**
  * @file The Posts/Pages editor's TipTap formatting toolbar (`PostEditor.tsx`'s `Toolbar`), driven in
  * a real browser.
@@ -1253,7 +1206,7 @@ test.describe("Post editor toolbar — click-to-persisted-JSON contract", () => 
 });
 });
 
-function createToolbarTextMarkPersistenceTest({ openFreshPost, bodyParagraph, saveAndWaitForConfirmation, fetchBodyJson }: { openFreshPost: ReturnType<typeof createToolbarOpenFreshPost>; bodyParagraph: ReturnType<typeof createToolbarBodyParagraph>; saveAndWaitForConfirmation: ReturnType<typeof createToolbarSaveAndWaitForConfirmation>; fetchBodyJson: ReturnType<typeof createToolbarFetchBodyJson> }) {
+function createToolbarTextMarkPersistenceTest({ openFreshPost, bodyParagraph, saveAndWaitForConfirmation, fetchBodyJson }: { openFreshPost: typeof createDraft; bodyParagraph: ReturnType<typeof createToolbarBodyParagraph>; saveAndWaitForConfirmation: ReturnType<typeof createToolbarSaveAndWaitForConfirmation>; fetchBodyJson: ReturnType<typeof createToolbarFetchBodyJson> }) {
 
 return function registerTextMarkPersistenceTest() {
   test.beforeEach(async ({ page }) => {
@@ -1319,7 +1272,7 @@ return function registerTextMarkPersistenceTest() {
 }
 }
 
-function createToolbarHeadingPersistenceTest({ openFreshPost, bodyParagraph, saveAndWaitForConfirmation, fetchBodyJson }: { openFreshPost: ReturnType<typeof createToolbarOpenFreshPost>; bodyParagraph: ReturnType<typeof createToolbarBodyParagraph>; saveAndWaitForConfirmation: ReturnType<typeof createToolbarSaveAndWaitForConfirmation>; fetchBodyJson: ReturnType<typeof createToolbarFetchBodyJson> }) {
+function createToolbarHeadingPersistenceTest({ openFreshPost, bodyParagraph, saveAndWaitForConfirmation, fetchBodyJson }: { openFreshPost: typeof createDraft; bodyParagraph: ReturnType<typeof createToolbarBodyParagraph>; saveAndWaitForConfirmation: ReturnType<typeof createToolbarSaveAndWaitForConfirmation>; fetchBodyJson: ReturnType<typeof createToolbarFetchBodyJson> }) {
 
 return function registerHeadingPersistenceTest() {
 
@@ -1362,7 +1315,7 @@ return function registerHeadingPersistenceTest() {
 }
 }
 
-function createToolbarListAndBlockPersistenceTests({ openFreshPost, bodyParagraph, saveAndWaitForConfirmation, fetchBodyJson }: { openFreshPost: ReturnType<typeof createToolbarOpenFreshPost>; bodyParagraph: ReturnType<typeof createToolbarBodyParagraph>; saveAndWaitForConfirmation: ReturnType<typeof createToolbarSaveAndWaitForConfirmation>; fetchBodyJson: ReturnType<typeof createToolbarFetchBodyJson> }) {
+function createToolbarListAndBlockPersistenceTests({ openFreshPost, bodyParagraph, saveAndWaitForConfirmation, fetchBodyJson }: { openFreshPost: typeof createDraft; bodyParagraph: ReturnType<typeof createToolbarBodyParagraph>; saveAndWaitForConfirmation: ReturnType<typeof createToolbarSaveAndWaitForConfirmation>; fetchBodyJson: ReturnType<typeof createToolbarFetchBodyJson> }) {
 
 return function registerListAndBlockPersistenceTests() {
 
@@ -1418,7 +1371,7 @@ return function registerListAndBlockPersistenceTests() {
 }
 }
 
-function createToolbarDividerAlignmentAndPublishTests({ openFreshPost, bodyParagraph, saveAndWaitForConfirmation, fetchBodyJson }: { openFreshPost: ReturnType<typeof createToolbarOpenFreshPost>; bodyParagraph: ReturnType<typeof createToolbarBodyParagraph>; saveAndWaitForConfirmation: ReturnType<typeof createToolbarSaveAndWaitForConfirmation>; fetchBodyJson: ReturnType<typeof createToolbarFetchBodyJson> }) {
+function createToolbarDividerAlignmentAndPublishTests({ openFreshPost, bodyParagraph, saveAndWaitForConfirmation, fetchBodyJson }: { openFreshPost: typeof createDraft; bodyParagraph: ReturnType<typeof createToolbarBodyParagraph>; saveAndWaitForConfirmation: ReturnType<typeof createToolbarSaveAndWaitForConfirmation>; fetchBodyJson: ReturnType<typeof createToolbarFetchBodyJson> }) {
 
 return function registerDividerAlignmentAndPublishTests() {
 
@@ -1575,23 +1528,10 @@ return function bodyParagraph(page: Page) {
 }
 }
 
-function createToolbarOpenFreshPost() {
 
 // ---------------------------------------------------------------------------
 // Page-driving helpers
 // ---------------------------------------------------------------------------
-
-/** Clicks "New Post", waits for the editor route, and returns the new post's id (from the URL) and
- *  its auto-assigned slug (read off the slug field once the post has loaded). */
-return async function openFreshPost(page: Page): Promise<{ id: string; slug: string }> {
-  await page.goto("/admin/posts");
-  await page.getByRole("button", { name: "New Post" }).click();
-  await expect(page).toHaveURL(/\/admin\/posts\/[^/]+$/);
-  const id = page.url().split("/").pop()!;
-  const slug = await page.getByLabel("URL slug").inputValue();
-  return { id, slug };
-}
-}
 
 /** The first node of this type anywhere in the doc, or `null`. */
 function findNodeOfType(doc: DocNode, type: string): DocNode | null {
@@ -1636,7 +1576,7 @@ interface DocNode {
 test.describe("Bug pin: post-editor-youtube-preview", () => {
 const publishAndWaitForConfirmation = createYoutubePreviewPublishAndWaitForConfirmation();
 const bodyParagraph = createYoutubePreviewBodyParagraph();
-const openFreshPost = createYoutubePreviewOpenFreshPost();
+const openFreshPost = createDraft;
 const registerDraftYoutubePreviewTest = createYoutubePreviewDraftYoutubePreviewTest({ openFreshPost, bodyParagraph });
 
 test.describe("Post editor Preview tab — YouTube embed regression (2026-08-12)", () => {
@@ -1676,7 +1616,7 @@ test.describe("Post editor Preview tab — YouTube embed regression (2026-08-12)
 });
 });
 
-function createYoutubePreviewDraftYoutubePreviewTest({ openFreshPost, bodyParagraph }: { openFreshPost: ReturnType<typeof createYoutubePreviewOpenFreshPost>; bodyParagraph: ReturnType<typeof createYoutubePreviewBodyParagraph> }) {
+function createYoutubePreviewDraftYoutubePreviewTest({ openFreshPost, bodyParagraph }: { openFreshPost: typeof createDraft; bodyParagraph: ReturnType<typeof createYoutubePreviewBodyParagraph> }) {
 
 return function registerDraftYoutubePreviewTest() {
   test.beforeEach(async ({ page }) => {
@@ -1737,7 +1677,6 @@ return function bodyParagraph(page: Page) {
 }
 }
 
-function createYoutubePreviewOpenFreshPost() {
 /**
  * The historical raw sandboxed draft preview could not initialize YouTube storage. Drafts now
  * use a navigated server-rendered preview, as published pages do. f65fb186a deliberately sandboxes
@@ -1745,17 +1684,3 @@ function createYoutubePreviewOpenFreshPost() {
  * Exercise both current paths with a controlled embed response that requires origin storage,
  * avoiding external player traffic: blocked in the draft preview, ready on the public site.
  */
-
-
-
-/** Copied (not imported) from `post-editor-preview-branches.spec.ts` — see that file's own header
- *  for why this directory duplicates small scenario setup instead of sharing it. */
-return async function openFreshPost(page: Page): Promise<{ id: string; slug: string }> {
-  await page.goto("/admin/posts");
-  await page.getByRole("button", { name: "New Post" }).click();
-  await expect(page).toHaveURL(/\/admin\/posts\/[^/]+$/);
-  const id = page.url().split("/").pop()!;
-  const slug = await page.getByLabel("URL slug").inputValue();
-  return { id, slug };
-}
-}

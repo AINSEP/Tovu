@@ -1,3 +1,4 @@
+import { enableRegionWrites, readRegions } from "./post-regions.js";
 import { isRecord, ToolInputError, type ToolRegistration } from "@jini-ai/core";
 import { extractPostBodyPlainText } from "@jini-ai/cms/posts/search";
 import { bindPostTools } from "@jini-ai/cms/posts/tool-registrations";
@@ -11,7 +12,7 @@ export type PostToolDeps = PostToolRuntimeDeps & PostTemplateDeps;
 const postTools = bindPostTools<PostToolDeps>({ host: POST_TOOL_HOST });
 
 export const buildPostRegistrations: typeof postTools.buildPostRegistrations = (routeDeps, surfaces) =>
-  postTools.buildPostRegistrations(routeDeps, surfaces).map(withPageNotFoundNoun).map(withBoundedPostRead).map(withUpdateVersion);
+  enableRegionWrites(postTools.buildPostRegistrations(routeDeps, surfaces).map(withPageNotFoundNoun).map(withBoundedPostRead).map(withUpdateVersion));
 
 export const contributePostTools: typeof postTools.contributePostTools = () => ({
   ...postTools.contributePostTools(),
@@ -55,6 +56,7 @@ function withBoundedPostRead(registration: ToolRegistration, _optional = {}): To
         ...schema.value,
         properties: {
           ...properties.value,
+          region: { type: "string", description: "With a post id, use list to list block handles or pass one handle to read its block." },
           includeBody: {
             type: "boolean",
             description: "With an id, set true to return the full document even when large. Without an id, set true to include document bodies in the list.",
@@ -65,6 +67,7 @@ function withBoundedPostRead(registration: ToolRegistration, _optional = {}): To
     async handler(ctx, options) {
       const result = hintAtSavedPageHtml({ result: await handler(ctx, options) });
       const input = { value: ctx.input };
+      if (isRecord(input) && input.value.region !== undefined) return readRegions(result, input.value.region);
       if (isRecord(input) && input.value.includeBody === true) return result;
       return boundPostRead({ result });
     },
@@ -99,6 +102,6 @@ function boundPostRead({ result }: { result: unknown }, _optional = {}): unknown
   return {
     ...output.value,
     post: { ...metadata, excerpt, bodyBytes, bodyOmitted: true },
-    bodyReadHint: "Request includeBody: true with this id before making a full-document edit.",
+    bodyReadHint: "Use region=list to edit one block, or request includeBody: true with this id before making a full-document edit.",
   };
 }

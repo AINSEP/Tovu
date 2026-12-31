@@ -1,9 +1,11 @@
+import { stripTypeScriptTypes } from "node:module";
+import { tmpdir } from "node:os";
 import { pluginHostBinding } from "#src/features/plugin-runtime/host-binding";
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { validateManifest } from "@jini-ai/plugins/host";
 import {
@@ -66,4 +68,20 @@ test("runtime source: importModule never runs tier-2 plugin code in the server p
   await assert.rejects(CONTENT_ANALYZER_RUNTIME_SOURCE.importModule(), {
     message: "tier-2 plugin code never runs in the server process",
   });
+});
+
+test("disabled packaged analyzer needs no worker until its entry is requested", async t => {
+  const folder = mkdtempSync(path.join(tmpdir(), "analyzer-"));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const index = path.join(folder, "index.js");
+  const worker = path.join(folder, "plugin.js");
+  writeFileSync(path.join(folder, "package.json"), JSON.stringify({ type: "module" }));
+  writeFileSync(index, stripTypeScriptTypes(readFileSync(path.join(PLUGIN_DIR, "index.ts"), "utf8")));
+  const packaged: typeof import("../../index.js") = await import(pathToFileURL(index).href);
+  const source = packaged.CONTENT_ANALYZER_RUNTIME_SOURCE;
+  assert.equal(source.manifest.id, "content-analyzer");
+  assert.throws(() => source.entryPath, { code: "ENOENT" });
+  writeFileSync(worker, "export default {};");
+  assert.equal(source.entryPath, realpathSync(worker));
+  assert.equal(source.sourceDir, realpathSync(folder));
 });

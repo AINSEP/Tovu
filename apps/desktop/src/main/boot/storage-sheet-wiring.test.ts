@@ -62,6 +62,7 @@ const ledger = { ledger: true };
 let cliMode = "source";
 const desktopPartitions = { isManaged: () => true, readClaims: () => [], acquireSite: () => undefined };
 const wiring: StorageSheetWiring = {
+  runningLease: ({ dir }) => dir === "/sites/busy" ? { purpose: "maintenance" } : null,
   shellUrl, payloadRoot: "/payload", cliMode: () => cliMode as never,
   desktopReporter: { record: (input: unknown) => { records.push(input); return undefined; } } as never,
   storage: { desktopPartitions: desktopPartitions as never, desktopRetirement: { ledger } as never, cacheMeasure: (() => 0) as never },
@@ -155,4 +156,5 @@ test("a folder is live while this process has it open, else its transition, else
   assert.equal(fn(trash, "siteActivity")({ dir: "/sites/bakery" }), "live");
   assert.equal(fn(trash, "siteActivity")({ dir: "/sites/starting" }), "starting");
   assert.equal(fn(trash, "siteActivity")({ dir: "/sites/idle" }), "idle");
+  assert.deepEqual(fn(trash, "runningLease")({ dir: "/sites/busy" }), { purpose: "maintenance" });
 });

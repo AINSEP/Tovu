@@ -13,7 +13,8 @@ import type { FilesCopyToolDeps } from '@jini-ai/cms/asset-transfer/copy-tool';
 import { inspectWriteTarget, prepareFileWrites, writePreparedFiles, FsWriteInputError } from '@jini-ai/cms/fs-files/write-files';
 import { preparePickedFolderBatch } from '#src/features/fs-files/tool-registrations';
 import { resolveFsFilePath, listFsFiles } from '#src/features/fs-files/fs-files';
-import { readAssetSource, resolveAssetSource, readLocalFile } from '#src/features/asset-transfer/asset-sources';
+import { bindAuthorizedFiles } from '#src/features/fs-files/index';
+import { readAssetSource } from '#src/features/asset-transfer/asset-sources';
 import { nextAvailableFileName } from '@jini-ai/cms/themes/files/moves';
 import { FS_FILES_CUSTOM_ROOT_MANAGE_PERMISSION } from '@jini-ai/cms/fs-files/custom-root-permission';
 import { FsFilePathError } from '@jini-ai/platform/fs/guarded-reader';
@@ -32,9 +33,11 @@ export type AssetHostDeps = Omit<AssetToolDeps, "resolveImportedMediaUrls" | "as
 
 /** One asset-tool call's host port over `deps`. @complexity O(1) binding; each method as its owner. */
 export function bindAssetHost(deps: AssetHostDeps, _optional = {}): AssetHostPort<DiscoveredTheme> {
+  const findTheme = ({ themeId }: { themeId: string }) => findThemeOrThrow({ routeDeps: deps, themeId });
   return {
+    files: bindAuthorizedFiles({ routeDeps: deps, findTheme }),
     themeWritePermission: THEME_WRITE_PERMISSION,
-    findTheme: ({ themeId }) => findThemeOrThrow({ routeDeps: deps, themeId }),
+    findTheme,
     checkThemeWrite: ({ theme, relativePath }) => {
       assertThemeFileWritable({ theme, relativePath });
       resolveThemeFilePath({ themeDir: theme.dir, themesRoot: deps.themesDir, relativePath });
@@ -78,8 +81,8 @@ export function bindFilesCopyToolDeps(required: { deps: AssetToolDeps; videoImpo
     destination: bindAssetDestinationDeps({ deps }, { videoImport: required.videoImport }), refuseUnexpectedKeys,
     mediaVideoMaxBytes: VIDEO_UPLOAD_LIMIT_BYTES,
     source: {
-      readAsset: input => readAssetSource({ deps, ...input }, { prepareThemePhoto: true }), resolveFolder: input => resolveAssetSource({ deps, ...input }),
-      list: input => listFsFiles(input), readFile: input => readLocalFile(input),
+      readAsset: input => readAssetSource({ deps, ...input }, { prepareThemePhoto: true }), resolveFolder: deps.assetHost.files.resolveFolder,
+      list: input => listFsFiles(input), readFile: deps.assetHost.files.readFile,
       fetchUrl: ({ url, media, maxBytes }) => withCallerSafeEgressRefusal({ log: deps.mediaImportEgressRefusalLog ?? console.warn,
         work: () => fetchImage({ deps: { httpClient: deps.mediaImportHttpClient, plainHttpTestOrigins: deps.outboundTestOrigins }, url },
           media ? { policy: { ...MEDIA_IMPORT_POLICY, maxBytes } } : deps.assetHost.themeImportFetch) }, { toolId: 'files_copy' }),

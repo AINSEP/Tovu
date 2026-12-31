@@ -17,7 +17,7 @@ import { taxonomyMergeConfirmRoute } from "@jini-ai/cms/admin-http/routes/taxono
 import { taxonomyMergeExecuteRoute } from "@jini-ai/cms/admin-http/routes/taxonomy/merge-execute";
 import { taxonomyMergePlanRoute } from "@jini-ai/cms/admin-http/routes/taxonomy/merge-plan";
 import type { GatedMutationHooks } from "@jini-ai/core/gated-mutations";
-import { taxonomyRenameTermRoute } from "@jini-ai/cms/admin-http/routes/taxonomy/rename-term";
+import { termUpdateRoute } from "#src/features/taxonomy/move-term";
 import { buildConfirmOnlyHooks } from "#src/contracts/core/gated-mutations/composition";
 import { confirm, execute, plan } from "#src/contracts/core/gated-mutations/gateway";
 import { buildMergeTermHooks } from "#src/features/taxonomy/gated-hooks";
@@ -91,7 +91,7 @@ export const registerAdminTaxonomyCreateTermRoute: TaxonomyRouteRegistrar = ({ e
 
 export const registerAdminTaxonomyRenameTermRoute: TaxonomyRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
   mountAdminJsonRoute(
-    { errors, app, spec: taxonomyRenameTermRoute, deps: { ...taxonomyWriteDeps({ deps }), taxonomyRepo: deps.taxonomyRepo, termRepo: deps.termRepo } },
+    { errors, app, spec: termUpdateRoute, deps: { ...taxonomyWriteDeps({ deps }), taxonomyRepo: deps.taxonomyRepo, termRepo: deps.termRepo } },
     { authorization: "direct", failure: { operation: "routes/taxonomy/rename-term", code: "INTERNAL_ERROR" } },
   );
 };

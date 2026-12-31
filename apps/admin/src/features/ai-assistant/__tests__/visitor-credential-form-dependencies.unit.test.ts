@@ -1,3 +1,4 @@
+import { act, renderHook } from "@/__tests__/render-with-jini-kits";
 import { describe, expect, it, vi } from "vitest";
 
 import type { SiteAssistantCredential } from "@jini-ai/core/contracts/site/api-ai-assistant-api-types";
@@ -20,7 +21,7 @@ vi.mock("../api/ai-assistant-api", async (importOriginal) => {
   return { ...actual, aiAssistantApi: { ...actual.aiAssistantApi, getAssistantSiteCredential, setAssistantSiteCredential } };
 });
 
-const { createFakeVisitorCredentialFormPort, defaultVisitorCredentialFormPort } = await import("../hooks/visitor-credential-form-dependencies.hooks");
+const { createFakeVisitorCredentialFormPort, defaultVisitorCredentialFormPort, useWiredVisitorCredentialForm } = await import("../hooks/visitor-credential-form-dependencies.hooks");
 
 function credential(overrides: Partial<SiteAssistantCredential> = {}): SiteAssistantCredential {
   return { isSet: false, masked: null, provider: "google", baseUrl: null, model: null, updatedAt: null, ...overrides };
@@ -59,5 +60,39 @@ describe("createFakeVisitorCredentialFormPort", () => {
     const result = await port.setAssistantSiteCredential({ model: "gpt-5" });
     expect(result).toEqual({ data: credential({ model: "gpt-5", isSet: true }) });
     expect(port.current.isSet).toBe(true);
+  });
+});
+
+describe("useWiredVisitorCredentialForm", () => {
+  it("saves a typed key together with the provider and address the form shows", async () => {
+    getAssistantSiteCredential.mockResolvedValue({ data: credential() });
+    setAssistantSiteCredential.mockResolvedValue({ data: credential({ isSet: true }) });
+    const { result } = renderHook(() => useWiredVisitorCredentialForm());
+    await act(async () => {
+      await Promise.resolve();
+    });
+    act(() => result.current.editConfig({
+      ...result.current.config, protocol: "openai", baseUrl: "https://api.openai.com/v1", apiKey: "invented-visitor-key",
+    }));
+    await act(async () => {
+      await result.current.saveKey();
+    });
+    expect(setAssistantSiteCredential).toHaveBeenLastCalledWith(
+      { apiKey: "invented-visitor-key", provider: "openai", baseUrl: "https://api.openai.com/v1" },
+    );
+  });
+
+  it("leaves out an address that belongs to a different provider than the one shown", async () => {
+    getAssistantSiteCredential.mockResolvedValue({ data: credential({ isSet: true, updatedAt: "2026-01-01T00:00:00.000Z" }) });
+    setAssistantSiteCredential.mockResolvedValue({ data: credential({ isSet: true }) });
+    const { result } = renderHook(() => useWiredVisitorCredentialForm());
+    await act(async () => {
+      await Promise.resolve();
+    });
+    act(() => result.current.editConfig({ ...result.current.config, apiKey: "invented-visitor-key" }));
+    await act(async () => {
+      await result.current.saveKey();
+    });
+    expect(setAssistantSiteCredential).toHaveBeenLastCalledWith({ apiKey: "invented-visitor-key", provider: "google" });
   });
 });

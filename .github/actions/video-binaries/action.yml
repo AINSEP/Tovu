@@ -14,23 +14,26 @@ runs:
         restore-keys: apt-video-${{ runner.os }}-${{ runner.arch }}-
     - shell: bash
       run: |
+        video_tools_ready() {
+          nice -n 0 ffmpeg -version >/dev/null && ffprobe -version >/dev/null
+        }
+        if video_tools_ready; then exit 0; fi
         cache="$RUNNER_TEMP/apt-video"
         mkdir -p "$cache/partial"
         apt=(apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o DPkg::Lock::Timeout=60
           -o "Dir::Cache::Archives=$cache" -o APT::Keep-Downloaded-Packages=true)
-        status=1
         # A mirror can stall without failing. Each command is cut off so that a second attempt still
         # fits inside the caller's 10 minute step limit.
         for attempt in 1 2; do
-          if sudo timeout -k 10 90 "${apt[@]}" update && sudo timeout -k 10 180 "${apt[@]}" install -y coreutils ffmpeg; then
-            status=0
+          if sudo timeout -k 5 75 "${apt[@]}" update && sudo timeout -k 5 170 "${apt[@]}" install -y --no-install-recommends coreutils ffmpeg && video_tools_ready; then
             break
           fi
           echo "::warning::Video binary install attempt $attempt did not finish."
           # An install cut off part way leaves dpkg half configured.
-          sudo timeout -k 10 60 dpkg --configure -a || true
+          if [[ "$attempt" == 1 ]]; then sudo timeout -k 5 25 dpkg --configure -a || true; fi
         done
         # The cache step runs as the runner user and cannot read apt's root-only working files.
         sudo rm -rf "$cache/partial" "$cache/lock"
         sudo chown -R "$(id -u):$(id -g)" "$cache"
-        exit "$status"
+        # A failed mirror is tolerable only when the actual video tools work.
+        video_tools_ready

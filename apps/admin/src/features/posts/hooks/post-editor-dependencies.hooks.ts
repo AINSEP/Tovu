@@ -1,3 +1,4 @@
+import type { Clock } from "@jini-ai/core/primitives";
 import { getAdminDraftIdentity } from "@jini-ai/admin/shell/lib/admin-draft-identity";
 import type { AdminMedia } from "@jini-ai/core/contracts/site/cms-admin-media";
 import { mediaApi } from "@/features/media/api/media-api";
@@ -294,3 +295,16 @@ function createFakePostResources(
     },
   };
 }
+
+export interface PostEditorTiming {
+  clock: Clock;
+  schedule: (submit: () => void, delayMs: number) => () => void;
+}
+
+export const defaultPostEditorTiming: PostEditorTiming = {
+  clock: { nowMs: () => Date.now() },
+  schedule(submit, delayMs) {
+    const timer = setTimeout(submit, delayMs);
+    return () => clearTimeout(timer);
+  },
+};

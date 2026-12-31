@@ -6,6 +6,8 @@ argument-hint: "[new: theme id, tier static|templated|declarative, authored|comp
 
 # Tovu themes: make a new one, convert an existing static site, or match a reference site
 
+For each `toolId` below, call `execute_delegated_tool` with that ID and put the arguments in `input`. Use `describe_tool` to check the arguments first.
+
 The in-app assistant uses Tovu tools first; never substitute Bash or curl for a mapped tool.
 Framework shell/build examples apply only to an authorized coding-agent checkout
 or the operator's terminal. If a compiled build needs that environment, hand it off.
@@ -56,7 +58,7 @@ URL. Do not treat "the theme validated" as "the site works."
 ## Tools
 
 **Inventory first.** Before building or re-uploading, including after a handoff, list Library
-documents (`library_list`), Media (`content_read.media_asset`), and relevant
+documents (`library_list`), Media (`toolId:"content_read.media_asset"`), and relevant
 site files (`fs_list_files`, especially brand assets and handoff text). Reuse existing assets by slug.
 
 Map shell intents: theme list/read/search → theme_list_files / theme_read_file (find, startLine, lineCount); site/handoff/plugin text → fs_list_files / fs_read_file; page HTML/localhost routes → fetch_published_page (site path, never curl); picked-folder copies → files_copy; images → media_view_image; documents → library_list / library_read (text only; PDFs are download-only, so PDF inspection is a Tool gap).
@@ -72,7 +74,7 @@ read a source tree, `theme_duplicate` with `mode: "structure-only", activate: fa
 (it also returns each invalid theme's errors), `theme_set_page_published` to publish a page
 (Rule 4), and `theme_set_active` to switch the live site to a theme — Part B authorizes
 activation through its submitted choice; Parts A/C follow their activation guidance. Part C adds `web_fetch_page` (read the source's HTML and CSS), `web_screenshot_page`
-(see the source, and this site through any installed theme with `themeId`), `content_read.menu` (the header menu's id) and
+(see the source, and this site through any installed theme with `themeId`), `toolId:"content_read.menu"` (the header menu's id) and
 `media_import_from_url` (raster logos and images into the media library) and
 `theme_import_file_from_url` (a font or image file from a URL, saved into the theme folder). If you hit something those genuinely cannot do, say exactly what and why, and propose
 the tool **before** building it — do not build against an assumed API. A new tool needs a
@@ -256,7 +258,7 @@ no `limit` means 6). Older posts still exist at their own URLs, but no list link
 the list pages. So whenever you build or convert a theme's blog/news/archive list (or a home page
 that lists posts):
 
-1. Check how many posts the site has: `content_read.content_post` (it returns at most 200 per call; if it
+1. Check how many posts the site has: `toolId:"content_read.content_post"` (it returns at most 200 per call; if it
    returns the full 200, there are at least that many).
 2. If the count can exceed the marker's `limit` (assume it can on any site that is still
    publishing — a 24-post site is one post away), add `"paged":true` to the marker. The route then
@@ -366,7 +368,7 @@ for CSS. We only use it for the structure. Choose the design direction before wr
 1. **Pick the source.** Prefer `tovu-starter`, or an owner-named authored v2 static theme.
    `site_get_profile { sections: ["theme"] }` exposes the configured id and installed active row
    (the exact fields and unavailable/disabled cases are in C1). A bundled stock theme
-   (e.g. `tovu-starter`, the default for a new site) works too. `content_read.theme` gives the roster's ids.
+   (e.g. `tovu-starter`, the default for a new site) works too. `toolId:"content_read.theme"` gives the roster's ids.
 2. **Duplicate it:** `theme_duplicate { sourceThemeId, newName, mode: "structure-only", activate: false }`
    (add `newId` only if the owner asked for a specific folder id). It copies structure and assets,
    gives the copy its own `id`/`name`, resets `version` to `1.0.0`, records `lineage.from`, and
@@ -379,6 +381,10 @@ for CSS. We only use it for the structure. Choose the design direction before wr
    automatically (Rule 5). `valid` means it loads; `unstyled` means it still needs presentation.
    Replace the marked `css/theme.css` with fresh CSS to make it eligible for activation. Inspect
    every page through inactive previews and complete screenshot QA before presenting it.
+   For a theme with `plugins` in its manifest, call `theme_plan_bundle` before switching.
+   Each requirement has an `id` and a version `range`. Supply missing packages in `pluginSources` by id using a folder or ZIP source.
+   Review the plan and resolve conflicts before passing its `planId` and the same sources to `theme_set_active`.
+
 4. **Show it to the owner**. For a requested switch, call `theme_set_active { themeId }`.
    The tool checks **Ask before switching the site theme** (on by default) and displays a confirmation
    card when enabled. Report the previous theme id it returns so the switch can be undone.
@@ -498,8 +504,8 @@ Use an inactive theme copy and new Page drafts at free addresses. Leave previous
 ## Survey before you touch anything: pages, families, and cruft
 
 The survey is read-only and runs first: it writes nothing and asks nothing. Besides the source tree
-below, read this site's current homepage, menu and theme (`site_get_profile`, `content_read.content_post`,
-`content_read.menu`, `content_read.theme`) so the card can name the actual proposed changes.
+below, read this site's current homepage, menu and theme (`site_get_profile`, `toolId:"content_read.content_post"`,
+`toolId:"content_read.menu"`, `toolId:"content_read.theme"`) so the card can name the actual proposed changes.
 
 1. `fs_list_files` the source tree (or, working from a real filesystem checkout outside the
    product, list it directly). Bucket every file: `.html` → candidate pages, `.css`/`.js` →
@@ -575,7 +581,7 @@ half-converting something this procedure was never built for.
 ## Shared bootstrap — after the submitted card, before either branch writes
 
 Reuse C1's static-theme selection: read the active theme through `site_get_profile` and use
-`content_read.theme` to select a valid static scaffold when needed. If no valid static theme
+`toolId:"content_read.theme"` to select a valid static scaffold when needed. If no valid static theme
 is available, stop and report it; do not attempt writes into an undiscovered folder.
 Call `theme_duplicate { sourceThemeId: <selected id>, newName: "<Source> conversion", mode: "structure-only", activate: false }`
 and use its returned `themeId` for every subsequent theme import and write in B2 or B3. Check
@@ -752,7 +758,7 @@ missing.
    `themeDisabled` is true, the active id is null, or the active row is missing, invalid or another
    tier, select a valid static theme from the roster instead. If the section is `"forbidden"` or
    `"unavailable"`, report that the active theme could not be read; do not guess which one is active.
-   `content_read.theme` returns `{ themes: [...] }`, a roster, not the active id; use it to choose
+   `execute_delegated_tool({toolId:"content_read.theme", input:{}})` returns `{ themes: [...] }`, a roster, not the active id; use it to choose
    a valid static scaffold when needed. If none is available, use Part A's from-scratch path.
    Duplicate the selected theme with
    `theme_duplicate { sourceThemeId: <selected id>, newName: "<Source> match", mode: "structure-only", activate: false }`.
@@ -826,7 +832,7 @@ Role → token (names the themes and the page-HTML contract use; do not invent o
    - Logo: SVG → `web_fetch_page` `format: "raw"` → `theme_write_file` `assets/logo.svg`;
      raster → `media_import_from_url` → media embed by slug (Assets section); text wordmark → markup + CSS.
    - Menu: `<nav class="main-nav" data-embed-config='{"type":"menu","id":"<menu id>","variant":"tree"}'>`
-     with the imported menu's id (`content_read.menu`). A static theme resolves a menu by the
+     with the imported menu's id (`toolId:"content_read.menu"`). A static theme resolves a menu by the
      marker's id; `menus_assign_location` does not place a menu in a static theme.
    - CTA: `<a class="btn btn-solid nav-cta" href="<source CTA href>">label</a>`, styled like the
      source button.

@@ -250,13 +250,12 @@
   },
   "taxonomy_rename_term": {
     "id": "taxonomy_rename_term",
-    "description": "Change the displayed name of an existing tag or category.\nUse when: You need to fix a typo or relabel a term already in use.\nDon't use when: You need to combine two terms. Use taxonomy_plan_merge_term first.\nArguments: Get the term id from taxonomy_list or taxonomy_get_term.\nReturns: Read term for the new name and saved details.\nSide effects: Changes the name while keeping the id, group, parent, and assignments.\nFails when: The term is missing, the name is invalid, or you lack permission.",
+    "description": "Rename a term with newName, move it with parentId, or do both. Use null for the top level.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "termId",
-        "newName"
+        "termId"
       ],
       "properties": {
         "termId": {
@@ -268,6 +267,13 @@
           "type": "string",
           "minLength": 1,
           "description": "The term's new name."
+        },
+        "parentId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Parent in the same taxonomy, or null for no parent."
         }
       }
     },

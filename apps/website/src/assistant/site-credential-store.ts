@@ -6,6 +6,7 @@ import type { SecretSealerPort } from "@jini-ai/integrations/secrets";
 import type { CredentialTokenHint } from "@jini-ai/core/contracts/site/secrets-credential-token";
 import { assistantVaultContext, assistantVaultRepo, createAssistantVault, readAssistantVault, writeAssistantVault } from "./assistant-vault.js";
 import { credentialViewFields } from './credential-store-fields.js';
+import { bindKeyDestination, keptKeyDestination, nextBaseUrl } from './credential-destination.js';
 
 /** The site visitor assistant owns this feature contract. Jini owns vault persistence and
  * JSON sealing. Omitted keys preserve envelopes; clearing retains settings. Legacy AAD is opened
@@ -45,6 +46,8 @@ export interface SiteAssistantCredentialView {
   baseUrl: string | null;
   model: string | null;
   updatedAt: ISODateTime | null;
+  /** Set only while a saved key is kept for a provider or address other than the current one. */
+  savedKeyFor?: string;
 }
 
 function toView({ record, tokenHint = null }: { record: VaultRecord | null; tokenHint?: CredentialTokenHint | null }, _options = {}): SiteAssistantCredentialView {
@@ -52,10 +55,16 @@ function toView({ record, tokenHint = null }: { record: VaultRecord | null; toke
     baseUrl: record?.meta.baseUrl as string | null ?? null, model: record?.meta.model as string | null ?? null };
 }
 
-function siteMetadata({ input, existing }: { input: SetSiteAssistantCredentialInput; existing: VaultRecord | null }, _options = {}) {
+function siteSettings({ input, existing }: { input: SetSiteAssistantCredentialInput; existing: VaultRecord | null }, _options = {}) {
   const meta = existing?.meta;
-  return { ...meta, baseUrl: input.baseUrl ?? meta?.baseUrl ?? null,
-    model: input.model ?? meta?.model ?? null };
+  const current = { provider: existing?.provider ?? "google", baseUrl: meta?.baseUrl as string | null ?? null };
+  const provider = input.provider ?? current.provider;
+  const hasNewKey = input.apiKey !== undefined;
+  const baseUrl = nextBaseUrl({ requested: input.baseUrl, provider, current, kept: keptKeyDestination({ meta }), hasNewKey, isFirstSave: existing === null });
+  return { provider, meta: bindKeyDestination({
+    meta: { ...meta, baseUrl, model: input.model ?? meta?.model ?? null },
+    existing, current, next: { provider, baseUrl }, hasNewKey,
+  }) };
 }
 
 interface SiteAssistantCredentialReadDeps { repo: SiteAssistantCredentialRepoPort; sealer?: SecretSealerPort; }
@@ -118,17 +127,15 @@ function assertValidSetSiteAssistantCredentialInput(input: SetSiteAssistantCrede
 }
 
 /** Validate in the feature, then delegate sealing and CAS to Jini. A settings-only provider move
- * preserves identity, envelope and hints without deriving a key or resealing. The response may open its snapshot for a safe hint.
+ * preserves identity, envelope and hints without deriving a key or resealing; the key is only used
+ * again where it was saved for. The response may open its snapshot for a safe hint.
  * @complexity Constant singleton/identity reads and one CAS write, O(payload size) sealing. */
 export async function setSiteAssistantCredential(deps: SiteAssistantCredentialWriteDeps, input: SetSiteAssistantCredentialInput): Promise<SiteAssistantCredentialView> {
   assertValidSetSiteAssistantCredentialInput(input);
   const { record, tokenHint } = await writeAssistantVault({
     deps, context: assistantVaultContext({ workspaceId: input.workspaceId, kind: "site-assistant" }), apiKey: input.apiKey,
     unconfigured: ({ detail }) => new SiteAssistantSecretStoreUnconfiguredError(`site assistant secret store is unconfigured: ${detail}`),
-    settings: ({ existing }) => ({
-      provider: input.provider ?? existing?.provider ?? "google",
-      meta: siteMetadata({ input, existing }),
-    }),
+    settings: ({ existing }) => siteSettings({ input, existing }),
   });
   return toView({ record, tokenHint });
 }
@@ -157,6 +164,7 @@ export async function resolveSiteAssistantApiKey(
     const opened = await createAssistantVault({ ...deps, repo: assistantVaultRepo({ repo: deps.repo }), context }).findOne(context);
     if (typeof opened?.payload?.apiKey !== "string") return null;
     const { summary, payload } = opened;
+    if (keptKeyDestination({ meta: summary.meta })) return null;
     return { apiKey: payload!.apiKey as string, provider: summary.provider!, baseUrl: summary.meta.baseUrl as string | null,
       model: summary.meta.model as string | null, };
   } catch (error) { onDecryptFailure({ error }); return null; }

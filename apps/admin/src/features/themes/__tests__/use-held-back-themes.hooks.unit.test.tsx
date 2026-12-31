@@ -63,7 +63,7 @@ describe("heldBackFailure — code to plain words", () => {
 
   it("an unexpected failure without a reference is just the message; a non-Error uses the fallback", () => {
     expect(heldBackFailure({ error: heldBackApiError({ status: 500, code: "X", message: "boom" }), fallbackKey: "failed to restore theme", t: identity })).toMatchObject({ message: "boom", report: null });
-    expect(heldBackFailure({ error: "nope", fallbackKey: "failed to check theme", t: identity }).message).toBe("failed to check theme");
+    expect(heldBackFailure({ error: "nope", fallbackKey: "failed to check theme", t: identity }).message).toBe("The theme check did not finish. No details were returned. Check your connection to the site.");
   });
 });
 

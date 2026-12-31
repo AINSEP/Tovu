@@ -148,7 +148,7 @@ test("a latched failure retains its code while exposing the current readiness re
       details: { failure: {
         message: "The assistant stopped unexpectedly.",
         action: "Restart the site. If it fails again, copy the error ID and report the problem.",
-        step: "Start the assistant", cause: "The error ID identifies the server report.",
+        errorId: "ERR-0000-0000-0000-0000", step: "Start the assistant", cause: "The error ID identifies the server report.",
       } },
     });
   } finally { clearAssistantDaemonFailure(); }
