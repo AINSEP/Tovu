@@ -812,7 +812,11 @@ function attachAdminPageBridge(
     headers: () => ({ "x-frontend-tab-id": adminFrontendTabId }),
     // EventSource cannot send custom headers; its authenticated stream carries the same tab id.
     // Keep the resume proof in headers and the tab identifier available to the stream route.
-    openStream: (args) => openStream({ ...args, url: `${args.url}&tabId=${encodeURIComponent(adminFrontendTabId)}` }, { ports: adminBrowserStreamPorts() }),
+    openStream: (args) => openStream({ ...args, url: `${args.url}&tabId=${encodeURIComponent(adminFrontendTabId)}` }, {
+      ports: adminBrowserStreamPorts(),
+      // A browser refuses `fetch` called as another object's method, so hand over a plain function.
+      fetch: (input, init) => globalThis.fetch(input, init),
+    }),
   }, {
     page: createDriverPagePort({ driver: pageDriver }),
     preparePageInput: ({ action }) => verifyAdminPageAction({ root, action, input: pageNavigation.preparePageInput({ action }) }),
