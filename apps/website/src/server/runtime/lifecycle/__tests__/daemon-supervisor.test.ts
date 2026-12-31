@@ -1,3 +1,7 @@
+import type { Response } from "express";
+import { createFixedClock } from "@jini-ai/core/errors/testing";
+import { createComposedIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
+import { respondIfDaemonKnownFailed } from "../../composition/modules/assistant-daemon-client.js";
 import assert from "node:assert/strict";
 import os from "node:os";
 import path from "node:path";
@@ -221,6 +225,23 @@ test("the crash-loop cap trips after the configured number of failures and latch
   const entry = getReadinessSnapshot().modules.find((m) => m.name === "assistant-daemon");
   const latchedReason = entry?.lifecycle.status === "failed" ? entry.lifecycle.reasonCode : undefined;
   assert.match(latchedReason ?? "", /^gave up after 2 attempts in 60s:/, "the give-up reason must be distinct from a generic crash message");
+  const { reporter } = createComposedIncidentReporter({ clock: createFixedClock({ iso: "2026-01-01T00:00:00.000Z" }) });
+  const responses: unknown[] = [];
+  for (let poll = 0; poll < 3; poll++) {
+    const res = {
+      locals: { principal: { id: "owner" } },
+      status(code: number) { assert.equal(code, 503); return this; },
+      json(body: unknown) { responses.push(body); },
+    } as unknown as Response;
+    assert.equal(respondIfDaemonKnownFailed(res, { reporter }), true);
+  }
+  assert.deepEqual(responses, Array(3).fill(responses[0]));
+  const incident = responses[0] as { errorId: string; details: { failure: { errorId: string; message: string; action: string } } };
+  assert.ok(incident.errorId);
+  assert.equal(incident.details.failure.errorId, incident.errorId);
+  assert.equal(incident.details.failure.message, "The assistant keeps stopping while it starts.");
+  assert.equal(incident.details.failure.action, "Copy the error ID and report the problem.");
+  assert.doesNotMatch(JSON.stringify(incident), /restart/i);
 });
 
 test("the manual restart seam spawns a fresh daemon even after the crash-loop cap has tripped", async () => {
