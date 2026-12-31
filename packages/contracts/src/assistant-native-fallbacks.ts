@@ -1,18 +1,36 @@
 import { fillNativePermissions, projectNativePermissions } from "@jini-ai/agent-runtime/native-permissions";
-import { CLI_CAPABILITY_KEYS, type AssistantCliCapability, type AssistantCliPermissions } from "./assistant-subagents-policy.js";
+import { CLI_CAPABILITY_KEYS, PERSONAL_MCP_CAPABILITY, type AssistantCliCapability, type AssistantCliPermissions } from "./assistant-subagents-policy.js";
 import { CORE_HOST_SIGNAL_FALLBACK, evaluateHostSignals, type HostSignalOptions } from "./host-signals.js";
 
-/** The master supplies every default, personal MCP included: owner decision 2026-11-10
- * ("defaulted to yes"; it can be turned off in chat settings) supersedes the 2026-10-23
- * explicit-grant rule. Hosted, visitor and non-owner runs stay off through
- * resolveAssistantCliPermissions, which forces the master off before this projection.
+/** The master supplies every owner switch's default. Personal MCP servers are always off (owner
+ * 2026-12-30, replacing the 2026-11-10 default-on rule): the key is written as an explicit false,
+ * because the CLI runtime treats a missing value as on. Hosted, visitor and non-owner runs stay off
+ * through resolveAssistantCliPermissions, which forces the master off before this projection.
  * @param required - The master default and any explicit per-capability owner choices.
  * @returns A fresh, fixed-size permissions snapshot; pure, with no I/O or errors.
- * @complexity O(1) time/space for the fixed capability list.
- * @example assistantCliPermissions({ enabled: true, capabilities: { userMcp: true } }); */
+ * @complexity O(a) time/space for a per-agent entries; the capability list is fixed.
+ * @example assistantCliPermissions({ enabled: true, capabilities: { shell: false } }); */
 export function assistantCliPermissions(required: { enabled: boolean; capabilities?: Partial<Record<AssistantCliCapability, boolean>>; byAgent?: AssistantCliPermissions["byAgent"] }, _optional = {}): AssistantCliPermissions {
   const filled = fillNativePermissions({ capabilityKeys: CLI_CAPABILITY_KEYS, enabled: required.enabled, ...(required.capabilities === undefined ? {} : { capabilities: required.capabilities }) });
-  return { ...(required.byAgent ? { byAgent: required.byAgent } : {}), ...filled };
+  return withoutPersonalMcp({ ...(required.byAgent ? { byAgent: required.byAgent } : {}), ...filled });
+}
+
+/** Saved settings from before 2026-12-30 may still say personal MCP is on, at site level or for one
+ * agent. Every snapshot passes through here, so no saved value, default or per-agent entry can turn it
+ * back on. Pure, O(a) for a per-agent entries. */
+function withoutPersonalMcp(permissions: AssistantCliPermissions): AssistantCliPermissions {
+  const capabilities = { ...permissions.capabilities, [PERSONAL_MCP_CAPABILITY]: false };
+  if (!permissions.byAgent) return { enabled: permissions.enabled, capabilities };
+  // Keep the caller's per-agent map as is when nothing in it names personal MCP servers.
+  if (!Object.values(permissions.byAgent).some(entry => entry.capabilities && PERSONAL_MCP_CAPABILITY in entry.capabilities)) {
+    return { byAgent: permissions.byAgent, enabled: permissions.enabled, capabilities };
+  }
+  const byAgent = Object.fromEntries(Object.entries(permissions.byAgent).map(([agentId, entry]) => {
+    if (!entry.capabilities || !(PERSONAL_MCP_CAPABILITY in entry.capabilities)) return [agentId, entry];
+    const { [PERSONAL_MCP_CAPABILITY]: _dropped, ...rest } = entry.capabilities;
+    return [agentId, { ...entry, capabilities: rest }];
+  }));
+  return { byAgent, enabled: permissions.enabled, capabilities };
 }
 
 /** Product policy shared by the site daemon and Electron host. No I/O or framework imports. */
@@ -71,6 +89,7 @@ export const resolveAssistantNativeFallbacks = resolveFullCliAccess;
 
 /** Apply the structural owner/host gate before projecting any persisted per-capability choice.
  * The master is a default, not a second veto: individual toggles can be turned back on below it.
+ * Personal MCP servers stay off whatever was saved, for every agent.
  * The host supplies matched facts so the projection shares the launch's host decision.
  * @complexity O(1), a fixed number of permissions. No I/O.
  */
@@ -79,7 +98,7 @@ export function resolveAssistantCliPermissions(required: {
 }, optional: HostSignalOptions = {}): AssistantCliPermissions {
   if (!resolveFullCliAccess({ isOwner: required.isOwner, env: required.env }, optional)) return assistantCliPermissions({ enabled: false });
   const { enabled, capabilities } = projectNativePermissions({ settings: required.settings, capabilityKeys: CLI_CAPABILITY_KEYS, ...(required.agentId === undefined ? {} : { agentId: required.agentId }) });
-  return { ...(required.settings.byAgent ? { byAgent: required.settings.byAgent } : {}), enabled, capabilities };
+  return withoutPersonalMcp({ ...(required.settings.byAgent ? { byAgent: required.settings.byAgent } : {}), enabled, capabilities });
 }
 
 /** Locked run policy (SEC-assistant-env-isolation-2026-09-07 Finding 2).

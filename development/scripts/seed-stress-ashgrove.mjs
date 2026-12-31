@@ -323,16 +323,13 @@ const ALL = ["core", "a1", "a2", "a3", "a4", "c4", "a7", "c9"]; // a6 (restore p
 async function assertStressPermissionsOff({ api }, _options = {}) {
   const { json: settings } = await api.call("GET", "/system/assistant-full-cli");
   // Permissions are projected off for non-owners regardless of the stored site settings.
-  if (settings?.canEdit !== true || typeof settings.enabled !== "boolean" || typeof settings.capabilities?.userMcp !== "boolean") {
+  if (settings?.canEdit !== true || typeof settings.enabled !== "boolean") {
     throw new Error("Could not verify the site owner's assistant permissions. Open AI Assistant settings as the site owner and try again.");
   }
   // An agent-specific grant can still turn access on after the site's defaults are off.
   const overrides = Object.values(settings.byAgent ?? {});
   if (settings.enabled || overrides.some((agent) => agent.enabled === true)) {
     throw new Error("Turn off Full CLI access in AI Assistant settings, then rerun the seed.");
-  }
-  if (settings.capabilities.userMcp || overrides.some((agent) => agent.capabilities?.userMcp === true)) {
-    throw new Error("Turn off personal MCP servers in AI Assistant settings, then rerun the seed.");
   }
 }
 

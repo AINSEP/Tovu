@@ -148,7 +148,7 @@ async function launchOwnerRun(approvals: ReturnType<typeof createSiteCliApproval
   const executor = createAgentExecutor({ lifecycle, hostEnv: {}, runtime, agentRuntime }, approvals);
   const { run } = await lifecycle.start({ contextRef: "owner" });
   const failure = await executor.run({ runId: run.id, agentId: "claude", prompt: "tidy up", cwd: process.cwd() },
-    { cliParity: true, nativeToolAccess: true, nativeCapabilities: { userMcp: true } })
+    { cliParity: true, nativeToolAccess: true, nativeCapabilities: { userMcp: false } })
     .then(() => null, (error: unknown) => error as Error);
   if (spawns > 0) { child.emit("close", 0, null); await lifecycle.waitForTerminal({ runId: run.id }); }
   return { spawns, failure };

@@ -75,7 +75,7 @@ test("desktop turn access defaults on locally and passes host exclusions to the 
     parityEnv,
   });
   assert.equal(access.parityEnv, parityEnv);
-  assert.equal(access.nativeCapabilities.userMcp, true, 'personal MCP defaults ON for the local owner (2026-11-10)');
+  assert.equal(access.nativeCapabilities.userMcp, false, 'personal MCP servers stay off for the local owner too (2026-12-30)');
   assert.equal(loginReads, 1);
 });
 
@@ -172,9 +172,10 @@ test("desktop turn access propagates a login environment read failure", async ()
   }), error => error === failure);
 });
 
-test("the same owner settings project per-provider connector consent and login env", async () => {
+test("the same owner settings project per-provider login env, and personal MCP servers stay off for every provider", async () => {
   const settings = assistantCliPermissions({ enabled: true, byAgent: {
     codex: { capabilities: { userMcp: false, loginEnvironment: false } },
+    // A per-agent personal MCP grant saved before 2026-12-30 is ignored.
     antigravity: { capabilities: { userMcp: true, loginEnvironment: true } },
   } });
   let reads = 0;
@@ -185,7 +186,7 @@ test("the same owner settings project per-provider connector consent and login e
   for (const [agentId, allowed] of [["codex", false], ["antigravity", true]] as const) {
     const required = { agentId, addressee: null, hostEnv: {} };
     const access = await readAccess(required, options);
-    assert.equal(access.nativeCapabilities.userMcp, allowed);
+    assert.equal(access.nativeCapabilities.userMcp, false);
     assert.equal(access.nativeCapabilities.loginEnvironment, allowed);
     assert.deepEqual(access.parityEnv, allowed ? { PATH: "/operator/bin" } : undefined);
   }
@@ -219,11 +220,11 @@ test("a turn snapshots the tracked site and projects fresh owner grants into Cla
     assert.equal(opts.cliParity, grant);
     assert.equal(opts.nativeToolAccess, grant);
     assert.deepEqual(opts.nativeCapabilities, settings.capabilities);
-    assert.equal(turn.allowPersonalMcpSetup, userMcp ?? grant);
+    assert.equal(turn.allowPersonalMcpSetup, false, `saved ${String(userMcp)}`);
     const args = getAgentDef({ id: "claude" })!.buildArgs({ prompt: "", imagePaths: [] }, {
       options: opts, runtimeContext: { mcpJsonPath: "/staged/desktop-mcp.json" },
     });
-    assert.equal(args.includes("--strict-mcp-config"), !(userMcp ?? grant));
+    assert.equal(args.includes("--strict-mcp-config"), true, "the desktop never loads personal MCP servers");
     assert.equal(args[args.indexOf("--mcp-config") + 1], "/staged/desktop-mcp.json");
     assert.deepEqual(opts.env, grant ? { PATH: "/operator/bin" } : undefined);
     for (const tool of ["Bash", "Edit", "Write", "Task", "Workflow"]) assert.equal(opts.disallowedTools?.includes(tool), !grant);

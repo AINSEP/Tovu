@@ -303,8 +303,7 @@ const HUMAN_ROUTES = {
     "assistant_admin_screen_link"
   ],
   "PUT /system/assistant-full-cli": [
-    "assistant_admin_screen_link",
-    "admin.set_agent_personal_mcp"
+    "assistant_admin_screen_link"
   ],
   "GET /system/assistant-permanent-deletes": [
     "assistant_admin_screen_link"

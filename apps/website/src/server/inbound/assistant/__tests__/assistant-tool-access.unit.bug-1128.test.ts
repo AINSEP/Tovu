@@ -25,6 +25,6 @@ test('BUG T-B01: the consent write preserves a null rejection', async () => {
 
   await assert.rejects(allowAssistantRunTools({ deps, env: {}, principalId: 'owner', agentId: 'antigravity',
     getDef: ({ id: requested }) => AGENT_DEFS.find(def => def.id === requested) ?? null,
-    keys: ['userMcp'], expectedRevisionSeq: 0, isLive: () => true,
+    keys: ['shell'], expectedRevisionSeq: 0, isLive: () => true,
   }), (reason: unknown) => reason === null);
 });

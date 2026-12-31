@@ -1,5 +1,4 @@
 import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
-import { AGENT_DEFS } from "@jini-ai/agent-runtime";
 import assert from "node:assert/strict";
 import test from "node:test";
 import express from "express";
@@ -17,7 +16,6 @@ import { SETTINGS_WRITE_FENCE } from "../../settings/shared.js";
 import { touchesProtectedNamespaces } from "@jini-ai/cms/admin-http/routes/settings/protected-namespaces";
 import { createCapturingResponse, extractRouteHandler } from "#src/server/__tests__/helpers/http-test-server";
 
-const agents = AGENT_DEFS.map(({ id, name, externalMcpInjection }) => ({ id, name, inheritedRunKey: (externalMcpInjection === "opencode-env-content" || externalMcpInjection === "mimo-env-content") || externalMcpInjection === "env-passthrough", writesPersonalConfig: externalMcpInjection === "env-passthrough" }));
 const base = "/api/admin/v1/workspaces/:workspaceId";
 const settingPath = base + "/system/assistant-full-cli";
 type Deps = Parameters<typeof registerAdminAssistantSubagentsRoutes>[0]["deps"];
@@ -71,8 +69,8 @@ test("boot defaults on, registration is idempotent, and reads expose owner edita
   const f = await fixture();
   assert.equal(f.definition.defaultValue, true);
   assert.equal(f.definition.scopes, 2);
-  assert.deepEqual((await f.request("get")).jsonBody, { ...assistantCliPermissions({ enabled: true }), agents, permissionMode: "bypass", canEdit: true });
-  assert.deepEqual((await f.request("get", settingPath, { principal: "admin" })).jsonBody, { ...assistantCliPermissions({ enabled: false }), agents, permissionMode: "bypass", unavailableReason: "Only the owner can change agent permissions.", canEdit: false });
+  assert.deepEqual((await f.request("get")).jsonBody, { ...assistantCliPermissions({ enabled: true }), permissionMode: "bypass", canEdit: true });
+  assert.deepEqual((await f.request("get", settingPath, { principal: "admin" })).jsonBody, { ...assistantCliPermissions({ enabled: false }), permissionMode: "bypass", unavailableReason: "Only the owner can change agent permissions.", canEdit: false });
   const before = await f.repo.maxRevisionSeq();
   await ensureExecutionSettingDefinitions({ settingsRepo: f.repo, clock: f.deps.clock, ids: f.deps.idGen,
     principals: { findActiveById: async () => null }, ensureSettingDefinitions }, { systemPrincipalId: "system" });
@@ -89,7 +87,7 @@ test("owner enable and disable are audited and a separate daemon read sees the c
   assert.equal(await read(), false);
   const values = await f.values();
   assert.deepEqual(values.map((revision) => [revision.actor, revision.workspaceId, revision.scope, revision.afterJson]),
-    [["owner", "ws", "user", { ...assistantCliPermissions({ enabled: true }), userMcpDefaultOn: true }], ["owner", "ws", "user", { ...assistantCliPermissions({ enabled: false }), userMcpDefaultOn: true }]]);
+    [["owner", "ws", "user", { ...assistantCliPermissions({ enabled: true }) }], ["owner", "ws", "user", { ...assistantCliPermissions({ enabled: false }) }]]);
 });
 
 test("a non-owner with all settings permissions cannot enable OR disable", async () => {
@@ -129,7 +127,7 @@ test("hosted sites return disabled permissions and reject owner writes", async (
   process.env.TOVU_HOSTED = "1";
   try {
     const f = await fixture();
-    assert.deepEqual((await f.request("get")).jsonBody, { ...assistantCliPermissions({ enabled: false }), agents, permissionMode: "restricted", canEdit: false, unavailableReason: "Not available on hosted sites" });
+    assert.deepEqual((await f.request("get")).jsonBody, { ...assistantCliPermissions({ enabled: false }), permissionMode: "restricted", canEdit: false, unavailableReason: "Not available on hosted sites" });
     assert.equal((await f.request("put", settingPath, { body: { enabled: true } })).statusCode, 403);
     assert.deepEqual(await f.values(), []);
   } finally {
@@ -145,7 +143,7 @@ test("a local env kill switch locks the owner's switches with a reason instead o
   process.env.TOVU_AGENT_FORBID_BASH = "1";
   try {
     const f = await fixture();
-    assert.deepEqual((await f.request("get")).jsonBody, { ...assistantCliPermissions({ enabled: false }), agents, permissionMode: "bypass", canEdit: true,
+    assert.deepEqual((await f.request("get")).jsonBody, { ...assistantCliPermissions({ enabled: false }), permissionMode: "bypass", canEdit: true,
       unavailableReason: "Turned off on this computer by TOVU_AGENT_FORBID_BASH." });
   } finally {
     if (previous === undefined) delete process.env.TOVU_AGENT_FORBID_BASH;
@@ -168,7 +166,7 @@ test("workspace, authentication, and permission boundaries fail closed", async (
   assert.equal((await f.request("put", settingPath, { workspaceId: "foreign", body: { enabled: true, riskAcknowledged: true } })).statusCode, 404);
   assert.equal((await f.request("get", settingPath, { principal: null })).statusCode, 500);
   f.deny();
-  assert.deepEqual((await f.request("get", settingPath, { principal: "admin" })).jsonBody, { ...assistantCliPermissions({ enabled: false }), agents, permissionMode: "bypass", unavailableReason: "Only the owner can change agent permissions.", canEdit: false });
+  assert.deepEqual((await f.request("get", settingPath, { principal: "admin" })).jsonBody, { ...assistantCliPermissions({ enabled: false }), permissionMode: "bypass", unavailableReason: "Only the owner can change agent permissions.", canEdit: false });
   assert.equal((await f.request("put", settingPath, { body: { enabled: true, riskAcknowledged: true } })).statusCode, 403);
   assert.deepEqual(await f.values(), []);
 });
@@ -218,13 +216,13 @@ test("explicit off survives boot, and re-enabling needs no acknowledgment or rec
   await f.request("put", settingPath, { body: { enabled: false } });
   await ensureExecutionSettingDefinitions({ settingsRepo: f.repo, clock: f.deps.clock, ids: f.deps.idGen,
     principals: { findActiveById: async () => null }, ensureSettingDefinitions }, { systemPrincipalId: "system" });
-  assert.deepEqual((await f.request("get")).jsonBody, { ...assistantCliPermissions({ enabled: false }), agents, permissionMode: "bypass", canEdit: true });
+  assert.deepEqual((await f.request("get")).jsonBody, { ...assistantCliPermissions({ enabled: false }), permissionMode: "bypass", canEdit: true });
   assert.equal((await f.request("put", settingPath, { body: { enabled: true } })).statusCode, 200);
   const receipt = (await f.repo.listActiveDefinitions({ workspaceId: null }))
     .find(def => def.namespace === namespace && def.key === "riskAcknowledgment")!;
   assert.equal(receipt, undefined, "ordinary owner changes require no consent receipt");
-  assert.deepEqual((await f.values()).map(row => [row.actor, row.afterJson]), [["owner", { ...assistantCliPermissions({ enabled: false }), userMcpDefaultOn: true }], ["owner", { ...assistantCliPermissions({ enabled: true }), userMcpDefaultOn: true }]]);
-  assert.deepEqual((await f.request("get")).jsonBody, { ...assistantCliPermissions({ enabled: true }), agents, permissionMode: "bypass", canEdit: true });
+  assert.deepEqual((await f.values()).map(row => [row.actor, row.afterJson]), [["owner", { ...assistantCliPermissions({ enabled: false }) }], ["owner", { ...assistantCliPermissions({ enabled: true }) }]]);
+  assert.deepEqual((await f.request("get")).jsonBody, { ...assistantCliPermissions({ enabled: true }), permissionMode: "bypass", canEdit: true });
 });
 
 test("boot reconciles an old OFF definition for an install with no stored value", async () => {
@@ -232,7 +230,7 @@ test("boot reconciles an old OFF definition for an install with no stored value"
   await f.repo.saveDefinition({ ...f.definition, defaultValue: false });
   await ensureExecutionSettingDefinitions({ settingsRepo: f.repo, clock: f.deps.clock, ids: f.deps.idGen,
     principals: { findActiveById: async () => null }, ensureSettingDefinitions }, { systemPrincipalId: "system" });
-  assert.deepEqual((await f.request("get")).jsonBody, { ...assistantCliPermissions({ enabled: true }), agents, permissionMode: "bypass", canEdit: true });
+  assert.deepEqual((await f.request("get")).jsonBody, { ...assistantCliPermissions({ enabled: true }), permissionMode: "bypass", canEdit: true });
 });
 
 test("HTTP read failure stays unknown instead of presenting a false OFF setting", async () => {
@@ -244,12 +242,23 @@ test("HTTP read failure stays unknown instead of presenting a false OFF setting"
 
 test("selected-agent updates keep site defaults and sibling agents", async () => {
   const f = await fixture();
-  const approved = await f.request("put", settingPath, { body: { enabled: true, agentId: "antigravity", capabilities: { userMcp: true } } });
+  const approved = await f.request("put", settingPath, { body: { enabled: true, agentId: "antigravity", capabilities: { web: false } } });
   assert.equal(approved.statusCode, 200);
-  assert.equal((approved.jsonBody as { capabilities: { userMcp: boolean } }).capabilities.userMcp, true);
-  assert.deepEqual((approved.jsonBody as { byAgent: unknown }).byAgent, { antigravity: { capabilities: { userMcp: true } } });
+  assert.equal((approved.jsonBody as { capabilities: { web: boolean } }).capabilities.web, false);
+  assert.deepEqual((approved.jsonBody as { byAgent: unknown }).byAgent, { antigravity: { capabilities: { web: false } } });
   assert.equal((await f.request("put", settingPath, { body: { enabled: true, agentId: "claude", capabilities: { shell: false } } })).statusCode, 200);
   const saved = await readAssistantCliPermissions({ ...f.deps, principalId: "owner", settingsReady: f.deps.settingsUiTabsReady });
-  assert.equal(saved.capabilities.userMcp, true);
-  assert.deepEqual(saved.byAgent, { antigravity: { capabilities: { userMcp: true } }, claude: { capabilities: { shell: false } } });
+  assert.equal(saved.capabilities.web, true);
+  assert.deepEqual(saved.byAgent, { antigravity: { capabilities: { web: false } }, claude: { capabilities: { shell: false } } });
+});
+
+test("personal MCP servers cannot be turned on through the settings route, site-wide or for one agent", async () => {
+  const f = await fixture();
+  for (const body of [{ enabled: true, capabilities: { userMcp: true } }, { enabled: true, agentId: "claude", capabilities: { userMcp: true } }]) {
+    assert.equal((await f.request("put", settingPath, { body })).statusCode, 400, JSON.stringify(body));
+  }
+  assert.deepEqual(await f.values(), []);
+  const read = (await f.request("get")).jsonBody as { capabilities: { userMcp: boolean }; agents?: unknown };
+  assert.equal(read.capabilities.userMcp, false);
+  assert.equal("agents" in read, false, "no per-agent personal MCP list is sent to the admin");
 });

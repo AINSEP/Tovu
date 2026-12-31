@@ -8,7 +8,7 @@ import { ASSISTANT_TOOL_ACCESS_ID } from '#src/contracts/core/tool-metadata/assi
 import type { HumanConfirmSpec } from "@jini-ai/core/contracts/site/human-confirm";
 
 const CAPABILITY_NAMES: Readonly<Record<string, string>> = {
-  enabled: 'Full CLI access', shell: 'Bash/shell', fileWrite: 'File edit/write', userMcp: 'Personal MCP servers',
+  enabled: 'Full CLI access', shell: 'Bash/shell', fileWrite: 'File edit/write',
   subagents: 'Subagents/Task', userSettings: 'Personal skills and settings', web: 'Web fetch/search',
   workflows: 'Workflows', loginEnvironment: 'Shell environment',
 };
@@ -23,18 +23,15 @@ interface AssistantToolConsentAlternative { readonly agentId: string; readonly n
 export function buildAssistantToolConsentSpec(required: {
   def: ConsentDef; keys: readonly string[]; snapshot: RunToolConsentSnapshot; stale: boolean; scope: { personId: string; siteId: string };
 }, optional: { alternatives?: readonly AssistantToolConsentAlternative[] } = {}): HumanConfirmSpec {
-  const personal = required.keys.includes('userMcp');
   return {
     toolId: ASSISTANT_TOOL_ACCESS_ID, errorCode: 'ASSISTANT_TOOL_CONSENT',
-    title: personal && required.keys.length === 1
-      ? `Allow ${required.def.name} to use your personal MCP servers?`
-      : `Allow tools for ${required.def.name}?`,
+    title: `Allow tools for ${required.def.name}?`,
     description: required.stale ? 'This changed since I asked. Review the fresh settings before allowing.' : 'Only the owner can allow this additional access.',
     access: { resources: required.keys.map(key => ({ id: `${required.def.id}:${key}`, label: CAPABILITY_NAMES[key] ?? key,
       scope: required.scope, revision: String(required.snapshot.revisionSeq),
       previous: key === 'enabled' ? required.snapshot.permissions.enabled : required.snapshot.permissions.capabilities[key] === true, proposed: true })) },
     details: [{ label: 'Tools provided here', value: 'Tovu and Jini tools, enabled plugin tools, and connected servers.' }],
-    warning: consentWarning({ def: required.def, personal }), notice: consentNextStep({ def: required.def }),
+    warning: consentWarning({ def: required.def }), notice: consentNextStep({ def: required.def }),
     confirmLabel: `Allow tools for ${required.def.name}`, cancelLabel: "Cancel and don't run",
     ...(optional.alternatives?.length ? { alternatives: optional.alternatives.map((agent, index) => ({
       id: `agent-${index}`, label: `Use ${agent.name}`, choice: agent.agentId,
@@ -47,11 +44,10 @@ function consentNextStep({ def }: { def: ConsentDef }): string {
   return `If you cancel, this message won't run and nothing changes. To let ${def.name} use these tools later, turn them on in Settings → AI assistant, then send again.`;
 }
 
-function consentWarning({ def, personal }: { def: ConsentDef; personal: boolean }): string {
-  const inherited = def.externalMcpInjection === 'env-passthrough' || def.externalMcpInjection === 'opencode-env-content' || def.externalMcpInjection === 'mimo-env-content';
+// Personal MCP servers are never asked for here: they were removed on 2026-12-30 and a run that
+// would load them is refused before this card (see assistantRunPlan).
+function consentWarning({ def }: { def: ConsentDef }): string {
   return [
-    personal ? `It also loads MCP servers set up in ${def.name} or this project. Tovu doesn't approve or log those.` : '',
-    personal && inherited ? "Those servers can see this chat's run key while it runs." : '',
     def.externalMcpInjection === 'env-passthrough' ? `Allow also adds a credential-free connector to ${def.name}'s personal settings outside Tovu. Other entries are kept and the original is backed up first.` : '',
     `This choice also applies to ${def.name}'s other chats on this site.`,
   ].filter(Boolean).join(' ');

@@ -3,8 +3,8 @@ import test from 'node:test';
 import { daemonCoreRequest } from '#src/assistant/daemon-core-protocol';
 import { createDaemonCoreClient } from '../agent-daemon-core-client.js';
 
-const allowInput = { runId: 'accepted-run', agentId: 'antigravity', keys: ['userMcp'], expectedRevisionSeq: 4 };
-const snapshot = { permissions: { enabled: true, capabilities: { userMcp: false } }, revisionSeq: 4, allowed: true };
+const allowInput = { runId: 'accepted-run', agentId: 'antigravity', keys: ['shell'], expectedRevisionSeq: 4 };
+const snapshot = { permissions: { enabled: true, capabilities: { shell: false } }, revisionSeq: 4, allowed: true };
 
 test('telemetry serialization failure logs a redacted diagnostic and sends nothing', (t) => {
   const warnings = t.mock.method(console, 'warn', () => undefined);
@@ -26,7 +26,8 @@ test('consent RPC accepts only a run-bound target and explicit bounded capabilit
   for (const field of ['principalId', 'workspaceId', 'site', 'permissions']) {
     assert.equal(daemonCoreRequest.safeParse({ operation: 'cliConsentAllow', input: { ...allowInput, [field]: 'caller-controlled' } }).success, false);
   }
-  for (const keys of [['unknown'], [], Array(20).fill('shell')]) {
+  // Personal MCP servers are not a key any run can allow (removed 2026-12-30).
+  for (const keys of [['unknown'], ['userMcp'], [], Array(20).fill('shell')]) {
     assert.equal(daemonCoreRequest.safeParse({ operation: 'cliConsentAllow', input: { ...allowInput, keys } }).success, false);
   }
 });

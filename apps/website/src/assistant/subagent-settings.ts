@@ -29,13 +29,9 @@ export async function readAssistantCliPermissions(required: {
 function parseCliPermissionsSnapshot(required: { value: unknown }): AssistantCliPermissions {
   const validated = validateNativePermissionSnapshot({ value: required.value, capabilityKeys: CLI_CAPABILITY_KEYS }, { message: "Invalid CLI permissions" });
   const { enabled, capabilities } = validated;
-  const { byAgent, userMcpDefaultOn } = required.value as Partial<AssistantCliPermissions> & { userMcpDefaultOn?: unknown };
-  // Site-level saves before 2026-11-10 persisted personal MCP false as the default, whatever the
-  // owner meant; read that false as unset. Saves since carry userMcpDefaultOn, so their false is the
-  // owner's choice. Per-agent entries are only written by the owner's switch and are always kept.
-  const { userMcp, ...rest } = capabilities;
-  const site = userMcpDefaultOn === true || userMcp ? capabilities : rest;
-  return assistantCliPermissions({ enabled, capabilities: site, ...(byAgent ? { byAgent } : {}) });
+  const { byAgent } = required.value as Partial<AssistantCliPermissions>;
+  // A saved personal-MCP value, from before it was removed, is read and then forced off by assistantCliPermissions.
+  return assistantCliPermissions({ enabled, capabilities, ...(byAgent ? { byAgent } : {}) });
 }
 
 /** Shared read-failure policy: HTTP readers propagate the error; the daemon logs a safe diagnostic

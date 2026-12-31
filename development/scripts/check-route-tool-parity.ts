@@ -106,7 +106,6 @@ const ADMIN_EXECUTOR_CAPABILITIES: ReadonlyMap<string, string> = new Map([
   ["admin.open_user_password_reset", "OPEN_USER_PASSWORD_RESET_CAPABILITY"],
   ["admin.request_policy_permission_removal", "REQUEST_POLICY_PERMISSION_REMOVAL_CAPABILITY"],
   ["admin.choose_working_folder", "CHOOSE_WORKING_FOLDER_CAPABILITY"],
-  ["admin.set_agent_personal_mcp", "AGENT_PERSONAL_MCP_CAPABILITY"],
 ]);
 
 /** Served by its own `if` branch, or by its row in the screen-action table. */

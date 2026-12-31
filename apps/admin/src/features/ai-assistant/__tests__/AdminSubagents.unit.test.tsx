@@ -1,12 +1,10 @@
 import { buildAdminCapabilityExecutors } from "@/lib/admin-capability-executors";
 import { ApiError } from "@/lib/admin-http/request";
-import { patchNativePermissionLayer, validateNativePermissionSnapshot } from "@jini-ai/agent-runtime/native-permissions";
-import { CLI_CAPABILITY_KEYS, ASSISTANT_SUBAGENTS_NAMESPACE as SUBAGENTS_NAMESPACE } from "@tovu/contracts/assistant-subagents-policy";
+import { ASSISTANT_CLI_CAPABILITIES, ASSISTANT_SUBAGENTS_NAMESPACE as SUBAGENTS_NAMESPACE } from "@tovu/contracts/assistant-subagents-policy";
 import { assistantCliPermissions } from "@tovu/contracts/assistant-native-fallbacks";
 import { act, render, renderHook, screen, waitFor } from "@/__tests__/fetch-query-render";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
-import { PersonalMcpChatControl } from "../PersonalMcpChatControl";
 import { AdminSubagents } from "@jini-ai/admin/screens/assistant-settings/AdminSubagents";
 import { InfoTip } from "@jini-ai/ui/admin-widgets";
 import { ADMIN_SUBAGENTS_COPY } from "../owner-grant-bindings";
@@ -17,6 +15,11 @@ import { publishSettingsRefresh } from "@jini-ai/admin/shell/lib/settings-refres
 import { t as translate } from "../ai-assistant-i18n";
 
 const subagentsScreen = { t: (key: string) => key, InfoTip, copy: ADMIN_SUBAGENTS_COPY };
+/** What a master-switch save sends: only the owner's switches, never the fixed personal-MCP key. */
+function ownerWrite(enabled: boolean) {
+  const { capabilities } = assistantCliPermissions({ enabled });
+  return { enabled, capabilities: Object.fromEntries(ASSISTANT_CLI_CAPABILITIES.map(({ key }) => [key, capabilities[key]])), riskAcknowledged: false };
+}
 
 function fakePort(initial: AssistantSubagentsSettings = { enabled: false, canEdit: true }) {
   let settings = initial;
@@ -50,7 +53,7 @@ describe("owner subagent setting", () => {
     mount(f.port);
     await ready();
     expect(toggle()).toBeChecked();
-    expect(toggle()).toHaveAccessibleDescription("On by default for the local owner. Allows shell commands, file edits, subagents and workflows. Personal MCP servers are on by default; turn them off here for any agent. Forced off in production and hosted environments; visitors and other admins never receive it. Lowering access stops affected answers immediately.");
+    expect(toggle()).toHaveAccessibleDescription("On by default for the local owner. Allows shell commands, file edits, subagents and workflows. Never loads the MCP servers set up in your own CLI. Forced off in production and hosted environments; visitors and other admins never receive it. Lowering access stops affected answers immediately.");
     expect(icon()).toBeVisible();
     expect(icon()).toHaveAccessibleName("This chat can use subagents");
     expect(icon()?.querySelector(".ri-group-line")).not.toBeNull();
@@ -61,7 +64,7 @@ describe("owner subagent setting", () => {
     await ready();
     await userEvent.setup().click(toggle());
     await waitFor(() => expect(toggle()).toBeChecked());
-    expect(f.writes).toEqual([{ ...assistantCliPermissions({ enabled: false }), riskAcknowledged: false }, { ...assistantCliPermissions({ enabled: true }), riskAcknowledged: false }]);
+    expect(f.writes).toEqual([ownerWrite(false), ownerWrite(true)]);
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(icon()).toBeVisible();
   });
@@ -83,7 +86,7 @@ describe("owner subagent setting", () => {
     mount(f.port);
     await screen.findByText("Only the owner can change Full CLI access.");
     expect(toggle()).toBeDisabled();
-    expect(toggle()).toHaveAccessibleDescription("On by default for the local owner. Allows shell commands, file edits, subagents and workflows. Personal MCP servers are on by default; turn them off here for any agent. Forced off in production and hosted environments; visitors and other admins never receive it. Lowering access stops affected answers immediately. Only the owner can change Full CLI access.");
+    expect(toggle()).toHaveAccessibleDescription("On by default for the local owner. Allows shell commands, file edits, subagents and workflows. Never loads the MCP servers set up in your own CLI. Forced off in production and hosted environments; visitors and other admins never receive it. Lowering access stops affected answers immediately. Only the owner can change Full CLI access.");
     expect(toggle()).toBeChecked();
     expect(icon()).toBeVisible();
     expect(f.writes).toEqual([]);
@@ -135,7 +138,7 @@ describe("owner subagent setting", () => {
     });
     expect(asks).toBe(0);
     await act(async () => { finish(); await first; });
-    expect(f.writes).toEqual([{ ...assistantCliPermissions({ enabled: true }), riskAcknowledged: false }]);
+    expect(f.writes).toEqual([ownerWrite(true)]);
   });
 });
 
@@ -217,109 +220,33 @@ it("disables the switch and shows Saving… while a write is in flight", async (
 });
 
 
-it("turning off one inherited MCP checkbox preserves sibling agents and other capabilities", async () => {
-  const defaults = assistantCliPermissions({ enabled: true, capabilities: { web: false } });
-  const byAgent = { claude: { capabilities: { shell: false } }, codex: { capabilities: { web: true } } };
-  const raw = { enabled: defaults.enabled, capabilities: defaults.capabilities, byAgent };
-  const initial = { ...raw, canEdit: true, agents: [{ id: "claude", name: "Claude" }, { id: "codex", name: "Codex" }] };
-  let saved: AssistantSubagentsSettings = initial;
-  mount({
-    read: async () => saved,
-    write: async ({ agentId, capabilities }) => {
-      // Use the same sparse merge as the server, including the selected agent's overrides.
-      const value = patchNativePermissionLayer({ raw, defaults, agentId, capabilities });
-      saved = { ...initial, ...validateNativePermissionSnapshot({ value, capabilityKeys: CLI_CAPABILITY_KEYS }) };
-      return saved;
-    },
-  });
-  await ready();
-  const claude = screen.getByRole("checkbox", { name: "Also use Claude's personal MCP servers." });
-  const codex = screen.getByRole("checkbox", { name: "Also use Codex's personal MCP servers." });
-  expect(claude).toBeChecked();
-  expect(codex).toBeChecked();
-  await userEvent.setup().click(claude);
-  await waitFor(() => expect(claude).not.toBeChecked());
-  expect(codex).toBeChecked();
-  expect(toggle()).toBeChecked();
-  expect(saved.capabilities).toEqual(defaults.capabilities);
-  expect(saved.byAgent).toEqual({ ...byAgent, claude: { capabilities: { shell: false, userMcp: false } } });
-});
-
-it("shows tools provided here and saves personal MCP for only the selected agent", async () => {
-  const f = fakePort({ enabled: true, canEdit: true, agents: [{ id: "claude", name: "Claude" }, { id: "antigravity", name: "Antigravity", writesPersonalConfig: true, inheritedRunKey: true }], byAgent: { claude: { capabilities: { userMcp: true } } } });
+it("shows tools provided here and no personal MCP checkbox, even for a saved grant", async () => {
+  // Older servers sent an agent list and a saved personal-MCP grant; neither brings the checkboxes back.
+  const f = fakePort({ enabled: true, canEdit: true, agents: [{ id: "claude", name: "Claude" }, { id: "codex", name: "Codex" }],
+    byAgent: { claude: { capabilities: { userMcp: true } } } });
   mount(f.port);
   await ready();
   expect(screen.getByText("Tools provided here")).toBeVisible();
   expect(screen.getByText("Tovu and Jini tools, enabled plugin tools, and connected servers.")).toBeVisible();
-  const claude = screen.getByRole("checkbox", { name: "Also use Claude's personal MCP servers." });
-  const agy = screen.getByRole("checkbox", { name: "Also use Antigravity's personal MCP servers." });
-  expect(claude).toBeChecked();
-  expect(agy).not.toBeChecked();
-  await userEvent.setup().click(agy);
+  expect(screen.queryByRole("checkbox", { name: /MCP/ })).toBeNull();
   expect(f.writes).toEqual([]);
-  const dialog = await screen.findByRole("dialog");
-  expect(dialog).toHaveTextContent("changes settings outside Tovu");
-  expect(dialog).toHaveTextContent("Those servers can see this chat's run key while it runs.");
-  await userEvent.setup().click(screen.getByRole("button", { name: "Allow" }));
+});
+
+it("a capability save never sends the personal-MCP key", async () => {
+  const f = fakePort({ ...assistantCliPermissions({ enabled: true }), canEdit: true });
+  const { result } = renderHook(() => useAdminSubagents({ port: f.port }));
+  await waitFor(() => expect(result.current.settings).not.toBeNull());
+  await act(async () => { await result.current.setCapability({ key: "web", enabled: false }); });
   await waitFor(() => expect(f.writes).toHaveLength(1));
-  expect(f.writes[0]).toEqual({ enabled: true, agentId: "antigravity", capabilities: { userMcp: true }, riskAcknowledged: true });
-  await waitFor(() => expect(agy).toBeChecked());
-  expect(claude).toBeChecked();
-  await ready();
-  await userEvent.setup().click(agy);
-  await waitFor(() => expect(f.writes).toHaveLength(2));
-  expect(screen.queryByRole("dialog")).toBeNull();
-  expect(f.writes[1]).toEqual({ enabled: true, agentId: "antigravity", capabilities: { userMcp: false }, riskAcknowledged: false });
-  await waitFor(() => expect(agy).not.toBeChecked());
-  expect(claude).toBeChecked();
+  expect(Object.keys(f.writes[0]?.capabilities ?? {})).not.toContain("userMcp");
+  expect(f.writes[0]?.capabilities?.web).toBe(false);
+  await act(async () => { await result.current.setAgentMcp({ agentId: "claude", enabled: true }); });
+  expect(f.writes).toHaveLength(1);
 });
 
-it("declining personal MCP access writes nothing", async () => {
-  const f = fakePort({ enabled: true, canEdit: true, agents: [{ id: "claude", name: "Claude" }] });
-  mount(f.port); await ready();
-  const personal = screen.getByRole("checkbox", { name: "Also use Claude's personal MCP servers." });
-  await userEvent.setup().click(personal);
-  await screen.findByRole("dialog");
-  await userEvent.setup().click(screen.getByRole("button", { name: "Cancel" }));
-  expect(f.writes).toEqual([]);
-  expect(personal).not.toBeChecked();
-});
-
-
-it("a personal MCP request from chat identifies the missing owner controls", async () => {
+it("the removed chat switch for personal MCP servers is no longer an admin capability", async () => {
   const execute = buildAdminCapabilityExecutors({ contentEl: null })["admin."];
   expect(execute).toBeDefined();
   if (!execute) throw new Error("The admin capability channel is unavailable.");
-  await expect(execute("admin.set_agent_personal_mcp", { agentId: "claude", enabled: true }))
-    .rejects.toThrow(/Open an admin chat/);
-});
-
-
-it("the chat toggle uses the existing Allow dialog and only changes the selected agent", async () => {
-  const f = fakePort({ enabled: true, canEdit: true, agents: [
-    { id: "claude", name: "Claude" }, { id: "codex", name: "Codex", writesPersonalConfig: true, inheritedRunKey: true },
-  ], byAgent: { claude: { capabilities: { userMcp: true } } } });
-  const execute = buildAdminCapabilityExecutors({ contentEl: null })["admin."];
-  expect(execute).toBeDefined();
-  if (!execute) throw new Error("The admin capability channel is unavailable.");
-  const set = (enabled: boolean) => execute("admin.set_agent_personal_mcp", { agentId: "codex", enabled });
-  render(<PersonalMcpChatControl t={(key) => key} port={f.port} />);
-  await waitFor(async () => expect(await set(false)).toEqual({ agentId: "codex", enabled: false, status: "unchanged" }));
-
-  await act(async () => { expect(await set(true)).toEqual({ agentId: "codex", enabled: false, status: "confirmation-required" }); });
-  const dialog = await screen.findByRole("dialog", { name: "Allow personal MCP servers for Codex?" });
-  expect(dialog).toHaveTextContent("changes settings outside Tovu");
-  expect(dialog).toHaveTextContent("Those servers can see this chat's run key while it runs.");
-  expect(f.writes).toEqual([]);
-  await userEvent.setup().click(screen.getByRole("button", { name: "Cancel" }));
-  expect(f.writes).toEqual([]);
-
-  await act(async () => { await set(true); });
-  await userEvent.setup().click(await screen.findByRole("button", { name: "Allow" }));
-  await waitFor(() => expect(f.writes[0]).toEqual({ enabled: true, agentId: "codex", capabilities: { userMcp: true }, riskAcknowledged: true }));
-  await waitFor(async () => expect(await set(true)).toMatchObject({ status: "unchanged", enabled: true }));
-  await act(async () => { expect(await set(false)).toEqual({ agentId: "codex", enabled: false, status: "saved" }); });
-  expect(f.writes[1]).toEqual({ enabled: true, agentId: "codex", capabilities: { userMcp: false }, riskAcknowledged: false });
-  expect((await f.port.read({})).byAgent?.claude?.capabilities?.userMcp).toBe(true);
-  expect(screen.queryByRole("dialog")).toBeNull();
+  await expect(execute("admin.set_agent_personal_mcp", { agentId: "claude", enabled: true })).rejects.toThrow(/no admin capability serves/);
 });

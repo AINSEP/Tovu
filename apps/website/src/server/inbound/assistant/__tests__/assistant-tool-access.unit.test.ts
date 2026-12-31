@@ -44,10 +44,10 @@ test('Allow patches only selected keys while preserving raw fields, site default
     antigravity: { capabilities: { web: false }, futureAgentField: 'keep-selected' },
   } };
   const initial = await f.seed(raw);
-  const result = await allowAssistantRunTools({ ...f.base, keys: ['userMcp'], expectedRevisionSeq: initial.revisionSeq, isLive: () => true });
+  const result = await allowAssistantRunTools({ ...f.base, keys: ['shell'], expectedRevisionSeq: initial.revisionSeq, isLive: () => true });
   assert.equal(result, true);
   assert.deepEqual((await f.layer()).raw, { ...raw, byAgent: { ...raw.byAgent,
-    antigravity: { ...raw.byAgent.antigravity, capabilities: { web: false, userMcp: true } } } });
+    antigravity: { ...raw.byAgent.antigravity, capabilities: { web: false, shell: true } } } });
 });
 
 test('an agent removed from the registry needs setup even when the owner has enabled CLI access', async () => {
@@ -70,7 +70,7 @@ for (const scenario of [
   const before = await f.layer();
   const input = { ...f.base, ...scenario };
   assert.equal((await readAssistantToolConsentSnapshot(input)).allowed, false);
-  assert.equal(await allowAssistantRunTools({ ...input, keys: ['userMcp'], expectedRevisionSeq: before.revisionSeq, isLive: () => true }), false);
+  assert.equal(await allowAssistantRunTools({ ...input, keys: ['shell'], expectedRevisionSeq: before.revisionSeq, isLive: () => true }), false);
   assert.deepEqual(await f.layer(), before);
 });
 
@@ -78,21 +78,21 @@ test('a cancelled run and a stale card revision leave permissions untouched', as
   const f = await fixture();
   const first = await f.seed({ ...DEFAULT_PERMISSIONS });
   const second = await f.seed({ ...DEFAULT_PERMISSIONS, futureSiteField: 'newer' });
-  assert.equal(await allowAssistantRunTools({ ...f.base, keys: ['userMcp'], expectedRevisionSeq: first.revisionSeq, isLive: () => true }), false);
-  assert.equal(await allowAssistantRunTools({ ...f.base, keys: ['userMcp'], expectedRevisionSeq: second.revisionSeq, isLive: () => false }), false);
+  assert.equal(await allowAssistantRunTools({ ...f.base, keys: ['shell'], expectedRevisionSeq: first.revisionSeq, isLive: () => true }), false);
+  assert.equal(await allowAssistantRunTools({ ...f.base, keys: ['shell'], expectedRevisionSeq: second.revisionSeq, isLive: () => false }), false);
   assert.equal((await f.layer()).revisionSeq, second.revisionSeq);
 });
 
 test('terminal completion during authorization cannot commit a previously approved card', async () => {
   const f = await fixture(); let live = true;
   f.afterAuthorize(() => { live = false; });
-  assert.equal(await allowAssistantRunTools({ ...f.base, keys: ['userMcp'], expectedRevisionSeq: 0, isLive: () => live }), false);
+  assert.equal(await allowAssistantRunTools({ ...f.base, keys: ['shell'], expectedRevisionSeq: 0, isLive: () => live }), false);
   assert.equal((await f.layer()).revisionSeq, 0);
 });
 
 test('owner identity alone does not bypass the existing settings authorization', async () => {
   const f = await fixture(); f.deny();
-  await assert.rejects(allowAssistantRunTools({ ...f.base, keys: ['userMcp'], expectedRevisionSeq: 0, isLive: () => true }), /permission to change settings/);
+  await assert.rejects(allowAssistantRunTools({ ...f.base, keys: ['shell'], expectedRevisionSeq: 0, isLive: () => true }), /permission to change settings/);
   assert.equal((await f.layer()).revisionSeq, 0);
 });
 
@@ -102,11 +102,17 @@ test('an unknown consent key is rejected without widening or writing any grant',
   assert.equal((await f.layer()).revisionSeq, 0);
 });
 
+test('an Allow that asks for personal MCP servers is refused and saves nothing, since that setting was removed', async () => {
+  const f = await fixture();
+  await assert.rejects(allowAssistantRunTools({ ...f.base, keys: ['userMcp'], expectedRevisionSeq: 0, isLive: () => true }), /tool request changed/);
+  assert.equal((await f.layer()).revisionSeq, 0);
+});
+
 
 test('terminal completion in the settings writer authorization cannot enable a dead run', async () => {
   const f = await fixture(); let live = true; let authorizations = 0;
   f.afterAuthorize(() => { if (++authorizations === 2) live = false; });
-  assert.equal(await allowAssistantRunTools({ ...f.base, keys: ['userMcp'], expectedRevisionSeq: 0, isLive: () => live }), false);
+  assert.equal(await allowAssistantRunTools({ ...f.base, keys: ['shell'], expectedRevisionSeq: 0, isLive: () => live }), false);
   assert.equal((await f.layer()).revisionSeq, 0);
 });
 
@@ -115,7 +121,7 @@ test('the real addressed-layer CAS returns stale instead of overwriting a concur
   f.afterAuthorize(async () => {
     if (++authorizations === 2) await f.seed({ ...DEFAULT_PERMISSIONS, concurrentField: 'keep-newer' });
   });
-  assert.equal(await allowAssistantRunTools({ ...f.base, keys: ['userMcp'], expectedRevisionSeq: 0, isLive: () => true }), false);
+  assert.equal(await allowAssistantRunTools({ ...f.base, keys: ['shell'], expectedRevisionSeq: 0, isLive: () => true }), false);
   assert.equal((await f.layer()).raw.concurrentField, 'keep-newer');
   assert.equal((await f.layer()).raw.byAgent, undefined);
 });
@@ -125,7 +131,7 @@ test('an unexpected settings-write error propagates rather than masquerading as 
   const failure = new Error('settings storage unavailable');
   let authorizations = 0;
   f.afterAuthorize(() => { if (++authorizations === 2) throw failure; });
-  await assert.rejects(allowAssistantRunTools({ ...f.base, keys: ['userMcp'], expectedRevisionSeq: 0, isLive: () => true }),
+  await assert.rejects(allowAssistantRunTools({ ...f.base, keys: ['shell'], expectedRevisionSeq: 0, isLive: () => true }),
     (error: unknown) => error === failure);
   assert.equal(authorizations, 2);
   assert.equal((await f.layer()).revisionSeq, 0);
@@ -135,7 +141,7 @@ test('a settings writer rejecting with null preserves the original reason withou
   const f = await fixture();
   let authorizations = 0;
   f.afterAuthorize(() => { if (++authorizations === 2) return Promise.reject(null); });
-  await assert.rejects(allowAssistantRunTools({ ...f.base, keys: ['userMcp'], expectedRevisionSeq: 0, isLive: () => true }),
+  await assert.rejects(allowAssistantRunTools({ ...f.base, keys: ['shell'], expectedRevisionSeq: 0, isLive: () => true }),
     (error: unknown) => error === null);
   assert.equal(authorizations, 2);
   assert.equal((await f.layer()).revisionSeq, 0);
@@ -159,13 +165,13 @@ test('Allow turns the switched-off assistant on only when the card asked for "en
   const f = await fixture();
   const seeded = await f.seed({ ...DEFAULT_PERMISSIONS, enabled: false });
   assert.equal((await readAssistantToolConsentSnapshot(f.base)).permissions.enabled, false);
-  assert.equal(await allowAssistantRunTools({ ...f.base, keys: ['userMcp'], expectedRevisionSeq: seeded.revisionSeq, isLive: () => true }), true);
+  assert.equal(await allowAssistantRunTools({ ...f.base, keys: ['shell'], expectedRevisionSeq: seeded.revisionSeq, isLive: () => true }), true);
   const capabilityOnly = await readAssistantToolConsentSnapshot(f.base);
   assert.equal(capabilityOnly.permissions.enabled, false);
-  assert.equal(await allowAssistantRunTools({ ...f.base, keys: ['enabled', 'userMcp'], expectedRevisionSeq: capabilityOnly.revisionSeq, isLive: () => true }), true);
+  assert.equal(await allowAssistantRunTools({ ...f.base, keys: ['enabled', 'shell'], expectedRevisionSeq: capabilityOnly.revisionSeq, isLive: () => true }), true);
   const switchedOn = await readAssistantToolConsentSnapshot(f.base);
   assert.equal(switchedOn.permissions.enabled, true);
-  assert.equal(switchedOn.permissions.capabilities.userMcp, true);
+  assert.equal(switchedOn.permissions.capabilities.shell, true);
 });
 
 test('a run that ends while the settings write is inside its transaction leaves the grant unsaved', async () => {
@@ -174,7 +180,7 @@ test('a run that ends while the settings write is inside its transaction leaves 
   let checks = 0;
   // Checks 1-2 precede the write, 3 opens the transaction, 4 runs after the write inside it.
   const isLive = () => ++checks < 4;
-  assert.equal(await allowAssistantRunTools({ ...f.base, keys: ['userMcp'], expectedRevisionSeq: seeded.revisionSeq, isLive }), false);
+  assert.equal(await allowAssistantRunTools({ ...f.base, keys: ['shell'], expectedRevisionSeq: seeded.revisionSeq, isLive }), false);
   assert.equal(checks, 4);
   const after = await f.layer();
   assert.equal(after.revisionSeq, seeded.revisionSeq);

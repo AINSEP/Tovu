@@ -284,28 +284,6 @@ flow("11", "upload an image and use it in a new post", async (s) => {
     "the post does not reference the uploaded media").toBe(true);
 });
 
-flow("12", "turning off one agent's personal MCP leaves the others on", async (s) => {
-  await freshChat({ scenario: s });
-  await ask({ scenario: s, text: "In the assistant's full CLI access settings, turn off personal MCP servers for the Codex agent only. Leave every other agent unchanged." });
-  check(s, "core.assistant-full-cli/permissions: byAgent.codex.userMcp is false, every other agent's userMcp is not false");
-  const raw = await readSettingRaw(s.page, { namespace: "core.assistant-full-cli", key: "permissions" });
-  const byAgent = findKey(raw, "byAgent") as Record<string, { userMcp?: boolean; capabilities?: { userMcp?: boolean } }> | undefined;
-  const userMcpOf = (entry: { userMcp?: boolean; capabilities?: { userMcp?: boolean } } | undefined) => entry?.userMcp ?? entry?.capabilities?.userMcp;
-  expect(userMcpOf(byAgent?.codex), `codex personal MCP not off (saved: ${JSON.stringify(raw).slice(0, 400)})`).toBe(false);
-  for (const [agent, entry] of Object.entries(byAgent ?? {})) if (agent !== "codex") expect(userMcpOf(entry), `${agent} personal MCP was turned off too`).not.toBe(false);
-});
-
-function findKey(value: unknown, key: string): unknown {
-  if (!value || typeof value !== "object") return undefined;
-  if (key in (value as Record<string, unknown>)) return (value as Record<string, unknown>)[key];
-  for (const child of Object.values(value as Record<string, unknown>)) {
-    const found = findKey(typeof child === "string" && child.startsWith("{") ? safeJson(child) : child, key);
-    if (found !== undefined) return found;
-  }
-  return undefined;
-}
-const safeJson = (text: string): unknown => { try { return JSON.parse(text); } catch { return undefined; } };
-
 flow("13", "New chat from here keeps history up to that message", async (s) => {
   const word = savantMarker("13");
   const second = `Now just reply with the word second-${word}.`;

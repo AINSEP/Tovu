@@ -1,16 +1,18 @@
 /** Every registered CLI gets a launch decision from the actual fresh-install settings.
- * Consent is planned before launch; a named refusal is no longer an accepted outcome.
+ * Owner 2026-12-30: the site assistant never loads the MCP servers set up in a person's own CLI.
+ * A CLI either runs with them shut out, or Tovu refuses it before launch; nothing can turn them on.
  * Live isolation proof is deliberately separate from this deterministic contract.
  */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { AGENT_DEFS } from "@jini-ai/agent-runtime";
-import { LOCAL_HOST_DEFAULT_PERMISSIONS, planRun } from "@jini-ai/agent-runtime/native-tool-policy";
+import { LOCAL_HOST_DEFAULT_PERMISSIONS, planRun, resolveNativeToolPolicy } from "@jini-ai/agent-runtime/native-tool-policy";
 import { InMemorySettingsRepo, ensureSettingDefinitions, getEffective } from "@jini-ai/core/settings";
 import { ensureExecutionSettingDefinitions } from "#src/assistant/execution-mode-settings";
 import { readAssistantCliPermissions } from "#src/assistant/subagent-settings";
 import { assistantCliPermissions, resolveAssistantCliPermissions } from "@tovu/contracts/assistant-native-fallbacks";
 import { patchCliPermissionLayer } from "#src/assistant/cli-permission-layer";
+import { assistantRunPlan } from "../assistant-run-tool-policy.js";
 
 async function readFreshInstall() {
   let id = 0;
@@ -27,55 +29,63 @@ function readStored(value: Record<string, unknown>) {
   return readAssistantCliPermissions({ settingsRepo: {} as never, settingsReady: Promise.resolve(), workspaceId: "site", principalId: "owner",
     getEffective: async () => ({ value: value as never, sourceLayer: "user", defVersion: 1 }) });
 }
-const ALL_ON = assistantCliPermissions({ enabled: true, capabilities: { userMcp: true } });
-// A record saved before 2026-11-10 by the master switch: userMcp false was the default, not a choice.
-const LEGACY_SITE = { enabled: true, capabilities: { ...ALL_ON.capabilities, userMcp: false } };
-const PERSONAL_MCP_DEFS = ["claude", "codex", "antigravity"].map(id => AGENT_DEFS.find(def => def.id === id)!);
+// A site saved before 2026-12-30 with personal MCP servers on, at site level and for every agent.
+const SAVED_ON = { enabled: true, capabilities: { ...assistantCliPermissions({ enabled: true }).capabilities, userMcp: true },
+  byAgent: Object.fromEntries(AGENT_DEFS.map(def => [def.id, { capabilities: { userMcp: true } }])) };
+// CLIs the runtime can keep away from personal MCP servers: per-run isolation flags (Claude Code, Codex)
+// or no MCP client at all (Aider, Pi). Every other registered CLI is refused before launch.
+const RUNS_ISOLATED = ["claude", "codex"];
+const RUNS_WITHOUT_MCP = ["aider", "pi"];
 
-/** The launch decision for one CLI under the owner's effective settings. */
-function plan(settings: Awaited<ReturnType<typeof readFreshInstall>>, def: (typeof AGENT_DEFS)[number]) {
+type Settings = Awaited<ReturnType<typeof readFreshInstall>>;
+/** Tovu's own launch decision for one CLI under the owner's effective settings. */
+function plan(settings: Settings, def: (typeof AGENT_DEFS)[number]) {
   const effective = resolveAssistantCliPermissions({ isOwner: true, env: {}, settings, agentId: def.id });
-  return planRun({ def, policy: { nativeToolAccess: effective.enabled, nativeCapabilities: effective.capabilities },
-    host: { installed: true, auth: "unknown" } });
+  const policy = resolveNativeToolPolicy({ def, policy: { nativeToolAccess: effective.enabled, nativeCapabilities: effective.capabilities } });
+  const snapshot = { isOwner: true, def, settings, effective, policy, nativeCapabilities: effective.capabilities, lock: undefined, settingsSource: "site" as const };
+  return { effective, result: assistantRunPlan({ snapshot, installed: true, auth: "unknown" }) };
 }
 
-test("host-defaults.fixture.contract: Tovu defaults are the shared Jini host contract with personal MCP on (owner 2026-11-10)", async () => {
+test("fresh-install defaults keep every owner switch on and personal MCP servers off, unlike the runtime's own default", async () => {
+  assert.equal(LOCAL_HOST_DEFAULT_PERMISSIONS.capabilities.userMcp, true, "if the runtime default changes, revisit this contract");
   assert.deepEqual(await readFreshInstall(), { ...LOCAL_HOST_DEFAULT_PERMISSIONS,
-    capabilities: { ...LOCAL_HOST_DEFAULT_PERMISSIONS.capabilities, userMcp: true } });
+    capabilities: { ...LOCAL_HOST_DEFAULT_PERMISSIONS.capabilities, userMcp: false } });
 });
 
-test("a fresh local owner and an existing site with no explicit choice run Claude Code, Codex and Antigravity without asking", async () => {
-  for (const [name, settings] of [["fresh", await readFreshInstall()], ["existing", await readStored(LEGACY_SITE)]] as const) {
-    for (const def of PERSONAL_MCP_DEFS) assert.equal(plan(settings, def).verdict, "RUN", `${name} ${def.id}`);
-  }
-});
-
-test("personal MCP off at either scope isolates Claude and Codex per run and requires consent for Antigravity", async () => {
-  const siteOff = patchCliPermissionLayer({ raw: {}, defaults: assistantCliPermissions({ enabled: true, capabilities: { userMcp: false } }) });
-  for (const def of PERSONAL_MCP_DEFS) {
-    const agentOff = patchCliPermissionLayer({ raw: LEGACY_SITE, defaults: ALL_ON, agentId: def.id, capabilities: { userMcp: false } });
-    for (const settings of [await readStored(siteOff), await readStored(agentOff)]) {
-      const result = plan(settings, def);
-      if (def.id === "claude" || def.id === "codex") {
-        assert.deepEqual(result, { verdict: "RUN", loadsOwn: false, bridged: true });
-        continue;
-      }
-      assert.ok(result.verdict === "ASK" && result.keys.includes("userMcp"), def.id);
+test("all 28 registered CLIs either run without personal MCP servers or are refused, whatever was saved", async t => {
+  assert.equal(AGENT_DEFS.length, 28, "Review new CLI definitions against the personal-MCP contract");
+  for (const [name, settings] of [["fresh", await readFreshInstall()], ["saved on", await readStored(SAVED_ON)]] as const) {
+    for (const def of AGENT_DEFS) {
+      const { effective, result } = plan(settings, def);
+      assert.equal(effective.capabilities.userMcp, false, `${name} ${def.id}`);
+      if (result.verdict === "RUN") assert.equal(result.loadsOwn, false, `${name} ${def.id} must not load its own MCP servers`);
+      if (result.verdict === "ASK") assert.ok(!result.keys.includes("userMcp"), `${name} ${def.id} must never offer personal MCP`);
+      if (RUNS_ISOLATED.includes(def.id)) assert.deepEqual(result, { verdict: "RUN", loadsOwn: false, bridged: true }, `${name} ${def.id}`);
+      else if (RUNS_WITHOUT_MCP.includes(def.id)) assert.deepEqual(result, { verdict: "RUN", loadsOwn: false, bridged: false }, `${name} ${def.id}`);
+      else assert.ok(result.verdict === "SETUP" && result.reason === "personal_mcp", `${name} ${def.id} is refused`);
+      t.diagnostic(`${name} ${def.id}: ${result.verdict}${result.verdict === "SETUP" ? ` ${result.reason}` : ""}`);
     }
   }
 });
 
-test("all 28 registered CLIs get RUN, ASK or SETUP before launch under actual default settings", async t => {
+test("a CLI that cannot be kept away from personal MCP servers is refused, not offered a consent card", async () => {
   const settings = await readFreshInstall();
-  assert.equal(AGENT_DEFS.length, 28, "Review new CLI definitions against the consent contract");
-  for (const def of AGENT_DEFS) {
-    const effective = resolveAssistantCliPermissions({ isOwner: true, env: {}, settings, agentId: def.id });
-    assert.equal(effective.capabilities.userMcp, true);
-    const result = plan(settings, def);
-    assert.ok(["RUN", "ASK", "SETUP"].includes(result.verdict), def.id);
-    if (result.verdict === "ASK") assert.ok(!result.keys.includes("userMcp"), def.id);
-    if (def.id === "antigravity") assert.equal(result.verdict, "RUN");
-    t.diagnostic(`${def.id}: ${result.verdict}`);
+  for (const id of ["antigravity", "opencode", "kimi"]) {
+    const def = AGENT_DEFS.find(item => item.id === id)!;
+    const { result } = plan(settings, def);
+    assert.equal(result.verdict, "SETUP", id);
+    assert.equal(result.verdict === "SETUP" && result.reason, "personal_mcp", id);
+    // The bare runtime plan would have asked for consent; Tovu turns that into a refusal.
+    const effective = resolveAssistantCliPermissions({ isOwner: true, env: {}, settings, agentId: id });
+    const bare = planRun({ def, policy: { nativeToolAccess: effective.enabled, nativeCapabilities: effective.capabilities }, host: { installed: true, auth: "unknown" } });
+    assert.ok(bare.verdict === "ASK" && bare.keys.includes("userMcp"), id);
+  }
+});
+
+test("turning personal MCP off at agent level, from an older save, changes nothing: it is already off", async () => {
+  for (const def of AGENT_DEFS.filter(item => RUNS_ISOLATED.includes(item.id))) {
+    const agentOff = patchCliPermissionLayer({ raw: SAVED_ON, defaults: assistantCliPermissions({ enabled: true }), agentId: def.id, capabilities: { userMcp: false } });
+    assert.deepEqual(plan(await readStored(agentOff), def).result, { verdict: "RUN", loadsOwn: false, bridged: true });
   }
 });
 

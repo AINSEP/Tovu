@@ -115,9 +115,8 @@ function assertHeadConsumers({ env, hostSignals, pathExists }, _optional = {}) {
   assert.deepEqual(permissions.capabilities, Object.fromEntries([
     "shell", "fileWrite", "subagents", "userSettings", "web", "workflows", "loginEnvironment",
   ].map(key => [key, expected.fullCliAccess]).concat([
-    // Personal MCP follows the local owner's full-access default; explicit per-capability choices
-    // are covered by assistant-cli-permissions.unit.test.ts.
-    ["userMcp", expected.fullCliAccess],
+    // Personal MCP servers are always off (removed 2026-12-30), on every host.
+    ["userMcp", false],
   ])));
   const deploymentSignals = detectDeploymentSignals({ env }, { ...options, pathExists });
   assert.deepEqual(deploymentSignals, expected.labels);

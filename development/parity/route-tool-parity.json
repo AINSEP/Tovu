@@ -1718,10 +1718,9 @@
     },
     "PUT /api/admin/v1/workspaces/:workspaceId/system/assistant-full-cli": {
       "chatless": "human-act",
-      "reason": "Only the owner can acknowledge and change the full CLI grant. Chat reuses the existing owner confirmation for one agent's personal MCP setting.",
+      "reason": "Only the owner can acknowledge and change the full CLI grant.",
       "assistedBy": [
-        "assistant_admin_screen_link",
-        "admin.set_agent_personal_mcp"
+        "assistant_admin_screen_link"
       ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/system/assistant-live-chats": {
@@ -2817,13 +2816,6 @@
       },
       "surface": "frontend",
       "watch": "ineligible"
-    },
-    "frontend:admin.set_agent_personal_mcp": {
-      "toolId": "admin.set_agent_personal_mcp",
-      "input": { "agentId": "codex", "enabled": false },
-      "surface": "frontend",
-      "watch": "ineligible",
-      "note": "Uses the signed-in owner's settings controller and the same human confirmation when enabling access."
     },
     "frontend:chat.cancel_run": {
       "toolId": "chat.cancel_run",
@@ -4003,7 +3995,6 @@
     "apps/admin/src/App.chrome.tsx#ScrollJumpButtons:60b8ffe688e5": "tool:page.scroll",
     "apps/admin/src/App.tsx#Login.onLogin:3b211518a5fe": "chatless:signature or private credential proof belongs to the account holder.",
     "apps/admin/src/components/AssistantDock/AssistantDock.tsx#ChatPane:eb19a2cc8fd5": "tool:chat.set_draft",
-    "apps/admin/src/components/AssistantDock/AssistantDock.tsx#PersonalMcpChatControl:ce77e8370a8a": "tool:admin.set_agent_personal_mcp",
     "apps/admin/src/components/AssistantDock/ChatPaneWithAgentSettings.tsx#ChatPane.onReadinessChange:2b18b2c09da0": "tool:chat.set_draft",
     "apps/admin/src/components/LoadFailed/LoadFailed.tsx#button:3cfbf73e4ee0": "tool:page.click",
     "apps/admin/src/components/TemplateSource/TemplateSourceModal.tsx#CodeWrapToggle.onToggle:edde2422a2d9": "tool:page.click",

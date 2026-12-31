@@ -8,19 +8,18 @@ import { isMcpUiToolCallPermitted } from '../../../../assistant/mcp-ui-tool-call
 const scope = { personId: 'owner', siteId: 'site-one' };
 const snapshot = { permissions: { enabled: true, capabilities: { userMcp: false } }, revisionSeq: 3, allowed: true };
 
-test('personal MCP consent discloses the project list, inherited run key and external settings write', () => {
-  const card = buildAssistantToolConsentSpec({ def: { id: 'antigravity', name: 'Antigravity', externalMcpInjection: 'env-passthrough' }, keys: ['userMcp'], snapshot, scope, stale: false });
+test('a connector-injecting CLI card discloses the outside settings write and never offers personal MCP servers', () => {
+  const card = buildAssistantToolConsentSpec({ def: { id: 'antigravity', name: 'Antigravity', externalMcpInjection: 'env-passthrough' }, keys: ['shell'], snapshot, scope, stale: false });
   assert.equal(card.toolId, 'assistant_tool_access');
-  assert.equal(card.title, 'Allow Antigravity to use your personal MCP servers?');
+  assert.equal(card.title, 'Allow tools for Antigravity?');
   assert.equal(card.confirmLabel, 'Allow tools for Antigravity');
-  assert.deepEqual(card.access, { resources: [{ id: 'antigravity:userMcp', label: 'Personal MCP servers', scope,
+  assert.deepEqual(card.access, { resources: [{ id: 'antigravity:shell', label: 'Bash/shell', scope,
     revision: '3', previous: false, proposed: true }] });
-  assert.match(card.warning!, /this project/);
-  assert.match(card.warning!, /doesn't approve or log/);
-  assert.match(card.warning!, /run key/);
   assert.match(card.warning!, /outside Tovu/);
   assert.match(card.warning!, /backed up first/);
   assert.match(card.warning!, /other chats on this site/);
+  // Personal MCP servers were removed on 2026-12-30; no card mentions them.
+  assert.doesNotMatch(JSON.stringify(card), /personal MCP|MCP servers set up|run key/i);
   assert.equal(card.details[0]?.label, 'Tools provided here');
   assert.deepEqual(card.alternatives, undefined);
 });
@@ -59,7 +58,7 @@ test('the real exchange rejects another principal, ignores altered grant fields 
   const writes: unknown[] = [];
   let humanChecks = 0;
   const pending = requestAssistantToolConsent({ def: { id: 'antigravity', name: 'Antigravity', externalMcpInjection: 'env-passthrough' },
-    keys: ['userMcp'], workspaceId: 'site-one', ctx: { executionId: 'consent-exec', run: { id: 'run-one' }, principal: { id: 'owner' }, input: {}, signal: controller.signal },
+    keys: ['shell'], workspaceId: 'site-one', ctx: { executionId: 'consent-exec', run: { id: 'run-one' }, principal: { id: 'owner' }, input: {}, signal: controller.signal },
     surfaces: { surfaceExchanges: store, assertAccessApprover: async () => { humanChecks++; } }, readFresh: async () => snapshot, isLive: () => !controller.signal.aborted,
     allowSelected: async input => { writes.push(input); return true; },
   }, { emitSurface: async () => {} });
@@ -72,7 +71,7 @@ test('the real exchange rejects another principal, ignores altered grant fields 
   { toolId: 'assistant_tool_access' }), { ok: true });
   assert.deepEqual(await pending, { status: 'allowed' });
   assert.equal(humanChecks, 2, 'active person checked before disclosure and after the click');
-  assert.deepEqual(writes, [{ agentId: 'antigravity', keys: ['userMcp'], expectedRevisionSeq: 3 }]);
+  assert.deepEqual(writes, [{ agentId: 'antigravity', keys: ['shell'], expectedRevisionSeq: 3 }]);
   assert.deepEqual(store.deliver({ exchangeId: 'consent-one', principalId: 'owner', params: { decision: 'confirm' } },
     { toolId: 'assistant_tool_access' }), { ok: false, reason: 'unknown-or-closed' });
 });
@@ -86,7 +85,7 @@ test('mixed consent renders both grants and cancelling the card leaves settings 
     idGenerator: { newId: () => 'consent-mixed' }, defaultChannel: 'mcp-ui' });
   const outcome = await requestAssistantToolConsent({
     def: { id: 'antigravity', name: 'Antigravity', externalMcpInjection: 'env-passthrough' },
-    keys: ['userMcp', 'shell'], workspaceId: scope.siteId,
+    keys: ['web', 'shell'], workspaceId: scope.siteId,
     ctx: { executionId: 'consent-exec', run: { id: 'run-one' }, principal: { id: scope.personId }, input: {}, signal: controller.signal },
     surfaces: { surfaceExchanges: store, assertAccessApprover: async () => {} },
     readFresh: async () => snapshot, isLive: () => !controller.signal.aborted,
@@ -100,8 +99,8 @@ test('mixed consent renders both grants and cancelling the card leaves settings 
     const { document } = dom.window;
     assert.equal(document.querySelector('h1')?.textContent, 'Allow tools for Antigravity?');
     assert.deepEqual(Array.from(document.querySelectorAll('.mcpui-details dt'), row => row.textContent),
-      ['Resource', 'Personal MCP servers', 'Resource', 'Bash/shell', 'Tools provided here']);
-    assert.match(document.querySelector('.mcpui-warning')?.textContent ?? '', /loads MCP servers set up in Antigravity or this project/);
+      ['Resource', 'Web fetch/search', 'Resource', 'Bash/shell', 'Tools provided here']);
+    assert.match(document.querySelector('.mcpui-warning')?.textContent ?? '', /credential-free connector to Antigravity's personal settings outside Tovu/);
     assert.match(document.querySelector('.mcpui-notice')?.textContent ?? '',
       /this message won't run and nothing changes.*Settings → AI assistant, then send again/);
     const actions = Array.from(document.querySelectorAll('button[data-mcpui-action]'), button =>
@@ -127,7 +126,7 @@ test('ending the originating run closes its pending card and never writes', asyn
   const controller = new AbortController(); t.after(() => controller.abort());
   const store = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: { nowMs: () => Date.now() },
     idGenerator: { newId: () => 'consent-terminal' }, defaultChannel: 'mcp-ui' });
-  const pending = requestAssistantToolConsent({ def: { id: 'antigravity', name: 'Antigravity' }, keys: ['userMcp'], workspaceId: 'site-one',
+  const pending = requestAssistantToolConsent({ def: { id: 'antigravity', name: 'Antigravity' }, keys: ['shell'], workspaceId: 'site-one',
     ctx: { executionId: 'consent-exec', run: { id: 'run-one' }, principal: { id: 'owner' }, input: {}, signal: controller.signal },
     surfaces: { surfaceExchanges: store, assertAccessApprover: async () => {} }, readFresh: async () => snapshot, isLive: () => !controller.signal.aborted,
     allowSelected: async () => { throw new Error('must not write'); },

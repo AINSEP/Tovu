@@ -7,9 +7,10 @@ import { useWiredAdminPermanentDeletes } from "./hooks/permanent-deletes-depende
 
 /** Product copy for the Admin tab's two owner grants; the engine screens translate it through `t`. */
 export const ADMIN_SUBAGENTS_COPY: AdminSubagentsCopy = {
-  info: "On by default for the local owner. Allows shell commands, file edits, subagents and workflows. Personal MCP servers are on by default; turn them off here for any agent. Forced off in production and hosted environments; visitors and other admins never receive it. Lowering access stops affected answers immediately.",
+  info: "On by default for the local owner. Allows shell commands, file edits, subagents and workflows. Never loads the MCP servers set up in your own CLI. Forced off in production and hosted environments; visitors and other admins never receive it. Lowering access stops affected answers immediately.",
   toolSourcesHint: "Tovu and Jini tools, enabled plugin tools, and connected servers.",
-  agentMcpInfo: ({ name }) => `Loads MCP servers set up in ${name} or this project. Tovu doesn't approve or log them. Applies to ${name}'s other chats on this site.`,
+  // The shared screen still asks for this; it shows no per-agent rows since personal MCP servers were removed.
+  agentMcpInfo: () => "",
 };
 
 export const ADMIN_PERMANENT_DELETES_COPY: AdminPermanentDeletesCopy = {

@@ -8,7 +8,6 @@ export function buildAssistantFilesystemNotices({ agentId, capabilities }: {
 }, { platform = process.platform }: { platform?: NodeJS.Platform } = {}): string {
   if (agentId !== 'claude') return '';
   const lines = ['Site chat does not inherit your personal Claude hooks or permissions.'];
-  if (capabilities.userMcp) lines.push('Personal MCP servers are not folder-limited.');
   if (platform === 'win32' && capabilities.shell) lines.push('shell is not folder-limited on this platform');
   return `\n${lines.join('\n')}\n`;
 }

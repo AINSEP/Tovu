@@ -82,8 +82,11 @@ async function prepareRoutineToolChoice(ports: RunPorts, { selected, snapshot, p
 }): Promise<string | null> {
   if (plan.verdict === 'ASK' && snapshot.def && await grantReadOnlyRunTools(ports, { snapshot, keys: plan.keys })) return selected;
   const name = snapshot.def?.name ?? selected;
-  await ports.failRunBeforeStart({ lifecycle: ports.runLifecycle, runId: ports.run.id,
-    message: `This routine could not run: ${name} needs tool access that only a person can approve. Open the assistant, allow it there, then run the routine again.` }, {});
+  // No person can allow personal MCP servers either, so say what to change instead.
+  const message = plan.verdict === 'SETUP' && plan.reason === 'personal_mcp'
+    ? `This routine could not run: ${runToolSetupMessage({ name, plan, snapshot })}`
+    : `This routine could not run: ${name} needs tool access that only a person can approve. Open the assistant, allow it there, then run the routine again.`;
+  await ports.failRunBeforeStart({ lifecycle: ports.runLifecycle, runId: ports.run.id, message }, {});
   return null;
 }
 

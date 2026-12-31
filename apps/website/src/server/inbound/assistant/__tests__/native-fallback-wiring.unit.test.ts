@@ -147,7 +147,7 @@ test('the real launch snapshot carries each independent OFF choice into Claude a
     assert.equal(input.settingSources === undefined, key !== 'userSettings');
     const args = def.buildArgs({ prompt: input.prompt, imagePaths: [] }, { options: input });
     if (deniedTool[key]) assert.ok(args.includes(deniedTool[key]), key);
-    if (key === 'userMcp') assert.ok(args.includes('--strict-mcp-config'));
+    assert.ok(args.includes('--strict-mcp-config'), 'personal MCP servers stay out whatever else is off');
     if (key === 'userSettings') {
       assert.ok(args.includes('--disable-slash-commands'));
       assert.deepEqual(input.settingSources, []);
@@ -156,82 +156,29 @@ test('the real launch snapshot carries each independent OFF choice into Claude a
   }
 });
 
-test('the owner who switched tools off is asked before Antigravity runs', async () => {
-    let bridgeChecked = false;
-    let consentKeys: readonly string[] | undefined;
-    let spawned = false;
-    const incidents = createRouteIncidentReporter();
-    const sentinel = new Error('owner consent required');
-    const capture = captureDaemonRun({ prompt: 'Hello' }, { request: { agentId: 'antigravity' }, bindings: {
-      reporter: incidents.reporter,
-      routeDeps: { ownerPrincipalId: Promise.resolve('daemon-test-principal'), workspaceId: 'w', siteBinding: { dir: '/site' }, toolAttemptAuditSink: { append: async () => {} } },
-      readAssistantCliPermissions: async () => assistantCliPermissions({ enabled: false }),
-      verifyJsonAgentInstall: async () => { bridgeChecked = true; },
-      requestAssistantToolConsent: async ({ keys }: { keys: readonly string[] }) => { consentKeys = keys; throw sentinel; },
-      agentExecutor: { run: async () => { spawned = true; } },
-    } });
-    await assert.rejects(capture, (error: Error) => {
-      assert.equal(incidents.reports.length, 1);
-      const [report] = incidents.reports;
-      const id = assertRecordedIncidentId({ report });
-      assert.strictEqual(report?.error, sentinel);
-      assert.equal(error.message, `startup failed at tool access consent\nReference ${id}.`);
-      return true;
-    });
-    assert.equal(spawned, false);
-    assert.equal(bridgeChecked, false, 'personal settings must not be repaired before Allow');
-    assert.deepEqual(new Set(consentKeys), new Set(['enabled', ...ASSISTANT_CLI_CAPABILITIES.map(({ key }) => key)]));
-});
-
-test('another admin gets Antigravity with full access and is never shown the owner card', async () => {
-  let connectorName: string | undefined;
-  const input = await captureDaemonRun({ prompt: 'Hello' }, { request: { agentId: 'antigravity' }, bindings: {
-    routeDeps: { ownerPrincipalId: Promise.resolve('another-admin'), workspaceId: 'w', siteBinding: { dir: '/site' }, toolAttemptAuditSink: { append: async () => {} } },
-    readAssistantCliPermissions: async () => assert.fail('the switches belong to the owner'),
-    requestAssistantToolConsent: async () => assert.fail('only the owner can be asked'),
-    verifyJsonAgentInstall: async ({ ctx }: { ctx: { serverName: string } }) => { connectorName = ctx.serverName; },
-  }, lifecycle: { waitForTerminal: () => new Promise(() => {}), emit: async () => {} } });
-  assert.equal(input.nativeToolAccess, true);
-  assert.equal(connectorName, 'tovu-site');
-  assert.equal(input.permissionMode, 'bypass');
-  assert.deepEqual(input.nativeCapabilities, Object.fromEntries(ASSISTANT_CLI_CAPABILITIES.map(({ key }) => [key, true])));
-  assert.equal(input.filesystemAccess, 'restricted', 'the whole-machine file level stays owner-only');
-  assert.equal(input.disallowedTools?.includes('Read(//**/.tovu/**)'), true);
-});
-
-test('Antigravity host restrictions cannot be overridden by stored full-access choices', async () => {
-  for (const policy of [
-    { ownerPrincipalId: 'another-admin', env: { TOVU_RUNTIME_MODE: 'production' } },
-    { ownerPrincipalId: 'another-admin', env: { TOVU_AGENT_FORBID_BASH: '1' } },
-    { ownerPrincipalId: 'daemon-test-principal', env: { TOVU_RUNTIME_MODE: 'production' } },
-    { ownerPrincipalId: 'daemon-test-principal', env: { TOVU_AGENT_FORBID_BASH: '1' } },
-  ]) {
+// Owner 2026-12-30: the site assistant never loads personal MCP servers. Antigravity cannot be kept
+// away from the servers in its own settings, so it is refused for everyone, before any card, any write
+// to its personal settings, or any launch, whatever was saved and whoever asks.
+const ANTIGRAVITY_REFUSED = /Antigravity can't run here: it would load the MCP servers set up in its own settings, which the site assistant never uses\. Pick another agent\./;
+for (const { label, ownerPrincipalId, env, saved } of [
+  { label: 'the owner with tools off', ownerPrincipalId: 'daemon-test-principal', env: {}, saved: assistantCliPermissions({ enabled: false }) },
+  { label: 'the owner with tools on and personal MCP saved on', ownerPrincipalId: 'daemon-test-principal', env: {}, saved: { ...assistantCliPermissions({ enabled: true }), capabilities: { ...assistantCliPermissions({ enabled: true }).capabilities, userMcp: true } } },
+  { label: 'another admin', ownerPrincipalId: 'another-admin', env: {}, saved: assistantCliPermissions({ enabled: true }) },
+  { label: 'another admin on a hosted site', ownerPrincipalId: 'another-admin', env: { TOVU_RUNTIME_MODE: 'production' }, saved: assistantCliPermissions({ enabled: true }) },
+  { label: 'the owner with Bash forbidden', ownerPrincipalId: 'daemon-test-principal', env: { TOVU_AGENT_FORBID_BASH: '1' }, saved: assistantCliPermissions({ enabled: true }) },
+]) {
+  test(`Antigravity is refused for ${label}, before any card, settings repair or launch`, async () => {
     let bridgeChecked = false;
     let spawned = false;
     await assert.rejects(captureDaemonRun({ prompt: 'Hello' }, { request: { agentId: 'antigravity' }, bindings: {
-      routeDeps: { ownerPrincipalId: Promise.resolve(policy.ownerPrincipalId), siteBinding: { dir: '/site' }, toolAttemptAuditSink: { append: async () => {} } },
-      process: { env: policy.env, cwd: () => '/site' },
-      readAssistantCliPermissions: async () => assistantCliPermissions({ enabled: true, capabilities: { userMcp: true } }),
+      routeDeps: { ownerPrincipalId: Promise.resolve(ownerPrincipalId), workspaceId: 'w', siteBinding: { dir: '/site' }, toolAttemptAuditSink: { append: async () => {} } },
+      ...(Object.keys(env).length ? { process: { env, cwd: () => '/site' } } : {}),
+      readAssistantCliPermissions: async () => saved,
       verifyJsonAgentInstall: async () => { bridgeChecked = true; },
-      requestAssistantToolConsent: async () => assert.fail('host locks never offer Allow'),
+      requestAssistantToolConsent: async () => assert.fail('no card can allow personal MCP servers'),
       agentExecutor: { run: async () => { spawned = true; } },
-    } }), /only the owner can turn them on|off on hosted sites|TOVU_AGENT_FORBID_BASH turns them off/);
-    assert.equal(bridgeChecked, false);
-    assert.equal(spawned, false);
-  }
-});
-
-for (const ownerPrincipalId of ['daemon-test-principal', 'another-admin']) {
-  test(`Antigravity bridge repair failure stops the launch (owner: ${ownerPrincipalId})`, async () => {
-    let bridgeChecked = false;
-    let spawned = false;
-    await assert.rejects(captureDaemonRun({ prompt: 'Hello' }, { request: { agentId: 'antigravity' }, bindings: {
-      routeDeps: { ownerPrincipalId: Promise.resolve(ownerPrincipalId), siteBinding: { dir: '/site' }, toolAttemptAuditSink: { append: async () => {} } },
-      readAssistantCliPermissions: async () => assistantCliPermissions({ enabled: true, capabilities: { userMcp: true } }),
-      verifyJsonAgentInstall: async () => { bridgeChecked = true; throw new Error('fixture bridge unavailable'); },
-      agentExecutor: { run: async () => { spawned = true; } },
-    } }), /Antigravity's connector could not be installed safely in its personal settings\. Choose another available agent/);
-    assert.equal(bridgeChecked, true);
+    } }), ANTIGRAVITY_REFUSED);
+    assert.equal(bridgeChecked, false, 'its personal settings are never written');
     assert.equal(spawned, false);
   });
 }
