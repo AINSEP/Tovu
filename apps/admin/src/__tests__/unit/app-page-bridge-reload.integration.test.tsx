@@ -14,7 +14,11 @@ const streamPath = `/api/frontend-sessions/stream?capability=${toolId}`;
 
 function installLoopbackTransport({ origin }: { origin: string }) {
   const send = globalThis.fetch;
-  vi.stubGlobal("fetch", (input: string | URL, init?: RequestInit) => send(new URL(input, origin), init));
+  // Node's fetch accepts any receiver. A browser's does not, so refuse the same calls it refuses.
+  vi.stubGlobal("fetch", async function (this: unknown, input: string | URL, init?: RequestInit) {
+    if (this !== undefined && this !== globalThis && this !== window) throw new TypeError("Illegal invocation");
+    return send(new URL(input, origin), init);
+  });
   // jsdom lacks the native EventSource used when the admin bridge drops request headers.
   vi.stubGlobal("EventSource", class extends NodeEventSource {
     constructor(url: string | URL) { super(new URL(url, origin)); }
