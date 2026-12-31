@@ -838,3 +838,35 @@ test("setting removal refuses when the approved definition changed", async () =>
   }), /definition changed/);
   assert.equal((await deps.settingsRepo.findDefinitionBySettingId({ settingId: original.settingId }))?.status, "deprecated");
 });
+
+test("changing a provider from chat says which saved key is no longer used", async () => {
+  const { deps, principalId, call, secrets } = await harness();
+  await setExecutionCredential({ repo: deps.adminExecutionCredentialRepo, ...secrets },
+    { workspaceId: deps.workspaceId, principalId, apiKey: OWNER_KEY, protocol: "anthropic", providerId: "anthropic" });
+  await setSiteAssistantCredential({ repo: deps.siteAssistantCredentialRepo, ...secrets },
+    { workspaceId: deps.workspaceId, apiKey: VISITOR_KEY, provider: "anthropic" });
+  const visitor = await call("assistant_set_visitor_provider_settings", principalId, { provider: "openai" });
+  const own = await call("assistant_set_execution_provider_settings", principalId, { protocol: "openai" });
+  for (const answer of [visitor, own]) {
+    assert.equal(answer.isSet, false);
+    assert.match(answer.note, /saved key is for Anthropic\. It is kept/);
+  }
+  assertNoPartOf([visitor, own], VISITOR_KEY);
+  assertNoPartOf([visitor, own], OWNER_KEY);
+});
+
+test("the remove-key card names the provider whose key goes", async () => {
+  const { deps, principalId, call, secrets, surfaceExchanges } = await harness();
+  await setExecutionCredential({ repo: deps.adminExecutionCredentialRepo, ...secrets },
+    { workspaceId: deps.workspaceId, principalId, apiKey: OWNER_KEY, protocol: "openai", providerId: "openai", baseUrl: "https://api.openai.com/v1" });
+  await setSiteAssistantCredential({ repo: deps.siteAssistantCredentialRepo, ...secrets },
+    { workspaceId: deps.workspaceId, apiKey: VISITOR_KEY, provider: "anthropic" });
+  for (const [toolId, provider] of [["assistant_clear_execution_credential", "OpenAI"], ["assistant_clear_visitor_credential", "Anthropic"]] as const) {
+    let card = "";
+    await call(toolId, principalId, {}, { emitSurface: async (surface: unknown) => {
+      card = JSON.stringify(surface);
+      surfaceExchanges.deliver({ exchangeId: "exchange-1", principalId, params: { decision: "cancel" } }, { toolId });
+    } });
+    assert.ok(card.includes("Provider") && card.includes(provider), `${toolId} names ${provider}: ${card}`);
+  }
+});
