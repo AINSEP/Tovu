@@ -51,6 +51,8 @@ export function composeSiteImportBackend(
     observability?: ObservabilityPort;
     setupBase?: string;
     copyUpdates?: (preview: boolean) => SiteCopyUpdatePorts;
+    /** Folder of the site this process serves, so a match can say which copy is this one. */
+    servedDir?: string;
     report?: (required: { importId: string; status: string }) => void;
   } = {},
 ): SiteImportBackend & { previewCopy?: SiteImportBackend["stageCopyUpdate"] } {
@@ -101,7 +103,7 @@ export function composeSiteImportBackend(
     async importBackup(input, options): Promise<CopyImportView> {
       const view = await backend.importBackup(input, options);
       if (view.status !== "needs-owner") return view;
-      const matches = await matchingSites(workspace, registry.stagePath(view), reporter);
+      const matches = await matchingSites(workspace, registry.stagePath(view), reporter, optional.servedDir);
       return matches.length ? { ...view, matches, choices: ["update", "new"] } : view;
     },
   };

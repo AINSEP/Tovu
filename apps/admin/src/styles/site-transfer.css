@@ -154,3 +154,24 @@
 /* Keyboard focus only: a mouse click on a row must not leave a ring behind. */
 .static-export-check:has(input:focus-visible) { outline: 2px solid var(--focus-ring); outline-offset: -2px; border-radius: var(--r-sm); }
 @media (pointer: coarse) { .static-export-action, .static-export-toggle, .static-export-check { min-block-size: 44px; } }
+
+/* Update my copy: each item on its own row, name first, its choice or action at the end. */
+.site-update-group-title { margin: 0; display: flex; align-items: baseline; gap: var(--space-2); font-family: var(--font-ui); font-size: var(--text-base); font-weight: 600; color: var(--fg); }
+.site-update-count { font-size: var(--text-sm); font-weight: 400; font-variant-numeric: tabular-nums; color: var(--muted); }
+.site-update-list, .site-update-others { margin: 0; padding: 0; list-style: none; }
+.site-update-others { font-size: var(--text-sm); color: var(--fg-2); }
+.site-update-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); padding-block: var(--space-3); }
+.site-update-row + .site-update-row { border-block-start: 1px solid var(--border); }
+.site-update-item { flex: 1 1 14rem; min-inline-size: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-2); font-size: var(--text-sm); }
+.site-update-name { min-inline-size: 0; overflow-wrap: anywhere; font-weight: 600; color: var(--fg); }
+.site-update-type { color: var(--muted); }
+.site-update-reason { margin: 0; font-size: var(--text-sm); color: var(--fg-2); }
+.site-update-item > .site-update-reason { flex-basis: 100%; }
+.site-update-sides { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); }
+.site-update-side { display: inline-flex; align-items: center; gap: var(--space-2); font-size: var(--text-sm); color: var(--fg); cursor: pointer; }
+.site-update-side input { flex: none; accent-color: var(--accent); }
+.site-update .notice { margin: 0; }
+@media (pointer: coarse) {
+  .site-update-side { min-block-size: 44px; }
+  .site-transfer .site-update-side input { min-height: 0; }
+}

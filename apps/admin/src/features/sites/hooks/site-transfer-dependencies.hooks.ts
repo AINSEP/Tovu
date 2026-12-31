@@ -39,9 +39,18 @@ export type SiteShareCreateResult = SiteShare | { jobId: string };
 
 export type SiteImportState = SiteImportView["state"];
 
+/** A site on this computer the archive is a copy of. Only the upload's own answer carries these. */
+export interface SiteCopyMatch {
+  siteId: string;
+  name: string;
+  /** The site whose admin is open: the only one its session can update. */
+  current?: true;
+}
+
 /** Keep legacy metadata optional and exclude server ownership, setup and allocation fields. */
 export type SiteImport = Pick<SiteImportView, "importId" | "source" | "newSiteName" | "state" | "createdAt"> &
-  Partial<Pick<SiteImportView, "warnings" | "credentialWarnings" | "hasEncryptedKeys" | "adminUrl" | "error">>;
+  Partial<Pick<SiteImportView, "warnings" | "credentialWarnings" | "hasEncryptedKeys" | "adminUrl" | "error">> &
+  { matches?: readonly SiteCopyMatch[]; choices?: readonly string[] };
 
 export interface SiteTransferPort {
   savedKeysAccess(required: Record<string, never>, optional?: Record<string, never>): Promise<{ isOwner: boolean }>;

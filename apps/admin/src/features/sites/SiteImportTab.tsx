@@ -9,6 +9,7 @@ import { FileDropzone } from "@jini-ai/ui";
 import { InfoTip } from "@jini-ai/ui/admin-widgets";
 
 import type { SiteImport } from "./hooks/site-transfer-dependencies.hooks";
+import { SiteCopyChoice, useCopyChoice, type UseSiteUpdate } from "./SiteUpdateReview";
 import { CredentialWarningList, TransferNoticeTip, credentialSummary } from "./CredentialWarnings";
 import { useWiredSiteImport, type SiteImportController } from "./hooks/use-site-transfer.hooks";
 import { useWiredLiveImportSite, type LiveImportSiteController } from "./hooks/use-live-import-site.hooks";
@@ -43,13 +44,15 @@ interface SiteImportTabProps {
   useLiveSite?: typeof useWiredLiveImportSite;
   /** Same seam, for the desktop app's Import tab hand-off. */
   useDesktop?: typeof useDesktopImport;
+  /** Same seam, for updating this site from a newer copy of it. */
+  useUpdate?: UseSiteUpdate;
   /** Whether this host can make a new site. Off where this deployment has no Sites section (the
    *  desktop app, a hosted install): a live website is then not offered, except on the site made for it,
    *  or inside the desktop app, where it hands off to the app's own Import tab. */
   canMakeSites?: boolean;
 }
 
-export function SiteImportTab({ useLiveTransferHook = useLiveTransfer, t, useImport = useWiredSiteImport, useLiveSite = useWiredLiveImportSite, useDesktop = useDesktopImport, canMakeSites = false }: SiteImportTabProps & { useLiveTransferHook?: typeof useLiveTransfer }) {
+export function SiteImportTab({ useLiveTransferHook = useLiveTransfer, t, useImport = useWiredSiteImport, useLiveSite = useWiredLiveImportSite, useDesktop = useDesktopImport, useUpdate, canMakeSites = false }: SiteImportTabProps & { useLiveTransferHook?: typeof useLiveTransfer }) {
   const controller = useImport({ t });
   const transferRoot = useLiveTransferHook({ id: "import", controller });
   const liveSite = useLiveSite({ t });
@@ -63,7 +66,7 @@ export function SiteImportTab({ useLiveTransferHook = useLiveTransfer, t, useImp
           <InfoTip label={importOptionsTip({ t })} triggerLabel={t("About importing")} placement="inline" agentHandle="sites-import-info" />
         </p>
       </div>
-      <ImportProgress controller={controller} t={t} />
+      <ImportProgress controller={controller} t={t} useUpdate={useUpdate} />
       <div className="onboarding-card">
         {controller.unsupportedHere ? <ArchiveUnsupported t={t} /> : <ArchiveSource controller={controller} t={t} />}
         {mode === "desktop"
@@ -252,11 +255,15 @@ function DesktopImportSource({ controller, desktop, t }: { controller: SiteImpor
   );
 }
 
-/** The import just started or resumed: the new owner's password step, then Open. */
-function ImportProgress({ controller, t }: { controller: SiteImportController; t: Translate }) {
+/** The import just started or resumed: update-or-new when it is a copy, the new owner's password step, then Open. */
+function ImportProgress({ controller, t, useUpdate }: { controller: SiteImportController; t: Translate; useUpdate?: UseSiteUpdate }) {
   const current = controller.current;
+  const { asNew, chooseNew } = useCopyChoice(current?.importId);
   if (!current) return null;
   const name = current.newSiteName ?? t("the new site");
+  if (current.state === "needs-owner" && current.matches?.length && !asNew) {
+    return <SiteCopyChoice key={current.importId} importId={current.importId} matches={current.matches} t={t} onNew={chooseNew} useUpdate={useUpdate} />;
+  }
   if (current.state === "needs-owner") return <OwnerStep controller={controller} name={name} t={t} />;
   if (current.state === "failed") return <div className="notice error" role="alert">{current.error ?? t("Import failed. No site was changed.")}</div>;
   if (current.state === "ready") {

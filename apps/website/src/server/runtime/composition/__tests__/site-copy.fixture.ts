@@ -19,10 +19,10 @@ export async function fixture(t: test.TestContext) {
   const { workspace } = h;
   const host = { workspaceId: readTemplate({ templateId: "starter" }).seed.workspace.id, workspace, savedKeys: { restore: leaveSavedKeysOut }, startSite: async () => ({ adminUrl: null, status: "stopped" }) };
   const backend = composeSiteImportBackend(host);
-  async function upload(principalId: string) {
+  async function upload(principalId: string, target = backend) {
     const { archive } = await h.prepareProductionShare();
-    const source = await backend.upload({ principalId, archive });
-    return backend.importBackup({ principalId, source });
+    const source = await target.upload({ principalId, archive });
+    return target.importBackup({ principalId, source });
   }
   const first = await upload("local");
   const ready = await backend.completeOwner({ principalId: "local", importId: first.importId, adminPassword: OWNER_PASSWORD });
@@ -37,7 +37,7 @@ export async function fixture(t: test.TestContext) {
   } });
   await deps.identityReady;
   const principalId = await deps.ownerPrincipalId;
-  const updates = composeSiteImportBackend(host, { copyUpdates: preview => copyUpdatePorts(deps, dir, preview) });
+  const updates = composeSiteImportBackend(host, { servedDir: dir, copyUpdates: preview => copyUpdatePorts(deps, dir, preview) });
   deps.siteImportBackend = updates;
   const app = routeApp(({ app, errors }) => {
     registerAdminSiteImportRoutes({ app, errors, deps });
@@ -54,5 +54,5 @@ export async function fixture(t: test.TestContext) {
     else assert.ok(response.ok, route + " " + JSON.stringify(body));
     return body;
   }
-  return { deps, h, post, dir, upload: () => upload(principalId) };
+  return { deps, h, post, dir, upload: () => upload(principalId), uploadHere: () => upload(principalId, updates) };
 }
