@@ -4,7 +4,7 @@ type Call = Parameters<typeof classifyToolCallApproval>[0];
 type Risk = ReturnType<typeof classifyToolCallApproval>;
 
 const RENEWAL = /(?:^|_)cancel_(?:(?:the|a|an|auto|automatic|trial|trials|s|subscription|plan|domain)_)*(renew|renewals?|autorenew|autorenewals?)(?:(?:_(?:the|a|an|auto|automatic|trial|trials|s|subscription|plan|domain|for|of|on|id))*)$/;
-const EDIT = "(?:add|append|cancel|clear|copy|create|edit|export|format|generate|import|move|rename|render|reorder|save|set|sync|update|upsert)";
+const EDIT = "(?:add|append|clear|create|edit|format|import|move|rename|reorder|save|set|update|upsert)";
 const POST_EDIT = new RegExp(`(?:^|_)(?:${EDIT}_content_post(?=_|$)|content_post_${EDIT}(?=_|$))`);
 const TRASH_MESSAGE = /^(?:trash_(?:comment|message|email|dm)|(?:comment|message|email|dm)_trash)$/;
 const ACTION_FIELD = /^(?:tool|tool_name|toolName|tool_slug|toolSlug|action|name|method|operation|function|function_name|command|tool_id|toolId|action_name|actionName|httpMethod|http_method|operations|actions|op)$/;

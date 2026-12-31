@@ -212,7 +212,7 @@ test('connected tool policy restores only the previous protected actions', () =>
   assert.equal(edit?.confirmation, 'confirm');
   assert.equal(approval('publish_page')?.reason, 'outbound');
   assert.equal(approval('trash_comment')?.reason, 'outbound');
-  for (const name of ['get_content_post', 'update_post', 'cancel_renewal_status', 'draft_reply', 'archive_message']) {
+  for (const name of ['get_content_post', 'content_post_export', 'update_post', 'cancel_renewal_status', 'draft_reply', 'archive_message']) {
     assert.equal(approval(name), undefined, name);
   }
 });
