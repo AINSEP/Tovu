@@ -1,3 +1,5 @@
+import { saveBlock, separateBlock } from "#src/features/widgets/reusable-blocks";
+import { ok } from "@jini-ai/core/contracts/server";
 import { failureReporterOf } from "#src/server/inbound/shared/admin-failure";
 import type { Express } from "express";
 import { mountJsonRoute, type JsonRoutePorts, type JsonRouteSpec } from "@jini-ai/http-kit";
@@ -102,6 +104,35 @@ export const registerAdminWidgetListRoute: WidgetRouteRegistrar = ({ app, deps, 
 
 export const registerAdminWidgetGetRoute: WidgetRouteRegistrar = ({ app, deps, errors }, _options = {}) => {
   mountWidgetJsonRoute({ app, errors, spec: widgetGetRoute, deps: { ...widgetPortDeps({ deps }), entryRepo: deps.entryRepo, entryRefsRepo: deps.entryRefsRepo, postRepo: deps.postRepo } });
+};
+
+function blockScope(deps: RouteDeps, context?: OperatorPrincipalRecord) {
+  if (!context) throw new Error("Missing widget principal.");
+  return { workspaceId: deps.workspaceId, actor: { principalId: context.id, kind: "user" as const } };
+}
+
+export const registerBlockRoutes: WidgetRouteRegistrar = ({ app, deps, errors }) => {
+  const root = "/api/admin/v1/workspaces/:workspaceId/widgets";
+  mountWidgetJsonRoute({ app, errors, deps: widgetPortDeps({ deps }), spec: {
+    method: "post", path: root + "/blocks",
+    parse: raw => ok({ value: raw.body as { title?: string; html?: string } }),
+    handle: async ({ input, context }) => ok({ value: await saveBlock(buildWidgetsDeps(deps), blockScope(deps, context),
+      typeof input?.title === "string" ? input.title : "", input?.html) }),
+  } });
+  mountWidgetJsonRoute({ app, errors, deps: widgetPortDeps({ deps }), spec: {
+    method: "post", path: root + "/:id/separate",
+    parse: raw => {
+      const body = raw.body as { hostEntryId?: unknown; placementId?: unknown; baseVersion?: unknown };
+      if (typeof body?.hostEntryId !== "string" || typeof body.placementId !== "string" || typeof body.baseVersion !== "number") {
+        throw new RouteRefusalError({ status: 400, body: { error: "Choose a page or post, placement and version." } });
+      }
+      return ok({ value: { widgetInstanceId: String(raw.params.id), hostEntryId: body.hostEntryId,
+        placementId: body.placementId, baseVersion: body.baseVersion } });
+    },
+    handle: async ({ input, context }) => ok({ value: await separateBlock(buildWidgetsDeps(deps), {
+      ...blockScope(deps, context), ...input,
+    }) }),
+  } });
 };
 
 export const registerAdminWidgetCreateRoute: WidgetRouteRegistrar = ({ app, deps, errors }, _options = {}) => {
@@ -215,6 +246,7 @@ export function createWidgetsModule({ deps, errors }: { deps: RouteDeps; errors:
       registerAdminWidgetAgentToolsRoutes({ app, deps, errors });
       registerAdminWidgetGetRoute({ app, deps, errors });
       registerAdminWidgetCreateRoute({ app, deps, errors });
+      registerBlockRoutes({ app, deps, errors });
       registerAdminWidgetUpdateRoute({ app, deps, errors });
       registerAdminWidgetTrashRoute({ app, deps, errors });
       registerAdminWidgetEmbedInsertRoute({ app, deps, errors });
