@@ -2,8 +2,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createToolRegistry } from "@jini-ai/core";
 import { buildToolCatalogQuery } from "#src/assistant/tool-catalog-query";
-import { FEDERATED_TOOL_ID_PREFIX as JINI_FEDERATED_TOOL_ID_PREFIX } from "@jini-ai/mcp/federation";
-import { FEDERATED_TOOL_ID_PREFIX } from "#src/contracts/core/federated-tool-catalog";
 import { createDaemonSiteTools } from "../agent-daemon-site-tools.js";
 
 /** Site wire fixture: the request URL is the observable scope, not a caller-global principal. */
@@ -293,10 +291,6 @@ test("a live run's poll reads only tool-server tools, and the whole catalog only
   await host.refreshTools({ runId: "run" });
   assert.deepEqual(ids(), ["site_read"], "a disconnected server's tools leave the run");
   host.finish({ runId: "run" });
-});
-
-test("the daemon's copy of the tool-server prefix is Jini's", () => {
-  assert.equal(FEDERATED_TOOL_ID_PREFIX, JINI_FEDERATED_TOOL_ID_PREFIX);
 });
 
 test("a refused catalog retains its HTTP status when the response body breaks", async () => {

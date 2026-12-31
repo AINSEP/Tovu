@@ -2,9 +2,8 @@
  * What the site and the slim agent daemon agree on for the tool catalog.
  */
 
-/** Jini's prefix for a connected tool server's tools. Named here because the daemon may not load
- * `@jini-ai/mcp/federation`, which alone exports it (ADR-070); a test keeps the two equal. */
-export const FEDERATED_TOOL_ID_PREFIX = "mcp__";
+/** The standalone tool ID entry keeps the catalog usable by the slim agent daemon. */
+export { FEDERATED_TOOL_ID_PREFIX } from "@jini-ai/mcp/federated-tool-id";
 
 /** The site's catalog narrowed to connected tool servers: small enough for a live run to poll. */
 export const FEDERATED_TOOL_CATALOG_PATH = "/internal/tool-catalog-federated";
