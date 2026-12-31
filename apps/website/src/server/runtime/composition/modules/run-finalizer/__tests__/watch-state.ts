@@ -1,11 +1,10 @@
-import { checkpointProgress, isTerminalRunStatus, type ChatMessage } from "@jini-ai/chat/core";
+import { checkpointProgress, type ChatMessage } from "@jini-ai/chat/core";
 
 import type { ChatRunLedger } from "#src/assistant/index";
-import { isDaemonRunId } from "#src/contracts/core/assistant-run-events";
 import { runContentFromEvents } from "@jini-ai/chat/core/run-events";
 import type { RunFrameCarry } from "@jini-ai/core/contracts/site/core-run-events";
 
-import type { RunDaemonClient } from "../run-daemon-http-client.js";
+import type { RunDaemonClient } from "../../run-daemon-http-client.js";
 import { approximateJsonBytes, type CheckpointWatch } from "@jini-ai/chat/core/durable-runs/run-finalizer";
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
 
@@ -49,10 +48,6 @@ export function stopWatch({ watch }: { watch: Watch }, _options = {}): void {
   watch.abortStream.abort();
 }
 
-export function watchable({ message }: { message: ChatMessage }, _optional = {}): boolean {
-  if (message.role !== "assistant" || !message.runId || !isDaemonRunId({ runId: message.runId })) return false;
-  return message.runStatus !== undefined && !isTerminalRunStatus({ status: message.runStatus });
-}
 
 export function makeWatch({ principalId, conversationId, message, runId, daemon, attemptBase, now, resolutionTimeoutMs }: {
   principalId: string; conversationId: string; message: ChatMessage; runId: string; daemon: RunDaemonClient; attemptBase: AgentEvent[]; now: number; resolutionTimeoutMs: number;

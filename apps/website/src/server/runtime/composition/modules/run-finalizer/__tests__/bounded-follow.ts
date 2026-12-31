@@ -2,7 +2,7 @@ import type { RecoveryTrigger } from "@jini-ai/chat/server/durable-runs";
 
 import type { RunSettlement } from "#src/assistant/index";
 
-import type { RunDaemonClient, RunDaemonRequest } from "../run-daemon-http-client.js";
+import type { RunDaemonClient, RunDaemonRequest } from "../../run-daemon-http-client.js";
 import type { RunTimerPort, RunWatchOutcome } from "@jini-ai/chat/core/durable-runs/run-finalizer";
 import type { StreamReader, StreamResult } from "./stream.js";
 import { interruptionEvents, stopWatch, type Watch } from "./watch-state.js";

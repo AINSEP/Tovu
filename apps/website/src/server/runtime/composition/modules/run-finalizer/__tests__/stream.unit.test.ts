@@ -3,9 +3,9 @@ import test from "node:test";
 
 import { end, frame, text } from "../../../../../__tests__/run-finalizer-characterization.fixture.js";
 import type { RunDaemonClient } from "../../run-daemon-http-client.js";
-import type { Checkpointer } from "../checkpointer.js";
-import { createStreamReader } from "../stream.js";
-import { makeWatch, type Watch } from "../watch-state.js";
+import type { Checkpointer } from "./checkpointer.js";
+import { createStreamReader } from "./stream.js";
+import { makeWatch, type Watch } from "./watch-state.js";
 
 /**
  * @file One events connection read directly: a real SSE body, a recording checkpointer, and the
