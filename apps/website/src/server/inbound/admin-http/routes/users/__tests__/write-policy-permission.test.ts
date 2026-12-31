@@ -1,12 +1,9 @@
-import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 import { assertAdminResponse } from "#src/server/inbound/admin-http/http/__tests__/assert-admin-response";
 import "../../../../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
+import { userRouteFactory, seedBarePrincipal, attachRoleManageOnlyPolicy } from "./user-route-fixture.js";
 import assert from "node:assert/strict";
 import test from "node:test";
-import express from "express";
-import type { NextFunction, Request, Response } from "express";
 
-import { createRouteDeps } from "#src/server/runtime/composition/app";
 import {
   createCapturingResponse,
   extractRouteHandler,
@@ -26,88 +23,7 @@ const WORKSPACE_ID = "workspace-local";
 const ROUTE_PATH = "/api/admin/v1/workspaces/:workspaceId/policies/:policyId/permissions";
 const urlFor = (policyId: string) => `/api/admin/v1/workspaces/${WORKSPACE_ID}/policies/${policyId}/permissions`;
 
-async function buildApp(
-  depsOverrides: Partial<UsersRouteDeps> = {},
-  principalId?: string
-): Promise<{ app: express.Express; deps: UsersRouteDeps; ownerId: string }> {
-  const routeErrors = createRouteIncidentReporter().errors;
-  const base = createRouteDeps();
-  await base.identityReady;
-  const ownerId = await base.ownerPrincipalId;
-  const callerId = principalId ?? ownerId;
-
-  const deps: UsersRouteDeps = {
-    workspaceId: base.workspaceId,
-    authorize: base.authorize,
-    clock: base.clock,
-    idGen: base.idGen,
-    principalRepo: base.principalRepo,
-    userRepo: base.userRepo,
-    sessionRepo: base.sessionRepo,
-    roleRepo: base.roleRepo,
-    policyRepo: base.policyRepo,
-    policyPermissionRepo: base.policyPermissionRepo,
-    rolePolicyRepo: base.rolePolicyRepo,
-    principalRoleRepo: base.principalRoleRepo,
-    principalPolicyRepo: base.principalPolicyRepo,
-    passwordHasher: base.passwordHasher,
-    transactions: base.transactions,
-    tokens: base.tokens,
-    ownerPrincipalId: base.ownerPrincipalId,
-    removeUser: base.removeUser,
-    isInTrash: base.isInTrash,
-    outbox: base.outbox,
-    ...depsOverrides,
-  };
-  const app = express();
-  app.use(express.json());
-  app.use((_req: Request, res: Response, next: NextFunction) => {
-    res.locals.principal = { id: callerId };
-    next();
-  });
-  registerAdminPolicyWritePermissionRoute({ errors: routeErrors, app, deps });
-  return { app, deps, ownerId };
-}
-
-async function seedBarePrincipal(deps: UsersRouteDeps, id: string): Promise<void> {
-  await deps.principalRepo.save({
-    id,
-    workspaceId: deps.workspaceId,
-    kind: "user",
-    displayName: id,
-    status: "active",
-    createdAt: deps.clock.nowIso(),
-  });
-}
-
-/** Same fixture `assign-role.test.ts` uses: a policy carrying ONLY `role.manage`, attached to
- *  `principalId` — a non-owner `role.manage` holder whose OWN grant authority is narrower than
- *  what it is gated to write. */
-async function attachRoleManageOnlyPolicy(deps: UsersRouteDeps, principalId: string): Promise<void> {
-  const policyId = `role-manage-only-${principalId}`;
-  await deps.policyRepo.save({
-    version: 1,
-    id: policyId,
-    workspaceId: deps.workspaceId,
-    name: policyId,
-    isBuiltin: false,
-    isFrozen: false,
-  });
-  await deps.policyPermissionRepo.save({
-    id: `pp-${policyId}`,
-    workspaceId: deps.workspaceId,
-    policyId,
-    permission: "role.manage",
-    resourceType: null,
-    constraintJson: null,
-  });
-  await deps.principalPolicyRepo.save({
-    id: `pa-${principalId}`,
-    workspaceId: deps.workspaceId,
-    principalId,
-    policyId,
-  });
-}
+const buildApp = userRouteFactory(registerAdminPolicyWritePermissionRoute);
 
 async function createTargetPolicy(deps: UsersRouteDeps, id: string): Promise<string> {
   await deps.policyRepo.save({ version: 1, id, workspaceId: deps.workspaceId, name: id, isBuiltin: false, isFrozen: false });
@@ -238,6 +154,9 @@ test("WRITE_POLICY_PERMISSION route: 400 VALIDATION_ERROR when the target policy
 test("INV-07: WRITE_POLICY_PERMISSION route: 403 GRANT_EXCEEDS_ISSUER when caller does not hold the permission unconstrained", async (t) => {
   const { app, deps } = await buildApp({}, "limited-admin-wpp");
   await seedBarePrincipal(deps, "limited-admin-wpp");
+  /** Same fixture `assign-role.test.ts` uses: a policy carrying ONLY `role.manage`, attached to
+   *  `principalId` — a non-owner `role.manage` holder whose OWN grant authority is narrower than
+   *  what it is gated to write. */
   await attachRoleManageOnlyPolicy(deps, "limited-admin-wpp");
   const policyId = await createTargetPolicy(deps, "policy-for-grant-clamp");
   const baseUrl = await startTestServer(app, t);
