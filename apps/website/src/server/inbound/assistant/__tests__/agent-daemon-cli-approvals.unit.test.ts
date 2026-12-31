@@ -151,7 +151,7 @@ function launchOwnerRun({ h, withApprovals }: { h: Awaited<ReturnType<typeof har
   const agentRuntime: AgentRuntimePort = { ...real,
     defs: { ...real.defs, ensureCapabilities: async () => {}, capabilities: () => undefined },
     // The wire peer stands in for a supported Claude binary; keep the real filesystem staging.
-    filesystem: { ...real.filesystem, localFullSupport: async () => "supported" },
+    filesystem: { ...real.filesystem, localFullSupport: async () => "protected" },
     launch: { ...real.launch, applyEnv: ({ env }) => env,
       resolve: (() => ({ selectedPath: launchPath, pathResolvedPath: launchPath, configuredOverridePath: null, launchPath, launchKind: "selected", childPathPrepend: [], diagnostic: null })) as unknown as AgentRuntimePort["launch"]["resolve"] },
     models: { ...real.models, resolveForLaunch: (async () => ({ model: "fixture-model", catalog: { models: [{ id: "fixture-model", label: "fixture-model", identityKind: "concrete" }], source: "rpc", freshness: "fresh", fetchedAt: "2026-10-06T00:00:00.000Z", expiresAt: "2026-10-06T00:15:00.000Z", coverage: "observed", launchFingerprint: "fixture", diagnostics: [], defaultSelectionId: "fixture-model" }, resolution: { status: "resolved", id: "fixture-model", source: "rpc", resolvedAt: "2026-10-06T00:00:00.000Z", launchFingerprint: "fixture" } })) as unknown as AgentRuntimePort["models"]["resolveForLaunch"] },
