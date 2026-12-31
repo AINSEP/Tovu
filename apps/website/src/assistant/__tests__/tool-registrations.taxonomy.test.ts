@@ -659,3 +659,19 @@ test("taxonomy_unassign_terms returns only removed ids, reporting existing but u
     ...target, unassignedTermIds: [], notAssignedTermIds: [quick, vegan],
   });
 });
+
+test("the assistant can move a category, rejects loops and can clear its parent", async () => {
+  const { deps } = fakeRouteDeps();
+  const call = (id: string, input: Record<string, unknown>) => wired(id, deps).handler(executionContext(input));
+  const { taxonomy } = await call("taxonomy_create_taxonomy", { name: "Topics", hierarchical: true }) as { taxonomy: { id: string } };
+  const create = async (name: string) => (await call("taxonomy_create_term", { taxonomyId: taxonomy.id, name }) as { term: { id: string } }).term.id;
+  const [a, b, c] = [await create("A"), await create("B"), await create("C")];
+  const move = async (termId: string, parentId: string | null) =>
+    (await call("taxonomy_rename_term", { termId, parentId }) as { term: { parentId: string | null } }).term.parentId;
+  assert.equal(await move(b, a), a);
+  assert.equal(await move(c, b), b);
+  await assert.rejects(move(a, c), /loop/i);
+  await assert.rejects(move(b, b), /loop/i);
+  assert.equal(await move(b, null), null);
+  assert.equal(await move(a, c), c);
+});

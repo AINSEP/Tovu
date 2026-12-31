@@ -5,6 +5,7 @@
  */
 import type { ChatTransport, RunHandlers } from "@jini-ai/chat/core";
 import { playSound, showCompletionNotification } from "@jini-ai/ui";
+import { navigate } from "@jini-ai/admin/shell/lib/router";
 import { t } from "./assistant-run-alerts-i18n";
 import { loadNotifications } from "./settings-tabs";
 import { adminLogger } from "./shell-collaborators";
@@ -22,7 +23,28 @@ function pageIsInView(): boolean {
   return document.visibilityState === "visible" && document.hasFocus();
 }
 
+interface RunTiming {
+  started: number;
+  conversationId?: string | null;
+}
+
+declare global {
+  interface Window {
+    tovuRunAlerts?: { finished(failed: boolean): Promise<boolean> };
+  }
+}
+
+async function desktopAlert(status: RunOutcome, timing: RunTiming, ended: number) {
+  const bridge = window.tovuRunAlerts;
+  if (!bridge || ended - timing.started <= 60_000) return;
+  const clicked = await bridge.finished(status === "failed");
+  if (!clicked) return;
+  const query = timing.conversationId ? "?conversation=" + encodeURIComponent(timing.conversationId) : "";
+  navigate({ routePath: "/ai-assistant" + query });
+}
+
 type RunAlertPorts = {
+  timing?: RunTiming;
   load?: typeof loadNotifications;
   play?: typeof playSound;
   notify?: typeof showCompletionNotification;
@@ -42,11 +64,14 @@ function resolveAlertPorts({
  * failed run, and blocked audio or a denied permission is the browser's answer, not an error.
  */
 export async function alertRunFinished({ status }: { status: RunOutcome }, optional: RunAlertPorts = {}): Promise<void> {
+  const ended = Date.now();
   const { load, play, notify, inView, logger } = resolveAlertPorts(optional);
   try {
     const preferences = await load();
     playRunSound({ status, preferences, play });
-    if (preferences.desktopEnabled) await notifyRunFinished({ status, notify, inView });
+    if (!preferences.desktopEnabled) return;
+    if (optional.timing && window.tovuRunAlerts) return await desktopAlert(status, optional.timing, ended);
+    await notifyRunFinished({ status, notify, inView });
   } catch (error) {
     warnAlertFailure({ error, logger });
   }
@@ -96,12 +121,14 @@ function isEnd(status: string | undefined): status is RunOutcome | "canceled" {
 
 /** Wraps one subscription's handlers. `live` starts false for a reattached run: it may have ended
  *  long ago, and only a run seen still working can end "now". */
-function watchRun({ handlers, live, stopped, alerted, alert }: {
+function watchRun({ handlers, live, stopped, alerted, alert, timing, active }: {
+  active: Map<string, RunTiming>;
+  timing: RunTiming;
   handlers: RunHandlers;
   live: boolean;
   stopped: () => boolean;
   alerted: Set<string>;
-  alert: (required: { status: RunOutcome }) => unknown;
+  alert: ((required: { status: RunOutcome }) => unknown) | undefined;
 }) {
   const run = { live, done: false, errored: false, state: undefined as TurnState | undefined, ids: new Set<string>() };
   const named = (runId: string | undefined) => {
@@ -113,11 +140,17 @@ function watchRun({ handlers, live, stopped, alerted, alert }: {
     if (run.done || !status) return;
     run.done = true;
     const repeated = [...run.ids].some((id) => alerted.has(id));
-    for (const id of run.ids) alerted.add(id);
-    if (status !== "canceled" && run.live && !repeated && !stopped()) void alert({ status });
+    for (const id of run.ids) { alerted.add(id); active.delete(id); }
+    if (status === "canceled" || !run.live || repeated || stopped()) return;
+    if (alert) void alert({ status });
+    else void alertRunFinished({ status }, { timing });
   };
   const watched: RunHandlers = {
     ...handlers,
+    onConversation: (id) => {
+      timing.conversationId = id;
+      handlers.onConversation?.(id);
+    },
     onTurnState: (state) => {
       if (state !== "disconnected") run.state = state;
       handlers.onTurnState?.(state);
@@ -141,6 +174,7 @@ function watchRun({ handlers, live, stopped, alerted, alert }: {
   if (handlers.onCheckpoint) {
     watched.onCheckpoint = (message) => {
       named(message.runId);
+      if (message.startedAt !== undefined) timing.started = message.startedAt;
       if (isEnd(message.runStatus)) settle(message.runStatus);
       else run.live = true;
       handlers.onCheckpoint?.(message);
@@ -158,17 +192,20 @@ function watchRun({ handlers, live, stopped, alerted, alert }: {
 /** `transport` with one alert per run that ends while this page follows it. A run the person
  *  stopped is silent. */
 export function withRunAlerts<T extends ChatTransport>({ transport }: { transport: T }, {
-  alert = alertRunFinished,
+  alert,
 }: { alert?: (required: { status: RunOutcome }) => unknown } = {}): T {
   const alerted = new Set<string>();
+  const active = new Map<string, RunTiming>();
   return {
     ...transport,
     startRun: async (input, handlers) => {
       const stopped = () => input.signal.aborted || input.cancelSignal?.aborted === true;
-      const run = watchRun({ handlers, live: true, stopped, alerted, alert });
+      const timing = { started: Date.now(), conversationId: input.conversationId };
+      const run = watchRun({ handlers, active, live: true, stopped, alerted, alert, timing });
       try {
         const accepted = await transport.startRun(input, run.handlers);
         run.named(accepted.runId);
+        if (!alerted.has(accepted.runId)) active.set(accepted.runId, timing);
         return accepted;
       } catch (error) {
         run.settle("failed");
@@ -176,11 +213,13 @@ export function withRunAlerts<T extends ChatTransport>({ transport }: { transpor
       }
     },
     reattachRun: (runId, handlers, options) => {
-      const run = watchRun({ handlers, live: false, stopped: () => options?.signal?.aborted === true, alerted, alert });
+      const timing = active.get(runId) ?? { started: Date.now() };
+      const run = watchRun({ handlers, active, timing, live: false, stopped: () => options?.signal?.aborted === true, alerted, alert });
       run.named(runId);
       return transport.reattachRun(runId, run.handlers, options);
     },
     stopRun: (runId) => {
+      active.delete(runId);
       alerted.add(runId);
       return transport.stopRun(runId);
     },

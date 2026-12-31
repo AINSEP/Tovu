@@ -884,3 +884,24 @@ test("taxonomy routes: delete-taxonomy returns 403 FORBIDDEN when the caller is 
   const body = (await res.json()) as { code: string };
   assert.equal(body.code, "FORBIDDEN");
 });
+
+test("term PUT moves and renames together and rejects a loop without changing the name", async (t) => {
+  const { app } = buildTestApp();
+  const { baseUrl, cookie } = await bootAuthenticated(app, t);
+  const write = (path: string, body: object, method = "POST") => fetch(baseUrl + "/api/admin/v1/taxonomy" + path, {
+    method, headers: { "content-type": "application/json", cookie }, body: JSON.stringify(body),
+  });
+  const tax = await (await write("", { name: "Topics", hierarchical: true })).json() as { taxonomy: { id: string } };
+  const create = async (name: string) => (await (await write("/" + tax.taxonomy.id + "/terms", { name })).json() as { term: { id: string } }).term.id;
+  const parent = await create("Parent");
+  const child = await create("Child");
+  const put = (id: string, body: object) => write("/terms/" + id, body, "PUT");
+  const saved = await (await put(child, { parentId: parent, newName: "Moved" })).json() as { term: { name: string; parentId: string } };
+  assert.equal(saved.term.parentId, parent);
+  assert.equal(saved.term.name, "Moved");
+  const loop = await put(parent, { parentId: child, newName: "Invalid" });
+  assert.equal(loop.status, 400);
+  assert.match(await loop.text(), /loop/i);
+  const root = await (await put(parent, { parentId: null })).json() as { term: { name: string } };
+  assert.equal(root.term.name, "Parent");
+});
