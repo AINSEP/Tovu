@@ -1,3 +1,4 @@
+import { backupService } from "#src/features/automatic-backup/storage";
 import { scheduleMaintenance } from "#src/features/maintenance/schedule";
 import { DISPOSABLE_RETENTION } from "@tovu/contracts/disposable-retention";
 import { disposableFilesSweep } from "./retention-policies/disposable-files.js";
@@ -137,6 +138,9 @@ export function createServingApp(
   const { siteRetention, siteStorage } = startServingStorage({ routeDeps, reporter: errors.reporter }, optional);
   const bootWork: Promise<void>[] = [];
   const shutdownReleases: Array<() => void | Promise<void>> = [];
+  const backups = siteRetention && backupService(routeDeps);
+  if (backups) shutdownReleases.push(scheduleMaintenance("automatic-backup", 60000, backups.tick,
+    error => errors.reporter.record({ error, operation: "site.backup", step: "Run automatic backup" })));
   const reconcile = routeDeps.siteUpdateRuntime?.tick;
   if (siteRetention && reconcile) shutdownReleases.push(scheduleMaintenance("site-update", 15000, reconcile,
     error => errors.reporter.record({ error, operation: "site.update", step: "Check hosted update" })));
