@@ -1,3 +1,4 @@
+import { additionalConnectedToolApproval } from './connected-tool-approval.js';
 import { spendsCredits, type ConnectionIdentity } from "./metered-server-policy.js";
 import { applyApprovalPolicy, classifyToolCallApproval, createApprovalHandler, isNonArrayRecord, requireInputRecord, ToolInputError, type ApprovalContextPort, type ApprovalPreconditionPort, type ToolRegistration, type ToolExecutionContext, type ToolExecutionOptions } from '@jini-ai/core';
 import { orFallback } from '@jini-ai/core/errors/idioms';
@@ -62,19 +63,8 @@ function pageViewPrecondition({ context }: { context: ApprovalContextPort }, _op
   };
 }
 
-/** Engine 0.7.65 marks these for the executor's own approval, which nothing on this site answers, so
- * the call would wait until it timed out. They run without a card, as before. Named one by one so a
- * tool the engine marks later still fails `no-wired-tool-parks`. */
-const UNANSWERABLE_EXECUTOR_GATE: ReadonlySet<string> = new Set(['members_delete', 'members_disable', 'members_enable']);
-
-function withoutUnanswerableGate({ registration }: { registration: ToolRegistration }, _optional = {}): ToolRegistration {
-  if (!UNANSWERABLE_EXECUTOR_GATE.has(registration.descriptor.id)) return registration;
-  const { requiresConfirmation: _engineGate, ...descriptor } = registration.descriptor;
-  return { ...registration, descriptor };
-}
-
 export function applyToolApprovalPolicy(
-  { registration: supplied, surfaces }: { registration: ToolRegistration; surfaces: AssistantSurfaceDeps },
+  { registration, surfaces }: { registration: ToolRegistration; surfaces: AssistantSurfaceDeps },
   { localeFor = async () => 'en', disclose, context, precondition, askBeforeThemeSwitch }: {
     localeFor?: (required: { ctx: ToolExecutionContext }, optional?: Record<string, never>) => Promise<string>;
     askBeforeThemeSwitch?: () => Promise<boolean>;
@@ -85,7 +75,6 @@ export function applyToolApprovalPolicy(
     disclose?: (required: { ctx: ToolExecutionContext }) => Promise<readonly SurfaceDetail[]>;
   } = {},
 ): ToolRegistration {
-  const registration = withoutUnanswerableGate({ registration: supplied });
   const toolId = registration.descriptor.id;
   const policy = toolApprovalPolicyFor({ registration });
   // Domain plans already use the same Jini owner; wrapping them would ask twice for one action.
@@ -155,7 +144,10 @@ function pluginDeclaredRisk({ name, description, selected, input }: {
   name: string; description: string; selected: string; input: unknown;
 }, _options = {}): ToolApprovalClass {
   // Check each declaration independently so an edit verb cannot mask a selected send or delete.
-  const risks = [name, selected].map(toolName => classifyToolCallApproval({ toolName, args: input, effect: 'write' }));
+  const risks = [name, selected].map(toolName => {
+    const call = { toolName, args: input, effect: 'write' } as const;
+    return additionalConnectedToolApproval(call) ?? classifyToolCallApproval(call);
+  });
   if (risks.some(({ reason }) => reason === 'deletion')) return 'delete';
   if (risks.some(({ reason }) => reason === 'spending' || reason === 'outbound')) return 'publish';
   if (/^(?:This tool\s+)?(?:posts?\b|purchases?\b|charges?\b|generates? (?:a )?media\b)/i.test(description)) return 'publish';

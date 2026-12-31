@@ -202,8 +202,7 @@ const EXPECTED_ALLOWLIST = [
   // so this endpoint only answers the parked card and never starts a restart itself.
   "site_restart",
   "site_share_revoke",
-  // e7b836bd5 — `confirmation: 'policy'`, class `trash` (restorable, no card opens). Policy ids are
-  // exchange-only, so with no parked exchange this endpoint can never run it.
+  // The member goes to Trash after one card. The callback can only answer that exchange.
   "members_delete",
 
   "members_request_magic_link",

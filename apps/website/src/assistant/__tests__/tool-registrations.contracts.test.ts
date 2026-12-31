@@ -631,9 +631,12 @@ test("observability_run_self_test publishes the local error-saving check", () =>
   assert.match(published ?? "", /caller lacks admin system\.write permission/);
 });
 
-test("requiresConfirmation is still unset on every wired tool — setting it with no ExecutionDelegate would park the execution forever", () => {
-  for (const [id, registration] of registrationsById()) {
-    assert.equal(registration.descriptor.requiresConfirmation, undefined, `${id} must not request confirmation until a transport exists`);
+test("the only executor confirmation flags belong to reversible member actions and require a delegate", () => {
+  const flagged = [...registrationsById()].filter(([, { descriptor }]) => descriptor.requiresConfirmation !== undefined);
+  assert.deepEqual(flagged.map(([id]) => id).sort(), ["members_delete", "members_disable", "members_enable"]);
+  for (const [id, { descriptor }] of flagged) {
+    assert.equal(descriptor.requiresConfirmation, true, id);
+    assert.equal(descriptor.confirmationNeedsDelegate, true, id);
   }
 });
 

@@ -55,7 +55,7 @@ it("uses the tab-stream adapter in the bridge's openStream port", () => {
   expect(openTabStream).toHaveBeenCalledExactlyOnceWith(
     { url: `/api/frontend-sessions/stream?capability=page.click&tabId=${encodeURIComponent(adminFrontendTabId)}`, headers: streamHeaders },
     // The host-built stream ports (rv-g FIX 3: Jini constructs no default ports).
-    { ports: expect.objectContaining({ orFallbackSync: expect.any(Function) }), fetch: expect.any(Function) },
+    { ports: expect.objectContaining({ orFallbackSync: expect.any(Function) }) },
   );
   expect(headers!()).toEqual({ "x-frontend-tab-id": adminFrontendTabId });
   unmount();

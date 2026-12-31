@@ -82,7 +82,7 @@ import { randomUUID } from "node:crypto";
 import { ownerChatAcceptanceFor, sanitizeBrowserRunContext } from "./assistant-run-acceptance.js";
 import { assistantRunFinalizerFor } from "./run-finalizer/shared.js";
 import type { DurableRun, DurableRunHead, DurableRunPoll } from "@jini-ai/chat/server/durable-runs";
-import { RunSlotBusyError } from "@jini-ai/chat/store/runtime";
+import { RunInputConflictError, RunSlotBusyError } from "@jini-ai/chat/store/runtime";
 import type { AdminAgUiApprovals } from "#src/assistant/admin-ag-ui-approvals";
 import { LOCAL_CLI_AGENT_SETTING } from "#src/assistant/execution-mode-settings";
 import { orFallback } from "@jini-ai/core/errors/idioms";
@@ -613,6 +613,10 @@ function mountRunRoutes(required: AssistantMountContext, _optional = {}): void {
   app.use("/api/runs", requireAdminSession(routeDeps));
   app.post("/api/runs", (req: Request, res: Response, next: NextFunction) => {
     proxyRunStart(req, res, daemon, routeDeps).catch((error: unknown) => {
+      if (error instanceof RunInputConflictError) {
+        respondToApiError({ res, code: error.code, message: error.message }, { status: 409 });
+        return;
+      }
       if (error instanceof RunSlotBusyError) { res.status(409).json({ error: error.message, code: "CHAT_RUN_BUSY" }); return; }
       next(error);
     });

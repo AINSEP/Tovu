@@ -9,6 +9,7 @@ import { createRandomUuidGenerator, createSystemClock } from "@jini-ai/platform/
 
 import { createScopeToolRegistry } from "../agent-daemon-scope-tools.js";
 import express from "express";
+import { FRONTEND_CONTROL_CAPABILITIES } from "#src/assistant/frontend-control-capabilities";
 import { RUN_PRINCIPAL_HEADER } from "#src/assistant/daemon-access";
 import { daemonRouteHost, mountJiniRoutes } from "#src/platform/express/jini-routes";
 import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
@@ -122,6 +123,47 @@ test("a tab's frontend stream is owned by the forwarded admin principal and tab;
   const owner = await answer("admin-a");
   assert.equal(owner.status, 200, "the owning admin passes the owner gate");
   assert.deepEqual(await owner.json(), { settled: false }, "no invocation is pending, so nothing settles");
+});
+
+test("an admin prefix claimed over the HTTP tab stream offers every admin tool", async t => {
+  const { frontendControl } = scope();
+  const app = express();
+  const host = daemonRouteHost({ context: { originPolicy: { isSameOrigin: () => true } }, parserLimitBytes: 1024 * 1024, errors: createRouteIncidentReporter().errors });
+  mountJiniRoutes({ app, routes: frontendControl.routes({ host }) });
+  const base = await startTestServer(app, t);
+  const controller = new AbortController();
+  t.after(() => controller.abort());
+
+  const principalId = "admin-a";
+  const frontendTabId = "tab-1";
+  const stream = await fetch(`${base}/api/frontend-sessions/stream?capability=admin.`, {
+    headers: { [RUN_PRINCIPAL_HEADER]: principalId, "x-frontend-tab-id": frontendTabId },
+    signal: AbortSignal.any([controller.signal, AbortSignal.timeout(5_000)]),
+  });
+  assert.equal(stream.status, 200);
+  assert.ok(stream.body);
+  const reader = stream.body.getReader();
+  const decoder = new TextDecoder();
+  let text = "";
+  while (!text.includes("\n\n")) {
+    const chunk = await reader.read();
+    assert.equal(chunk.done, false, "the stream sends an attachment frame");
+    text += decoder.decode(chunk.value, { stream: true });
+  }
+  const attached = JSON.parse(text.slice("data: ".length, text.indexOf("\n\n"))) as { type: string; bindToken: string };
+  assert.equal(attached.type, "attached");
+  assert.ok(attached.bindToken);
+
+  const { lifecycle, run } = await startedRun();
+  t.after(() => lifecycle.finish({ runId: run.id, status: "cancelled", code: null, signal: null, resumable: false }).then(() => {}));
+  const adminIds = FRONTEND_CONTROL_CAPABILITIES.map(({ id }) => id).filter(id => id.startsWith("admin."));
+  assert.ok(adminIds.includes("admin.capture_screenshot"));
+  const offered = (toolId: string) => frontendControl.advertisesTool({ runId: run.id, toolId });
+  assert.deepEqual(adminIds.filter(offered), []);
+  frontendControl.bindOnStarted({ request: { contextRef: JSON.stringify({ principalId, frontendTabId, frontendBindToken: attached.bindToken }) }, run, lifecycle });
+  assert.deepEqual(adminIds.filter(offered), adminIds);
+  assert.equal(offered("page.scroll_to"), false);
+  assert.equal(offered("admin.unknown"), false);
 });
 
 // Mutations: drop the listener-origin fallback; replace the empty fallback with a default host.

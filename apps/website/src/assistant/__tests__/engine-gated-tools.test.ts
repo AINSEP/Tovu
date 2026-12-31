@@ -14,8 +14,8 @@ import { installFirstPartyToolContributors } from '../../server/runtime/composit
 import { buildAssistantToolRegistrations } from '../tool-registrations.js';
 import type { DerivedToolContributor, ToolContributor } from '../index.js';
 
-/** @file The engine marks these four for the executor's own approval, which nothing on this site
- * answers. Each runs here through the registered tool and the real executor. */
+/** @file The registered host policy and real executor with no delegate must preserve the site's
+ * approval cards and its reversible member actions. */
 
 /** The chat's full registered path over in-memory site storage, with one member and a share backend. */
 async function site() {
@@ -32,8 +32,12 @@ async function site() {
   const removed: string[] = [];
   const removeMember = async ({ id }: { id: string }) => { removed.push(id); return { ok: true }; };
   const routeDeps = { ...deps, siteShareBackend, removeMember, magicLinkPerEmailLimiter: createRateLimiter({ profile: MAGIC_LINK_PER_EMAIL, clock: deps.clock }) };
+  const now = deps.clock.nowIso();
   await deps.memberRepo.save({ id: 'member-1', workspaceId: deps.workspaceId, email: 'member@example.test', status: 'active',
-    createdAt: deps.clock.nowIso(), updatedAt: deps.clock.nowIso(), version: 1 });
+    createdAt: now, updatedAt: now, emailVerifiedAt: now, version: 1 });
+  await deps.newsletterReady;
+  await deps.newsletterListRepo.save({ id: 'list-1', workspaceId: deps.workspaceId, name: 'Readers', slug: 'readers',
+    status: 'active', isDefault: false, createdAt: now, updatedAt: now });
   const surfaceExchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(),
     idGenerator: createRandomUuidGenerator(), defaultChannel: 'mcp-ui' });
   const registry = createToolRegistry({});
@@ -58,15 +62,31 @@ async function site() {
   return { call, member, removed, revoked, subscriptions, owner: await deps.ownerPrincipalId };
 }
 
-for (const toolId of ['members_delete', 'members_disable', 'members_enable']) {
-  test(`${toolId} finishes without a card, as it did before the engine flag`, async () => {
+test('members_delete moves the member to Trash without a card', async () => {
+  const host = await site();
+  const { result, cards } = await host.call({ toolId: 'members_delete', input: { memberId: 'member-1' }, principalId: host.owner });
+  assert.equal(result.status, 'completed', String(result.error));
+  assert.equal(cards.length, 0);
+  assert.deepEqual(host.removed, ['member-1']);
+});
+
+for (const toolId of ['members_disable', 'members_enable']) {
+  test(`${toolId} finishes the reversible access change without an executor delegate`, async () => {
     const host = await site();
+    if (toolId === 'members_enable') {
+      const disabled = await host.call({ toolId: 'members_disable', input: { memberId: 'member-1' }, principalId: host.owner });
+      assert.equal(disabled.result.status, 'completed', String(disabled.result.error));
+      assert.equal((await host.member())?.status, 'disabled');
+    }
     const { result, cards } = await host.call({ toolId, input: { memberId: 'member-1' }, principalId: host.owner });
     assert.equal(result.status, 'completed', String(result.error));
     assert.equal(cards.length, 0);
-    assert.deepEqual(host.removed, toolId === 'members_delete' ? ['member-1'] : []);
+    assert.deepEqual(host.removed, []);
+    assert.equal((await host.member())?.status, toolId === 'members_disable' ? 'disabled' : 'active');
   });
+}
 
+for (const toolId of ['members_delete', 'members_disable', 'members_enable']) {
   test(`${toolId} still refuses a caller without permission`, async () => {
     const host = await site();
     const before = await host.member();
@@ -98,3 +118,16 @@ test('a batch of subscriptions asks once per item, and a declined item writes no
   assert.equal(cards.length, 2);
   assert.deepEqual(await host.subscriptions(), []);
 });
+
+for (const [toolId, input] of [
+  ['newsletter_create_subscription', { listId: 'list-1', subscriberId: 'member-1' }],
+  ['newsletter_import_subscriptions', { listId: 'list-1', subscriberIds: ['member-1'] }],
+] as const) {
+  test(`${toolId} asks once and declining keeps the subscriber list unchanged`, async () => {
+    const host = await site();
+    const { result, cards } = await host.call({ toolId, input, principalId: host.owner, decision: 'cancel' });
+    assert.equal(result.status, 'completed', String(result.error));
+    assert.equal(cards.length, 1);
+    assert.deepEqual(await host.subscriptions(), []);
+  });
+}
