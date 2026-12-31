@@ -67,6 +67,7 @@ import type { AssistantToolContributions, AssistantToolRegistryDeps } from "#src
 import { createToolHumanConfirmer } from "#src/assistant/tool-approval-policy";
 import { ToolInputError, withToolMetadata } from "@jini-ai/core";
 import { contributeAnalyticsTools } from "@jini-ai/analytics/site/tool-registrations";
+import { contributeStalePages } from "#src/features/analytics/stale-pages";
 import { commerceToolContribution, describeResolutionApproval } from "@jini-ai/commerce/host";
 import { contributeMailStatusTools } from "#src/features/mail-status/tool-registrations";
 import { contributeMailProviderTools } from "#src/features/mail-status/provider-tool-registrations";
@@ -507,6 +508,7 @@ function installStatusAndAgentTools(contributions: AssistantToolContributions, g
   contributions.approvalPreconditions = bindApprovalPreconditions;
   contributions.contributors.register({ contribution: contributeContentStatsTools() });
   contributions.contributors.register({ contribution: contributeAnalyticsTools() });
+  contributions.contributors.register({ contribution: contributeStalePages() });
   // Readiness remains discoverable while disabled; setup handlers recheck the activation reader.
   contributions.contributors.register({ contribution: {
     domain: "commerce", risk: commerceToolContribution.risk,

@@ -208,7 +208,7 @@ export type AssistantToolRegistryDeps = import("@jini-ai/cookie-consent/site/too
   NewsletterToolDeps &
   NewsletterDeliveryToolDeps &
   RedirectsToolDeps &
-  SeoToolDeps &
+  SeoToolDeps & { seoDeps: import("#src/features/seo/index").SeoHostBindings } &
   SiteEvidenceToolDeps &
   WidgetsRouteDeps &
   Omit<ExternalMcpReauthToolDeps, "authorize"> &
