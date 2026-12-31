@@ -31,8 +31,8 @@ import type { RouteRegistration, ServerModuleHandle } from "./types.js";
 export const captureWriterFence: CaptureRootLock = createCaptureRootFileLock({ withFileLock }, {});
 
 const SCREENSHOT_CLEANUP_PATHS = {
-  preview: "/api/workspaces/:workspaceId/storage/screenshots/preview",
-  apply: "/api/workspaces/:workspaceId/storage/screenshots/apply",
+  preview: "/api/admin/v1/workspaces/:workspaceId/storage/screenshots/preview",
+  apply: "/api/admin/v1/workspaces/:workspaceId/storage/screenshots/apply",
 } as const;
 
 type Context = OperatorPrincipalRecord | undefined;
