@@ -27,6 +27,7 @@ export interface AgentDaemonCoreDeps extends AgentDaemonResource, Pick<DaemonCor
   getSessionForAttempt(input: { runId: string }, options?: Record<string, never>): Promise<string | null>;
   /** The site-resolved how-tovu-works playbook, or its pointer; read once per run launch. */
   readPlaybook(): Promise<string>;
+  readonly readCliKeys: DaemonCoreClient["readCliKeys"];
   readonly persistPeer: DaemonCoreClient["persistPeer"];
 }
 export interface AgentDaemonCoreOptions {
@@ -59,7 +60,7 @@ export async function createAgentDaemonCoreDeps(required: { env: NodeJS.ProcessE
       siteStoragePaths: snapshot.siteStoragePaths, ownerPrincipalId: Promise.resolve(snapshot.ownerPrincipalId),
       instructionsNamespace: INSTRUCTIONS_NAMESPACE, settingsUiTabsReady: Promise.resolve(), siteTitleReady: Promise.resolve(),
       readToolConsentSnapshot: site.readToolConsentSnapshot, allowRunTools: site.allowRunTools,
-      getSessionForAttempt: site.getSessionForAttempt, readPlaybook: site.readPlaybook, persistPeer: site.persistPeer,
+      getSessionForAttempt: site.getSessionForAttempt, readPlaybook: site.readPlaybook, readCliKeys: site.readCliKeys, persistPeer: site.persistPeer,
       chatRunLedger: { durable: site.durable }, tracker: site.tracker,
       aiTraceSink: snapshot.traceEnabled ? site.trace({ capture: snapshot.traceCapture }) : undefined,
       close,

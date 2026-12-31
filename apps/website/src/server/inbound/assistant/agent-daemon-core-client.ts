@@ -14,7 +14,7 @@ import type { AgentSessionStore } from "@jini-ai/daemon/store/agent-sessions";
 import type { ConversationToolApprovalStore } from "@jini-ai/core/contracts/site/assistant-mcp-services";
 import type { ToolAttemptAuditSink, ToolAttemptEvent } from "@jini-ai/core/contracts/site/daemon-tool-audit";
 import type { getEffective } from "@jini-ai/core/settings";
-import { DaemonCoreError, daemonCoreSnapshot, type DaemonDurableRunStore, type DaemonCoreSnapshot, type DaemonSettingsNamespace, type DaemonPlaybookRequest, type DaemonPeerRequest, type DaemonStoreRequest } from "#src/assistant/daemon-core-protocol";
+import { DaemonCoreError, daemonCoreSnapshot, type DaemonDurableRunStore, type DaemonCoreSnapshot, type DaemonSettingsNamespace, type DaemonCliKeysRequest, type DaemonPlaybookRequest, type DaemonPeerRequest, type DaemonStoreRequest } from "#src/assistant/daemon-core-protocol";
 import { daemonToolConsentSnapshot } from "@jini-ai/daemon/core-rpc-schema";
 import type { DaemonCoreRequest, DaemonToolConsentSnapshot, DaemonCliConsentTarget, DaemonCliConsentAllow } from "@jini-ai/core/contracts/site/daemon-core-rpc";
 
@@ -31,6 +31,7 @@ export interface DaemonCoreClient {
   getSessionForAttempt(input: { runId: string }, options?: Record<string, never>): Promise<string | null>;
   /** The site-resolved how-tovu-works playbook, or its pointer. */
   readPlaybook(): Promise<string>;
+  readCliKeys(input: DaemonCliKeysRequest["input"]): Promise<Record<string, string>>;
   persistPeer(input: DaemonPeerRequest["input"]): Promise<void>;
   trace(input: { capture: AiContentCapture }, options?: Record<string, never>): AiTraceSink;
   flush(): Promise<void>;
@@ -65,6 +66,7 @@ export function createDaemonCoreClient({ baseUrl, token }: { baseUrl: string; to
     getSessionForAttempt: async (input: { runId: string }, _options = {}) => z.string().nullable().parse(await call({ operation: "sessionForAttempt", input })),
     persistPeer: async input => { await call({ operation: "peerMessage", input }); },
     readPlaybook: async () => z.string().parse(await call({ operation: "playbook", input: {} })),
+    readCliKeys: async input => z.record(z.string()).parse(await call({ operation: "cliKeys", input })),
     trace: ({ capture }: { capture: AiContentCapture }, _options = {}): AiTraceSink => {
       transport.setCapture(capture);
       return { get capture() { return transport.capture; },
@@ -77,7 +79,7 @@ function createDaemonCoreTransport(endpoint: URL, token: string, options: { fetc
   let traceCapture: AiContentCapture = "metadata";
 
   /** One owner call, never retrying an uncertain write. The envelope distinguishes null from refusal. */
-  async function call(request: DaemonCoreRequest | DaemonPlaybookRequest | DaemonPeerRequest | DaemonStoreRequest): Promise<unknown> { return transmit({ body: JSON.stringify(request) }); }
+  async function call(request: DaemonCoreRequest | DaemonCliKeysRequest | DaemonPlaybookRequest | DaemonPeerRequest | DaemonStoreRequest): Promise<unknown> { return transmit({ body: JSON.stringify(request) }); }
   /** Send an already serialized host envelope without retaining a second object graph. */
   async function transmit({ body }: { body: string }, { signal }: { signal?: AbortSignal } = {}): Promise<unknown> {
     if (Buffer.byteLength(body) > 16 * 1024 * 1024) throw new DaemonCoreError({ reason: "retained-state request exceeds 16 MiB" });
