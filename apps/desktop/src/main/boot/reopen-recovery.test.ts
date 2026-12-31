@@ -117,3 +117,15 @@ test("the self-test's hidden windows stay hidden", async (t) => {
   await emit("activate");
   assert.deepEqual(seen, []);
 });
+
+test("activation during a stalled boot reports the missing window once", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { app, emit, seen } = host();
+  createAppReopen({ app, quitPhase: () => "idle", windowCount: () => 0 }, {
+    reportError: ({ error }) => seen.push(String(error)),
+  });
+  await emit("activate");
+  await emit("activate");
+  t.mock.timers.tick(30_000);
+  assert.deepEqual(seen.filter(value => value.includes("could not open a window")), ["Error: Tovu could not open a window. Quit Tovu and open it again."]);
+});
