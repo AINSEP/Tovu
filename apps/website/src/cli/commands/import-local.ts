@@ -1,3 +1,4 @@
+import type { CopyImportView } from "#src/features/site-backup/site-copy";
 import { endOnce, startOperation, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import type { ObservabilityPort } from "@jini-ai/core/contracts/observability";
 import { createJsonConsoleLogger } from "@jini-ai/core/primitives";
@@ -26,7 +27,7 @@ const IMPORT_BUSY = "Another import is still running. Wait for it to finish, the
 const NOT_A_ZIP = "That file is not a usable .tovu.zip. It is damaged, cut short, or not a zip file. No website was created.";
 
 export interface ImportLocalResult { dir: string; name: string; siteId: string; warnings: readonly string[] }
-interface ImportLocalRequest { file?: string; url?: string; tidy?: true }
+interface ImportLocalRequest { file?: string; url?: string; tidy?: true; choice?: "new" }
 
 const MAX_REQUEST_BYTES = 16 * 1024;
 const STOPPED = "The import was stopped. No website was created.";
@@ -44,7 +45,7 @@ const STOPPED = "The import was stopped. No website was created.";
  * so this runs in its own short-lived process rather than the app's. Peak memory is the archive
  * plus its expanded files, both capped by `SHARE_LIMITS`, and is gone when the process exits.
  *
- * @returns the new site, or `null` for a tidy request.
+ * @returns the new site, or `null` for a tidy request or a pending choice.
  * @throws {ValidationError} for an unusable request or an archive the importer refuses, in its words.
  * @complexity O(archive bytes + expanded bytes); two reads of the archive and one private copy.
  */
@@ -85,9 +86,14 @@ export async function runImportLocalCommand(
   const { backend, staged } = await inPlainWords({ stage: "verify", errors, run: async () => {
     const backend = backendFor();
     const source = await resolveSource({ request, backend });
-    const staged = await backend.importBackup({ principalId: LOCAL_PRINCIPAL, source }, { signal });
+    const staged: CopyImportView = await backend.importBackup({ principalId: LOCAL_PRINCIPAL, source }, { signal });
     return { backend, staged };
   } }, { signal });
+  if (staged.matches?.length && request.choice !== "new") {
+    const result = { status: "choose", matches: staged.matches, choices: staged.choices };
+    (optional.writeStdout ?? ((line: string) => process.stdout.write(line)))(`${JSON.stringify(result)}\n`);
+    return null;
+  }
   const done = await inPlainWords({ stage: "restore", errors, run: () => backend.completeOwner({
     principalId: LOCAL_PRINCIPAL, importId: staged.importId,
     adminPassword: (optional.mintOwnerPassword ?? mintOwnerPassword)(),
@@ -135,9 +141,10 @@ function parseRequest({ text }: { text: string }, _optional = {}): ImportLocalRe
     invalid: () => new ValidationError({ message: "import-local: stdin must contain one JSON request object." }),
   });
   if (raw.tidy === true && Object.keys(raw).length === 1) return { tidy: true };
-  if (Object.keys(raw).some(key => !["file", "url"].includes(key)) || (raw.file === undefined) === (raw.url === undefined)) {
+  if (Object.keys(raw).some(key => !["file", "url", "choice"].includes(key)) || (raw.file === undefined) === (raw.url === undefined)) {
     throw new ValidationError({ message: "import-local: provide exactly one of file or url." });
   }
+  if (raw.choice !== undefined && raw.choice !== "new") throw new ValidationError({ message: "Choose a new site here, or open the matching website to review updates." });
   if (raw.file !== undefined && (typeof raw.file !== "string" || !path.isAbsolute(raw.file))) throw new ValidationError({ message: "import-local: file must be an absolute path." });
   return raw;
 }

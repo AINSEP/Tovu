@@ -1,3 +1,4 @@
+import { forkMatchingImport, matchingSites, type CopyImportView } from "#src/features/site-backup/site-copy";
 import { endOnce, startOperation, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import type { SiteImportRecord } from "@jini-ai/core/contracts/site/site-import-history";
 import fs from "node:fs";
@@ -72,7 +73,10 @@ export function composeSiteImportBackend(
   const args: Parameters<typeof createSiteImportBackend>[0] & { backfill: ReturnType<typeof bindSiteImportBackfill> } = {
     registry, backfill, authority,
     workspace, createSite, startSite: start.startSite,
-    restoreStagedImport: (input, options) => restoreStagedImport({ ...input, savedKeys }, options),
+    restoreStagedImport: async (input, options) => {
+      await restoreStagedImport({ ...input, savedKeys }, options);
+      await forkMatchingImport(workspace, input.root, input.dir);
+    },
     reader: createShareArchiveReader({ yauzl }),
     http: createDefaultHttpClient({ policy: SITE_IMPORT_EGRESS_POLICY }, { observability: optional.observability }),
     sanitize: rebuildImportDatabase,
@@ -82,7 +86,16 @@ export function composeSiteImportBackend(
     ...(optional.tracker ? { tracker: optional.tracker } : {}),
     ...(optional.setupBase ? { setupBase: optional.setupBase } : {}),
   };
-  return createSiteImportBackend(args, optional.report ? { report: optional.report } : {});
+  const backend = createSiteImportBackend(args, optional.report ? { report: optional.report } : {});
+  return {
+    ...backend,
+    async importBackup(input, options): Promise<CopyImportView> {
+      const view = await backend.importBackup(input, options);
+      if (view.status !== "needs-owner") return view;
+      const matches = await matchingSites(workspace, registry.stagePath(view));
+      return matches.length ? { ...view, matches, choices: ["update", "new"] } : view;
+    },
+  };
 }
 
 type StartImportedSite = Parameters<typeof composeSiteImportBackend>[0]["startSite"];
