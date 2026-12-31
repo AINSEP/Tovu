@@ -1579,3 +1579,31 @@ test(`${BYOK_TURN_PATH} delivers the top plugin's guidance, then an explicit rea
   assert.equal(usage.length, 1, 'one delivered primary publishes exactly one usage event');
   assert.deepEqual(usage[0]!.payload.plugins, [{ id: 'synthetic-hint', name: 'Holography Author' }]);
 });
+
+for (const [status, guidance] of [
+  [401, /API key/i],
+  [429, /rate limit/i],
+  [500, /provider/i],
+  [503, /provider/i],
+] as const) {
+  test(`API chat explains provider status ${status} and offers a recovery step`, async t => {
+    const { baseUrl, cookie } = await bootAuthenticated(createApp(createRouteDeps()), t);
+    const providerUrl = await stubProvider(t, () => ({
+      status, body: JSON.stringify({ error: { message: "Fixture rejection" } }),
+    }));
+    const response = await postByokTurn(baseUrl, cookie, {
+      messages: [{ role: "user", content: "Continue the outline." }],
+      byok: { protocol: "openai", apiKey: "made-up-local-key", model: "codex", baseUrl: providerUrl },
+    });
+    assert.equal(response.status, 200);
+    const frames = parseSseFrames(await response.text());
+    const errors = frames.filter(frame => frame.event === "error");
+    assert.equal(errors.length, 1);
+    const failure = errors[0]?.payload;
+    assert.ok(failure);
+    assert.match(String(failure.message), guidance);
+    assert.ok(String(failure.message).includes(String(failure.errorId)));
+    assert.match(String(failure.action), status === 401 ? /key/i : /try/i);
+    assert.equal(frames.at(-1)?.payload.reason, "error");
+  });
+}
