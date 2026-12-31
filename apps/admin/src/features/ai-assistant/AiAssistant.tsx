@@ -3,10 +3,10 @@ import { resolveByokConfig } from "@jini-ai/admin/screens/settings/rules";
 import { LoadFailed } from "../../components/LoadFailed/LoadFailed";
 import { HostExecutionTab } from "../../components/HostExecutionTab";
 import { createAdminByokKeyPanelTranslator } from "@jini-ai/admin/shell/components/AdminByokKeyPanel.hooks";
-import { resolveAdminByokFooterStatusLine } from "@/hooks/use-admin-execution-credential.hooks";
+import { removeAdminExecutionKey, resolveAdminByokFooterStatusLine } from "@/hooks/use-admin-execution-credential.hooks";
 import { createAiAssistantTranslator, useHostAssistantRestartAllowed } from "./AiAssistant.hooks";
 import type { useAdminThemeBoundary } from "../../admin-themes/use-admin-theme.hooks";
-import { useId } from "react";
+import { useId, type ReactNode } from "react";
 import { useAdminLocale } from '../../hooks/use-admin-locale.hooks';
 import type { useTovuSettingsExecution } from '../../hooks/use-tovu-execution-adapters.hooks';
 import type { useTovuExecutionPolicy } from '../../hooks/use-tovu-execution-policy.hooks';
@@ -161,6 +161,10 @@ interface AdminExecutionModeProps {
   useExecutionPolicy: typeof useTovuExecutionPolicy;
   useAdminExecutionModeHook: typeof useAdminExecutionMode;
   useAdminExecutionCredentialHook: typeof useWiredAdminExecutionCredential;
+  /** Remove key on the paste-and-Connect form. Injected so a unit test never reaches the server. */
+  removeAdminExecutionKeyFn?: typeof removeAdminExecutionKey;
+  /** Shown under the tab only while Local CLI is selected: the CLI process's own controls. */
+  localCliFooter?: ReactNode;
   /** `AiAssistant`'s own `t` — see {@link AdminAssistantSwitchProps.t}'s doc (`@jini-ai/admin`). */
   t?: (key: string) => string;
 }
@@ -174,6 +178,7 @@ function resolveT({ override }: { override: ((key: string) => string) | undefine
 export function AdminExecutionMode(props: AdminExecutionModeProps) {
   const useAdminExecutionModeHook = props.useAdminExecutionModeHook;
   const useAdminExecutionCredentialHook = props.useAdminExecutionCredentialHook;
+  const removeKey = props.removeAdminExecutionKeyFn ?? removeAdminExecutionKey;
   const t = resolveT({ override: props.t });
   const { port, execution } = useAdminExecutionModeHook();
   const locale = props.useAdminLocaleHook();
@@ -224,6 +229,10 @@ export function AdminExecutionMode(props: AdminExecutionModeProps) {
         describeProbeError={createProbeErrorDescriber({ t })}
         apiKeyFooter={<AdminByokKeyFooter useAdminLocaleHook={useAdminLocale} createTranslator={createAdminByokKeyPanelTranslator} resolveByokFooterStatusLine={resolveAdminByokFooterStatusLine} controller={adminCredential} agentHandle="ai-assistant-admin-byok-save-key" t={t} />}
         formFooter={<><AdminByokSettingsFooter useAdminLocaleHook={useAdminLocale} createTranslator={createAdminByokKeyPanelTranslator} controller={adminCredential} agentHandle="ai-assistant-admin-byok-save-settings" t={t} /><ProviderKeysSetting t={t} /></>}
+        // This page only (owner, 2026-12-30): paste a key, press Connect; the full form moves under
+        // Advanced. Same controller as the two footers, so it is the same save. Settings > AI agent
+        // keeps the full form.
+        simpleKeyConnect={{ ...adminCredential, removeKey: () => removeKey({ providerId: executionPolicy.config.byok.providerId }) }}
       />
       {/*
         Save feedback for the ledger's OWN debounced auto-save — `SettingsUi.tsx` gets the equivalent
@@ -243,6 +252,7 @@ export function AdminExecutionMode(props: AdminExecutionModeProps) {
             {execution.saveState.status === "saved" ? t("Saved.") : null}
           </p>
           {execution.saveState.status === "error" ? <div className="save-error">{execution.saveState.message}</div> : null}
+          {props.localCliFooter}
         </>
       ) : null}
     </section>
@@ -634,12 +644,14 @@ function AdminAssistantTabPanel(props: AdminExecutionModeProps & { t: Translate 
         <AdminSubagents t={t} {...adminSubagentsBindings} />
         <AdminPermanentDeletes t={t} {...adminPermanentDeletesBindings} />
       </div>
-      <AdminExecutionMode {...props} />
-      <AssistantDaemonRestart t={t} useAssistantDaemonRestartHook={useWiredAssistantDaemonRestart}
-        useRestartAllowedHook={useHostAssistantRestartAllowed}
-        description={t(
-          "The Local CLI mode above runs as its own process on the server. Tovu already retries it automatically after a crash — use this only if you don't want to wait for that."
-        )} />
+      {/* The restart control is about the Local CLI process, so it shows only on that tab (owner, 2026-12-30). */}
+      <AdminExecutionMode {...props} localCliFooter={
+        <AssistantDaemonRestart t={t} useAssistantDaemonRestartHook={useWiredAssistantDaemonRestart}
+          useRestartAllowedHook={useHostAssistantRestartAllowed}
+          description={t(
+            "The Local CLI mode above runs as its own process on the server. Tovu already retries it automatically after a crash — use this only if you don't want to wait for that."
+          )} />
+      } />
     </>
   );
 }

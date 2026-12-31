@@ -375,3 +375,53 @@ describe("AdminExecutionMode — deployed site", () => {
     expect(await screen.findByText("Local CLI is hidden on deployed sites for now. BYOK is used; your saved choice is unchanged.")).toHaveAttribute("role", "status");
   });
 });
+
+describe("AdminExecutionMode — paste-and-Connect and the Local CLI footer", () => {
+  const byokConfig: ExecutionConfig = { ...DEFAULT_EXECUTION_CONFIG, mode: "byok" };
+  const localCliConfig: ExecutionConfig = { ...DEFAULT_EXECUTION_CONFIG, mode: "local-cli" };
+  const footer = <p>CLI process controls</p>;
+
+  it.each([
+    ["byok", byokConfig, false],
+    ["local-cli", localCliConfig, true],
+  ] as const)("shows the Local CLI footer only on the Local CLI tab (%s)", (_mode, config, shown) => {
+    render(
+      <AdminExecutionMode {...requiredAdminExecutionModeHooks}
+        useAdminExecutionModeHook={() => fakeExecutionModeController({ execution: makeSlice<ExecutionConfig>(config) })}
+        useAdminExecutionCredentialHook={() => fakeAdminExecutionCredentialController()}
+        localCliFooter={footer}
+      />,
+    );
+    expect(screen.queryByText("CLI process controls") !== null).toBe(shown);
+  });
+
+  it("puts the key box and Connect on the API key tab, with the full form under Advanced", () => {
+    render(
+      <AdminExecutionMode {...requiredAdminExecutionModeHooks}
+        useAdminExecutionModeHook={() => fakeExecutionModeController({ execution: makeSlice<ExecutionConfig>(byokConfig) })}
+        useAdminExecutionCredentialHook={() => fakeAdminExecutionCredentialController()}
+      />,
+    );
+    expect(screen.getByLabelText("Paste your API key")).toHaveValue("");
+    expect(screen.getByRole("button", { name: "Connect" })).toBeDisabled();
+    expect(screen.getByText("Advanced").closest("details")).not.toHaveAttribute("open");
+  });
+
+  it("removes the key for the selected provider through the injected removal", async () => {
+    const removeAdminExecutionKeyFn = vi.fn(async () => {});
+    const config: ExecutionConfig = { ...byokConfig, byok: { ...byokConfig.byok, model: "chosen-model" } };
+    render(
+      <AdminExecutionMode {...requiredAdminExecutionModeHooks}
+        useAdminExecutionModeHook={() => fakeExecutionModeController({ execution: makeSlice<ExecutionConfig>(config) })}
+        useAdminExecutionCredentialHook={() => fakeAdminExecutionCredentialController({
+          stored: { isSet: true, masked: "••••0000", protocol: config.byok.protocol, providerId: config.byok.providerId,
+            baseUrl: config.byok.baseUrl, model: "chosen-model", maxTokens: null, updatedAt: null },
+        })}
+        removeAdminExecutionKeyFn={removeAdminExecutionKeyFn}
+      />,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Remove key" }));
+    await userEvent.click(screen.getByRole("button", { name: "Remove" }));
+    expect(removeAdminExecutionKeyFn).toHaveBeenCalledExactlyOnceWith({ providerId: config.byok.providerId });
+  });
+});

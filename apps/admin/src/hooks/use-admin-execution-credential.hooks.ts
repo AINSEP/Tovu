@@ -9,6 +9,7 @@ import { clearLegacyLocalCredential, readLegacyLocalCredential } from "../lib/ex
 import { EXECUTION_NAMESPACE, hasTypedAdminKey } from "@jini-ai/admin/shell/lib/execution-settings-ledger";
 
 import { settingsRefreshPort } from "../lib/shell-collaborators";
+import { aiAssistantApi } from "../features/ai-assistant/api/ai-assistant-api";
 import { STORED_KEY_OTHER_PROVIDER_COPY, hasUsableKey, storedKeyBlocksProbe, storedKeyIsForOtherEndpoint as storedKeyIsForOtherEndpointRule } from "@jini-ai/admin/shell/lib/stored-credential-endpoint";
 import { defaultAdminExecutionCredentialPort } from "./admin-execution-credential-dependencies.hooks";
 import type { AdminExecutionCredentialPort } from "@jini-ai/admin/shell/hooks/admin-execution-credential-port.hooks";
@@ -83,6 +84,23 @@ export function useWiredAdminExecutionCredential(
       : defaultAdminExecutionCredentialPort.saveAdminExecutionCredential({ patch }),
   }), [providerId]);
   return useAdminExecutionCredential({ input: { ...input, locale }, port, useExecutionCredentialHook: useExecutionCredential }, {});
+}
+
+/**
+ * Remove key on the AI page's paste-and-Connect form: clears the admin's stored key for this
+ * provider through the existing DELETE route, then asks every credential reader to reload. A
+ * failure is thrown in plain words, for the form to show.
+ */
+export async function removeAdminExecutionKey(
+  { providerId }: { providerId: string | null },
+  _optional: Record<string, never> = {},
+): Promise<void> {
+  try {
+    await aiAssistantApi.deleteAdminExecutionCredential({ providerId });
+  } catch (error) {
+    throw new Error(describeAdminExecutionCredentialError({ e: error, fallback: "The saved key could not be removed. Try again." }));
+  }
+  settingsRefreshPort.publish({ namespaces: [EXECUTION_NAMESPACE] }, {});
 }
 
 /**
