@@ -235,3 +235,6 @@ chat.db
 
 # Local AI trace databases and journals
 .tovu-trace/
+
+# Raw coverage output is a CI artifact, never tracked.
+*.lcov
