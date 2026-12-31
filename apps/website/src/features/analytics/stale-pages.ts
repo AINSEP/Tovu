@@ -1,3 +1,4 @@
+import { stalePagesMetadata, stalePagesToolId as name } from "#src/contracts/core/tool-metadata/stale-pages";
 import type { AnalyticsToolDeps } from "@jini-ai/analytics/site/tool-registrations";
 import { adaptLegacyAuthorize, buildDomainRegistrations, indexCatalogById, requireInputRecord, requireToolPermission, ToolInputError,
   type AgentToolDefinition, type ToolContributor } from "@jini-ai/core";
@@ -5,7 +6,7 @@ import { publicContent } from "../seo/public-content.js";
 import { postPublicPath } from "#src/platform/routing/index";
 
 type Deps = AnalyticsToolDeps & Parameters<typeof publicContent>[0];
-const name = "analytics_list_stale_pages";
+
 const permission = "analytics.read";
 const domain = "stale-pages";
 const risk = new Map([[name, "none" as const]]);
@@ -39,16 +40,17 @@ export async function stalePages(deps: Deps, days: number) {
   return { days, items };
 }
 
+export const stalePagesCatalog: AgentToolDefinition[] = [{
+  name, authorization: { permission }, sideEffects: "none",
+  description: "List public pages unchanged for at least days (default 90), ordered by page views in the latest 500 hits, then oldest update. Read only.",
+  inputSchema: { type: "object", additionalProperties: false, properties: { days: { type: "integer", minimum: 1, maximum: 36500 } } },
+}];
+
 export function contributeStalePages(): ToolContributor<Deps, unknown> {
   return { domain, risk, build: deps => buildDomainRegistrations({
     domain, derivedRisk: risk, catalogModule: "features/analytics/stale-pages.ts",
-    metadata: { [name]: { approval: { class: "read", confirmation: "direct" },
-      search: { keywords: "stale pages outdated content recent views", queries: ["Which popular pages need updating?"] } } },
-    catalog: indexCatalogById<AgentToolDefinition>({ catalog: [{
-      name, authorization: { permission }, sideEffects: "none",
-      description: "List public pages unchanged for at least days (default 90), ordered by page views in the latest 500 hits, then oldest update. Read only.",
-      inputSchema: { type: "object", additionalProperties: false, properties: { days: { type: "integer", minimum: 1, maximum: 36500 } } },
-    }] }),
+    metadata: stalePagesMetadata,
+    catalog: indexCatalogById({ catalog: stalePagesCatalog }),
     handlers: { [name]: async ctx => {
       const { days = 90 } = requireInputRecord({ input: ctx.input });
       if (!validDays(days)) throw new ToolInputError({ message: invalidDays });

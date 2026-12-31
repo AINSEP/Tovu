@@ -169,6 +169,7 @@ import { describeVisitorTool } from "@jini-ai/cms/settings/site/visitor-tools-re
 import { VISITOR_TOOLS_TOOL_HOST_POLICY } from "../../features/settings/visitor-tools-agent-tools.js";
 import { mailDeliveryAgentToolCatalog } from "@jini-ai/user-management/mail/status/delivery-agent-tools";
 import { analyticsAgentToolCatalog } from "@jini-ai/analytics/site/agent-tools";
+import { stalePagesCatalog } from "#src/features/analytics/stale-pages";
 import { membersAgentToolCatalog } from "@jini-ai/user-management/members/agent-tools";
 import { menusAgentToolCatalog } from "@jini-ai/cms/navigation";
 import { newsletterAgentToolCatalog } from "@jini-ai/user-management/newsletter/agent-tools";
@@ -262,21 +263,23 @@ function registrationsById(existing?: ContentTypeRecord): Map<string, ToolRegist
   return new Map([...buildConfirmedAssistantToolRegistrations({ routeDeps: toAssistantRegistryDeps({ routeDeps }), options: { contributions } }), guidance.loadRegistration].map((r) => [r.descriptor.id, r]));
 }
 
+function checkedToolGuidance(tool: { id: string; inputSchema?: unknown; description?: string }) {
+  const schema = tool.inputSchema as { properties?: Record<string, { description?: string }> } | undefined;
+  const fields = schema?.properties ?? {};
+  const guidance = [tool.description, ...Object.values(fields).map(field => field.description)].join('\n');
+  // Explicit argument/parameter references are inputs; return-shape names are not.
+  for (const match of guidance.matchAll(/(?:argument|parameter)\s+[`"'](\w+)[`"']|[`"'](\w+)[`"']\s+(?:argument|parameter)/g)) {
+    assert.ok(Object.hasOwn(fields, match[1] ?? match[2]!), `${tool.id}: ${match[0]}`);
+  }
+  return guidance;
+}
+
 test('every tool description and explicit prompt call names only declared input arguments', () => {
   const descriptors = [...registrationsById().values()].map(tool => tool.descriptor).concat(createCommandSurface({ commands: [], dispatch: () => undefined }).providerTools);
   const byId = new Map(descriptors.map(tool => [tool.id, tool]));
   const playbook = readFileSync(joinPath(bundledAgentPluginsDir({}, { env: {} }), 'how-tovu-works', 'skills', 'how-tovu-works', 'SKILL.md'), 'utf8');
   const prompts = [buildBaseSystemOverlay({ bashProhibitionEnabled: false }), buildBaseSystemOverlay({ bashProhibitionEnabled: true }), buildBaseSystemOverlay({ bashProhibitionEnabled: false }, { nativeToolAccess: true }), playbook];
-  for (const tool of descriptors) {
-    const schema = tool.inputSchema as { properties?: Record<string, { description?: string }> } | undefined;
-    const fields = schema?.properties ?? {};
-    const guidance = [tool.description, ...Object.values(fields).map(field => field.description)].join('\n');
-    // Explicit argument/parameter references are inputs; return-shape names are not.
-    for (const match of guidance.matchAll(/(?:argument|parameter)\s+[`"'](\w+)[`"']|[`"'](\w+)[`"']\s+(?:argument|parameter)/g)) {
-      assert.ok(Object.hasOwn(fields, match[1] ?? match[2]!), `${tool.id}: ${match[0]}`);
-    }
-    prompts.push(guidance);
-  }
+  for (const tool of descriptors) prompts.push(checkedToolGuidance(tool));
   // Check JSON call examples in descriptions AND the injected system guidance against the target,
   // rather than the tool that happens to mention it. Prose without a call is checked above.
   for (const text of prompts) for (const match of text.matchAll(/\b([a-z][a-z_0-9.]*)\(\s*(\{[^{}]*\})\s*\)/g)) {
@@ -314,6 +317,7 @@ const CATALOGS_BY_DOMAIN: Record<string, readonly AgentToolDefinition[]> = {
   "tool-gaps": toolGapsAgentToolCatalog,
   "content-stats": contentStatsAgentToolCatalog as unknown as AgentToolDefinition[],
   analytics: analyticsAgentToolCatalog as unknown as AgentToolDefinition[],
+  "stale-pages": stalePagesCatalog,
   commerce: [...commerceStatusCatalog, ...commerceCatalogToolCatalog, ...commerceResolutionToolCatalog] as unknown as AgentToolDefinition[],
   "system-mail": mailStatusAgentToolCatalog as unknown as AgentToolDefinition[],
   "system-mail-providers": mailProviderAgentToolCatalog as unknown as AgentToolDefinition[],
