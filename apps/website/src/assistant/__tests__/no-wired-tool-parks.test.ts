@@ -15,7 +15,7 @@ import { approvalClassAsks, toolApprovalPolicyFor } from '../assistant-tool-appr
 
 /**
  * @file The site has no executor delegate. Only the reviewed reversible member actions can keep
- * a delegate-only flag. Deletes and sends that require approval ask on the site's card.
+ * a delegate-only flag. Permanent deletes and sends that require approval ask on the site's card.
  */
 
 const WORKSPACE_ID = 'ws-gate';
@@ -44,7 +44,7 @@ async function catalogWithPluginTools(t: TestContext) {
   return { registry, surfaceExchanges, ran };
 }
 
-const DELEGATE_ONLY_MEMBER_ACTIONS = new Set(['members_disable', 'members_enable']);
+const DELEGATE_ONLY_MEMBER_ACTIONS = new Set(['members_delete', 'members_disable', 'members_enable']);
 
 function parksOrNeverAsks({ descriptor }: { descriptor: ReturnType<ToolRegistry['list']>[number] }): boolean {
   if (descriptor.requiresConfirmation === true) {

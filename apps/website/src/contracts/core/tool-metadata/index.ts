@@ -244,7 +244,7 @@ export const nativeToolMetadata = projectToolMetadata<HostToolApprovalPolicy>({ 
   { domain: 'media-import', tools: media_import },
   { domain: 'media-video-conversion', tools: media_video_conversion },
   { domain: 'members', tools: { ...members,
-    members_delete: { ...members.members_delete, approval: { class: 'delete', confirmation: 'policy' } },
+    // Member removal inherits the Trash policy. The member can be restored.
     // These reversible access changes retain the site’s direct policy.
     members_disable: { ...members.members_disable, approval: DIRECT_SETTING_CHANGE },
     members_enable: { ...members.members_enable, approval: DIRECT_SETTING_CHANGE },

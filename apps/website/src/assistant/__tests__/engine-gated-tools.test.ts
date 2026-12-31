@@ -62,15 +62,13 @@ async function site() {
   return { call, member, removed, revoked, subscriptions, owner: await deps.ownerPrincipalId };
 }
 
-for (const decision of ['cancel', 'confirm'] as const) {
-  test(`members_delete asks once and moves to Trash only after approval (${decision})`, async () => {
-    const host = await site();
-    const { result, cards } = await host.call({ toolId: 'members_delete', input: { memberId: 'member-1' }, principalId: host.owner, decision });
-    assert.equal(result.status, 'completed', String(result.error));
-    assert.equal(cards.length, 1);
-    assert.deepEqual(host.removed, decision === 'confirm' ? ['member-1'] : []);
-  });
-}
+test('members_delete moves the member to Trash without a card', async () => {
+  const host = await site();
+  const { result, cards } = await host.call({ toolId: 'members_delete', input: { memberId: 'member-1' }, principalId: host.owner });
+  assert.equal(result.status, 'completed', String(result.error));
+  assert.equal(cards.length, 0);
+  assert.deepEqual(host.removed, ['member-1']);
+});
 
 for (const toolId of ['members_disable', 'members_enable']) {
   test(`${toolId} finishes the reversible access change without an executor delegate`, async () => {

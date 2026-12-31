@@ -2,7 +2,7 @@ import { AGENT_BEHAVIOR_NAMESPACE, agentBehaviorValue } from "@tovu/contracts/ag
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { redactSecretShapes } from "@tovu/contracts/secret-redaction";
 import type { BatchableTool } from "@jini-ai/core";
-import { requireInputRecord, requireString, withBatchInput } from "@jini-ai/core";
+import { withBatchInput } from "@jini-ai/core";
 import { adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/cms/core";
 import { buildToolGapsRegistrations, toolGapsDerivedRisk } from "./tool-gaps-tool.js";
 import type { ToolGapsToolDeps } from "@jini-ai/core/contracts/site/assistant-host-ports";
@@ -436,15 +436,6 @@ function checkedRegistrations(registrations: ToolRegistration[]): ToolRegistrati
 }
 
   
-async function authorizeMemberDeleteCard({ ctx, routeDeps }: {
-  ctx: ToolExecutionContext; routeDeps: Pick<AssistantToolRegistryDeps, "authorize" | "workspaceId">;
-}, _optional = {}) {
-  const memberId = requireString({ input: requireInputRecord({ input: ctx.input }), key: "memberId" });
-  await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }), workspaceId: routeDeps.workspaceId,
-    principalId: ctx.principal.id, permission: "member.manage" }, { entityType: "member", entityId: memberId });
-  return [];
-}
-
 /** @param hostPreconditions The composition's revision readers for asking actions of other domains
  *   (`AssistantToolContributions.approvalPreconditions`), bound to the same deps their tools get. */
 function approveAssistantRegistrations(guardedRegistrations: ToolRegistration[], routeDeps: AssistantToolRegistryDeps, guardedSurfaces: ChatDeleteSurfaceDeps,
@@ -460,9 +451,7 @@ function approveAssistantRegistrations(guardedRegistrations: ToolRegistration[],
   return guardedRegistrations.map(registration => applyToolApprovalPolicy({ registration, surfaces: guardedSurfaces }, {
     disclose: registration.descriptor.id === "change_sets_revert"
       ? ({ ctx }) => discloseRestoredMarkup({ deps: routeDeps, ctx })
-      : registration.descriptor.id === "members_delete"
-        ? ({ ctx }) => authorizeMemberDeleteCard({ ctx, routeDeps })
-        : undefined,
+      : undefined,
     precondition: Object.hasOwn(preconditions, registration.descriptor.id) ? preconditions[registration.descriptor.id] : undefined,
     askBeforeThemeSwitch: async () => {
       if (!routeDeps.settingsRepo) return true;

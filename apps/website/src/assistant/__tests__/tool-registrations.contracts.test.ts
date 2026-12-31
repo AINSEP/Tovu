@@ -627,7 +627,7 @@ test("observability_run_self_test publishes the local error-saving check", () =>
 
 test("the only executor confirmation flags belong to reversible member actions and require a delegate", () => {
   const flagged = [...registrationsById()].filter(([, { descriptor }]) => descriptor.requiresConfirmation !== undefined);
-  assert.deepEqual(flagged.map(([id]) => id).sort(), ["members_disable", "members_enable"]);
+  assert.deepEqual(flagged.map(([id]) => id).sort(), ["members_delete", "members_disable", "members_enable"]);
   for (const [id, { descriptor }] of flagged) {
     assert.equal(descriptor.requiresConfirmation, true, id);
     assert.equal(descriptor.confirmationNeedsDelegate, true, id);
