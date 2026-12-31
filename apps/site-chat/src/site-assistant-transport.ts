@@ -134,7 +134,7 @@ export interface SiteAssistantTransportOptions {
 type Options = SiteAssistantTransportOptions;
 type ApprovalDecision = "allow" | "deny" | "cancelled";
 /** A live answer right, kept out of events, persistence, and provider history. */
-type ParkedApproval = ReturnType<typeof createAgUiAnswerOnce<ApprovalDecision, boolean>> & { readonly challengeId: string };
+type ParkedApproval = ReturnType<typeof createAgUiAnswerOnce<ApprovalDecision, boolean>> & { readonly challengeId: string; retry: () => void };
 /** Host-scoped (one per transport), keyed by challenge id. */
 type Approvals = Map<string, ParkedApproval>;
 type RunArgs = {
@@ -211,7 +211,7 @@ function createRunLifecycle({ input, handlers, options, runId, controller, idleT
   controller.signal.addEventListener("abort", onAbort, { once: true });
   if (input.signal.aborted) abort();
   else input.signal.addEventListener("abort", abort, { once: true });
-  return { collected, flags, recordResponseBytes, armIdleTimer, fail, finish, setApproval: approvalSlot.setApproval };
+  return { collected, flags, recordResponseBytes, armIdleTimer, fail, finish, setApproval: approvalSlot.setApproval, approvalSlot };
 }
 type RunLifecycle = ReturnType<typeof createRunLifecycle>;
 
@@ -222,6 +222,7 @@ interface VisitorWire {
   readonly runId: string;
   readonly reduction: AgUiToAgentTranslationState;
   started: boolean;
+  responded: boolean;
   streaming: boolean;
   /** This segment ended with an approval interrupt: its body closing is not a lost terminal. */
   interrupted: boolean;
@@ -266,10 +267,14 @@ function parkApproval({ directive, ctx }: { directive: ToolConfirmationDirective
   const challengeId = directive.challengeId;
   ctx.wire.interrupted = true;
   ctx.wire.reduction.toolCalls.clear();
-  const answer = createAgUiAnswerOnce<ApprovalDecision, boolean>({
+  // Concurrent clicks share one submission. Only a failed connection can release the card
+  // for another explicit decision, without restarting its original expiry timer.
+  const attempt = () => createAgUiAnswerOnce<ApprovalDecision, boolean>({
     submit: ({ choice }) => resumeApproval({ ctx, challengeId, decision: choice }),
   }, {});
-  life.setApproval({ approval: { challengeId, ...answer } });
+  let current = attempt();
+  life.setApproval({ approval: { challengeId, answer: (input) => current.answer(input, {}),
+    retry: () => { current = attempt(); } } });
   // Nothing more arrives while parked, so the turn waits only as long as the card can be answered.
   // A host whose reply wait is shorter than the card's still reports an ordinary timeout.
   life.armIdleTimer(args.idleTimeoutMs < VISITOR_APPROVAL_WAIT_MS ? {} : { waitMs: VISITOR_APPROVAL_WAIT_MS, reason: APPROVAL_EXPIRED_REASON });
@@ -484,6 +489,11 @@ function createVisitorRequest({ ctx }: { ctx: EventContext }, _options = {}) {
       body: JSON.stringify(input),
       signal,
     });
+    wire.responded = true;
+    if (ctx.accepted) {
+      life.approvalSlot.clearApproval();
+      life.armIdleTimer();
+    }
     if (!response.ok) {
       ctx.accepted?.(false);
       await settleRefusal({ response, ctx });
@@ -503,6 +513,10 @@ function handleStreamFailure({ error, ctx }: { error: unknown; ctx: EventContext
   const { life, wire } = ctx;
   ctx.accepted?.(false);
   if (wire.interrupted || life.flags.settled) return;
+  if (ctx.accepted && !wire.responded) {
+    life.approvalSlot.current()?.retry();
+    return;
+  }
   // Before the body streams, failures are classified (network, refusal body); a broken or
   // invalid stream gets fixed recovery wording for its failure class and keeps its cause privately.
   life.fail({ error: classifyDeliveryFailure({ error, streaming: wire.streaming }) });
@@ -531,9 +545,9 @@ async function performRun(
 ): Promise<void> {
   if (life.flags.settled) { accepted?.(false); return; }
   // Armed before headers: a server that never answers is as stuck as one that stops mid-reply.
-  life.armIdleTimer();
+  if (!accepted) life.armIdleTimer();
   const wire: VisitorWire = {
-    threadId: runInput.threadId, runId: runInput.runId, started: false, streaming: false, interrupted: false,
+    threadId: runInput.threadId, runId: runInput.runId, started: false, responded: false, streaming: false, interrupted: false,
     reduction: createAgUiToAgentTranslationState({ customEventNames: UNCONSULTED_CUSTOM_EVENT_NAMES }, {
       acceptToolCall: ({ toolCallName }) => toolCallName === PAGE_ACTION_TOOL_NAME,
       maxToolArgsChars: MAX_PAGE_ACTION_ARGS_CHARS,
@@ -605,7 +619,6 @@ function resumeApproval(
     });
     return Promise.resolve(false);
   }
-  life.armIdleTimer();
   return new Promise<boolean>((resolve) => { void performRun({ args, life, runInput }, { accepted: resolve }); });
 }
 

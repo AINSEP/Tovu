@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 
 import { adoptAndOpenSite, promptAndOpenNewSite } from "./site-open-actions.ts";
 import type { SiteOpenActionPorts } from "./site-open-actions.ts";
+import { createKeyedSerializer } from "@jini-ai/sidecar/supervisor";
 
 /** Ports that record every step into `log`. */
 function fakePorts(overrides: Partial<SiteOpenActionPorts> = {}) {
@@ -16,6 +17,7 @@ function fakePorts(overrides: Partial<SiteOpenActionPorts> = {}) {
     refreshAppMenu: () => { log.push("refresh"); },
     promptForSiteDir: async () => { log.push("prompt"); return "/picked"; },
     showErrorBox: ({ title, message }) => { log.push(`error ${title}: ${message}`); },
+    withFolderFence: ({ run }) => run(),
     ...overrides,
   };
   return { ports, log };
@@ -69,4 +71,20 @@ test("a failing error dialog propagates rather than being swallowed", async () =
     showErrorBox: () => { throw new Error("dialog unavailable"); },
   });
   await assert.rejects(adoptAndOpenSite({ dir: "/a", ports }), { message: "dialog unavailable" });
+});
+
+test("a picked folder waits for its Trash fence before adopting or opening", async () => {
+  const serializer = createKeyedSerializer({});
+  const { ports, log } = fakePorts({
+    withFolderFence: ({ dir, run }) => serializer.run({ key: dir, fn: run }),
+  });
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  const trash = serializer.run({ key: "/picked", fn: () => held });
+  const opening = promptAndOpenNewSite({ ports });
+  try {
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    assert.deepEqual(log, ["prompt"], "the folder key must cover adoption as well as server start");
+  } finally { release(); await trash; await opening; }
+  assert.deepEqual(log, ["prompt", "adopt /picked", "open /picked/site", "refresh"]);
 });

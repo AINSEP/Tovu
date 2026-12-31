@@ -23,6 +23,7 @@ import type { OpenSites } from "./open-site-types.ts";
 
 /** The launch's singletons the Storage sheet reads, built once by the composition root. */
 export interface StorageSheetWiring {
+  runningLease: (required: { dir: string }) => object | null;
   shellUrl: string;
   payloadRoot: string;
   cliMode: () => CliMode;
@@ -58,6 +59,7 @@ export function desktopStorageSheetDeps(wiring: StorageSheetWiring, _optionalArg
         spawn: ({ command, args }) => spawn(command, [...args], { env: buildCliEnv({}, { warn: () => {} }), stdio: ["ignore", "pipe", "ignore"] }) },
       trash: { protectedRoots: [payloadRoot, app.getAppPath(), app.getPath("userData"), app.getPath("sessionData")],
         fs: { lstat: (target) => fs.promises.lstat(target), realpath: (target) => fs.promises.realpath(target) },
+        runningLease: wiring.runningLease,
         siteActivity: ({ dir }) => (openSites.get(dir) ? "live" : siteTransitions.get({ key: dir }) ?? "idle"),
         withAddOpenFence: ({ dir, run }) => serializer.run({ key: dir, fn: run }), trashItem: (target) => shell.trashItem(target) },
     }),
