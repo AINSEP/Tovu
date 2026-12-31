@@ -1,3 +1,5 @@
+import { ensureSharedSiteId } from "../../shared-site-id.js";
+import { readSiteCopyId } from "@jini-ai/devops/backup/site/share-preparation";
 import { isolatedCatalogHome } from "../helpers/isolated-catalog-home.js";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -9,7 +11,7 @@ import { moveDirectoryVerified } from "@jini-ai/platform/fs";
 import type { DbIntegrityReport } from "@jini-ai/db/sqlite";
 import { createSitesWorkspace, type SitesWorkspace } from "../../sites-home.js";
 import { assertDatabaseStopped, inspectStoppedDatabase } from "../../../db/kernel/stopped-database.js";
-import { moveLegacySite, moveSitesHome, planSitesMove } from "../../moves.js";
+import { moveLegacySite, moveSitesHome, planSitesMove, renameSiteFolder } from "../../moves.js";
 
 /** One stopped nested-default site (Documents/Tovu/sites/<name>) with both SQLite databases. */
 function writeSite({ dir, siteId }: { dir: string; siteId: string }): void {
@@ -502,5 +504,18 @@ test("inspectStoppedDatabase returns the strict row counts as JSON", () => {
   try {
     const counts = JSON.parse(inspectStoppedDatabase({ path: path.join(f.dir, "content.db") })) as { name: string; rowCount: number }[];
     assert.equal(counts.find((table) => table.name === "notes")?.rowCount, 1);
+  } finally { f.cleanup(); }
+});
+
+test("the shared marker and portable ID survive moving home and renaming the site", async () => {
+  const f = fixture();
+  try {
+    const id = await ensureSharedSiteId(f.dir);
+    assert.ok(id);
+    const moved = await moveLegacySite({ dir: f.dir }, { workspace: f.workspace, repoRoot: f.repoRoot });
+    assert.equal(await readSiteCopyId({ directory: moved }), id);
+    const { to } = await renameSiteFolder({ oldName: "alpha", newName: "renamed" }, { workspace: f.workspace });
+    assert.equal(await readSiteCopyId({ directory: to }), id);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(to, ".site-meta.json"), "utf8")).sharedSiteId, id);
   } finally { f.cleanup(); }
 });
