@@ -277,7 +277,7 @@ test('a job skipped beside a failed one does not hide the failure', async () => 
 });
 
 test('the jobs allowed to be skipped are exactly the ones the plan decides', () => {
-  const planned = Object.entries<any>(workflow('test-branch.yml').jobs)
+  const planned = Object.entries<any>(workflow('test-branch').jobs)
     .filter(([, value]) => String(value.if ?? '').includes('needs.plan.outputs.plan'))
     .map(([id, value]) => String(value.name ?? id).split(' (shard ')[0]);
   assert.deepEqual([...PLANNED_SKIPS].sort(), planned.sort());
