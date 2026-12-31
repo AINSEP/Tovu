@@ -33,17 +33,18 @@ export function keptKeyDestination({ meta }: { meta: VaultMeta | undefined }, _o
 }
 
 /** The address for the next write. An omitted address follows the provider and never carries over
- * to a different one. A new key without an address takes that provider's default. */
+ * to a different one. A new key without an address takes that provider's default. A first save has
+ * no address to move away from, so an omitted one stays unset. */
 export function nextBaseUrl(
-  { requested, provider, current, kept, hasNewKey }: {
+  { requested, provider, current, kept, hasNewKey, isFirstSave }: {
     requested: string | undefined; provider: string; current: CredentialDestination;
-    kept: CredentialDestination | null; hasNewKey: boolean;
+    kept: CredentialDestination | null; hasNewKey: boolean; isFirstSave: boolean;
   },
   _optional = {},
 ): string | null {
   if (requested !== undefined) return requested;
   if (provider === current.provider) return current.baseUrl;
-  if (hasNewKey) return null;
+  if (hasNewKey || isFirstSave) return null;
   if (kept?.provider === provider && kept.baseUrl) return kept.baseUrl;
   return presetAddress({ provider });
 }

@@ -79,7 +79,7 @@ function executionSettings({ input, existing }: { input: SetExecutionCredentialI
   const current = { provider: saved.protocol, baseUrl: saved.baseUrl };
   const next = executionMetadata({ input, meta: stored });
   const hasNewKey = input.apiKey !== undefined;
-  const baseUrl = nextBaseUrl({ requested: input.baseUrl, provider: next.protocol, current, kept: keptKeyDestination({ meta: stored }), hasNewKey });
+  const baseUrl = nextBaseUrl({ requested: input.baseUrl, provider: next.protocol, current, kept: keptKeyDestination({ meta: stored }), hasNewKey, isFirstSave: existing === null });
   return bindKeyDestination({
     meta: { ...stored, ...next, baseUrl }, existing, current, next: { provider: next.protocol, baseUrl }, hasNewKey,
   });

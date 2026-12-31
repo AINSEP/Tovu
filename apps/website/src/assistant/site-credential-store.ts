@@ -60,7 +60,7 @@ function siteSettings({ input, existing }: { input: SetSiteAssistantCredentialIn
   const current = { provider: existing?.provider ?? "google", baseUrl: meta?.baseUrl as string | null ?? null };
   const provider = input.provider ?? current.provider;
   const hasNewKey = input.apiKey !== undefined;
-  const baseUrl = nextBaseUrl({ requested: input.baseUrl, provider, current, kept: keptKeyDestination({ meta }), hasNewKey });
+  const baseUrl = nextBaseUrl({ requested: input.baseUrl, provider, current, kept: keptKeyDestination({ meta }), hasNewKey, isFirstSave: existing === null });
   return { provider, meta: bindKeyDestination({
     meta: { ...meta, baseUrl, model: input.model ?? meta?.model ?? null },
     existing, current, next: { provider, baseUrl }, hasNewKey,
