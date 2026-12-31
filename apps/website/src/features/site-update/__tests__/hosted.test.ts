@@ -126,3 +126,13 @@ test("stale preparation cannot submit a later operation with the same plan", asy
   assert.equal(later().read()?.id, next.id);
   assert.equal(later().read()?.phase, "backup");
 });
+
+test("manual steps retain the planning failure for support", async t => {
+  const { input } = setup(t);
+  const failure = new Error("feed unavailable");
+  const errors: unknown[] = [];
+  input.plan = async () => { throw failure; };
+  const runtime = hostedRuntime({ ...input, reportError: error => errors.push(error) });
+  assert.ok((await runtime.details("1", "2")).steps);
+  assert.deepEqual(errors, [failure]);
+});

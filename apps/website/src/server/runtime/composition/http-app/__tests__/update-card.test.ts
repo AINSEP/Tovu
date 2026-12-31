@@ -11,7 +11,7 @@ import { testToolReporter } from "#src/assistant/__tests__/helpers/tool-reporter
 import type { ToolContributor, DerivedToolContributor } from "#src/assistant/index";
 import { createRouteDeps } from "../../app.js";
 import { installFirstPartyToolContributors } from "../../tool-catalog-manifest.js";
-import { registerUpdateCard } from "#src/server/inbound/admin-http/routes/system/update-card";
+import { registerUpdateCard, requestUpdateCard } from "#src/server/inbound/admin-http/routes/system/update-card";
 import { hostedRuntime } from "#src/features/site-update/hosted-runtime";
 import { temporary } from "#src/features/automatic-backup/archive";
 import { setTimeout as delay } from "node:timers/promises";
@@ -61,4 +61,12 @@ test("the admin executor parks the hosted update until the owner redeems its act
     assert.equal(backups, 1);
     assert.equal((await runtime.readLastAttempt({}))?.status, "updating");
   });
+});
+
+test("failed card requests report the cause alongside manual steps", async () => {
+  const failure = new Error("executor unavailable");
+  const errors: unknown[] = [];
+  const result = await requestUpdateCard(async () => { throw failure; }, "owner", "2", error => errors.push(error));
+  assert.ok("steps" in result && result.steps);
+  assert.deepEqual(errors, [failure]);
 });

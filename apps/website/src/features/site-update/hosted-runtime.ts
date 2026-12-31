@@ -9,6 +9,7 @@ export const manualSteps = "Make a recovery point in Database, deploy the releas
 
 export interface HostedInputs {
   root: string;
+  reportError?(error: unknown): void;
   provider: HostedProvider;
   check: SiteUpdateCheckRuntime;
   lock: SiteUpdateLockPort;
@@ -56,7 +57,10 @@ export function hostedRuntime(input: HostedInputs) {
       try {
         const plan = await input.plan(from, to, "");
         return { attempt, plan, tool: "site_update_apply" };
-      } catch { return { attempt, steps: manualSteps }; }
+      } catch (error) {
+        input.reportError?.(error);
+        return { attempt, steps: manualSteps };
+      }
     },
   };
 }

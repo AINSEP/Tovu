@@ -1,3 +1,4 @@
+import { processIncidentReporter } from "#src/platform/observability/process-incident-reporter";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { copyFile, mkdtemp, rm } from "node:fs/promises";
@@ -109,6 +110,7 @@ export function bindHostedUpdate(check: SiteUpdateCheckRuntime, deps: RouteDeps,
   const get = createHttpJsonGetter({ client });
   return hostedRuntime({
     check, root: join(deps.siteBinding.dir, ".maintenance"), lock, rehearse,
+    reportError: error => processIncidentReporter.record({ error, operation: "site.update.plan", step: "Read hosted update plan" }),
     capture: owner => capture(deps, owner),
     provider: {
       async restored(backupId) {

@@ -1,3 +1,8 @@
+import { spawnSync } from "node:child_process";
+import fs from "node:fs/promises";
+import { sweepOwnedTempRoots } from "@jini-ai/platform/fs";
+import { SITE_TEMP_PREFIXES, siteTempRootLock } from "#src/platform/temp/site-temp-roots";
+import { createSiteTempRootPolicy } from "#src/server/runtime/composition/retention-policies/temp-roots";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
@@ -41,5 +46,26 @@ test("restore rejects traversal and corrupt databases", async () => {
       await writeArchive(path, key, members());
       await assert.rejects(verifyArchive(path, key));
     }
+  });
+});
+
+test("the existing database sweep recovers a database after abrupt process exit", async () => {
+  await temporary(async parent => {
+    const script = `
+      import { temporary } from "./apps/website/src/features/automatic-backup/archive.ts";
+      import { writeFileSync } from "node:fs";
+      import { join } from "node:path";
+      await temporary(async root => {
+        writeFileSync(join(root, "content.db"), "unfinished");
+        process.exit(17);
+      });`;
+    const child = spawnSync(process.execPath, ["--import", "tsx", "--input-type=module", "-e", script],
+      { env: { ...process.env, TMPDIR: parent, TMP: parent, TEMP: parent }, timeout: 30000 });
+    assert.equal(child.status, 17, child.stderr.toString());
+    assert.ok((await fs.readdir(parent, { recursive: true })).some(file => file.endsWith("content.db")));
+    const tidy = createSiteTempRootPolicy({ roots: [{ parent, prefix: SITE_TEMP_PREFIXES.importDatabase }],
+      sweepOwnedTempRoots, fs, fileLock: siteTempRootLock, signal: new AbortController().signal }, { graceMs: 0 });
+    assert.equal((await tidy.sweep({ now: Date.now() + 86400000 })).removed, 1);
+    assert.ok(!(await fs.readdir(parent, { recursive: true })).some(file => file.endsWith("content.db")));
   });
 });

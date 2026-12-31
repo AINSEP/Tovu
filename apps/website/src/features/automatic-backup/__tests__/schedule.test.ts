@@ -106,3 +106,58 @@ test("failure survives an unattended retry and can be acknowledged once", async 
   service.acknowledge(first.id);
   assert.equal(open().status().notice, undefined);
 });
+
+test("capture failures report the original error on each attempt and persist only safe reasons", async t => {
+  const { dir, storage } = setup(t);
+  const failures: unknown[] = [];
+  const disk = Object.assign(new Error("private path"), { code: "ENOSPC" });
+  storage.capture = async () => { throw disk; };
+  let time = 0;
+  const open = () => automaticBackups(dir, storage, () => time, error => failures.push(error));
+  const service = open();
+  service.configure(option);
+  await service.tick();
+  time += 300000;
+  await service.tick();
+  assert.deepEqual(failures, [disk, disk]);
+  assert.ok(failures.every(error => error === disk));
+  const notice = open().status().notice;
+  assert.ok(notice);
+  assert.match(notice.message, /disk/i);
+  assert.doesNotMatch(notice.message, /private/);
+});
+
+test("verification reports missing, unauthenticated and corrupt copies separately", async t => {
+  const { dir, storage } = setup(t);
+  const failures: unknown[] = [];
+  const service = automaticBackups(dir, storage, Date.now, error => failures.push(error));
+  service.configure(option);
+  await service.tick();
+  for (const [error, pattern] of [
+    [Object.assign(new Error("private"), { code: "ENOENT" }), /missing/i],
+    [new Error("Unsupported state or unable to authenticate data"), /key/i],
+    [Object.assign(new Error("private"), { code: "SQLITE_NOTADB" }), /database/i],
+  ] as const) {
+    storage.verify = async () => { throw error; };
+    const result = await service.verify();
+    assert.equal(result.state, "invalid");
+    assert.deepEqual(failures.splice(0), [error]);
+    const reason = service.status().verified?.reason;
+    assert.ok(reason);
+    assert.match(reason, pattern);
+    assert.doesNotMatch(JSON.stringify(result), /private/);
+  }
+});
+
+test("another instance observes capture through cleanup, with no stale running flag", async t => {
+  const { service, open, storage, advance } = setup(t);
+  service.configure(option);
+  await service.tick();
+  advance();
+  const states: string[] = [];
+  storage.capture = async () => { states.push(open().status().state); };
+  storage.remove = async () => { states.push(open().status().state); };
+  await service.tick();
+  assert.deepEqual(states, ["running", "running"]);
+  assert.equal(open().status().state, "scheduled");
+});

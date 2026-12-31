@@ -344,9 +344,9 @@ function goLiveOutcomeTracker({ tracker }: { tracker: Tracker }, _optional = {})
 
 // Only the owner of the serving lease starts workers. Drain both before shutting down the database.
 function startMaintenance(routeDeps: ServingRouteDeps, shutdownReleases: Array<() => void | Promise<void>>, reporter: ReturnType<typeof siteFailureReporter>) {
-  const backups = backupService(routeDeps);
-  if (backups) shutdownReleases.push(scheduleMaintenance("automatic-backup", 60000, backups.tick,
-    error => reporter.record({ error, operation: "site.backup", step: "Run automatic backup" })));
+  const reportBackup = (error: unknown) => reporter.record({ error, operation: "site.backup", step: "Run automatic backup" });
+  const backups = backupService(routeDeps, reportBackup);
+  if (backups) shutdownReleases.push(scheduleMaintenance("automatic-backup", 60000, backups.tick, reportBackup));
   const reconcile = routeDeps.siteUpdateRuntime?.tick;
   if (reconcile) shutdownReleases.push(scheduleMaintenance("site-update", 15000, reconcile,
     error => reporter.record({ error, operation: "site.update", step: "Check hosted update" })));

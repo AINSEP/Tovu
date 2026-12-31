@@ -1,4 +1,4 @@
-import { createReadStream } from "node:fs";
+import { createReadStream, statSync } from "node:fs";
 import { mkdir, rename, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
@@ -6,7 +6,7 @@ import type { RouteDeps } from "#src/server/routes/types";
 import { siteMembers, temporary, verifyArchive, writeArchive } from "./archive.js";
 import { automaticBackups, type Storage } from "./schedule.js";
 
-type Deps = Pick<RouteDeps, "siteBackupSources" | "dbOps" | "blobStore" | "siteAssistantSecretKeyring" | "workspaceId">;
+type Deps = Pick<RouteDeps, "siteBackupSources" | "siteStoragePaths" | "dbOps" | "blobStore" | "siteAssistantSecretKeyring" | "workspaceId">;
 const digest = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 
 async function upload(deps: Deps, bytes: Uint8Array) {
@@ -16,7 +16,7 @@ async function upload(deps: Deps, bytes: Uint8Array) {
   return storageKey;
 }
 
-export function backupService(deps: Deps) {
+export function backupService(deps: Deps, reportError?: (error: unknown) => void) {
   const sources = deps.siteBackupSources;
   if (!sources) return undefined;
   const root = join(sources.siteDir, ".maintenance");
@@ -32,12 +32,16 @@ export function backupService(deps: Deps) {
     if (sources?.mediaUploadsDir !== null && !await sources?.isMediaRemote?.()) throw new Error("Connect object storage first.");
   }
   const storage: Storage = {
+    bytes: id => statSync(path(id), { throwIfNoEntry: false })?.size ?? 0,
     async capture(id) {
       await mkdir(directory, { recursive: true, mode: 0o700 });
       const staging = path(id) + ".part";
       try {
         const secret = await key(id);
-        await temporary(dir => writeArchive(staging, secret, siteMembers(deps.dbOps, sources, dir)));
+        await temporary(async dir => {
+          const files = await siteMembers(deps.dbOps, sources, dir, directory, deps.siteStoragePaths.contentDbPath);
+          await writeArchive(staging, secret, files);
+        });
         await rename(staging, path(id));
       } finally { await rm(staging, { force: true }); }
     },
@@ -60,5 +64,5 @@ export function backupService(deps: Deps) {
       await rm(path(id), { force: true });
     },
   };
-  return automaticBackups(root, storage);
+  return automaticBackups(root, storage, Date.now, reportError);
 }

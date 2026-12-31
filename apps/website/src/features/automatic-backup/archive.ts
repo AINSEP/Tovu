@@ -1,7 +1,8 @@
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
-import { mkdir, mkdtemp, open, rm, stat, type FileHandle } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, open, stat, type FileHandle } from "node:fs/promises";
+import { siteTempRoot, SITE_TEMP_PREFIXES } from "#src/platform/temp/site-temp-roots";
+import { assertFreeDiskSpace } from "@jini-ai/platform/fs";
 import { dirname, join } from "node:path";
 import { pipeline } from "node:stream/promises";
 import Database from "better-sqlite3";
@@ -13,18 +14,44 @@ type Member = { path: string; bytes: number; content: AsyncIterable<Uint8Array> 
 export type ArchiveKey = { id: string; key: Uint8Array };
 
 export async function temporary<T>(work: (dir: string) => Promise<T>) {
-  const dir = await mkdtemp(join(tmpdir(), "backup-check-"));
-  try { return await work(dir); }
-  finally { await rm(dir, { recursive: true, force: true }); }
+  const owned = siteTempRoot({ prefix: SITE_TEMP_PREFIXES.importDatabase });
+  return owned({ work: ({ root }) => work(root) });
+}
+
+function memberSize(path: string, bytes: number) {
+  return 4 + Buffer.byteLength(JSON.stringify([path, bytes])) + bytes;
+}
+
+async function fileSize(path: string) {
+  try { return (await stat(path)).size; }
+  catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return 0;
+    throw error;
+  }
+}
+
+async function checkSpace(directory: string, destination: string, database: string, files: number) {
+  // Include the WAL, nonce, tag and length-prefixed headers. The snapshot and encrypted
+  // archive coexist, so reserve both when the temporary folder shares the site volume.
+  const snapshot = await fileSize(database) + await fileSize(database + "-wal");
+  const archive = 28 + memberSize(SITE_BACKUP_DATABASE_PATH, snapshot) + files;
+  const sameVolume = (await stat(directory)).dev === (await stat(destination)).dev;
+  if (!sameVolume) await assertFreeDiskSpace({ directory, requiredBytes: snapshot });
+  await assertFreeDiskSpace({ directory: destination, requiredBytes: archive + (sameVolume ? snapshot : 0) });
 }
 
 /** Capture directly to private disk. A full recovery database must stay encrypted outside this scope. */
-export async function* siteMembers(dbOps: DbOpsPort, sources: SiteBackupSources, directory: string): AsyncGenerator<Member> {
+export async function siteMembers(dbOps: DbOpsPort, sources: SiteBackupSources, directory: string, destination: string, database: string) {
   const { restorePoint } = await dbOps.getCapabilities();
   if (restorePoint.kind !== "file-snapshot" || restorePoint.costClass !== "cheap") throw new Error("Automatic capture unavailable.");
-  const { artifactRef } = await dbOps.captureRestorePoint({ scopeId: "automatic" }, { directory });
-  yield { path: SITE_BACKUP_DATABASE_PATH, bytes: (await stat(artifactRef)).size, content: createReadStream(artifactRef) };
   const { files } = await collectSiteBackupFiles({ sources, include: { database: false, plugins: true, themes: true, settings: true, media: true } });
+  await checkSpace(directory, destination, database, files.reduce((sum, file) => sum + memberSize(file.path, file.bytes), 0));
+  const { artifactRef } = await dbOps.captureRestorePoint({ scopeId: "automatic" }, { directory });
+  return members(artifactRef, files);
+}
+
+async function* members(artifactRef: string, files: Awaited<ReturnType<typeof collectSiteBackupFiles>>["files"]): AsyncGenerator<Member> {
+  yield { path: SITE_BACKUP_DATABASE_PATH, bytes: (await stat(artifactRef)).size, content: createReadStream(artifactRef) };
   for (const file of files) {
     const result = await readPlannedFile(file);
     if (!result.ok) throw new Error("Backup source changed.");

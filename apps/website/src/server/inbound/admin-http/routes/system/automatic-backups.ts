@@ -18,7 +18,7 @@ export function registerAutomaticBackups({ app, deps, errors }: { app: Express; 
       async handle({ authorize, deps: current, input }) {
         if (!authorize) throw new Error("Missing backup authorizer.");
         await authorize({ permission: method === "get" ? "backup.read" : PUSH_PERMISSION, entityType: "site-backup" });
-        const service = backupService(current);
+        const service = backupService(current, error => errors.reporter.record({ error, operation: "site.backup.verify", step: "Verify automatic backup" }));
         if (!service) return ok({ value: { state: "unavailable" } });
         return perform(service, method, suffix, input);
       },

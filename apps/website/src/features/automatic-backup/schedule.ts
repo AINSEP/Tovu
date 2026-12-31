@@ -19,13 +19,14 @@ interface State {
   copies: Copy[];
   pending?: Copy;
   next?: number;
-  failure?: { retryAt: number };
+  failure?: { retryAt: number; reason?: string };
   notice?: string;
   lastFailure?: number;
-  verified?: { at: number; id: string; ok: boolean };
+  verified?: { at: number; id: string; ok: boolean; reason?: string };
 }
 
 export interface Storage {
+  bytes?(id: string): number;
   capture(id: string): Promise<void>;
   replicate(copy: Copy): Promise<string[]>;
   remove(copy: Copy): Promise<void>;
@@ -59,7 +60,39 @@ export function expired(copies: Copy[], keep: Policy) {
   return copies.filter(copy => !retained.has(copy.id));
 }
 
-export function automaticBackups(root: string, storage: Storage, now = Date.now) {
+// The serving lease owns the worker. Route instances in this process share its lifetime,
+// without leaving a durable "running" marker after a crash.
+const active = new Map<string, Promise<void>>();
+
+function failureReason(error: unknown): string {
+  const code = (error as NodeJS.ErrnoException | null)?.code;
+  if (["ENOSPC", "EDQUOT", "INSUFFICIENT_STORAGE"].includes(code ?? "")) return "There is not enough free disk space.";
+  if (code === "ENOENT") return "A required file is missing.";
+  if (code?.startsWith("SQLITE_CORRUPT") || code === "SQLITE_NOTADB") return "The backup database is corrupt.";
+  return knownReason(error instanceof Error ? error.message : "");
+}
+
+// Never persist an exception message. Storage failures may contain paths and credentials.
+function knownReason(message: string) {
+  if (/unable to authenticate data|invalid key length/i.test(message)) return "The key is wrong or the backup has been altered.";
+  if (/disk full/i.test(message)) return "The disk is full.";
+  switch (message) {
+    case "Database verification failed.": return "The backup database is corrupt.";
+    case "Connect object storage first.": return "Object storage is not connected.";
+    case "Automatic capture unavailable.": return "Automatic capture is unavailable on this site.";
+    case "Backup source changed.":
+    case "Backup member size changed.": return "A file changed while it was being copied.";
+    default: return "The backup operation could not finish. Check the error report.";
+  }
+}
+
+function phase(state: State, running: boolean) {
+  if (running) return "running";
+  if (state.policy.frequency === "off") return "off";
+  return state.failure ? "retrying" : "scheduled";
+}
+
+export function automaticBackups(root: string, storage: Storage, now = Date.now, reportError?: (error: unknown) => void) {
   const store = maintenanceState<State>(root, "automatic");
   const read = (): State => store.read() ?? { policy: defaults, copies: [] };
   const edit = (fn: (state: State) => void) => store.change(current => {
@@ -69,12 +102,15 @@ export function automaticBackups(root: string, storage: Storage, now = Date.now)
   });
 
   function status() {
-    const { policy, copies, next, failure, lastFailure, verified, pending, notice } = read();
+    const current = read();
+    const { policy, copies, next, failure, lastFailure, verified, pending, notice } = current;
+    const kept = pending ? [...copies, pending] : copies;
+    const totalBytes = kept.reduce((sum, copy) => sum + (storage.bytes?.(copy.id) ?? 0), 0);
     const latest = copies[0];
     return { policy, next: failure?.retryAt ?? next, lastFailure, verified, count: copies.length,
-      state: policy.frequency === "off" ? "off" : failure ? "retrying" : pending ? "running" : "scheduled",
+      totalBytes, state: phase(current, active.has(root)),
       latest: latest && { id: latest.id, at: latest.at, secondCopy: !!latest.remote, remoteIndex: latest.remote?.at(-1) },
-      notice: notice ? { id: notice, message: failure ? "Automatic backup did not finish. Tovu will retry." : "An automatic backup failed. A later retry succeeded." } : undefined };
+      notice: notice ? { id: notice, message: failure ? `${failure.reason ?? "Automatic backup did not finish."} Tovu will retry.` : "An automatic backup failed. A later retry succeeded." } : undefined };
   }
 
   async function makeCopy(state: State) {
@@ -110,11 +146,12 @@ export function automaticBackups(root: string, storage: Storage, now = Date.now)
       if ((current.next ?? 0) <= now()) await makeCopy(current);
       await prune();
       edit(value => { delete value.failure; });
-    } catch {
+    } catch (error) {
+      reportError?.(error);
       edit(value => {
         value.lastFailure = now();
         if (!value.failure) value.notice = randomUUID();
-        value.failure = { retryAt: now() + 300000 };
+        value.failure = { retryAt: now() + 300000, reason: failureReason(error) };
       });
     }
   }
@@ -122,16 +159,29 @@ export function automaticBackups(root: string, storage: Storage, now = Date.now)
   async function verify() {
     const copy = read().copies[0];
     if (!copy) return { state: "empty" };
-    const ok = await storage.verify(copy.id).then(() => true, () => false);
-    const verified = { id: copy.id, at: now(), ok };
+    let reason: string | undefined;
+    try {
+      await storage.verify(copy.id);
+    } catch (error) {
+      reportError?.(error);
+      reason = failureReason(error);
+    }
+    const ok = reason === undefined;
+    const verified = { id: copy.id, at: now(), ok, reason };
     edit(value => { value.verified = verified; });
     return { state: ok ? "verified" : "invalid", ...verified };
   }
 
-  let running: Promise<void> | undefined;
+  function tick() {
+    const running = active.get(root);
+    if (running) return running;
+    const job = Promise.resolve().then(run).finally(() => { active.delete(root); });
+    active.set(root, job);
+    return job;
+  }
+
   return {
-    status, verify,
-    tick: () => running ??= run().finally(() => { running = undefined; }),
+    status, verify, tick,
     configure(next: Policy) {
       edit(value => { value.policy = next; delete value.next; });
       return status();

@@ -13,14 +13,17 @@ type Execute = ToolExecutor["execute"];
 
 // The HTTP response carries the existing card. The executor stays parked until the normal
 // principal-bound MCP UI callback answers it. Returning the card must not cancel that exchange.
-export async function requestUpdateCard(execute: Execute, principalId: string, toVersion: string) {
+export async function requestUpdateCard(execute: Execute, principalId: string, toVersion: string, reportError: (error: unknown) => void) {
   const emitted = deferred<object>();
   const finished = execute({
     principal: { id: principalId }, run: { id: "operator-session:" + randomUUID() },
     toolId: "site_update_apply", input: { toVersion },
   }, { emitSurface: async surface => { emitted.resolve({ state: "approval", surface }); } })
     .then(result => ({ state: result.status === "completed" ? "unchanged" : "unavailable" }))
-    .catch(() => ({ state: "unavailable", steps: manualSteps }));
+    .catch(error => {
+      reportError(error);
+      return { state: "unavailable", steps: manualSteps };
+    });
   return Promise.race([emitted.promise, finished]);
 }
 
@@ -38,7 +41,8 @@ export function registerUpdateCard({ app, deps, errors, execute }: {
         return err({ error: { code: "BAD_REQUEST", message: "Send only the version on offer." } });
       }
       if (!deps.adminAssistantEnabled || !deps.siteUpdateRuntime?.tick) return ok({ value: { state: "unavailable", steps: manualSteps } });
-      return ok({ value: await requestUpdateCard(execute, context.id, version) });
+      return ok({ value: await requestUpdateCard(execute, context.id, version, error =>
+        errors.reporter.record({ error, operation: "site.update.request", step: "Request update approval" })) });
     },
   });
   mountAdminJsonRoute({ app, deps, errors, spec }, { authorization: "direct",
