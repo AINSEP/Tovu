@@ -24,7 +24,7 @@ export const RECHARTS_DEFAULT_PROVIDER = "plugin.recharts";
 // 194095b1a) and the middle-dot separator wrapping (47b4199e0) that used to be patched into the bundle.
 export const RECHARTS_BROWSER_APPROVAL: BundledBrowserProviderApproval = {
   pluginId: "charts-recharts",
-  version: "0.7.66",
+  version: "0.7.68",
   browserProviders: [{ id: RECHARTS_DEFAULT_PROVIDER, kind: "chart", contractVersion: 1,
     kinds: ["bar", "line", "pie"], javascript: "client/provider.js", stylesheet: "client/styles.css" }],
   // In 0.7.50 provider.js reads a chart's `columns`: what each column means (date, currency, percent, number)
@@ -54,16 +54,16 @@ export const RECHARTS_BROWSER_APPROVAL: BundledBrowserProviderApproval = {
   // and unmounts after a synchronous mount failure. CSS and the server wrapper are unchanged.
   // The 0.7.59 bundle carries the es-toolkit 1.53.1 refresh and its NOTICE.
   // 0.7.62: only the two package-license.json digests (core, provider-plugins) changed with the version.
-  // 0.7.63 through 0.7.66 also change only those two license metadata digests.
+  // From 0.7.63 through 0.7.68, subsequent releases change only those two license metadata digests.
   // Pins come from the published registry tarball, including licenses; local builds may differ.
   integrity: {
     "client/provider.js": "sha256-a73742f27e45709cba2454d4600f0c0a6785669ed12a4dcda8fea2f036108951",
     "client/styles.css": "sha256-2e7506e1337306adacd2b5ac242bd0aa8d804d9da64eb3e38e71843b850e4c97",
     "licenses/_jini-ai_core/LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
-    "licenses/_jini-ai_core/package-license.json": "sha256-8594ab21878bb386b2a9e8a8ab0d34bb71b1c6ea169733adeeff7c2b63a1345a",
+    "licenses/_jini-ai_core/package-license.json": "sha256-c602d05d75da2fa3379840cd82ea8680e8a96eaad9dab13e3d9bfdabae3d422e",
     "licenses/_jini-ai_provider-plugins/LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
     "licenses/_jini-ai_provider-plugins/NOTICE": "sha256-41f25c5b9af4c8e8e98e2a7c658b3922253c760686e17e0ef7fa003fae83cb95",
-    "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-f207ac6b1e4fca02871c92692b75592233f785e9f912165712642872a645a3af",
+    "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-13c134e0132b74c791fe668fd4008e67296e12f81c5151621d9ea4a8453ec2fb",
     "licenses/_reduxjs_toolkit/LICENSE": "sha256-49784961ec6c4941437b7a2c54d8977d0528076a9e7c73dd40f7d0942b8f106d",
     "licenses/_reduxjs_toolkit/package-license.json": "sha256-841f76ddac88a780f1d16a201f72ad529d0b50148fcba84d103a65a8689f95b0",
     "licenses/clsx/license": "sha256-9a9edad7baae52622bddf3c15b2ef8a33d2c89f2d25408ad13e8a7481c6b0c97",
