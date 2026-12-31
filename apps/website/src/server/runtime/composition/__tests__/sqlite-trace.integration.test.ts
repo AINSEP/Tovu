@@ -226,3 +226,21 @@ test("a wrapped failure keeps the cause and aggregate locations under one saved 
   assert.match(stack, /RangeError[\s\S]*readIndex/);
   assert.doesNotMatch(stack, /private input|private index/);
 });
+
+test("a rejected boot after site admission saves its cause before exit", async t => {
+  const { reportFatalBootFailure } = await import("../../boot/process-error-guards.js");
+  const { dir, boot } = fixture(t);
+  const { reporter, ports } = await boot({ TOVU_RUNTIME_MODE: "production" }, dir);
+  const exitCode = await new Promise<number>(exit => {
+    reportFatalBootFailure({ error: new Error("Could not prepare the site") }, {
+      incidents: { reporter, flush: () => ports.dispose({}) }, log: () => {}, exit,
+    });
+  });
+  assert.equal(exitCode, 1);
+  const file = openSqliteDatabase(join(dir, "failure-records", "errors.sqlite"), { readonly: true });
+  try {
+    assert.deepEqual(file.prepare("SELECT operation, message FROM errors").all(), [
+      { operation: "server.boot", message: "Could not prepare the site" },
+    ]);
+  } finally { file.close(); }
+});
