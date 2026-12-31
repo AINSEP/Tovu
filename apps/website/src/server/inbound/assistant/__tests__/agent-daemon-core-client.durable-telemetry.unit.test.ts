@@ -256,3 +256,30 @@ test('finished spans share the ordered queue limit and never send extra payloads
   assert.deepEqual(sent.map(item => item.operation), ['telemetryCapture', ...Array(127).fill('telemetrySpan'), 'telemetryFlush']);
   assert.ok(!JSON.stringify(sent).includes('private'));
 });
+
+test('close drains outstanding catalog writes without retrying a failed append', async () => {
+  const writes = Promise.withResolvers<void>();
+  const sent: string[] = [];
+  const client = createDaemonCoreClient(BASE, { fetch: async (_url, init) => {
+    const { operation, input } = JSON.parse(String(init?.body));
+    sent.push(operation);
+    if (operation === 'auditAppend') {
+      await writes.promise;
+      if (input.attemptId === 'refused') return Response.json({}, { status: 503 });
+    }
+    return Response.json({ value: null });
+  } });
+  const append = (attemptId: string) => client.toolAttemptAuditSink.append({
+    attemptId, executionId: null, workspaceId: 'ws', runId: 'run', principalId: 'owner',
+    toolId: 'search_tools', phase: 'completed', at: new Date().toISOString(),
+  });
+  const accepted = append('accepted');
+  const refused = assert.rejects(append('refused'), /503/);
+  let closed = false;
+  const closing = client.close().then(() => { closed = true; });
+  await new Promise(resolve => setImmediate(resolve));
+  try { assert.equal(closed, false); }
+  finally { writes.resolve(); await Promise.all([accepted, refused, closing]); }
+  assert.deepEqual(sent, ['auditAppend', 'auditAppend', 'telemetryFlush']);
+  assert.equal(closed, true);
+});

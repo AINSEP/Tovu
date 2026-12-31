@@ -1,3 +1,5 @@
+import { formatErrorForLog } from "@jini-ai/core";
+import { TOVU_ERROR_REDACTION_OPTIONS } from "@tovu/contracts/secret-redaction";
 import assert from "node:assert/strict";
 import test from "node:test";
 
@@ -131,16 +133,19 @@ test("ADVERSARIAL: a sink that throws cannot break a search or describe call —
   assert.equal(errors.length, 2, "both appends failed and both were reported — loud, but not fatal");
 });
 
-test("without an onSinkError hook a throwing sink is reported once per append on stderr, never with the error text", async (t) => {
+test("without an onSinkError hook a throwing sink is reported once per append on stderr, with the redacted cause", async (t) => {
   const logged: unknown[][] = [];
   t.mock.method(console, "error", (...args: unknown[]) => { logged.push(args); });
-  const hostileSink: ToolAttemptAuditSink = { append: async () => { throw new Error("disk full at /private/path"); } };
+  const cause = new Error("disk full password=hunter2hunter2 tovu_ak_123456789abc.abcdefghijklmnopqrstuv");
+  const hostileSink: ToolAttemptAuditSink = { append: async () => { throw cause; } };
   const catalog = withToolCatalogAudit({ catalog: buildToolCatalogQuery(fakeRegistry()), sink: hostileSink, identity: { workspaceId: WORKSPACE_ID, runId: RUN_ID, principalId: PRINCIPAL_ID } });
 
   assert.ok(catalog.describe({ id: "forms_create_definition" }));
   await new Promise((resolve) => setImmediate(resolve));
   t.mock.restoreAll();
-  assert.deepEqual(logged, [["[tool-audit] sink threw; execution is unaffected"]]);
+  assert.deepEqual(logged, [["[tool-audit] sink threw; execution is unaffected", formatErrorForLog({ error: cause }, TOVU_ERROR_REDACTION_OPTIONS)]]);
+  assert.match(JSON.stringify(logged), /disk full/);
+  assert.doesNotMatch(JSON.stringify(logged), /hunter2hunter2|abcdefghijklmnopqrstuv/);
 });
 
 test("searchToolsAuditDetail/describeToolAuditDetail are pure JSON builders", () => {

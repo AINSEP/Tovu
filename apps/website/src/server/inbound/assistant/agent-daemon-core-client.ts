@@ -55,13 +55,14 @@ export function createDaemonCoreClient({ baseUrl, token }: { baseUrl: string; to
   }
   const transport = createDaemonCoreTransport(endpoint, token, options);
   const { call } = transport;
+  const pendingAudits = new Set<Promise<unknown>>();
   const durable = createDaemonDurableStore(call);
   const telemetry = createDaemonTelemetry({ transmit: transport.transmit, token });
   const { send, flush } = telemetry;
   const tracker = createDaemonTracker(send);
   const readEffective = createDaemonSettingsReader(call);
   return { bootstrap: async () => daemonCoreSnapshot.parse(await call({ operation: "bootstrap", input: {} })), durable,
-    ...createDaemonStoreClients({ call }), getEffective: readEffective, tracker, flush, close: async () => { telemetry.stop(); await flush(); },
+    ...createDaemonStoreClients({ call, pendingAudits }), getEffective: readEffective, tracker, flush, close: async () => { telemetry.stop(pendingAudits); await flush(); },
     readToolConsentSnapshot: async (input: DaemonCliConsentTarget, _options = {}) => daemonToolConsentSnapshot.parse(await call({ operation: "cliConsentSnapshot", input })),
     allowRunTools: async (input: DaemonCliConsentAllow, _options = {}) => z.boolean().parse(await call({ operation: "cliConsentAllow", input: { ...input, keys: [...input.keys] } })),
     getSessionForAttempt: async (input: { runId: string }, _options = {}) => z.string().nullable().parse(await call({ operation: "sessionForAttempt", input })),
@@ -100,7 +101,10 @@ function createDaemonCoreTransport(endpoint: URL, token: string, options: { fetc
   return { call, transmit, get capture() { return traceCapture; }, setCapture(capture: AiContentCapture) { traceCapture = capture; } };
 }
 
-function createDaemonStoreClients({ call }: { call: ReturnType<typeof createDaemonCoreTransport>["call"] }, _optional = {}):
+function createDaemonStoreClients({ call, pendingAudits }: {
+  call: ReturnType<typeof createDaemonCoreTransport>["call"];
+  pendingAudits: Set<Promise<unknown>>;
+}, _optional = {}):
   Pick<DaemonCoreClient, "agentSessions" | "conversationToolApprovals" | "toolAttemptAuditSink"> {
   return {
     agentSessions: {
@@ -117,7 +121,12 @@ function createDaemonStoreClients({ call }: { call: ReturnType<typeof createDaem
       append: async (event, optional) => {
         const input: typeof event & Pick<ToolAttemptEvent, "detail"> = event;
         const detail = optional?.detail === undefined ? input.detail : optional.detail;
-        await call({ operation: "auditAppend", input: { ...input, detail } });
+        // Catalog callers return immediately. Keep only the pending write handle until
+        // it settles so a clean daemon exit cannot overtake it.
+        const write = call({ operation: "auditAppend", input: { ...input, detail } });
+        pendingAudits.add(write);
+        try { await write; }
+        finally { pendingAudits.delete(write); }
       },
     },
   };
@@ -176,7 +185,13 @@ function createDaemonTelemetry({ transmit, token }: { transmit: ReturnType<typeo
     try { await Promise.race([drain, expired]); }
     finally { clearTimeout(deadline); }
   }
-  return { send, flush, stop() { stopped = true; } };
+  function stop(pendingAudits: ReadonlySet<Promise<unknown>>) {
+    stopped = true;
+    // Share the existing drain deadline. The caller reports failures and a missing
+    // response cannot tell us whether the site committed, so never replay the append.
+    tail = Promise.all([tail, Promise.allSettled(pendingAudits)]).then(() => {});
+  }
+  return { send, flush, stop };
 }
 
 function createDaemonTracker(send: ReturnType<typeof createDaemonTelemetry>["send"]): Tracker {
