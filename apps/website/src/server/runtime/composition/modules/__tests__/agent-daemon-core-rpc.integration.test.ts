@@ -25,7 +25,13 @@ import { resolveAgentPluginLayout } from "#src/features/agent-plugins/layout";
 import { selectedPluginSourceRoot } from "#src/features/agent-plugins/__tests__/fixtures/bundled-source-root";
 import { forceRemove } from "#src/features/agent-plugins/__tests__/fixtures/force-remove";
 
-async function fixture(t: import("node:test").TestContext, overrides: Partial<Pick<ReturnType<typeof createRouteDeps>, "tracker" | "aiTraceSink">> = {}) {
+import { InMemoryPluginActivationRepo } from "@jini-ai/plugins/host";
+import { openSqliteDatabase } from "#src/platform/db/kernel/drivers/sqlite-driver";
+import { composePluginRuntime } from "../../plugin-runtime.js";
+import { bootProviderPlugins } from "../../provider-plugins.js";
+import { traceRunLifecycle } from "#src/server/inbound/assistant/run-lifecycle-tracing";
+
+async function fixture(t: import("node:test").TestContext, overrides: Partial<Pick<ReturnType<typeof createRouteDeps>, "tracker" | "aiTraceSink" | "observability" | "localRunSpans" | "observabilityEnabled">> = {}) {
   const base = createRouteDeps();
   const db = openChatDb({ filePath: ":memory:" });
   t.after(() => db.close());
@@ -277,4 +283,67 @@ test("the daemon reads the site's how-tovu-works playbook through the trusted re
     const response = await fetch(url, { method: "POST", headers: { authorization: `Bearer ${f.token}`, "content-type": "application/json" }, body: JSON.stringify(body) });
     assert.equal(response.status, 400, JSON.stringify(body));
   }
+});
+
+test("daemon decisions reach the site's SQLite store once without an AI sink", async t => {
+  const dir = await mkdtemp(path.join(tmpdir(), "approval-trace-"));
+  const file = path.join(dir, "trace.sqlite");
+  const runtime = composePluginRuntime({ workspaceId: "ws", clock: { nowMs: Date.now }, activationRepo: new InMemoryPluginActivationRepo(), sources: [] });
+  const ports = await bootProviderPlugins({
+    runtime, serviceName: "tovu", consent: () => false, consentRevision: () => 0,
+    site: { siteId: "ws", siteSlug: "site", environment: "local", projectId: "ws" },
+    config: { scope: "site", usage: async () => ({ store: "site", usedByThisSite: false, usedBy: [] }),
+      read: async () => null, readSettings: async () => null, write: async () => {} },
+  }, { env: { TOVU_AI_TRACE_PATH: file } });
+  t.after(async () => { await ports.dispose({}); await runtime.dispose({}); await forceRemove(dir); });
+  const { core } = await fixture(t, { aiTraceSink: undefined, observability: ports.observability, localRunSpans: ports.traceDiagnostics?.runSpans, observabilityEnabled: ports.observabilityEnabled });
+  assert.equal(core.aiTraceSink, undefined);
+  const { lifecycle, dispose } = traceRunLifecycle({ lifecycle: createRunLifecycle({ eventLog: createInMemoryEventLog({}) }),
+    sink: core.aiTraceSink, observability: core.observability });
+  t.after(dispose);
+  const { run } = await lifecycle.start({ contextRef: "private prompt" });
+  const decide = async (id: string, outcome: "approved" | "declined", respondedBy: "human" | "agent") => {
+    await lifecycle.emit({ runId: run.id, input: { event: "approval-evidence", data: {
+      id, evidence: { phase: "decision", toolId: "probe", executionId: id, outcome, respondedBy },
+    } } });
+  };
+  await decide("yes", "approved", "human");
+  await decide("no", "declined", "human");
+  await decide("auto", "approved", "agent");
+  await lifecycle.finish({ runId: run.id, status: "succeeded", code: 0, signal: null, resumable: false });
+  await new Promise(resolve => setImmediate(resolve));
+  await core.close();
+  await ports.dispose({});
+  const db = openSqliteDatabase(file, { readonly: true });
+  try {
+    const rows = db.prepare("SELECT kind, name, outcome, attributes FROM spans WHERE trace_id = ? ORDER BY rowid").all(run.id) as Record<string, unknown>[];
+    assert.deepEqual(rows.map(row => [row.kind, row.name, row.outcome, JSON.parse(String(row.attributes))["approval.responded_by"]]), [
+      ["approval", "approval.decision", "approved", "human"],
+      ["approval", "approval.decision", "declined", "human"],
+      ["approval", "approval.decision", "approved", "agent"],
+      ["run", "process.exit", "succeeded", undefined],
+    ]);
+    assert.equal(db.prepare("SELECT * FROM runs").all().length, 0);
+  } finally { db.close(); }
+});
+
+test("finished spans reject malformed data and check the live site setting at delivery", async t => {
+  let enabled = false;
+  const recorded: unknown[] = [];
+  const { token, baseUrl } = await fixture(t, { observabilityEnabled: () => enabled,
+    observability: { ...createRouteDeps().observability, recordFinished: span => recorded.push(span) } });
+  const span = { kind: "run", name: "run.stop-requested", traceId: "r", startedAt: 1, durationMs: 0, failed: false, outcome: "accepted" };
+  const post = async (input: unknown) => (await fetch(baseUrl + "/internal/agent-daemon-core", { method: "POST",
+    headers: { authorization: "Bearer " + token, "content-type": "application/json" },
+    body: JSON.stringify({ operation: "telemetrySpan", input }) })).status;
+  assert.equal(await post(span), 200);
+  assert.deepEqual(recorded, []);
+  enabled = true;
+  for (const invalid of [{ kind: "other" }, { name: "x".repeat(300) }, { attributes: { prompt: "text" } },
+    { attributes: { "tool.id": {} } }, { attributes: { "tool.id": "x".repeat(1025) } },
+    { attributes: Object.fromEntries(Array.from({ length: 100 }, (_, i) => [i, i])) }, { input: "text" }]) {
+    assert.equal(await post({ ...span, ...invalid }), 400);
+  }
+  assert.equal(await post(span), 200);
+  assert.deepEqual(recorded, [span]);
 });

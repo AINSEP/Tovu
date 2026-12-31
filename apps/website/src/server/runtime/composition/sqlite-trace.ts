@@ -141,7 +141,15 @@ export async function initializeTrace({ path, env, registry, host, warn, secrets
     const ai = await initialize("ai_trace");
     const observability = await initialize("observability");
     traceData.start();
-    return { ai, observability, diagnostics: traceData.diagnostics, dispose };
+    // The generic provider gate exposes only methods of a noop port. Its trackOperation
+    // fallback loses the daemon's span kind and trace ID. Keep the same SQLite lease
+    // for finished spans and check retirement on every call.
+    const runSpans: Pick<ObservabilityPort, "recordFinished"> = {
+      recordFinished(span) {
+        if (observability.isCurrent({})) (observability.port as ObservabilityPort).recordFinished?.(span);
+      },
+    };
+    return { ai, observability, diagnostics: { ...traceData.diagnostics, runSpans }, dispose };
   } catch (error) {
     await dispose();
     onFailure({ error });
