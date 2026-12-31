@@ -342,3 +342,32 @@ test("the assistant timing tool reads the same failed operation from the site", 
   assert.equal(result.rows[0]?.name, "fixture.render");
   assert.equal(result.rows[0]?.failed, 1);
 });
+
+test("a failed home content lookup saves exactly the incident shown on the visitor page", async t => {
+  useProductionMode({ t });
+  const deps = await siteDeps(t);
+  await deps.pluginRuntimeReady;
+  await deps.presentationRepo.save({ workspaceId: deps.workspaceId, activeThemeId: NO_THEME_ID, updatedAt: deps.clock.nowIso() });
+  const { openSqliteDatabase } = await import("#src/platform/db/kernel/drivers/sqlite-driver");
+  const content = openSqliteDatabase(path.join(deps.siteBinding.dir, "empty.sqlite"));
+  t.after(() => content.close());
+  deps.postRepo.findBySlug = async () => {
+    content.prepare("SELECT slug FROM missing_pages").get();
+    return null;
+  };
+  const base = await startTestServer(createApp(deps), t);
+  const response = await fetch(base);
+  assert.equal(response.status, 500);
+  const html = await response.text();
+  assert.doesNotMatch(html, /missing_pages/);
+  const errorId = html.match(/ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}/)?.[0];
+  assert.ok(errorId);
+  await deps.flushTelemetry?.();
+  const file = openSqliteDatabase(path.join(deps.siteBinding.dir, "failure-records", "errors.sqlite"), { readonly: true });
+  try {
+    const rows = file.prepare<[], { error_id: string; message: string }>("SELECT error_id, message FROM errors").all();
+    assert.equal(rows.length, 1);
+    assert.match(rows[0]?.message ?? "", /missing_pages/);
+    assert.equal(rows[0]?.error_id, errorId);
+  } finally { file.close(); }
+});
