@@ -1,10 +1,8 @@
-import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 import { assertAdminResponse } from "#src/server/inbound/admin-http/http/__tests__/assert-admin-response";
 import "../../../../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
+import { userRouteFactory, seedBarePrincipal, attachRoleManageOnlyPolicy } from "./user-route-fixture.js";
 import assert from "node:assert/strict";
 import test from "node:test";
-import express from "express";
-import type { NextFunction, Request, Response } from "express";
 
 import { createRouteDeps } from "#src/server/runtime/composition/app";
 import {
@@ -41,94 +39,18 @@ const WORKSPACE_ID = "workspace-local";
 const ROUTE_PATH = "/api/admin/v1/workspaces/:workspaceId/users/:principalId/roles";
 const urlFor = (principalId: string) => `/api/admin/v1/workspaces/${WORKSPACE_ID}/users/${principalId}/roles`;
 
-async function buildApp(
-  depsOverrides: Partial<UsersRouteDeps> = {},
-  principalId?: string
-): Promise<{ app: express.Express; deps: UsersRouteDeps; ownerId: string }> {
-  const routeErrors = createRouteIncidentReporter().errors;
-  const base = createRouteDeps();
-  await base.identityReady;
-  const ownerId = await base.ownerPrincipalId;
-  const callerId = principalId ?? ownerId;
+const buildApp = userRouteFactory(registerAdminUserAssignRoleRoute);
 
-  const deps: UsersRouteDeps = {
-    workspaceId: base.workspaceId,
-    authorize: base.authorize,
-    clock: base.clock,
-    idGen: base.idGen,
-    principalRepo: base.principalRepo,
-    userRepo: base.userRepo,
-    sessionRepo: base.sessionRepo,
-    roleRepo: base.roleRepo,
-    policyRepo: base.policyRepo,
-    policyPermissionRepo: base.policyPermissionRepo,
-    rolePolicyRepo: base.rolePolicyRepo,
-    principalRoleRepo: base.principalRoleRepo,
-    principalPolicyRepo: base.principalPolicyRepo,
-    passwordHasher: base.passwordHasher,
-    transactions: base.transactions,
-    tokens: base.tokens,
-    ownerPrincipalId: base.ownerPrincipalId,
-    removeUser: base.removeUser,
-    isInTrash: base.isInTrash,
-    outbox: base.outbox,
-    ...depsOverrides,
-  };
-  const app = express();
-  app.use(express.json());
-  app.use((_req: Request, res: Response, next: NextFunction) => {
-    res.locals.principal = { id: callerId };
-    next();
-  });
-  registerAdminUserAssignRoleRoute({ errors: routeErrors, app, deps });
-  return { app, deps, ownerId };
-}
-
-/** Mint a bare principal directly via the repo (bypassing CREATE_USER's gate) — mirrors
- *  `grant-service.test.ts`'s `seedBarePrincipal`. */
-async function seedBarePrincipal(
-  deps: UsersRouteDeps,
-  id: string,
-  kind: "user" | "api_key" | "system" = "user"
-): Promise<void> {
-  await deps.principalRepo.save({
-    id,
-    workspaceId: deps.workspaceId,
-    kind,
-    displayName: id,
-    status: "active",
-    createdAt: deps.clock.nowIso(),
-  });
-}
-
-/** Build a custom policy carrying ONLY `role.manage` and attach it to `principalId` — the AC-24
- *  fixture `grant-service.test.ts` uses to construct a non-owner `role.manage` holder whose grant
- *  authority is narrower than a built-in role's permission set. */
-async function attachRoleManageOnlyPolicy(deps: UsersRouteDeps, principalId: string): Promise<void> {
-  const policyId = `role-manage-only-${principalId}`;
-  await deps.policyRepo.save({
-    version: 1,
-    id: policyId,
-    workspaceId: deps.workspaceId,
-    name: policyId,
-    isBuiltin: false,
-    isFrozen: false,
-  });
-  await deps.policyPermissionRepo.save({
-    id: `pp-${policyId}`,
-    workspaceId: deps.workspaceId,
-    policyId,
-    permission: "role.manage",
-    resourceType: null,
-    constraintJson: null,
-  });
-  await deps.principalPolicyRepo.save({
-    id: `pa-${principalId}`,
-    workspaceId: deps.workspaceId,
-    principalId,
-    policyId,
-  });
-}
+test("each route environment has its own app and identity records", async () => {
+  const first = await buildApp();
+  await seedBarePrincipal(first.deps, "only-in-first");
+  const second = await buildApp();
+  assert.notEqual(first.app, second.app);
+  assert.notEqual(first.deps.principalRepo, second.deps.principalRepo);
+  const lookup = { workspaceId: second.deps.workspaceId, id: "only-in-first" };
+  assert.ok(await first.deps.principalRepo.findById(lookup));
+  assert.equal(await second.deps.principalRepo.findById(lookup), null);
+});
 
 test("ASSIGN_ROLE route: owner grants viewer and persists the exact assignment", async (t) => {
   const { app, deps } = await buildApp();
@@ -250,6 +172,9 @@ test("ASSIGN_ROLE route: 404 NOT_FOUND when roleId is missing or unknown", async
 test("AC-24: ASSIGN_ROLE route: 403 GRANT_EXCEEDS_ISSUER when the role confers a permission the caller does not hold unconstrained", async (t) => {
   const { app, deps } = await buildApp({}, "limited-admin");
   await seedBarePrincipal(deps, "limited-admin");
+  /** Build a custom policy carrying ONLY `role.manage` and attach it to `principalId` — the AC-24
+   *  fixture `grant-service.test.ts` uses to construct a non-owner `role.manage` holder whose grant
+   *  authority is narrower than a built-in role's permission set. */
   await attachRoleManageOnlyPolicy(deps, "limited-admin");
   await seedBarePrincipal(deps, "target-user-3");
   const editorRole = await deps.roleRepo.findByName({ workspaceId: WORKSPACE_ID, name: "editor" });
