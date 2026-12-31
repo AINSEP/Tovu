@@ -47,8 +47,10 @@ export async function reopenApp({ ports }: { ports: ReopenPorts }, _optional = {
   await ports.showDockIcon();
   // Quit or a window close can arrive while Electron is showing the Dock icon.
   if (ports.quitPhase() !== phase) return;
+  const windows = readWindows();
+  if (phase === "drained" && windows.length === 0) return ports.relaunch();
   // Shown, never reloaded: a window whose page refused to unload still holds its unsaved edits.
-  showWindows({ windows: readWindows() });
+  showWindows({ windows });
   ports.focusApp();
 }
 
