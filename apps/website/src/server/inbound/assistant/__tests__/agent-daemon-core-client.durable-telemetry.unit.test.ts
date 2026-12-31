@@ -240,3 +240,19 @@ test('a retained head may omit runStatus but still preserves its validated autho
   assert.deepEqual(await client.durable.find({ runId: 'run-1', principalId: 'owner-17' }, {}), head);
   assert.deepEqual(sent, [{ operation: 'find', input: { runId: 'run-1', principalId: 'owner-17' } }]);
 });
+
+test('finished spans share the ordered queue limit and never send extra payloads', async t => {
+  const { sent, fetch } = rpc(() => ({}));
+  const client = createDaemonCoreClient(BASE, { fetch });
+  const warnings: string[] = [];
+  t.mock.method(console, 'warn', (message: string) => { warnings.push(message); });
+  const span = { kind: 'run', name: 'run.stop-requested', traceId: 'r', startedAt: 1, durationMs: 0, failed: false, outcome: 'accepted' };
+  client.observability.recordFinished({ ...span, attributes: { input: 'private' } });
+  client.observability.recordFinished({ ...span, traceId: "tovu_ak_123456789abc.abcdefghijklmnopqrstuv" });
+  client.tracker.capture({ name: 'first', userId: 'u' });
+  for (let i = 0; i < 128; i++) client.observability.recordFinished(span);
+  await client.close();
+  assert.deepEqual(warnings, ['[agent-daemon] telemetry queue is full']);
+  assert.deepEqual(sent.map(item => item.operation), ['telemetryCapture', ...Array(127).fill('telemetrySpan'), 'telemetryFlush']);
+  assert.ok(!JSON.stringify(sent).includes('private'));
+});

@@ -14,7 +14,8 @@ import type { AgentSessionStore } from "@jini-ai/daemon/store/agent-sessions";
 import type { ConversationToolApprovalStore } from "@jini-ai/core/contracts/site/assistant-mcp-services";
 import type { ToolAttemptAuditSink, ToolAttemptEvent } from "@jini-ai/core/contracts/site/daemon-tool-audit";
 import type { getEffective } from "@jini-ai/core/settings";
-import { DaemonCoreError, daemonCoreSnapshot, type DaemonDurableRunStore, type DaemonCoreSnapshot, type DaemonSettingsNamespace, type DaemonPlaybookRequest, type DaemonPeerRequest, type DaemonStoreRequest } from "#src/assistant/daemon-core-protocol";
+import type { ObservabilityPort } from "@jini-ai/core/contracts/observability";
+import { daemonSpanRequest, DaemonCoreError, daemonCoreSnapshot, type DaemonDurableRunStore, type DaemonCoreSnapshot, type DaemonSettingsNamespace, type DaemonPlaybookRequest, type DaemonPeerRequest, type DaemonStoreRequest } from "#src/assistant/daemon-core-protocol";
 import { daemonToolConsentSnapshot } from "@jini-ai/daemon/core-rpc-schema";
 import type { DaemonCoreRequest, DaemonToolConsentSnapshot, DaemonCliConsentTarget, DaemonCliConsentAllow } from "@jini-ai/core/contracts/site/daemon-core-rpc";
 
@@ -25,6 +26,7 @@ export interface DaemonCoreClient {
   readonly conversationToolApprovals: ConversationToolApprovalStore;
   readonly toolAttemptAuditSink: ToolAttemptAuditSink;
   readonly getEffective: typeof getEffective;
+  readonly observability: Required<Pick<ObservabilityPort, "recordFinished">>;
   readonly tracker: Tracker;
   readToolConsentSnapshot(input: DaemonCliConsentTarget, options?: Record<string, never>): Promise<DaemonToolConsentSnapshot>;
   allowRunTools(input: DaemonCliConsentAllow, options?: Record<string, never>): Promise<boolean>;
@@ -65,6 +67,10 @@ export function createDaemonCoreClient({ baseUrl, token }: { baseUrl: string; to
     getSessionForAttempt: async (input: { runId: string }, _options = {}) => z.string().nullable().parse(await call({ operation: "sessionForAttempt", input })),
     persistPeer: async input => { await call({ operation: "peerMessage", input }); },
     readPlaybook: async () => z.string().parse(await call({ operation: "playbook", input: {} })),
+    observability: { recordFinished(input) {
+      const span = daemonSpanRequest.safeParse({ operation: "telemetrySpan", input });
+      if (span.success) send(span.data);
+    } },
     trace: ({ capture }: { capture: AiContentCapture }, _options = {}): AiTraceSink => {
       transport.setCapture(capture);
       return { get capture() { return transport.capture; },
@@ -145,7 +151,7 @@ function createDaemonTelemetry({ transmit, token }: { transmit: ReturnType<typeo
   /** Preserve provider event order without blocking a run. Reject overflow before retaining it:
    * at most 128 envelopes and 4 MiB of UTF-8 wire data (bounded expansion in JS strings).
    * Serialization and delivery failures are diagnostics only, never a new run failure. */
-  function send(request: DaemonCoreRequest): void {
+  function send(request: DaemonCoreRequest | z.infer<typeof daemonSpanRequest>): void {
     if (stopped) return;
     let body: string;
     try { body = JSON.stringify(request); }

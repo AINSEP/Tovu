@@ -10,6 +10,7 @@ import { createDaemonCoreClient, type DaemonCoreClient } from "../../inbound/ass
 
 export interface AgentDaemonResource { close(): Promise<void> }
 export interface AgentDaemonCoreDeps extends AgentDaemonResource, Pick<DaemonCoreClient, "agentSessions" | "conversationToolApprovals" | "toolAttemptAuditSink"> {
+  readonly observability?: DaemonCoreClient["observability"];
   readonly settingsRepo: SettingsRepoPort;
   readonly workspaceId: string;
   readonly siteBinding: DaemonCoreSnapshot["siteBinding"];
@@ -60,7 +61,7 @@ export async function createAgentDaemonCoreDeps(required: { env: NodeJS.ProcessE
       instructionsNamespace: INSTRUCTIONS_NAMESPACE, settingsUiTabsReady: Promise.resolve(), siteTitleReady: Promise.resolve(),
       readToolConsentSnapshot: site.readToolConsentSnapshot, allowRunTools: site.allowRunTools,
       getSessionForAttempt: site.getSessionForAttempt, readPlaybook: site.readPlaybook, persistPeer: site.persistPeer,
-      chatRunLedger: { durable: site.durable }, tracker: site.tracker,
+      chatRunLedger: { durable: site.durable }, tracker: site.tracker, observability: snapshot.spanEnabled ? site.observability : undefined,
       aiTraceSink: snapshot.traceEnabled ? site.trace({ capture: snapshot.traceCapture }) : undefined,
       close,
     };
