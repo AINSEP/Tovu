@@ -1,3 +1,5 @@
+import type { SiteCopyUpdatePorts } from "@jini-ai/devops/backup/site/import-backend";
+import { recordImportedCopy } from "./site-copy-snapshot.js";
 import { forkMatchingImport, matchingSites, type CopyImportView } from "#src/features/site-backup/site-copy";
 import { endOnce, startOperation, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import type { SiteImportRecord } from "@jini-ai/core/contracts/site/site-import-history";
@@ -48,9 +50,10 @@ export function composeSiteImportBackend(
     reporter?: Pick<ErrorReporter, "record">;
     observability?: ObservabilityPort;
     setupBase?: string;
+    copyUpdates?: (preview: boolean) => SiteCopyUpdatePorts;
     report?: (required: { importId: string; status: string }) => void;
   } = {},
-): SiteImportBackend {
+): SiteImportBackend & { previewCopy?: SiteImportBackend["stageCopyUpdate"] } {
   const { workspace, savedKeys, startSite } = required;
   const directory = join(workspace.config({}).appData, "site-imports", required.workspaceId);
   const clock = { nowMs: () => Date.now() };
@@ -75,7 +78,7 @@ export function composeSiteImportBackend(
     workspace, createSite, startSite: start.startSite,
     restoreStagedImport: async (input, options) => {
       await restoreStagedImport({ ...input, savedKeys }, options);
-      await forkMatchingImport(workspace, input.root, input.dir);
+      if (!await forkMatchingImport(workspace, input.root, input.dir)) await recordImportedCopy(input, options?.signal);
     },
     reader: createShareArchiveReader({ yauzl }),
     http: createDefaultHttpClient({ policy: SITE_IMPORT_EGRESS_POLICY }, { observability: optional.observability }),
@@ -86,9 +89,14 @@ export function composeSiteImportBackend(
     ...(optional.tracker ? { tracker: optional.tracker } : {}),
     ...(optional.setupBase ? { setupBase: optional.setupBase } : {}),
   };
-  const backend = createSiteImportBackend(args, optional.report ? { report: optional.report } : {});
+  const bind = (preview: boolean) => createSiteImportBackend(args, {
+    ...(optional.report ? { report: optional.report } : {}),
+    ...(optional.copyUpdates ? { copyUpdates: optional.copyUpdates(preview) } : {}),
+  });
+  const backend = bind(false);
   return {
     ...backend,
+    previewCopy: optional.copyUpdates ? bind(true).stageCopyUpdate : undefined,
     async importBackup(input, options): Promise<CopyImportView> {
       const view = await backend.importBackup(input, options);
       if (view.status !== "needs-owner") return view;

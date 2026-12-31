@@ -1,3 +1,5 @@
+import { openContentDbReadOnly } from "#src/platform/db/sqlite/content-db";
+import { resolveSiteDatabasePaths } from "#src/platform/site-dir/site-databases";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -21,6 +23,12 @@ test("first import adopts lineage, a match waits, explicit new forks it", { time
   assert.ok(id);
   assert.equal(id, plan.site.copyId);
   assert.equal(JSON.parse(fs.readFileSync(path.join(first.dir, ".site-meta.json"), "utf8")).sharedSiteId, id);
+  const store = openContentDbReadOnly({ filePath: resolveSiteDatabasePaths({ dir: first.dir }, { workspace: h.workspace }).contentDbPath });
+  try {
+    const peer = store.$client.prepare("SELECT peer_principal_id FROM publish_content_baselines WHERE entity_id = ?").pluck().get("post-0");
+    assert.equal(peer, "local-archive:" + first.siteId);
+    assert.notEqual(peer, id);
+  } finally { store.$client.close(); }
   const pending = await run();
   assert.equal(pending.status, "choose");
   assert.deepEqual(pending.choices, ["update", "new"]);
