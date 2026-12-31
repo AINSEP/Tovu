@@ -1,3 +1,4 @@
+import { scheduleMaintenance } from "#src/features/maintenance/schedule";
 import { DISPOSABLE_RETENTION } from "@tovu/contracts/disposable-retention";
 import { disposableFilesSweep } from "./retention-policies/disposable-files.js";
 import { NO_OPERATION_TRACKING } from "#src/platform/express/jini-routes";
@@ -136,6 +137,9 @@ export function createServingApp(
   const { siteRetention, siteStorage } = startServingStorage({ routeDeps, reporter: errors.reporter }, optional);
   const bootWork: Promise<void>[] = [];
   const shutdownReleases: Array<() => void | Promise<void>> = [];
+  const reconcile = routeDeps.siteUpdateRuntime?.tick;
+  if (siteRetention && reconcile) shutdownReleases.push(scheduleMaintenance("site-update", 15000, reconcile,
+    error => errors.reporter.record({ error, operation: "site.update", step: "Check hosted update" })));
   const formPull = createServingFormPullTrigger({ autoPull: routeDeps.formSubmissionsAutoPull, workspaceId: routeDeps.workspaceId }, { reporter: errors.reporter });
   // Routines (P3-T1a.T): the slot is placed inside createApp's admin routes; the host composes into it
   // after createApp returns. Absent `optional.routines` (tests, hermetic roots) means ineligible and dark.
