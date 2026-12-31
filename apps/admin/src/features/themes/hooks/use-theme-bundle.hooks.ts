@@ -60,6 +60,9 @@ function needsFile({ plan }: { plan: ThemeBundlePlan }): boolean {
   return plan.plugins.some(({ action, conflict }) => action === "missing" || conflict === "version");
 }
 
+/** The Plugins screen's line about a new plugin staying off; here the theme's own switch turns it on. */
+const PLUGIN_STAYS_OFF = "It stays off in every workspace until you turn it on.";
+
 /** @complexity O(1) per call: one plan per activation or install, one switch per confirm. */
 export function useThemeBundle({ port, t, tPlugins, activate, onActivated, onCheckFailed }: ThemeBundleDependencies): ThemeBundleController {
   const [review, setReview] = useState<ThemeBundlePlan | null>(null);
@@ -126,7 +129,7 @@ export function useThemeBundle({ port, t, tPlugins, activate, onActivated, onChe
   }
 
   const install = usePluginInstall({
-    port: port.pluginInstall, t: tPlugins, isApiError, folderZip: folderZipPort, rules: pluginRules,
+    port: port.pluginInstall, t: (key) => key === PLUGIN_STAYS_OFF ? t("It stays off until you turn on this theme.") : tPlugins(key), isApiError, folderZip: folderZipPort, rules: pluginRules,
     onInstalled: async () => {
       if (!review) return;
       setError(null);
@@ -137,7 +140,8 @@ export function useThemeBundle({ port, t, tPlugins, activate, onActivated, onChe
 
   return {
     busyTheme, review, error, requestActivate, confirm, t,
-    install: wantsFile && installAllowed ? install : null,
+    // No "installed, turn it on in Downloaded" note: the list above already shows the plugin as ready.
+    install: wantsFile && installAllowed ? { ...install, installedMessage: null } : null,
     installUnavailable: wantsFile && !installAllowed,
     cancel: () => { settlement.next(); install.cancelReview(); setReview(null); setError(null); setBusyTheme(null); },
   };

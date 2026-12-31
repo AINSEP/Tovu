@@ -1,6 +1,7 @@
 import { AddPluginPanel } from "@jini-ai/admin/screens/plugins/AddPluginPanel";
 import { interpolate, type Translate } from "@jini-ai/core/text";
 import { Button, Dialog } from "@jini-ai/ui-kit/react";
+import "@jini-ai/ui-kit/react/native/dialog.css";
 import "@jini-ai/admin/shell/components/InstallTabCard/install-tab-card.css";
 
 import type { ThemeBundlePlugin } from "./api/theme-bundles-api";
@@ -33,7 +34,7 @@ export function ThemeBundleDialog({ controller, themeNames }: { controller: Them
   const busy = busyTheme !== null;
   return (
     <Dialog open title={interpolate({ template: t("Turn on {name}?"), vars: { name: themeNames[review.themeId] ?? review.themeId } })}
-      onClose={cancel} pending={busy} closeLabel={t("Close")} className="theme-bundle" agentHandle="themes-bundle-dialog">
+      onClose={cancel} pending={busy} closeIcon closeLabel={t("Close")} className="theme-bundle" agentHandle="themes-bundle-dialog">
       <p className="theme-bundle__intro">{t("This theme works together with these plugins. Turning it on turns them on too.")}</p>
       <ul className="theme-bundle__plugins">
         {review.plugins.map((plugin) => (
@@ -47,7 +48,7 @@ export function ThemeBundleDialog({ controller, themeNames }: { controller: Them
       {installUnavailable ? <p className="theme-bundle__intro">{t("This server does not accept plugin files, so the plugin has to be added another way.")}</p> : null}
       {error ? <p className="notice notice-error" role="alert">{error}</p> : null}
       <div className="theme-bundle__actions">
-        <Button variant="secondary" onPress={cancel} disabled={busy} agentHandle="themes-bundle-cancel">{t("Cancel")}</Button>
+        <Button variant="secondary" onPress={cancel} disabled={busy} agentHandle="themes-bundle-cancel">{t("Keep current theme")}</Button>
         <Button variant="primary" onPress={() => void confirm()} disabled={!review.ready} pending={busy} agentHandle="themes-bundle-confirm">
           {busy ? t("Turning on…") : t("Turn on theme and plugins")}
         </Button>

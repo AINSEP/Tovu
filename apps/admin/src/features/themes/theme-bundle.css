@@ -1,13 +1,23 @@
 /* The "theme needs plugins" review. Mobile-first: rows and buttons stack, then sit side by side from
    600px. Colours come from the admin's tokens; only layout lives here. */
+/* Same surface as the admin's own `.confirm-dialog`, wide enough for the upload panel. */
+.theme-bundle {
+  width: min(38rem, calc(100vw - 2rem)); padding: var(--space-6); color: var(--fg);
+  background: var(--tovu-admin-elevated-bg); background-image: var(--jini-panel-texture, none); backdrop-filter: var(--jini-panel-backdrop, none);
+  border: var(--jini-border-width, 1px) solid var(--border); border-radius: var(--r-lg); box-shadow: var(--tovu-admin-elevated-shadow);
+}
+.theme-bundle::backdrop { background: var(--jini-overlay-bg); backdrop-filter: var(--tovu-admin-scrim-backdrop, none); }
+.theme-bundle h2 { font-family: var(--font-display); }
 .theme-bundle__intro { margin: 0; color: var(--fg-2); max-width: 65ch; }
-.theme-bundle__plugins { list-style: none; margin: 1rem 0; padding: 0; border-block: 1px solid var(--border); }
+.theme-bundle__plugins { list-style: none; margin: 0; padding: 0; border-block: 1px solid var(--border); }
 .theme-bundle__plugin { display: flex; flex-direction: column; gap: 0.25rem; padding: 0.75rem 0; }
 .theme-bundle__plugin + .theme-bundle__plugin { border-top: 1px solid var(--border); }
 .theme-bundle__name { font-weight: 600; overflow-wrap: anywhere; }
 .theme-bundle__status { color: var(--fg-2); }
 .theme-bundle__plugin[data-settled="false"] .theme-bundle__status { color: var(--fg); }
-.theme-bundle__actions { display: flex; flex-direction: column-reverse; gap: 0.5rem; margin-top: 1rem; }
+.theme-bundle__actions { display: flex; flex-direction: column-reverse; gap: 0.5rem; }
+/* The upload panel has its own Cancel and Install: a line keeps the two pairs of buttons apart. */
+.theme-bundle .jini-install-tab-card ~ .theme-bundle__actions { border-top: 1px solid var(--border); padding-top: 1rem; }
 
 @media (min-width: 600px) {
   .theme-bundle__plugin { flex-direction: row; align-items: baseline; justify-content: space-between; gap: 1.5rem; }

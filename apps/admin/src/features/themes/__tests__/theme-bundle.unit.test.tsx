@@ -71,6 +71,7 @@ describe("useThemeBundle", () => {
     const allowed = setup({ plans: [missing] });
     await allowed.open();
     expect(allowed.view.result.current.install).not.toBeNull();
+    expect(allowed.view.result.current.install?.t("It stays off in every workspace until you turn it on.")).toBe("It stays off until you turn on this theme.");
     await act(() => allowed.view.result.current.confirm());
     expect(allowed.port.activate).not.toHaveBeenCalled();
 
