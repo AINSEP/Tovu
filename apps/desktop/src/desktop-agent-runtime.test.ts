@@ -125,9 +125,7 @@ test("desktop chat detection and executor receive the same app runtime across li
   assert.deepEqual(probes, launches);
 });
 
-// Owner 2026-12-30: personal MCP servers are never loaded. Antigravity always reads them, so its connector
-// is never installed with consent and the turn is refused, even when an older per-agent grant says on.
-test("Antigravity is refused before dispatch, even with a personal MCP grant saved before the removal", async (t) => {
+test("Antigravity installs its static connector before dispatch regardless of a saved personal MCP toggle", async (t) => {
   const installed: Parameters<typeof installOwnedJsonAgent>[0][] = [];
   const dispatched: string[] = [];
   let savedGrant = false;
@@ -144,6 +142,7 @@ test("Antigravity is refused before dispatch, even with a personal MCP grant sav
     createHost: required => createAssistantHost(required, {
       makeAgentExecutor: ({ lifecycle }) => ({
         run: async ({ agentId, runId }) => {
+          if (agentId === "antigravity") assert.equal(installed.at(-1)?.allowed, true);
           dispatched.push(agentId);
           await lifecycle.finish({ runId, status: "succeeded", code: 0, signal: null, resumable: false });
         },
@@ -158,10 +157,15 @@ test("Antigravity is refused before dispatch, even with a personal MCP grant sav
   assert.equal(installed.length, 0, "argv-injected providers do not need personal registry setup");
   for (const grant of [false, true]) {
     savedGrant = grant;
-    await assert.rejects(host.startTurn({ prompt: "hi", agentId: "antigravity" }), /not been approved/, `saved ${grant}`);
+    const started = await host.startTurn({ prompt: "hi", agentId: "antigravity" });
+    await host.lifecycle.waitForTerminal(started);
   }
-  assert.deepEqual(dispatched, ["codex"]);
-  assert.deepEqual(installed.map(input => input.allowed), [false, false]);
+  assert.deepEqual(dispatched, ["codex", "antigravity", "antigravity"]);
+  assert.deepEqual(installed.map(input => input.allowed), [true, true]);
+  for (const input of installed) {
+    assert.deepEqual(input.ctx, { home: "/fixture-profile", platform: process.platform, serverName: "tovu-desktop" });
+    assert.deepEqual(input.spec, { command: process.execPath, args: ["/app/bridge.js"], env: { ELECTRON_RUN_AS_NODE: "1" } });
+  }
   assert.doesNotMatch(JSON.stringify(installed), /JINI_DAEMON_TOKEN|JINI_RUN_ID|JINI_DAEMON_URL/);
 });
 

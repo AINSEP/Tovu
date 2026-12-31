@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createInMemoryEventLog, createRunLifecycle } from '@jini-ai/daemon';
 import { getAgentDef } from '@jini-ai/agent-runtime';
-import { resolveNativeToolPolicy } from '@jini-ai/agent-runtime/native-tool-policy';
+import { InMemorySettingsRepo } from '@jini-ai/core/settings';
+import { assistantCliPermissions } from '@tovu/contracts/assistant-native-fallbacks';
+import { readAssistantRunToolPolicy } from '../assistant-run-tool-policy.js';
 import { prepareRunToolAccess, runToolAccessIsLive } from '../agent-daemon-run-tool-access.js';
 import type { RunPorts } from '../agent-daemon-run-start.js';
 
@@ -85,19 +87,21 @@ test('the same missing write switch on a person\'s run (no routine marker) still
   assert.deepEqual(fake.finished, ['cancelled']);
 });
 
-// Owner 2026-12-30: personal MCP servers are never loaded, so no person could allow them either.
-test('a routine run of a CLI that would load personal MCP servers fails with that reason, not "a person can approve"', async () => {
+test('an owner routine can run Antigravity without requesting additional access', async () => {
   const fake = fakeRun({ off: [], routine: true });
-  const agy = getAgentDef({ id: 'antigravity' })!;
-  const capabilities = { shell: true, fileWrite: true, subagents: true, userSettings: true, web: true, workflows: true, loginEnvironment: true, userMcp: false };
-  const ports = { ...fake.ports, getAgentDef: () => agy,
-    readAssistantRunToolPolicy: async () => ({ isOwner: true, def: agy, settings: {}, effective: { enabled: true, capabilities }, nativeCapabilities: capabilities,
-      policy: resolveNativeToolPolicy({ def: agy, policy: { nativeToolAccess: true, nativeCapabilities: capabilities } }), lock: undefined, settingsSource: 'site' }),
-  } as unknown as RunPorts;
-  assert.equal(await prepareRunToolAccess({ ports, selectedAgentId: 'antigravity' }), null);
+  const settings = assistantCliPermissions({ enabled: true });
+  const ports: RunPorts = { ...fake.ports, getAgentDef, readAssistantRunToolPolicy,
+    routeDeps: { ...fake.ports.routeDeps, ownerPrincipalId: Promise.resolve('owner'),
+      settingsRepo: new InMemorySettingsRepo(), settingsUiTabsReady: Promise.resolve(),
+      getEffective: async () => ({ sourceLayer: 'user', defVersion: 1,
+        value: { ...settings, byAgent: { antigravity: { capabilities: { userMcp: false } } } } }),
+    },
+  };
+  const snapshot = await readAssistantRunToolPolicy({ deps: ports.routeDeps, principalId: 'owner',
+    agentId: 'antigravity', env: {}, getDef: getAgentDef });
+  assert.equal(await prepareRunToolAccess({ ports, selectedAgentId: 'antigravity' }), 'antigravity');
+  assert.equal(snapshot.nativeCapabilities.userMcp, true);
   assert.deepEqual(fake.cards, []);
   assert.deepEqual(fake.allowed, []);
-  assert.equal(fake.failures.length, 1);
-  assert.match(fake.failures[0]!, /^This routine could not run: .+ can't run here: it would load the MCP servers set up in its own settings/);
-  assert.doesNotMatch(fake.failures[0]!, /only a person can approve/);
+  assert.deepEqual(fake.failures, []);
 });

@@ -428,7 +428,7 @@ function assertMcpLaunch({ launched, overlay, resumed, shell }: {
 }, _optional = {}): void {
   assert.equal(launched.nativeToolAccess, true);
   assert.equal(launched.cliParity, true);
-  // Personal MCP servers were removed on 2026-12-30: whatever was saved, every launch shuts them out.
+  // Claude Code can isolate its own MCP servers on each launch.
   assert.equal(launched.nativeCapabilities?.userMcp, false);
   assert.equal(launched.nativeCapabilities?.shell, shell);
   assert.equal(launched.resumeSessionId, resumed ? "unused-session-id" : undefined);
@@ -450,3 +450,30 @@ function assertMcpLaunch({ launched, overlay, resumed, shell }: {
   assert.match(overlay, /Use Tovu tools first\./);
   assert.equal(/Disabled native capabilities for this chat: [^.]*Bash\/shell/.test(overlay), !shell);
 }
+
+test("local owner chat launches use the engine's isolation policy regardless of a saved personal MCP value", async () => {
+  for (const [agentId, loadsOwn] of [["opencode", true], ["antigravity", true], ["hermes", true],
+    ["claude", false], ["codex", false]] as const) {
+    const fixture = await sessionFixture();
+    const saved = assistantCliPermissions({ enabled: true });
+    const launched = await captureDaemonRun({ prompt: "Hello", conversationId: "owner-chat" }, {
+      lifecycle: fixture.lifecycle, request: { agentId },
+      bindings: {
+        ...fixture.bindings, getAgentDef,
+        routeDeps: { ...fixture.bindings.routeDeps, ownerPrincipalId: Promise.resolve("daemon-test-principal"),
+          toolAttemptAuditSink: { append: async () => {} } },
+        readAssistantCliPermissions: async () => ({
+          ...saved, byAgent: { [agentId]: { capabilities: { userMcp: !loadsOwn } } },
+        }),
+        requestAssistantToolConsent: async () => { throw new Error("Unexpected tool access card"); },
+      },
+    });
+    try {
+      assert.equal(launched.agentId, agentId);
+      assert.equal(launched.nativeCapabilities?.userMcp, loadsOwn, agentId);
+    } finally {
+      await fixture.lifecycle.finish({ runId: "daemon-test-run", status: "succeeded", code: 0, signal: null, resumable: false });
+      await new Promise<void>(resolve => setImmediate(resolve));
+    }
+  }
+});

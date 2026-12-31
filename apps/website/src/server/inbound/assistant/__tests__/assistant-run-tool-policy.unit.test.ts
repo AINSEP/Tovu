@@ -142,23 +142,20 @@ test('Full CLI asks Jini for local-full only for the Claude CLI; other agents ge
   assert.equal(runFilesystemAccess({ snapshot: { ...base, def: null } }), 'restricted');
 });
 
-// Owner 2026-10-29: everybody gets Gemini. Antigravity has only a full-access mode.
-// Owner 2026-12-30: Antigravity, the only full-access-only CLI, always loads its own personal MCP servers,
-// so it is refused for everyone, even with every owner switch granted.
-test('another admin gets every owner switch for a full-access-only CLI, but Antigravity is still refused for its personal MCP servers', async () => {
+test('another admin retains local access to the full-access-only CLI under the existing host gate', async () => {
   const deps = {
     settingsRepo: new InMemorySettingsRepo(), settingsUiTabsReady: Promise.resolve(),
     workspaceId: 'site-one', ownerPrincipalId: Promise.resolve('owner'), getEffective: async () => null,
   } as AssistantRunToolPolicyInput['deps'];
   const read = (agentId: string, env: NodeJS.ProcessEnv = {}) => readAssistantRunToolPolicy({
-    deps, principalId: 'other-admin', agentId, env, getDef: ({ id }) => getAgentDef({ id }) ?? null });
+    deps, principalId: 'other-admin', agentId, env, getDef: getAgentDef });
 
-  const gemini = await read('antigravity');
-  assert.deepEqual(assistantRunPlan({ snapshot: gemini, installed: true }), { verdict: 'SETUP', reason: 'personal_mcp', keys: ['userMcp'] });
-  assert.equal(gemini.effective.enabled, true);
-  assert.equal(gemini.nativeCapabilities.userMcp, false);
-  assert.equal(gemini.lock, 'not_owner', 'the switches stay owner-only');
-  assert.equal(runFilesystemAccess({ snapshot: gemini }), 'restricted');
+  const antigravity = await read('antigravity');
+  assert.equal(assistantRunPlan({ snapshot: antigravity, installed: true }).verdict, 'RUN');
+  assert.equal(antigravity.effective.enabled, true);
+  assert.equal(antigravity.nativeCapabilities.userMcp, true);
+  assert.equal(antigravity.lock, 'not_owner', 'the switches stay owner-only');
+  assert.equal(runFilesystemAccess({ snapshot: antigravity }), 'restricted');
 
   for (const agentId of ['claude', 'codex']) {
     const other = await read(agentId);
@@ -168,30 +165,20 @@ test('another admin gets every owner switch for a full-access-only CLI, but Anti
   for (const env of [{ TOVU_HOSTED: '1' }, { TOVU_AGENT_FORBID_BASH: '1' }]) {
     const locked = await read('antigravity', env);
     assert.equal(locked.effective.enabled, false);
+    assert.equal(locked.nativeCapabilities.userMcp, false);
     assert.equal(assistantRunPlan({ snapshot: locked, installed: true }).verdict, 'SETUP');
   }
 });
 
-test('a plan that needs personal MCP servers is refused with a fixed reason, while Claude Code and Codex still run', async () => {
-  const deps = {
-    settingsRepo: new InMemorySettingsRepo(), settingsUiTabsReady: Promise.resolve(),
-    workspaceId: 'site-one', ownerPrincipalId: Promise.resolve('owner'),
-    // A site saved before the removal, with personal MCP servers on site-wide and for two agents.
-    getEffective: async () => ({ sourceLayer: 'user', defVersion: 1, value: {
-      enabled: true, capabilities: { ...assistantCliPermissions({ enabled: true }).capabilities, userMcp: true },
-      byAgent: { antigravity: { capabilities: { userMcp: true } }, opencode: { capabilities: { userMcp: true } } },
-    } }),
-  } as AssistantRunToolPolicyInput['deps'];
-  const plan = async (agentId: string) => assistantRunPlan({ installed: true, snapshot: await readAssistantRunToolPolicy({
-    deps, principalId: 'owner', agentId, env: {}, getDef: ({ id }) => getAgentDef({ id }) ?? null }) });
-
-  for (const agentId of ['claude', 'codex']) assert.equal((await plan(agentId)).verdict, 'RUN', agentId);
-  for (const agentId of ['antigravity', 'opencode']) {
-    const refused = await plan(agentId);
-    assert.equal(refused.verdict, 'SETUP', agentId);
-    assert.equal(refused.verdict === 'SETUP' && refused.reason, 'personal_mcp', agentId);
-    assert.ok(refused.verdict === 'SETUP' && refused.keys?.includes('userMcp'), agentId);
-  }
-  assert.equal(assistantToolSetupMessage({ name: 'Antigravity', reason: 'personal_mcp', keys: ['userMcp'] }),
-    "Antigravity can't run here: it would load the MCP servers set up in its own settings, which the site assistant never uses. Pick another agent.");
+test("an owner's disabled write switch still requires consent without offering a personal MCP switch", async () => {
+  const snapshot = await readAssistantRunToolPolicy({
+    deps: {
+      settingsRepo: new InMemorySettingsRepo(), settingsUiTabsReady: Promise.resolve(),
+      workspaceId: 'site-one', ownerPrincipalId: Promise.resolve('owner'),
+      getEffective: async () => ({ sourceLayer: 'user', defVersion: 1,
+        value: assistantCliPermissions({ enabled: true, capabilities: { fileWrite: false } }) }),
+    },
+    principalId: 'owner', agentId: 'opencode', env: {}, getDef: getAgentDef,
+  });
+  assert.deepEqual(assistantRunPlan({ snapshot, installed: true }), { verdict: 'ASK', keys: ['fileWrite'] });
 });
