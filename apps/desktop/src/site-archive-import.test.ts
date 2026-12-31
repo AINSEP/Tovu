@@ -63,7 +63,7 @@ test("sends the source on stdin, never argv, and gives the child no deployment c
   child.stdout.write(`${JSON.stringify({ dir: "/d", name: "d", siteId: "i" })}\n`);
   child.exit(0);
   assert.deepEqual((await importedSite(promise)).warnings, []);
-  assert.deepEqual(JSON.parse(stdinText.join("")), { url: "https://example.com/x.tovu.zip?token=SECRET" });
+  assert.deepEqual(JSON.parse(stdinText.join("")), { choice: "new", url: "https://example.com/x.tovu.zip?token=SECRET" });
   assert.equal(stdinText.join("").endsWith("\n"), true, "one line, so the child can read it without waiting for the end of stdin");
   assert.equal(spawned[0]!.args.join(" ").includes("SECRET"), false);
   assert.equal(spawned[0]!.args.at(-1), "import-local");
@@ -389,4 +389,22 @@ test("startup tidy never fails the launch when the importer cannot even be start
     spawnFn: () => { spawns += 1; throw Object.assign(new Error("spawn ENOENT"), { code: "ENOENT" }); },
   });
   assert.equal(spawns, 1);
+});
+
+test("file imports explicitly create a new site even when a match exists", async () => {
+  const { child, promise, stdinText } = run({ file: "copy.zip" });
+  child.stdout.write(RESULT);
+  child.exit(0);
+  assert.equal((await importedSite(promise)).siteId, "i");
+  assert.deepEqual(JSON.parse(stdinText.join("")), { file: "copy.zip", choice: "new" });
+});
+
+test("a pending choice retains its matches and never suggests rescanning", async () => {
+  const choice = { status: "choose", importId: "pending", choices: ["update", "new"], matches: [{ siteId: "i", name: "Site" }] };
+  const { child, promise } = run({ file: "copy.zip" });
+  child.stdout.write(JSON.stringify(choice));
+  child.exit(0);
+  await assert.rejects(promise, /choose.*No website was created/i);
+  const parser = await import("./site-archive-import.ts");
+  assert.deepEqual(parser.parseResult({ stdout: JSON.stringify(choice) }), choice);
 });

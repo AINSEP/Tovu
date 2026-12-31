@@ -19,7 +19,7 @@ const DOWNLOAD_ZIP = "Download zip Tovu backup 2026-10-31 12:00";
 const FINISH_SETUP = "Finish setup copy, Uploaded zip, 2026-10-31 12:00";
 type Call = { path: string; method: string; body?: string; credentials?: RequestCredentials };
 
-function service({ owner = true, seededOwner = owner, carriesKeys = true, revealFails = false }: { owner?: boolean; seededOwner?: boolean; carriesKeys?: boolean; revealFails?: boolean } = {}) {
+function service({ matched = false, owner = true, seededOwner = owner, carriesKeys = true, revealFails = false }: { matched?: boolean; owner?: boolean; seededOwner?: boolean; carriesKeys?: boolean; revealFails?: boolean } = {}) {
   const calls: Call[] = [];
   let exported = false;
   let polled = false;
@@ -47,7 +47,7 @@ function service({ owner = true, seededOwner = owner, carriesKeys = true, reveal
     }
     if (path.endsWith("/site-imports")) return Response.json({ imports: completed
       ? [{ ...pending, state: "ready", warnings: [omission, "Saved keys were left out: incorrect password."] }]
-      : [{ ...pending, hasEncryptedKeys: carriesKeys }] });
+      : [{ ...pending, hasEncryptedKeys: carriesKeys, ...(matched ? { matches: [{ siteId: "existing", name: "Copy" }], choices: ["update", "new"] } : {}) }] });
     throw new Error(`Unexpected HTTP request: ${method} ${path}`);
   });
   return calls;
@@ -135,8 +135,8 @@ it("keeps the saved keys password separate, submits it as a form field, and reta
   expect(signedNotices(table)).toContain("Saved keys were left out: incorrect password.");
 }, 10000);
 
-it.each([true, false])("allows owner setup without a saved keys password (bundle present: %s)", async carriesKeys => {
-  const calls = service({ carriesKeys });
+it.each([[true, false], [false, false], [false, true]])("allows owner setup without a saved keys password (bundle present: %s, matched: %s)", async (carriesKeys, matched) => {
+  const calls = service({ carriesKeys, matched });
   importScreen();
   fireEvent.click(await screen.findByRole("button", { name: FINISH_SETUP }));
   expect(Boolean(screen.queryByLabelText("Saved keys password"))).toBe(carriesKeys);

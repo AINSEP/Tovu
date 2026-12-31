@@ -59,6 +59,7 @@ export function composeSiteImportBackend(
   const clock = { nowMs: () => Date.now() };
   const payloadFs = createSiteImportPayloadFs({});
   const { authority, backfill } = bindImportHistory({ directory, clock, payloadFs });
+  const reporter = optional.reporter ?? processIncidentReporter;
   const start = bindImportedSiteStart({ startSite }, optional);
   // Binds Jini's site import registry to this host's node durable-JSON files and file lock.
   const registry = new class extends SiteImportRegistry {
@@ -72,13 +73,13 @@ export function composeSiteImportBackend(
     // which declaration emit erases (NEEDS-JINI: export the payload-ports type by name).
     readJsonAt: ({ file }: { file: string }, _optional = {}) => createDurableJsonFile({ ...createNodeDurableJsonPorts({}), filePath: file, notices: { prefix: "Site imports", lockTimeout: () => "Import registry is busy." } }).read({}),
     writeJsonAt: ({ file, value }: { file: string; value: unknown }, _optional = {}) => createDurableJsonFile({ ...createNodeDurableJsonPorts({}), filePath: file, notices: { prefix: "Site imports", lockTimeout: () => "Import registry is busy." } }).write({ value }),
-  } }, { reporter: optional.reporter ?? processIncidentReporter });
+  } }, { reporter });
   const args: Parameters<typeof createSiteImportBackend>[0] & { backfill: ReturnType<typeof bindSiteImportBackfill> } = {
     registry, backfill, authority,
     workspace, createSite, startSite: start.startSite,
     restoreStagedImport: async (input, options) => {
       await restoreStagedImport({ ...input, savedKeys }, options);
-      if (!await forkMatchingImport(workspace, input.root, input.dir)) await recordImportedCopy(input, options?.signal);
+      if (!await forkMatchingImport(workspace, input.root, input.dir, reporter)) await recordImportedCopy(input, options?.signal);
     },
     reader: createShareArchiveReader({ yauzl }),
     http: createDefaultHttpClient({ policy: SITE_IMPORT_EGRESS_POLICY }, { observability: optional.observability }),
@@ -100,7 +101,7 @@ export function composeSiteImportBackend(
     async importBackup(input, options): Promise<CopyImportView> {
       const view = await backend.importBackup(input, options);
       if (view.status !== "needs-owner") return view;
-      const matches = await matchingSites(workspace, registry.stagePath(view));
+      const matches = await matchingSites(workspace, registry.stagePath(view), reporter);
       return matches.length ? { ...view, matches, choices: ["update", "new"] } : view;
     },
   };

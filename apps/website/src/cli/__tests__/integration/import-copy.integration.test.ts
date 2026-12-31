@@ -1,3 +1,6 @@
+import { randomUUID } from "node:crypto";
+import { ensureSharedSiteId } from "#src/platform/site-dir/shared-site-id";
+import { createComposedIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 import { openContentDbReadOnly } from "#src/platform/db/sqlite/content-db";
 import { resolveSiteDatabasePaths } from "#src/platform/site-dir/site-databases";
 import assert from "node:assert/strict";
@@ -44,4 +47,30 @@ test("first import adopts lineage, a match waits, explicit new forks it", { time
   const next = await run({ importId: pending.importId, choice: "new" });
   assert.notEqual(await readSiteCopyId({ directory: next.dir }), id);
   assert.notEqual(next.siteId, first.siteId);
+});
+
+test("a damaged neighbor is reported during preview and creation without blocking either", { timeout: 90000 }, async t => {
+  const h = await importFixture(t);
+  const { archive } = await h.prepareProductionShare();
+  const file = path.join(h.root, "shared.tovu.zip");
+  fs.writeFileSync(file, archive);
+  const incidents = createComposedIncidentReporter({ clock: { nowMs: () => 0 } });
+  const run = async () => {
+    let output = "";
+    await runImportLocalCommand({}, { workspace: h.workspace, reporter: incidents.reporter,
+      readRequest: async () => JSON.stringify({ file, choice: "new" }), writeStdout: text => { output += text; } });
+    return JSON.parse(output);
+  };
+  const first = await run();
+  const broken = path.join(h.workspace.home({}), "broken-neighbor");
+  fs.mkdirSync(broken);
+  fs.copyFileSync(path.join(first.dir, "config.json"), path.join(broken, "config.json"));
+  const marker = JSON.parse(fs.readFileSync(path.join(first.dir, ".site-meta.json"), "utf8"));
+  fs.writeFileSync(path.join(broken, ".site-meta.json"), JSON.stringify({ ...marker, siteId: "neighbor" }));
+  fs.writeFileSync(path.join(broken, ".site-copy-id"), randomUUID());
+  const second = await run();
+  assert.notEqual(await readSiteCopyId({ directory: second.dir }), marker.sharedSiteId);
+  assert.ok(incidents.forwarded.length >= 2);
+  for (const { error } of incidents.forwarded) assert.match(error.message, /broken-neighbor.*IDs disagree/);
+  await assert.rejects(ensureSharedSiteId(broken), /IDs disagree/);
 });
