@@ -328,7 +328,7 @@ describe("useThemes — initial load failure", () => {
     port.getPresentation = () => Promise.reject("nope");
     const { result } = renderHook(() => useThemes({ port, t: (k) => k }));
 
-    await waitFor(() => expect(result.current.error).toBe("failed to load themes"));
+    await waitFor(() => expect(result.current.error).toBe("The theme list did not load. No details were returned. Check your connection to the site."));
   });
 
   it("leaves settings null and clears busyTheme when an activate succeeds with no loaded presentation to patch", async () => {
@@ -401,7 +401,7 @@ describe("useThemes — activate failure (current, non-stale generation)", () =>
       await result.current.activate({ themeId: "quartz" });
     });
 
-    expect(result.current.error).toBe("failed to switch theme");
+    expect(result.current.error).toBe("The site did not confirm the theme change. No details were returned. Check your connection to the site.");
     expect(result.current.busyTheme).toBeNull();
   });
 
@@ -415,7 +415,7 @@ describe("useThemes — activate failure (current, non-stale generation)", () =>
       await result.current.activate({ themeId: "quartz" });
     });
 
-    expect(result.current.error).toBe("failed to switch theme");
+    expect(result.current.error).toBe("The site did not confirm the theme change. No details were returned. Check your connection to the site.");
   });
 });
 
@@ -590,7 +590,7 @@ describe("useThemes — rescan", () => {
       await result.current.rescan!();
     });
 
-    expect(result.current.error).toBe("failed to rescan themes");
+    expect(result.current.error).toBe("The theme scan did not finish. No details were returned. Check your connection to the site.");
   });
 
   it("dismissRescanNotice clears a standing notice", async () => {

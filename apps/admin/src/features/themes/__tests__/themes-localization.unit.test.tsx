@@ -39,15 +39,15 @@ const COPY = [
     locale: "es", preview: "Ampliar vista previa de basic", rescan: "Volver a escanear temas",
     changed: "añadidos Tovu, Sakura · eliminados Column", unchanged: "sin cambios — temas: 1",
     duplicates: "sin cambios — temas: 1. Identificadores de tema duplicados: basic — solo se cargará uno de cada uno.",
-    loadError: "No se pudieron cargar los temas", rescanError: "No se pudieron volver a escanear los temas",
-    reload: "Recargar vista previa", reloadError: "No se pudo recargar la vista previa",
+    loadError: "No se pudieron cargar los temas. No se recibieron detalles. Comprueba tu conexión con el sitio.", rescanError: "No se pudieron volver a escanear los temas. No se recibieron detalles. Comprueba tu conexión con el sitio.",
+    reload: "Recargar vista previa", reloadError: "No se pudo recargar la vista previa. No se recibieron detalles. Comprueba tu conexión con el sitio.",
   },
   {
     locale: "ja", preview: "basic のプレビューを拡大", rescan: "テーマを再スキャン",
     changed: "追加: Tovu, Sakura · 削除: Column", unchanged: "変更なし — テーマ数: 1",
     duplicates: "変更なし — テーマ数: 1。重複するテーマ ID: basic — 各 ID につき 1 つだけ読み込まれます。",
-    loadError: "テーマを読み込めませんでした", rescanError: "テーマを再スキャンできませんでした",
-    reload: "プレビューを再読み込み", reloadError: "プレビューを再読み込みできませんでした",
+    loadError: "テーマを読み込めませんでした. 詳細情報がありません。サイトへの接続を確認してください。", rescanError: "テーマを再スキャンできませんでした. 詳細情報がありません。サイトへの接続を確認してください。",
+    reload: "プレビューを再読み込み", reloadError: "プレビューを再読み込みできませんでした. 詳細情報がありません。サイトへの接続を確認してください。",
   },
 ];
 

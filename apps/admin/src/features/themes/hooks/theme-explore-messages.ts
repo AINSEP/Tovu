@@ -1,3 +1,4 @@
+import { themeRequestError } from "../theme-request-error";
 /**
  * @file Theme Explore's refusal and notice copy helpers: the locked-identity rename/delete reasons,
  * the rename and reset failure messages, and the one-placeholder translator they share. Pure; split
@@ -74,7 +75,7 @@ export function renameErrorMessage({ e, name, t }: { e: unknown; name: string; t
   if (e instanceof ApiError && e.code === "NAME_TAKEN") {
     return translateWith({ t, key: "'{name}' already exists in this theme", token: "name", value: name });
   }
-  return e instanceof Error ? e.message : t("failed to rename file");
+  return themeRequestError({ error: e, key: "failed to rename file", t: t });
 }
 
 /** Copy for the reset route's 409 codes, keyed by `ApiError.code`. `{file}` is the file being reset. */
@@ -95,5 +96,5 @@ const RESET_REFUSAL_COPY: ReadonlyMap<string, string> = new Map([
 export function resetErrorMessage({ e, path, t }: { e: unknown; path: string; t: Translate }, _options = {}): string {
   const copy = e instanceof ApiError && e.code !== undefined ? RESET_REFUSAL_COPY.get(e.code) : undefined;
   if (copy !== undefined) return translateWith({ t, key: copy, token: "file", value: path });
-  return e instanceof Error ? e.message : t("failed to reset file");
+  return themeRequestError({ error: e, key: "failed to reset file", t: t });
 }
