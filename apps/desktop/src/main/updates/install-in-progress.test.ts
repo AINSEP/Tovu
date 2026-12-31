@@ -15,11 +15,13 @@ import { INSTALL_WINDOW_MS, installInProgress, quitForRunningInstall } from "./i
 const HANDED_OFF = Date.parse("2026-01-01T00:00:00.000Z");
 
 /** A history in which 1.0.0 downloaded 1.1.0 and gave it to the installer. */
-function handedOff(t: TestContext): string {
+function handedOff(t: TestContext, priorLog?: string): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "install-in-progress-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const filePath = path.join(dir, "update-history.json");
-  const history = createUpdateHistory({ filePath: () => filePath, currentVersion: () => "1.0.0" }, { now: () => HANDED_OFF });
+  const shipItLog = path.join(dir, "installer.log");
+  if (priorLog) fs.writeFileSync(shipItLog, priorLog);
+  const history = createUpdateHistory({ filePath: () => filePath, currentVersion: () => "1.0.0" }, { now: () => HANDED_OFF, shipItLog });
   const updater = new EventEmitter();
   history.observe({ updater });
   updater.emit("update-downloaded", { version: "1.1.0" });
@@ -57,4 +59,19 @@ test("quitting is the default and the dismiss answer; opening anyway is the othe
   assert.equal(await answer(0), true);
   assert.equal(await answer(1), false);
   assert.deepEqual([shown[0]!.defaultId, shown[0]!.cancelId, shown[0]!.buttons[0]], [0, 0, "Quit and let it finish"]);
+});
+
+test("only a fresh, final installer cancellation ends the wait before its deadline", t => {
+  const cancelled = "Installation cancelled: user opened application\nShipIt quitting\n";
+  const filePath = handedOff(t, cancelled);
+  const shipItLog = path.join(path.dirname(filePath), "installer.log");
+  const check = () => installInProgress({ filePath, currentVersion: "1.0.0", argv: [] },
+    { now: () => HANDED_OFF + 100, shipItLog });
+  assert.equal(check(), "1.1.0");
+  fs.appendFileSync(shipItLog, cancelled);
+  assert.equal(check(), null);
+  fs.appendFileSync(shipItLog, "Resuming installation attempt\nShipIt quitting\n");
+  assert.equal(check(), "1.1.0");
+  fs.unlinkSync(shipItLog);
+  assert.equal(check(), "1.1.0");
 });

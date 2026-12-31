@@ -4,6 +4,7 @@
  * offer to start a second one. So before anything else starts, say what is happening and let the person
  * choose: quit and let it finish (the default), or open the old version anyway.
  */
+import { installerCancelled, macInstallerLog } from "./installer-log.ts";
 import { readJsonFile } from "../../durable-json-file.ts";
 import { desktopLaunchMode } from "./product-telemetry-boot.ts";
 import type { UpdateAttempt } from "./update-history.ts";
@@ -27,14 +28,16 @@ function replacing({ attempt, version }: { attempt: Partial<UpdateAttempt> | nul
 /** The version still being installed, or `null` when this launch is an ordinary one. */
 export function installInProgress({ filePath, currentVersion, argv }: {
   filePath: string; currentVersion: string; argv: readonly string[];
-}, { now = Date.now }: { now?: () => number } = {}): string | null {
+}, { now = Date.now, shipItLog = macInstallerLog() }: { now?: () => number; shipItLog?: string } = {}): string | null {
   // The installer's own relaunch means it has finished, however it ended.
   if (desktopLaunchMode({ argv }) === "update") return null;
-  const running = replacing({ attempt: lastAttempt({ filePath }), version: currentVersion });
+  const attempt = lastAttempt({ filePath });
+  const running = replacing({ attempt, version: currentVersion });
   if (!running) return null;
   const age = now() - Date.parse(running.handedOffAt);
   // A missing hand-off or a clock set backwards gives no usable age, so the launch goes ahead.
-  return age >= 0 && age < INSTALL_WINDOW_MS ? running.to : null;
+  if (!(age >= 0 && age < INSTALL_WINDOW_MS)) return null;
+  return installerCancelled({ file: shipItLog, offset: attempt?.installerLogOffset }) ? null : running.to;
 }
 
 /** The native dialog, reduced to the one call used here; Electron's `dialog` satisfies it. */
