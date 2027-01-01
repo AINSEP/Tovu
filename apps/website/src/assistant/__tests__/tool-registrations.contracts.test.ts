@@ -132,6 +132,7 @@ import { getWorkspaceAgentToolCatalog } from "@jini-ai/cms/workspace";
 import { formsAgentToolCatalog } from "@jini-ai/cms/forms";
 import { identityAgentToolCatalog } from "@jini-ai/user-management/server";
 import { USER_CREATE_DESCRIPTION_SUFFIX, withoutPassword } from "@jini-ai/user-management/identity/tool-registrations";
+import { eventDirectoryTool } from "../../features/webhooks/event-directory.js";
 import { getWebhooksAgentToolCatalog } from "@jini-ai/integrations/webhooks/tools";
 import { getThemesAgentToolCatalog } from "../../features/theme/agent-tools.js";
 import { heldBackCatalog } from "../../features/theme/tool-registrations.js";
@@ -371,6 +372,7 @@ const CATALOGS_BY_DOMAIN: Record<string, readonly AgentToolDefinition[]> = {
   search: searchAgentToolCatalog,
   seo: getSeoAgentToolCatalog() as unknown as AgentToolDefinition[],
   redirects: getRedirectsAgentToolCatalog() as unknown as AgentToolDefinition[],
+  "integration-events": [eventDirectoryTool],
   integrations: getWebhooksAgentToolCatalog() as unknown as AgentToolDefinition[],
   post: postAgentToolCatalog as unknown as AgentToolDefinition[],
   themes: getThemesAgentToolCatalog() as unknown as AgentToolDefinition[],

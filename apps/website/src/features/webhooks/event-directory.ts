@@ -3,7 +3,7 @@ import type { WebhookEventEnvelope } from "@jini-ai/integrations/webhooks";
 import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import { HOOK_POINTS, type ContentEntryDraft } from "@tovu/sdk";
 import { FORM_SUBMISSION_RECEIVED_EVENT } from "@jini-ai/cms/forms";
-import { adaptLegacyAuthorize, requireToolPermission, type ToolContributor } from "@jini-ai/core";
+import { adaptLegacyAuthorize, requireToolPermission, type AgentToolDefinition, type ToolContributor } from "@jini-ai/core";
 import type { AuthorizeFn } from "@jini-ai/core/contracts/events";
 
 const draft = {
@@ -35,15 +35,21 @@ export function eventDirectory(query = "") {
 }
 
 const id = "integrations_list_events";
+export const eventDirectoryTool = {
+  name: id, sideEffects: "none", authorization: { permission: "admin.integrations.manage" },
+  description: "Search plugin hooks and webhook events by name, meaning, sender or payload field. Omit query to list all.",
+  inputSchema: { type: "object", additionalProperties: false, properties: { query: { type: "string" } } },
+} satisfies AgentToolDefinition;
+
 export function contributeEventDirectory(): ToolContributor<{ authorize: AuthorizeFn; workspaceId: string }, AssistantSurfaceDeps> {
   return {
     domain: "integration-events",
     risk: new Map([[id, "none"]]),
     build: deps => [{
       descriptor: {
-        id, readOnly: true, sideEffects: "none",
-        description: "Search plugin hooks and webhook events by name, meaning, sender or payload field. Omit query to list all.",
-        inputSchema: { type: "object", additionalProperties: false, properties: { query: { type: "string" } } },
+        id, readOnly: true, sideEffects: eventDirectoryTool.sideEffects,
+        description: eventDirectoryTool.description,
+        inputSchema: eventDirectoryTool.inputSchema,
         metadata: eventDirectoryMetadata[id],
       },
       policy: { authorize: () => "allow" },
