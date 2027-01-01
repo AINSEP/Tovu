@@ -154,11 +154,11 @@ async function survivingLinks({ addresses }: { addresses: string[] }, _optional 
   try {
     const data = addresses.map(address => `<a href="${address}">link</a>`).join("\n");
     const page = { path: "/", kind: "home", outputFile: "index.html", data };
-    await disableServerForms({ report: {
+    const report = await disableServerForms({ report: {
       outputDir, routes: { succeeded: [page], failed: [] }, assets: { succeeded: [], failed: [] },
       skippedManifestEntries: [], unreferencedThemeFiles: [], droppedReferences: [],
     } as never });
-    return new Set(addresses.filter(address => page.data.includes(`href="${address}"`)));
+    return new Set(addresses.filter(address => report.routes.succeeded[0]!.data.includes(`href="${address}"`)));
   } finally {
     await rm(outputDir, { recursive: true, force: true });
   }
