@@ -4,7 +4,7 @@ import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-s
 import { HOOK_POINTS, type ContentEntryDraft } from "@tovu/sdk";
 import { FORM_SUBMISSION_RECEIVED_EVENT } from "@jini-ai/cms/forms";
 import { adaptLegacyAuthorize, requireToolPermission, type ToolContributor } from "@jini-ai/core";
-import type { IntegrationsToolDeps } from "./tool-registrations.js";
+import type { AuthorizeFn } from "@jini-ai/core/contracts/events";
 
 const draft = {
   workspaceId: "string", ext: "object", id: "string", title: "string", metaDescription: "optional string", slug: "string",
@@ -35,7 +35,7 @@ export function eventDirectory(query = "") {
 }
 
 const id = "integrations_list_events";
-export function contributeEventDirectory(): ToolContributor<IntegrationsToolDeps, AssistantSurfaceDeps> {
+export function contributeEventDirectory(): ToolContributor<{ authorize: AuthorizeFn; workspaceId: string }, AssistantSurfaceDeps> {
   return {
     domain: "integration-events",
     risk: new Map([[id, "none"]]),
