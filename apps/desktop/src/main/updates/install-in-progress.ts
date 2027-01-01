@@ -25,6 +25,11 @@ function replacing({ attempt, version }: { attempt: Partial<UpdateAttempt> | nul
   return { to: attempt.to, handedOffAt: attempt.handedOffAt ?? "" };
 }
 
+function withinInstallWindow(age: number): boolean {
+  // A missing hand-off or a clock set backwards gives no usable age, so the launch goes ahead.
+  return age >= 0 && age < INSTALL_WINDOW_MS;
+}
+
 /** The version still being installed, or `null` when this launch is an ordinary one. */
 export function installInProgress({ filePath, currentVersion, argv }: {
   filePath: string; currentVersion: string; argv: readonly string[];
@@ -35,8 +40,7 @@ export function installInProgress({ filePath, currentVersion, argv }: {
   const running = replacing({ attempt, version: currentVersion });
   if (!running) return null;
   const age = now() - Date.parse(running.handedOffAt);
-  // A missing hand-off or a clock set backwards gives no usable age, so the launch goes ahead.
-  if (!(age >= 0 && age < INSTALL_WINDOW_MS)) return null;
+  if (!withinInstallWindow(age)) return null;
   return installerCancelled({ file: shipItLog, offset: attempt?.installerLogOffset }) ? null : running.to;
 }
 
