@@ -189,3 +189,44 @@ must not resurrect a watch that settled, was canceled, or failed to persist.
 
 Storage coalesces text deltas. Equal event counts can still mean a shorter replay prefix,
 so both text length and event count must catch up before replacing the retained checkpoint.
+
+### Timing, admission and watch controls
+
+Wait between reconnects when the stream drops but the daemon still has the run.
+
+Reconnects before resolving uncertainty. Runs with fresh live proof keep watching.
+
+Hard window without live proof, including stalled event requests/streams.
+
+Reset the serving process quiet clock only after the last watch releases its resources.
+
+Site-owned run resources recheck durable liveness when an attempt observer ends. A failed
+observer alone is not proof of a terminal run. No lifetime stream is added for this hook.
+
+Previous site daemon, used only for adopted watches; new sends always use the current daemon.
+
+Host admission for boot repair: `leave-owned` keeps a turn out of generic recovery (routine turns).
+Read at call time so a shared finalizer can have it installed after construction.
+
+Hard window without live proof, including stalled event requests/streams. Default 120 s.
+A final status probe can add at most statusTimeoutMs; HTTP availability alone is not proof.
+
+Bound every status probe, including boot discovery and the final liveness check. Default 5 s.
+
+Jini's timer port; tests advance recovery deadlines without real sleeps or module mocks.
+
+Records why a checkpoint write failed. Read at each failure, so a host may install it later.
+
+Serving boot only: adopt persisted runs and resolve interruptions/uncertainty within a bound.
+
+Starts watching `message`'s run, if it is an in-flight daemon run not already watched. A no-op for
+a user turn, a terminal turn, a turn with no run id, or a BYOK/AG-UI run id.
+
+Resolves when every watch started so far has settled or failed to persist. For tests.
+
+How many runs are being watched right now.
+
+No process identity is guessed from daemon PID existence. Until the executor provides a
+verified child identity, reconstruction is the safe universal continuation path.
+
+Forwarded beside `recover`: the ledger consults admission first, so an owned turn is never recovered here.
