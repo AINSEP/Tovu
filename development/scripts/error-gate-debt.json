@@ -420,11 +420,6 @@
     "value": 1
   },
   {
-    "file": "apps/website/src/server/runtime/composition/modules/run-finalizer/bounded-follow.ts",
-    "rule": "catch-reads-error",
-    "value": 2
-  },
-  {
     "file": "apps/website/src/server/runtime/composition/modules/site-search.ts",
     "rule": "catch-reads-error",
     "value": 1
