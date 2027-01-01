@@ -100,6 +100,7 @@ export { RUN_PRINCIPAL_HEADER } from "./daemon-access.js";
 export type { RunOwnerRegistry } from "./daemon-access.js";
 
 // External MCP stores and the shared HTTP adapter used by the admin probe.
+export { createSiteAgentPermissionApprovals } from "./personal-connected-tool-approval.js";
 export { InMemoryExternalMcpToolApprovalRepo } from "./external-mcp-tool-approval-adapters.js";
 
 // The probe opens the same transports as federation.
