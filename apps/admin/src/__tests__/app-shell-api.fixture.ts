@@ -4,6 +4,13 @@ export function appShellApiBody(
   { locale = "en" }: { locale?: string } = {},
 ): Record<string, unknown> {
   const href = new URL(url, "http://localhost");
+  if (href.pathname.endsWith("/skills")) return { skills: [] };
+  if (href.pathname.endsWith("/assistant/execution-credential")) {
+    return { data: {
+      isSet: false, masked: null, protocol: "anthropic", providerId: href.searchParams.get("providerId"),
+      baseUrl: null, model: null, maxTokens: null, updatedAt: null,
+    } };
+  }
   if (href.pathname.endsWith("/settings/effective")) {
     return { data: href.searchParams.get("namespace") === "core.language" ? [{ key: "locale", value: locale }] : [] };
   }
