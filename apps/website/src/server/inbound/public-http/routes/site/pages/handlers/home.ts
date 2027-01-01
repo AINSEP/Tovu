@@ -29,14 +29,17 @@ import { publicPostRepo } from "#src/features/post/post-read";
 /** The page decides which throws are normal fallbacks and reports the rest under the
  * visitor's reference. Throwing inside tracker.trace would save a different ID first. */
 async function tracePhase<T>({ tracker, name, run }: { tracker: Tracker; name: string; run: () => T | Promise<T> }): Promise<T> {
+  // Keep the original exception local to the page so the span only sees a failure flag.
+  let failure: unknown;
   const result = await tracker.trace({ name, run: async span => {
     try { return { ok: true as const, value: await run() }; }
     catch (error) {
       span.setOutcome({ outcome: "failed", failed: true });
-      return { ok: false as const, error };
+      failure = error;
+      return { ok: false as const };
     }
   } });
-  if (!result.ok) throw result.error;
+  if (!result.ok) throw failure;
   return result.value;
 }
 
