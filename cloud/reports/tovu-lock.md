@@ -101,3 +101,5 @@ No missing export, missing dependency or peer problem was found in the published
 - main, tags and Jini untouched.
 
 TOVU-LOCK DONE
+
+> Note, 2026-12-31: most of the raw command output this write-up points to was removed from the repository. Commit `cdcbfd286f` still has every file.

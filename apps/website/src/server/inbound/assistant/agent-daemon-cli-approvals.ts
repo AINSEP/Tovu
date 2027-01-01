@@ -7,7 +7,7 @@
 import type { ToolExecutionContext, ToolExecutionOptions } from "@jini-ai/core";
 import type { CreateAgentExecutorOptions, RunLifecycle } from "@jini-ai/daemon";
 import type { SurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
-import { createSiteAgentPermissionApprovals } from "#src/assistant/personal-connected-tool-approval";
+import { createSiteAgentPermissionApprovals } from "#src/assistant/index";
 import type { RunAgentPayload } from "@jini-ai/protocol";
 
 import { askOnConfirmationCard } from "#src/contracts/core/ask-on-confirmation-card";

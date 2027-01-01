@@ -1310,3 +1310,5 @@ At 16:06Z the process audit checked **294 recorded command/test PIDs**: none rem
 - Final XP3 recheck still matches both historical hashes and all 3308 mappings/3320 declarations. Frozen/source/pin custody audits pass; no publication, deployment, main change, force push, helper agent or independent Claude run occurred. Known baseline failures are retained and reported, never counted as new passes.
 
 EXTRACT-S4-X DONE
+
+> Note, 2026-12-31: most of the raw command output this write-up points to was removed from the repository. Commit `cdcbfd286f` still has every file.

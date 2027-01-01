@@ -181,3 +181,5 @@ This supersedes the `DB_PATH_MISMATCH` refusal from bug 4 above.
 No processes were left running.
 
 BUG-BATCH-2 DONE
+
+> Note, 2026-12-31: most of the raw command output this write-up points to was removed from the repository. Commit `cdcbfd286f` still has every file.

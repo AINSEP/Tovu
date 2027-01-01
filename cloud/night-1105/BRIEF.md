@@ -18,3 +18,5 @@ Branches: Tovu `night-1105`, Jini `integ/night-1105`. Fetch and check out both, 
 
 ## Report: cloud/night-1105/RESULTS.md (committed and pushed)
 Per section pass/fail/total; EVERY remaining failing test (file + name + first 20 error lines); every tsc error; what you fixed with commit shas; pushed branch names. Save raw output as raw/<section>.txt (not .log; .log is ignored).
+
+> Note, 2026-12-31: most of the raw command output this write-up points to was removed from the repository. Commit `cdcbfd286f` still has every file.

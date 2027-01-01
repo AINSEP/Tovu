@@ -97,3 +97,5 @@ Related defaults that now also apply:
 - The overlay says "Personal MCP servers are not folder-limited."
 
 MCP-DEFAULT DONE
+
+> Note, 2026-12-31: most of the raw command output this write-up points to was removed from the repository. Commit `cdcbfd286f` still has every file.

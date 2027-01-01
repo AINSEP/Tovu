@@ -148,3 +148,5 @@ By lane area (production sources), base → tip:
 | tool-audit | 4 | 1 |
 | adm-other (dashboard/observability rows) | 380 | 363 |
 | contracts-core | 83 | 82 |
+
+> Note, 2026-12-31: most of the raw command output this write-up points to was removed from the repository. Commit `cdcbfd286f` still has every file.

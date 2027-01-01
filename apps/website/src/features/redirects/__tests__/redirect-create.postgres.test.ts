@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { createRedirect, RedirectConflictError, redirectMatcher, type RedirectsWriteDeps } from "@jini-ai/cms/redirects";
+import { createRedirect, updateRedirect, RedirectConflictError, redirectMatcher, type RedirectsWriteDeps } from "@jini-ai/cms/redirects";
 import { RESERVED_SEGMENTS } from "@jini-ai/cms/routing/site/reserved-paths";
 import { InMemoryOriginSettingRepo, OriginRegistry } from "@jini-ai/core/contracts/server/verified-origin";
 import { InMemoryOutbox } from "@jini-ai/infra/events/memory-bus";
@@ -59,4 +59,27 @@ test("postgres: concurrent creation checks the active redirect again after the f
   assert.equal(revisions.length, 1);
   assert.equal(revisions[0]?.state.toTarget, "/first");
   assert.deepEqual(await repoB.listRevisionsForTests({ redirectId: "redirect-b" }), []);
+});
+
+test("postgres: a waiting redirect edit compares its version after the first edit commits", async t => {
+  const { first, second, observer } = openPostgresContentionFixture({ database: "redirect_edit_contention_fixture", t });
+  const repo = SqliteRedirectRepo({ store: second });
+  const deps = redirectDeps(SqliteRedirectRepo({ store: first }), "redirect");
+  const input = { workspaceId: "ws", actorId: "editor" };
+  const { record } = await createRedirect({ deps, input: {
+    ...input, matchType: "exact", fromPattern: "/old", toTarget: "/original", statusCode: 301,
+  } });
+  const edit = { ...input, id: record.id, expectedVersion: record.version };
+  const { refused } = await first.transaction(async () => {
+    await updateRedirect({ deps, input: { ...edit, toTarget: "/first" } });
+    const refused = assert.rejects(updateRedirect({ deps: redirectDeps(repo, record.id), input: { ...edit, toTarget: "/second" } }),
+      (error: unknown) => error instanceof RedirectConflictError && error.currentVersion === record.version + 1);
+    void refused.catch(() => {});
+    await waitForPostgresLock({ observer, event: "advisory" });
+    return { refused };
+  });
+  await refused;
+  const saved = await repo.findById({ workspaceId: input.workspaceId, id: record.id });
+  assert.deepEqual([saved?.toTarget, saved?.version], ["/first", record.version + 1]);
+  assert.equal((await repo.listRevisionsForTests({ redirectId: record.id })).length, 2);
 });

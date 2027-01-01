@@ -155,3 +155,5 @@ Changed Jini packages' full vitest: analytics 228/228, search 375/375, admin 311
 **Merge note for Codex review:** each T half needs its J half linked. Jini `38cb35dc` covers all five.
 
 Raw outputs: `cloud-results/ex4-settings-raw/` (gates base/final, test tables, mutations, files-left).
+
+> Note, 2026-12-31: most of the raw command output this write-up points to was removed from the repository. Commit `cdcbfd286f` still has every file.

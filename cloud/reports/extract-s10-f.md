@@ -292,3 +292,5 @@ No secret, real key or token-shaped value is committed. The tokens in the F4 tes
 Time: start 2026-11-09T23:24:31Z, end 2026-11-09T23:48:02Z, within the one-hour cap. The subagent used about 261k tokens.
 
 EXTRACT-S10-F DONE
+
+> Note, 2026-12-31: most of the raw command output this write-up points to was removed from the repository. Commit `cdcbfd286f` still has every file.

@@ -363,3 +363,5 @@ Remaining private scratch: tarballs, the XP3 baseline output, the raw logs and t
 **Time:** start 2026-11-09T22:32:35Z, end 2026-11-09T23:09:08Z. Elapsed is within the 2-hour cap, and no cap was reached.
 
 EXTRACT-S10 DONE
+
+> Note, 2026-12-31: most of the raw command output this write-up points to was removed from the repository. Commit `cdcbfd286f` still has every file.

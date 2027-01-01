@@ -1,3 +1,4 @@
+import type { PluginDiscoveryRecord } from "@jini-ai/core/contracts/site/host-node";
 import { createFormCollectionRegistry, type FormCollectionRegistry } from "@jini-ai/cms/forms";
 import { type FormCollectionProvider } from "@jini-ai/core/contracts/forms";
 import { leasedProviderItem, type LoadedProviderItem } from "@jini-ai/commerce/payments/kernel";
@@ -122,6 +123,7 @@ export function providerInputOf({ declaration, saved }: { declaration: PluginPro
 }
 
 export interface ProviderPluginRuntime {
+  readonly discoverPlugins?: () => Promise<readonly PluginDiscoveryRecord[]>;
   readonly providerContributions: PluginContributionRegistry;
   /** Installed + enabled plugins that declare providers, from their manifests; no plugin code runs. */
   listProviderPlugins(required: Record<string, never>, optional?: Record<string, never>): Promise<readonly ProviderPluginDeclarations[]>;
@@ -130,6 +132,8 @@ export interface ProviderPluginRuntime {
 }
 
 export interface ProviderPluginPorts {
+  /** Discovery also sees disabled plugins that have no live payment lease. */
+  readonly installedPayments?: () => Promise<readonly { pluginId: string; id: string; name: string }[]>;
   readonly formCollectionProviders?: () => FormCollectionRegistry;
   /** Current guarded payment leases from this same host; never initializes a second host. */
   paymentProviders(required: Record<string, never>, optional?: Record<string, never>): readonly LoadedProviderItem[];
@@ -431,6 +435,12 @@ export async function bootProviderPlugins(required: BootProviderPluginsRequired,
   return { ...ports, savedReportReader: failureRecords?.reader ?? trace?.diagnostics.reader,
     traceDiagnostics: trace?.diagnostics, formCollectionProviders: () => state.formCollectionRegistry,
     paymentProviders: () => currentPaymentProviders(state),
+    installedPayments: async () => {
+      const plugins = await required.runtime.discoverPlugins?.() ?? [];
+      return plugins.flatMap(plugin => (plugin.manifest?.contributes?.providers ?? [])
+        .filter(provider => provider.contract === "payments")
+        .map(provider => ({ pluginId: plugin.id, id: provider.id, name: plugin.name })));
+    },
     telemetryStatus: () => telemetryStatusOf(state),
     observabilityEnabled: () => failureRecords?.enabled || trace?.observability.isCurrent({}) || state.slots.some(slot => slot.contract === "observability" && slot.lease?.isCurrent({}) === true),
     sendTelemetryTest: ({ error }) => state.testProbe.send({ tracker: siteTracker ?? ports.tracker, error, userId: `site:${state.required.site.siteId}` }),
