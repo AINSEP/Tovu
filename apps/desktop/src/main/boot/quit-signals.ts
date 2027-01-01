@@ -7,7 +7,7 @@ import { routeQuitSignals } from "@jini-ai/desktop-host/shutdown";
  * SIG_DFL on the second copy killed the drain while detached children survived. Persistent
  * listeners absorb duplicates; the deadline leaves remaining registry rows for orphan recovery.
  */
-export function armQuitSignals(app: Pick<Electron.App, "quit" | "exit">, deadlineMs: number): void {
+export function armQuitSignals({ app, deadlineMs }: { app: Pick<Electron.App, "quit" | "exit">; deadlineMs: number }): void {
   routeQuitSignals({
     processLike: { on: ({ signal, listener }) => process.on(signal, listener) },
     quit: () => app.quit(),

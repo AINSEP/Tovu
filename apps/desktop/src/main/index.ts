@@ -788,7 +788,7 @@ async function bootDesktop(): Promise<void> {
   // A launch during an install must first of all start no services and settle no update as failed.
   if (await leftForRunningInstall() || !await confirmDesktopTerms({ app, dialog, shell })) return;
   await runDesktopBoot({ ports: {
-    armQuitSignals: () => armQuitSignals(app, QUIT_DEADLINE_MS),
+    armQuitSignals: () => armQuitSignals({ deadlineMs: QUIT_DEADLINE_MS, app }),
     initializeProductTelemetry,
     registerAppWideIpc,
     // The app mark on the macOS dock tile is applied during boot.
