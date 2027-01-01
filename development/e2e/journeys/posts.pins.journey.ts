@@ -1594,9 +1594,19 @@ test.describe("Post editor Preview tab — YouTube embed regression (2026-08-12)
     await page.getByText("hello world").click();
     await publishAndWaitForConfirmation(page);
 
+    const api = assistantJourneyApi({ page });
+    const base = "/api/admin/v1/workspaces/workspace-local/consent";
+    const current = await journeyJson<{
+      effective: Record<string, unknown>; draft: { id: string } | null; published: { id: string } | null;
+    }>({ api, url: `${base}/settings` });
+    const draft = await journeyJson<{ revision: { id: string }; blockingProblems: unknown[] }>({
+      api, url: `${base}/settings`, method: "PUT",
+      data: { config: { ...current.effective, enabled: true, bannerMode: "jini" }, expectedDraftId: current.draft?.id ?? null },
+    });
+    expect(draft.blockingProblems).toEqual([]);
     await journeyJson({
-      api: assistantJourneyApi({ page }), url: "/api/admin/v1/workspaces/workspace-local/settings/value",
-      method: "PUT", data: { namespace: "core.consent", key: "enabled", scope: "workspace", valueJson: true },
+      api, url: `${base}/publish`, method: "POST",
+      data: { draftId: draft.revision.id, expectedPublishedId: current.published?.id ?? null },
     });
     // Public pages defer third-party players until the visitor records a choice.
     await page.goto(`${PIN_PUBLIC_URL}/${slug}`);
