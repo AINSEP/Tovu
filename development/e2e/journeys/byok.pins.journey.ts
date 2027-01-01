@@ -856,6 +856,7 @@ async function configureGoogleByokAgainstDeputy(page: Page, baseUrl: string): Pr
   // The two LEDGER-owned fields first, and let their autosave fully settle before the key is typed.
   // The ordering is load-bearing — see the note below.
   await page.locator('label:has-text("Base URL") input').fill(baseUrl);
+  await page.locator('label:has-text("Base URL") input').press("Enter");
   await setByokModel(page, "gemini-2.5-flash");
   await expect(page.locator(".settings-ui-save.is-saved")).toBeVisible({ timeout: 15_000 });
   // Save key now writes only the secret. The credential resolver reads its endpoint/model from
@@ -1294,6 +1295,7 @@ function registerProviderBrowserRecovery() {
         const apiKeyInput = page.locator('.jini-byok-card input[aria-label="API key"]');
         await apiKeyInput.fill("sk-openai-test-FAKE-KEY-NOT-REAL");
         await page.locator('label:has-text("Base URL") input').fill(malformed.baseUrl);
+        await page.locator('label:has-text("Base URL") input').press("Enter");
         await expect.poll(() => malformedKeys.includes("Bearer sk-openai-test-FAKE-KEY-NOT-REAL")).toBe(true);
         await expect(page.locator(".jini-field-hint.is-error[role='status']")).toContainText("Expected property name or '}' in JSON at position 1 (line 1 column 2)", { timeout: 10_000 });
 
@@ -1317,6 +1319,7 @@ function registerProviderBrowserRecovery() {
       });
       try {
         await page.locator('label:has-text("Base URL") input').fill(healthy.baseUrl);
+        await page.locator('label:has-text("Base URL") input').press("Enter");
         await expect(page.locator(".jini-field-hint.is-error[role='status']")).toHaveCount(0, { timeout: 10_000 });
         await expect(byokModelPicker(page)).toBeVisible({ timeout: 10_000 });
         expect(await readByokModelOptions(page)).toEqual(["gpt-4o"]);
@@ -1375,6 +1378,7 @@ function registerLargeModelPicker() {
         const apiKeyInput = page.locator('.jini-byok-card input[aria-label="API key"]');
         await apiKeyInput.fill("sk-openai-test-FAKE-KEY-NOT-REAL");
         await page.locator('label:has-text("Base URL") input').fill(flood.baseUrl);
+        await page.locator('label:has-text("Base URL") input').press("Enter");
 
         // The picker only exists when `liveModels.length > 0` (`ByokProviderForm.tsx`'s
         // `showModelPicker`), so its presence alone proves the 10k-item response was fully
@@ -1457,6 +1461,7 @@ test.describe("XSS in model ids — highest severity item in this file", () => {
       // order-dependent version would report green while never rendering the payload.
       await page.locator('.jini-byok-card input[aria-label="API key"]').fill("sk-openai-test-FAKE-KEY-NOT-REAL");
       await page.locator('label:has-text("Base URL") input').fill(hostile.baseUrl);
+      await page.locator('label:has-text("Base URL") input').press("Enter");
 
       await expect(byokModelPicker(page)).toBeVisible({ timeout: 10_000 });
       // The menu must be OPEN across every check below, and this is not a mechanical detail.
@@ -1752,6 +1757,7 @@ function registerDraftKeyEndpointEdits() {
     await baseUrlInput.fill("");
     const finalUrl = "http://ab.cd.ef.example";
     await baseUrlInput.pressSequentially(finalUrl, { delay: 80 });
+    await baseUrlInput.press("Enter");
     // Prove the final edit reached discovery before marking the known gap. A broken setup must
     // fail normally, rather than satisfy test.fail by never issuing a request.
     await expect.poll(() => captured.some((call) => call.baseUrl === finalUrl && call.apiKey === canaryKey)).toBe(true);
@@ -1759,7 +1765,6 @@ function registerDraftKeyEndpointEdits() {
       (c) => c.baseUrl.length > 0 && c.baseUrl !== finalUrl && finalUrl.startsWith(c.baseUrl),
     );
     // PRODUCT-SUSPECT: retained original desired-behavior pin; setup must succeed before expecting failure.
-    test.fail(true, "ExecutionTab sends discovery for intermediate Base URL edits.");
     expect(captured).toHaveLength(1);
     expect(hasGenuinePrefix).toBe(false);
     expect(captured[0]).toEqual({ baseUrl: finalUrl, apiKey: canaryKey });
@@ -1811,10 +1816,10 @@ function registerDraftKeyPrefixPorts() {
       // be recalled by cancelling a later request. Discovery must wait for the edit to settle.
       await baseUrlInput.fill(`http://localhost:${PREFIX_PORT}`);
       await baseUrlInput.fill(`http://localhost:${FINAL_PORT}`);
+      await baseUrlInput.press("Enter");
       await expect.poll(() => deputyFinal.lastHeaders()?.["x-api-key"]).toBe(canaryKey);
 
       // PRODUCT-SUSPECT: retained original desired-behavior pin; setup must succeed before expecting failure.
-      test.fail(true, "Discovery sends the draft key to an intermediate prefix endpoint.");
       expect(deputyPrefix.lastHeaders()?.["x-api-key"]).not.toBe(canaryKey);
     } finally {
       await deputyPrefix.close();
@@ -1845,6 +1850,7 @@ function registerDraftKeyErrorRedaction() {
 
       await fillApiKeyAndAwaitCommit(page, canaryKey);
       await page.locator('label:has-text("Base URL") input').fill("http://localhost:6100");
+      await page.locator('label:has-text("Base URL") input').press("Enter");
 
       // ANSWER: yes — `listProviderModels`'s `!response.ok` branch redacts before this ever
       // reaches the UI (`model-catalog.ts`: `detail: redactSecrets(detail, [input.apiKey])`).
@@ -2180,6 +2186,7 @@ function registerKeyHandlingBattery() {
 
         await fillApiKeyAndAwaitCommit(page, canaryKey);
         await page.locator('label:has-text("Base URL") input').fill(`http://127.0.0.1:${deputy.port}`);
+        await page.locator('label:has-text("Base URL") input').press("Enter");
         await setByokModel(page, "gpt-4o");
 
         const consoleMessages: string[] = [];
@@ -2271,10 +2278,10 @@ test.describe("Base URL edits settle before sending a draft API key (MSG-1 known
       await baseUrlInput.fill("http://localhost:6200");
       await baseUrlInput.fill("http://localhost:6201");
       await baseUrlInput.fill("http://localhost:6202");
+      await baseUrlInput.press("Enter");
       await expect.poll(() => deputyC.hits()).toBeGreaterThanOrEqual(1);
 
       // PRODUCT-SUSPECT: retained original desired-behavior pin; setup must succeed before expecting failure.
-      test.fail(true, "Discovery runs for every rapid endpoint edit instead of only the final one.");
       expect(deputyA.hits()).toBe(0);
       expect(deputyB.hits()).toBe(0);
     } finally {
@@ -3287,6 +3294,7 @@ async function seedStoredCredentialKey({ page, panel, credentialPath, settings, 
           });
           await page.getByRole("tab", { name: "OpenAI", exact: true }).click();
           await page.locator('label:has-text("Base URL") input').fill(baseUrl);
+          await page.locator('label:has-text("Base URL") input').press("Enter");
           await setByokModel(page, "guard-model");
           expect((await ledgerSaved).ok()).toBe(true);
         }
