@@ -3,9 +3,9 @@ import test from "node:test";
 
 import { flush, unhandledRejections } from "../../../../../__tests__/run-finalizer-characterization.fixture.js";
 import type { RunDaemonClient } from "../../run-daemon-http-client.js";
-import { createCheckpointer, type CheckpointerPorts } from "../../../../../../../../../node_modules/@jini-ai/chat/dist/server/run-finalizer/checkpointer.js";
+import { createCheckpointer, type CheckpointerPorts } from "./checkpointer.js";
 import type { RunLogPort, RunTimerPort } from "@jini-ai/chat/core/durable-runs/run-finalizer";
-import { interruptionEvents, makeWatch, stopWatch } from "../../../../../../../../../node_modules/@jini-ai/chat/dist/server/run-finalizer/watch-state.js";
+import { interruptionEvents, makeWatch, stopWatch } from "./watch-state.js";
 
 /**
  * @file The checkpointer against fakes of its four ports (ledger, clock, timer, log). The cadence
