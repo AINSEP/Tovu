@@ -77,6 +77,7 @@ export function buildContractProbeRequest(
   const params: Record<string, string> = {
     workspaceId: probeType === "WORKSPACE_404" ? "does-not-exist-workspace" : workspaceId,
   };
+  if (operation.operationId === "disable_user" && probeType === "PERM_403") params.principalId = "contract-probe-target";
   let actualProbeType: ContractProbeType = probeType;
   let expectedStatus = probeType.slice(probeType.lastIndexOf("_") + 1);
 
