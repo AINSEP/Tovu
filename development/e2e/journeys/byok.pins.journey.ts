@@ -573,7 +573,7 @@ async function saveLiveGeminiCredential(page: Page) {
   await expect(page.locator(".settings-ui-save.is-saved")).toBeVisible({ timeout: 15_000 });
   // Autosave replaces the settings slice and can clear an unsaved key; type it last.
   await page.locator('.jini-byok-card input[aria-label="API key"]').fill(GEMINI_API_KEY!);
-  const savedResponse = page.waitForResponse((response) => response.url().endsWith(credentialPath) && response.request().method() === "PUT");
+  const savedResponse = page.waitForResponse((response) => new URL(response.url()).pathname === credentialPath && response.request().method() === "PUT");
   await page.locator('.assistant-key-footer button:has-text("Save key")').click();
   const saved = await savedResponse;
   expect(saved.ok()).toBe(true);
@@ -862,7 +862,7 @@ async function configureGoogleByokAgainstDeputy(page: Page, baseUrl: string): Pr
   // Save key now writes only the secret. The credential resolver reads its endpoint/model from
   // the credential row, so the ledger autosave alone cannot configure this provider for a turn.
   const settingsSaved = page.waitForResponse((response) =>
-    response.url().endsWith("/assistant/execution-credential") && response.request().method() === "PUT"
+    new URL(response.url()).pathname === "/api/admin/v1/workspaces/workspace-local/assistant/execution-credential" && response.request().method() === "PUT"
   );
   await page.getByRole("button", { name: "Save settings", exact: true }).click();
   expect((await settingsSaved).ok()).toBe(true);
@@ -3211,7 +3211,8 @@ test.describe("azure model discovery: refused honestly, independent of baseUrl s
 }
 
 async function verifyStoredKeySettings({ page, panel, CREDENTIAL_PATH, VISITOR_CREDENTIAL_PATH, MODELS_PATH, FAKE_KEY, keyField, saveButton, openAdminPanel, openVisitorPanel }: { page: Page; panel: "ADMIN" | "VISITOR"; CREDENTIAL_PATH: string; VISITOR_CREDENTIAL_PATH: string; MODELS_PATH: string; FAKE_KEY: string; keyField: ReturnType<typeof createBlankKeyPanelAccess>["keyField"]; saveButton: ReturnType<typeof createBlankKeyPanelAccess>["saveButton"]; openAdminPanel: ReturnType<typeof createBlankKeyPanelAccess>["openAdminPanel"]; openVisitorPanel: ReturnType<typeof createBlankKeyPanelAccess>["openVisitorPanel"] }) {
-      const credentialPath = panel === "ADMIN" ? CREDENTIAL_PATH : VISITOR_CREDENTIAL_PATH;
+      // Match the same provider on setup, UI writes, verification and cleanup.
+      const credentialPath = panel === "ADMIN" ? `${CREDENTIAL_PATH}?providerId=openai` : VISITOR_CREDENTIAL_PATH;
       const openPanel = panel === "ADMIN" ? openAdminPanel : openVisitorPanel;
       const original = (await page.request.get(credentialPath, { headers: await pinSessionHeaders({ request: page.request }) }).then((r) => r.json())).data;
       const received: Array<{ path: string | undefined; authorization: string | undefined }> = [];
