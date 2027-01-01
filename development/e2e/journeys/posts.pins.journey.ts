@@ -1593,6 +1593,15 @@ test.describe("Post editor Preview tab — YouTube embed regression (2026-08-12)
     await page.getByText("hello world").click();
     await publishAndWaitForConfirmation(page);
 
+    // Public pages defer third-party players until the visitor records a choice.
+    await page.goto(`${PIN_PUBLIC_URL}/${slug}`);
+    await expect(page.locator(".post-detail-body .youtube-embed")).toHaveCount(1);
+    await expect(page.locator(".youtube-embed iframe")).toHaveCount(0);
+    const consent = page.waitForResponse(response =>
+      response.request().method() === "POST" && new URL(response.url()).pathname === "/api/site-consent");
+    await page.locator('#jini-consent button[value="accept"]').click();
+    expect((await consent).status()).toBeLessThan(400);
+
     const res = await page.request.get(`${PIN_PUBLIC_URL}/${slug}`);
     expect(res.status()).toBe(200);
     const html = await res.text();
