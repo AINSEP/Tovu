@@ -185,3 +185,5 @@ The SHAs on the first line are the last content commits. The commit that adds th
 4. **Product-ish wording.** A few doc comments in the moved specs still cite design-spec/ADR ids and "Dockerfile source PUT route" (no brand strings; guard green).
 5. **Stale doc references.** Some Tovu comments still name deleted paths (`features/recovery/tool-registrations.ts:116`, `agent-tools.ts:25,165`, `ops/health.ts`, `skills/deps.ts`); they were left untouched.
 6. **Registry gate.** As for ex2: Tovu's lockfiles still pin the registry `0.7.3-next.2` artifacts. These APIs need a publish before a registry-only gate can pass.
+
+> Note, 2026-12-31: most of the raw command output this write-up points to was removed from the repository. Commit `cdcbfd286f` still has every file.

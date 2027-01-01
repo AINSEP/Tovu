@@ -261,3 +261,5 @@ Every error in the failing gates, listed in full:
   - Tovu `cloud/extract-s10`: `8e04f0bc`, `3fca0eb4`, then this report.
 
 EXTRACT-X2-F DONE
+
+> Note, 2026-12-31: most of the raw command output this write-up points to was removed from the repository. Commit `cdcbfd286f` still has every file.

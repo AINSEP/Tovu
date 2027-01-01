@@ -231,3 +231,5 @@ Old/new/old saved replay, cost counters and disk growth were X1's subject and we
 - Commits: Tovu `cloud/extract-s10` = WIP evidence commits `41cbd996`, `45231309`, `95d24685`, `22df99dd` + this report; Jini `cloud/extract-s10` = `6c7a7857` (changeset only). No force-push, nothing on main or cloud/combine, nothing published.
 
 EXTRACT-X2 DONE
+
+> Note, 2026-12-31: most of the raw command output this write-up points to was removed from the repository. Commit `cdcbfd286f` still has every file.

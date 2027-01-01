@@ -77,3 +77,5 @@ Every moved folder has a `README.md` with a `## Wiring` section (deps types it n
 | tip `e8e9ce6c5c` | 2,297 | 0 | **2,297** | **2,186** |
 
 −53 = widgets 13, forms 8, menus 7, comments 5 (incl. deps.ts), content-types 5 (incl. deps.ts), entries 4, taxonomy 7, navigation 3 (incl. the barrel), form-destinations 1 (barrel).
+
+> Note, 2026-12-31: most of the raw command output this write-up points to was removed from the repository. Commit `cdcbfd286f` still has every file.

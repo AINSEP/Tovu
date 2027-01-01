@@ -214,3 +214,5 @@ Not covered: the admin (85 of 883) and unselected website files are still outsid
 - Left: (1) the higgsfield ruling; (2) the hardwiring HW2 row ruling; (3) `check:cross-package` XP3 with a pinned-base declaration snapshot; (4) the desktop preload build and the desktop suite in a container with electron installed; (5) the full suites, which belong to a later job.
 
 EXTRACT-INTEG3-B DONE
+
+> Note, 2026-12-31: most of the raw command output this write-up points to was removed from the repository. Commit `cdcbfd286f` still has every file.
