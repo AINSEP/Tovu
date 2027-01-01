@@ -854,12 +854,12 @@ export function usePostEditor({ postId, deps }: { postId: string; deps: PostEdit
     const nextStatus = statusOverride ?? status;
     try {
       const bodyJson = editor.getJSON() as Record<string, unknown>;
+      const working = { title, slug, followsTitle, status: nextStatus, bodyJson, templateChoice, overridesThemePage, publishAt, featuredMediaId, author, showAuthor, hideCoverImageInBody };
       const patch = buildPostUpdatePatch({
-        working: { title, slug, followsTitle, status: nextStatus, bodyJson, templateChoice, overridesThemePage, publishAt, featuredMediaId, author, showAuthor, hideCoverImageInBody },
-        original,
+        working, original,
         expectedVersion,
       });
-      const response = await persistWorkingPost({ patch, generation, entryId, title, port, firstSaveRequest, settlement });
+      const response = await persistWorkingPost({ patch, working, generation, entryId, title, port, firstSaveRequest, settlement });
       const { post: saved } = response;
       // A newer save/publish was issued after this one — that later call owns the outcome now, so
       // this stale response must not paint over it (root cause 1, 2026-09-05 stale-settlement sweep:

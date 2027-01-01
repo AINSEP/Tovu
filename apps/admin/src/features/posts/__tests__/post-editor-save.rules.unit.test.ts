@@ -1,3 +1,4 @@
+import { queuedPostUpdate } from "../hooks/queued-post-save";
 import { describe, expect, it } from "vitest";
 
 import type { AdminPost } from "@jini-ai/admin/posts/api/posts-api.types";
@@ -161,5 +162,22 @@ describe("keepNewerEdit", () => {
 
   it("keeps a value the operator typed after the save was sent", () => {
     expect(keepNewerEdit({ sent: "sent", fromSaved: "from-server" })("newer")).toBe("newer");
+  });
+});
+
+describe("a save queued behind post creation", () => {
+  it("sends explicit clears when the second save returns fields to their initial values", () => {
+    const working = { ...WORKING, publishAt: null, author: "", showAuthor: false };
+    expect(queuedPostUpdate({ first: WORKING, working, version: 1 })).toMatchObject({
+      expectedVersion: 1, publishAt: null, author: null, showAuthor: false,
+    });
+  });
+
+  it("shares an identical create and leaves untouched metadata out of a title edit", () => {
+    expect(queuedPostUpdate({ first: WORKING, working: { ...WORKING }, version: 1 })).toBeNull();
+    const patch = queuedPostUpdate({ first: WORKING, working: { ...WORKING, title: "Edited" }, version: 1 });
+    expect(patch).toMatchObject({ title: "Edited", expectedVersion: 1 });
+    expect(patch).not.toHaveProperty("author");
+    expect(patch).not.toHaveProperty("publishAt");
   });
 });
