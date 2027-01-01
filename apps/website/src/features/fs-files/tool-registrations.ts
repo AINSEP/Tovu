@@ -1,7 +1,7 @@
+import { type FsFilesToolDeps } from "#src/contracts/core/file-access";
 import { buildFsFilesRegistrations as buildWithPorts, resolvePickedFolder as resolveWithPorts,
   preparePickedFolderBatch as prepareWithPorts, fsFilesDerivedRisk } from '@jini-ai/cms/fs-files/tool-registrations';
 import type { ToolContributor } from '@jini-ai/core';
-import type { AuthorizeFn } from '@jini-ai/core/contracts/events';
 import type { AssistantSurfaceDeps } from '@jini-ai/core/contracts/site/daemon-surface-exchanges';
 import { FsFilePathError } from '@jini-ai/platform/fs/guarded-reader';
 import { writePreparedFiles } from '@jini-ai/cms/fs-files/write-files';
@@ -10,8 +10,8 @@ import { refuseUnexpectedKeysPort as refuseUnexpectedKeys, type AgentToolDefinit
 import { FS_FILES_READ_PERMISSION, FS_READ_FILE_TOOL_ID, getFsFilesAgentToolCatalog, type FsWriteLimits } from '@jini-ai/cms/fs-files/agent-tools';
 import { fsCustomRootMetadata } from '#src/contracts/core/tool-metadata/admin-parity';
 import { listFsFiles, MAX_FS_FILE_BYTES, readFsFile, resolveFsFilePath } from './fs-files.js';
-import { FS_ROOT_DESCRIPTORS, FS_ROOT_IDS, resolveFsRoots, type FsRootId } from './layout.js';
-import { FsRootNotFoundError, resolveSiteFileRequest, type FilesystemAccess } from './site-file-request.js';
+import { FS_ROOT_DESCRIPTORS, FS_ROOT_IDS, resolveFsRoots } from './layout.js';
+import { FsRootNotFoundError, resolveSiteFileRequest } from './site-file-request.js';
 
 /** Keep the same approved batch bounds now that the upstream writer delegates them to hosts. */
 export const TOVU_FS_WRITE_LIMITS = {
@@ -33,24 +33,7 @@ export function getHostFsFilesAgentToolCatalog(): AgentToolDefinition[] {
 
 const catalog = getHostFsFilesAgentToolCatalog();
 
-export interface FsFilesToolDeps {
-  authorize: AuthorizeFn;
-  workspaceId: string;
-  siteBinding: { readonly dir: string };
-  /**
-   * Test seam — defaults to the real {@link resolveFsRoots}. Overriding this is how a test points
-   * `fs_list_files`/`fs_read_file` at a temporary fixture tree instead of a real `sites/<name>/`
-   * directory, mirroring `SiteEvidenceToolDeps.siteEvidenceBrowser`'s identical "optional field,
-   * real implementation by default" shape: the real resolver reads the injected
-   * site binding and this repo's own `content/` tree, which a unit test need not stage. A root mapped to `undefined` (only ever `custom`, unset — see
-   * `layout.ts`'s `resolveFsRoots` doc) is refused by {@link resolveRootPathOrThrow} rather than
-   * dereferenced.
-   */
-  resolveRoots?: () => Record<FsRootId, string | undefined>;
-  /** The in-flight call's owner/host access level (see `site-file-request.ts`); absent stays
-   *  root-bound. The daemon surface injects it from the same launch decision the CLI gets. */
-  filesystemAccess?: () => FilesystemAccess;
-}
+export { type FsFilesToolDeps };
 
 export const resolvePickedFolder = ({ routeDeps }: { routeDeps: FsFilesToolDeps }, _optional = {}) =>
   resolveWithPorts({ routeDeps: { resolveFsRoots,

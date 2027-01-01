@@ -1,3 +1,4 @@
+import { bindThemeBundle } from "#src/server/runtime/composition/theme-bundle-ports";
 import "../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import { createRouteDeps } from "../../server/runtime/composition/app.js";
 import { resolveHostSignals } from "#src/features/agent-plugins/host-signals";
@@ -292,7 +293,7 @@ test("a discovered bundle uses the reviewed package digest and activates through
   };
   const surfaces = { surfaceExchanges: createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: deps.clock,
     idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" }) };
-  const tools = buildSetActiveThemeRegistrations(themeDeps, { deps, surfaces });
+  const tools = buildSetActiveThemeRegistrations(themeDeps, bindThemeBundle({ deps, surfaces }));
   const plan = tools.find(tool => tool.descriptor.id === "theme_plan_bundle");
   const activate = tools.find(tool => tool.descriptor.id === "theme_set_active");
   assert.ok(plan && activate);

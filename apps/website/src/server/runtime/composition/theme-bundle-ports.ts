@@ -5,10 +5,10 @@ import type { PluginInstallInput } from "@jini-ai/core/contracts/site/host-node"
 import { adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/cms/core";
 import { pluginManagementToolIds as ids } from "@jini-ai/plugins/runtime/plugin-tool-ids";
 import { PluginInstallError } from "@jini-ai/plugins/host/node";
-import { bindPluginInstallTools } from "../plugin-runtime/install-tool-binding.js";
-import type { PluginsInstallToolDeps } from "../plugin-runtime/install-tool.js";
-import { buildPluginsRegistrations, type PluginsToolDeps } from "../plugin-runtime/tool-registrations.js";
-import type { BundlePorts } from "./theme-bundle.js";
+import { bindPluginInstallTools } from "#src/features/plugin-runtime/install-tool-binding";
+import type { PluginsInstallToolDeps } from "#src/features/plugin-runtime/install-tool";
+import { buildPluginsRegistrations, type PluginsToolDeps } from "#src/features/plugin-runtime/tool-registrations";
+import type { BundlePorts } from "#src/features/theme/theme-bundle";
 
 export interface BundleHost {
   deps: PluginsToolDeps & PluginsInstallToolDeps;
@@ -62,7 +62,7 @@ function packagePorts(deps: BundleHost["deps"], ctx: ToolExecutionContext, sourc
   };
 }
 
-export async function bundlePorts(host: BundleHost, ctx: ToolExecutionContext, options: Parameters<ToolHandler>[1], sources: unknown): Promise<BundlePorts> {
+async function bundlePorts(host: BundleHost, ctx: ToolExecutionContext, options: Parameters<ToolHandler>[1], sources: unknown): Promise<BundlePorts> {
   const { deps } = host;
   const { workspaceId, pluginActivationRepo: repo } = deps;
   await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: deps.authorize }), workspaceId,
@@ -95,4 +95,9 @@ export async function bundlePorts(host: BundleHost, ctx: ToolExecutionContext, o
       else await repo.deleteActivation(key(id));
     },
   };
+}
+
+export function bindThemeBundle(host: BundleHost) {
+  return (ctx: ToolExecutionContext, options: Parameters<ToolHandler>[1], sources: unknown) =>
+    bundlePorts(host, ctx, options, sources);
 }

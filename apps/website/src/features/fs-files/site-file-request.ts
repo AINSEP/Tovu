@@ -1,3 +1,4 @@
+import { type FilesystemAccess } from "#src/contracts/core/file-access";
 import { basename, dirname, isAbsolute, parse, relative, sep } from 'node:path';
 import { realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -7,9 +8,7 @@ import { orFallbackSync } from "@jini-ai/core/errors/idioms";
 import { FS_ROOT_IDS, resolveFsRoots, type FsRootId } from './layout.js';
 import { FS_FOLDER_READ_RECOVERY } from "@tovu/contracts/fs-folder-recovery";
 
-/** The same owner/host decision the agent launch makes (`runFilesystemAccess` in
- *  `server/inbound/assistant/assistant-run-tool-policy.ts`), carried to the tool call. */
-export type FilesystemAccess = "local-full" | "restricted";
+export { type FilesystemAccess };
 
 interface SiteFileRequestDeps {
   workspaceId: string;

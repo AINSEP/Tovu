@@ -10,7 +10,7 @@ import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { readStoredBytes } from "@jini-ai/cms/media/site/original-bytes";
 import type { AssetTheme } from '@jini-ai/core/contracts/site/asset-transfer-tool-ports';
 import type { DocumentArchiveReaderPort, ImageTransformerPort, VersionedMediaRepoPort } from '@jini-ai/cms/media';
-import type { AuthorizedFiles, FsFilesToolDeps } from "#src/features/fs-files/index";
+import type { AuthorizedFiles, FsFilesToolDeps } from "#src/contracts/core/file-access";
 import type { bindMediaImportTools, MediaImportToolDeps } from '@jini-ai/cms/media/site-import/bindings';
 import type { ImageImportPolicy } from '@jini-ai/cms/media/import';
 import type { HttpClientPort } from '#src/platform/http/index';

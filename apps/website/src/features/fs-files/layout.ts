@@ -1,3 +1,4 @@
+import { FS_ROOT_IDS, type FsRootId } from "#src/contracts/core/file-access";
 // Both from the site-dir BARREL, never the file directly: `no-deep-imports:platform/site-dir` is
 // `error`-severity (the generated rules in `.dependency-cruiser.mjs`), and `resolveProductRoot`
 // was added to the barrel (`platform/site-dir/index.ts`) alongside this file for exactly this import.
@@ -96,9 +97,7 @@ import { getCustomFsRoot } from "@jini-ai/cms/fs-files/custom-root-store";
  * denylist independently of this file ever having been called correctly.
  */
 
-export const FS_ROOT_IDS = ["repo", "site", "custom"] as const;
-
-export type FsRootId = (typeof FS_ROOT_IDS)[number];
+export { FS_ROOT_IDS, type FsRootId };
 
 interface FsRootDescriptor {
   readonly id: FsRootId;

@@ -1,3 +1,4 @@
+import { type AuthorizedFiles } from "#src/contracts/core/file-access";
 import { relative } from "node:path";
 import { ToolInputError, requireString, type ToolExecutionContext } from "@jini-ai/core";
 import { adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/cms/core";
@@ -11,13 +12,7 @@ type ResolverDeps = {
   findTheme(input: { themeId: string }): { dir: string };
 };
 
-export interface AuthorizedFiles {
-  resolveFolder(input: { ctx: Pick<ToolExecutionContext, "principal">; source: Record<string, unknown> }): Promise<{
-    rootPath: string;
-    relativePath: string;
-  }>;
-  readFile(input: { rootPath: string; relativePath: string; maxBytes: number }): Promise<Buffer>;
-}
+export { type AuthorizedFiles };
 
 export function bindAuthorizedFiles(deps: ResolverDeps): AuthorizedFiles {
   return {
