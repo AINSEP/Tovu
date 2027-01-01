@@ -3,7 +3,7 @@ import type { ChatMessage } from "@jini-ai/chat/core";
 import { createVisitorPageControl } from "./visitor-page-control";
 import { createSiteAssistantTransport } from "./site-assistant-transport";
 import type { SiteAssistantTransportOptions } from "./site-assistant-transport";
-import { siteAssistantSessionStore } from "./session-store";
+import { readVisitorDraft, siteAssistantSessionStore, trackVisitorDraft } from "./session-store";
 import { readSiteChatOpen, useSiteAssistantActivation, useSiteAssistantComparison, useSiteAssistantSurface } from "./SiteAssistantActivation.hooks";
 import { useSiteToolConfirmation } from "./SiteToolConfirmation.hooks";
 
@@ -16,6 +16,8 @@ export function useSiteAssistantWidget(_required: Record<string, never>, _option
   const [initialState] = useState(() => siteAssistantSessionStore.load({}));
 
   const root = document.getElementById("tovu-site-assistant-root");
+  const [draft] = useState(readVisitorDraft);
+  useEffect(() => root ? trackVisitorDraft({ root }) : undefined, [root]);
   const comparisonControl = useSiteAssistantComparison({ root });
   const [open, setOpen] = useState(() => readSiteChatOpen({ persistedOpen: initialState.open, root }));
   const [paneKey, setPaneKey] = useState(0);
@@ -72,6 +74,6 @@ export function useSiteAssistantWidget(_required: Record<string, never>, _option
     setPersistedMessages(messages);
   }, [open]);
 
-  return { open, paneKey, panelRef, launcherRef, closePanel, i18n, t, suggestions, toggleOpen,
+  return { open, initialDraft: paneKey === 0 ? draft : "", paneKey, panelRef, launcherRef, closePanel, i18n, t, suggestions, toggleOpen,
     comparisonControl, transport, hasMessages: persistedMessages.length > 0, persistedMessages, resetConversation, handleMessagesChange, toolConfirmation };
 }
