@@ -29,7 +29,7 @@ export interface CommerceRuntime extends EngineCommerceRuntime {
 export interface ComposeCommerceRequired {
   kernel: KyselyKernel<unknown>; workerOwner: boolean; workerDirectory: string; workspaceId: string; siteId: string; workspaceRoot: string;
   settingsRepo: SettingsRepoPort; settingsReady: Promise<unknown>; providerConfig: ProviderConfigSource;
-  providers: Pick<ProviderPluginPorts, 'paymentProviders'>; httpClient: HttpClientPort; clock: Clock; idGen: IdGenerator;
+  providers: Pick<ProviderPluginPorts, 'paymentProviders' | 'installedPayments'>; httpClient: HttpClientPort; clock: Clock; idGen: IdGenerator;
 }
 /** Use the provider host's current guarded leases; duplicate claims are rejected by the domain registry. */
 function providerRegistry({ providers }: Pick<ComposeCommerceRequired, 'providers'>): KernelProviderRegistry {
@@ -109,7 +109,7 @@ export function composeCommerce(required: ComposeCommerceRequired, optional: Com
       return !status.active && unreadable ? { ...status, ready: false, reason: unreadable } : status;
     },
     toolRegistrations: (ports) => engine.toolRegistrations(ports).map(registration => registration.descriptor.id === "commerce_get_status"
-      ? withPaymentProviderChoice({ ...required, registration, providers, warn }, { unreadableActivation: isActive.unreadableReason })
+      ? withPaymentProviderChoice({ ...required, registration, providers, installedPayments: required.providers.installedPayments, warn }, { unreadableActivation: isActive.unreadableReason })
       : registration),
   };
   // Schema failures are reported by the operation that started migration; close only waits for it.

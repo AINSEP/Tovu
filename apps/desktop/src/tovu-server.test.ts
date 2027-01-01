@@ -21,7 +21,7 @@ import { PassThrough } from "node:stream";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 import type { SpawnOptions } from "node:child_process";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 
 import {
   parseBootLine,
@@ -796,9 +796,34 @@ test('boot timeout leaves a real controlled child dead', { skip: process.platfor
   }
 });
 
+// Some Linux containers have a PID 1 that never waits for orphans. Run the unchanged
+// process-group assertions under a subreaper so even a killed grandchild loses its PID.
+function underChildReaper(mode: string) {
+  const reaper = `
+import ctypes, os, subprocess, sys
+if ctypes.CDLL(None).prctl(36, 1, 0, 0, 0) != 0:  # PR_SET_CHILD_SUBREAPER
+    raise OSError("Cannot adopt orphaned fixture processes")
+child = subprocess.Popen(sys.argv[1:])
+while True:
+    pid, status = os.wait()
+    if pid == child.pid:
+        sys.exit(os.waitstatus_to_exitcode(status))
+`;
+  const env = { ...process.env };
+  delete env.NODE_TEST_CONTEXT;
+  const loader = new URL("../scripts/resolve-ts-ext.ts", import.meta.url).href;
+  const result = spawnSync("python3", ["-c", reaper, process.execPath, "--import", loader,
+    "--test-name-pattern", `^POSIX ${mode} escalation`, import.meta.filename, "with-reaper"],
+  { env, encoding: "utf8", timeout: 9_500 });
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, new RegExp(`POSIX ${mode} escalation`));
+}
+
 for (const mode of ['boot-timeout', 'stop'] as const) {
   test(`POSIX ${mode} escalation reaps an unresponsive child AND its descendant`,
     { skip: process.platform === 'win32', timeout: 10000 }, async () => {
+      if (process.platform === "linux" && process.argv[2] !== "with-reaper") return underChildReaper(mode);
       // Both processes install their SIGTERM handler before announcing readiness. A direct-child
       // SIGKILL would leave the descendant alive, so observing both PIDs protects the group kill.
       const descendantCode = "process.on('SIGTERM', () => {}); console.log('ready'); setInterval(() => {}, 1000);";

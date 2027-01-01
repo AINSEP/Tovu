@@ -145,3 +145,5 @@ This lane cannot move the measured number: `plan.mjs` has no area covering `apps
 6. **Naming.** The Tovu binding `createFederationRuntime` shares its name with the Jini engine function. Optional rename to `createTovuFederationRuntime`, which touches 7 test importers.
 7. **Stale reference.** `development/e2e/journeys/byok.pins.journey.ts:683` still names the deleted `byok-provider-turn.ts` in a comment about a past bug.
 8. **Checkpoint commits.** The `wip(w4-assistant)` commits are unreviewed checkpoints, pushed every few minutes per the standing rules. Each batch's reviewed state is the next `feat(...)` commit; squash freely.
+
+> Note, 2026-12-31: most of the raw command output this write-up points to was removed from the repository. Commit `cdcbfd286f` still has every file.

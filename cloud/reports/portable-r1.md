@@ -153,3 +153,5 @@ manifest is Jini's `packages/agent-plugins/higgsfield-media/plugin.json`.
 - A secret and sensitive-detail scan was run on the authored diffs (the two resolved test files,
   the regenerated catalog, this report and the raw files) before each push: no keys, tokens or
   passwords found.
+
+> Note, 2026-12-31: most of the raw command output this write-up points to was removed from the repository. Commit `cdcbfd286f` still has every file.

@@ -2,6 +2,362 @@
   "version": 1,
   "allow": [
     {
+      "id": "9e3d21d8bb4c",
+      "reason": "@jini-ai/observability/dist/log-file.js uses the real filesystem. The in-memory failAppend fixture is gone and the test now injects ENOSPC into appendFileSync."
+    },
+    {
+      "id": "2a15b4f257dc",
+      "reason": "@jini-ai/observability/dist/log-buffer.js counts encoded record bytes, so the former UTF-16 message estimate no longer describes the cap."
+    },
+    {
+      "id": "d22f859ffa4f",
+      "reason": "@jini-ai/observability/dist/log-buffer.js stores records in circular slots. The old growing array and its moving prefix are gone."
+    },
+    {
+      "id": "e5c1284bcc00",
+      "reason": "@jini-ai/observability/dist/log-buffer.js reuses evicted slots, eliminating the old dead-prefix compaction step."
+    },
+    {
+      "id": "fdcc474f1e03",
+      "reason": "@jini-ai/observability/dist/log-file.js owns rotation and filesystem access. The injectable LogFileFsPort was removed."
+    },
+    {
+      "id": "b4369d01604d",
+      "reason": "@jini-ai/observability/dist/log-file.js replaced the nullable size port. The host now checks each generation with statSync."
+    },
+    {
+      "id": "46a63361b6bb",
+      "reason": "@jini-ai/observability/dist/log-file.js handles bounded UTF-8 reads directly. The nullable readTail filesystem method was deleted."
+    },
+    {
+      "id": "91b0b8a3d2b2",
+      "reason": "@jini-ai/observability/dist/log-file.js reads whole lines within the byte budget. The host no longer passes stat results into a local single-file parser."
+    },
+    {
+      "id": "c61aabed4a95",
+      "reason": "@jini-ai/observability/dist/structured-log-record.js documents why the console method determines level even for a matching envelope."
+    },
+    {
+      "id": "e86d31c0873b",
+      "reason": "@jini-ai/observability/dist/structured-log-record.js handles partial JSON from a child exiting during output."
+    },
+    {
+      "id": "3cd3790f53e1",
+      "reason": "@jini-ai/observability/dist/structured-log-record.js sends ordinary and oversized lines directly to the cap without parsing."
+    },
+    {
+      "id": "31984e2339b5",
+      "reason": "@jini-ai/observability/dist/structured-log-record.js explains the plain-text fallback if deeply nested metadata overflows serialization."
+    },
+    {
+      "id": "0077ace6d8b4",
+      "reason": "@jini-ai/chat/dist/server/run-finalizer/bounded-follow.d.ts explains the resolution deadline and reconnect budget when a silent stream leaves run state uncertain."
+    },
+    {
+      "id": "94b627265f85",
+      "reason": "@jini-ai/chat/dist/server/run-finalizer/bounded-follow.d.ts and factory.d.ts describe the delay before reconnecting to a daemon that still has the run."
+    },
+    {
+      "id": "d0f05a147ba9",
+      "reason": "@jini-ai/chat/dist/server/run-finalizer/bounded-follow.d.ts and factory.d.ts distinguish reconnect exhaustion from fresh proof of a live run."
+    },
+    {
+      "id": "f55c7956573f",
+      "reason": "@jini-ai/chat/dist/server/run-finalizer/bounded-follow.d.ts bounds stalled requests and streams while live proof is missing."
+    },
+    {
+      "id": "642f4f43c96c",
+      "reason": "@jini-ai/chat/dist/server/run-finalizer/bounded-follow.d.ts specifies the timeout for each status probe."
+    },
+    {
+      "id": "386191602ae9",
+      "reason": "@jini-ai/chat/dist/server/run-finalizer/bounded-follow.d.ts distinguishes process-retaining deadline timers from unreferenced checkpoint timers."
+    },
+    {
+      "id": "d31665bc9cfc",
+      "reason": "@jini-ai/chat/dist/server/run-finalizer/bounded-follow.d.ts documents when failed attempts pass to recovery instead of settling."
+    },
+    {
+      "id": "7375cb9b56bc",
+      "reason": "@jini-ai/chat/dist/server/run-finalizer/bounded-follow.d.ts documents the ownership result of retaining a newly verified live attempt."
+    },
+    {
+      "id": "efd35488dd80",
+      "reason": "@jini-ai/chat/dist/server/run-finalizer/bounded-follow.js limits each probe of the owning daemon to one deadline."
+    },
+    {
+      "id": "3254e3f1793a",
+      "reason": "@jini-ai/chat/dist/server/run-finalizer/bounded-follow.js explains the recovery fallback for unavailable or aborted status requests."
+    },
+    {
+      "id": "e0a773f72477",
+      "reason": "@jini-ai/chat/dist/server/run-finalizer/bounded-follow.js requires recovery ownership before either live-proof path extends the deadline."
+    },
+    {
+      "id": "42b0395601a9",
+      "reason": "@jini-ai/chat/dist/server/run-finalizer/bounded-follow.js keeps the same verified stream during long tool and approval waits."
+    },
+    {
+      "id": "bc15208aea5b",
+      "reason": "@jini-ai/chat/dist/server/run-finalizer/bounded-follow.js gives a terminal frame priority over an inconclusive final probe."
+    },
+    {
+      "id": "28250525680d",
+      "reason": "@jini-ai/chat/dist/server/run-finalizer/bounded-follow.js resolves transport uncertainty at the deadline while honoring fresh live proof."
+    },
+    {
+      "id": "fea24fcc92a0",
+      "reason": "@jini-ai/chat/dist/server/run-finalizer/bounded-follow.js explains why a verified live watch resets its reconnect counter."
+    },
+    {
+      "id": "4d1040e5c8ea",
+      "reason": "@jini-ai/chat/dist/server/run-finalizer/bounded-follow.js keeps watching after the retry budget so later daemon death cannot strand a row."
+    },
+    {
+      "id": "8f315e83ee7a",
+      "reason": "@jini-ai/chat/dist/server/run-finalizer/bounded-follow.js delegates reporting of the bounded or terminal outcome to its caller."
+    },
+    {
+      "id": "7ee834043a81",
+      "reason": "@jini-ai/chat/dist/server/run-finalizer/bounded-follow.js rechecks the owning endpoint because even an events 404 can coincide with a live run."
+    },
+    {
+      "id": "ef835aa3cc30",
+      "reason": "@jini-ai/chat/dist/server/run-finalizer/bounded-follow.d.ts records the single connection and deadline resource bounds for a follower."
+    },
+    {
+      "id": "71237f647f38",
+      "reason": "@jini-ai/chat/dist/server/run-finalizer/checkpointer.d.ts explains how the watch projection cursor binds to the shared checkpoint scheduler."
+    },
+    {
+      "id": "8b63875dda4b",
+      "reason": "@jini-ai/chat/dist/server/run-finalizer/checkpointer.d.ts preserves the ledger receiver for checkpoint writes."
+    },
+    {
+      "id": "caffd241fe28",
+      "reason": "@jini-ai/chat/dist/server/run-finalizer/checkpointer.d.ts separates the trailing retry timer from deadlines so an idle host can exit."
+    },
+    {
+      "id": "c7c235f9931d",
+      "reason": "@jini-ai/chat/dist/server/run-finalizer/checkpointer.d.ts reads the reporter at failure time. The old fixed-text-only logger is gone."
+    },
+    {
+      "id": "be93cd2a2937",
+      "reason": "@jini-ai/chat/dist/server/run-finalizer/checkpointer.d.ts and factory.d.ts describe the zero interval override used in checkpoint tests."
+    },
+    {
+      "id": "ad9606492555",
+      "reason": "@jini-ai/chat/dist/server/run-finalizer/checkpointer.js documents constant setup cost and delegates per-frame cost to the engine checkpointer."
+    },
+    {
+      "id": "6fe7b0610af1",
+      "reason": "@jini-ai/chat/dist/server/run-finalizer/factory.d.ts delays the idle callback until the last watch releases resources."
+    },
+    {
+      "id": "8594ce8bee8a",
+      "reason": "@jini-ai/chat/dist/server/run-finalizer/factory.d.ts requires durable liveness checks after an observer fails."
+    },
+    {
+      "id": "569f65be13f5",
+      "reason": "@jini-ai/chat/dist/server/run-finalizer/factory.d.ts reserves the previous daemon for adopted watches."
+    },
+    {
+      "id": "55177fd99287",
+      "reason": "@jini-ai/chat/dist/server/run-finalizer/factory.d.ts explains late installation of boot admission for already owned turns."
+    },
+    {
+      "id": "524d0bcf875e",
+      "reason": "@jini-ai/chat/dist/server/run-finalizer/factory.d.ts separates the live-proof deadline from the final probe allowance."
+    },
+    {
+      "id": "140e4312e65c",
+      "reason": "@jini-ai/chat/dist/server/run-finalizer/factory.d.ts bounds both boot discovery and the final status probe."
+    },
+    {
+      "id": "cef9728218c7",
+      "reason": "@jini-ai/chat/dist/server/run-finalizer/factory.d.ts exposes a deadline scheduler so recovery tests can advance without sleeps."
+    },
+    {
+      "id": "e651a49a6f60",
+      "reason": "@jini-ai/chat/dist/server/run-finalizer/factory.d.ts reads the checkpoint reporter on failure to allow late installation."
+    },
+    {
+      "id": "8c7a4d856cd2",
+      "reason": "@jini-ai/chat/dist/server/run-finalizer/factory.d.ts limits unfinished-run adoption and recovery to serving boot."
+    },
+    {
+      "id": "f05cf619d65f",
+      "reason": "@jini-ai/chat/dist/server/run-finalizer/factory.d.ts documents which unfinished assistant turns may start a watch."
+    },
+    {
+      "id": "15b0ae7ad05b",
+      "reason": "@jini-ai/chat/dist/server/run-finalizer/factory.d.ts describes waiting for every current watch to settle or fail persistence."
+    },
+    {
+      "id": "4c62d1c20df3",
+      "reason": "@jini-ai/chat/dist/server/run-finalizer/factory.d.ts defines the current watch count exposed to callers."
+    },
+    {
+      "id": "1c36f378e431",
+      "reason": "@jini-ai/chat/dist/server/run-finalizer/factory.js performs settlement on the ledger directly. The local SettlePorts contract was removed."
+    },
+    {
+      "id": "d7235fb8a86d",
+      "reason": "@jini-ai/chat/dist/server/run-finalizer/factory.js owns handoff after a failed watch. The separate host handoff port type was deleted."
+    },
+    {
+      "id": "69000433d349",
+      "reason": "@jini-ai/chat/dist/server/run-finalizer/factory.js owns the watch registry and lifecycle. The corresponding local registry type was removed."
+    },
+    {
+      "id": "789b59c73f77",
+      "reason": "@jini-ai/chat/dist/server/run-finalizer/factory.js stops progress before awaiting atomic settlement and propagates write failures."
+    },
+    {
+      "id": "1b306b67c091",
+      "reason": "@jini-ai/chat/dist/server/run-finalizer/factory.js spaces missing-run probes during the launch grace window to avoid a hot loop."
+    },
+    {
+      "id": "d50c4db2d941",
+      "reason": "@jini-ai/chat/dist/server/run-finalizer/factory.js reuses fresh evidence during reconnects so approval waits do not consume recovery attempts."
+    },
+    {
+      "id": "bfefe17210a2",
+      "reason": "@jini-ai/chat/dist/server/run-finalizer/factory.js documents serial boot repair of unfinished ledger rows."
+    },
+    {
+      "id": "f09da8d1f232",
+      "reason": "@jini-ai/chat/dist/server/run-finalizer/factory.js describes the release order for the attempt, daemon pin, host callback and registry."
+    },
+    {
+      "id": "06053628e75a",
+      "reason": "@jini-ai/chat/dist/server/run-finalizer/factory.js retains launch ownership for a live successor so cancellation reaches the correct daemon."
+    },
+    {
+      "id": "460ca9fd5286",
+      "reason": "@jini-ai/chat/dist/server/run-finalizer/factory.js preserves a successor's client pin while releasing a replaced client's credentials."
+    },
+    {
+      "id": "35a9182cc592",
+      "reason": "@jini-ai/chat/dist/server/run-finalizer/factory.js explains conditional registry removal and idle notification after the final active watch."
+    },
+    {
+      "id": "902906887a1a",
+      "reason": "@jini-ai/chat/dist/server/run-finalizer/factory.js bounds per-run projection work, open connections and pending checkpoints."
+    },
+    {
+      "id": "f9d8d66938d3",
+      "reason": "@jini-ai/chat/dist/server/run-finalizer/factory.js requires verified child identity before attempting native continuation."
+    },
+    {
+      "id": "169965e520f8",
+      "reason": "@jini-ai/chat/dist/server/run-finalizer/factory.js passes admission alongside recovery so owned turns stay outside generic repair."
+    },
+    {
+      "id": "6ec8cea7e88d",
+      "reason": "@jini-ai/chat/dist/server/run-finalizer/recovery-binding.d.ts documents how durable recovery uses daemon status and the watch lifecycle."
+    },
+    {
+      "id": "9b04f937eedf",
+      "reason": "@jini-ai/chat/dist/server/run-finalizer/recovery-binding.d.ts requires ledger methods to keep their original receiver."
+    },
+    {
+      "id": "2b8e44f8f254",
+      "reason": "@jini-ai/chat/dist/server/run-finalizer/recovery-binding.d.ts explains why recovery is unavailable without an assembled durable store."
+    },
+    {
+      "id": "9fcff03dd7ce",
+      "reason": "@jini-ai/chat/dist/server/run-finalizer/recovery-binding.d.ts sends launches and subsequent calls for those runs to the current daemon."
+    },
+    {
+      "id": "9e2bf984e948",
+      "reason": "@jini-ai/chat/dist/server/run-finalizer/recovery-binding.d.ts looks up the adopted client on each probe to honor late binding."
+    },
+    {
+      "id": "162bd332d97c",
+      "reason": "@jini-ai/chat/dist/server/run-finalizer/recovery-binding.d.ts specifies a single bounded status request for the selected client."
+    },
+    {
+      "id": "88a07d6a18b6",
+      "reason": "@jini-ai/chat/dist/server/run-finalizer/recovery-binding.d.ts limits watch startup to recovery, keeping construction free of that side effect."
+    },
+    {
+      "id": "3af3d5853b91",
+      "reason": "@jini-ai/chat/dist/server/run-finalizer/recovery-binding.d.ts clears launch ownership when the run's watch ends."
+    },
+    {
+      "id": "991bc2ce1a40",
+      "reason": "@jini-ai/chat/dist/server/run-finalizer/recovery-binding.js documents constant setup and storage proportional to outstanding attempts."
+    },
+    {
+      "id": "ffefe63783a3",
+      "reason": "@jini-ai/chat/dist/server/run-finalizer/stream.d.ts describes ownership of one events connection and its replay state."
+    },
+    {
+      "id": "d1841ece7d7f",
+      "reason": "@jini-ai/chat/dist/server/run-finalizer/stream.d.ts distinguishes a connection outcome from an unresolved bounded wait."
+    },
+    {
+      "id": "df75633f468d",
+      "reason": "@jini-ai/chat/dist/server/run-finalizer/stream.d.ts defines how request and body failures reach the caller."
+    },
+    {
+      "id": "fa2da42bbdd3",
+      "reason": "@jini-ai/chat/dist/server/run-finalizer/stream.js resets collected events when replay starts at zero to prevent duplication."
+    },
+    {
+      "id": "725e5aed582f",
+      "reason": "@jini-ai/chat/dist/server/run-finalizer/stream.js drops a refused cursor on 400 or 409 to avoid repeatedly requesting an invalid position."
+    },
+    {
+      "id": "98e0fe88c527",
+      "reason": "@jini-ai/chat/dist/server/run-finalizer/stream.js explains best-effort body cancellation after abort."
+    },
+    {
+      "id": "74af75a0b1cc",
+      "reason": "@jini-ai/chat/dist/server/run-finalizer/stream.js cancels the reader as well as HTTP when bounded resolution wins."
+    },
+    {
+      "id": "bbebc9bf0859",
+      "reason": "@jini-ai/chat/dist/server/run-finalizer/stream.js clears a missing frame position so the next replay starts from zero."
+    },
+    {
+      "id": "3c056d4bb5de",
+      "reason": "@jini-ai/chat/dist/server/run-finalizer/stream.d.ts records setup and frame-processing costs for a stream reader."
+    },
+    {
+      "id": "04a7b506eacd",
+      "reason": "@jini-ai/chat/dist/server/run-finalizer/watch-state.d.ts describes the per-run record shared by replay, checkpointing and follow."
+    },
+    {
+      "id": "7a42831b79cc",
+      "reason": "@jini-ai/chat/dist/server/run-finalizer/watch-state.d.ts tracks received events and failure state for one connection."
+    },
+    {
+      "id": "3b2bd82e6f20",
+      "reason": "@jini-ai/chat/dist/server/run-finalizer/watch-state.d.ts gives the watch ownership of the last persisted projection without a ledger cache."
+    },
+    {
+      "id": "d23925221228",
+      "reason": "@jini-ai/chat/dist/server/run-finalizer/watch-state.d.ts keeps the last complete checkpoint during partial replay."
+    },
+    {
+      "id": "261e2762dd4f",
+      "reason": "@jini-ai/chat/dist/server/run-finalizer/watch-state.d.ts defines the last applied daemon position for cursor resumption."
+    },
+    {
+      "id": "b8df255e8350",
+      "reason": "@jini-ai/chat/dist/server/run-finalizer/watch-state.d.ts explains why a resumed stream retains split-line carry while a full replay clears it."
+    },
+    {
+      "id": "cb038e1026af",
+      "reason": "@jini-ai/chat/dist/server/run-finalizer/watch-state.d.ts closes progress scheduling before abort or storage waits to prevent late writes."
+    },
+    {
+      "id": "5535d3625e57",
+      "reason": "@jini-ai/chat/dist/server/run-finalizer/watch-state.js checks text length as well as event count because storage coalesces text deltas."
+    },
+    {
       "id": "010687fc2a46",
       "reason": "Moved to Jini @jini-ai/cookie-consent/react preview-scale.ts (Jini 973c07777), reworded neutral; the Tovu file no longer holds the code it explained."
     },

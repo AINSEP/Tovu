@@ -159,3 +159,5 @@ No step needed an owner decision beyond the held items listed under Findings.
 7. **`plans/P9-steps/RT-K1-adm-media-1.md` still lists `routes/media/content-type.ts`,** and this run deleted it. That sheet's importer list for `list` / `trash` / `update` is now stale. Also: `V-media-3`'s barrel has 8 fewer lines, and K5-media-4's `view-image-tool.ts` now imports `@jini-ai/cms/media/site/original-bytes`, which becomes a relative import when it moves.
 8. **The importer rewrite collapsed 14 multi-line imports;** the layout was restored in `320a0f8c3`. There was a near-miss on the deleted shell: a re-export file forwarding to a moved module turns into a Jini re-export shell unless the rewriter treats `export … from` in non-barrel files specially. Later lane runs should check for this.
 9. **cms `forms/create-tables.reference` times out at 5 s under parallel load,** while it passes alone. This is a possible flake source in combined gate runs.
+
+> Note, 2026-12-31: most of the raw command output this write-up points to was removed from the repository. Commit `cdcbfd286f` still has every file.

@@ -201,3 +201,5 @@ Lane areas at final:
 5. **`exactOptionalPropertyTypes`:** Tovu code moved into Jini can fail it (`widget-removal.ts`). Sheets should flag it.
 6. **Stray files outside the repos:** this run left `/xt-importers.txt` and `/xt-barrel.txt` at the container root. A safety check blocked their removal; they are harmless scratch lists.
 7. **Untracked test byproducts:** `chat.db` and `sites/tovu-dev/agent-plugins/` appear in the Tovu tree after the node suite. They are not committed.
+
+> Note, 2026-12-31: most of the raw command output this write-up points to was removed from the repository. Commit `cdcbfd286f` still has every file.
