@@ -1,3 +1,5 @@
+import { routingDescriptor } from "../../features/forms/notification-routing.js";
+import { blockDescriptor } from "../../features/widgets/block-tools.js";
 // Before any catalog module: the hosting plugins ship from @jini-ai/agent-plugins (see the fixture).
 import "#src/features/agent-plugins/__tests__/fixtures/composed-bundle-env";
 import { agentPluginGuidanceRisk } from "@jini-ai/agent-plugins/site/tool-catalog";
@@ -554,7 +556,7 @@ test("every wired registration publishes the inputSchema from its catalog entry 
     const entry = catalogEntry(id);
     const description = id === "trash_list_items" ? trashListDescription({ description: entry.description }) : entry.description;
     const expectedDescription = id === "identity_policy_create" ? policyGrantDescription({ description }) : description;
-    const declared = { ...registration.descriptor, description: expectedDescription, inputSchema: entry.inputSchema };
+    const declared = blockDescriptor(routingDescriptor({ ...registration.descriptor, description: expectedDescription, inputSchema: entry.inputSchema }));
     // Three tools also accept the version the open panel showed: the same real helper their builds use.
     const catalogDescriptor = isPanelVersionTool(id) ? withPanelVersion({ toolId: id, build: () => [{ ...registration, descriptor: declared }] })[0]!.descriptor : declared;
     // A batchable tool publishes its catalog contract plus `items` — asserted against the REAL
