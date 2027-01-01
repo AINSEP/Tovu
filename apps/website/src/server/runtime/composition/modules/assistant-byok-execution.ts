@@ -35,8 +35,10 @@ const BYOK_MAX_TOOL_TURNS = 100;
 // required id on that wire while leaving the command registry and its alias handling intact.
 function googleToolDeclarations(tools: AdminCommandSurface["providerTools"]): AdminCommandSurface["providerTools"] {
   return tools.map(tool => {
-    if (tool.id !== "describe_tool" || !Array.isArray(tool.inputSchema?.anyOf)) return tool;
-    return { ...tool, inputSchema: { ...tool.inputSchema, required: ["id"] } };
+    const schema = tool.inputSchema;
+    if (tool.id !== "describe_tool" || !schema || typeof schema !== "object") return tool;
+    if (!("anyOf" in schema) || !Array.isArray(schema.anyOf)) return tool;
+    return { ...tool, inputSchema: { ...schema, required: ["id"] } };
   });
 }
 
