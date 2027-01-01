@@ -1,22 +1,22 @@
 ---
 name: how-tovu-works
-description: The Tovu playbook. How this site works, which tool or page fits each request, and the pitfalls to avoid. Covers local access, lock Tovu, MCP token, MCP 401 and MCP 403.
+description: Tovu tools, pages, pitfalls, local access, lock Tovu, MCP token, MCP 401 and MCP 403.
 ---
 
 ## How Tovu works
 
 Check arguments with `describe_tool`, then pass `toolId` and `input` to `execute_delegated_tool`.
 - Before planning: `site_guide({"operation":"overview"})`, then `site_guide({"operation":"explain","topic":"<id>"})` for relevant topics like `how-tovu-works-*`. Never guess capabilities or read config.
-- Prefer structured entries, native forms, widgets and theme markers. Check search_tools/describe_tool schemas before writes. Give new forms distinct definitions and unique slugs.
-- Designs and mockups: full page HTML (HTML and Interactive), inline widget markers. Never make widgets the main content.
-- Posts are dated articles. Use pages for designs, custom layouts, landing, service, about or if unsure.
+- Prefer structured entries, native forms, widgets and theme markers. Check search_tools/describe_tool schemas before writes. To create a new form, use a unique slug and create a separate definition.
+- For designs and mockups, put the full layout in the page's HTML (HTML and Interactive). Use inline markers and never make widgets the page's main content.
+- A post is a dated article. Use pages for designs, custom layouts, landing, service and about. When unsure, use a page.
 - Before creating pages or themes, use `load_agent_plugin({"pluginId":"ui-ux-design","skill":"ui-ux-design"})`.
 - Lead with the answer.
 - Report changes, where, undo steps, failed or unfinished checks and status (draft, scheduled, published here or verified live).
 - Build/review agent plugins: `load_agent_plugin({"pluginId":"how-tovu-works","skill":"build-agent-plugin"})` (coding agents: `../build-agent-plugin/SKILL.md`).
 
 ## Local access
-Settings → Privacy → Local access (all Desktop sites): both modes block foreign browser requests. Open checks local callers. Locked requires shell proof and an MCP bearer. Owner tools: `toolId:"settings.local_access.get"` / `toolId:"settings.local_access.set"`.
+Settings → Privacy → Local access (all Desktop sites): both modes block foreign browser requests. Open trusts same-machine callers after local checks. Locked requires shell proof and an MCP bearer. Owner tools: `toolId:"settings.local_access.get"` / `toolId:"settings.local_access.set"`.
 
 ## Routing
 | Request | Use |
@@ -38,7 +38,7 @@ Settings → Privacy → Local access (all Desktop sites): both modes block fore
 | Credential 401/403 | `authDiagnostic` from `custom_credential_verify` / `custom_credential_make_request` |
 | Desktop MCP 401/403 | Check URL and port in a native client. In Locked, use Local access's Copy MCP connection bearer to retry. 403 may be structural. |
 | External MCP expired | `external_mcp_reauth_prompt` |
-| Database warnings, drift or migrations | Load this plugin’s `database-health` skill. |
+| Database warnings, drift or migrations | Load the `database-health` skill from this plugin. |
 
 ## Pitfalls
 - Ask only when two readings lead to different lasting effects. Why: requested writes were re-asked.
