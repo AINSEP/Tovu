@@ -5,19 +5,16 @@
  * The executor itself pauses the slow-run notice while a card waits.
  */
 import { randomUUID } from "node:crypto";
-import type { ToolExecutionContext, ToolExecutionOptions } from "@jini-ai/core";
+import type { ToolExecutionContext } from "@jini-ai/core";
 import { createAgentExecutor, type CreateAgentExecutorOptions, type RunLifecycle } from "@jini-ai/daemon";
 import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
 import { createSurfaceExchangeStore, SURFACE_EXCHANGE_ID_PARAM, type SurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
 import { notConfirmedResult, requireHumanConfirm } from "@jini-ai/daemon/surface-exchanges/human-confirm";
-import { createSiteAgentPermissionApprovals } from "../../website/src/assistant/personal-connected-tool-approval.ts";
-import type { RunAgentPayload } from "@jini-ai/protocol";
+import { createCliCardApprovals } from "../../website/src/assistant/cli-approval-cards.ts";
 import { buildConfirmationSurface } from "@jini-ai/ui/mcp-ui/surfaces";
 
 import { DesktopIpcRefusal } from "./desktop-ipc-failure.ts";
 
-type CardContext = ToolExecutionContext & ToolExecutionOptions;
-type Surfaces = { surfaceExchanges: SurfaceExchangeStore };
 type CardRender = Parameters<typeof requireHumanConfirm>[0]["render"];
 type SurfaceAnswer = { toolName: string; params: Record<string, unknown> };
 
@@ -43,31 +40,17 @@ function approvalPorts(
   { surfaces, principal, lifecycle }: { surfaces: SurfaceExchangeStore; principal: ToolExecutionContext["principal"]; lifecycle: Pick<RunLifecycle, "emit"> },
   _optional = {},
 ): Pick<CreateAgentExecutorOptions, "personalToolApproval" | "nativeDeleteApproval"> {
-  return createSiteAgentPermissionApprovals<CardContext, Surfaces>({
-    surfaceExchanges: { surfaceExchanges: surfaces },
-    contextFor: ({ runId, signal }) => {
-      const toolUseId = randomUUID();
-      return { executionId: toolUseId, principal, run: { id: runId }, input: {}, signal,
-        emitSurface: async (emission) => {
-          await lifecycle.emit({ runId, input: { event: "agent", data: { ...emission.payload, type: emission.channel, toolUseId } as RunAgentPayload } });
-        } };
+  return createCliCardApprovals({
+    newId: randomUUID,
+    principalFor: () => principal,
+    emit: ({ runId, data }) => lifecycle.emit({ runId, input: { event: "agent", data } }),
+    ask: async ({ context, spec }) => {
+      const outcome = await requireHumanConfirm({ ctx: context, surfaces: { surfaceExchanges: surfaces }, spec, render: renderCard,
+        // The delete grant is a site permission; here the card's answer is the operator's own.
+        requireDeleteGrant: async () => {},
+      }, context.emitSurface ? { emitSurface: context.emitSurface } : {});
+      return outcome.confirmed ? { confirmed: true } : { confirmed: false, result: notConfirmedResult(outcome) };
     },
-    humanConfirm: { ask: async ({ context, surfaceExchanges, spec }) => {
-      const { id: runId } = context.run;
-      const toolUseId = context.executionId;
-      const emit = (data: RunAgentPayload) => lifecycle.emit({ runId, input: { event: "agent", data } });
-      // The chat places a card under the tool call it belongs to.
-      await emit({ type: "tool_use", id: toolUseId, name: spec.toolId, input: {} });
-      try {
-        const outcome = await requireHumanConfirm({ ctx: context, surfaces: surfaceExchanges, spec, render: renderCard,
-          // The delete grant is a site permission; here the card's answer is the operator's own.
-          requireDeleteGrant: async () => {},
-        }, context.emitSurface ? { emitSurface: context.emitSurface } : {});
-        return outcome.confirmed ? { confirmed: true } : { confirmed: false, result: notConfirmedResult(outcome) };
-      } finally {
-        await emit({ type: "tool_result", toolUseId, content: "Approval request reviewed." });
-      }
-    } },
   });
 }
 
