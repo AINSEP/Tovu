@@ -74,11 +74,12 @@ test('complete production catalog classifies every reader and exercises every sc
   t.diagnostic(counts);
   // Exercise the host event directory and local theme planner with valid inputs as well as the generic target checks.
   const hostReads = [
-    { domain: 'stale-pages', id: 'analytics_list_stale_pages', input: { days: 90 } },
     { domain: 'integration-events', id: 'integrations_list_events', input: { query: 'post' } },
     { domain: 'theme-set-active', id: 'theme_plan_bundle', input: { themeId: 'studio' } },
   ] as const;
-  for (const { domain, id, input } of hostReads) {
+  const analytics = { domain: 'stale-pages', id: 'analytics_list_stale_pages', input: { days: 90 } };
+  assert.ok(Object.hasOwn(ACTIVE_SITE_READ_DOMAINS, analytics.domain), 'Recent traffic is local to the active site');
+  for (const { domain, id, input } of [...hostReads, analytics]) {
     assert.equal(byTool.get(id), domain);
     assert.ok(reads.some(tool => tool.descriptor.id === id), `${id} is a read`);
     const before = f.audits.length;
