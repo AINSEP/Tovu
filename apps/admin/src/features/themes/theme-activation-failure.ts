@@ -1,3 +1,4 @@
+import { themeRequestError } from "./theme-request-error";
 import { decodeApiError } from "@jini-ai/protocol";
 import type { Translate } from "@jini-ai/core/text";
 
@@ -37,7 +38,7 @@ export function themeActivationFailure(
   _optional: Record<string, never> = {},
 ): string {
   const message = serverExplanation({ error })
-    ?? (error instanceof Error && error.message.length > 0 ? error.message : t(fallbackKey));
+    ?? themeRequestError({ error, key: fallbackKey, t });
   const reference = apiErrorIdOf({ error });
   if (!reference || message.includes(reference)) return message;
   // Same plain-English shape the Sites import notice uses; not a dictionary key on purpose, so a

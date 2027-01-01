@@ -11,6 +11,7 @@ import { createDictionaryTranslator } from '@jini-ai/core/text';
 export const THEMES_DICT: Record<string, Record<string, string>> = {
   es: {
     "Expand preview for {id}": "Ampliar vista previa de {id}",
+    "No details were returned. Check your connection to the site.": "No se recibieron detalles. Comprueba tu conexión con el sitio.",
     "preview reload failed": "No se pudo recargar la vista previa",
     "failed to load themes": "No se pudieron cargar los temas",
     "failed to rescan themes": "No se pudieron volver a escanear los temas",
@@ -208,6 +209,7 @@ export const THEMES_DICT: Record<string, Record<string, string>> = {
   },
   id: {
     "Expand preview for {id}": "Perbesar pratinjau {id}",
+    "No details were returned. Check your connection to the site.": "Tidak ada rincian. Periksa koneksi Anda ke situs.",
     "preview reload failed": "Gagal memuat ulang pratinjau",
     "failed to load themes": "Gagal memuat tema",
     "failed to rescan themes": "Gagal memindai ulang tema",
@@ -405,6 +407,7 @@ export const THEMES_DICT: Record<string, Record<string, string>> = {
   },
   de: {
     "Expand preview for {id}": "Vorschau für {id} vergrößern",
+    "No details were returned. Check your connection to the site.": "Es wurden keine Details übermittelt. Prüfe die Verbindung zur Website.",
     "preview reload failed": "Vorschau konnte nicht neu geladen werden",
     "failed to load themes": "Themes konnten nicht geladen werden",
     "failed to rescan themes": "Themes konnten nicht erneut eingelesen werden",
@@ -603,6 +606,7 @@ export const THEMES_DICT: Record<string, Record<string, string>> = {
   },
   "zh-CN": {
     "Expand preview for {id}": "放大 {id} 的预览",
+    "No details were returned. Check your connection to the site.": "未收到详细信息。请检查与网站的连接。",
     "preview reload failed": "重新加载预览失败",
     "failed to load themes": "加载主题失败",
     "failed to rescan themes": "重新扫描主题失败",
@@ -794,6 +798,7 @@ export const THEMES_DICT: Record<string, Record<string, string>> = {
   },
   "zh-TW": {
     "Expand preview for {id}": "放大 {id} 的預覽",
+    "No details were returned. Check your connection to the site.": "未收到詳細資訊。請檢查與網站的連線。",
     "preview reload failed": "重新載入預覽失敗",
     "failed to load themes": "載入佈景主題失敗",
     "failed to rescan themes": "重新掃描佈景主題失敗",
@@ -989,6 +994,7 @@ export const THEMES_DICT: Record<string, Record<string, string>> = {
   },
   "pt-BR": {
     "Expand preview for {id}": "Ampliar prévia de {id}",
+    "No details were returned. Check your connection to the site.": "Nenhum detalhe foi recebido. Verifique sua conexão com o site.",
     "preview reload failed": "Não foi possível recarregar a prévia",
     "failed to load themes": "Não foi possível carregar os temas",
     "failed to rescan themes": "Não foi possível verificar os temas novamente",
@@ -1186,6 +1192,7 @@ export const THEMES_DICT: Record<string, Record<string, string>> = {
   },
   ru: {
     "Expand preview for {id}": "Увеличить предпросмотр {id}",
+    "No details were returned. Check your connection to the site.": "Подробности не получены. Проверьте подключение к сайту.",
     "preview reload failed": "Не удалось перезагрузить предпросмотр",
     "failed to load themes": "Не удалось загрузить темы",
     "failed to rescan themes": "Не удалось повторно просканировать темы",
@@ -1383,6 +1390,7 @@ export const THEMES_DICT: Record<string, Record<string, string>> = {
   },
   fa: {
     "Expand preview for {id}": "بزرگ‌نمایی پیش‌نمایش {id}",
+    "No details were returned. Check your connection to the site.": "جزئیاتی دریافت نشد. اتصال به سایت را بررسی کنید.",
     "preview reload failed": "بارگیری مجدد پیش‌نمایش ناموفق بود",
     "failed to load themes": "بارگیری پوسته‌ها ناموفق بود",
     "failed to rescan themes": "پویش مجدد پوسته‌ها ناموفق بود",
@@ -1581,6 +1589,7 @@ export const THEMES_DICT: Record<string, Record<string, string>> = {
   },
   ar: {
     "Expand preview for {id}": "تكبير معاينة {id}",
+    "No details were returned. Check your connection to the site.": "لم تصل أي تفاصيل. تحقق من اتصالك بالموقع.",
     "preview reload failed": "تعذرت إعادة تحميل المعاينة",
     "failed to load themes": "تعذر تحميل القوالب",
     "failed to rescan themes": "تعذرت إعادة فحص القوالب",
@@ -1778,6 +1787,7 @@ export const THEMES_DICT: Record<string, Record<string, string>> = {
   },
   ja: {
     "Expand preview for {id}": "{id} のプレビューを拡大",
+    "No details were returned. Check your connection to the site.": "詳細情報がありません。サイトへの接続を確認してください。",
     "preview reload failed": "プレビューを再読み込みできませんでした",
     "failed to load themes": "テーマを読み込めませんでした",
     "failed to rescan themes": "テーマを再スキャンできませんでした",
@@ -1974,6 +1984,7 @@ export const THEMES_DICT: Record<string, Record<string, string>> = {
   },
   ko: {
     "Expand preview for {id}": "{id} 미리보기 확대",
+    "No details were returned. Check your connection to the site.": "세부 정보가 없습니다. 사이트 연결을 확인하세요.",
     "preview reload failed": "미리보기를 다시 불러오지 못했습니다",
     "failed to load themes": "테마를 불러오지 못했습니다",
     "failed to rescan themes": "테마를 다시 검색하지 못했습니다",
@@ -2170,6 +2181,7 @@ export const THEMES_DICT: Record<string, Record<string, string>> = {
   },
   pl: {
     "Expand preview for {id}": "Powiększ podgląd {id}",
+    "No details were returned. Check your connection to the site.": "Nie otrzymano szczegółów. Sprawdź połączenie z witryną.",
     "preview reload failed": "Nie udało się ponownie wczytać podglądu",
     "failed to load themes": "Nie udało się wczytać motywów",
     "failed to rescan themes": "Nie udało się ponownie przeskanować motywów",
@@ -2367,6 +2379,7 @@ export const THEMES_DICT: Record<string, Record<string, string>> = {
   },
   hu: {
     "Expand preview for {id}": "{id} előnézetének nagyítása",
+    "No details were returned. Check your connection to the site.": "Nem érkeztek részletek. Ellenőrizze a kapcsolatot a webhellyel.",
     "preview reload failed": "Az előnézet újratöltése sikertelen",
     "failed to load themes": "A témák betöltése sikertelen",
     "failed to rescan themes": "A témák újbóli keresése sikertelen",
@@ -2564,6 +2577,7 @@ export const THEMES_DICT: Record<string, Record<string, string>> = {
   },
   fr: {
     "Expand preview for {id}": "Agrandir l’aperçu de {id}",
+    "No details were returned. Check your connection to the site.": "Aucun détail reçu. Vérifiez votre connexion au site.",
     "preview reload failed": "Impossible de recharger l’aperçu",
     "failed to load themes": "Impossible de charger les thèmes",
     "failed to rescan themes": "Impossible de rechercher à nouveau les thèmes",
@@ -2761,6 +2775,7 @@ export const THEMES_DICT: Record<string, Record<string, string>> = {
   },
   uk: {
     "Expand preview for {id}": "Збільшити попередній перегляд {id}",
+    "No details were returned. Check your connection to the site.": "Подробиць не отримано. Перевірте підключення до сайту.",
     "preview reload failed": "Не вдалося перезавантажити попередній перегляд",
     "failed to load themes": "Не вдалося завантажити теми",
     "failed to rescan themes": "Не вдалося повторно просканувати теми",
@@ -2958,6 +2973,7 @@ export const THEMES_DICT: Record<string, Record<string, string>> = {
   },
   tr: {
     "Expand preview for {id}": "{id} önizlemesini büyüt",
+    "No details were returned. Check your connection to the site.": "Ayrıntı alınamadı. Site bağlantınızı kontrol edin.",
     "preview reload failed": "Önizleme yeniden yüklenemedi",
     "failed to load themes": "Temalar yüklenemedi",
     "failed to rescan themes": "Temalar yeniden taranamadı",
@@ -3155,6 +3171,7 @@ export const THEMES_DICT: Record<string, Record<string, string>> = {
   },
   th: {
     "Expand preview for {id}": "ขยายตัวอย่างของ {id}",
+    "No details were returned. Check your connection to the site.": "ไม่ได้รับรายละเอียด โปรดตรวจสอบการเชื่อมต่อกับเว็บไซต์",
     "preview reload failed": "โหลดตัวอย่างใหม่ไม่สำเร็จ",
     "failed to load themes": "โหลดธีมไม่สำเร็จ",
     "failed to rescan themes": "สแกนธีมใหม่ไม่สำเร็จ",
@@ -3351,6 +3368,7 @@ export const THEMES_DICT: Record<string, Record<string, string>> = {
   },
   it: {
     "Expand preview for {id}": "Ingrandisci l’anteprima di {id}",
+    "No details were returned. Check your connection to the site.": "Nessun dettaglio ricevuto. Controlla la connessione al sito.",
     "preview reload failed": "Impossibile ricaricare l’anteprima",
     "failed to load themes": "Impossibile caricare i temi",
     "failed to rescan themes": "Impossibile eseguire nuovamente la scansione dei temi",
@@ -3549,6 +3567,7 @@ export const THEMES_DICT: Record<string, Record<string, string>> = {
   },
   hi: {
     "Expand preview for {id}": "{id} का पूर्वावलोकन बड़ा करें",
+    "No details were returned. Check your connection to the site.": "कोई विवरण नहीं मिला। साइट से अपना कनेक्शन जाँचें।",
     "preview reload failed": "पूर्वावलोकन दोबारा लोड नहीं हो सका",
     "failed to load themes": "थीम लोड नहीं हो सकीं",
     "failed to rescan themes": "थीम दोबारा स्कैन नहीं हो सकीं",
@@ -3746,6 +3765,7 @@ export const THEMES_DICT: Record<string, Record<string, string>> = {
   },
   ur: {
     "Expand preview for {id}": "{id} کا پیش منظر بڑا کریں",
+    "No details were returned. Check your connection to the site.": "کوئی تفصیل نہیں ملی۔ سائٹ سے اپنا کنکشن چیک کریں۔",
     "preview reload failed": "پیش منظر دوبارہ لوڈ نہیں ہو سکا",
     "failed to load themes": "تھیمز لوڈ نہیں ہو سکیں",
     "failed to rescan themes": "تھیمز دوبارہ اسکین نہیں ہو سکیں",
@@ -3943,6 +3963,7 @@ export const THEMES_DICT: Record<string, Record<string, string>> = {
   },
   bn: {
     "Expand preview for {id}": "{id}-এর প্রিভিউ বড় করুন",
+    "No details were returned. Check your connection to the site.": "কোনো বিবরণ পাওয়া যায়নি। সাইটের সঙ্গে সংযোগ পরীক্ষা করুন।",
     "preview reload failed": "প্রিভিউ আবার লোড করা যায়নি",
     "failed to load themes": "থিমগুলো লোড করা যায়নি",
     "failed to rescan themes": "থিমগুলো আবার স্ক্যান করা যায়নি",

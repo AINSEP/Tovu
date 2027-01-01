@@ -5,7 +5,7 @@ import type { NodeViewProps } from "@tiptap/react";
 
 import type { AdminWidget } from "@jini-ai/admin/screens/widgets/api/widgets-api.types";
 import { widgetsApi } from "../features/widgets/widgets-host-ports";
-import { describeApiError } from "./admin-http/request";
+import { describeWidgetError } from "./widget-request-error";
 import type { MediaEditDialogValue } from "@jini-ai/admin/shell/components/MediaEditDialog/MediaEditDialog.hooks";
 import type { WidgetPickerDialog } from "../components/WidgetPickerDialog/WidgetPickerDialog";
 import { initialPlacementDraft, placementContentAttr, supportsPlacementContent, type PlacementContentDraft } from "@jini-ai/admin/shell/lib/widget-embed-placement-content";
@@ -223,7 +223,7 @@ function changeDialogController(
         changeInstance({ newWidgetEntryId: created.id });
       } catch (e) {
         // eslint-disable-next-line no-alert -- this controller has no other error surface for the failed create.
-        window.alert(describeApiError({ e, fallback: "failed to create widget" }));
+        window.alert(describeWidgetError({ e, fallback: "failed to create widget" }));
       }
     },
     onCancel: close,

@@ -76,8 +76,8 @@ export const registerAdminPageGetRoute: ContentRouteRegistrar = ({ errors, app, 
  * (separate writer of html rows, first write births the row, `pages.edit_html` authorization history);
  * the host binds the permission, the starter skeleton, the per-Page store factory and its error classes.
  */
-export const registerAdminPageUpdateHtmlRoute: ContentRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
-  const updateHtmlDeps = {
+export function pageHtmlUpdateDeps(deps: ContentRouteDeps) {
+  return {
     ...adminRoutePortsWithoutEntityType({ deps }),
     editHtmlPermission: PAGES_EDIT_HTML_PERMISSION,
     defaultPageSkeleton: DEFAULT_PAGE_SKELETON,
@@ -90,8 +90,11 @@ export const registerAdminPageUpdateHtmlRoute: ContentRouteRegistrar = ({ errors
     isPageNotFound: ({ err }: { err: unknown }) => err instanceof PageNotFoundError,
     isPageConcurrentEdit: ({ err }: { err: unknown }) => err instanceof PageConcurrentEditError,
   };
+}
+
+export const registerAdminPageUpdateHtmlRoute: ContentRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
   mountAdminJsonRoute(
-    { errors, app, spec: pageUpdateHtmlRoute, deps: updateHtmlDeps },
+    { errors, app, spec: pageUpdateHtmlRoute, deps: pageHtmlUpdateDeps(deps) },
     { bodyParsers: [rejectOversizedJsonBody({ maxBytes: CONTENT_ENTRY_MAX_BODY_BYTES })], authorization: "guarded", failure: { operation: "routes/pages/update-html", code: "INTERNAL_ERROR" } },
   );
 };

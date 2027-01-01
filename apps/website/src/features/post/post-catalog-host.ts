@@ -36,11 +36,17 @@ function requireUpdateVersion({ tool }: { tool: AgentToolDefinition }, _optional
   }
   return {
     ...tool,
+    description: tool.description.replace("A supplied body replaces the entire rich-text document.", "With region, send a doc containing only the replacement block. Without region, bodyJson replaces the entire document."),
+    usageNotes: "Read the post version first. Use region=list on content_read.content_post for handles and send one replacement block with its handle and expectedVersion.",
     inputSchema: {
       ...schema,
       required: [...new Set([...schema.required, "expectedVersion"])],
       properties: {
         ...properties.value,
+        region: {
+          type: "string", pattern: "^block-[1-9][0-9]*$",
+          description: "Post block handle from content_read.content_post with region=list. Send a one-block bodyJson.",
+        },
         expectedVersion: { ...version.value, description: "The version read with content_post_get before editing. On conflict, read again and compare the affected content before trying another save." },
       },
     },
