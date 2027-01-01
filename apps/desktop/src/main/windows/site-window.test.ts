@@ -6,6 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createShutdownTracker } from "@jini-ai/desktop-host/shutdown";
 import type { QuitPhase } from "@jini-ai/desktop-host/shutdown";
+import { createChildEntries } from "@jini-ai/sidecar/supervisor";
 
 import { handleSiteWindowClosed, openSiteWindow, retainsSiteOnClose } from "./site-window.ts";
 import type { SiteWindow, SiteWindowEntry, SiteWindowPorts, SiteWindowServer } from "./site-window.ts";
@@ -379,4 +380,17 @@ test("refused acquire opens no window on that partition", async () => {
   assert.equal(retained.stops, 0);
   assert.deepEqual(h.log, []);
   assert.equal(h.openSites.get("/b")?.window, undefined);
+});
+
+test("closing a window is not reported as a crash by the real supervisor", async () => {
+  const unexpected: string[] = [];
+  const openSites = createChildEntries<SiteWindowEntry<FakeServer & { onExit?: (required: { listener: (exit: never) => void }) => void }, FakeWindow>>({ onUnexpectedExit: ({ key }) => unexpected.push(key) });
+  let exited = (_exit: never) => {};
+  const server = Object.assign(fakeServer(9, async () => exited({ code: null, signal: "SIGTERM" } as never)), { onExit: ({ listener }: { listener: typeof exited }) => { exited = listener; } });
+  const { ports } = harness({ openSites, startSiteBackend: async () => ({ server, partition: "p" }), platform: "linux" });
+  const window = await openSiteWindow({ siteDir: "/sites/a", ctx: CTX, ports });
+  window.closed!();
+  await flush();
+  assert.equal(server.stops, 1);
+  assert.deepEqual(unexpected, []);
 });
