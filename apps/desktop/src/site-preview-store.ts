@@ -46,7 +46,8 @@ const PREVIEW_EXTENSION = ".png";
  *
  * Deliberately not re-exported from `desktop-auth.ts`: that module's export is a session-partition
  * string (`persist:tovu-site-<digest>`), not the digest, and parsing the digest back out of it
- * would couple this file to that string's shape.
+ * would couple this file to that string's shape. `site-folder-keys.test.ts` pins both values, and why
+ * `desktop-agent-service.ts`'s `siteScopeKey` differs.
  *
  * @complexity O(n) in the path length.
  */
