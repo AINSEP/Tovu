@@ -204,6 +204,12 @@ function agUiContextRef({ run, principalId }: { run: AgUiRunInput; principalId: 
     ...(run.secretRedacted ? { secretRedacted: true } : {}) });
 }
 
+/** The daemon context after the shared credential redactor, and whether THIS turn held a credential. */
+function guardedAgUiContext(required: Parameters<typeof agUiContextRef>[0], optional: Parameters<typeof agUiContextRef>[1] = {}): { contextRef: string; secretRedacted: unknown } {
+  const contextRef = redactAdminRunContextRef({ contextRef: agUiContextRef(required, optional) });
+  return { contextRef, secretRedacted: (JSON.parse(contextRef) as { secretRedacted?: unknown }).secretRedacted };
+}
+
 type AgUiRouteDeps = Pick<RouteDeps, "tracker" | "observability" | "chatRunLedger" | "workspaceId" | "getEffective" | "settingsRepo" | "assistantSettingsReady">
   & Pick<Parameters<typeof assistantRunAcceptancePorts>[0]["deps"], "assistantDaemonDemand">;
 
@@ -220,8 +226,7 @@ async function handleDurableAgUiRun(
   { approvals }: { approvals?: AdminAgUiApprovals } = {},
 ): Promise<void> {
   const principalId = getAuthedPrincipal(res).id;
-  const contextRef = redactAdminRunContextRef({ contextRef: agUiContextRef({ run, principalId }, { identity }) });
-  const { secretRedacted } = JSON.parse(contextRef) as { secretRedacted?: boolean };
+  const { contextRef, secretRedacted } = guardedAgUiContext({ run, principalId }, { identity });
   if (await shouldBlockCredentialMessage({ detected: secretRedacted, deps })) {
     res.status(422).json(CREDENTIAL_MESSAGE_BLOCKED);
     return;
@@ -456,7 +461,7 @@ async function startDaemonRun(
   const startUpstream = await fetchAgentDaemon({ req, res }, {
     path: "/api/runs",
     method: "POST",
-    body: { contextRef: agUiContextRef({ run, principalId }), agentId: run.agentId },
+    body: { contextRef: guardedAgUiContext({ run, principalId }).contextRef, agentId: run.agentId },
     ...daemon,
   });
   if (!startUpstream) return { ok: false }; // fetchAgentDaemon already wrote a 503/502.
@@ -559,7 +564,7 @@ async function handleAgUiRun(req: Request, res: Response, deps: AgUiRouteDeps, {
   }
   const durable = resolveDurableStart({ body, res, deps }, {});
   if (durable) return handleDurableAgUiRun({ req, res, run, identity: durable.identity, ports: durable.ports, deps }, approvals ? { approvals } : {});
-  if (await shouldBlockCredentialMessage({ detected: run.secretRedacted, deps })) {
+  if (await shouldBlockCredentialMessage({ detected: guardedAgUiContext({ run, principalId: getAuthedPrincipal(res).id }).secretRedacted, deps })) {
     res.status(422).json(CREDENTIAL_MESSAGE_BLOCKED);
     return;
   }

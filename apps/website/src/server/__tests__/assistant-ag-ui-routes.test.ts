@@ -3,6 +3,7 @@ import { createRouteIncidentReporter } from "./helpers/route-incident-reporter.j
 import "../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import { createTracker } from "@jini-ai/observability/node";
 import assert from "node:assert/strict";
+import { CREDENTIAL_MESSAGE_BLOCKED, CREDENTIAL_MESSAGE_POLICY } from "@tovu/contracts/credential-message-policy";
 import { EventEmitter, once } from "node:events";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -452,6 +453,29 @@ test("AG-UI carries only a boolean redaction signal into the daemon context", as
   assert.equal(contextRef.secretRedacted, true);
   assert.equal(contextRef.prompt, "## user\nConnect [token removed]");
   assert.equal(contextRef.userPrompt, "Connect [token removed]");
+});
+
+test("AG-UI removes a site key before the daemon call, and refuses it when blocking is on", async (t) => {
+  const tail = "aB0_-".repeat(6);
+  let block = false;
+  const { baseUrl, cookie } = await bootAgUi(t, undefined, (deps) => {
+    const getEffective = deps.getEffective;
+    deps.getEffective = async (required) => required.key === CREDENTIAL_MESSAGE_POLICY.key ? { value: block } as Awaited<ReturnType<typeof getEffective>> : getEffective(required);
+  });
+  const send = () => fetch(`${baseUrl}/api/admin/v1/assistant/ag-ui-run`, {
+    method: "POST", headers: { "content-type": "application/json", cookie },
+    body: JSON.stringify({ messages: [{ role: "user", content: `Use tovu_ak_0123456789ab.${tail}` }] }),
+  });
+  const sent = await send();
+  assert.equal(sent.status, 200); await sent.text();
+  const starts = () => recorded.filter(r => r.method === "POST" && r.url === "/api/runs");
+  assert.equal(starts().length, 1);
+  assert.equal(starts()[0]!.body.includes(tail), false);
+  block = true;
+  const refused = await send();
+  assert.equal(refused.status, 422);
+  assert.deepEqual(await refused.json(), CREDENTIAL_MESSAGE_BLOCKED);
+  assert.equal(starts().length, 1, "a refused turn never reaches the daemon");
 });
 
 test("full round trip: daemon frames -> real AG-UI SSE events, including the interruption sequence", async (t) => {

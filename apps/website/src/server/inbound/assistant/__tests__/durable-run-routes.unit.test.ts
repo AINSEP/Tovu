@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Express, Request, Response, NextFunction } from "express";
 import type { DurableRun, DurableRunStore } from "@jini-ai/chat/server/durable-runs";
+import { CREDENTIAL_MESSAGE_BLOCKED } from "@tovu/contracts/credential-message-policy";
 import { registerCredentialRunIntake, registerDurableToolGuard, registerDurableRunStartRoute } from "../durable-run-routes.js";
 import { UNKNOWN_MUTATION_ERROR } from "@jini-ai/chat/server/durable-runs";
 
@@ -414,5 +415,18 @@ test("delegated guard failures reach next(err) without execution or a response",
     assert.deepEqual(nextCalls, [[failure]]);
     assert.strictEqual(nextCalls[0]![0], failure);
     assert.deepEqual(out.sent, []);
+  }
+});
+
+test("a follow-up message is checked for a site key like a run start", async () => {
+  const key = "tovu_ak_0123456789ab." + "aB0_-".repeat(6);
+  for (const [text, blocked] of [[`Use ${key}`, true], ["Find my posts", false]] as const) {
+    const h = router(); const out = response(); let forwarded = false;
+    const deps = { workspaceId: "ws", settingsRepo: {} as never, getEffective: (async () => ({ value: true })) as never };
+    registerCredentialRunIntake({ app: h.app, deps }, {});
+    h.routes.get("/api/runs/:runId/messages")!({ body: { text } } as Request, out.res, (() => { forwarded = true; out.res.json({}); }) as NextFunction);
+    await out.done;
+    assert.equal(forwarded, !blocked);
+    assert.deepEqual(out.sent, blocked ? [{ status: 422, body: CREDENTIAL_MESSAGE_BLOCKED }] : [{ status: 200, body: {} }]);
   }
 });

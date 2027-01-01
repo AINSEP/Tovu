@@ -294,3 +294,14 @@ test("a conflicting reply ID fails the routine without deleting the accepted con
   assert.deepEqual(calls.deleted, []);
   assert.deepEqual(calls.watched, []);
 });
+
+test("a site key in the routine's prompt reaches neither the stored message nor the run", async () => {
+  const tail = "aB0_-".repeat(6);
+  const h = harness();
+  const handle = await h.handler(fire({ prompt: `Import with tovu_ak_0123456789ab.${tail}` }));
+  await handle.prepare!(h.row());
+  await handle.start!();
+  await handle.completion;
+  assert.equal(h.calls.appended[0]!.message.content, "Import with tovu_ak_0123456789ab.[token removed]");
+  assert.equal(JSON.stringify([h.calls.appended, h.calls.accepted]).includes(tail), false);
+});

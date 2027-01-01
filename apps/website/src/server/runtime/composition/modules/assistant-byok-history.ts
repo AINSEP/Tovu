@@ -1,6 +1,7 @@
 import { isRecord } from "@jini-ai/core";
 import { guardUserText } from "@jini-ai/chat/core";
 import type { ProviderChatMessage } from "@jini-ai/agent-runtime/providers/tool-turn";
+import { redactChatText } from "#src/assistant/credential-chat-intake";
 import { CREDENTIAL_PASTE_MODEL_NOTE } from "#src/assistant/credential-guidance";
 
 /** Bounds one BYOK turn's history the same way `assistant-transport.ts`'s `MAX_TRANSCRIPT_TURNS`
@@ -41,12 +42,25 @@ export function resolveMessages({ raw }: { raw: unknown }, _optional = {}): Prov
   return messages.reverse();
 }
 
+/** Whether the newest user message holds a credential, or the browser already removed one from it.
+ * Earlier messages never count, the same rule a Local CLI run start follows.
+ * @complexity O(n) entries scanned worst case, plus one redaction; no I/O. */
+export function currentTurnHasCredential({ raw }: { raw: unknown }, _optional = {}): boolean {
+  if (!Array.isArray(raw)) return false;
+  for (let index = raw.length - 1; index >= 0; index -= 1) {
+    const message = readByokHistoryMessage({ entry: raw[index] }, {});
+    if (message?.role !== "user") continue;
+    return message.secretRedacted === true || redactChatText({ text: message.content }).secretRedacted;
+  }
+  return false;
+}
+
 /** A user message is always redacted; only the current turn carries the credential-paste note. */
 function modelContent(
   { message: { role, content, secretRedacted }, currentUserTurn }: { message: NonNullable<ReturnType<typeof readByokHistoryMessage>>; currentUserTurn: boolean },
 ): string {
   if (role !== "user") return content;
   return guardUserText({ text: content }, {
-    modelNote: currentUserTurn ? CREDENTIAL_PASTE_MODEL_NOTE : "", secretRedacted: secretRedacted === true,
+    modelNote: currentUserTurn ? CREDENTIAL_PASTE_MODEL_NOTE : "", secretRedacted: secretRedacted === true, redactUserText: redactChatText,
   });
 }

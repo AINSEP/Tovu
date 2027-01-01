@@ -1,15 +1,21 @@
 import { CREDENTIAL_MESSAGE_POLICY } from "@tovu/contracts/credential-message-policy";
 import type { getEffective, SettingsRepoPort } from "@jini-ai/core/settings";
 import { readPickedFolders } from "./run-page-context.js";
-import { redactUserText } from "@jini-ai/chat/core";
+import { redactUserText, type RedactUserText } from "@jini-ai/chat/core";
 import { isNonArrayRecord } from "@jini-ai/core/records";
 import { TOVU_ERROR_REDACTION_OPTIONS } from "@tovu/contracts/secret-redaction";
 
-function redactChatText({ text }: { text: string }, _optional = {}) {
-  const masked = text.replace(TOVU_ERROR_REDACTION_OPTIONS.extraPatterns[0].regex, "[token removed]");
-  const result = redactUserText({ text: masked }, {});
-  return { text: result.text, secretRedacted: masked !== text || result.secretRedacted };
-}
+/**
+ * The one redactor for text a person typed into admin chat: the shared chat rules plus Tovu's own
+ * key shape. Every path that sends chat text to a model or stores it uses this, so they all agree.
+ * @complexity O(text length); pure and idempotent.
+ */
+export const redactChatText: RedactUserText = ({ text }, options = {}) => {
+  let siteKeys = 0;
+  const masked = text.replace(TOVU_ERROR_REDACTION_OPTIONS.extraPatterns[0].regex, () => { siteKeys += 1; return "[token removed]"; });
+  const result = redactUserText({ text: masked }, options);
+  return { text: result.text, secretRedacted: siteKeys > 0 || result.secretRedacted, count: siteKeys + result.count };
+};
 
 /** The chat client sends the whole message object beside the prompt, with its text as typed. */
 function redactEnvelopeUserMessage({ envelope }: { envelope: Record<string, unknown> }, _options = {}): unknown {
