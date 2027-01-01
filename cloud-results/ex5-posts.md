@@ -123,3 +123,5 @@ The −5 are `post-before-save`, `slug`, `rendering`, `PostAuthorFields` and `Po
 3. **`post-editor-route-key`:** stays in the host, or gets a Jini instance-owned version (an API change; tests first).
 4. **`field-label`** in the moved `PostAuthorFields` and `PostPublishingFields` is the host's shared class. Keep it, or switch it to `jini-field-label` with a style check.
 5. **Registry gate:** Tovu's lockfiles still pin the registry `0.7.3-next.2` artifacts. Merge this only with a linked Jini build, or after publishing artifacts that contain `./posts/PostAuthorFields`, `./posts/PostPublishingFields` and the merge-14 APIs.
+
+> Note, 2026-12-31: most of the raw command output this write-up points to was removed from the repository. Commit `cdcbfd286f` still has every file.

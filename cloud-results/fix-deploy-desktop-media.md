@@ -58,3 +58,5 @@ rebuilt after each Jini commit. 12 of 13 FIX items done; desktop FIX-1 left.
 
 - New cms changesets/baseline edits on both deploy and media; devops baseline edit on deploy (symbol removed). Union as in the review's MERGE-ORDER.
 - Deploy FIX-1 restores `registry.ts`, which the review notes also unblocks the theme byte-for-byte freeze question only partly (theme import-only edits unchanged here).
+
+> Note, 2026-12-31: most of the raw command output this write-up points to was removed from the repository. Commit `cdcbfd286f` still has every file.
