@@ -941,9 +941,18 @@ async function assertGeminiToolSchema(deputy: Deputy) {
   // The read-only companion now shares the delegated tool schema. Pin both variants.
   expect(declarations.map((d) => d.name)).toEqual(["search_tools", "describe_tool", "execute_delegated_tool", "execute_readonly_delegated_tool"]);
   const requiredFields = [["query"], ["id"], ["toolId"], ["toolId"]];
-  const propertyNames = [["limit", "query"], ["id"], ["input", "toolId"], ["input", "toolId"]];
+  const delegated = ["assistantApproval", "input", "operationId", "toolId"];
+  const propertyNames = [["limit", "max_results", "query"], ["id", "name", "toolId", "tool_id"], delegated, delegated];
   declarations.forEach((decl, i) => {
-    expect(decl.parameters).toMatchObject({ type: "object", required: requiredFields[i] });
+    if (decl.name === "describe_tool") {
+      // The canonical id and each supported alias have their own required branch.
+      expect(decl.parameters).toMatchObject({
+        type: "object",
+        anyOf: [requiredFields[i], ["toolId"], ["tool_id"], ["name"]].map(required => ({ required })),
+      });
+    } else {
+      expect(decl.parameters).toMatchObject({ type: "object", required: requiredFields[i] });
+    }
     const properties = (decl.parameters as { properties: Record<string, { type?: string }> }).properties;
     expect(Object.keys(properties).sort()).toEqual(propertyNames[i]);
     expect(properties[requiredFields[i]![0]!]?.type).toBe("string");
