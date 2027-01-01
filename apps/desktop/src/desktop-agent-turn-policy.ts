@@ -57,6 +57,10 @@ function turnOverlay(
   return resuming ? `${overlay}\n${desktopContext({ addressee })}` : overlay;
 }
 
+function cliSettings(setting: boolean | AssistantCliPermissions | undefined) {
+  return typeof setting === "object" ? setting : assistantCliPermissions({ enabled: setting ?? true });
+}
+
 /** Re-read owner policy for the selected provider before resolving its login environment. */
 export async function resolveDesktopTurnAccess(
   { agentId, addressee, hostEnv, hostSignals, readFullCliAccess, readLoginShellEnvironment, getDef = getAgentDef }: TurnReaders & {
@@ -71,7 +75,7 @@ export async function resolveDesktopTurnAccess(
   const owner = { isOwner: true, env: hostEnv };
   let setting: boolean | AssistantCliPermissions | undefined = false;
   if (resolveFullCliAccess(owner, { hostSignals })) setting = await readFullCliAccess?.({ addressee }, {});
-  const settings = typeof setting === "object" ? setting : assistantCliPermissions({ enabled: setting ?? true });
+  const settings = cliSettings(setting);
   const { enabled, capabilities } = resolveAssistantCliPermissions({ ...owner, settings, agentId }, { hostSignals });
   const nativeToolAccess = Object.values(capabilities).some(Boolean);
   const def = getDef({ id: agentId });
