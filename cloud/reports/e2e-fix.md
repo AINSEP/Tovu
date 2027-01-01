@@ -147,3 +147,5 @@ Mutation check: I ran the same test file against the pre-fix guard (`7c83209a`'s
 - **Cleanup:** the scratch `TMPDIR` holds no `tovu-*` sites after the list run.
 
 E2E-FIX-2 DONE
+
+> Note, 2026-12-31: most of the raw command output this write-up points to was removed from the repository. Commit `cdcbfd286f` still has every file.

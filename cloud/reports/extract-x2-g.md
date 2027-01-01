@@ -178,3 +178,5 @@ Jini `ebc1e0c5` with Tovu at the commit holding this report on `cloud/extract-s1
 No test or server processes left running.
 
 EXTRACT-X2-G DONE
+
+> Note, 2026-12-31: most of the raw command output this write-up points to was removed from the repository. Commit `cdcbfd286f` still has every file.

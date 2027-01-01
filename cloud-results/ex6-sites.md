@@ -143,3 +143,5 @@ Each moved feature got a Jini `## Wiring` section that links `docs/decisions/DR-
 - `packages/ui/src/features/site-card/README.md`
 
 On the Tovu side, `apps/admin/src/features/webmcp/README.md` now notes where the dictionary lives.
+
+> Note, 2026-12-31: most of the raw command output this write-up points to was removed from the repository. Commit `cdcbfd286f` still has every file.

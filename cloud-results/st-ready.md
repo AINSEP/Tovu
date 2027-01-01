@@ -161,3 +161,5 @@ policy exists yet, no route, CLI or approval was added, and `pruneDatabaseCopies
 ## Commits
 - Jini `codex/st-ready-jini`: `997cad080` ST-5 · `8c4ff50dc` ST-4 + ST-14 walk · `908ff341b` gate fix + api baseline · `cb39fcf38` gate outputs + mutation rerun · `793328b79` XP snapshot output · (this report copy)
 - Tovu `codex/st-ready-tovu`: `7418cf4a5` ST-14 · `b68efb79c8` gate outputs · (this report)
+
+> Note, 2026-12-31: most of the raw command output this write-up points to was removed from the repository. Commit `cdcbfd286f` still has every file.

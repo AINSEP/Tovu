@@ -334,6 +334,7 @@ test("C9 after a new attempt's first watch is replaced, its cancel still goes to
   await until(() => opens === 2, "the successor watch is live");
   held.resolve();
   await until(() => attemptsEnded === 1, "the first watch cleans up under a live successor");
+  assert.equal(finalizer.activeCount(), 1, "the launched attempt still has a live successor");
   await ledger.durable!.cancel({ runId: attempt, reason: "user" }, {});
   assert.equal(await finalizer.recover({ messageId: "answer", trigger: "browser" }, {}), "finalized");
   // F1: the attempt was launched on the current daemon, but the first watch's cleanup forgot that.
@@ -381,6 +382,7 @@ for (const [style, reject] of [
     await until(() => finalizer.activeCount() === 0, "the failed watch ends");
     assert.equal(message.runStatus, "running");
     assert.equal(settles, 3);
+    assert.equal(error.mock.calls[0]?.arguments[0], `[assistant-run-finalizer] watching run ${RUN} failed`);
     assert.equal(error.mock.callCount(), 1);
   });
 }

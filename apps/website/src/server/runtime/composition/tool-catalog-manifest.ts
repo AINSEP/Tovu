@@ -1,6 +1,6 @@
 import { installAdminParityTools } from "./tool-catalog-admin.js";
 import { redactedTovuError } from "@tovu/contracts/diagnostics-redaction";
-import { postUpdateSearch } from "#src/contracts/core/tool-metadata/index";
+import { installPostTools } from "./post-tool-contributor.js";
 import { listToolSiteTrash } from "./modules/sites.js";
 import { processBuildRelease } from "./build-release.js";
 import { composePublishDestination } from "./publish-destination.js";
@@ -129,7 +129,6 @@ import { bindApprovalPreconditions } from "./approval-preconditions.js";
 import { contributePublishBackstopTools } from "./publish-backstop-tools.js";
 import { contributePublishContentTools } from "#src/features/publish-content/tool-registrations";
 import { installFirstPartyPublishContentTypes } from "./publish-content-manifest.js";
-import { contributePostTools } from "#src/features/post/tool-registrations";
 import { contributePostAutosaveTools } from "./post-autosave-tools.js";
 import { contributePostDuplicateHandlers } from "@jini-ai/cms/posts/post-tool-duplicate";
 import { POST_TOOL_HOST } from "#src/features/post/post-tool-policy";
@@ -472,17 +471,6 @@ function installSitesListTools({ contributions }: { contributions: AssistantTool
   const sitesList = contributeSitesListTools();
   contributions.contributors.register({ contribution: { ...sitesList,
     build: (deps: AssistantToolRegistryDeps) => sitesList.build({ ...deps, listTrashForTools: () => listToolSiteTrash({ deps }) }, undefined),
-  } });
-}
-
-function installPostTools({ contributions }: { contributions: AssistantToolContributions }, _optional = {}): void {
-  const post = contributePostTools();
-  contributions.contributors.register({ contribution: { ...post, build: (deps, surfaces) =>
-    post.build(deps, surfaces).map(registration => {
-      const { descriptor } = registration;
-      if (descriptor.id !== "content_post_update") return registration;
-      return { ...registration, descriptor: { ...descriptor, metadata: { ...descriptor.metadata, search: postUpdateSearch } } };
-    }),
   } });
 }
 

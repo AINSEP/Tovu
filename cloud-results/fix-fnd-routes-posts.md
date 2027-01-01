@@ -85,3 +85,5 @@ Jini `packages/core/src/contracts/server/__tests__/json-route.test.ts` (cases ad
 - Jini `codex/ex5-posts-jini` → `7192070b`
 - Tovu `codex/ex5-posts-tovu` → `cffdfb293`
 - Tovu `codex/ex5-fnd-routes-tovu` → this report commit (on top of `65cf618ef`)
+
+> Note, 2026-12-31: most of the raw command output this write-up points to was removed from the repository. Commit `cdcbfd286f` still has every file.

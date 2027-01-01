@@ -208,3 +208,5 @@ This was an unattended cloud run (Opus coordinator, 9 subagent batches). It cont
   - **`PostEditor.dom.characterization`:** the notice-handle selector also matches `.jini-post-notice`, and there are 49 class-only snapshot changes.
   - **The 3 import-media-entity host tests** bind `sha256` in their deps.
 - **Registry:** Tovu still pins published `0.7.3-next.*` artifacts. Merge only with a linked Jini build, or after publishing artifacts that carry the new `admin`/`cms` subpaths.
+
+> Note, 2026-12-31: most of the raw command output this write-up points to was removed from the repository. Commit `cdcbfd286f` still has every file.
