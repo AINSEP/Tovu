@@ -1,4 +1,5 @@
-/** Tovu agent definition lookup, native timer port, CLI run approvals and user-facing refusal wording. */
+/** Tovu agent definition lookup, native timer port and user-facing refusal wording. */
+// The daemon reaches CLI run approvals through this entry, so it never loads the broad assistant barrel.
 export { createSiteAgentPermissionApprovals } from "./personal-connected-tool-approval.js";
 import { AGENT_DEFS } from "@jini-ai/agent-runtime";
 import { agentCarriesOwnMemory as carriesMemory, agentAcceptsHostMintedSessionId as acceptsSessionId,

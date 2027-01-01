@@ -103,7 +103,8 @@ const SITE_KEY_STATUS_BYTE_DELTA = -7;
 const REWORDED_COMMAND_BYTE_DELTAS = {
   assistant_admin_screen_link: 26, // also finds panels by field label
   identity_policy_create: 26, // points signed-in chat to the approval tool
-  pages_write_html: 552 + 125, // rich text conversion, keeping media embeds, previewing saves nothing
+  pages_write_html: 552 + 125, // rich text conversion and keeping media embeds
+  // (the added 125 in this and the next rows: previewing saves nothing)
   pages_write_region: 263 + 125, // keeping media embeds; previewing saves nothing
   pages_move_region: 125, // previewing saves nothing
   content_post_update: -245 + 125, // requires expectedVersion; previewing saves nothing
