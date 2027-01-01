@@ -938,9 +938,10 @@ async function assertGeminiToolSchema(deputy: Deputy) {
   // through `execute_delegated_tool` instead. Pinned to the exact set rather than a loose bound,
   // because "3 tools go out" is now the property worth protecting: a regression that quietly
   // reintroduced the full catalog would restore ~119 KB per message and would otherwise pass.
-  expect(declarations.map((d) => d.name)).toEqual(["search_tools", "describe_tool", "execute_delegated_tool"]);
-  const requiredFields = [["query"], ["id"], ["toolId"]];
-  const propertyNames = [["limit", "query"], ["id"], ["input", "toolId"]];
+  // The read-only companion now shares the delegated tool schema. Pin both variants.
+  expect(declarations.map((d) => d.name)).toEqual(["search_tools", "describe_tool", "execute_delegated_tool", "execute_readonly_delegated_tool"]);
+  const requiredFields = [["query"], ["id"], ["toolId"], ["toolId"]];
+  const propertyNames = [["limit", "query"], ["id"], ["input", "toolId"], ["input", "toolId"]];
   declarations.forEach((decl, i) => {
     expect(decl.parameters).toMatchObject({ type: "object", required: requiredFields[i] });
     const properties = (decl.parameters as { properties: Record<string, { type?: string }> }).properties;
@@ -948,6 +949,7 @@ async function assertGeminiToolSchema(deputy: Deputy) {
     expect(properties[requiredFields[i]![0]!]?.type).toBe("string");
   });
   expect((declarations[2]!.parameters as { properties: { input: { type: string } } }).properties.input.type).toBe("object");
+  expect((declarations[3]!.parameters as { properties: { input: { type: string } } }).properties.input.type).toBe("object");
 
   const violations: SchemaViolation[] = [];
   declarations.forEach((decl, i) => {
