@@ -34,16 +34,15 @@ export function createDeclaredContentTypePorts(
   return {
     findByKey: (params) => repo.findByKey(params),
     async register(input) {
-      const deps: ContentTypeWriteServiceDeps = {
-        repo,
-        clock,
-        ids,
-        authorize: async () => ({ allowed: true, reason: "declared by an enabled plugin" }),
-        indexProvisioner,
-        outbox: toContentTypeOutbox({ outbox, clock, idGen: ids, workspaceId: input.workspaceId }),
-      };
       const result = await registerContentType({
-        deps,
+        deps: {
+          repo,
+          clock,
+          ids,
+          authorize: async () => ({ allowed: true, reason: "declared by an enabled plugin" }),
+          indexProvisioner,
+          outbox: toContentTypeOutbox({ outbox, clock, idGen: ids, workspaceId: input.workspaceId }),
+        },
         input: { ...input, principalKind: "system" },
       });
       return result.ok ? { ok: true } : { ok: false, error: result.error };

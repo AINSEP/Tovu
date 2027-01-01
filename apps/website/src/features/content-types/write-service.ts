@@ -15,9 +15,9 @@ import {
 import { RESERVED_SEGMENTS } from "@jini-ai/cms/routing/site/reserved-paths";
 
 /** Bind Tovu's route vocabulary to the shared, authorization-first write owner. O(1). */
-export function registerContentType(required: RegisterContentTypeRequired, _optional: Record<string, never> = {}) {
+export const registerContentType = (required: RegisterContentTypeRequired, _optional: Record<string, never> = {}) => {
   return registerSharedContentType({ ...required, deps: { ...required.deps, reservedKeys: RESERVED_SEGMENTS } });
-}
+};
 
 /** Bind the identical route policy for assistant writes. O(t) for the fixed tool catalog. */
 export function buildContentTypesRegistrations(required: ContentTypesToolDeps, _optional: Record<string, never> = {}) {

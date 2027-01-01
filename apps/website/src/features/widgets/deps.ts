@@ -106,6 +106,22 @@ export const READ_ONLY_WIDGET_POST_WRITES: WidgetPostWrites = {
   restorePostForward: async () => refuseReadOnlyPostWrite(),
 };
 
+// The widget service has already bound the workspace outbox. Preserve its request intact.
+type EntryUpdate = WidgetHostPorts["entries"]["updateEntry"];
+function validateBlockUpdates(write: EntryUpdate): EntryUpdate {
+  return async (request, options) => {
+    const { input, deps } = request;
+    if (input.fieldsJson) {
+      const current = await deps.entryRepo.findById({ workspaceId: input.workspaceId, id: input.id });
+      if (current?.type === "widget" && current.slug.startsWith(BLOCK_PREFIX)) {
+        const { config } = parseWidgetInstancePayload({ fieldsJson: input.fieldsJson });
+        blockHtml(config.mode === "html" ? config.html : undefined);
+      }
+    }
+    return write(request, options);
+  };
+}
+
 /**
  * Binds A6's host operations to their existing owners. Post writes capture the full host repo;
  * the Jini read view must never be spread into a replacement for its prototype methods.
@@ -117,17 +133,7 @@ export function buildWidgetHostPorts(required: { postRepo?: PostRepoPort; postWr
   return {
     entries: {
       createEntry, importEntry, toEntryOutbox,
-      async updateEntry(request, options) {
-        const { input, deps } = request;
-        if (input.fieldsJson) {
-          const current = await deps.entryRepo.findById({ workspaceId: input.workspaceId, id: input.id });
-          if (current?.type === "widget" && current.slug.startsWith(BLOCK_PREFIX)) {
-            const { config } = parseWidgetInstancePayload({ fieldsJson: input.fieldsJson });
-            blockHtml(config.mode === "html" ? config.html : undefined);
-          }
-        }
-        return updateEntry(request, options);
-      },
+      updateEntry: validateBlockUpdates(updateEntry),
       isVersionConflict: (error) => error instanceof VersionConflictError,
     },
     contentTypes: {
