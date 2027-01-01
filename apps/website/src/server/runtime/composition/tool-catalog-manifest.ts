@@ -1,7 +1,5 @@
-import { cliKeyWriter } from "#src/assistant/cli-provider-keys";
 import { AGENT_DEFS } from "@jini-ai/agent-runtime";
 import { createCliProviderKeySaveAdapter } from "@jini-ai/agent-plugins/connect";
-import { contributeEventDirectory } from "#src/features/webhooks/event-directory";
 import { installAdminParityTools } from "./tool-catalog-admin.js";
 import { redactedTovuError } from "@tovu/contracts/diagnostics-redaction";
 import { postUpdateSearch } from "#src/contracts/core/tool-metadata/index";
@@ -89,7 +87,7 @@ import { contributePublishContentDisconnectTools } from "#src/features/publish-c
 import { contributeNamedPublishPeerTools } from "./named-publish-peer-tools.js";
 import { selectConnectedDestination } from "@jini-ai/cms/publish/content/peer-registry";
 import { contributeThemeSetPagePublishedTools, readPageTheme } from "#src/features/theme/index";
-import { registerDuplicateResourceHandler, listDuplicateResourceHandlers } from "#src/assistant/index";
+import { cliKeyWriter, registerDuplicateResourceHandler, listDuplicateResourceHandlers } from "#src/assistant/index";
 import { contributeAgentPluginConnectTools, contributeAgentPluginSearchTools } from "#src/features/agent-plugins/tool-registrations";
 import { contributeCommentsTools } from "#src/features/comments/tool-registrations";
 import { contributePermanentDeleteTools } from "#src/features/permanent-delete/tool-registrations";
@@ -154,7 +152,7 @@ import { contributeChangeSetsTools } from "#src/features/change-sets/tool-regist
 import { contributeWorkspaceTools } from "@jini-ai/cms/workspace/site/tool-registrations";
 import { contributeFormsTools, contributeFormsDuplicateHandlers } from "#src/features/forms/tool-registrations";
 import { contributeIdentityTools } from "#src/features/identity/tool-registrations";
-import { contributeWebhooksTools } from "#src/features/webhooks/tool-registrations";
+import { contributeEventDirectory, contributeWebhooksTools } from "#src/features/webhooks/tool-registrations";
 import { contributeMediaTools, contributeMediaViewImageTools, type MediaConversionPorts } from "#src/features/media/tool-registrations";
 import { contributeMediaDuplicateHandlers } from "@jini-ai/cms/media/site/duplicate-asset";
 import { UPLOAD_CAPS } from "@tovu/contracts/upload-limits";

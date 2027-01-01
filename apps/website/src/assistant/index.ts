@@ -137,3 +137,6 @@ export { createChatRunLedger, type ChatRunLedger, type RunSettlement } from "./p
 
 // Kernel-backed session-id store; memory-only composition uses the Jini factory directly.
 export { createSqliteAgentSessionStore } from "./persistence/agent-session-store.js";
+
+export { cliKeyWriter } from "./cli-provider-keys.js";
+export { createSiteAgentPermissionApprovals } from "./personal-connected-tool-approval.js";

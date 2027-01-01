@@ -2,7 +2,7 @@ import { requireInputRecord, requireNumber, requireObject, requireString, ToolIn
   type ToolDescriptor, type ToolExecutionContext, type ToolHandler } from "@jini-ai/core";
 import type { PagesHtmlDocumentStoreFactory } from "@jini-ai/core/contracts/site/page-html-store";
 import { adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/cms/core";
-import { PAGES_EDIT_HTML_PERMISSION } from "../pages/permissions.js";
+import { PAGES_EDIT_HTML_PERMISSION } from "../../contracts/core/page-html-permission.js";
 import { buildWidgetsDeps, type WidgetsRouteDeps } from "./deps.js";
 import { saveBlock, separateBlock, separateHtmlBlock } from "./reusable-blocks.js";
 

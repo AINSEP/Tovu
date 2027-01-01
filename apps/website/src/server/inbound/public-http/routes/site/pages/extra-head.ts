@@ -1,4 +1,4 @@
-import { withDescription } from "#src/features/seo/description";
+import { withDescription } from "#src/features/seo/index";
 import { createSeoPageHeadHook } from "@jini-ai/cms/seo/site/page-head-contributor";
 import type { PublicPostRecord as PostRecord } from "@jini-ai/cms/posts/post";
 import { postPublicPath, urlFor } from "#src/platform/routing/index";
