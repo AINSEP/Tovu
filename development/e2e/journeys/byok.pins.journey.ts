@@ -941,7 +941,7 @@ async function assertGeminiToolSchema(deputy: Deputy) {
   // The read-only companion now shares the delegated tool schema. Pin both variants.
   expect(declarations.map((d) => d.name)).toEqual(["search_tools", "describe_tool", "execute_delegated_tool", "execute_readonly_delegated_tool"]);
   const requiredFields = [["query"], ["id"], ["toolId"], ["toolId"]];
-  const delegated = ["assistantApproval", "input", "operationId", "toolId"];
+  const delegated = ["assistantApproval", "input", "toolId"];
   const propertyNames = [["limit", "max_results", "query"], ["id", "name", "toolId", "tool_id"], delegated, delegated];
   expect(declarations.map(({ parameters }) => {
     const schema = parameters as { properties: Record<string, unknown>; required: string[] };

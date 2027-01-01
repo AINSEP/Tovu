@@ -31,6 +31,15 @@ export function createBuiltinByokExecutor({ runProvider = runProviderToolTurn }:
  *  `max_tool_turns`; this route forwards that result as its terminal reason so chat can offer Continue. */
 const BYOK_MAX_TOOL_TURNS = 100;
 
+// The Google transport drops the lookup schema's alias alternatives. Publish the canonical
+// required id on that wire while leaving the command registry and its alias handling intact.
+function googleToolDeclarations(tools: AdminCommandSurface["providerTools"]): AdminCommandSurface["providerTools"] {
+  return tools.map(tool => {
+    if (tool.id !== "describe_tool" || !Array.isArray(tool.inputSchema?.anyOf)) return tool;
+    return { ...tool, inputSchema: { ...tool.inputSchema, required: ["id"] } };
+  });
+}
+
 export function byokProviderTurnOptions({ credential, system, messages, toolSurface, executeTool, abort, onEvent }: {
   credential: ResolvedProviderCredential; toolSurface: Pick<AdminCommandSurface, "providerTools">;
   abort: AbortController;
@@ -42,7 +51,7 @@ export function byokProviderTurnOptions({ credential, system, messages, toolSurf
             model: credential.model,
             system,
             messages,
-            tools: toolSurface.providerTools,
+            tools: credential.protocol === "google" ? googleToolDeclarations(toolSurface.providerTools) : toolSurface.providerTools,
             executeTool,
             // `error`-typed events get their OWN SSE event name, not folded into `agent` — mirrors the
             // daemon path's distinct `source.addEventListener("error", ...)` on the client
