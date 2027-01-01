@@ -1,3 +1,5 @@
+import type { JsonRouteSpec } from "@jini-ai/core/contracts/server";
+import { routingRepo, ownerRoutingView } from "#src/features/forms/notification-routing";
 import type { AdminJsonRoutePortDeps } from "@jini-ai/http-kit/admin/request-ports";
 import type { OperatorPrincipalRecord } from "#src/server/inbound/admin-http/dev-auth";
 import { mountJsonRoute, type JsonRoutePorts } from "@jini-ai/http-kit";
@@ -62,7 +64,7 @@ function formWriteDeps({ deps }: { deps: FormsRouteDeps }, _options: Record<stri
 }
 
 export const registerAdminFormsListRoute: FormsRouteRegistrar = ({ app, deps, errors }, _options = {}) => {
-  mountAdminJsonRoute({ app, errors, spec: formsListRoute, deps: { ...adminRoutePortDeps({ deps }), formDefinitionRepo: deps.formDefinitionRepo } }, adminRouteMountOptions({ operation: "routes/forms/list", authorization: "direct" }));
+  mountAdminJsonRoute({ app, errors, spec: ownerRoute(formsListRoute), deps: { ...adminRoutePortDeps({ deps }), formDefinitionRepo: routingRepo(deps.formDefinitionRepo) } }, adminRouteMountOptions({ operation: "routes/forms/list", authorization: "direct" }));
 };
 
 /** Reads `deps.authorize`'s decision itself (its own 403 copy), never the publishing-credential override. */
@@ -71,7 +73,7 @@ export const registerAdminFormsProvidersRoute: FormsRouteRegistrar = ({ app, dep
 };
 
 export const registerAdminFormsGetRoute: FormsRouteRegistrar = ({ app, deps, errors }, _options = {}) => {
-  mountAdminJsonRoute({ app, errors, spec: formsGetRoute, deps: { ...adminRoutePortDeps({ deps }), formDefinitionRepo: deps.formDefinitionRepo } }, adminRouteMountOptions({ operation: "routes/forms/get-by-id", authorization: "direct" }));
+  mountAdminJsonRoute({ app, errors, spec: ownerRoute(formsGetRoute), deps: { ...adminRoutePortDeps({ deps }), formDefinitionRepo: routingRepo(deps.formDefinitionRepo) } }, adminRouteMountOptions({ operation: "routes/forms/get-by-id", authorization: "direct" }));
 };
 
 /** Plain-words copy for the ordinary PUT's versioned refusals. */
@@ -83,7 +85,7 @@ const FORMS_VERSIONED_UPDATE_MESSAGES = {
 
 /** Guarded (`authorizeOrRespond`): a publishing credential answers from its grant. */
 export const registerAdminFormsUpdateRoute: FormsRouteRegistrar = ({ app, deps, errors }, _options = {}) => {
-  mountAdminJsonRoute({ app, errors, spec: formsUpdateRoute, deps: {
+  mountAdminJsonRoute({ app, errors, spec: ownerRoute(formsUpdateRoute), deps: {
     ...adminRoutePortDeps({ deps }),
     formDefinitionRepo: deps.formDefinitionRepo,
     outwardErrorMessage,
@@ -106,7 +108,7 @@ export const registerAdminFormsAuthoringRoute: FormsRouteRegistrar = ({ app, dep
 
 /** The command gateway authorizes `admin.forms.manage` inside the write, so the spec makes no `authorize` call. */
 export const registerAdminFormsCreateRoute: FormsRouteRegistrar = ({ app, deps, errors }, _options = {}) => {
-  mountAdminJsonRoute({ app, errors, spec: { ...formsCreateRoute, readHeaders: IDEMPOTENCY_HEADERS }, deps: {
+  mountAdminJsonRoute({ app, errors, spec: { ...ownerRoute(formsCreateRoute), readHeaders: IDEMPOTENCY_HEADERS }, deps: {
     ...adminRoutePortDeps({ deps }),
     outwardErrorMessage,
     createFormDefinition: ({ input }) => createFormDefinition({ deps: formWriteDeps({ deps }), input }),
@@ -192,4 +194,8 @@ export function createFormsAdminModule({ deps, errors }: { deps: FormsRouteDeps;
       registerAdminFormsPullSubmissionsRoute({ app, deps, errors });
     },
   };
+}
+
+function ownerRoute<I, O, D, C>(route: JsonRouteSpec<I, O, D, C>): JsonRouteSpec<I, O, D, C> {
+  return { ...route, handle: (args, options) => ownerRoutingView(() => route.handle(args, options)) };
 }

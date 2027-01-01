@@ -1,3 +1,4 @@
+import { protectUsedBlocks, type BlockSources } from "#src/features/widgets/block-trash";
 import { PLUGIN_ENTITY_TYPE } from "@jini-ai/cms/trash/site/adapters/plugin";
 import type { RemovePluginFn } from "@jini-ai/core/contracts/site/plugins-host";
 import { TRASH_RETENTION_DAYS } from "#src/server/runtime/composition/trash-retention";
@@ -14,6 +15,7 @@ import type { TrashAdapter } from "@jini-ai/cms/trash";
 import type { SqlitePostRepo } from "#src/features/post/index";
 
 interface ComposeTrashServiceRequired {
+  blockSources?: () => BlockSources;
   idGen: { newId: () => string };
   kernel: SiteStore["content"];
   trashRepo: SqliteTrashRepo;
@@ -31,7 +33,7 @@ export function composeTrashService(required: ComposeTrashServiceRequired, _opti
   // "marker + revision append", and `remove` is called from inside it (a nested one joins). Named (not inlined) because
   // the comments moderation service needs the SAME runner to wrap its own two writes.
   const trashTransaction = createContentDbTransactionRunner({ store: kernel });
-  const trash = attributeAssistantTrash({ trash: createTrashService({
+  const attributed = attributeAssistantTrash({ trash: createTrashService({
     repo: trashRepo,
     adapters: trashAdapters,
     idGen,
@@ -43,6 +45,7 @@ export function composeTrashService(required: ComposeTrashServiceRequired, _opti
   }, {
     retentionDays: TRASH_RETENTION_DAYS,
   }) });
+  const trash = required.blockSources ? protectUsedBlocks(attributed, required.blockSources) : attributed;
   // Folder moves before the Trash row is written; if that write throws, move the folder back.
   const removePlugin: RemovePluginFn = unhideIfRemoveThrows({ onRollbackError: reportDirectoryRollbackFailure, adapter: pluginTrashAdapter, remove: bindRemoveEntity({
     trash: trash,

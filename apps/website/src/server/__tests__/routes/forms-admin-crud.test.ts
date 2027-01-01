@@ -426,3 +426,29 @@ test("admin forms routes: behavior.spec.md §1.2 — an update patch omitting an
   const body = (await updateRes.json()) as { code: string };
   assert.equal(body.code, "FORMS_FIELD_VALIDATION_ERROR");
 });
+
+test("owner routing survives create, read and edit, and a referenced field cannot silently disappear", async t => {
+  const { app, deps } = buildTestApp();
+  const { baseUrl, cookie } = await bootAuthenticated(app, t);
+  const url = baseUrl + "/api/admin/v1/workspaces/" + deps.workspaceId + "/forms";
+  const headers = { cookie, "content-type": "application/json" };
+  const when = { match: "all", rules: [{ field: "topic", op: "equals", value: "sales" }] };
+  const notify = { enabled: true, recipients: ["office@example.org"], routes: [{ when, recipients: ["sales@example.org"] }] };
+  const created = await fetch(url, { method: "POST", headers, body: JSON.stringify({
+    name: "Contact", slug: "routed-contact", notify, fields: [{ id: "topic", type: "text", label: "Topic", required: true }],
+  }) });
+  assert.equal(created.status, 201, await created.clone().text());
+  const { data } = await created.json() as { data: { id: string; notify: unknown } };
+  assert.deepEqual(data.notify, notify);
+  const target = url + "/" + data.id;
+  const read = async () => (await (await fetch(target, { headers })).json() as { data: { notify: unknown } }).data.notify;
+  assert.deepEqual(await read(), notify);
+  const update = (body: unknown) => fetch(target, { method: "PUT", headers, body: JSON.stringify(body) });
+  const rejected = await update({ fields: [{ id: "other", type: "text", label: "Other", required: false }] });
+  assert.equal(rejected.status, 400, await rejected.clone().text());
+  assert.deepEqual(await read(), notify);
+  const edited = { ...notify, routes: [{ when, recipients: ["team@example.org"] }] };
+  const saved = await update({ notify: edited });
+  assert.equal(saved.status, 200, await saved.clone().text());
+  assert.deepEqual(await read(), edited);
+});

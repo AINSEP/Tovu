@@ -1,7 +1,7 @@
 import { FormFieldValidationError, type FieldDescriptor, type FormDefinitionRecord } from "@jini-ai/cms/forms";
 
 type Rule = { field: string; op: "equals" | "notEquals" | "empty" | "notEmpty"; value?: string };
-type Condition = { match: "all" | "any"; rules: Rule[] };
+export type Condition = { match: "all" | "any"; rules: Rule[] };
 const attribute = "data-show-when";
 
 function invalid(field: string): never {
@@ -18,6 +18,10 @@ function validRule(rule: Rule, ids: Set<string>) {
 function decode(raw: string, field: string, ids: Set<string>): Condition {
   let condition: Condition;
   try { condition = JSON.parse(raw); } catch { return invalid(field); }
+  return validateCondition(condition, field, ids);
+}
+
+export function validateCondition(condition: Condition, field: string, ids: Set<string>): Condition {
   if (!["all", "any"].includes(condition?.match)) return invalid(field);
   if (!Array.isArray(condition.rules) || !condition.rules.length) return invalid(field);
   if (!condition.rules.every(rule => validRule(rule, ids))) return invalid(field);
@@ -45,7 +49,7 @@ export function conditions(fields: readonly FieldDescriptor[]) {
 }
 
 // This pure predicate is sent to the browser too. Keep it independent of module state.
-function matches(condition: Condition, values: (id: string) => string[]) {
+export function matches(condition: Condition, values: (id: string) => string[]) {
   const results = condition.rules.map(rule => {
     const answers = values(rule.field);
     const empty = answers.every(value => !value.trim());
@@ -59,7 +63,7 @@ function matches(condition: Condition, values: (id: string) => string[]) {
   return condition.match === "all" ? results.every(Boolean) : results.some(Boolean);
 }
 
-function answers(value: unknown): string[] {
+export function answers(value: unknown): string[] {
   if (value == null || value === false) return [];
   if (value === true) return ["on"];
   return Array.isArray(value) ? value.map(String) : [String(value)];
