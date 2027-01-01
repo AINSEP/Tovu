@@ -1,4 +1,4 @@
-import { writeFile } from "node:fs/promises";
+import { writeFileAtomicAsync } from "@jini-ai/platform/fs";
 import path from "node:path";
 import type { ExportReport } from "@tovu/contracts/export-report";
 import { disabledServerRoutes, rewriteStaticServerActions } from "#src/platform/html/static-server-actions";
@@ -24,7 +24,7 @@ export async function disableServerForms({ report }: { report: ExportReport }, _
     const result = rewriteStaticServerActions({ route, report }, { exportedPages });
     succeeded.push(result.route);
     if (route === result.route) continue;
-    await writeFile(path.join(report.outputDir, route.outputFile), result.route.data);
+    await writeFileAtomicAsync({ filePath: path.join(report.outputDir, route.outputFile), content: result.route.data });
     disabled.push(...result.removed);
   }
   const formsFirst = [...disabled].sort((a, b) => Number(a.attribute !== "action") - Number(b.attribute !== "action"));

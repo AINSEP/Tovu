@@ -41,10 +41,25 @@ it("still publishes a notice when a write is refused because the assistant is un
 // A failed assistant start is latched until a restart, so "try loading them again" was wrong advice
 // and the route and code meant nothing to an owner. The server's approved words are what shows.
 it("shows the server's plain words and next step for a failed assistant start", async () => {
-  const words = { message: "The assistant keeps stopping while it starts.", action: "Restart the site.", step: "Start the assistant", cause: "The error ID identifies the server report." };
+  const words = { errorId: "ERR-0000-0000-0000-0000", message: "The assistant keeps stopping while it starts.", action: "Copy the error ID and report the problem.", step: "Start the assistant", cause: "The error ID identifies the server report." };
   respondWith({ status: 503, body: { error: words.message, action: words.action, code: "AGENT_DAEMON_KNOWN_FAILED", errorId: "ERR-0000-0000-0000-0000", details: { failure: words } } });
   await authenticatedAdminRequest({ path: "", method: "GET" }, { basePath: "/api/agents" }).catch(() => undefined);
   const failure = adminFailureChannel.getSnapshot();
   expect(failure).toMatchObject({ message: words.message, action: words.action, step: words.step });
   expect(failure?.copyText).not.toMatch(/AGENT_DAEMON|\/api\/agents/);
+});
+
+it("reports one failed start incident across repeated polls without suggesting a restart", async () => {
+  const words = { errorId: "ERR-0000-0000-0000-0000", message: "The assistant keeps stopping while it starts.", action: "Copy the error ID and report the problem.", step: "Start the assistant", cause: "The error ID identifies the server report." };
+  const notify = vi.fn();
+  const unsubscribe = adminFailureChannel.subscribe(notify);
+  try {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      respondWith({ status: 503, body: { error: words.message, action: words.action, code: "AGENT_DAEMON_KNOWN_FAILED", errorId: "ERR-0000-0000-0000-0000", details: { failure: words } } });
+      await expect(authenticatedAdminRequest({ path: "", method: "GET" }, { basePath: "/api/agents" })).rejects.toBeInstanceOf(ApiError);
+    }
+    expect(adminFailureChannel.getSnapshot()).toMatchObject({ message: words.message, action: words.action });
+    expect(adminFailureChannel.getSnapshot()?.copyText).not.toMatch(/restart/i);
+    expect(notify).toHaveBeenCalledTimes(1);
+  } finally { unsubscribe(); }
 });

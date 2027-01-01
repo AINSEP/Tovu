@@ -252,11 +252,11 @@ test.after(async () => {
   if (built) await new Promise<void>((resolve) => built.daemon.close(() => resolve()));
 });
 
-const PORT_CONFLICT_DETAILS = { failure: {
+const portConflictDetails = (errorId: string) => ({ failure: { errorId,
   message: "The assistant could not start because another program is using its connection.",
   action: "Close any other copy of Tovu. If the problem continues, report the error ID.",
   step: "Start the assistant", cause: "The error ID identifies the server report.",
-} };
+} });
 
 test("GET /api/runs is proxied to the daemon instead of 404ing at Tovu's own router", async (t) => {
   const { baseUrl, cookie } = await bootProxy(t);
@@ -676,7 +676,7 @@ test("a known-failed daemon short-circuits every proxied route to an immediate 5
     action: "Close any other copy of Tovu. If the problem continues, report the error ID.",
     code: "AGENT_DAEMON_KNOWN_FAILED",
     reasonCode: "daemon-port-conflict",
-    details: PORT_CONFLICT_DETAILS,
+    details: portConflictDetails(errorId),
   });
   assert.equal(
     recorded.length,
@@ -724,20 +724,20 @@ test("a known-failed daemon short-circuits run start and chat activation to the 
   const cookie = await loginAsOwner(baseUrl);
   recordAssistantDaemonFailure({ reasonCode: "agent daemon could not bind 127.0.0.1:4319 — address already in use" });
   t.after(() => clearAssistantDaemonFailure());
-  const expected = {
-    error: "The assistant could not start because another program is using its connection.",
-    action: "Close any other copy of Tovu. If the problem continues, report the error ID.",
-    code: "AGENT_DAEMON_KNOWN_FAILED",
-    reasonCode: "daemon-port-conflict",
-    details: PORT_CONFLICT_DETAILS,
-  };
-
   const start = await fetch(`${baseUrl}/api/runs`, {
     method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ agentId: "claude", contextRef: "{}" }),
   });
   assert.equal(start.status, 503);
   const { errorId, ...body } = await start.json();
   assert.match(errorId, /^ERR-/);
+  const expected = {
+    error: "The assistant could not start because another program is using its connection.",
+    action: "Close any other copy of Tovu. If the problem continues, report the error ID.",
+    code: "AGENT_DAEMON_KNOWN_FAILED",
+    reasonCode: "daemon-port-conflict",
+    details: portConflictDetails(errorId),
+  };
+
   assert.deepEqual(body, expected);
 
   const activate = await fetch(`${baseUrl}/api/frontend-sessions/activate`, { method: "POST", headers: { cookie } });
@@ -766,7 +766,7 @@ test("a known-failed daemon short-circuits the dedicated attachment-upload proxy
     action: "Close any other copy of Tovu. If the problem continues, report the error ID.",
     code: "AGENT_DAEMON_KNOWN_FAILED",
     reasonCode: "daemon-port-conflict",
-    details: PORT_CONFLICT_DETAILS,
+    details: portConflictDetails(errorId),
   });
   assert.equal(recorded.length, 0);
 });
@@ -876,7 +876,7 @@ test("a known-failed daemon also short-circuits the tool catalog routes to 503, 
     action: "Close any other copy of Tovu. If the problem continues, report the error ID.",
     code: "AGENT_DAEMON_KNOWN_FAILED",
     reasonCode: "daemon-port-conflict",
-    details: PORT_CONFLICT_DETAILS,
+    details: portConflictDetails(errorId),
   });
   assert.equal(recorded.length, 0, "the stand-in daemon is healthy and would have answered — reaching it means the short-circuit didn't fire");
 });

@@ -1,8 +1,11 @@
 // @unrun: authored 2026-10-04 by an agent, NEVER EXECUTED; selectors and flows unverified.
-import type { APIRequestContext, Browser, BrowserContext } from "@playwright/test";
+import { MIN_FORM_SUBMISSION_AGE_MS } from "@jini-ai/cms/forms";
+import { setTimeout as delay } from "node:timers/promises";
+import type { APIRequestContext, Browser, BrowserContext, Page } from "@playwright/test";
 import { createJourneyContentCleanup, type JourneyContentCleanup } from "../support/journey-content-cleanup.js";
 
-import { BASELINE_TIME, PUBLIC_URL, WS_API, createPublishedPageWithHtml, expect, narrowListForBaseline, test, uniq, uniqSlug } from "./_fixtures.js";
+import { PUBLIC_URL, test } from "../support/bug-pin-fixtures.js";
+import { BASELINE_TIME, WS_API, createPublishedPageWithHtml, expect, narrowListForBaseline, uniq, uniqSlug } from "./_fixtures.js";
 
 let cleanup: JourneyContentCleanup;
 test.beforeEach(async ({ page, request }) => {
@@ -17,12 +20,11 @@ test.afterEach(async () => { await cleanup.cleanup({}); });
  *
  * Public, no-login submission is INTENDED (owner, 2026-10-04): a form on a public page must accept
  * strangers. So the stress cases here are the abuse ones: honeypot spam, the per-(IP, form) rate
- * limit (5 / 60 s, burst 0, `@jini-ai/cms/forms/site/rate-limit-profile`), a spoofed X-Forwarded-For not
- * resetting it, double submit, oversized and unknown fields, markup in answers, and an anonymous
- * caller never reading submissions back.
+ * limit, a spoofed X-Forwarded-For not resetting it, double submit, oversized and unknown
+ * fields, markup in answers, and an anonymous caller never reading submissions back.
  *
- * Every test uses its OWN form, because the rate limiter keys on (source IP, form id) and every
- * request in this suite comes from the same loopback IP.
+ * Admission counts five attempts per source across forms. The pin fixture gives each test
+ * an isolated site state and fresh counters. Keep the same source for all attempts in a test.
  *
  * Public markup comes from `apps/website/src/features/forms/html-render.ts`; the submit route is
  * `server/inbound/public-http/routes/site/forms-submit.ts` (JSON for fetch callers, a 303 PRG for a
@@ -73,6 +75,15 @@ async function visitorContext(browser: Browser): Promise<BrowserContext> {
   return browser.newContext({ storageState: { cookies: [], origins: [] }, baseURL: PUBLIC_URL });
 }
 
+/** The server refuses a form submitted less than one second after it was issued.
+ * Start the real admission interval once the form is rendered, alongside filling the fields. */
+async function visitForm(visitor: Page, path: string, slug: string) {
+  await visitor.goto(path);
+  const form = visitor.locator(`form[data-tovu-form="${slug}"]`);
+  await expect(form).toBeVisible();
+  return { form, eligible: delay(MIN_FORM_SUBMISSION_AGE_MS) };
+}
+
 function submitJson(request: APIRequestContext, slug: string, data: Record<string, unknown>, headers: Record<string, string> = {}) {
   return request.post(`${PUBLIC_URL}/forms/${slug}/submit`, { data, headers: { accept: "application/json", ...headers }, maxRedirects: 0 });
 }
@@ -98,13 +109,13 @@ function registerFormLifecycle() {
     const pagePath = await embedForm(request, slug);
     const visitor = await visitorContext(browser);
     const v = await visitor.newPage();
-    await v.goto(pagePath);
-    const form = v.locator(`form[data-tovu-form="${slug}"]`);
+    const { form, eligible } = await visitForm(v, pagePath, slug);
     await expect(form).toBeVisible();
     await form.getByLabel("Your email").fill("visitor@example.test");
     await form.getByLabel("Message").fill("Hello from a stranger");
+    await eligible;
     await form.getByRole("button", { name: "Send" }).click();
-    await expect(v.locator(`[data-tovu-form-success][data-form-slug="${slug}"]`)).toHaveText("Thanks — your message has been sent.");
+    await expect(v.locator(`[data-jini-form-success][data-form-slug="${slug}"]`)).toHaveText("Thanks — your message has been sent.");
     await expect(v.locator(`[data-tovu-form-error][data-form-slug="${slug}"]`)).toBeHidden();
     await visitor.close();
 
@@ -145,14 +156,14 @@ function registerSpamAndRateLimits() {
     const pagePath = await embedForm(request, slug);
     const visitor = await visitorContext(browser);
     const v = await visitor.newPage();
-    await v.goto(pagePath);
-    const form = v.locator(`form[data-tovu-form="${slug}"]`);
+    const { form, eligible } = await visitForm(v, pagePath, slug);
     await form.getByLabel("Email").fill("bot@example.test");
     await form.getByLabel("Message").fill("cheap pills");
     // A bot fills every input it finds, including the hidden one a human never sees.
     await form.locator('input[name="_hp"]').evaluate((el: HTMLInputElement) => (el.value = "http://spam.example"));
+    await eligible;
     await form.getByRole("button", { name: "Send" }).click();
-    await expect(v.locator(`[data-tovu-form-success][data-form-slug="${slug}"]`)).toBeVisible();
+    await expect(v.locator(`[data-jini-form-success][data-form-slug="${slug}"]`)).toBeVisible();
     await visitor.close();
     expect(await listSubmissions(request, slug), "a honeypot hit must be discarded").toEqual([]);
   });
@@ -167,7 +178,7 @@ function registerSpamAndRateLimits() {
       if (i === 5) {
         const body = await res.json();
         expect(body.code).toBe("FORMS_RATE_LIMIT_EXCEEDED");
-        expect(body.details.retryAfterSeconds).toBeGreaterThan(0);
+        expect(Number(res.headers()["retry-after"])).toBeGreaterThan(0);
       }
     }
     expect(statuses).toEqual([201, 201, 201, 201, 201, 429]);
@@ -192,13 +203,13 @@ function registerBrowserSubmissionGuards() {
     for (let i = 0; i < 5; i++) await submitJson(request, slug, { email: `u${i}@example.test`, message: "m" });
     const visitor = await visitorContext(browser);
     const v = await visitor.newPage();
-    await v.goto(pagePath);
-    const form = v.locator(`form[data-tovu-form="${slug}"]`);
+    const { form, eligible } = await visitForm(v, pagePath, slug);
     await form.getByLabel("Email").fill("late@example.test");
     await form.getByLabel("Message").fill("one too many");
+    await eligible;
     await form.getByRole("button", { name: "Send" }).click();
     await expect(v.locator(`[data-tovu-form-error][data-form-slug="${slug}"]`)).toBeVisible();
-    await expect(v.locator(`[data-tovu-form-success][data-form-slug="${slug}"]`)).toBeHidden();
+    await expect(v.locator(`[data-jini-form-success][data-form-slug="${slug}"]`)).toBeHidden();
     await visitor.close();
   });
 
@@ -208,12 +219,12 @@ function registerBrowserSubmissionGuards() {
     const pagePath = await embedForm(request, slug);
     const visitor = await visitorContext(browser);
     const v = await visitor.newPage();
-    await v.goto(pagePath);
-    const form = v.locator(`form[data-tovu-form="${slug}"]`);
+    const { form, eligible } = await visitForm(v, pagePath, slug);
     await form.getByLabel("Email").fill("double@example.test");
     await form.getByLabel("Message").fill("only once please");
+    await eligible;
     await form.getByRole("button", { name: "Send" }).dblclick();
-    await expect(v.locator(`[data-tovu-form-success][data-form-slug="${slug}"]`)).toBeVisible();
+    await expect(v.locator(`[data-jini-form-success][data-form-slug="${slug}"]`)).toBeVisible();
     await visitor.close();
     expect(await listSubmissions(request, slug), "a double click must not store the same message twice").toHaveLength(1);
   });

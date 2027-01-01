@@ -425,8 +425,64 @@ test("provider-only edits preserve vault identity, envelope and hints without de
   assert.equal(after?.tokenLength, before?.tokenLength);
   assert.equal(after?.last4, before?.last4);
   assert.equal(after?.revision, before!.revision + 1);
-  assert.equal(view.masked, "••••1234");
-  assert.deepEqual(await resolveSiteAssistantApiKey({ deps: deps, input: scope }), { apiKey: "provider-move-key-1234", provider: "openai", baseUrl: null, model: "second-model" });
+  assert.equal(view.isSet, false);
+  assert.equal(view.masked, null);
+});
+
+const OPENAI_ADDRESS = "https://api.openai.com/v1";
+
+test("a saved key and address are not used after the provider changes, and come back on switching back", async () => {
+  const { deps, repo } = makeDeps();
+  const scope = { workspaceId: WORKSPACE };
+  const saved = { apiKey: "invented-first-key-0001", provider: "anthropic", baseUrl: "https://gateway.example.test", model: "m1" };
+  await setSiteAssistantCredential(deps, { ...scope, ...saved });
+  const before = await repo.findByWorkspaceId(WORKSPACE);
+  const moved = await setSiteAssistantCredential(deps, { ...scope, provider: "openai" });
+  assert.equal(moved.isSet, false);
+  assert.equal(moved.masked, null);
+  assert.equal(moved.tokenHint, null);
+  assert.equal(moved.baseUrl, OPENAI_ADDRESS);
+  assert.equal(moved.savedKeyFor, "anthropic (gateway.example.test)");
+  assert.equal(await resolveSiteAssistantApiKey({ deps, input: scope }), null);
+  assert.deepEqual((await repo.findByWorkspaceId(WORKSPACE))?.sealed, before?.sealed);
+  await setSiteAssistantCredential(deps, { ...scope, model: "m2" });
+  assert.equal(await resolveSiteAssistantApiKey({ deps, input: scope }), null);
+  const back = await setSiteAssistantCredential(deps, { ...scope, provider: "anthropic" });
+  assert.equal(back.isSet, true);
+  assert.equal(back.savedKeyFor, undefined);
+  assert.deepEqual(await resolveSiteAssistantApiKey({ deps, input: scope }), { ...saved, model: "m2" });
+});
+
+test("a saved key is not used after only the address changes", async () => {
+  const { deps } = makeDeps();
+  const scope = { workspaceId: WORKSPACE };
+  await setSiteAssistantCredential(deps, { ...scope, apiKey: "invented-first-key-0002", provider: "openai" });
+  const moved = await setSiteAssistantCredential(deps, { ...scope, baseUrl: "https://other.example.test" });
+  assert.equal(moved.isSet, false);
+  assert.equal(moved.savedKeyFor, "OpenAI");
+  assert.equal(await resolveSiteAssistantApiKey({ deps, input: scope }), null);
+});
+
+test("a saved key stays when the provider and address are the same", async () => {
+  const { deps } = makeDeps();
+  const scope = { workspaceId: WORKSPACE };
+  await setSiteAssistantCredential(deps, { ...scope, apiKey: "invented-first-key-0003", provider: "openai" });
+  const same = await setSiteAssistantCredential(deps, { ...scope, provider: "openai", baseUrl: `${OPENAI_ADDRESS}/`, model: "m2" });
+  assert.equal(same.isSet, true);
+  assert.equal((await resolveSiteAssistantApiKey({ deps, input: scope }))?.apiKey, "invented-first-key-0003");
+});
+
+test("a new key saved with a provider change belongs to the new provider and drops the old address", async () => {
+  const { deps } = makeDeps();
+  const scope = { workspaceId: WORKSPACE };
+  await setSiteAssistantCredential(deps, { ...scope, apiKey: "invented-first-key-0004", provider: "anthropic", baseUrl: "https://gateway.example.test" });
+  await setSiteAssistantCredential(deps, { ...scope, provider: "openai" });
+  const view = await setSiteAssistantCredential(deps, { ...scope, apiKey: "invented-second-key-0005" });
+  assert.equal(view.isSet, true);
+  assert.deepEqual(await resolveSiteAssistantApiKey({ deps, input: scope }),
+    { apiKey: "invented-second-key-0005", provider: "openai", baseUrl: OPENAI_ADDRESS, model: null });
+  const together = await setSiteAssistantCredential(deps, { ...scope, apiKey: "invented-third-key-0006", provider: "google" });
+  assert.equal(together.baseUrl, null);
 });
 
 test("public readiness performs one singleton read and at most one open for each outcome", async t => {

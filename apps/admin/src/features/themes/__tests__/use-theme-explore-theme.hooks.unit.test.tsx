@@ -41,7 +41,7 @@ describe("Explore theme resolution", () => {
   it("names a non-Error lookup rejection with a generic message", async () => {
     const port = { getPresentation: vi.fn().mockRejectedValue("offline") };
     const { result } = renderHook(() => useThemeExploreTheme({ themeId: "" }, { port }));
-    await waitFor(() => expect(result.current).toEqual({ themeId: null, loading: false, error: "failed to load themes" }));
+    await waitFor(() => expect(result.current).toEqual({ themeId: null, loading: false, error: "The theme list did not load. No details were returned. Check your connection to the site." }));
   });
 
   it("ignores a fallback lookup that fails after an explicit theme was selected", async () => {

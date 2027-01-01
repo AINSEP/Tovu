@@ -56,18 +56,9 @@ test.describe("Bug pin: byok-azure-path", () => {
  * pins the good (discovery) behavior; block 2 pins the asymmetry and the opaque failure text,
  * flagged explicitly as a gap worth knowing about, NOT fixed here.
  *
- * **A separate, generic bug this file's Azure scenario happens to make maximally visible**:
- * `ExecutionTab`'s model-discovery `useEffect` re-fires on every `config.byok.baseUrl`
- * change with no debounce (`ExecutionTab.tsx`'s dep array includes `config.byok.baseUrl`
- * directly). Every OTHER preset ships a pre-filled default `baseUrl`, so an operator rarely
- * types one from scratch; Azure's preset baseUrl is `''` (`DEFAULT_PROVIDER_PRESETS`'s
- * `azure-openai` entry), which FORCES the operator to type the whole endpoint by hand,
- * firing one `/assistant/execution/models` POST per keystroke — measured live at 30+ requests
- * typing a 38-character URL. Harmless for Azure specifically (the request never leaves this
- * server — see above), but the same effect fires for every other protocol too, where a typed
- * `baseUrl` edit with an already-saved API key present WOULD spam the real provider on every
- * keystroke. That's a real, separately-reportable finding beyond this file's Azure scope;
- * `describe` block 4 asserts settled discovery once per edit as an expected failure until fixed.
+ * Azure starts with a blank endpoint, so it exercises the entire edit. Check the request
+ * count before and after Enter to catch both premature discovery and a missing final request.
+ * The discovery-count test intercepts the endpoint and checks the complete submitted URL.
  *
  * Runs against this file's own hermetic two-server harness (`../playwright.admin.config.ts`),
  * never a shared dev server. One login per `test()` for the `request`-fixture blocks
@@ -104,7 +95,7 @@ async function gotoByok(page: Page): Promise<void> {
   // button, `data-testid="settings-dialog-nav-<tab.id>"`), not by landing on it. Without
   // this click the BYOK tab below is not mounted yet and the spec times out.
   await page.getByTestId("settings-dialog-nav-execution").click();
-  await page.getByRole("tab", { name: "BYOK" }).click();
+  await page.getByRole("tab", { name: "API key", exact: true }).click();
 }
 
 /** The Model field's input has no stable attribute selector when discovery has produced no
@@ -304,7 +295,7 @@ async function gotoByok(page: Page): Promise<void> {
   // button, `data-testid="settings-dialog-nav-<tab.id>"`), not by landing on it. Without
   // this click the BYOK tab below is not mounted yet and the spec times out.
   await page.getByTestId("settings-dialog-nav-execution").click();
-  await page.getByRole("tab", { name: "BYOK" }).click();
+  await page.getByRole("tab", { name: "API key", exact: true }).click();
 }
 
 function jsonRoute(body: unknown) {
@@ -341,14 +332,14 @@ test.describe("byok credential persistence, multi-tab, and cross-provider contam
     // button, `data-testid="settings-dialog-nav-<tab.id>"`), not by landing on it — so the nav
     // click has to precede both the visibility assertion and the tab click below.
     await page.getByTestId("settings-dialog-nav-execution").click();
-    await expect(page.getByRole("tab", { name: "BYOK" })).toBeVisible({ timeout: 10_000 });
-    await page.getByRole("tab", { name: "BYOK" }).click();
+    await expect(page.getByRole("tab", { name: "API key", exact: true })).toBeVisible({ timeout: 10_000 });
+    await page.getByRole("tab", { name: "API key", exact: true }).click();
     // Passes trivially now, and that is the point being pinned: post-ADR-058 the API key field is
     // UNCONDITIONALLY blank on load (`loadExecutionConfig`'s `apiKey` is always `""` — write-only
     // server store, nothing to hydrate from) regardless of what garbage sits at the legacy
     // localStorage key. `readLegacyLocalCredential`'s own try/catch (in `execution-settings.ts`)
     // is exercised by this payload too, but the field would read blank either way.
-    await expect(page.locator('.jini-byok-card .jini-field-input-row input')).toHaveValue("");
+    await expect(page.locator('.jini-byok-card input[aria-label="API key"]')).toHaveValue("");
     expect(pageErrors).toEqual([]);
   });
   registerCredentialRacePin({ login, stubExecutionRoutes, gotoByok, ADMIN_ORIGIN_PATH, CREDENTIALS_KEY });
@@ -545,7 +536,7 @@ async function saveLiveGeminiCredential(page: Page) {
 
   await page.goto(`${ADMIN_ORIGIN_PATH}settings`, { waitUntil: "domcontentloaded" });
   await page.getByTestId("settings-dialog-nav-execution").click();
-  await page.getByRole("tab", { name: "BYOK" }).click();
+  await page.getByRole("tab", { name: "API key", exact: true }).click();
   // Selecting this preset auto-fills Base URL to Google's own real default
   // (`DEFAULT_PROVIDER_PRESETS`'s `google-gemini` entry, `https://generativelanguage.googleapis.com`)
   // — left untouched deliberately, so this test hits Google's real endpoint rather than a value
@@ -559,12 +550,10 @@ async function saveLiveGeminiCredential(page: Page) {
   // only specs that do not pre-stub `**/assistant/execution/models`, which is why it reads as flake:
   // a clean idle page shows exactly one match. Root-caused 2026-08-05 across the whole BYOK suite.
   //
-  // `.jini-byok-card .jini-field-input-row input`, not `input[type="password"]`: the API key
+  // `.jini-byok-card input[aria-label="API key"]`, not `input[type="password"]`: the API key
   // field's `type` toggles to `text` whenever the form's "Show"/"Hide" reveal button is clicked
   // (`ByokProviderForm.tsx`'s `revealKey` state), so `type="password"` is not a stable identity for
-  // it. `.jini-field-input-row` is the structural wrapper only the API key field's row uses, so it
-  // stays unique regardless of reveal state. Standardized across every `byok-*.spec.ts` file
-  // 2026-08-05 (this file was the last holdout).
+  // it. Restrict the labelled input to the provider card to exclude the quick Connect field.
   // Deliberately no "Test connection" click: that would ALSO fire live model discovery, which (with
   // a real, valid key) can switch the Model field from a plain text input to a searchable picker
   // mid-test — see `ExecutionTab.tsx`'s own comment on why discovery is not re-keyed on the API key.
@@ -583,7 +572,7 @@ async function saveLiveGeminiCredential(page: Page) {
 
   await expect(page.locator(".settings-ui-save.is-saved")).toBeVisible({ timeout: 15_000 });
   // Autosave replaces the settings slice and can clear an unsaved key; type it last.
-  await page.locator('.jini-byok-card .jini-field-input-row input').fill(GEMINI_API_KEY!);
+  await page.locator('.jini-byok-card input[aria-label="API key"]').fill(GEMINI_API_KEY!);
   const savedResponse = page.waitForResponse((response) => response.url().endsWith(credentialPath) && response.request().method() === "PUT");
   await page.locator('.assistant-key-footer button:has-text("Save key")').click();
   const saved = await savedResponse;
@@ -851,7 +840,7 @@ function collectGoogleSchemaViolations(node: unknown, path: string, out: SchemaV
 async function configureGoogleByokAgainstDeputy(page: Page, baseUrl: string): Promise<void> {
   await page.goto(`${ADMIN_ORIGIN_PATH}settings`, { waitUntil: "domcontentloaded" });
   await page.getByTestId("settings-dialog-nav-execution").click();
-  await page.getByRole("tab", { name: "BYOK" }).click();
+  await page.getByRole("tab", { name: "API key", exact: true }).click();
   await page.getByRole("tab", { name: "Google Gemini", exact: true }).click();
 
   // Targeted by the inputs' own distinguishing attributes, NOT by `label:has-text(...)`. The label
@@ -860,13 +849,10 @@ async function configureGoogleByokAgainstDeputy(page: Page, baseUrl: string): Pr
   // `label:has-text("API key") input` resolved to BOTH the key field and the model combobox and
   // failed Playwright's strict-mode check.
   //
-  // `.jini-byok-card .jini-field-input-row input`, not `input[type="password"]`: the API key
+  // `.jini-byok-card input[aria-label="API key"]`, not `input[type="password"]`: the API key
   // field's `type` toggles to `text` whenever the form's "Show"/"Hide" reveal button is clicked
   // (`ByokProviderForm.tsx`'s `revealKey` state) — a real attribute, but not a stable identity.
-  // `.jini-field-input-row` is the structural wrapper only the API key field's row uses (Base URL
-  // and Model are plain `.jini-field` labels with no such wrapper), so it stays unique across the
-  // whole suite regardless of reveal state. Standardized across every `byok-*.spec.ts` file
-  // 2026-08-05.
+  // Only the labelled API key in the provider card belongs to this Save key button.
   // The two LEDGER-owned fields first, and let their autosave fully settle before the key is typed.
   // The ordering is load-bearing — see the note below.
   await page.locator('label:has-text("Base URL") input').fill(baseUrl);
@@ -918,7 +904,7 @@ async function configureGoogleByokAgainstDeputy(page: Page, baseUrl: string): Pr
    * Current contract: those fields are saved by the explicit Save settings step above; Save key
    * now sends only the secret. Both writes are required to make the stored credential usable.
    */
-  await page.locator(".jini-byok-card .jini-field-input-row input").fill(FAKE_GEMINI_KEY);
+  await page.locator('.jini-byok-card input[aria-label="API key"]').fill(FAKE_GEMINI_KEY);
   await page.locator('.assistant-key-footer button:has-text("Save key")').click();
   await expect(page.locator(".assistant-key-footer .assistant-save-line")).toContainText(
     "Saved to the server, encrypted.",
@@ -1064,7 +1050,7 @@ async function gotoByok(page: Page): Promise<void> {
   // button, `data-testid="settings-dialog-nav-<tab.id>"`), not by landing on it. Without
   // this click the BYOK tab below is not mounted yet and the spec times out.
   await page.getByTestId("settings-dialog-nav-execution").click();
-  await page.getByRole("tab", { name: "BYOK" }).click();
+  await page.getByRole("tab", { name: "API key", exact: true }).click();
 }
 
 const MODELS_PATH = "/api/admin/v1/workspaces/workspace-local/assistant/execution/models";
@@ -1305,7 +1291,7 @@ function registerProviderBrowserRecovery() {
         // Default protocol is Anthropic; switch to OpenAI (the protocol every deputy in this
         // file speaks) and point its baseUrl at the hostile deputy.
         await page.getByRole("tab", { name: "OpenAI", exact: true }).click();
-        const apiKeyInput = page.locator('.jini-byok-card .jini-field-input-row input');
+        const apiKeyInput = page.locator('.jini-byok-card input[aria-label="API key"]');
         await apiKeyInput.fill("sk-openai-test-FAKE-KEY-NOT-REAL");
         await page.locator('label:has-text("Base URL") input').fill(malformed.baseUrl);
         await expect.poll(() => malformedKeys.includes("Bearer sk-openai-test-FAKE-KEY-NOT-REAL")).toBe(true);
@@ -1386,7 +1372,7 @@ function registerLargeModelPicker() {
         // its own and depended on one left behind by an earlier test in the same file. That made a
         // 10,000-model rendering test silently order-dependent, and it is why the same test failed
         // the moment it was run under `--grep` on its own.
-        const apiKeyInput = page.locator(".jini-byok-card .jini-field-input-row input");
+        const apiKeyInput = page.locator('.jini-byok-card input[aria-label="API key"]');
         await apiKeyInput.fill("sk-openai-test-FAKE-KEY-NOT-REAL");
         await page.locator('label:has-text("Base URL") input').fill(flood.baseUrl);
 
@@ -1469,7 +1455,7 @@ test.describe("XSS in model ids — highest severity item in this file", () => {
       // XSS at all. It previously depended on a key left behind by an earlier test in the file —
       // an especially bad dependency for the highest-severity test in this suite, since the
       // order-dependent version would report green while never rendering the payload.
-      await page.locator(".jini-byok-card .jini-field-input-row input").fill("sk-openai-test-FAKE-KEY-NOT-REAL");
+      await page.locator('.jini-byok-card input[aria-label="API key"]').fill("sk-openai-test-FAKE-KEY-NOT-REAL");
       await page.locator('label:has-text("Base URL") input').fill(hostile.baseUrl);
 
       await expect(byokModelPicker(page)).toBeVisible({ timeout: 10_000 });
@@ -1695,7 +1681,7 @@ async function startFixedDeputy(
  * this a real condition to wait on rather than a hard wait.
  */
 async function fillApiKeyAndAwaitCommit(page: Page, key: string): Promise<void> {
-  await page.locator(".jini-byok-card .jini-field-input-row input").fill(key);
+  await page.locator('.jini-byok-card input[aria-label="API key"]').fill(key);
   await expect(page.locator('.assistant-key-footer button:has-text("Save key")')).toBeEnabled({
     timeout: 15_000,
   });
@@ -1748,7 +1734,7 @@ function registerDraftKeyEndpointEdits() {
     // button, `data-testid="settings-dialog-nav-<tab.id>"`), not by landing on it. Without
     // this click the BYOK tab below is not mounted yet and the spec times out.
     await page.getByTestId("settings-dialog-nav-execution").click();
-    await page.getByRole("tab", { name: "BYOK" }).click();
+    await page.getByRole("tab", { name: "API key", exact: true }).click();
     await page.getByRole("tab", { name: "Anthropic", exact: true }).click();
 
     const canaryKey = "sk-ant-KEYSTROKE-LEAK-CANARY";
@@ -1813,7 +1799,7 @@ function registerDraftKeyPrefixPorts() {
       // button, `data-testid="settings-dialog-nav-<tab.id>"`), not by landing on it. Without
       // this click the BYOK tab below is not mounted yet and the spec times out.
       await page.getByTestId("settings-dialog-nav-execution").click();
-      await page.getByRole("tab", { name: "BYOK" }).click();
+      await page.getByRole("tab", { name: "API key", exact: true }).click();
       await page.getByRole("tab", { name: "Anthropic", exact: true }).click();
 
       const canaryKey = "sk-ant-PORT-WALK-CANARY";
@@ -1854,7 +1840,7 @@ function registerDraftKeyErrorRedaction() {
       // button, `data-testid="settings-dialog-nav-<tab.id>"`), not by landing on it. Without
       // this click the BYOK tab below is not mounted yet and the spec times out.
       await page.getByTestId("settings-dialog-nav-execution").click();
-      await page.getByRole("tab", { name: "BYOK" }).click();
+      await page.getByRole("tab", { name: "API key", exact: true }).click();
       await page.getByRole("tab", { name: "Anthropic", exact: true }).click();
 
       await fillApiKeyAndAwaitCommit(page, canaryKey);
@@ -1886,10 +1872,10 @@ function registerBlankAndEncodedKeys() {
     // button, `data-testid="settings-dialog-nav-<tab.id>"`), not by landing on it. Without
     // this click the BYOK tab below is not mounted yet and the spec times out.
     await page.getByTestId("settings-dialog-nav-execution").click();
-    await page.getByRole("tab", { name: "BYOK" }).click();
+    await page.getByRole("tab", { name: "API key", exact: true }).click();
     await page.getByRole("tab", { name: "Anthropic", exact: true }).click();
 
-    await page.locator('.jini-byok-card .jini-field-input-row input').fill("   \t\t   ");
+    await page.locator('.jini-byok-card input[aria-label="API key"]').fill("   \t\t   ");
     await setByokModel(page, "claude-sonnet-4-5");
     // `missingRequiredFields` (`@jini-ai/ui/features/execution/rules.ts`) checks
     // `config.apiKey.trim()` — a whitespace-only key must read as "missing", same as empty.
@@ -2189,7 +2175,7 @@ function registerKeyHandlingBattery() {
         // button, `data-testid="settings-dialog-nav-<tab.id>"`), not by landing on it. Without
         // this click the BYOK tab below is not mounted yet and the spec times out.
         await page.getByTestId("settings-dialog-nav-execution").click();
-        await page.getByRole("tab", { name: "BYOK" }).click();
+        await page.getByRole("tab", { name: "API key", exact: true }).click();
         await page.getByRole("tab", { name: "OpenAI", exact: true }).click();
 
         await fillApiKeyAndAwaitCommit(page, canaryKey);
@@ -2275,7 +2261,7 @@ test.describe("Base URL edits settle before sending a draft API key (MSG-1 known
       // button, `data-testid="settings-dialog-nav-<tab.id>"`), not by landing on it. Without
       // this click the BYOK tab below is not mounted yet and the spec times out.
       await page.getByTestId("settings-dialog-nav-execution").click();
-      await page.getByRole("tab", { name: "BYOK" }).click();
+      await page.getByRole("tab", { name: "API key", exact: true }).click();
       await page.getByRole("tab", { name: "Anthropic", exact: true }).click();
       await fillApiKeyAndAwaitCommit(page, "sk-ant-RACE-CANARY");
 
@@ -2343,7 +2329,7 @@ async function gotoByok(page: Page): Promise<void> {
   // button, `data-testid="settings-dialog-nav-<tab.id>"`), not by landing on it. Without
   // this click the BYOK tab below is not mounted yet and the spec times out.
   await page.getByTestId("settings-dialog-nav-execution").click();
-  await page.getByRole("tab", { name: "BYOK" }).click();
+  await page.getByRole("tab", { name: "API key", exact: true }).click();
 }
 async function assertRecoveredModelDiscovery(page: Page, testConnCallCount: number) {
   expect(testConnCallCount).toBe(1);
@@ -2416,7 +2402,7 @@ test.describe("byok model-discovery self-heal (REQ: Test Connection re-fires sta
     // workspace's `byok.model` setting defaults to `""`; the preset's `preferredModels[0]`
     // only auto-fills on an active preset SWITCH via `nextConfigForPresetSelect`, not on this
     // cold-start default state, so a real first-time operator has to type one by hand too).
-    await page.locator('.jini-byok-card .jini-field-input-row input').fill("sk-ant-test-FAKE-KEY-NOT-REAL");
+    await page.locator('.jini-byok-card input[aria-label="API key"]').fill("sk-ant-test-FAKE-KEY-NOT-REAL");
     // Not `label:has-text("Model")`: the Max Tokens field's OWN hint text ("use the model
     // default") contains "model" as a case-insensitive substring, so that selector matches
     // two elements. `list="jini-byok-model-options"` was this field's unique attribute until
@@ -2712,7 +2698,7 @@ async function gotoByok(page: Page): Promise<void> {
   // button, `data-testid="settings-dialog-nav-<tab.id>"`), not by landing on it. Without
   // this click the BYOK tab below is not mounted yet and the spec times out.
   await page.getByTestId("settings-dialog-nav-execution").click();
-  await page.getByRole("tab", { name: "BYOK" }).click();
+  await page.getByRole("tab", { name: "API key", exact: true }).click();
   // Normalize the active preset. Every test in this file assumes it starts on Anthropic (the
   // first entry in `DEFAULT_PROVIDER_PRESETS`), which was true only for as long as no test in
   // the file ever completed a provider switch: `config.byok.providerId` is a real ledger field,
@@ -2762,7 +2748,7 @@ function registerProviderFailureSwitch() {
     );
 
     await gotoByok(page);
-    await page.locator('.jini-byok-card .jini-field-input-row input').fill("sk-ant-test-FAKE-KEY-NOT-REAL");
+    await page.locator('.jini-byok-card input[aria-label="API key"]').fill("sk-ant-test-FAKE-KEY-NOT-REAL");
     await setByokModel(page, "claude-sonnet-4-5");
     await page.locator('button:has-text("Test connection")').click();
     await expect(page.locator(".jini-byok-test-status.is-error")).toHaveText("stubbed ANTHROPIC auth failure");
@@ -2809,7 +2795,7 @@ function registerProviderInFlightSwitch() {
     });
 
     await gotoByok(page);
-    await page.locator('.jini-byok-card .jini-field-input-row input').fill("sk-ant-test-FAKE-KEY-NOT-REAL");
+    await page.locator('.jini-byok-card input[aria-label="API key"]').fill("sk-ant-test-FAKE-KEY-NOT-REAL");
     await setByokModel(page, "claude-sonnet-4-5");
     await page.locator('button:has-text("Test connection")').click();
     // Call #1 is now blocked on `firstResponseGate` — the button should read "Testing…".
@@ -2936,7 +2922,7 @@ test.describe("byok state races (REQ: async state must be scoped to the provider
     await page.route("**/assistant/execution/models", (route) => route.fulfill(jsonRoute({ ok: true, models: ["stub-model"] })));
     await page.route("**/assistant/execution/test-connection", (route) => route.fulfill(jsonRoute({ ok: true, message: "ok" })));
 
-    const apiKeyField = page.locator(".jini-byok-card .jini-field-input-row input");
+    const apiKeyField = page.locator('.jini-byok-card input[aria-label="API key"]');
 
     await gotoByok(page);
     await apiKeyField.fill("sk-ant-SAVE-RACE-TEST");
@@ -3050,7 +3036,7 @@ async function postAzureDeploymentConnection({ request, TEST_CONN_PATH, headers,
 
 function registerAzureSettledDiscovery({ login_ui, gotoByok, AZURE_UNSUPPORTED_MESSAGE }: { login_ui: (page: Page) => Promise<void>; gotoByok: (page: Page) => Promise<void>; AZURE_UNSUPPORTED_MESSAGE: string }) {
 
-test.describe("model discovery settles Base URL edits (known gap)", () => {
+test.describe("model discovery settles committed Base URL edits", () => {
   test("typing a baseUrl character by character sends one settled discovery request", async ({
     page,
   }) => {
@@ -3078,20 +3064,19 @@ test.describe("model discovery settles Base URL edits (known gap)", () => {
 
     await page.getByRole("tab", { name: "Azure OpenAI" }).click();
     // A typed test key makes discovery eligible even if a prior test saved a key for another endpoint.
-    await page.locator('.jini-byok-card .jini-field-input-row input').fill("fake-azure-discovery-key-NOT-REAL");
+    await page.locator('.jini-byok-card input[aria-label="API key"]').fill("fake-azure-discovery-key-NOT-REAL");
     await expect.poll(() => modelsCallCount, "the immediate fire on preset select").toBeGreaterThanOrEqual(1);
     await expect.poll(() => lastBaseUrl).toBe("");
     await expect.poll(() => lastApiKey).toBe("fake-azure-discovery-key-NOT-REAL");
     const afterSelect = modelsCallCount;
 
     const TYPED = "https://my-resource.openai.azure.com"; // 38 characters
-    await page.locator('label:has-text("Base URL") input').pressSequentially(TYPED, { delay: 15 });
-
-    // First prove discovery reached the finished URL. A blocked probe or broken harness must fail
-    // normally; only the known over-eager request count is an expected failure.
+    const endpoint = page.getByRole("textbox", { name: /^Base URL/ });
+    await endpoint.pressSequentially(TYPED, { delay: 15 });
+    // The field commits on Enter. No partial URL may trigger discovery.
+    expect(modelsCallCount).toBe(afterSelect);
+    await endpoint.press("Enter");
     await expect.poll(() => lastBaseUrl, { timeout: 10_000 }).toBe(TYPED);
-    // PRODUCT-SUSPECT: retained original desired-behavior pin; setup must succeed before expecting failure.
-    test.fail(true, "ExecutionTab discovers on each baseUrl change without debouncing.");
     expect(modelsCallCount - afterSelect).toBe(1);
   });
 });
@@ -3100,7 +3085,7 @@ test.describe("model discovery settles Base URL edits (known gap)", () => {
 function registerAzureBrowserPath({ login_ui, gotoByok, azureModelInput, AZURE_UNSUPPORTED_MESSAGE }: { login_ui: (page: Page) => Promise<void>; gotoByok: (page: Page) => Promise<void>; azureModelInput: (page: Page) => ReturnType<typeof byokModelTextInput>; AZURE_UNSUPPORTED_MESSAGE: string }) {
 
 test.describe("the real operator path in the browser: exact messages shown, in order", () => {
-  test("selecting Azure shows an immediate, accurate 'baseUrl is required' hint, then settles on the honest 'not supported' message once a baseUrl exists", async ({
+  test("selecting Azure and entering a key shows an accurate 'baseUrl is required' hint, then settles on the honest 'not supported' message once a baseUrl exists", async ({
     page,
   }) => {
     await login_ui(page);
@@ -3108,17 +3093,15 @@ test.describe("the real operator path in the browser: exact messages shown, in o
 
     await page.getByRole("tab", { name: "Azure OpenAI" }).click();
 
-    // Immediate, because `config.byok.protocol` changing re-fires the discovery effect right
-    // away with whatever baseUrl the azure preset seeds — which is `''`. This is accurate
-    // (there genuinely is no baseUrl yet), not misleading, even though it appears before the
-    // operator has done anything.
+    // Discovery needs a key before it can report the missing endpoint. Never save or test it.
+    await page.locator('.jini-byok-card input[aria-label="API key"]').fill("fake-azure-key-NOT-REAL");
     await expect(page.locator(".jini-field-hint.is-error[role='status']")).toHaveText(
       "Could not load live models: baseUrl is required",
     );
 
-    // A single `.fill()` (not per-keystroke — that behavior is this file's own dedicated
-    // block below) settles the discovery effect on the real, azure-specific message.
-    await page.locator('label:has-text("Base URL") input').fill("https://my-resource.openai.azure.com");
+    const endpoint = page.getByRole("textbox", { name: /^Base URL/ });
+    await endpoint.fill("https://my-resource.openai.azure.com");
+    await endpoint.press("Enter");
     await expect(page.locator(".jini-field-hint.is-error[role='status']")).toHaveText(
       `Could not load live models: ${AZURE_UNSUPPORTED_MESSAGE}`,
     );
@@ -3128,7 +3111,6 @@ test.describe("the real operator path in the browser: exact messages shown, in o
     const modelInput = azureModelInput(page);
     await expect(modelInput).toBeEditable();
     await modelInput.fill("my-deployment");
-    await page.locator('.jini-byok-card .jini-field-input-row input').fill("fake-azure-key-NOT-REAL");
 
     // Test Connection becomes enabled once all three required fields are present — it is not
     // gated on discovery ever succeeding, which for azure it never will.
@@ -3478,7 +3460,7 @@ function createBlankKeyPanelAccess({ ADMIN_ORIGIN_PATH }: { ADMIN_ORIGIN_PATH: s
 
 /** The shared `ByokProviderForm` API-key input, whichever panel is mounted. */
 function keyField(page: Page) {
-  return page.locator(".jini-byok-card .jini-field-input-row input");
+  return page.locator('.jini-byok-card input[aria-label="API key"]');
 }
 
 /** `exact` on both: each card now carries TWO save buttons ("Save key" under the key field, "Save
@@ -3508,7 +3490,11 @@ async function openAdminPanel(page: Page): Promise<void> {
   await expect(page.locator(".assistant-execution")).toHaveAttribute("data-tovu-local-cli", "available");
   // A fresh workspace defaults to `mode: "local-cli"` (`DEFAULT_EXECUTION_CONFIG`), which renders
   // the CLI grid and no BYOK card at all — so this click is what makes the subject exist.
-  await page.getByRole("tab", { name: "BYOK" }).click();
+  await page.getByRole("tab", { name: "API key", exact: true }).click();
+  // The quick Connect form and the advanced Save key form both have an API key field.
+  const advanced = page.locator("details.jini-byok-more");
+  await expect(advanced).toBeVisible();
+  if (await advanced.getAttribute("open") === null) await advanced.locator("summary").click();
   await expect(keyField(page)).toBeVisible({ timeout: 15_000 });
 }
 
@@ -3525,7 +3511,7 @@ async function verifySecondTabCredentialIsolation({ tabA, tabB, secrets, ledgerW
     // Tab B edits an unrelated field and lets its own debounce flush — the exact trigger that used
     // to race tab A's save and silently wipe it. There is no key in localStorage left to wipe now,
     // so this is checking the same race produces the same (empty) outcome, not a different one.
-    await tabB.locator('.jini-byok-card .jini-field-input-row input').fill(secrets[1]!);
+    await tabB.locator('.jini-byok-card input[aria-label="API key"]').fill(secrets[1]!);
     const modelB = `e2e-tab-b-${Date.now()}`;
     const tabBSaved = waitForModelSave(tabB, modelB);
     await setByokModel(tabB, modelB);
@@ -3574,7 +3560,7 @@ function registerProviderContaminationPin({ login, gotoByok, jsonRoute }: { logi
       await route.fulfill(jsonRoute({ ok: false, message: "stub — no real key present" }));
     });
 
-    const apiKeyField = page.locator(".jini-byok-card .jini-field-input-row input");
+    const apiKeyField = page.locator('.jini-byok-card input[aria-label="API key"]');
 
     await gotoByok(page);
     await apiKeyField.fill("sk-ant-SECRET-FOR-ANTHROPIC-ONLY");
@@ -3654,12 +3640,12 @@ function registerCredentialRacePin({ login, stubExecutionRoutes, gotoByok, ADMIN
     // helper because this test deliberately drives tab B through the raw navigation, so that both
     // tabs demonstrably mount from the same empty persisted state before either edits anything.
     await tabB.getByTestId("settings-dialog-nav-execution").click();
-    await tabB.getByRole("tab", { name: "BYOK" }).click();
+    await tabB.getByRole("tab", { name: "API key", exact: true }).click();
 
     // Tab A types a key and lets the debounced auto-save flush (SAVE_DEBOUNCE_MS = 600ms,
     // `use-settings-slice.hooks.ts`) — the exact trigger that used to write the key to
     // localStorage pre-ADR-058.
-    await tabA.locator('.jini-byok-card .jini-field-input-row input').fill(secrets[0]!);
+    await tabA.locator('.jini-byok-card input[aria-label="API key"]').fill(secrets[0]!);
     const waitForModelSave = (page: Page, model: string) => page.waitForResponse((response) => {
       if (response.request().method() !== "PUT" || !new URL(response.url()).pathname.endsWith("/settings/value")) return false;
       const body = response.request().postDataJSON();
@@ -3717,7 +3703,7 @@ function registerPoisonedCredentialPin({ login, stubExecutionRoutes, ADMIN_ORIGI
     // The nav click comes FIRST: the Execution section is reached through the settings dialog's
     // own left nav, so the BYOK tab is not mounted merely by landing on /admin/settings.
     await page.getByTestId("settings-dialog-nav-execution").click();
-    await expect(page.getByRole("tab", { name: "BYOK" })).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByRole("tab", { name: "API key", exact: true })).toBeVisible({ timeout: 10_000 });
     expect(pageErrors).toEqual([]);
   });
 }
