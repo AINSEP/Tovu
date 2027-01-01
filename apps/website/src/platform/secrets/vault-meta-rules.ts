@@ -44,6 +44,7 @@ function assertMigrationProvenance({ migration }: { migration: VaultJson }, _opt
   }
 }
 
+// Assistant metadata also retains the saved key destination. Malformed destinations raise invalid-meta.
 /** Dispatch Tovu's api-connection formats or Jini's kind parser, retaining a destination's `savedAt`.
  * @throws VaultError invalid-meta from structural parsing or a non-string `savedAt`; Jini's OAuth error for invalid token metadata.
  * @complexity O(metadata size); one structural parse, no I/O.
