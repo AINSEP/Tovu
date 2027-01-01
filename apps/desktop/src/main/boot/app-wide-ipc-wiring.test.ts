@@ -24,11 +24,24 @@ const fn = (args: Record<string, unknown>, name: string) => {
   assert.equal(typeof found, "function", `${name} is a bound port`);
   return found as (...input: unknown[]) => unknown;
 };
-const ipcMain = { handle: () => {} };
+const handlers = new Map<string, (...args: unknown[]) => unknown>();
+const ipcMain = { handle: (channel: string, handler: (...args: unknown[]) => unknown) => handlers.set(channel, handler) };
+const notifications: unknown[] = [];
+class SilentNotification {
+  static isSupported() { return true; }
+  private close?: () => void;
+  constructor(options: unknown) { notifications.push(options); }
+  once(event: string, listener: () => void) { if (event === "close") this.close = listener; }
+  show() { this.close?.(); }
+}
 const windows: { webContents: object; reload: () => void }[] = [];
 const electron = {
   app: { isPackaged: false, getPath: (name: string) => `/profile/${name}` },
-  BrowserWindow: { getAllWindows: () => windows },
+  BrowserWindow: {
+    getAllWindows: () => windows,
+    fromWebContents: () => ({ isDestroyed: () => false, isFocused: () => false }),
+  },
+  Notification: SilentNotification,
   ipcMain,
 };
 const storageRegister = () => {};
@@ -138,4 +151,12 @@ test("theme preview IPC answers only the live sites home page and streams from t
 
 test("the storage sheet is mounted behind its release flag with the launch's lazily built deps", () => {
   assert.deepEqual(got("storage"), { enabled: STORAGE_SHEET_ENABLED, buildDeps: wiring.storageSheetDeps, register: storageRegister });
+});
+
+test("only the shell can request a silent run notification", async () => {
+  const finish = handlers.get("assistant:run-finished") ?? assert.fail("missing completion handler");
+  assert.equal(await finish({ sender: liveSender("https://example.org") }, false), false, "untrusted pages cannot notify");
+  assert.equal(notifications.length, 0, "no notification is created for the untrusted sender");
+  await finish({ sender: liveSender(shellUrl) }, true);
+  assert.deepEqual(notifications, [{ title: "Assistant could not finish", silent: true }], "the shell requests one silent failure alert");
 });
