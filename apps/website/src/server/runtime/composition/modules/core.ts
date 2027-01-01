@@ -8,6 +8,8 @@ import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { healthRoute, healthzRoute } from "@jini-ai/cms/public-http/routes/ops/health";
 import { mountPublicJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
 import { createDatabaseProbe } from "#src/server/inbound/public-http/routes/ops/database-probe";
+import { isAssistantDaemonReady } from "../../lifecycle/daemon-supervisor.js";
+import { getAgentDaemonUrl } from "../../lifecycle/agent-daemon-port.js";
 import { registerReadyzRoute } from "#src/server/inbound/public-http/routes/ops/health";
 import { registerPublishTrustHandshakeRoutes } from "./publish-trust.js";
 import { InMemoryPublishChallengeStore } from "@jini-ai/cms/publish/trust/challenge";
@@ -69,6 +71,7 @@ export function createCoreModule({ deps, errors }: { deps: RouteDeps; errors: Ro
       registerHealthRoute({ errors, app });
       mountPublicJsonRoute({ errors, app, spec: healthzRoute, deps: {}, failure: { operation: "ops:healthz", visitorError: "The server couldn’t answer the health check." } });
       registerReadyzRoute({ app }, {
+        runningDaemon: () => isAssistantDaemonReady() ? getAgentDaemonUrl() : undefined,
         freeDiskBytes: async () => {
           const { bavail, bsize } = await statfs(dirname(deps.siteStoragePaths.contentDbPath));
           return bavail * bsize;

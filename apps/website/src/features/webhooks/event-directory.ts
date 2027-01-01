@@ -1,3 +1,4 @@
+import { eventDirectoryMetadata } from "#src/contracts/core/tool-metadata/admin-parity";
 import type { WebhookEventEnvelope } from "@jini-ai/integrations/webhooks";
 import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import { HOOK_POINTS, type ContentEntryDraft } from "@tovu/sdk";
@@ -43,10 +44,7 @@ export function contributeEventDirectory(): ToolContributor<IntegrationsToolDeps
         id, readOnly: true,
         description: "Search plugin hooks and webhook events by name, meaning, sender or payload field. Omit query to list all.",
         inputSchema: { type: "object", additionalProperties: false, properties: { query: { type: "string" } } },
-        metadata: {
-          search: { keywords: "events plugin hooks webhook topics payload sender", queries: ["Which events can plugins and webhooks receive?"] },
-          approval: { class: "read", confirmation: "direct" },
-        },
+        metadata: eventDirectoryMetadata[id],
       },
       policy: { authorize: () => "allow" },
       handler: async ctx => {

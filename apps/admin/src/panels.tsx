@@ -423,7 +423,8 @@ const PANELS: readonly TovuAdminPanel[] = [
     id: "forms",
     description: "Create forms and review submissions.",
     anyOfPermissions: ["admin.forms.manage"],
-    agentEntities: [{"type": "form", "pattern": "/:formId"}, {"type": "form-submissions", "pattern": "/:formId/submissions"}],
+    allowedQueryParams: {"submission": null},
+    agentEntities: [{"type": "form", "pattern": "/:formId"}, {"type": "form-submissions", "pattern": "/:formId/submissions"}, {"type": "form-submission", "pattern": "/:formId/submissions"}],
     render: (ctx, _options = {}) => {
       switch (ctx.view) {
         case "form-editor":
