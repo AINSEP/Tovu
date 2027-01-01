@@ -943,16 +943,12 @@ async function assertGeminiToolSchema(deputy: Deputy) {
   const requiredFields = [["query"], ["id"], ["toolId"], ["toolId"]];
   const delegated = ["assistantApproval", "input", "operationId", "toolId"];
   const propertyNames = [["limit", "max_results", "query"], ["id", "name", "toolId", "tool_id"], delegated, delegated];
+  expect(declarations.map(({ parameters }) => {
+    const schema = parameters as { properties: Record<string, unknown>; required: string[] };
+    return { names: Object.keys(schema.properties).sort(), required: schema.required };
+  })).toEqual(propertyNames.map((names, i) => ({ names, required: requiredFields[i] })));
   declarations.forEach((decl, i) => {
-    if (decl.name === "describe_tool") {
-      // The canonical id and each supported alias have their own required branch.
-      expect(decl.parameters).toMatchObject({
-        type: "object",
-        anyOf: [requiredFields[i], ["toolId"], ["tool_id"], ["name"]].map(required => ({ required })),
-      });
-    } else {
-      expect(decl.parameters).toMatchObject({ type: "object", required: requiredFields[i] });
-    }
+    expect(decl.parameters).toMatchObject({ type: "object", required: requiredFields[i] });
     const properties = (decl.parameters as { properties: Record<string, { type?: string }> }).properties;
     expect(Object.keys(properties).sort()).toEqual(propertyNames[i]);
     expect(properties[requiredFields[i]![0]!]?.type).toBe("string");
