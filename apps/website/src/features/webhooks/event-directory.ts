@@ -41,7 +41,7 @@ export function contributeEventDirectory(): ToolContributor<{ authorize: Authori
     risk: new Map([[id, "none"]]),
     build: deps => [{
       descriptor: {
-        id, readOnly: true,
+        id, readOnly: true, sideEffects: "none",
         description: "Search plugin hooks and webhook events by name, meaning, sender or payload field. Omit query to list all.",
         inputSchema: { type: "object", additionalProperties: false, properties: { query: { type: "string" } } },
         metadata: eventDirectoryMetadata[id],
