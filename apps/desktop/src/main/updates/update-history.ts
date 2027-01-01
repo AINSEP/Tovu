@@ -1,11 +1,12 @@
 /**
  * The local record of each app update, kept in `userData` so it survives quit, install and the next
  * launch: what was found, how far it got and how it ended. Nothing here is sent anywhere, and it holds
- * only versions, times and a short reason code (never a message or a path).
+ * only versions, times, an installer log offset and a short reason code (never a message or a path).
  *
  * The installer runs after the app has exited, so its own timings are recorded as "unknown". Every
  * write is best effort: a history that cannot be saved must never change an update or a launch.
  */
+import { installerLogOffset, macInstallerLog } from "./installer-log.ts";
 import { randomUUID } from "node:crypto";
 import { readJsonFile, withFileLock, writeJsonFileAtomic } from "../../durable-json-file.ts";
 
@@ -31,6 +32,7 @@ export interface UpdateAttempt {
   checkedAt: string | null;
   downloadedAt: string | null;
   handedOffAt: string | null;
+  installerLogOffset?: number;
   launchedAt: string | null;
   usableAt: string | null;
   outcome: UpdateOutcome | null;
@@ -60,6 +62,7 @@ interface Ports {
 }
 
 interface Options {
+  shipItLog?: string;
   now?: () => number;
   newId?: () => string;
   report?: (required: { message: string }) => void;
@@ -249,7 +252,7 @@ function launchTracking({ change, currentVersion, stamp }: {
  * @complexity O(n) stored attempts per event, n <= `UPDATE_HISTORY_LIMIT`.
  */
 export function createUpdateHistory({ filePath, currentVersion }: Ports, {
-  now = Date.now, newId = randomUUID,
+  now = Date.now, newId = randomUUID, shipItLog = macInstallerLog(),
   report = ({ message }) => console.warn(`[tovu-desktop] ${message}`),
 }: Options = {}): UpdateHistory {
   const stamp = () => new Date(now()).toISOString();
@@ -269,7 +272,10 @@ export function createUpdateHistory({ filePath, currentVersion }: Ports, {
     handedOff() {
       change({ apply: ({ attempts }) => {
         const open = openAttempt({ attempts });
-        if (open?.downloadedAt) open.handedOffAt ??= stamp();
+        if (!open?.downloadedAt || open.handedOffAt) return;
+        open.handedOffAt = stamp();
+        const offset = installerLogOffset(shipItLog);
+        if (offset !== undefined) open.installerLogOffset = offset;
       } });
     },
     cancelled,

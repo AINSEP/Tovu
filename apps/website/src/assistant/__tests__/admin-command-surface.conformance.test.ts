@@ -12,6 +12,7 @@ import { testToolReporter } from "#src/assistant/__tests__/helpers/tool-reporter
 // The published catalog and the host contributions include 393 commands, including subscriber import.
 // That earlier count preceded the admin parity commands pinned below.
 const ADMIN_PARITY_COMMANDS = [
+  "theme_plan_bundle", "integrations_list_events",
   "plugins_get_preview_status", "deployment_list_publish_destinations", "assistant_set_execution_provider_settings",
   "assistant_set_visitor_provider_settings", "publish_backstop_status", "publish_backstop_get_run", "publish_backstop_plan",
   "publish_backstop_send", "publish_backstop_undo", "theme_restore_original_release",
@@ -22,7 +23,7 @@ const ADMIN_PARITY_COMMANDS = [
   "system_ensure_site_key", "system_preview_site_key_reset",
   "publish_content_create_peer", "publish_content_rotate_peer_key", "assistant_list_saved_provider_models", "settings_write_definition",
 ] as const;
-const EXPECTED_ADMIN_COMMANDS = 426;
+const EXPECTED_ADMIN_COMMANDS = 428;
 // Offered only to a signed-in admin chat.
 const SESSION_COMMANDS = ["identity_api_key_create_principal", "identity_api_key_list", "identity_api_key_revoke", "identity_policy_add_permission"];
 

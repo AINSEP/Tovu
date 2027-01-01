@@ -5,7 +5,7 @@ import { durableAttemptOwnsAnswer } from "@jini-ai/daemon/run-start-decisions";
 /** Retained daemon state at its site owner. Auth precedes the bounded parser, as with tool RPC. */
 import { json, type RequestHandler } from "express";
 import { requireToolExecutionCallerExpress, type InternalRouteTarget } from "./tool-execution-caller-express.js";
-import { DaemonCoreError, daemonCoreRequest, daemonPlaybookRequest, daemonPeerRequest, daemonStoreRequest, type DaemonStoreRequest, type DaemonAttemptHead, type DaemonSettingsNamespace } from "#src/assistant/daemon-core-protocol";
+import { DaemonCoreError, daemonSpanRequest, daemonCoreRequest, daemonPlaybookRequest, daemonPeerRequest, daemonStoreRequest, type DaemonStoreRequest, type DaemonAttemptHead, type DaemonSettingsNamespace } from "#src/assistant/daemon-core-protocol";
 import { appendPeerMessage } from "./assistant-run-acceptance.js";
 import { readPlaybook } from "#src/assistant/playbook";
 import { resolveAgentPluginRefs } from "#src/features/agent-plugins/lifecycle";
@@ -19,7 +19,7 @@ import { DEFAULT_AGENT_ID } from "#src/server/inbound/assistant/default-agent-id
 // `authorize`/`settingsReady`: `cliConsentAllow` writes through `allowAssistantRunTools`, which
 // authorizes the settings write itself (AssistantOwnerGrantDeps); a narrower Pick let it read undefined.
 type CoreDeps = Pick<RouteDeps, "workspaceId" | "ownerPrincipalId" | "siteBinding" | "siteStoragePaths" | "chatRunLedger" | "chatHistory" |
-  "agentSessions" | "conversationToolApprovals" | "toolAttemptAuditSink" | "settingsRepo" | "getEffective" | "settingsUiTabsReady" | "siteTitleReady" | "tracker" | "aiTraceSink" | "clock" | "idGen" | "principalRepo" |
+  "agentSessions" | "conversationToolApprovals" | "toolAttemptAuditSink" | "settingsRepo" | "getEffective" | "settingsUiTabsReady" | "siteTitleReady" | "tracker" | "observability" | "localRunSpans" | "observabilityEnabled" | "aiTraceSink" | "clock" | "idGen" | "principalRepo" |
   "authorize" | "settingsReady" | "agentPluginLayout" | "pluginRuntimeReady">;
 
 /** Reuse the server's real attempt/settings/provider owners, with no second ledger or boot.
@@ -48,6 +48,10 @@ function parseCoreCall({ deps, body }: { deps: CoreDeps; body: unknown }, _optio
   if (core.success) return dispatch({ deps, request: core.data });
   const stores = daemonStoreRequest.safeParse(body);
   if (stores.success) return dispatchStore({ deps, request: stores.data });
+  const span = daemonSpanRequest.safeParse(body);
+  if (span.success) return Promise.resolve().then(() => {
+    if (deps.observabilityEnabled?.() ?? true) (deps.localRunSpans ?? deps.observability)?.recordFinished?.(span.data.input);
+  });
   const peer = daemonPeerRequest.safeParse(body);
   if (peer.success) return appendPeerMessage({ deps, input: peer.data.input });
   if (daemonPlaybookRequest.safeParse(body).success) return sitePlaybook({ deps });
@@ -199,6 +203,7 @@ async function bootstrapSnapshot({ deps }: { deps: CoreDeps }): Promise<unknown>
   await Promise.all([deps.settingsUiTabsReady, deps.siteTitleReady]);
   return { workspaceId: deps.workspaceId, ownerPrincipalId: await deps.ownerPrincipalId,
     siteBinding: deps.siteBinding, siteStoragePaths: deps.siteStoragePaths,
+    spanEnabled: !!(deps.localRunSpans ?? deps.observability)?.recordFinished,
     traceEnabled: deps.aiTraceSink !== undefined, traceCapture: deps.aiTraceSink?.capture ?? "metadata" };
 }
 

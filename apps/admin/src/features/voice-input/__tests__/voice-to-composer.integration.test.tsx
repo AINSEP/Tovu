@@ -293,7 +293,7 @@ describe("holding space in the composer", () => {
     expect(textarea).toHaveValue("one utterance");
   });
 
-  it("does not engage while the draft has text — the space types normally instead", async () => {
+  it("a space tap in an existing draft types normally without starting a recording", async () => {
     const transport = createRecordingTransport();
     render(<VoiceComposerHarness transport={transport} transcript="never spoken" />);
     await findMicButton();
@@ -302,7 +302,9 @@ describe("holding space in the composer", () => {
 
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     await user.click(textarea);
-    const event = fireEvent.keyDown(textarea, { key: " " });
+    // A second keydown before keyup is a repeat. Observe the same press that inserts the space.
+    const presses: KeyboardEvent[] = [];
+    textarea.addEventListener("keydown", event => presses.push(event));
     await user.keyboard(" ");
     act(() => {
       vi.advanceTimersByTime(SPACE_HOLD_TO_TALK_MS * 4);
@@ -311,7 +313,9 @@ describe("holding space in the composer", () => {
 
     // `fireEvent` returns false when a handler called preventDefault: the browser must be left to
     // type this space, since there IS text here the gesture would otherwise be typing over.
-    expect(event).toBe(true);
+    expect(presses).toHaveLength(1);
+    expect(presses[0]?.key).toBe(" ");
+    expect(presses[0]?.defaultPrevented).toBe(false);
     expect(screen.getByRole("button", { name: "Hold to talk" })).toBeInTheDocument();
     expect(textarea).toHaveValue("half a sentence ");
   });

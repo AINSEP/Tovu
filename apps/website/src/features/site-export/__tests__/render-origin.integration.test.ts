@@ -177,3 +177,22 @@ test(`publishing discovery uses ${publicUrl} and derives its prefix from that de
   assert.equal((await deps.originRegistry.canonicalOrigin({ workspaceId: deps.workspaceId })).host, "saved.example");
 });
 }
+
+test("static export preserves snippet exclusions in saved rich text and HTML", async t => {
+  const deps = site();
+  const outputDir = await mkdtemp(path.join(tmpdir(), "snippet-export-"));
+  t.after(() => rm(outputDir, { recursive: true, force: true }));
+  const post = await deps.postRepo.findBySlug({ workspaceId: deps.workspaceId, slug: "how-themes-work" });
+  assert.ok(post, "The exported page must include the published post");
+  await deps.postRepo.save({ ...post, bodyJson: { type: "doc", content: [
+    { type: "paragraph", attrs: { noSnippet: true }, content: [{ type: "text", text: "Excluded paragraph." }] },
+    { type: "paragraph", content: [{ type: "text", text: "Available for search." }] },
+  ] } });
+  await deps.postRepo.save({ ...post, id: "snippet-page", kind: "page", slug: "snippet-page", bodyFormat: "html",
+    bodyHtml: "<section data-nosnippet>Excluded section.</section><p>Visible text.</p>" });
+  const report = await exportSite({ routeDeps: deps, outputDir, publicUrl: "https://example.org/", includeThemePreviews: false });
+  assert.deepEqual(report.routes.failed, []);
+  const pages = new Map(report.routes.succeeded.map(file => [file.outputFile, String(file.data)]));
+  assert.match(pages.get("how-themes-work/index.html") ?? "", /<div data-nosnippet(?:="")?><p>Excluded paragraph\.<\/p><\/div>/);
+  assert.match(pages.get("snippet-page/index.html") ?? "", /<section data-nosnippet(?:="")?>Excluded section\.<\/section>/);
+});

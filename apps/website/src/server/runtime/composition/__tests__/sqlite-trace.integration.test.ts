@@ -159,7 +159,9 @@ test("a production server keeps queryable masked failure records with no setting
   assert.equal(saved?.row?.operation, "site.failure");
 });
 
-test("read-only failure storage warns once while production telemetry stays usable", async t => {
+test("read-only failure storage warns once while production telemetry stays usable", {
+  skip: process.geteuid?.() === 0 && "Root can write through mode 0500, so this fixture cannot enforce read-only storage.",
+}, async t => {
   const { dir, boot, warnings } = fixture(t);
   const folder = join(dir, "failure-records");
   mkdirSync(folder);

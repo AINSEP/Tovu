@@ -17,7 +17,7 @@ const MIGRATION_LABEL_FIELDS = ["originalLabel", "mappedLabel"];
 const DESCRIPTION_FIELDS = ["host", "port", "database", "user"];
 const SUCCESS_RUN_FIELDS = ["copied", "snapshotAt", "tableCount", "rowCount"];
 const FAILURE_RUN_FIELDS = ["copied", "snapshotAt", "code", "message"];
-const CREDENTIAL_FREE_TEXT_FIELDS = ["baseUrl", "model", "username", "accountLabel"];
+const CREDENTIAL_FREE_TEXT_FIELDS = ["baseUrl", "keyBaseUrl", "model", "username", "accountLabel"];
 
 function invalidMeta(): VaultError {
   return new VaultError({ code: "invalid-meta" });
@@ -44,6 +44,7 @@ function assertMigrationProvenance({ migration }: { migration: VaultJson }, _opt
   }
 }
 
+// Assistant metadata also retains the saved key destination. Malformed destinations raise invalid-meta.
 /** Dispatch Tovu's api-connection formats or Jini's kind parser, retaining a destination's `savedAt`.
  * @throws VaultError invalid-meta from structural parsing or a non-string `savedAt`; Jini's OAuth error for invalid token metadata.
  * @complexity O(metadata size); one structural parse, no I/O.
@@ -53,6 +54,7 @@ export function parseStructuralMeta(
   _optional = {},
 ): VaultMeta {
   if (kind === "api-connection") return parseApiConnectionMeta({ meta });
+  if (kind === "site-assistant" || kind === "personal-execution") return parseAssistantMeta({ kind, meta, provider, base });
   if (kind !== "database-destination") return base[kind]({ meta, provider });
   // savedAt describes the destination save, not the last metadata patch. Old migrated rows
   // omit it and use createdAt; it must survive later lastRun updates without changing.
@@ -62,6 +64,20 @@ export function parseStructuralMeta(
   if (typeof savedAt !== "string") throw invalidMeta();
   parsed.savedAt = savedAt;
   return parsed;
+}
+
+/** `keyProvider` and `keyBaseUrl` travel together and are absent from most rows. */
+function parseAssistantMeta(
+  { kind, meta, provider, base }: {
+    kind: "site-assistant" | "personal-execution"; meta: VaultMeta; provider: string | null | undefined; base: VaultMetaParsers;
+  },
+  _optional = {},
+): VaultMeta {
+  const { keyProvider, keyBaseUrl, ...settings } = meta;
+  const parsed = base[kind]({ meta: settings, provider });
+  if (keyProvider === undefined && keyBaseUrl === undefined) return parsed;
+  if (typeof keyProvider !== "string" || (keyBaseUrl !== null && typeof keyBaseUrl !== "string")) throw invalidMeta();
+  return { ...parsed, keyProvider, keyBaseUrl };
 }
 
 /** Host read/write invariants on structurally parsed metadata, including merged lastRun patches.

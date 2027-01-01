@@ -104,6 +104,31 @@ const assistantPromptAugmenter: PromptAugmenter = {
   return assistantPromptAugmenter;
 }
 
+// Match the direct calls in shipped guides. Dotted ids use the delegated gateway because
+// the transport assigns them different wire names. Check changes with check:tool-guides --require-direct.
+const guideTools = new Set([
+  "agent_plugin_connect", "assistant_admin_screen_link", "assistant_ask_choice",
+  "assistant_render_ui", "content_post_create", "content_post_preview",
+  "content_post_search", "content_post_update", "credential_save",
+  "custom_credential_make_request", "custom_credential_verify", "database_get_health",
+  "database_get_schema_state", "deployment_execute_static_publish", "deployment_get_static_publish_capabilities",
+  "deployment_ops_set_secret", "deployment_preview_static_publish", "external_mcp_reauth_prompt",
+  "external_mcp_save", "fetch_published_page", "files_copy",
+  "forms_create_definition", "fs_list_files", "fs_read_file",
+  "fs_write_files", "image_transform", "library_list",
+  "library_read", "media_import_from_url", "media_import_local_file",
+  "media_list_providers", "media_view_image", "menus_assign_location",
+  "menus_create_menu", "pages_read_html", "pages_write_html",
+  "plugins_install", "plugins_set_enabled", "plugins_uninstall",
+  "project_key_use", "publish_content_publish", "publish_content_status",
+  "search_agent_plugin_local", "site_export_static", "site_get_profile",
+  "site_guide", "source_control_get_capabilities", "theme_duplicate",
+  "theme_import_file_from_url", "theme_import_local_file", "theme_plan_bundle",
+  "theme_rescan", "theme_reset_file", "theme_restore_trashed_file",
+  "theme_set_active", "theme_set_page_published", "tool_gaps_list",
+  "web_fetch_page", "web_screenshot_page", "widgets_create_instance",
+]);
+
 /** Put theme file tools first within the bounded startup publication (64 tools / 256 KiB of
  * schemas). Late contributor registration must not hide them while native file tools are visible.
  * Only reorder admitted IDs. The catalog and executor still own visibility and authorization.
@@ -112,7 +137,8 @@ export function orderStartupToolIds({ toolIds }: { toolIds: readonly string[] },
   const themeFileTools = ["theme_list_files", "theme_read_file", "theme_edit_file", "theme_write_file"];
   return [
     ...themeFileTools.filter(id => toolIds.includes(id)),
-    ...toolIds.filter(id => !themeFileTools.includes(id)),
+    ...toolIds.filter(id => guideTools.has(id)),
+    ...toolIds.filter(id => !guideTools.has(id) && !themeFileTools.includes(id)),
   ];
 }
 

@@ -81,6 +81,7 @@ const HOST_ACTION_KEYWORDS: Readonly<Record<string, string>> = {
   "page.highlight": "point out outline control circle mark draw attention show where that field is",
   comments_update_settings: "turn off comments on the site disable site commenting stop accepting new comments",
   "content_read.content_post": "read saved page text body content about page what is in it current draft article",
+  webhooks_list_subscriptions: "destinations receiving events where webhooks are sending events configured delivery URLs",
   "content_read.setting_definition": "workspace define a setting available setting definition schema key field",
   observability_read_timings: "operations take longest on average how often fail average latency percentiles operation failure rate",
   content_duplicate: "copy page copy post copy form duplicate page clone entry duplicate draft from existing content",

@@ -154,11 +154,11 @@ async function survivingLinks({ addresses }: { addresses: string[] }, _optional 
   try {
     const data = addresses.map(address => `<a href="${address}">link</a>`).join("\n");
     const page = { path: "/", kind: "home", outputFile: "index.html", data };
-    await disableServerForms({ report: {
+    const report = await disableServerForms({ report: {
       outputDir, routes: { succeeded: [page], failed: [] }, assets: { succeeded: [], failed: [] },
       skippedManifestEntries: [], unreferencedThemeFiles: [], droppedReferences: [],
     } as never });
-    return new Set(addresses.filter(address => page.data.includes(`href="${address}"`)));
+    return new Set(addresses.filter(address => report.routes.succeeded[0]!.data.includes(`href="${address}"`)));
   } finally {
     await rm(outputDir, { recursive: true, force: true });
   }
@@ -199,8 +199,8 @@ test("the site search button is taken out of a static copy", async () => {
       outputDir, routes: { succeeded: [page], failed: [] }, assets: { succeeded: [], failed: [] },
       skippedManifestEntries: [], unreferencedThemeFiles: [], droppedReferences: [],
     } as never });
-    assert.doesNotMatch(page.data, /data-site-search-open/);
-    assert.match(page.data, /<button type="button"\s+hidden\s+disabled>Search<\/button>/);
+    assert.doesNotMatch(report.routes.succeeded[0]!.data, /data-site-search-open/);
+    assert.match(report.routes.succeeded[0]!.data, /<button type="button"\s+hidden\s+disabled>Search<\/button>/);
     assert.deepEqual(report.droppedReferences.map(({ url }) => url), ["/api/search"]);
   } finally {
     await rm(outputDir, { recursive: true, force: true });

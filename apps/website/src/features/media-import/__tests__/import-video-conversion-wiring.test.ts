@@ -1,3 +1,6 @@
+import { createHttpClient } from "#src/platform/http/client";
+import { MEDIA_IMPORT_EGRESS_POLICY } from "#src/platform/http/egress-policies";
+import { resolveMediaCaptionsTrack } from "@jini-ai/cms/media/site/public-path";
 import type { MediaImportToolDeps } from "@jini-ai/cms/media/site-import/bindings";
 import { resolveMediaPublicUrls } from "#src/features/media/public-urls";
 import "../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
@@ -81,7 +84,7 @@ async function assertOriginalKeptWithCopy(f: ReturnType<typeof setup>, originalI
   const copy = all.find(item => item.id !== originalId)!;
   assert.equal(copy.description, `Web-playable copy of "${original.title}".`);
   const blob = await f.deps.assetBlobRepo.findByHash({ workspaceId: WORKSPACE, sha256: convertedHash });
-  assert.ok(blob);
+  assert.ok(blob, "The media bytes must be stored");
   assert.deepEqual(Buffer.from(await f.deps.blobStore.get({ storageKey: blob.storageKey })), Buffer.from(CONVERTED));
 }
 
@@ -147,7 +150,7 @@ async function setupStaged({ t, mode }: { t: test.TestContext; mode: "success" |
     assert.equal(input.byteLength, MAX_UPLOAD_BYTES + 1);
     assert.ok(fs.existsSync(input.path));
     const blob = await f.deps.assetBlobRepo.findByHash({ workspaceId: WORKSPACE, sha256 });
-    assert.ok(blob);
+    assert.ok(blob, "The media bytes must be stored");
     assert.ok(await blobStore.exists({ storageKey: blob.storageKey }));
     const originals = (await f.deps.mediaRepo.list({ workspaceId: WORKSPACE })).filter(item => item.source.sha256 === sha256);
     assert.ok(originals.length > 0);
@@ -177,7 +180,7 @@ test("The composed local import stores the original before staged conversion.", 
       const result = await f.run();
       assert.equal(result.media.sha256, f.sha256);
       const blob = await f.deps.assetBlobRepo.findByHash({ workspaceId: WORKSPACE, sha256: f.sha256 });
-      assert.ok(blob);
+      assert.ok(blob, "The media bytes must be stored");
       const storedHash = createHash("sha256");
       for await (const chunk of fs.createReadStream(path.join(f.uploadsDir, blob.storageKey), { highWaterMark: 64 * 1024 })) storedHash.update(chunk);
       assert.equal(storedHash.digest("hex"), f.sha256);
@@ -216,3 +219,70 @@ test("The composed local import stores the original before staged conversion.", 
     });
   }
 });
+
+function guardedMediaClient({ bytes }: { bytes: Uint8Array }, _optional = {}): HttpClientPort {
+  // Keep the production byte caps and SSRF checks real; only the network and DNS are fakes.
+  return createHttpClient({ policy: MEDIA_IMPORT_EGRESS_POLICY, transport: {
+    requestPinned: async () => ({ status: 200, headers: {}, bodyText: "", bodyBytes: bytes }),
+  } }, { dns: { resolve: async () => ["93.184.216.34"] } });
+}
+
+test("assistant URL import converts a 64 MiB MOV through the production transport cap and keeps the exact original", async (t) => {
+  const f = setup(t);
+  const bytes = Buffer.alloc(64 * 1024 * 1024);
+  Buffer.from([0, 0, 0, 20, ...Buffer.from("ftypqt  "), 0, 0, 0, 0, ...Buffer.from("qt  ")]).copy(bytes);
+  f.deps.mediaImportHttpClient = guardedMediaClient({ bytes });
+  delete f.videoImport.thresholdBytes; // Use Jini's production threshold instead of the harness's small one.
+
+  const { media } = await f.run("media_import_from_url", { url: "https://cdn.example/Holiday.MOV" });
+
+  assert.equal(f.converted.length, 1);
+  assert.ok(f.converted[0], "The video converter must receive the input");
+  assert.equal(createHash("sha256").update(f.converted[0]).digest("hex"), createHash("sha256").update(bytes).digest("hex"));
+  const original = await f.deps.mediaRepo.findById({ workspaceId: WORKSPACE, id: media.id });
+  assert.ok(original, "The original media record must be preserved");
+  const blob = await f.deps.assetBlobRepo.findByHash({ workspaceId: WORKSPACE, sha256: original.source.sha256 });
+  assert.ok(blob, "The media bytes must be stored");
+  assert.deepEqual(Buffer.from(await f.deps.blobStore.get({ storageKey: blob.storageKey })), bytes);
+  const all = await f.deps.mediaRepo.list({ workspaceId: WORKSPACE });
+  assert.equal(all.length, 2);
+  const copy = all.find(item => item.id !== media.id);
+  assert.equal(copy?.source.sha256, createHash("sha256").update(CONVERTED).digest("hex"));
+  assert.equal(copy?.description, `Web-playable copy of "${original.title}".`);
+  assert.deepEqual(f.notes, []);
+});
+
+test("a larger URL transport allowance still refuses a non-video above 50 MiB before conversion or persistence", async (t) => {
+  const f = setup(t);
+  const bytes = Buffer.alloc(64 * 1024 * 1024);
+  Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64").copy(bytes);
+  f.deps.mediaImportHttpClient = guardedMediaClient({ bytes });
+  await assert.rejects(f.run("media_import_from_url", { url: "https://cdn.example/large.png" }), /limit is 50 MB/);
+  assert.deepEqual(await f.deps.mediaRepo.list({ workspaceId: WORKSPACE }), []);
+  assert.deepEqual(await f.deps.assetBlobRepo.list({ workspaceId: WORKSPACE }), []);
+  assert.deepEqual(f.converted, []);
+});
+
+for (const source of ["url", "local"] as const) {
+  test(`assistant ${source} import preserves WebVTT bytes and resolves their public caption track`, async (t) => {
+    const f = setup(t);
+    const bytes = Buffer.from("WEBVTT\n\n00:00.000 --> 00:01.000\nHello, captions.\n");
+    f.deps.mediaImportHttpClient = guardedMediaClient({ bytes });
+    fs.writeFileSync(path.join(f.rootPath, "Holiday.vtt"), bytes);
+    const { media } = source === "url"
+      ? await f.run("media_import_from_url", { url: "https://cdn.example/Holiday.vtt" })
+      : await f.run("media_import_local_file", { root: "custom", path: "Holiday.vtt" });
+
+    const stored = await f.deps.mediaRepo.findById({ workspaceId: WORKSPACE, id: media.id });
+    assert.ok(stored, "Conversion must persist its result");
+    const sha256 = createHash("sha256").update(bytes).digest("hex");
+    assert.equal(stored.source.sha256, sha256);
+    const blob = await f.deps.assetBlobRepo.findByHash({ workspaceId: WORKSPACE, sha256 });
+    assert.ok(blob, "The media bytes must be stored");
+    assert.deepEqual(Buffer.from(await f.deps.blobStore.get({ storageKey: blob.storageKey })), bytes);
+    const track = await resolveMediaCaptionsTrack({ deps: f.deps, input: { workspaceId: WORKSPACE,
+      captions: { assetId: media.id, srclang: "en", label: "English" } } });
+    assert.deepEqual(track, { src: `/m/${stored.slug}/original.vtt?v=${sha256.slice(0, 12)}`, srclang: "en", label: "English" });
+    assert.deepEqual(f.converted, [], "captions must never reach the video converter");
+  });
+}

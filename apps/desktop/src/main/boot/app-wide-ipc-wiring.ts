@@ -3,7 +3,8 @@
  * `main/index.ts`, which calls {@link registerAppWideIpc} once from `runDesktopBoot`; each channel's
  * decisions live in its own tested module, this one only registers them with their sender checks.
  */
-import { app, BrowserWindow, ipcMain, type WebContents } from "electron";
+import { notifyRun } from "../../run-notification.ts";
+import { app, BrowserWindow, Notification, ipcMain, type WebContents } from "electron";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { registerHandoffForwarding } from "@jini-ai/desktop-host/electron/handoff";
 import { registerNativeSpeechIpc } from "@jini-ai/voice/desktop";
@@ -40,6 +41,15 @@ export interface AppWideIpcWiring {
 /** The IPC every boot mode's windows may call, registered before the mode split. */
 export function registerAppWideIpc(wiring: AppWideIpcWiring, _optional = {}): void {
   const { shellUrl, desktopReporter, desktopSiteUi, recoverDesktopWindow, isShellPage, openSitesHomeWindows, saveMaximumLiveSiteViews, siteThemePreviews } = wiring;
+  ipcMain.handle("assistant:run-finished", ({ sender }, failed: unknown) => {
+    if (!isShellPage({ raw: sender.getURL() })) return false;
+    return notifyRun({
+      window: BrowserWindow.fromWebContents(sender.hostWebContents ?? sender),
+      sender,
+      supported: Notification.isSupported(),
+      create: () => new Notification({ title: failed === true ? "Assistant could not finish" : "Assistant finished", silent: true }),
+    });
+  });
   desktopSiteUi.registerScreenIpc({ ipcMain });
   registerShellRecoveryIpc({ ipcMain, reporter: desktopReporter,
     isShellPage: ({ url }) => url === shellUrl,

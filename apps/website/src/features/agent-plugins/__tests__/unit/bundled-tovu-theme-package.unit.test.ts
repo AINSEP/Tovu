@@ -1,3 +1,5 @@
+import { assembleRunToolHost } from "@jini-ai/mcp";
+import { realToolCatalog } from "../../../../assistant/__tests__/real-tool-catalog.fixture.js";
 import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
@@ -92,7 +94,7 @@ test("Part C discovers the active theme through the site profile, rather than tr
   for (const contract of [
     '`site_get_profile { sections: ["theme"] }`', 'sections.theme.status',
     'sections.theme.data.activeThemeId', 'sections.theme.data.active',
-    '`content_read.theme` returns `{ themes: [...] }`',
+    '`execute_delegated_tool({toolId:"content_read.theme", input:{}})` returns `{ themes: [...] }`',
   ]) assert.ok(scaffold.includes(contract), `C1 must state ${contract}`);
   assert.ok(scaffold.includes('themeDisabled'));
   assert.ok(scaffold.includes('"forbidden"'));
@@ -102,10 +104,19 @@ test("Part C discovers the active theme through the site profile, rather than tr
 });
 
 test("every tool tovu-theme's skill and references cite is a real native tool or a per-plugin tool", async () => {
-  const declared = new Set(Object.keys(nativeToolMetadata.byId));
+  const host = await assembleRunToolHost({ runId: "guide-check", resolveBaseUrl: () => "http://127.0.0.1" });
+  const local = new Set(host.required.tools.map(tool => tool.name));
+  assert.ok(local.has("execute_delegated_tool"), "The guide needs the delegated execution tool");
+  assert.ok(local.has("describe_tool"), "The guide must be able to inspect tool schemas");
+  const { registry } = await realToolCatalog();
+  const registered = new Set(registry.list({}).map(tool => tool.id));
+  const declared = new Set([...Object.keys(nativeToolMetadata.byId), ...local]);
   const unknown: string[] = [];
   for (const { name, text } of await readSkillTree(THEME_SKILL_DIR)) {
     unknown.push(...unknownToolIds(name, citedToolIds(text), declared));
+    for (const [, id] of text.matchAll(/toolId:\s*"([^"]+)"/g)) {
+      assert.ok(id && registered.has(id), name + " refers to an unavailable delegated tool " + id);
+    }
   }
   assert.deepEqual(unknown, [], "the skill tells agents to call tools that do not exist");
 });

@@ -33,6 +33,7 @@ function promptForSiteDir({ selftest }: { selftest: boolean }, _optional = {}): 
 function siteOpenPorts(ctx: SiteOpenCtx, wiring: OwnServerMenuWiring): SiteOpenActionPorts {
   const { sharedSites, payloadRoot, openSiteWindow, selftest } = wiring;
   return {
+    withFolderFence: ({ dir, run }) => wiring.serializer.run({ key: dir, fn: run }),
     adoptSiteDir: ({ dir }) => adoptSiteDir({ dir, sharedSites, repoRoot: payloadRoot, statePath: ctx.statePath, cliMode: ctx.cliMode }),
     openSiteWindow: ({ siteDir }) => openSiteWindow({ siteDir, ctx }),
     refreshAppMenu: () => refreshAppMenu(ctx, wiring),

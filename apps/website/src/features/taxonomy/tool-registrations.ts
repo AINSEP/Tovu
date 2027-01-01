@@ -31,7 +31,26 @@ import type { PostRepoPort } from "@jini-ai/cms/posts/post";
 import { authorizeContentEdit, createContentTargetPorts, createLiveCollectionTermPolicy } from "@jini-ai/cms/taxonomy/site/content-targets";
 import type { CollectionOwnerLookupPort, MergeableEntryTermRepoPort } from "@jini-ai/cms/taxonomy";
 import { buildMergeTermHooks } from "./gated-hooks.js";
-export const taxonomyAgentToolCatalog = createTaxonomyAgentToolCatalog({ termListToolId: "content_read.taxonomy" });
+import { MOVE_FORBIDDEN, moveTerm, readMove } from "./move-term.js";
+import { buildDomainRegistrations, requireInputRecord, requireString, ToolInputError, type AgentToolDefinition } from "@jini-ai/core";
+import { ForbiddenError } from "@jini-ai/cms/core";
+
+const UPDATE = "taxonomy_rename_term";
+function withParent(tool: AgentToolDefinition): AgentToolDefinition {
+  if (tool.name !== UPDATE) return tool;
+  return {
+    ...tool, description: "Rename a term with newName, move it with parentId, or do both. Use null for the top level.",
+    inputSchema: {
+      type: "object", additionalProperties: false, required: ["termId"],
+      properties: {
+        termId: { type: "string", minLength: 1, description: "A term id, as returned by taxonomy_create_term or taxonomy_list." },
+        newName: { type: "string", minLength: 1, description: "The term's new name." },
+        parentId: { type: ["string", "null"], description: "Parent in the same taxonomy, or null for no parent." },
+      },
+    },
+  };
+}
+export const taxonomyAgentToolCatalog = createTaxonomyAgentToolCatalog({ termListToolId: "content_read.taxonomy" }).map(withParent);
 import {
   type EntryRecordLookupPort,
 } from "@jini-ai/cms/taxonomy";
@@ -159,7 +178,30 @@ export function buildTaxonomyRegistrations(
   { routeDeps, surfaces }: { routeDeps: TaxonomyToolDeps; surfaces: AssistantSurfaceDeps },
   { mutationActor }: TaxonomyToolChannel = {},
 ): ToolRegistration[] {
-  return withToolMetadata({ registrations: buildTaxonomyToolRegistrations({ deps: toPackageDeps({ routeDeps }, { mutationActor }), surfaces, catalog: taxonomyAgentToolCatalog }, { hostReads: contentReadVocabulary }), metadata: toolMetadata });
+  const registrations = buildTaxonomyToolRegistrations({ deps: toPackageDeps({ routeDeps }, { mutationActor }), surfaces, catalog: taxonomyAgentToolCatalog }, { hostReads: contentReadVocabulary });
+  const update = registrations.find((registration) => registration.descriptor.id === UPDATE);
+  const definition = taxonomyAgentToolCatalog.find((tool) => tool.name === UPDATE);
+  if (!definition || !update) throw new Error("Missing taxonomy rename registration");
+  const [replacement] = buildDomainRegistrations({
+    domain: "taxonomy", catalogModule: "taxonomy", catalog: new Map([[UPDATE, definition]]),
+    derivedRisk: new Map([[UPDATE, "mutates-durable-state"]]),
+    handlers: {
+      [UPDATE]: async (ctx, options) => {
+        const input = requireInputRecord({ input: ctx.input });
+        if (!("parentId" in input)) return update.handler(ctx, options);
+        const move = readMove(requireString({ input, key: "termId" }), input);
+        try {
+          const deps = { ...routeDeps, mutationActor, outwardErrorMessage: ({ error }: { error: Error }) => error.message };
+          return { term: await moveTerm(deps, ctx.principal.id, move) };
+        } catch (error) {
+          if (error instanceof ForbiddenError) throw new ToolInputError({ message: MOVE_FORBIDDEN });
+          throw error;
+        }
+      },
+    },
+  });
+  if (!replacement) throw new Error("Missing taxonomy move registration");
+  return withToolMetadata({ registrations: registrations.map((item) => item === update ? replacement : item), metadata: toolMetadata });
 }
 
 /**

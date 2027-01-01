@@ -27,6 +27,7 @@ const fn = (args: Record<string, unknown>, name: string) => {
 const ipcMain = { handle: () => {} };
 const windows: { webContents: object; reload: () => void }[] = [];
 const electron = {
+  Notification: { isSupported: () => false },
   app: { isPackaged: false, getPath: (name: string) => `/profile/${name}` },
   BrowserWindow: { getAllWindows: () => windows },
   ipcMain,

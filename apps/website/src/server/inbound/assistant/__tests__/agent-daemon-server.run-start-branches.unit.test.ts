@@ -1,3 +1,4 @@
+import { PLAYBOOK_POINTER } from "#src/assistant/playbook";
 import { assertRecordedIncidentId, createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 import assert from "node:assert/strict";
 import test, { describe } from "node:test";
@@ -15,6 +16,18 @@ import { captureDaemonRun } from "./helpers/daemon-source.js";
  * id it mints and where that id is persisted, and when a run is refused). Executes the real
  * handler's AST through `captureDaemonRun`; importing the entry script would boot the daemon.
  */
+
+test("child runs receive the main site's build guidance even when the parent has no pinned plugins", async () => {
+  const input = await captureDaemonRun({ prompt: "Redesign this site" });
+  assert.deepEqual(input.subagentStartContext?.ids, []);
+  const instructions = input.subagentStartContext?.instructions ?? "";
+  assert.ok(instructions.includes(PLAYBOOK_POINTER), "Child runs must be told where to load the playbook");
+  assert.match(instructions, /search_agent_plugin_local/);
+  assert.match(instructions, /load_agent_plugin\(\{"pluginId":"ui-ux-design"\}\)/);
+  assert.match(instructions, /load_agent_plugin\(\{"pluginId":"tovu-theme"\}\)/);
+  assert.match(instructions, /every parent plugin/);
+  assert.doesNotMatch(instructions, /<<SUBAGENT_DISPATCH>>/);
+});
 
 const CONVERSATION = "conv-pinned";
 const OTHER_RUN = "other-live-run";
@@ -484,6 +497,7 @@ describe("onStarted — argv-bound adapters receive offered plugin guidance as p
       { id: "base", prompt: "PINNED\n\ngo" },
     ]);
     assert.deepEqual((input as { subagentStartContext?: { ids: readonly string[] } }).subagentStartContext?.ids, ["pinned-a", "picked-c"]);
+    assert.ok(input.subagentStartContext?.instructions.includes(PLAYBOOK_POINTER), "The launch request must preserve the playbook pointer");
     await selection?.onSelected({ runId: "daemon-test-run", id: "full" });
     assert.deepEqual(commits, [{ runId: "daemon-test-run", offerId: "offer-1", deliveredIds: ["auto-b"] }]);
   });

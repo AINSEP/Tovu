@@ -31,6 +31,7 @@ import argparse
 import collections
 import json
 import os
+from itertools import chain
 import re
 import shutil
 import subprocess
@@ -545,55 +546,53 @@ def grep_counts(target: str) -> dict:
 # --------------------------------------------------------------------------
 
 
+def scoped_knip_candidates(data: dict, target: str) -> tuple[list, list]:
+    root = (REPO_ROOT / target).resolve()
+
+    def included(file: str) -> bool:
+        candidate = (REPO_ROOT / file).resolve()
+        return candidate != root and candidate.is_relative_to(root)
+
+    files = [file for file in data["files"] if included(file)]
+    exports = []
+    for issue in data["issues"]:
+        file = issue["file"]
+        if not included(file):
+            continue
+        # Knip groups aliases together and member names by their owning type.
+        groups = {
+            "exports": issue.get("exports", []),
+            "types": issue.get("types", []),
+            "duplicates": chain.from_iterable(issue.get("duplicates", [])),
+            "enumMembers": chain.from_iterable(issue.get("enumMembers", {}).values()),
+            "classMembers": chain.from_iterable(issue.get("classMembers", {}).values()),
+        }
+        for kind, items in groups.items():
+            exports.extend({"file": file, "symbol": item["name"], "line": item.get("line"), "kind": kind}
+                           for item in items)
+    return files, exports
+
+
 def metric_dead_code(target: str, top: int) -> MetricResult:
-    """Unused exports and files, as CANDIDATES only — never a delete list.
-
-    Two corrections learned the hard way, both of which inflated an earlier run:
-
-    1. Without `--directory`, knip scans the WHOLE repo. An earlier run reported
-       1,619 "unused exports in apps/website/src" that actually included
-       apps/admin, apps/site-chat, development/, and gitignored artifact dirs.
-    2. Unused FILES are nested under `issues[].files[]`, not a top-level `files`
-       key. Reading the wrong key silently reported 0 unused files when the real
-       number was in the hundreds.
-
-    Even correctly scoped, expect a low true-positive rate (~15% measured here).
-    Knip cannot see dynamic import(), string-based registration, Vite/worker
-    entry points, CLI `--config=` targets, or symbols used only inside their own
-    file. Treat every row as a candidate to verify, never as a finding.
+    """Scan the root so imports from outside the target keep their exports live.
+    Dynamic entry points can still produce false positives. Verify every candidate.
     """
     started = time.time()
-    root = target.split("/src")[0] if "/src" in target else target
-    cmd = ["npx", "--yes", "knip", "--directory", root,
-           "--reporter", "json", "--no-exit-code"]
-    code, out, err = run(cmd, timeout=900)
+    cmd = ["npx", "--no-install", "knip", "--reporter", "json", "--no-exit-code"]
+    code, out, err = run(cmd, timeout=900, cwd=REPO_ROOT)
     try:
+        if code:
+            raise ValueError(f"Knip exited with status {code}: {err.strip()[:250]}")
         data = json.loads(out)
-    except json.JSONDecodeError:
+        if not isinstance(data["files"], list) or not isinstance(data["issues"], list):
+            raise ValueError("Expected files and issues arrays")
+        files, exports = scoped_knip_candidates(data, target)
+    except (KeyError, TypeError, ValueError, AttributeError) as exc:
         return MetricResult(
             "dead_code", False, tool="knip", command=" ".join(cmd),
-            reason=f"no parseable JSON ({(err or out).strip()[:300] or 'empty'}). "
-                   "knip usually needs a knip.json config in a repo this size.",
+            reason=f"Could not read the Knip report: {exc}",
             duration_s=time.time() - started,
         )
-
-    # knip's JSON puts BOTH unused files and unused exports under `issues[]`.
-    # A top-level `files` key does not exist in this version; reading it returned 0.
-    issues = data.get("issues", []) if isinstance(data, dict) else data
-    if not isinstance(issues, list):
-        issues = []
-    files, exports = [], []
-    for entry in issues:
-        if not isinstance(entry, dict):
-            continue
-        f = entry.get("file", "")
-        for item in entry.get("files", []) or []:
-            files.append(item if isinstance(item, str) else item.get("name", ""))
-        for kind in ("exports", "types", "duplicates", "enumMembers", "classMembers"):
-            for item in entry.get(kind, []) or []:
-                name = item.get("name") if isinstance(item, dict) else str(item)
-                line = item.get("line") if isinstance(item, dict) else None
-                exports.append({"file": f, "symbol": name, "line": line, "kind": kind})
 
     return MetricResult(
         "dead_code", True, tool="knip", command=" ".join(cmd),

@@ -373,7 +373,7 @@ describe("useExistingInstances / useWidgetPickerDialog / useWidgetAddControl —
       await result.current.handleCreateNew({ title: "Hero", config: { body: "" } });
     });
 
-    expect(result.current.error).toBe("failed to create widget");
+    expect(result.current.error).toBe("The widget could not be created (quota exceeded). Check the widget list before trying again.");
     expect(result.current.pickerType).toBe("text");
     expect(props.onResolved).not.toHaveBeenCalled();
   });
@@ -405,7 +405,7 @@ describe("useExistingInstances / useWidgetPickerDialog / useWidgetAddControl —
     });
 
     expect(props.onResolved).toHaveBeenCalledWith("w1");
-    expect(result.current.error).toBe("failed to place widget");
+    expect(result.current.error).toBe("The editor could not insert the widget here. Choose another position.");
   });
 
   it("a parent picker starts open and can retry creation at its selected type after placement fails", async () => {

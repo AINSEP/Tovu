@@ -313,7 +313,7 @@ function createToolRunState() {
 }
 
 function createScopeTraceServices({ routeDeps, chatAttachmentsDir, replay }: {
-  routeDeps: Pick<AgentDaemonCoreDeps, "aiTraceSink">;
+  routeDeps: Pick<AgentDaemonCoreDeps, "aiTraceSink" | "observability">;
   chatAttachmentsDir: string;
   replay: ScopeRunReplay | undefined;
 }) {
@@ -377,12 +377,12 @@ function scopeEventLog({ replay }: { replay: ScopeRunReplay | undefined }, _opti
   return eventLog;
 }
 
-function createScopeTracing({ routeDeps, delegatedResultCorrelation, toolResultMediaStore, replay }: { routeDeps: Pick<AgentDaemonCoreDeps, "aiTraceSink">; delegatedResultCorrelation: DelegatedResultCorrelation; toolResultMediaStore: ObjectStore; replay: ScopeRunReplay | undefined }, _optional = {}) {
+function createScopeTracing({ routeDeps, delegatedResultCorrelation, toolResultMediaStore, replay }: { routeDeps: Pick<AgentDaemonCoreDeps, "aiTraceSink" | "observability">; delegatedResultCorrelation: DelegatedResultCorrelation; toolResultMediaStore: ObjectStore; replay: ScopeRunReplay | undefined }, _optional = {}) {
 const eventLog = scopeEventLog({ replay });
 // The durable transcript is `ai_chat_messages.events_json`. Dropping a run's replay events when
 // the lifecycle evicts its record gives both the same lifetime (memory cause 2, 2026-10-21).
 // Assistant runs → AI trace when a trace provider or analytics AI capability is configured.
-const tracing = traceRunLifecycle({ lifecycle: createRunLifecycle({ eventLog }, { dropEventsOnEviction: true, delegatedResultCorrelation, toolResultMedia: { store: toolResultMediaStore } }), sink: routeDeps.aiTraceSink });
+const tracing = traceRunLifecycle({ lifecycle: createRunLifecycle({ eventLog }, { dropEventsOnEviction: true, recordStopRequests: !!routeDeps.observability, delegatedResultCorrelation, toolResultMedia: { store: toolResultMediaStore } }), sink: routeDeps.aiTraceSink, observability: routeDeps.observability });
   return tracing;
 }
 
