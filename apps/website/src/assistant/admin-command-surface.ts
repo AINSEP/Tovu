@@ -1,3 +1,4 @@
+import { catalogAuditDetail, isDelegatedGateway, normalizeProviderCall } from "./admin-command-input.js";
 import { hasAdminSessionChat } from "./admin-session-tools.js";
 import { SESSION_CHAT_TOOL_IDS } from "#src/contracts/core/admin-session-tool-ids";
 import { AsyncLocalStorage } from "node:async_hooks";
@@ -28,7 +29,7 @@ import { createSurfaceExchangeStore, type SurfaceExchangeStore } from "@jini-ai/
 import type { FederatedApprovalDeps } from "./external-mcp-call-confirmation.js";
 import type { ToolAttemptAuditSink } from "@jini-ai/core/contracts/site/daemon-tool-audit";
 import { TOOL_ATTEMPT_PHASES } from "@jini-ai/daemon/tool-audit";
-import { appendToolCatalogAttempt, DESCRIBE_TOOL_TOOL_ID, describeToolAuditDetail, SEARCH_TOOLS_TOOL_ID, searchToolsAuditDetail } from "./tool-audit-preset.js";
+import { appendToolCatalogAttempt, DESCRIBE_TOOL_TOOL_ID, SEARCH_TOOLS_TOOL_ID } from "./tool-audit-preset.js";
 import { withFederatedRefusalDiagnosis } from "./server-federation-diagnosis.js";
 import { buildExternalMcpFederationDeps, createStoredExternalMcpConnectionSource, type StoredExternalMcpConnectionSource } from "./external-mcp-connection-source.js";
 import { attachAssistantToolExtensions, type AssistantToolExtensions, type InstalledExtensionRegistrar } from "./installed-extension-tools.js";
@@ -43,7 +44,7 @@ import type { AssistantPermanentDeletesPolicy } from "@jini-ai/core/contracts/si
 import { type AssistantToolRegistryDeps, buildAssistantToolRegistrations, reportDuplicateCommand, withHostInputExample } from "./tool-registrations.js";
 import { createAssistantToolExecutor, type AssistantToolExecutorDeps } from "./tool-recovery-preset.js";
 import { isNonArrayRecord } from "@jini-ai/core/records";
-import { mapToolExecutionResult, resolveDelegatedInput } from "@jini-ai/daemon/byok-meta-tool-result";
+import { mapToolExecutionResult } from "@jini-ai/daemon/byok-meta-tool-result";
 import { withSurfaceToolRefusals } from "./surface-tool-refusals.js";
 import { createSystemClock, createRandomUuidGenerator } from "@jini-ai/platform/system";
 import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
@@ -318,10 +319,6 @@ function createSurfaceFederationLifecycle({ federation, connectionSource }: { fe
   return { readFederationAdmissions, awaitFederation };
 }
 
-function isDelegatedGateway(name: string): boolean {
-  return name === META_TOOLS.execute || name === META_TOOLS.executeReadonly;
-}
-
 function admitsAdminCommand({ toolId, command, context, visibleRegistry }: {
   toolId: string; command: ToolDescriptor; context: CallContext; visibleRegistry: ToolRegistry;
 }): boolean {
@@ -386,53 +383,6 @@ function discoveryObserver({ audit, registry, visibleRegistry }: {
 
 function attemptIdentity({ audit, context }: { audit: ToolAttemptAudit; context: CallContext }) {
   return { workspaceId: audit.workspaceId, principalId: context.principal.id, runId: context.run.id };
-}
-
-function catalogAuditDetail({ name, input, text, ok }: { name: string; input: unknown; text?: string; ok: boolean }) {
-  const candidate = { value: input };
-  if (!isNonArrayRecord(candidate)) return undefined;
-  const params = candidate.value;
-  if (name === META_TOOLS.describe && "id" in params && typeof params.id === "string") {
-    const { id } = params;
-    return describeToolAuditDetail({ id, entry: ok ? { id } : null }, {});
-  }
-  if (name !== META_TOOLS.search || !("query" in params) || typeof params.query !== "string") return undefined;
-  return searchToolsAuditDetail({
-    query: params.query,
-    limit: searchLimit({ input: params }),
-    hits: ok ? readSearchAuditHits({ text }) : [],
-  }, {});
-}
-
-function searchLimit({ input }: { input: object }): number {
-  return "limit" in input && typeof input.limit === "number" ? input.limit : 10;
-}
-
-function readSearchAuditHits({ text }: { text?: string }): { id: string }[] {
-  if (!text) return [];
-  try {
-    const hits: unknown = JSON.parse(text);
-    if (!Array.isArray(hits)) return [];
-    return hits.flatMap((hit: unknown) => {
-      const row = { value: hit };
-      return isNonArrayRecord(row) && typeof row.value.id === "string" ? [{ id: row.value.id }] : [];
-    });
-  } catch {
-    return [];
-  }
-}
-
-function normalizeProviderCall({ name, input }: { name: string; input: unknown }) {
-  const args = { value: input };
-  if (!isDelegatedGateway(name) || !isNonArrayRecord(args)) return { ok: true as const, call: { name, input } };
-  // Older providers sometimes encode the nested input as text. Jini still validates the envelope and command.
-  // This normalization moves into Jini 0.7.12, then this helper is deleted.
-  const normalized = resolveDelegatedInput({ raw: args.value.input });
-  if (!normalized.ok) return normalized;
-  const envelope = { ...args.value };
-  if (typeof envelope.toolId === "string") envelope.toolId = envelope.toolId.trim();
-  envelope.input = normalized.input ?? {};
-  return { ok: true as const, call: { name, input: envelope } };
 }
 
 /** A permanent delete the site switch has turned off is left out of the command list, so Jini alone

@@ -1,3 +1,4 @@
+import { armQuitSignals } from "./boot/quit-signals.ts";
 import { attachMenuTemplate } from "./windows/page-window-menu.ts";
 /**
  * @file `apps/desktop` — an Electron shell around the SAME Tovu that `npm run dev` boots, now
@@ -130,7 +131,7 @@ import { createKeyedSerializer, createChildEntries, createChildTransitions } fro
 // Shared shutdown rules and their rationale now live in Jini's desktop-host/shutdown modules.
 // Teardown rationale: Jini packages/desktop-host/src/shutdown/shutdown-tracker.ts.
 // Signal rationale: Jini packages/desktop-host/src/shutdown/quit-signals.ts.
-import { createShutdownTracker, routeQuitSignals, decideBeforeQuit, createLastWindowQuitPrompt, type QuitPhase } from "@jini-ai/desktop-host/shutdown";
+import { createShutdownTracker, decideBeforeQuit, createLastWindowQuitPrompt, type QuitPhase } from "@jini-ai/desktop-host/shutdown";
 // Repeated-quit/drain rationale: Jini/packages/desktop-host/src/shutdown/quit-drain-gate.ts.
 import { isShellPageUrl, isSameOrigin } from "@jini-ai/desktop-host/electron/navigation-policy";
 import { isHostedSignInLinkPath, isHostedMcpSignInLinkPath } from "@tovu/contracts/hosted-sign-in-links";
@@ -663,22 +664,6 @@ async function bootOwnServerMode(): Promise<void> {
     reportOpenFailure: ({ error }) => dialog.showErrorBox("Tovu could not open that site", error.message) } });
 }
 
-/**
- * Route termination signals into `app.quit()`'s graceful drain — see `boot-sequence.ts`'s
- * `runDesktopBoot` for why this runs first and not at module load.
- * The Electron 43/macOS probe reproduced duplicate SIGTERM delivery from npm/electron launchers.
- * SIG_DFL on the second copy killed the drain while detached children survived. Persistent
- * listeners absorb duplicates; the deadline leaves remaining registry rows for orphan recovery.
- */
-function armQuitSignals(): void {
-  routeQuitSignals({
-    processLike: { on: ({ signal, listener }) => process.on(signal, listener) },
-    quit: () => app.quit(),
-    forceExit: () => app.exit(1),
-    deadlineMs: QUIT_DEADLINE_MS,
-  });
-}
-
 /** The IPC every boot mode's windows may call, registered before the mode split — see `app-wide-ipc-wiring.ts`. */
 function registerAppWideIpc(): void {
   const shellUrl = pathToFileURL(SITES_RENDERER_PATH).href;
@@ -803,7 +788,7 @@ async function bootDesktop(): Promise<void> {
   // A launch during an install must first of all start no services and settle no update as failed.
   if (await leftForRunningInstall() || !await confirmDesktopTerms({ app, dialog, shell })) return;
   await runDesktopBoot({ ports: {
-    armQuitSignals,
+    armQuitSignals: () => armQuitSignals(app, QUIT_DEADLINE_MS),
     initializeProductTelemetry,
     registerAppWideIpc,
     // The app mark on the macOS dock tile is applied during boot.
