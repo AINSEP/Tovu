@@ -4680,7 +4680,7 @@
     "apps/site-chat/src/SiteAssistantHeader.tsx#EmbedChatHeader.onReset:0fbb4455b6e4": "S02",
     "apps/site-chat/src/SiteAssistantHeader.tsx#button:46fabd199703": "S01",
     "apps/site-chat/src/SiteAssistantWidget.tsx#ChatFab.onToggle:4c0716e7376a": "S01",
-    "apps/site-chat/src/SiteAssistantWidget.tsx#ChatPane:bb59e452ecc6": "S03",
+    "apps/site-chat/src/SiteAssistantWidget.tsx#ChatPane:7d26c92d23ff": "S03",
     "apps/site-chat/src/SiteAssistantWidget.tsx#SiteAssistantHeader.onClose:edea2ee1e4f1": "S01",
     "apps/site-chat/src/SiteAssistantWidget.tsx#SiteAssistantHeader.onReset:ffc5396e6633": "S02",
     "apps/site-chat/src/loader-host.ts#events.addEventListener:462ae5bc357a": "S01",
