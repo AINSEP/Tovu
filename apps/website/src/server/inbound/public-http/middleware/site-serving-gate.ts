@@ -30,7 +30,14 @@ import type { SiteStatusPort } from "@jini-ai/core/contracts/site/recovery-recon
  * through this gate normally. Not fixed here: reordering risks stripping CORS headers off this
  * gate's own 503 responses, which would make them an opaque failure to a cross-origin admin SPA.
  */
-export const applySiteServingGate = ({ app, deps }: { app: Express; deps: { siteStatusRepo: SiteStatusPort; workspaceId: string; restorePhase?: () => "restoring" | "restart" | undefined } }, _optional: Record<string, never> = {}): void =>
+export const applySiteServingGate = ({ app, deps }: { app: Express; deps: { siteStatusRepo: SiteStatusPort; workspaceId: string; restorePhase?: () => "restoring" | "restart" | undefined } }, _optional: Record<string, never> = {}): void => {
+  // Migration recovery needs these routes. A file swap also freezes session writes
+  // and leaves recovery reading the old database until the server reopens it.
+  app.use(["/api/admin/v1/auth", "/api/admin/v1/recovery"], (_request, response, next) => {
+    const phase = deps.restorePhase?.();
+    if (!phase) return next();
+    response.status(503).json(restoreMessage(phase));
+  });
   mountSiteServingGate<Request, Response>({
     mount: handler => app.use(handler), requestPath: ({ request }) => request.path,
     exactPaths: new Set(["/healthz", "/readyz", "/admin"]),
@@ -43,6 +50,7 @@ export const applySiteServingGate = ({ app, deps }: { app: Express; deps: { site
     readStatus: async () => deps.restorePhase?.() ? "BLOCKED_PENDING_RECOVERY" : deps.siteStatusRepo.get(deps.workspaceId),
     blocked: ({ response }) => void response.status(503).json(restoreMessage(deps.restorePhase?.())),
   });
+};
 
 function restoreMessage(phase: "restoring" | "restart" | undefined) {
   if (phase === "restart") return { error: "Database restored. Restart the server before continuing.", code: "RESTORE_RESTART_REQUIRED" };
