@@ -1,5 +1,5 @@
 import { reportSafely, type RunTimerPort } from "@jini-ai/chat/core/durable-runs/run-finalizer";
-import type { AssistantRunFinalizerOptions as EngineOptions, type RunFinalizerLedger } from "@jini-ai/chat/server/run-finalizer";
+import type { AssistantRunFinalizerOptions as EngineOptions, RunFinalizerLedger } from "@jini-ai/chat/server/run-finalizer";
 import { createNoopObservabilityPort, type ObservabilityPort } from "@jini-ai/core/contracts/observability";
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { createNodeSupervisorScheduler } from "@jini-ai/sidecar/supervisor/node";
