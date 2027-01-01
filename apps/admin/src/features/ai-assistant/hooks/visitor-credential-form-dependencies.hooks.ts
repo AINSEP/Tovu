@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef, useState } from "react";
 import type { SiteAssistantCredential } from "@jini-ai/core/contracts/site/api-ai-assistant-api-types";
 import { DEFAULT_PROVIDER_PRESETS } from "@jini-ai/integrations/media-providers/catalog";
 import { groupPresets, isProviderConfigured, nextConfigForPresetSelect, resolveSelectedPreset } from "@jini-ai/ui";
@@ -23,10 +24,6 @@ import { DEFAULT_VISITOR_PRESET_ID, describeApiError } from "../rules";
  * `visitor-credential-form-port.ts` for why the split exists.
  */
 
-/** The model discovery seeds first when a key offers it: the server's own default (`site-assistant.ts`'s
- *  `DEFAULT_MODEL`), so the UI agrees with what the server would pick. */
-const VISITOR_PREFERRED_MODEL = "gemini-flash-latest";
-
 /** This app's error copy and stored-key endpoint rules, as the form's injected rules. */
 export const visitorCredentialFormRules: VisitorCredentialFormRules = {
   describeApiError, describeProbeError, storedKeyIsForOtherEndpoint, hasUsableKey, storedKeyBlocksProbe,
@@ -46,9 +43,44 @@ const hostBindings: Omit<VisitorCredentialFormDependencies, "port"> = {
   presetRules: visitorPresetRules,
   presets: DEFAULT_PROVIDER_PRESETS,
   defaultPresetId: DEFAULT_VISITOR_PRESET_ID,
-  preferredModel: VISITOR_PREFERRED_MODEL,
+  // The engine requires a hint. An empty hint lets discovery use provider order
+  // without overriding an existing selection or inventing a model on failure.
+  preferredModel: "",
   createExecutionPort: () => createExecutionPort({ useStoredCredential: true }),
 };
+
+type VisitorPatch = Parameters<VisitorCredentialFormPort["setAssistantSiteCredential"]>[0];
+type VisitorConfig = VisitorCredentialFormController["config"];
+
+/** The form keeps its starting address when a saved provider has none, so a listed address of a
+ * different provider is left out rather than saved against this one. */
+function isAnotherProvidersAddress({ provider, baseUrl }: VisitorPatch, _optional: Record<string, never> = {}): boolean {
+  const owners = DEFAULT_PROVIDER_PRESETS.filter(preset => preset.baseUrl === baseUrl);
+  return provider !== undefined && owners.length > 0 && !owners.some(preset => preset.protocol === provider);
+}
+
+/** A saved key belongs to the provider and address it is saved with, so a key write names both as
+ * the form shows them. */
+function destinationPatch(
+  { patch, form }: { patch: VisitorPatch; form: VisitorConfig | null },
+  _optional: Record<string, never> = {},
+): VisitorPatch {
+  const named = patch.apiKey === undefined || !form ? patch : { ...patch, provider: form.protocol, baseUrl: form.baseUrl };
+  if (!isAnotherProvidersAddress(named)) return named;
+  const { baseUrl: _otherAddress, ...rest } = named;
+  return rest;
+}
+
+function withKeyDestination(
+  { port, readForm }: { port: VisitorCredentialFormPort; readForm: () => VisitorConfig | null },
+  _optional: Record<string, never> = {},
+): VisitorCredentialFormPort {
+  return {
+    getAssistantSiteCredential: () => port.getAssistantSiteCredential(),
+    setAssistantSiteCredential: (patch, optional) =>
+      port.setAssistantSiteCredential(destinationPatch({ patch, form: readForm() }), optional),
+  };
+}
 
 /**
  * The form with this app's rules, catalog and defaults bound, over a caller-chosen credential
@@ -60,7 +92,14 @@ export function useHostVisitorCredentialForm(
   { port }: { port: VisitorCredentialFormPort },
   { executionPort }: { executionPort?: ExecutionPort } = {},
 ): VisitorCredentialFormController {
-  return useVisitorCredentialForm({ ...hostBindings, port }, { executionPort });
+  const form = useRef<VisitorConfig | null>(null);
+  // Built once: the engine hook keeps its first render's port.
+  const [keyedPort] = useState(() => withKeyDestination({ port, readForm: () => form.current }));
+  const controller = useVisitorCredentialForm({ ...hostBindings, port: keyedPort }, { executionPort });
+  useLayoutEffect(() => {
+    form.current = controller.config;
+  });
+  return controller;
 }
 
 /**

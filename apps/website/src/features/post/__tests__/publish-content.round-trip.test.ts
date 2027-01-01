@@ -257,7 +257,7 @@ test("an html-format Page keeps its bodyHtml and its format through a publish", 
     kind: "page",
     slug: "bespoke-html-page",
     bodyFormat: "html",
-    bodyHtml: "<section><h1>Generated</h1></section>",
+    bodyHtml: "<section data-nosnippet><h1>Generated</h1></section>",
   });
   const destinationDeps = makeDeps([]);
   const handler = contributePagePublish(postBindings).build(destinationDeps);

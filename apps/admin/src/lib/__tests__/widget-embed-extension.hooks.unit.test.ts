@@ -208,10 +208,32 @@ describe("useWidgetEmbedNodeView — Change dialog and Remove", () => {
     act(() => result.current.openChange());
 
     await act(async () => {
-      await result.current.changeDialog!.onCreateNew({ title: "Doomed", config: {} });
+      const dialog = result.current.changeDialog;
+      if (!dialog) throw new Error("Expected the change dialog");
+      await dialog.onCreateNew({ title: "Doomed", config: {} });
     });
 
     expect(alertSpy).toHaveBeenCalledWith("title already taken");
+    expect(updateAttributes).not.toHaveBeenCalled();
+    expect(result.current.changeDialog).not.toBeNull();
+  });
+
+  it("a widget creation failure reports the safe cause and next step and leaves the node and dialog untouched", async () => {
+    vi.spyOn(widgetsApi, "getWidget").mockResolvedValue({ widget: ACTIVE_WIDGET, whereUsed: NO_WHERE_USED });
+    vi.spyOn(widgetsApi, "createWidget").mockRejectedValue(new Error("quota exceeded"));
+    const alertSpy = vi.spyOn(window, "alert").mockImplementation(() => {});
+    const updateAttributes = vi.fn();
+    const { result } = renderView(fakeProps({ widgetEntryId: "w1" }, { updateAttributes }));
+    await waitFor(() => expect(result.current.widget).toBeTruthy());
+    act(() => result.current.openChange());
+
+    await act(async () => {
+      const dialog = result.current.changeDialog;
+      if (!dialog) throw new Error("Expected the change dialog");
+      await dialog.onCreateNew({ title: "Doomed", config: {} });
+    });
+
+    expect(alertSpy).toHaveBeenCalledWith("The widget could not be created (quota exceeded). Check the widget list before trying again.");
     expect(updateAttributes).not.toHaveBeenCalled();
     expect(result.current.changeDialog).not.toBeNull();
   });
