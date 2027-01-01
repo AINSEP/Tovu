@@ -3268,7 +3268,9 @@ async function saveStoredCredentialModel({ page, panel, credentialPath, settings
         // admin panel keeps "Save settings". Same control, same credential-row write.
         const saveSettingsLabel = panel === "ADMIN" ? "Save settings" : "Save model settings";
         await expect(saveButton(page, saveSettingsLabel)).toBeEnabled();
-        const settingsWrite = page.waitForResponse((r) => r.url().endsWith(credentialPath) && r.request().method() === "PUT");
+        // Settings carry the provider in the body. Key writes select it in the query.
+        const settingsPath = new URL(credentialPath, page.url()).pathname;
+        const settingsWrite = page.waitForResponse((r) => new URL(r.url()).pathname === settingsPath && r.request().method() === "PUT");
         await saveButton(page, saveSettingsLabel).click();
         const response = await settingsWrite;
         expect(response.ok()).toBe(true);
