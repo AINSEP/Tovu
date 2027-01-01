@@ -36,6 +36,8 @@ import { parseArgs } from "node:util";
 import { createChatSettingsGetRegistration } from "@jini-ai/daemon/chat-settings";
 
 import { createApp, createRouteDeps } from "../../apps/website/src/server/runtime/composition/app.js";
+import { createLocalTraceDiagnostics } from "../../apps/website/src/server/runtime/composition/local-trace-diagnostics.js";
+import { timingReads } from "../../apps/website/src/server/runtime/composition/site-deps/route-deps-site-providers.js";
 import { ADMIN_SCREENS } from "../../apps/website/src/features/site-inspection/admin-screens.generated.js";
 import { FRONTEND_CONTROL_CAPABILITIES, READ_ONLY_FRONTEND_CAPABILITY_IDS } from "../../apps/website/src/assistant/frontend-control-capabilities.js";
 import { ALL_CHAT_DELETE_TOOLS } from "../../apps/website/src/assistant/permanent-delete-tool-gate.js";
@@ -73,7 +75,11 @@ async function liveTools(_required: Record<string, never> = {}, _optional = {}):
   const deps = createRouteDeps();
   await deps.identityReady;
   // Compare against the same eligible handlers as production boot. Owner grants still gate use per run.
-  const registry = buildEvalToolRegistry(deps as unknown as Parameters<typeof buildEvalToolRegistry>[0], undefined, {
+  // The memory site has no trace file. Bind the same lazy reader subset as a tracing site
+  // so the inventory checks its optional handlers without opening a database.
+  const { diagnostics } = createLocalTraceDiagnostics({ path: ":memory:", role: "site-server" });
+  const withTiming = { ...deps, traceTimings: timingReads(diagnostics.reader) };
+  const registry = buildEvalToolRegistry(withTiming as unknown as Parameters<typeof buildEvalToolRegistry>[0], undefined, {
     permanentDeletePolicy: ALL_CHAT_DELETE_TOOLS,
   });
   // Each chat run registers this one itself (`agent-daemon-scope-tools.ts`), so the site catalog lacks it.

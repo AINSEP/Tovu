@@ -128,7 +128,7 @@ export function routeDepsSiteThemesTelemetry(required: RouteDepsSiteThemesTeleme
 
 /** Give the timing tools and admin client the same five reads. Passing the whole diagnostics
  * reader would also register unrelated tools for other data stored in the file. */
-function timingReads(reader: RouteDeps["traceTimings"]): RouteDeps["traceTimings"] {
+export function timingReads(reader: RouteDeps["traceTimings"]): RouteDeps["traceTimings"] {
   if (!reader) return undefined;
   const { readTimings, readExamples, readLaunches, readTraceSpans, readSlowest } = reader;
   return { readTimings, readExamples, readLaunches, readTraceSpans, readSlowest };
