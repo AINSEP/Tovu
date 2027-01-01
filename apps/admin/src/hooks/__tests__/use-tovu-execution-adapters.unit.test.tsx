@@ -118,7 +118,7 @@ it.each(['blur', 'Enter', 'replacement'])('defers blank endpoint discovery until
   field.type = 'url';
   document.body.append(field);
   const onChange = vi.fn();
-  const port = { listModels: vi.fn(), detectAgents: vi.fn(), testConnection: vi.fn(), testAgent: vi.fn() };
+  const port = { listModels: vi.fn(), detectLocalAgents: vi.fn(), testConnection: vi.fn(), testAgent: vi.fn() };
   const { result, unmount } = renderHook(() => {
     const edit = useEndpointEdit({ onChange });
     const settled = useSettledExecutionPort({ port, unavailableReason: undefined, editingBlank: edit.editingBlank });
