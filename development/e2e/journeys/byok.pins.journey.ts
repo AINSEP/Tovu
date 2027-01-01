@@ -1755,10 +1755,12 @@ function registerDraftKeyEndpointEdits() {
 
     const canaryKey = "sk-ant-KEYSTROKE-LEAK-CANARY";
     // Entering the key starts discovery on the preset before the first address edit.
+    const baseUrlInput = page.locator('label:has-text("Base URL") input');
+    const initialUrl = await baseUrlInput.inputValue();
     const preset = page.waitForRequest(request => {
       if (request.method() !== "POST" || !request.url().includes("/assistant/execution/models")) return false;
       const data = request.postDataJSON();
-      return !data.baseUrl && data.apiKey === canaryKey;
+      return data.baseUrl === initialUrl && data.apiKey === canaryKey;
     });
     await fillApiKeyAndAwaitCommit(page, canaryKey);
     await preset;
@@ -1771,7 +1773,6 @@ function registerDraftKeyEndpointEdits() {
       }
     });
 
-    const baseUrlInput = page.locator('label:has-text("Base URL") input');
     await baseUrlInput.fill("");
     const finalUrl = "http://ab.cd.ef.example";
     await baseUrlInput.pressSequentially(finalUrl, { delay: 80 });
