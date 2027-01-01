@@ -72,9 +72,22 @@ test('complete production catalog classifies every reader and exercises every sc
   const excluded = reads.filter(tool => Object.hasOwn(ACTIVE_SITE_READ_DOMAINS, byTool.get(tool.descriptor.id) ?? '') || toolExcluded(tool));
   const counts = `${crossSite.length} cross-site tools, ${excluded.length} EXCLUDED tools`;
   t.diagnostic(counts);
+  // Exercise the host event directory and local theme planner with valid inputs as well as the generic target checks.
+  const hostReads = [
+    { domain: 'integration-events', id: 'integrations_list_events', input: { query: 'post' } },
+    { domain: 'theme-set-active', id: 'theme_plan_bundle', input: { themeId: 'studio' } },
+  ] as const;
+  for (const { domain, id, input } of hostReads) {
+    assert.equal(byTool.get(id), domain);
+    assert.ok(reads.some(tool => tool.descriptor.id === id), `${id} is a read`);
+    const before = f.audits.length;
+    await assert.rejects(f.call(id, { ...input, site: 'B' }), { message: `${id} can't read another site yet.` });
+    assert.equal(f.audits.length, before, `${id} must not reach the peer`);
+  }
   const unclassified = reads.filter(tool => {
     const domain = byTool.get(tool.descriptor.id) ?? '<unknown>';
-    return Number(CROSS_SITE_READ_DOMAINS.has(domain)) + Number(Object.hasOwn(ACTIVE_SITE_READ_DOMAINS, domain)) !== 1;
+    const hostRead = hostReads.some(read => read.domain === domain && read.id === tool.descriptor.id);
+    return Number(hostRead) + Number(CROSS_SITE_READ_DOMAINS.has(domain)) + Number(Object.hasOwn(ACTIVE_SITE_READ_DOMAINS, domain)) !== 1;
   }).map(tool => `${byTool.get(tool.descriptor.id) ?? '<unknown>'}: ${tool.descriptor.id}`);
   assert.deepEqual(unclassified, [], `${counts}; unclassified/overlapping domains: ${unclassified.join(', ')}`);
   assert.ok(crossSite.length > 0 && excluded.length > 0, counts);
