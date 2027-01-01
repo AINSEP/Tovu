@@ -1,3 +1,4 @@
+import { assistantJourneyApi, journeyJson } from "../support/assistant-journey-state.js";
 import { createDraft } from "../support/new-post.js";
 // Todo 11: original bug pins consolidated by area. Browser execution is pending.
 import { test } from "../support/bug-pin-fixtures.js";
@@ -1582,7 +1583,7 @@ const registerDraftYoutubePreviewTest = createYoutubePreviewDraftYoutubePreviewT
 test.describe("Post editor Preview tab — YouTube embed regression (2026-08-12)", () => {
   registerDraftYoutubePreviewTest();
 
-  test("published YouTube iframe retains its complete attributes and initializes a controlled player", async ({
+  test("published YouTube iframe retains its complete attributes and initializes a controlled player", { tag: "@isolated-site" }, async ({
     page,
   }) => {
     const { slug } = await openFreshPost(page);
@@ -1593,16 +1594,23 @@ test.describe("Post editor Preview tab — YouTube embed regression (2026-08-12)
     await page.getByText("hello world").click();
     await publishAndWaitForConfirmation(page);
 
+    await journeyJson({
+      api: assistantJourneyApi({ page }), url: "/api/admin/v1/workspaces/workspace-local/settings/value",
+      method: "PUT", data: { namespace: "core.consent", key: "enabled", scope: "workspace", valueJson: true },
+    });
     // Public pages defer third-party players until the visitor records a choice.
     await page.goto(`${PIN_PUBLIC_URL}/${slug}`);
     await expect(page.locator(".post-detail-body .youtube-embed")).toHaveCount(1);
     await expect(page.locator(".youtube-embed iframe")).toHaveCount(0);
-    const consent = page.waitForResponse(response =>
-      response.request().method() === "POST" && new URL(response.url()).pathname === "/api/site-consent");
-    await page.locator('#jini-consent button[value="accept"]').click();
-    expect((await consent).status()).toBeLessThan(400);
-
-    const res = await page.request.get(`${PIN_PUBLIC_URL}/${slug}`);
+    const accept = page.locator('#jini-consent button[data-consent-action="accept"]');
+    const [consent] = await Promise.all([
+      page.waitForResponse(response => response.request().method() === "POST" && new URL(response.url()).pathname === "/_consent"),
+      accept.click(),
+    ]);
+    expect(consent.status()).toBe(201);
+    await expect(accept).toBeHidden();
+    const res = await page.goto(`${PIN_PUBLIC_URL}/${slug}`);
+    if (!res) throw new Error("Missing published post response");
     expect(res.status()).toBe(200);
     const html = await res.text();
     expect(html).toContain('<div class="youtube-embed"><iframe src="https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ"');
