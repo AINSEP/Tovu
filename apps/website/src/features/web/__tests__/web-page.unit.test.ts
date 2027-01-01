@@ -192,6 +192,12 @@ test("a redirect to a private address is refused at that hop", async () => {
   assert.deepEqual(sent.map(s => s.request.url), ["https://a.example/"]);
 });
 
+test("the page reader reports the original address before delegated error formatting", async () => {
+  const { ports, sent } = harness({});
+  await assert.rejects(fetch(ports, { url: "http://127.0.0.1/admin" }), /web_fetch_page: egress to '127\.0\.0\.1' rejected: resolved address is loopback\. Only public internet pages can be fetched\./);
+  assert.deepEqual(sent, []);
+});
+
 test("a redirect to a loopback IP literal or a non-http scheme is refused", async () => {
   for (const [location, message] of [
     ["http://127.0.0.1/", "web_fetch_page: egress to '127.0.0.1' rejected: resolved address is loopback. Only public internet pages can be fetched."],

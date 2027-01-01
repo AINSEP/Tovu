@@ -268,7 +268,8 @@ test("BYOK can find, describe and run web_fetch_page, and the wired client refus
   assert.deepEqual(JSON.parse(textOf(described)).inputSchema, wireSchema(s.registry.list({}).find(tool => tool.id === "web_fetch_page")?.inputSchema));
   const refused = await s.executeTool({ principal: PRINCIPAL, run: RUN, call: call("execute_delegated_tool", { toolId: "web_fetch_page", input: { url: "http://127.0.0.1/admin" } }) });
   assert.equal(refused.isError, true);
-  assert.match(textOf(refused), /web_fetch_page: egress to '127\.0\.0\.1' rejected: resolved address is loopback\. Only public internet pages can be fetched\./);
+  assert.equal(textOf(refused), "failed: web_fetch_page: egress to '[redacted]' rejected: resolved address is loopback. Only public internet pages can be fetched.");
+  assert.ok(!JSON.stringify(refused).includes("127.0.0.1"));
 });
 
 test("describe_tool returns a real tool's input schema, and refuses an unknown id with a next step", async () => {
