@@ -9,10 +9,10 @@ import type { CreateAgentExecutorOptions } from "@jini-ai/daemon";
 import type { RunAgentPayload } from "@jini-ai/protocol";
 import { createSiteAgentPermissionApprovals } from "./personal-connected-tool-approval.js";
 
-export type CliApprovalContext = ToolExecutionContext & ToolExecutionOptions;
+type CliApprovalContext = ToolExecutionContext & ToolExecutionOptions;
 type HumanConfirm = Parameters<typeof createSiteAgentPermissionApprovals<CliApprovalContext, unknown>>[0]["humanConfirm"];
 
-export interface CliApprovalHost {
+interface CliApprovalHost {
   newId: () => string;
   /** The only person who may answer this run's card. Throws when the run has none. */
   principalFor: (required: { runId: string }) => ToolExecutionContext["principal"];

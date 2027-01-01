@@ -14,6 +14,7 @@ import { holdsSiteOwnerAuthority } from "#src/server/inbound/admin-http/dev-auth
 import type { RoutineAccess } from "#src/features/routines/routine-commands";
 import { installRoutineWakeReceiver, type RoutineWakeChannel } from "#src/features/routines/routine-wake-receiver";
 import { createRoutineRunHandler } from "#src/features/routines/routine-run-handler";
+import { redactChatText } from "#src/assistant/credential-chat-intake";
 import { listAssistantAgents } from "#src/assistant/agents";
 import { ownerChatAcceptanceFor, type AssistantAcceptanceRouteDeps } from "./assistant-run-acceptance.js";
 import { siteStoreHooksFor, type SiteStoreHooks } from "../site-deps/store-close-hooks.js";
@@ -117,7 +118,7 @@ export function ownerChatRunHandler({ routeDeps, access }: { routeDeps: ServingR
       const actor = { principalId: creatorId, workspaceId };
       return (await access({ actor })) ? actor : null;
     } },
-    agents: { list: optional.agentList ?? (() => listAssistantAgents()) }, chatHistory: deps.chatHistory, runStarter, updateRun,
+    agents: { list: optional.agentList ?? (() => listAssistantAgents()) }, chatHistory: deps.chatHistory, runStarter, updateRun, redactPrompt: redactChatText,
     now: Date.now, newId: randomUUID, localeTime: ({ at }) => new Date(at).toLocaleString(), catchUpText: routineCatchUpText,
     approvals,
   }, { observability: deps.observability }) };

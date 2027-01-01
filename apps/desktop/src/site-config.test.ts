@@ -125,6 +125,20 @@ test("writeSiteName reports a failed write as operator-facing and leaves config.
   assert.deepEqual(fs.readdirSync(dir), ["config.json"], "the unfinished copy is removed");
 });
 
+test("writeSiteName keeps the original failure when its temp name is taken", (t) => {
+  const dir = writeConfig({ name: "old" });
+  const open = fs.openSync;
+  // Occupy this process's temp name with a non-empty folder: the write fails (EEXIST) and even the
+  // best-effort cleanup cannot remove it — the original failure is still the one reported.
+  t.mock.method(fs, "openSync", (...args: Parameters<typeof fs.openSync>) => {
+    if (args[1] === "wx") fs.mkdirSync(path.join(String(args[0]), "inside"), { recursive: true });
+    return open(...args);
+  });
+  assert.throws(() => writeSiteName({ siteDir: dir, rawName: "new" }), /config\.json could not be written: EEXIST/);
+  assert.deepEqual(readConfig(dir), { name: "old" });
+  assert.equal(fs.readdirSync(dir).length, 2, "the occupied name belongs to someone else, so it stays");
+});
+
 test("a rename is not blocked by a temp file an earlier crash left behind, and keeps the file's permissions", () => {
   const dir = writeConfig({ name: "old" });
   fs.chmodSync(path.join(dir, "config.json"), 0o640);

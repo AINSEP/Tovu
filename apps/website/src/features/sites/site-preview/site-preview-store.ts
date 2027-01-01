@@ -1,6 +1,13 @@
 /**
- * @file Where an admin Sites card's preview image lives on disk. The file handling is
- * `platform/site-previews`, shared with the desktop app; this keeps the server's folder and naming.
+ * @file Where an admin Sites card's preview image lives on disk: the path convention, the version
+ * token the listing carries, reading one back, and the atomic write.
+ *
+ * The server twin of the desktop app's `apps/desktop/src/site-preview-store.ts`, with the same three
+ * decisions for the same reasons: the record carries a VERSION (the file's mtime), never the bytes,
+ * because the Sites listing is re-read on every refresh; a write goes temp-file-then-rename, because
+ * a torn image with a newer mtime would replace a working thumbnail with a broken one; and every
+ * failure is `null`, never a throw, because a preview is decoration. Both twins are
+ * plain-Node digest/name-keyed image caches over one module, `platform/site-previews`.
  *
  * Keyed by the site's FOLDER NAME rather than the desktop's directory digest: on the server the
  * folder name is already every site's identity (every Sites write takes it), and the same bound

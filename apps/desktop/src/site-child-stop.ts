@@ -4,9 +4,8 @@
  * Stop the child, then drop its crash-safety row. A rejected stop keeps the row, so the next launch
  * can still reap a child this process could not confirm was gone.
  *
- * `forget` takes the pid, never the site dir alone: `recordSiteOpened` can leave a still-draining
- * earlier child's row for this same site dir, and a live SIBLING app instance can hold its own row
- * for it. A close by site dir alone would drop those too (D-07).
+ * By pid: `recordSiteOpened` can leave a still-draining earlier child's row for this same site dir,
+ * and a close by site dir alone would drop that one too (D-07).
  *
  * A caller that supervises the child must remove its entry BEFORE this runs, or the supervisor
  * reports the exit the operator asked for as a crash.

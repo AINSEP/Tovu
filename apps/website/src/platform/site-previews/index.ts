@@ -1,1 +1,1 @@
-export { createPreviewFiles, type PreviewFiles, type PreviewFs } from "./preview-files.js";
+export { createPreviewFiles, type PreviewFs } from "./preview-files.js";

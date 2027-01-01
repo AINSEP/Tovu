@@ -211,7 +211,7 @@ function removeFromSharedCatalog({ id, sharedSites }: { id: string; sharedSites:
   catch (error) { console.warn("tovu desktop: could not remove the erased website from the shared catalog.", formatErrorForLog({ error }, TOVU_ERROR_REDACTION_OPTIONS)); }
 }
 
-/** Close a stopped site's window before folder deletion.
+/** Once {@link stopSiteServer} has done its part, remove this process's stopped handle and close its window before folder deletion.
  * @complexity O(1) time and space.
  */
 function closeStoppedWindow({ id, openEntry }: { id: string; openEntry: OpenSiteEntry }, _options = {}): void {

@@ -109,3 +109,19 @@ test("a late run for a creator who still owns the site is prepared with an insta
   assert.equal(messages[0]?.role, "user");
   assert.equal(messages[0]?.content, `Tovu was closed or asleep at ${new Date(slotAt).toLocaleString()}.\n\nSummarise the week.`);
 });
+
+test("the production handler stores a routine's prompt without a site key", async () => {
+  const tail = "aB0_-".repeat(6);
+  const messages: Array<{ content: string }> = [];
+  const store = { create: async () => ({}), appendMessage: async ({ message }: { message: { content: string } }) => { messages.push(message); return message; } };
+  const wiring = ownerChatRunHandler({ routeDeps, access: async () => true }, {
+    acceptanceDeps: { chatRunLedger: { durable: {} }, tracker: { capture: () => {} }, observability: {}, chatHistory: () => store } as never,
+    agentList: async () => [{ id: "claude", name: "Claude Code", available: true, authStatus: "ok" }] as never,
+  });
+  const handler = wiring.createRunHandler!({ approvals: { track: () => {}, untrack: async () => {} } as never, updateRun: () => {} });
+  const handle = await handler({ routine: { id: "r1", name: "Digest", prompt: `Use tovu_ak_0123456789ab.${tail}`, creatorId: "owner-1", agentId: null, model: null } as never,
+    trigger: "scheduled", startedAt: 0, runId: "run1" });
+  await handle.prepare!({ id: "run1", routineId: "r1" } as never);
+  assert.equal(messages[0]?.content, "Use tovu_ak_0123456789ab.[token removed]");
+  assert.equal(JSON.stringify(messages).includes(tail), false);
+});

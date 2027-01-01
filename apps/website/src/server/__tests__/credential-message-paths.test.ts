@@ -12,7 +12,6 @@ import { toWriteServiceDeps } from "../inbound/admin-http/routes/settings/shared
 import { set as setSiteSetting } from "../../features/settings/index.js";
 import { bootAuthenticated } from "./helpers/http-test-server.js";
 import { startStubProviderServer } from "./helpers/stub-provider-server.js";
-import type { RouteDeps } from "../routes/types.js";
 
 /**
  * @file The credential check on the admin chat paths that do not start a daemon run: a turn with the
@@ -24,7 +23,7 @@ const TAIL = "aB0_-".repeat(6);
 const SITE_KEY = `tovu_ak_0123456789ab.${TAIL}`;
 const REDACTED_KEY = "tovu_ak_0123456789ab.[token removed]";
 
-async function blockCredentialMessages(deps: RouteDeps): Promise<void> {
+async function blockCredentialMessages(deps: ReturnType<typeof createRouteDeps>): Promise<void> {
   await deps.identityReady;
   // The in-memory settings repo is not reentrant, so this write waits for the boot writers.
   await Promise.all([deps.settingsUiTabsReady, deps.assistantSettingsReady, deps.analyticsSettingsReady, deps.siteConsentReady, deps.newsletterReady, deps.commentsReady, deps.pluginRuntimeReady]);

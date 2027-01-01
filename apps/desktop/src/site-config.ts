@@ -115,8 +115,9 @@ export function writeSiteName({ siteDir, rawName }: { siteDir: string; rawName: 
 
   const filePath = path.join(siteDir, CONFIG_FILE_NAME);
   try {
-    // A temp file left behind would be litter inside the operator's own site directory, which is the
-    // one place this app should leave none; the shared writer removes its own after a failure.
+    // Best-effort cleanup is the shared writer's: a temp file left behind would be picked up by nothing,
+    // but it is litter inside the operator's own site directory, which is the one place this app should
+    // leave none. The original write already failed; the cleanup failing too changes nothing to report.
     writeFileAtomic({ filePath, content: `${JSON.stringify({ ...config, name }, null, 2)}\n`, fs: createNodeAtomicFilesystem({}) });
   } catch (error) {
     throw new Error(`${filePath} could not be written: ${(error as Error).message}`);

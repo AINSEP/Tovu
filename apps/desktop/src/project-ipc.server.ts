@@ -218,6 +218,8 @@ export async function stopSiteServer({ id, deps }: { id: string; deps: Pick<Proj
   if (!server.stop) throw new Error(`Cannot stop ${id}: its running server has no stop method.`);
   deps.openSites.delete(id);
   const teardown = stopSiteChild({ server: { pid: server.pid, stop: () => server.stop!() },
+    // By pid, never by site dir alone: a live SIBLING app instance can hold its own row for this same
+    // site, and a close by site dir would take that one too (D-07). A failed Stop keeps this row.
     forget: ({ pid }) => deps.recordSiteClosed({ registryDir: deps.registryPath, siteDir: id }, { pid }) }).catch((error: unknown) => {
     // Stop could not confirm exit. Keep this live child supervised so Keep running can retain
     // its normal memory and crash recovery, rather than losing it from the lifecycle entirely.

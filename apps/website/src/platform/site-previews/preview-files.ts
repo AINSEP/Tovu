@@ -15,7 +15,7 @@ import { createNodeAtomicFilesystem, writeFileAtomic, type AtomicNativeFilesyste
 /** The subset of `node:fs` the store touches — injectable so every failure branch is testable. */
 export type PreviewFs = AtomicNativeFilesystem & Pick<typeof nodeFs, "readFileSync" | "mkdirSync" | "readdirSync">;
 
-export interface PreviewFiles {
+interface PreviewFiles {
   /** Absolute path of one preview. Says nothing about whether it exists. */
   path(required: { stem: string }): string;
   /** The capture's mtime in ms, or `null` when there is none: the ordinary state for a new site. */
@@ -41,11 +41,12 @@ export function createPreviewFiles(
 ): PreviewFiles {
   const fileFor = ({ stem }: { stem: string }): string => path.join(directory, `${stem}${extension}`);
   const removeQuietly = ({ file }: { file: string }): void => {
-    // Anything left behind is invisible litter; the next sweep tries again.
+    // Invisible litter until then. Leave it; the next boot tries again.
     orFallbackSync({ work: () => fs.rmSync(file, { force: true }), fallback: undefined, step: "Remove preview cache file" });
   };
   return {
     path: fileFor,
+    // No capture yet is the ordinary state for every new or never-started site.
     version: ({ stem }) => orFallbackSync({ work: () => fs.statSync(fileFor({ stem })).mtimeMs, fallback: null, step: "Read preview cache timestamp" }),
     read: ({ stem }) => orFallbackSync({ work: () => fs.readFileSync(fileFor({ stem })), fallback: null, step: "Read preview cache image" }),
     write({ stem, bytes }) {
@@ -61,6 +62,7 @@ export function createPreviewFiles(
         } }, { defaultMode: 0o666 & ~process.umask() });
         return fs.statSync(file).mtimeMs;
       } catch (error) {
+        // The writer removed its temp file. The write already failed; a failed cleanup adds nothing to report.
         onWriteError?.({ error });
         return null;
       }

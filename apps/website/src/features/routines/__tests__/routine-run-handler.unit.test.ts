@@ -5,6 +5,7 @@ import test from "node:test";
 import type { RoutineRun } from "@jini-ai/daemon";
 import { CODEX_ROUTINE_REFUSAL, chooseRoutineAgent, createRoutineRunHandler, type RoutineRunHandlerRequired } from "../routine-run-handler.js";
 import { collapseSummary } from "@jini-ai/daemon";
+import { redactChatText } from "../../../assistant/credential-chat-intake.js";
 
 /**
  * @file The routine run handler against fakes: the acceptance seam, chat history, the agent list and
@@ -37,7 +38,7 @@ function harness(options: { agents?: unknown[]; owner?: typeof OWNER | null; set
       watchSettlement: async (required) => { calls.watched.push(required); return options.settle ?? { status: "completed", text: "All good" }; },
     },
     updateRun: (update) => { calls.updates.push(update); },
-    now: () => 1_000, newId: (() => { let n = 0; return () => `id-${++n}`; })(),
+    redactPrompt: redactChatText, now: () => 1_000, newId: (() => { let n = 0; return () => `id-${++n}`; })(),
     localeTime: ({ at }) => `T${at}`, catchUpText: ({ localTime }) => `Tovu was closed or asleep at ${localTime}.`,
   };
   const handler = createRoutineRunHandler(deps, {});
