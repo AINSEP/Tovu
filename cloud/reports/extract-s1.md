@@ -338,3 +338,5 @@ The harness count and the agents' own estimates differ by 1.3x to 2.3x. The tabl
 - The other vendor's check of this session has not run.
 
 SESSION 1 DONE
+
+> Note, 2026-12-31: most of the raw command output this write-up points to was removed from the repository. Commit `cdcbfd286f` still has every file.

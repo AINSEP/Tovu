@@ -170,3 +170,5 @@ Production fixes: publish credentials retain typed duplicate-label errors for pr
 ## Pushes
 
 Push access was confirmed for both authorized branches. Tovu source and report commits target `night-1105`; the Jini reporter commit was pushed to `integ/night-1105`. The final task response confirms the report/raw-evidence commit SHA and successful remote push. Main branches were never used as push targets. No force-push was used.
+
+> Note, 2026-12-31: most of the raw command output this write-up points to was removed from the repository. Commit `cdcbfd286f` still has every file.

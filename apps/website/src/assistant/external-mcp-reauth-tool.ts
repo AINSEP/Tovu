@@ -308,6 +308,8 @@ export function buildExternalMcpReauthRegistrations(
       // still tell.
       if (!optional.emitSurface) return buildReauthNoSurfaceResult({ serverId, label });
 
+      // An abort during the lookup will not fire again when the exchange listener attaches.
+      ctx.signal.throwIfAborted();
       const promptKey = JSON.stringify([ctx.principal.id, serverId]);
       if (activePrompts.has(promptKey)) return buildReauthAlreadyShowingResult({ serverId, label });
 

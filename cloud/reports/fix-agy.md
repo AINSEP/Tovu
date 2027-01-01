@@ -62,3 +62,5 @@ In `applyJsonInstall`, for the entry already under the plan's server key:
   - **`npm run typecheck`** (root + e2e): exit 0, 0 `error TS` (`tovu-typecheck.txt`).
 
 FIX-AGY DONE
+
+> Note, 2026-12-31: most of the raw command output this write-up points to was removed from the repository. Commit `cdcbfd286f` still has every file.

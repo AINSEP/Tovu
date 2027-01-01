@@ -558,3 +558,27 @@ test("the registration's own handler refuses an absent input with the domain's i
     signal: new AbortController().signal } as Parameters<typeof registration.handler>[0], {}) as Promise<unknown>,
   (error: unknown) => error instanceof Error && error.message === `${EXTERNAL_MCP_REAUTH_PROMPT_TOOL_ID}: 'id' is required.`);
 });
+
+test("cancellation during connection lookup cannot open a stale reconnect notice", async t => {
+  const repo = await makeOAuthServerFixture();
+  const controller = new AbortController();
+  const find = repo.findByServerId.bind(repo);
+  t.mock.method(repo, "findByServerId", async (input: Parameters<typeof find>[0]) => {
+    const record = await find(input);
+    controller.abort();
+    return record;
+  });
+  const surfaceExchanges = createSurfaceExchangeStore({
+    scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui",
+  }, { idleTtlMs: 1_000 });
+  const executor = buildRealReauthToolExecutor(repo, surfaceExchanges);
+  const emitted: SurfaceEmission[] = [];
+  const pending = executor.execute({
+    principal: { id: PRINCIPAL }, run: { id: "run-cancel" }, toolId: EXTERNAL_MCP_REAUTH_PROMPT_TOOL_ID, input: { id: SERVER_ID },
+  }, { signal: controller.signal, emitSurface: async emission => { emitted.push(emission); } });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(controller.signal.aborted, true);
+  assert.equal(surfaceExchanges.size(), 0);
+  assert.deepEqual(emitted, []);
+  await pending;
+});
