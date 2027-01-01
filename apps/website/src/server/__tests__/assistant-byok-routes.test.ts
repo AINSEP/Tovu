@@ -1616,13 +1616,22 @@ test("API chat uses the selected model after Save key and reload", async t => {
     assert.ok(request.headers.authorization === "Bearer made-up-local-key");
     return sseBody(openAiTextChunk("Ready"), openAiFinishChunk("stop"), openAiDone());
   });
+  const { cliKeyWriter, cliKeyStatus } = await import("#src/assistant/cli-provider-keys");
+  const principalId = await deps.ownerPrincipalId;
+  const agentId = "opencode";
+  const cliKey = "made-up-cli-only-key";
+  await cliKeyWriter(deps)({ principalId, agentId, providerId: "openai", envName: "OPENAI_API_KEY", value: cliKey });
   const selection = { protocol: "openai", baseUrl: endpoint };
   const saved = await fetch(`${baseUrl}/api/admin/v1/workspaces/${deps.workspaceId}/assistant/execution-credential?providerId=openai`, {
     method: "PUT", headers: { cookie, "content-type": "application/json" },
     body: JSON.stringify({ ...selection, providerId: "openai", apiKey: "made-up-local-key" }),
   });
   assert.equal(saved.status, 200);
-  await saved.body?.cancel();
+  const receipt = await saved.text();
+  assert.ok(!receipt.includes(cliKey) && !receipt.includes("made-up-local-key"));
+  const status = await cliKeyStatus(deps, principalId, { agentId });
+  assert.ok(status.savedProviderIds.includes("openai"));
+  assert.ok(!JSON.stringify(status).includes(cliKey));
   const turn = (baseUrlOverride: string) => postByokTurn(baseUrl, cookie, {
     messages: [{ role: "user", content: "Continue the draft." }],
     byok: { ...selection, baseUrl: baseUrlOverride, apiKey: "", model: "codex" },
@@ -1632,6 +1641,8 @@ test("API chat uses the selected model after Save key and reload", async t => {
   await other.body?.cancel();
   const reply = await turn(endpoint);
   assert.equal(reply.status, 200);
-  const frames = parseSseFrames(await reply.text());
+  const transcript = await reply.text();
+  assert.ok(!transcript.includes(cliKey) && !transcript.includes("made-up-local-key"));
+  const frames = parseSseFrames(transcript);
   assert.deepEqual(frames.filter(f => f.payload.type === "text_delta").map(f => f.payload.delta), ["Ready"]);
 });
