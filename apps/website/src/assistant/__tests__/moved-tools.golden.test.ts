@@ -48,8 +48,10 @@ const STATIC_IDS = ['search_agent_plugin_local', 'agent_plugin_write_note', 'pro
 const SHARE_REVOKE_UNBATCHED_BYTE_DELTA = -1121;
 // Exact wire cost for each reviewed addition, including its separator in the full catalog.
 // Confirmed deletions publish their own schemas so each request keeps its existing approval.
+const EVENT_QUERY_BYTES = 258;
 const ADDED_COMMAND_BYTES = {
-  integrations_list_events: 258,
+  integrations_list_events: EVENT_QUERY_BYTES + 929, // shared batch description and items schema
+  assistant_chat_fork: 1655,
   theme_plan_bundle: 1829,
   system_ensure_site_key: 1286,
   system_preview_site_key_reset: 1236,
@@ -162,6 +164,13 @@ async function tools() {
   const exec = await bootFixture();
   for (const d of exec.registry.list({}) as Descriptor[]) out[d.id] = tool(d);
   const entries = listed.map(({ id, description, inputSchema }) => ({ id, description, inputSchema }));
+  const event = entries.find(entry => entry.id === "integrations_list_events");
+  assert.ok(event?.description, "the event directory retains its single-query contract");
+  const schema = event.inputSchema as { properties: Record<string, unknown> };
+  const { items, ...properties } = schema.properties;
+  assert.ok(items, "event queries also support the shared batch input");
+  const single = { ...event, description: event.description.split(" Batch:")[0], inputSchema: { ...schema, properties } };
+  assert.equal(Buffer.byteLength(JSON.stringify(single)) + 1, EVENT_QUERY_BYTES, "single event query wire cost");
   const catalogBytes = Buffer.byteLength(JSON.stringify(entries));
   const added = entries.filter(entry => Object.hasOwn(ADDED_COMMAND_BYTES, entry.id));
   const addedBytes = Object.fromEntries(added.map(entry => [entry.id, Buffer.byteLength(JSON.stringify(entry)) + 1]));
