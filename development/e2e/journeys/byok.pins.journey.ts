@@ -1745,7 +1745,14 @@ function registerDraftKeyEndpointEdits() {
     await page.getByRole("tab", { name: "Anthropic", exact: true }).click();
 
     const canaryKey = "sk-ant-KEYSTROKE-LEAK-CANARY";
+    // Entering the key starts discovery on the preset before the first address edit.
+    const preset = page.waitForRequest(request => {
+      if (request.method() !== "POST" || !request.url().includes("/assistant/execution/models")) return false;
+      const data = request.postDataJSON();
+      return !data.baseUrl && data.apiKey === canaryKey;
+    });
     await fillApiKeyAndAwaitCommit(page, canaryKey);
+    await preset;
 
     const captured: Array<{ baseUrl: string; apiKey: string }> = [];
     page.on("request", (req) => {
