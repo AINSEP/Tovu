@@ -1,3 +1,4 @@
+import { themeRequestError } from "../theme-request-error";
 import { useCallback, useEffect, useState } from "react";
 import type { ThemePreviewRefresh } from "@jini-ai/cms/themes/preview/refresh";
 import { useAdminLocale } from "@/hooks/use-admin-locale.hooks";
@@ -50,7 +51,7 @@ export function useThemePreviewReloadButton(
   const onReload = useCallback(() => {
     setError(null);
     void reload().catch((error: unknown) =>
-      setError(error instanceof Error ? error.message : t({ locale, key: "preview reload failed" })),
+      setError(themeRequestError({ error, key: "preview reload failed", t: key => t({ locale, key }) })),
     );
   }, [reload, locale]);
   return { label: t({ locale: locale, key: "Reload preview" }), reload: onReload, error };

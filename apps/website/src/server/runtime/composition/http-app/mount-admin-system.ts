@@ -1,3 +1,5 @@
+import type { composeSiteImportBackend } from "../site-import-backend.js";
+import type { CopyStage } from "../site-copy-update.js";
 import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
 /**
  * @file The system-admin registrations of `createApp`: analytics + the public site assistant, observability, mail, site administration,
@@ -314,8 +316,12 @@ export function registerAdminSiteImportRoutes(
   { app, deps, errors }: { app: Express; deps: Pick<RouteDeps, "workspaceId" | "authorize" | "siteImportBackend" | "tracker">; errors: RouteErrorPorts },
   { uploadDeadlineMs = UPLOAD_DEADLINE_MS, uploadIdleMs = UPLOAD_IDLE_MS }: { uploadDeadlineMs?: number; uploadIdleMs?: number } = {},
 ): void {
-  registerSiteImportRoutes({
-    workspaceId: deps.workspaceId, backend: () => deps.siteImportBackend, parseInput: parseSiteImportInput,
+  // Both endpoints go through the engine's session, origin, workspace and publishing checks.
+  for (const preview of [false, true]) registerSiteImportRoutes({
+    workspaceId: deps.workspaceId, backend: () => {
+      const backend: ReturnType<typeof composeSiteImportBackend> | undefined = deps.siteImportBackend;
+      return preview && backend ? { ...backend, stageCopyUpdate: backend.previewCopy } : backend;
+    }, parseInput: parseSiteImportInput,
     refusal: required => new SiteShareRefusal(required), historyUnavailable: ImportHistoryUnavailable,
     mapHistoryError: error => mapSqliteError({ error, messages: {
       busy: "Import history is busy. Try again in a moment.",
@@ -328,13 +334,16 @@ export function registerAdminSiteImportRoutes(
     originRefusalMessage: "Import owner setup failed: submit this form from the same signed-in Tovu site.",
     maxArchiveBytes: SHARE_LIMITS.maxArchiveBytes, uploadDeadlineMs, uploadIdleMs, setTimeout, clearTimeout,
     mount: ({ method, path, handle }) => {
-      // Copy updates require a staging backend, which this host does not provide.
-      if (method === "post" && path === siteImportListRouteSpec.path + "/:importId/update") return;
-      app[method](path, (req, res) => handle({
+      if (preview && path !== siteImportListRouteSpec.path + "/:importId/update") return;
+      app[method](preview ? path + "/plan" : path, (req, res) => handle({
         workspaceId: () => String(req.params.workspaceId), principalId: () => getAuthedPrincipal(res).id,
         authorize: params => authorizeOrRespond({ res, authorize: deps.authorize, params }),
         requireSession: options => rejectUnlessSessionCredential({ res, ...options }),
-        noStore: headers => { res.set(headers); }, json: (body, status) => res.status(status).json(body),
+        noStore: headers => { res.set(headers); }, json: (body, status) => {
+          if (!preview || status !== 201) return res.status(status).json(body);
+          const { rows, code, lastRun } = body as CopyStage;
+          return res.status(200).json({ rows, code, lastRun });
+        },
         failure: (error, options) => sendAdminFailure({ res, error, reporter: errors.reporter }, siteImportFailureOptions({ options })),
         body: () => req.body, query: () => req.query, importId: () => String(req.params.importId),
         origin: () => req.get("origin"), protocol: () => req.protocol, host: () => req.get("host"),

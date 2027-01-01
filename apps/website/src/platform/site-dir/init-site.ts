@@ -1,3 +1,4 @@
+import { readSiteCopyId } from "@jini-ai/devops/backup/site/share-preparation";
 import type { InitSiteDeps } from "./ports.js";
 import type { InitSiteResult } from "@jini-ai/core/contracts/site/platform-site-dir";
 import { resolveSiteDatabasePaths } from "./site-databases.js";
@@ -332,7 +333,7 @@ async function createSiteContents({ site, options, progress }: { site: NewSite; 
   // Step 8: .site-meta.json write — the commit marker, and the physically LAST write on
   // success (CIC U-003-ORD1), gated on every prior step having already succeeded.
   options.verifiedRestore?.signal?.throwIfAborted();
-  writeJsonFileAtomic({ filePath: path.join(target, ".site-meta.json"), data: siteMeta(site), fs: filesystem }, {});
+  writeJsonFileAtomic({ filePath: path.join(target, ".site-meta.json"), data: siteMeta(site, await readSiteCopyId({ directory: target })), fs: filesystem }, {});
 }
 
 /** Step 4 (target + placeholder subdirectories) and step 4b (seeded themes). */
@@ -381,10 +382,11 @@ async function createSqliteSiteStore(
 }
 
 /** The commit marker's contents (step 8). */
-function siteMeta({ siteId, template, createdAt, storage }: NewSite): SiteMetaJson {
+function siteMeta({ siteId, template, createdAt, storage }: NewSite, sharedSiteId: string = randomUUID()): SiteMetaJson {
   const runtime = runtimeSchemaVersion();
   return {
     siteId,
+    sharedSiteId,
     templateId: template.id,
     templateVersion: template.version,
     schemaVersion: runtime.index,

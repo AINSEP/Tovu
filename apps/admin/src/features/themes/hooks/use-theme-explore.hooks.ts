@@ -1,3 +1,4 @@
+import { themeRequestError } from "../theme-request-error";
 import type { ThemePageSlugCollision } from "@jini-ai/admin/pages/hooks/theme-pages-port.hooks";
 import { useFetchQuery, useFetchMutation, useCachedLoader } from "@jini-ai/ui/fetch-query";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -656,7 +657,7 @@ async function refetchAfterMutation(
   try {
     return { ok: true, ...(await fetchThemeExploreState({ themeId, port })) };
   } catch (e) {
-    return { ok: false, message: e instanceof Error ? e.message : t("failed to refresh file list") };
+    return { ok: false, message: themeRequestError({ error: e, key: "failed to refresh file list", t: t }) };
   }
 }
 
@@ -927,7 +928,7 @@ export function useThemeExplore(
           setDetail, setFiles, setSelected, setPendingSelection, setError });
       })
       .catch((e) => {
-        if (!cancelled) setError(e instanceof Error ? e.message : tRef.current("failed to load theme"));
+        if (!cancelled) setError(themeRequestError({ error: e, key: "failed to load theme", t: tRef.current }));
       });
     return () => {
       cancelled = true;
@@ -1003,7 +1004,7 @@ export function useThemeExplore(
         // A failed read still opens the file, unloaded: the error toast says why, and Save refuses.
         setSelected(readPath);
         setPendingSelection(null);
-        setError(e instanceof Error ? e.message : tRef.current("failed to read file"));
+        setError(themeRequestError({ error: e, key: "failed to read file", t: tRef.current }));
       });
     return () => {
       cancelled = true;
@@ -1055,7 +1056,7 @@ export function useThemeExplore(
       return serverFiles;
     } catch (e) {
       if (!stillCurrent()) return null;
-      setError(e instanceof Error ? e.message : tRef.current("failed to refresh file list"));
+      setError(themeRequestError({ error: e, key: "failed to refresh file list", t: tRef.current }));
       return null;
     }
   }, [themeId, port, modifiedRefreshSettlement]);
@@ -1090,7 +1091,7 @@ export function useThemeExplore(
       savedVersionRef.current = loadedThemeFileVersion(read);
     } catch (e) {
       if (!openFileTextSettlement.isCurrent({ generation }) || !isSameOpenFile(openFileRef.current, started)) return;
-      setError(e instanceof Error ? e.message : tRef.current("failed to read file"));
+      setError(themeRequestError({ error: e, key: "failed to read file", t: tRef.current }));
     }
   }, [port, openFileTextSettlement]);
 
@@ -1132,7 +1133,7 @@ export function useThemeExplore(
       }
       setNotice(translateWith({ t: tRef.current, key: "Saved {file}", token: "file", value: selected }));
     } catch (e) {
-      reportCurrentThemeWriteError(themeId, () => e instanceof Error ? e.message : tRef.current("failed to save file"));
+      reportCurrentThemeWriteError(themeId, () => themeRequestError({ error: e, key: "failed to save file", t: tRef.current }));
       return;
     } finally {
       savingRef.current = false;
@@ -1223,7 +1224,7 @@ export function useThemeExplore(
       // The listing read is a separate round trip during which the operator can also switch themes.
       if (stillEditingTheme()) adoptRefetchedState({ refetched });
     } catch (e) {
-      reportCurrentThemeWriteError(themeId, () => e instanceof Error ? e.message : tRef.current("failed to save the original"));
+      reportCurrentThemeWriteError(themeId, () => themeRequestError({ error: e, key: "failed to save the original", t: tRef.current }));
     } finally {
       setSavingOriginal(false);
       savingOriginalRef.current = false;
@@ -1363,7 +1364,7 @@ export function useThemeExplore(
   const selectCopiedFile = useCallback((files: ThemeExploreFile[], path: string) => {
     const copied = files.find((file) => file.path === path);
     if (!copied) {
-      setError(tRef.current("failed to refresh file list"));
+      setError(themeRequestError({ error: null, key: "failed to refresh file list", t: tRef.current }));
       return;
     }
     writeThemeExploreSelectionToUrl(copied);
@@ -1404,7 +1405,7 @@ export function useThemeExplore(
         // (`select`) or a rename of the open file does — not the original it was copied from.
         selectCopiedFile(adopted.files, r.path);
       } catch (e) {
-        reportCurrentThemeWriteError(themeId, () => e instanceof Error ? e.message : tRef.current("failed to copy file"));
+        reportCurrentThemeWriteError(themeId, () => themeRequestError({ error: e, key: "failed to copy file", t: tRef.current }));
       } finally {
         setCopyingPath(null);
         copyingRef.current = false;
@@ -1473,7 +1474,7 @@ export function useThemeExplore(
       if (fallback) writeThemeExploreSelectionToUrl(fallback);
       setSelected((current) => (current === path ? fallbackPath : current));
     } catch (e) {
-      setError(e instanceof Error ? e.message : tRef.current("failed to delete file"));
+      setError(themeRequestError({ error: e, key: "failed to delete file", t: tRef.current }));
     } finally {
       setDeleting(false);
     }
@@ -1537,7 +1538,7 @@ export function useThemeExplore(
         setFiles((prev) => prev.map((f) => (f.path === file.path ? { ...f, published: r.published } : f)));
         setNotice(translateWith({ t: tRef.current, key: r.published ? "Published {page}" : "Unpublished {page}", token: "page", value: pageId }));
       } catch (e) {
-        setError(e instanceof Error ? e.message : tRef.current("failed to update publish state"));
+        setError(themeRequestError({ error: e, key: "failed to update publish state", t: tRef.current }));
       } finally {
         setPublishing(false);
       }

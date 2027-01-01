@@ -1,3 +1,4 @@
+import { copyCatalog } from "../site-copy-plan.js";
 import {
   importConfirmRoute,
   importExecuteRoute,
@@ -63,6 +64,26 @@ function confirmOnlyHooks({ workspaceId }: { workspaceId: string }, _optional: R
   return buildConfirmOnlyHooks({ domain: "publish_content.import", readPermission: "publish_content.read", mutatePermission: "publish_content.apply", scopeId: workspaceId });
 }
 
+/** Scope the seed lookup to the exact staged record the engine reads for this plan.
+ * An archive has no authenticated sender. A matching factory seed is not an agreement. */
+function bundleHistory(deps: PublishContentRouteDeps) {
+  const repo = deps.publishContentBundleRepo;
+  let archive = false;
+  const bundleRepo: typeof repo = {
+    save: input => repo.save(input),
+    deleteExpired: input => repo.deleteExpired(input),
+    async findById(input) {
+      const record = await repo.findById(input);
+      archive = record?.sourcePrincipalId.startsWith("local-archive:") ?? false;
+      return record;
+    },
+  };
+  const getSeedHash: NonNullable<typeof deps.publishContentSeedHash> = async address =>
+    archive ? null : await deps.publishContentSeedHash?.(address) ?? null;
+  const build: typeof buildPublishContentCatalog = input => archive ? copyCatalog(input) : buildPublishContentCatalog(input);
+  return { bundleRepo, getSeedHash, catalog: { build } };
+}
+
 function buildHooks({ deps, context, bundleId, overwriteEntityKeys }: { deps: PublishContentRouteDeps; context: { id: string }; bundleId: string; overwriteEntityKeys: OverwriteEntityKeys }, _optional: Record<string, never> = {}) {
   const publishContentDeps = toPublishContentDeps(deps);
   return buildPublishContentImportHooks({
@@ -70,13 +91,13 @@ function buildHooks({ deps, context, bundleId, overwriteEntityKeys }: { deps: Pu
     // The import ceremony is an authenticated admin command (session or publishing credential, both
     // owned by this principal): its writes are the operator's, attributed as `user` (P10-H2).
     actor: actorForMutation({ principalId: context.id, origin: "admin" }), clock: deps.clock, idGen: deps.idGen,
-    planHashOf, resolveActorClassIdentity, catalog: { build: buildPublishContentCatalog },
+    planHashOf, resolveActorClassIdentity,
     // The apply loop authorizes each entity against its TYPE's own write permission. For a human
     // that is RBAC, unchanged. For a publishing credential it has to be the grant, or the
     // ceremony fails at execute — see `withGrantContentAuthorize`'s own doc.
     publishContentDeps: withGrantContentAuthorize({ grant: grantOf(context), deps: publishContentDeps, typePermissions: registeredPublishTypePermissions(publishContentDeps) }),
-    bundleRepo: deps.publishContentBundleRepo, baselineRepo: deps.publishContentBaselineRepo, blobStore: deps.blobStore,
-    dbOps: deps.dbOps, restorePointsRepo: deps.restorePointsRepo, applyPort: deps.publishContentApplyPort, getSeedHash: deps.publishContentSeedHash,
+    ...bundleHistory(deps), baselineRepo: deps.publishContentBaselineRepo, blobStore: deps.blobStore,
+    dbOps: deps.dbOps, restorePointsRepo: deps.restorePointsRepo, applyPort: deps.publishContentApplyPort,
     // publish-overwrite-live-plan §4/S6 — closed over fresh per request, exactly like `bundleId`
     // itself (this function's own doc), so a caller's ticks changing between plan/confirm and
     // execute changes the re-derived report and is caught by the existing PLAN_STALE mechanism

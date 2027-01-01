@@ -32,6 +32,8 @@ export interface ConfigJson {
 
 /** `.site-meta.json` — provenance + compatibility stamp; presence is init's commit marker (INV-02). */
 export interface SiteMetaJson {
+  /** Shared across imports. Independent of the local folder and sealed keys. */
+  sharedSiteId?: string;
   /** Generated at init; host-level identity distinct from `workspaceId` (OQ-04). */
   siteId: string;
   /** `"starter"` in v1. */

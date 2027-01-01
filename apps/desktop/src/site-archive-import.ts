@@ -25,6 +25,12 @@ const STOP_GRACE_MS = 5_000;
 const CLOSE_AFTER_EXIT_MS = 2_000;
 
 export type SiteArchiveSource = { file: string } | { url: string };
+interface PendingChoice {
+  status: "choose";
+  importId: string;
+  choices: ["update", "new"];
+  matches: { siteId: string; name: string }[];
+}
 interface ImportedSiteArchive { dir: string; name: string; siteId: string; warnings: readonly string[] }
 /** Why an import was stopped. "cancel" is the person's own choice, so it is not an error. */
 type ImportStopReason = "quit" | "cancel" | "timeout";
@@ -136,8 +142,12 @@ export async function importSiteArchive(
   { source, repoRoot, cliMode }: ChildPlan & { source: SiteArchiveSource },
   optional: ChildOptions = {},
 ): Promise<ImportedSiteArchive | null> {
-  const { code, signal, stdout, stderr, stopReason } = await runImportChild({ request: source, repoRoot, cliMode }, optional);
-  if (code === 0) return parseResult({ stdout });
+  const { code, signal, stdout, stderr, stopReason } = await runImportChild({ request: { ...source, choice: "new" }, repoRoot, cliMode }, optional);
+  if (code === 0) {
+    const result = parseResult({ stdout });
+    if ("dir" in result) return result;
+    throw new DesktopIpcRefusal("Choose how to import the matching website. No website was created.");
+  }
   if (stopReason === "cancel") return null;
   if (stopReason === "quit") throw new DesktopIpcRefusal(STOP_MESSAGES.quit);
   if (stopReason === "timeout") throw new Error(STOP_MESSAGES.timeout);
@@ -188,11 +198,19 @@ function failureMessage({ stderr, code, signal, cliError }: { stderr: string; co
 }
 
 /** The result is the child's last line: a library logging to stdout first must not break the import. */
-function parseResult({ stdout }: { stdout: string }): ImportedSiteArchive {
+export function parseResult({ stdout }: { stdout: string }): ImportedSiteArchive | PendingChoice {
   const line = stdout.trim().split("\n").at(-1)!;
   try {
-    const parsed = JSON.parse(line) as ImportedSiteArchive;
+    const parsed = JSON.parse(line);
+    if (isPendingChoice(parsed)) return parsed;
     if (typeof parsed.dir === "string" && typeof parsed.siteId === "string") return { ...parsed, warnings: parsed.warnings ?? [] };
   } catch { /* Reported below with the same words as a wrong shape. */ }
   throw new Error("The import finished but did not report where the new website is. Use Rescan to find it.");
+}
+
+function isPendingChoice(value: Partial<PendingChoice>): value is PendingChoice {
+  return value.status === "choose" && typeof value.importId === "string"
+    && Array.isArray(value.matches) && value.matches.every(match => typeof match.siteId === "string" && typeof match.name === "string")
+    && Array.isArray(value.choices) && value.choices.length === 2
+    && value.choices[0] === "update" && value.choices[1] === "new";
 }

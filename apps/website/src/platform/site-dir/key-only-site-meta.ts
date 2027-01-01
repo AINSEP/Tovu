@@ -1,3 +1,4 @@
+import { existingCopyId, sharedSiteId } from "./shared-site-id.js";
 import { resolveSiteDatabasePaths } from "./site-databases.js";
 import fs from "node:fs";
 import path from "node:path";
@@ -47,10 +48,11 @@ export const UNKNOWN_TEMPLATE_VERSION = "0.0.0";
 
 /** The only keys a key-only meta may hold. `storage` is allowed because `site-storage.ts` reads it
  *  from a partial meta file too; it is validated and carried forward unchanged. */
-const KEY_ONLY_FIELDS: ReadonlySet<string> = new Set(["siteKeyId", "siteKeyFingerprint", "storage"]);
+const KEY_ONLY_FIELDS: ReadonlySet<string> = new Set(["sharedSiteId", "siteKeyId", "siteKeyFingerprint", "storage"]);
 
 /** A `.site-meta.json` that carries only the site-key fields (and optionally `storage`). */
 interface KeyOnlySiteMeta {
+  sharedSiteId?: string;
   siteKeyId: string;
   siteKeyFingerprint?: string;
   storage?: unknown;
@@ -69,6 +71,7 @@ export function parseKeyOnlySiteMeta({ parsed }: { parsed: unknown }, _optional 
   if (!Object.keys(candidate).every((key) => KEY_ONLY_FIELDS.has(key))) return undefined;
   if (typeof candidate.siteKeyId !== "string" || candidate.siteKeyId.trim() === "") return undefined;
   if (candidate.siteKeyFingerprint !== undefined && typeof candidate.siteKeyFingerprint !== "string") return undefined;
+  sharedSiteId(candidate.sharedSiteId);
   return candidate as unknown as KeyOnlySiteMeta;
 }
 
@@ -168,10 +171,12 @@ async function buildCompletedMeta({ dir, keyOnly }: { dir: string; keyOnly: KeyO
 }
 
 /** The full meta for `keyOnly`'s key fields and `stamp` — the one shape every writer here produces. */
-function assembleMeta({ dir, keyOnly, stamp }: { dir: string; keyOnly: KeyOnlySiteMeta; stamp: { schemaVersion: number; schemaTag: string } }, _optional = {}): SiteMetaJson {
+async function assembleMeta({ dir, keyOnly, stamp }: { dir: string; keyOnly: KeyOnlySiteMeta; stamp: { schemaVersion: number; schemaTag: string } }, _optional = {}): Promise<SiteMetaJson> {
   const { siteId, ...keyFields } = carriedKeyFields(keyOnly);
+  const copyId = await existingCopyId(dir, keyOnly.sharedSiteId);
   return {
     siteId,
+    ...(copyId ? { sharedSiteId: copyId } : {}),
     templateId: UNKNOWN_TEMPLATE_ID,
     templateVersion: UNKNOWN_TEMPLATE_VERSION,
     ...stamp,

@@ -1,3 +1,4 @@
+import { themeRequestError } from "../theme-request-error";
 import { useEffect, useState } from "react";
 import { useAdminLocale } from "@/hooks/use-admin-locale.hooks";
 import { t as translateThemes } from "../themes-i18n";
@@ -22,7 +23,7 @@ export function useThemeExploreTheme(
     port.getPresentation().then(({ settings }) => {
       if (!cancelled) setFallback({ themeId: settings.activeThemeId || null, error: null });
     }).catch((error: unknown) => {
-      if (!cancelled) setFallback({ themeId: null, error: error instanceof Error ? error.message : "failed to load themes" });
+      if (!cancelled) setFallback({ themeId: null, error: themeRequestError({ error, key: "failed to load themes", t: key => key }) });
     });
     return () => { cancelled = true; };
   }, [themeId, port]);

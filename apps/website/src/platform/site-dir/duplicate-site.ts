@@ -68,7 +68,7 @@ import type { ConfigJson, SiteMetaJson, SiteStorage } from "./types.js";
  *   migration the copied data still needs, or throws `SiteNewerThanRuntimeError` for a divergence
  *   that was never real. The only stamp that is actually true of this copy is the SOURCE's own
  *   `schemaVersion`/`schemaTag`/`templateId`/`templateVersion`, read via {@link readSiteDir} before
- *   anything is written, so this function carries them forward verbatim. `siteId` is the one field
+ *   anything is written, so this function carries them forward verbatim. `siteId` and `sharedSiteId` are the fields
  *   that must NEVER be copied — two site directories sharing an id is a distinct bug this function
  *   does not introduce.
  *
@@ -287,6 +287,7 @@ async function copySiteDatabase(
 function duplicateMeta({ siteId, createdAt, sourceMeta, storage }: { siteId: string; createdAt: string; sourceMeta: SiteMetaJson; storage: DuplicableStorage }): SiteMetaJson {
   return {
     siteId,
+    sharedSiteId: randomUUID(),
     templateId: sourceMeta.templateId,
     templateVersion: sourceMeta.templateVersion,
     schemaVersion: sourceMeta.schemaVersion,

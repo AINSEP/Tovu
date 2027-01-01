@@ -36,7 +36,10 @@ test("overflow drops the oldest entries first and keeps seq monotonic", () => {
 });
 
 test("the byte cap evicts old lines but always keeps the newest one", () => {
-  const buffer = createLogBuffer({ redact: identity }, { maxBytes: 10, now: fixedClock });
+  // The cap includes both JSONL envelopes as well as the ten message bytes.
+  const envelope = { seq: 1, at: fixedClock().toISOString(), level: "info", source: "server", message: "", event: "console", errorCode: null };
+  const maxBytes = 2 * Buffer.byteLength(JSON.stringify(envelope) + "\n") + 10;
+  const buffer = createLogBuffer({ redact: identity }, { maxBytes, now: fixedClock });
   buffer.append({ level: "info", source: "server", message: "12345" });
   buffer.append({ level: "info", source: "server", message: "67890" });
   buffer.append({ level: "info", source: "server", message: "abc" });

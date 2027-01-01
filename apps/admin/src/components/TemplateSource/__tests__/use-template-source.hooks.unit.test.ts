@@ -97,7 +97,7 @@ describe("useTemplateSource", () => {
   it("uses the fallback message for a non-Error rejection", async () => {
     const port = { fetchTemplateSource: vi.fn().mockRejectedValue("offline") };
     const { result } = renderHook(() => useTemplateSource({ themeId: "basic", themeTier: "static", themeApiVersion: 2, templateFilename: "x.html", port }));
-    await waitFor(() => expect(result.current).toEqual({ status: "error", message: "failed to load the template" }));
+    await waitFor(() => expect(result.current).toEqual({ status: "error", message: "The template could not load while offline. Reconnect to the site." }));
   });
 
   it("fetches the v1 URL built by templateAssetUrl for a v1 (apiVersion undefined) theme", async () => {
@@ -126,5 +126,5 @@ it.each([new Error("adapter canary"), { rejected: "adapter canary" }])("keeps ad
   });
   await waitFor(() => expect(result.current.error).toBeTruthy());
   if (cause instanceof Error) expect(result.current.error).toBe(cause);
-  else expect(result.current.error).toMatchObject({ message: "failed to load the template", cause });
+  else expect(result.current.error).toMatchObject({ message: "The template did not load and no details were returned. Check your connection to the site.", cause });
 });

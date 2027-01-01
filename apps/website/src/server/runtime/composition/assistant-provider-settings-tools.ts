@@ -7,7 +7,9 @@ import { assistantDeleteExecutionCredentialRoute } from "@jini-ai/cms/admin-http
 import { assistantPutExecutionCredentialRoute } from "@jini-ai/cms/admin-http/routes/assistant/put-execution-credential";
 import { assistantDeleteSiteCredentialRoute } from "@jini-ai/cms/admin-http/routes/assistant/delete-site-credential";
 import { assistantPutSiteCredentialRoute } from "@jini-ai/cms/admin-http/routes/assistant/put-site-credential";
+import { destinationName } from "#src/assistant/credential-destination";
 import { getExecutionCredential } from "#src/assistant/execution-credential-store";
+import { getSiteAssistantCredential } from "#src/assistant/site-credential-store";
 import { ADMIN_ASSISTANT_PERMISSION } from "#src/assistant/index";
 import { assistantProviderSettingsMetadata } from "#src/contracts/core/tool-metadata/admin-parity";
 import type { RouteDeps } from "#src/server/routes/types";
@@ -68,6 +70,16 @@ function permission({ deps, ctx, name }: { deps: Deps; ctx: ToolExecutionContext
   });
 }
 
+/** Tells the model, and so the operator, that a saved key was kept but no longer applies. */
+function keptKeyNote({ savedKeyFor }: { savedKeyFor: string | undefined }) {
+  if (!savedKeyFor) return {};
+  return { note: `The saved key is for ${savedKeyFor}. It is kept but not used with these settings. Enter a key for these settings on the AI Assistant screen, or switch back.` };
+}
+
+function keyDetails({ provider }: { provider: string | undefined }) {
+  return provider ? [{ label: "Provider", value: provider }] : [];
+}
+
 async function saveExecution({ deps, ctx }: { deps: Deps; ctx: ToolExecutionContext }) {
   await permission({ deps, ctx, name: USE_ASSISTANT });
   const { adminExecutionCredentialRepo } = deps;
@@ -80,8 +92,8 @@ async function saveExecution({ deps, ctx }: { deps: Deps; ctx: ToolExecutionCont
     deps: ports,
   });
   if (!result.ok) throw new ToolInputError({ message: "Could not save your execution settings." });
-  const { providerId, protocol, model, isSet } = result.value.data as Awaited<ReturnType<typeof ports.writeExecutionCredential>>;
-  return { providerId, protocol, model, isSet };
+  const { providerId, protocol, model, isSet, savedKeyFor } = result.value.data as Awaited<ReturnType<typeof ports.writeExecutionCredential>>;
+  return { providerId, protocol, model, isSet, ...keptKeyNote({ savedKeyFor }) };
 }
 
 async function saveVisitor({ deps, ctx }: { deps: Deps; ctx: ToolExecutionContext }) {
@@ -96,8 +108,8 @@ async function saveVisitor({ deps, ctx }: { deps: Deps; ctx: ToolExecutionContex
     authorize: ({ permission: name }) => permission({ deps, ctx, name }),
   });
   if (!result.ok) throw new ToolInputError({ message: "Could not save the visitor assistant settings." });
-  const { provider, model, isSet } = result.value.data as Awaited<ReturnType<typeof ports.writeSiteCredential>>;
-  return { provider, model, isSet };
+  const { provider, model, isSet, savedKeyFor } = result.value.data as Awaited<ReturnType<typeof ports.writeSiteCredential>>;
+  return { provider, model, isSet, ...keptKeyNote({ savedKeyFor }) };
 }
 
 async function saveSettings({ work }: { work: () => Promise<unknown> }) {
@@ -127,12 +139,13 @@ async function clearExecution({ deps, ctx, surfaces }: { deps: Deps; ctx: ToolEx
   const scope = { workspaceId: deps.workspaceId, principalId: ctx.principal.id };
   const selected = await getExecutionCredential({ repo: adminExecutionCredentialRepo }, { ...scope, providerId: executionProviderId(ctx.input) });
   // The route treats an already empty selection as success, with no key to remove.
-  if (!selected.isSet) return { saved: false };
+  if (!selected.isSet && !selected.savedKeyFor) return { saved: false };
+  const keyProvider = selected.savedKeyFor ?? destinationName({ provider: selected.protocol, baseUrl: selected.baseUrl });
   const decision = await createToolHumanConfirmer({ surfaces })({ ctx, description: {
     // This card has its own copy. The catalog summary is for discovery.
     description: "",
     toolId: CLEAR_EXECUTION, errorCode: "EXECUTION_CREDENTIAL_CLEAR", title: "Remove your saved assistant key?",
-    details: [{ label: "Affected assistant", value: "Your assistant" }], confirmLabel: "Remove key", humanOnly: true,
+    details: [{ label: "Affected assistant", value: "Your assistant" }, ...keyDetails({ provider: keyProvider })], confirmLabel: "Remove key", humanOnly: true,
   } }, options);
   if (!decision.confirmed) return { ok: false, reason: decision.reason };
   ctx.signal.throwIfAborted();
@@ -157,11 +170,13 @@ async function clearVisitor({ deps, ctx, surfaces }: { deps: Deps; ctx: ToolExec
   await authorize({ permission: ADMIN_ASSISTANT_PERMISSION, entityType: "assistant-settings" });
   const { siteAssistantCredentialRepo } = deps;
   if (!siteAssistantCredentialRepo) throw new ToolInputError({ message: "Visitor assistant settings are unavailable on this server." });
+  const saved = await getSiteAssistantCredential({ repo: siteAssistantCredentialRepo }, { workspaceId: deps.workspaceId });
+  const keyProvider = saved.savedKeyFor ?? (saved.isSet ? destinationName(saved) : undefined);
   const decision = await createToolHumanConfirmer({ surfaces })({ ctx, description: {
     // This card has its own copy. The catalog summary is for discovery.
     description: "",
     toolId: CLEAR_VISITOR, errorCode: "VISITOR_CREDENTIAL_CLEAR", title: "Remove the visitor assistant key?",
-    details: [{ label: "Affected assistant", value: "Visitor chat" }], confirmLabel: "Remove key", humanOnly: true,
+    details: [{ label: "Affected assistant", value: "Visitor chat" }, ...keyDetails({ provider: keyProvider })], confirmLabel: "Remove key", humanOnly: true,
   } }, options);
   if (!decision.confirmed) return { ok: false, reason: decision.reason };
   ctx.signal.throwIfAborted();

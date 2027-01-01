@@ -1,10 +1,12 @@
-import { SqlMenuRepo } from "@jini-ai/cms/navigation/sql";
+import { widgetRegionBindingRepoFor } from "@jini-ai/cms/widgets/sql";
+import { SqliteEntryRefsRepo } from "#src/platform/db/sqlite/entry-refs-repo.sqlite";
+import { SqlNavLocationBindingRepo, SqlMenuRepo } from "@jini-ai/cms/navigation/sql";
 import { SqlTaxonomyRepo, SqlTermRepo, SqlEntryTermRepo } from "@jini-ai/cms/taxonomy/sql";
 import { formDefinitionRepoFor } from "@jini-ai/cms/forms/sql";
 import { contentTypeRepoFor } from "#src/features/content-types/content-type-repo";
 import { entryRepoFor } from "#src/features/entries/entry-repo";
 import { createMediaAccessEvidence } from "@jini-ai/cms/media/site/access-evidence";
-import { FORMS_TABLES, NAVIGATION_TABLES, TAXONOMY_TABLES } from "#src/platform/db/content-tables";
+import { WIDGETS_TABLES, FORMS_TABLES, NAVIGATION_TABLES, TAXONOMY_TABLES } from "#src/platform/db/content-tables";
 import { schemaErasedKernel } from "#src/platform/db/content-kernel";
 import { existsSync, readFileSync } from "node:fs";
 
@@ -21,7 +23,7 @@ import { type RedirectsWriteDeps } from "@jini-ai/cms/redirects";
 import { buildContentPublishPorts } from "#src/server/runtime/composition/content-publish-ports";
 import { openContentDb } from "#src/platform/db/sqlite/content-db";
 import { openNativeSqlite } from "#src/platform/db/kernel/drivers/sqlite";
-import { SqliteMediaRepo } from "#src/platform/db/sqlite/media-repo.sqlite";
+import { SqliteAssetBlobRepo, SqliteMediaRepo } from "#src/platform/db/sqlite/media-repo.sqlite";
 
 /**
  * @file The SQLite composition root's D1 seed-version lookup: `@jini-ai/cms/publish/content/seed-hash`
@@ -85,6 +87,11 @@ export function loadSqliteSeedDeps(input: CreateSqlitePublishContentSeedHashInpu
   // buffer copy, as sqlite3_deserialize documents. Never rewrite the stock artifact on disk.
   const seedBytes = inMemoryReadableBytes({ bytes: readFileSync(input.seedDbPath) }, {});
   const seedDb = openContentDb({ filePath: ":memory:" }, { open: (_file, options) => openNativeSqlite(seedBytes, options) });
+  return snapshotPublishDeps(seedDb, input);
+}
+
+/** Shared read bindings for the stock database and the verified, sanitized import database. */
+export function snapshotPublishDeps(seedDb: ReturnType<typeof openContentDb>, input: Omit<CreateSqlitePublishContentSeedHashInput, "seedDbPath" | "redirectsWriteDeps"> & { redirectsWriteDeps?: RedirectsWriteDeps }): PublishContentDeps {
   const redirectRepo = SqliteRedirectRepo({ store: seedDb }, {});
   // A throwaway in-memory seed copy that never serves media: its repos get their own private evidence store, not the site's.
   const seedEvidence = createMediaAccessEvidence();
@@ -104,12 +111,12 @@ export function loadSqliteSeedDeps(input: CreateSqlitePublishContentSeedHashInpu
       post: { reportRollbackError: (message: string, diagnostic: string) => console.error(message, diagnostic), repo: seedPostRepo },
       media: {
         repo: new SqliteMediaRepo({ store: seedDb }),
-        assetBlobRepo: unusedBySeedInspect({ label: "media.assetBlobRepo" }),
+        assetBlobRepo: input.redirectsWriteDeps ? unusedBySeedInspect({ label: "media.assetBlobRepo" }) : new SqliteAssetBlobRepo({ store: seedDb }),
         blobStore: unusedBySeedInspect({ label: "media.blobStore" }),
         contentTypeStore: unusedBySeedInspect({ label: "media.contentTypeStore" }),
       },
-      menu: { repo: new SqlMenuRepo({ kernel: schemaErasedKernel({ store: seedDb }), tables: NAVIGATION_TABLES }, {}), bindingRepo: unusedBySeedInspect({ label: "menu.bindingRepo" }) },
-      redirect: { ...input.redirectsWriteDeps, repo: redirectRepo, db: redirectRepo },
+      menu: { repo: new SqlMenuRepo({ kernel: schemaErasedKernel({ store: seedDb }), tables: NAVIGATION_TABLES }, {}), bindingRepo: input.redirectsWriteDeps ? unusedBySeedInspect({ label: "menu.bindingRepo" }) : new SqlNavLocationBindingRepo({ kernel: schemaErasedKernel({ store: seedDb }), tables: NAVIGATION_TABLES }, {}) },
+      ...(input.redirectsWriteDeps ? { redirect: { ...input.redirectsWriteDeps, repo: redirectRepo, db: redirectRepo } } : {}),
       ...buildContentPublishPorts({
         formDefinitionRepo: formDefinitionRepoFor({ kernel: schemaErasedKernel({ store: seedDb }), tables: FORMS_TABLES }),
         contentTypeRepo: contentTypeRepoFor({ store: seedDb }),
@@ -123,8 +130,8 @@ export function loadSqliteSeedDeps(input: CreateSqlitePublishContentSeedHashInpu
         taxonomyRevisionRepo: unusedBySeedInspect({ label: "taxonomyRevisionRepo" }),
         stampWatermark: () => unusedBySeedInspect<{ call: never }>({ label: "stampWatermark" }).call,
         entryRepo: entryRepoFor({ store: seedDb, mediaAccessEvidence: seedEvidence }),
-        entryRefsRepo: unusedBySeedInspect({ label: "entryRefsRepo" }),
-        widgetBindingRepo: unusedBySeedInspect({ label: "widgetBindingRepo" }),
+        entryRefsRepo: input.redirectsWriteDeps ? unusedBySeedInspect({ label: "entryRefsRepo" }) : new SqliteEntryRefsRepo({ store: seedDb }),
+        widgetBindingRepo: input.redirectsWriteDeps ? unusedBySeedInspect({ label: "widgetBindingRepo" }) : widgetRegionBindingRepoFor({ kernel: schemaErasedKernel({ store: seedDb }), tables: WIDGETS_TABLES }),
         // Read by site-setting/active-theme `inspect()`; `themes` only fills a packed-only field.
         settingsRepo: new SqliteSettingsRepo({ store: seedDb }),
         principalRepo: unusedBySeedInspect({ label: "principalRepo" }),

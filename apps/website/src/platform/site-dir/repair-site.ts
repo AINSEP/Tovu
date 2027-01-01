@@ -1,3 +1,4 @@
+import { existingCopyId } from "./shared-site-id.js";
 import { resolveSiteDatabasePaths } from "./site-databases.js";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
@@ -243,14 +244,15 @@ export async function planRepairSite(required: RepairSiteRequired, _optional: Re
 }
 
 /** Assemble markers only after every repair refusal has passed; carry existing key fields verbatim. */
-function repairMarkerPayload(
+async function repairMarkerPayload(
   { target, resolvedName, identity }: { target: string; resolvedName: string; identity: { idx: number; tag: string } },
   _optional: Record<string, never> = {},
-): SiteRepairPlan {
+): Promise<SiteRepairPlan> {
   const config: ConfigJson = { name: resolvedName, domain: null, port: null };
   const keyOnly = readKeyOnlySiteMeta({ dir: target });
   const meta: SiteMetaJson = {
     siteId: randomUUID(),
+    sharedSiteId: await existingCopyId(target, keyOnly?.sharedSiteId) ?? randomUUID(),
     templateId: UNKNOWN_TEMPLATE_ID,
     templateVersion: UNKNOWN_TEMPLATE_VERSION,
     schemaVersion: identity.idx,
