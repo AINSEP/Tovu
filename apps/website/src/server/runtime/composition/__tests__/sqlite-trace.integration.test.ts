@@ -208,3 +208,39 @@ test("the server binds launch identity, process data and a crash report to the l
   const { rows: samples } = await trace.reader.readResourceSamples();
   assert.ok(samples.some(sample => sample.pid === process.pid && (sample.rss ?? 0) > 0), "a process sample records its pid and RSS");
 });
+
+test("a wrapped failure keeps the cause and aggregate locations under one saved reference", async t => {
+  const { path, boot } = fixture(t);
+  const { ports, reporter } = await boot({ TOVU_AI_TRACE_PATH: path });
+  function readRecord() { return new TypeError("private input"); }
+  function readIndex() { return new RangeError("private index"); }
+  const error = new AggregateError([readIndex()], "Page unavailable", { cause: readRecord() });
+  const { errorId } = reporter.record({ error, step: "Render", operation: "public.home.render" });
+  await ports.dispose({});
+  const { events } = await readTestTrace({ path, incidentId: errorId });
+  const rows = events.filter(event => event.kind === "error");
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0]?.error_id, errorId);
+  const stack = String(rows[0]?.stack);
+  assert.match(stack, /TypeError[\s\S]*readRecord/);
+  assert.match(stack, /RangeError[\s\S]*readIndex/);
+  assert.doesNotMatch(stack, /private input|private index/);
+});
+
+test("a rejected boot after site admission saves its cause before exit", async t => {
+  const { reportFatalBootFailure } = await import("../../boot/process-error-guards.js");
+  const { dir, boot } = fixture(t);
+  const { reporter, ports } = await boot({ TOVU_RUNTIME_MODE: "production" }, dir);
+  const exitCode = await new Promise<number>(exit => {
+    reportFatalBootFailure({ error: new Error("Could not prepare the site") }, {
+      incidents: { reporter, flush: () => ports.dispose({}) }, log: () => {}, exit,
+    });
+  });
+  assert.equal(exitCode, 1);
+  const file = openSqliteDatabase(join(dir, "failure-records", "errors.sqlite"), { readonly: true });
+  try {
+    assert.deepEqual(file.prepare("SELECT operation, message FROM errors").all(), [
+      { operation: "server.boot", message: "Could not prepare the site" },
+    ]);
+  } finally { file.close(); }
+});
