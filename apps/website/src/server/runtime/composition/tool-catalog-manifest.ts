@@ -1,4 +1,3 @@
-import { contributeEventDirectory } from "#src/features/webhooks/event-directory";
 import { installAdminParityTools } from "./tool-catalog-admin.js";
 import { redactedTovuError } from "@tovu/contracts/diagnostics-redaction";
 import { installPostTools } from "./post-tool-contributor.js";
@@ -60,6 +59,7 @@ import { buildProviderStatusRegistrations, providerStatusDerivedRisk } from "#sr
 import { buildCredentialCopyRegistrations, credentialCopyDerivedRisk } from "#src/features/custom-credentials/credential-copy-tool";
 import { saveAgentPluginToken } from "#src/features/agent-plugins/access-token-tool";
 import { contributeAgentPluginsInstallTools } from "#src/features/agent-plugins/install-tool";
+import { bundlePorts } from "#src/features/plugin-runtime/index";
 import { hostPluginInstallSource } from "#src/features/plugin-runtime/host-install-source";
 import { contributeSitePagesTools } from "#src/features/pages/tool-host";
 import { createPluginInstallAttachmentReader } from "./plugin-install-attachment-reader.js";
@@ -150,7 +150,7 @@ import { contributeChangeSetsTools } from "#src/features/change-sets/tool-regist
 import { contributeWorkspaceTools } from "@jini-ai/cms/workspace/site/tool-registrations";
 import { contributeFormsTools, contributeFormsDuplicateHandlers } from "#src/features/forms/tool-registrations";
 import { contributeIdentityTools } from "#src/features/identity/tool-registrations";
-import { contributeWebhooksTools } from "#src/features/webhooks/tool-registrations";
+import { contributeEventDirectory, contributeWebhooksTools } from "#src/features/webhooks/tool-registrations";
 import { contributeMediaTools, contributeMediaViewImageTools, type MediaConversionPorts } from "#src/features/media/tool-registrations";
 import { contributeMediaDuplicateHandlers } from "@jini-ai/cms/media/site/duplicate-asset";
 import { UPLOAD_CAPS } from "@tovu/contracts/upload-limits";
@@ -769,9 +769,9 @@ function installWorkspaceToolContributors(contributions: AssistantToolContributi
   // key would replace that domain's four file-operation tools instead of adding a fifth.
   const themeSwitch = contributeSetActiveThemeTools();
   contributions.contributors.register({ contribution: { ...themeSwitch,
-    build: (deps, surfaces) => buildSetActiveThemeRegistrations(deps, {
+    build: (deps, surfaces) => buildSetActiveThemeRegistrations(deps, (ctx, options, sources) => bundlePorts({
       surfaces, deps: { ...deps, readInstallAttachment, get hostSignals() { return resolveHostSignals({ env: process.env }); } },
-    }),
+    }, ctx, options, sources)),
   } });
   contributions.contributors.register({ contribution: contributePreviewSwitcherTools() });
   // `theme_duplicate` (2026-10-08) — own domain key (`"theme-duplicate"`) for the same reason.

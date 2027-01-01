@@ -1,8 +1,9 @@
+import { eventMetadata } from "#src/contracts/core/tool-metadata/event-directory";
 import type { WebhookEventEnvelope } from "@jini-ai/integrations/webhooks";
 import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import { HOOK_POINTS, type ContentEntryDraft } from "@tovu/sdk";
 import { FORM_SUBMISSION_RECEIVED_EVENT } from "@jini-ai/cms/forms";
-import { adaptLegacyAuthorize, requireToolPermission, type ToolContributor } from "@jini-ai/core";
+import { adaptLegacyAuthorize, requireToolPermission, buildDomainRegistrations, indexCatalogById, type AgentToolDefinition, type DerivedRiskByToolId, type ToolContributor } from "@jini-ai/core";
 import type { IntegrationsToolDeps } from "./tool-registrations.js";
 
 const draft = {
@@ -34,26 +35,30 @@ export function eventDirectory(query = "") {
 }
 
 const id = "integrations_list_events";
+export const eventCatalog: AgentToolDefinition[] = [{
+  name: id,
+  description: "Search plugin hooks and webhook events by name, meaning, sender or payload field. Omit query to list all.",
+  sideEffects: "none",
+  authorization: { permission: "admin.integrations.manage" },
+  inputExample: { query: "forms" },
+  inputSchema: { type: "object", additionalProperties: false, properties: { query: { type: "string" } } },
+}];
+
 export function contributeEventDirectory(): ToolContributor<IntegrationsToolDeps, AssistantSurfaceDeps> {
+  const domain = "integration-events";
+  const risk: DerivedRiskByToolId = new Map([[id, "none"]]);
   return {
-    domain: "integration-events",
-    risk: new Map([[id, "none"]]),
-    build: deps => [{
-      descriptor: {
-        id, readOnly: true,
-        description: "Search plugin hooks and webhook events by name, meaning, sender or payload field. Omit query to list all.",
-        inputSchema: { type: "object", additionalProperties: false, properties: { query: { type: "string" } } },
-        metadata: {
-          search: { keywords: "events plugin hooks webhook topics payload sender", queries: ["Which events can plugins and webhooks receive?"] },
-          approval: { class: "read", confirmation: "direct" },
+    domain, risk,
+    build: deps => buildDomainRegistrations({
+      metadata: eventMetadata, domain, derivedRisk: risk, catalogModule: "features/webhooks/event-directory.ts",
+      catalog: indexCatalogById({ catalog: eventCatalog }),
+      handlers: {
+        [id]: async ctx => {
+          await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: deps.authorize }), workspaceId: deps.workspaceId,
+            principalId: ctx.principal.id, permission: "admin.integrations.manage" }, { entityType: "webhook_subscription" });
+          return eventDirectory((ctx.input as { query?: string })?.query);
         },
       },
-      policy: { authorize: () => "allow" },
-      handler: async ctx => {
-        await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: deps.authorize }), workspaceId: deps.workspaceId,
-          principalId: ctx.principal.id, permission: "admin.integrations.manage" }, { entityType: "webhook_subscription" });
-        return eventDirectory((ctx.input as { query?: string })?.query);
-      },
-    }],
+    }),
   };
 }

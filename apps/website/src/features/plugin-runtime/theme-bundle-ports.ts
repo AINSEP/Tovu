@@ -5,10 +5,10 @@ import type { PluginInstallInput } from "@jini-ai/core/contracts/site/host-node"
 import { adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/cms/core";
 import { pluginManagementToolIds as ids } from "@jini-ai/plugins/runtime/plugin-tool-ids";
 import { PluginInstallError } from "@jini-ai/plugins/host/node";
-import { bindPluginInstallTools } from "../plugin-runtime/install-tool-binding.js";
-import type { PluginsInstallToolDeps } from "../plugin-runtime/install-tool.js";
-import { buildPluginsRegistrations, type PluginsToolDeps } from "../plugin-runtime/tool-registrations.js";
-import type { BundlePorts } from "./theme-bundle.js";
+import { bindPluginInstallTools } from "./install-tool-binding.js";
+import type { PluginsInstallToolDeps } from "./install-tool.js";
+import { buildPluginsRegistrations, type PluginsToolDeps } from "./tool-registrations.js";
+import type { BundlePorts } from "#src/contracts/core/theme-bundle";
 
 export interface BundleHost {
   deps: PluginsToolDeps & PluginsInstallToolDeps;

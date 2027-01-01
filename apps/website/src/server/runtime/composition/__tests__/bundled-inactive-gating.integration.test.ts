@@ -15,6 +15,7 @@ import path from "node:path";
 import test, { after, before } from "node:test";
 
 import { currentToolIdFor } from "#src/assistant/content-read-tool";
+import { createAutomaticPluginRuns } from "#src/features/agent-plugins/automatic-agent-plugins";
 import { realToolCatalog } from "#src/assistant/__tests__/real-tool-catalog.fixture";
 import { TOVU_CAPABILITY_CARDS, resolveSiteGuideEngine } from "#src/server/runtime/composition/site-guide";
 import { createSiteCapabilityRegistry } from "#src/assistant/site/capability-registry";
@@ -244,6 +245,12 @@ test("every core, public and bundled guide tool pointer resolves to a currently 
   await withSeededWorkspace(async () => {
     const { registry } = await realToolCatalog();
     await registerInstalledAgentPluginTools({ registry, ctx: { withExtensionApprovalPolicy, workspaceId: WORKSPACE_ID, agentPluginLayout: resolveAgentPluginLayout({ siteDir: process.env.TOVU_AGENT_PLUGINS_DIR ?? resolveSiteRoot() }) } });
+    // The live chat roots add the guidance loader after registering the site tools.
+    const guidance = createAutomaticPluginRuns({
+      deps: { workspaceId: WORKSPACE_ID, siteTitleReady: Promise.resolve() },
+      surfaces: {}, askAgentPluginChoice: async () => { throw new Error("Unexpected plugin prompt"); },
+    } as unknown as Parameters<typeof createAutomaticPluginRuns>[0]);
+    registry.register(guidance.loadRegistration);
     const ids = new Set(registry.list({}).map(tool => tool.id));
     const parsed = resolveSiteGuideEngine({}).parseGuideTopics({ raw: await readFile(path.join(bundle.root, "how-tovu-works", "tovu-site-guide.json"), "utf8") });
     if (!parsed.ok) throw new Error(parsed.reason);

@@ -8,7 +8,8 @@ export async function openDraft(page: Page, action: "click" | "dblclick" | "keyb
   await expect(page.getByRole("textbox", { name: "Post title" })).toBeVisible();
 }
 
-/** The route follows the slug. Only the first save response supplies the durable UUID. */
+/** The id is the row's UUID from the create response, not the URL segment: since `0e8ca8ac7` the slug
+ *  follows the title until first publish, so the first save moves the editor to a new slug URL. */
 export async function saveFirstDraft(page: Page) {
   const created = page.waitForResponse(response => response.request().method() === "POST"
     && new URL(response.url()).pathname === "/api/admin/v1/workspaces/workspace-local/posts");
@@ -23,7 +24,9 @@ export async function saveFirstDraft(page: Page) {
 }
 
 export async function createDraft(page: Page, action: "click" | "dblclick" = "click") {
-  // The settings event stream can stay open beyond DOM readiness.
+  // `domcontentloaded`, not the default `load` — same trap `access-tokens.spec.ts`'s own header
+  // documents for `networkidle` turned out to also bite plain `load` here (measured live: a bare
+  // `page.goto("/admin/posts")` timed out at 30s against this admin's open SSE settings feed).
   await page.goto("/admin/posts", { waitUntil: "domcontentloaded" });
   await openDraft(page, action);
   return saveFirstDraft(page);

@@ -8,10 +8,17 @@ export function macInstallerLog(): string | undefined {
     : undefined;
 }
 
+function reportInstallerRead(error: unknown) {
+  // The log may be absent before the installer starts. Never include its contents or path.
+  if ((error as NodeJS.ErrnoException)?.code !== "ENOENT") {
+    console.warn("Installer status unavailable", error instanceof Error ? error.name : "unknown error");
+  }
+}
+
 export function installerLogOffset(file: string | undefined): number | undefined {
   if (!file) return undefined;
   try { return fs.statSync(file, { throwIfNoEntry: false })?.size ?? 0; }
-  catch { return undefined; }
+  catch (error) { reportInstallerRead(error); return undefined; }
 }
 
 /** ShipIt outlives the app. Only a final cancellation in this handoff's new bytes ends the wait. */
@@ -28,5 +35,5 @@ export function installerCancelled({ file, offset }: { file?: string; offset?: n
     const tail = buffer.toString("utf8").trimEnd();
     return tail.endsWith("ShipIt quitting") && tail.lastIndexOf("Installation cancelled:") >
       Math.max(tail.lastIndexOf("Detected this as an install request"), tail.lastIndexOf("Resuming installation attempt"));
-  } catch { return false; }
+  } catch (error) { reportInstallerRead(error); return false; }
 }

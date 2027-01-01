@@ -183,7 +183,7 @@ test("static export preserves snippet exclusions in saved rich text and HTML", a
   const outputDir = await mkdtemp(path.join(tmpdir(), "snippet-export-"));
   t.after(() => rm(outputDir, { recursive: true, force: true }));
   const post = await deps.postRepo.findBySlug({ workspaceId: deps.workspaceId, slug: "how-themes-work" });
-  assert.ok(post);
+  assert.ok(post, "The exported page must include the published post");
   await deps.postRepo.save({ ...post, bodyJson: { type: "doc", content: [
     { type: "paragraph", attrs: { noSnippet: true }, content: [{ type: "text", text: "Excluded paragraph." }] },
     { type: "paragraph", content: [{ type: "text", text: "Available for search." }] },

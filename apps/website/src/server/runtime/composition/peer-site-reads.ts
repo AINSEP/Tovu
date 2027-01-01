@@ -85,6 +85,8 @@ export const CROSS_SITE_READ_DOMAINS: ReadonlySet<string> = new Set([
 export const CROSS_SITE_EXCLUDED: Readonly<Record<string, string>> = {
   'admin-status': 'Deployment, site key, saved keys and publishing destinations describe the serving install.',
   'custom-credentials': 'Credential stores and sealed secrets are site-local.',
+  'theme-set-active': 'Bundle planning uses the active site plugin inventory and locally available installation sources.',
+  'integration-events': 'The host supplies the locally supported hook and event definitions.',
   integrations: 'Webhook subscriptions and integration credentials are secret-bearing.',
   'external-mcp': 'External servers require site-local credentials and live connections.',
   'external-mcp-operations': 'External MCP operations use live daemon admissions and credentials.',

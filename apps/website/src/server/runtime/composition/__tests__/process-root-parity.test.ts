@@ -453,6 +453,7 @@ test("daemon dev mode passes bypass in the executor's options bag", async () => 
   };
   const runSettingFields = evaluateDaemonExpression<(ports: unknown) => Record<string, unknown>>(daemonFunction("runSettingFields"), { ASSISTANT_SETTING_SOURCES: [] });
   const captured = evaluateDaemonExpression<Promise<{ required: Record<string, unknown>; optional: Record<string, unknown> }>>(runCall, {
+    PLAYBOOK_POINTER: (await import("#src/assistant/playbook")).PLAYBOOK_POINTER,
     ...launchPorts, ports: launchPorts, runSettingFields, argvPromptVariants: undefined,
   });
   const { required, optional } = await captured;

@@ -50,7 +50,7 @@ function parseCoreCall({ deps, body }: { deps: CoreDeps; body: unknown }, _optio
   if (stores.success) return dispatchStore({ deps, request: stores.data });
   const span = daemonSpanRequest.safeParse(body);
   if (span.success) return Promise.resolve().then(() => {
-    if (deps.observabilityEnabled?.() ?? true) (deps.localRunSpans ?? deps.observability).recordFinished?.(span.data.input);
+    if (deps.observabilityEnabled?.() ?? true) (deps.localRunSpans ?? deps.observability)?.recordFinished?.(span.data.input);
   });
   const peer = daemonPeerRequest.safeParse(body);
   if (peer.success) return appendPeerMessage({ deps, input: peer.data.input });
@@ -203,7 +203,7 @@ async function bootstrapSnapshot({ deps }: { deps: CoreDeps }): Promise<unknown>
   await Promise.all([deps.settingsUiTabsReady, deps.siteTitleReady]);
   return { workspaceId: deps.workspaceId, ownerPrincipalId: await deps.ownerPrincipalId,
     siteBinding: deps.siteBinding, siteStoragePaths: deps.siteStoragePaths,
-    spanEnabled: !!(deps.localRunSpans ?? deps.observability).recordFinished,
+    spanEnabled: !!(deps.localRunSpans ?? deps.observability)?.recordFinished,
     traceEnabled: deps.aiTraceSink !== undefined, traceCapture: deps.aiTraceSink?.capture ?? "metadata" };
 }
 

@@ -1,4 +1,5 @@
 import "../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
+import { bundlePorts } from "#src/features/plugin-runtime/theme-bundle-ports";
 import { createRouteDeps } from "../../server/runtime/composition/app.js";
 import { resolveHostSignals } from "#src/features/agent-plugins/host-signals";
 import { createSurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
@@ -292,10 +293,10 @@ test("a discovered bundle uses the reviewed package digest and activates through
   };
   const surfaces = { surfaceExchanges: createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: deps.clock,
     idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" }) };
-  const tools = buildSetActiveThemeRegistrations(themeDeps, { deps, surfaces });
+  const tools = buildSetActiveThemeRegistrations(themeDeps, (ctx, options, sources) => bundlePorts({ deps, surfaces }, ctx, options, sources));
   const plan = tools.find(tool => tool.descriptor.id === "theme_plan_bundle");
   const activate = tools.find(tool => tool.descriptor.id === "theme_set_active");
-  assert.ok(plan && activate);
+  assert.ok(plan && activate, "The theme planner and activation tool must both be registered");
   const input = { themeId: "aurora", pluginSources: { faq: { kind: "folder", path: root } } };
   const review = await plan.handler(ctxFor(input)) as { planId: string; ready: boolean };
   assert.equal(review.ready, true);

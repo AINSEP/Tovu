@@ -19,6 +19,7 @@ export function inspectSpellingMenu({ app, guestId }: GuestArgs, _optional = {})
       guest.sendInputEvent({ type: "mouseDown", button: "right", x: 28, y: 28, clickCount: 1 });
       guest.sendInputEvent({ type: "mouseUp", button: "right", x: 28, y: 28, clickCount: 1 });
     });
+    // A matching menu stays open: the next step picks the suggestion from it.
     const current = globalThis as SpellState;
     return { word: current.__misspelledWord, offersThe: current.__spellMenu?.items.some(item => item.label === "the") ?? false };
   }, guestId);

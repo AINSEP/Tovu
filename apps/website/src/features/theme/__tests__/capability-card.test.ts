@@ -7,7 +7,7 @@ test("the core themes guide surfaces design guidance without the optional guide 
     assert.ok(capabilityCard.summary.includes(pluginId), `${pluginId} must be visible in overview`);
     assert.ok(capabilityCard.explanation.includes(pluginId), `${pluginId} must be explained before building`);
     assert.ok(capabilityCard.pointers.some(pointer => "tool" in pointer
-      && pointer.tool === "load_agent_plugin" && pointer.label.includes(pluginId)));
+      && pointer.tool === "load_agent_plugin" && pointer.label.includes(pluginId)), `Show where to load ${pluginId} guidance`);
   }
   assert.match(capabilityCard.explanation, /Before creating pages or themes/);
   assert.match(capabilityCard.explanation, /page.*HTML/);

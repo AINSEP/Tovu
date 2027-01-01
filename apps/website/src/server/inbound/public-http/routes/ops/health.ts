@@ -38,7 +38,10 @@ export const registerReadyzRoute: NoDepsRouteRegistrar = ({ app }, { productRoot
     // Hosting probes depend on the existing JSON. Disk pressure is advisory even at zero bytes.
     if (freeDiskBytes) {
       try { res.set("X-Disk-Free-Bytes", String(await freeDiskBytes())); }
-      catch { /* A missing measurement says nothing about database readability. */ }
+      catch (error) {
+        // A missing measurement says nothing about database readability.
+        console.warn("Free disk measurement unavailable", diskErrorKind(error));
+      }
     }
     const snapshot = getReadinessSnapshot();
     const daemonField = isAssistantDaemonKnownFailed() ? { assistantDaemonKnownFailed: true as const } : {};
@@ -65,3 +68,7 @@ export const registerReadyzRoute: NoDepsRouteRegistrar = ({ app }, { productRoot
     res.status(503).json({ ready: false, failures, ...daemonField });
   } }));
 };
+
+function diskErrorKind(error: unknown): string {
+  return error instanceof Error ? error.name : "unknown error";
+}

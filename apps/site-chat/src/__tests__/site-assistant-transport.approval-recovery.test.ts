@@ -57,7 +57,7 @@ test('the approval deadline ends the logical turn at 60 seconds instead of waiti
   await f.start();
   t.mock.timers.tick(59_999);
   assert.equal(f.completed(), 0);
-  assert.ok(f.cards.at(-1));
+  assert.ok(f.cards.at(-1), "A failed submission must keep the approval card available");
   t.mock.timers.tick(1);
   await new Promise<void>(resolve => setImmediate(resolve));
   assert.equal(f.completed(), 1, 'card expiry must also release the busy turn');
@@ -78,7 +78,7 @@ test('a failed resume connection keeps the live approval for one explicit retry 
   assert.equal(f.requests.length, 2, 'parallel clicks share the failed request');
   assert.equal(f.completed(), 0, 'a pre-response connection failure leaves the held turn live');
   assert.deepEqual(f.errors, [], 'the card reports the send failure');
-  assert.ok(f.cards.at(-1));
+  assert.ok(f.cards.at(-1), "A failed submission must keep the approval card available");
   t.mock.timers.tick(29_999);
   assert.equal(f.completed(), 0);
   t.mock.timers.tick(1);

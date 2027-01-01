@@ -129,9 +129,10 @@ const guideTools = new Set([
   "web_fetch_page", "web_screenshot_page", "widgets_create_instance",
 ]);
 
-/** Keep theme file tools first within the existing 64-tool / 256 KiB budget.
+/** Put theme file tools first within the bounded startup publication (64 tools / 256 KiB of
+ * schemas). Late contributor registration must not hide them while native file tools are visible.
  * Only reorder admitted IDs. The catalog and executor still own visibility and authorization.
- * @complexity O(n) time and space for n visible tools. */
+ * @complexity O(n) time/space for n visible tools and four fixed priority IDs. No I/O. */
 export function orderStartupToolIds({ toolIds }: { toolIds: readonly string[] }, _optional = {}): string[] {
   const themeFileTools = ["theme_list_files", "theme_read_file", "theme_edit_file", "theme_write_file"];
   return [

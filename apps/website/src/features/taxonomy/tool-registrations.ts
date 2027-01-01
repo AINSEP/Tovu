@@ -31,7 +31,7 @@ import type { PostRepoPort } from "@jini-ai/cms/posts/post";
 import { authorizeContentEdit, createContentTargetPorts, createLiveCollectionTermPolicy } from "@jini-ai/cms/taxonomy/site/content-targets";
 import type { CollectionOwnerLookupPort, MergeableEntryTermRepoPort } from "@jini-ai/cms/taxonomy";
 import { buildMergeTermHooks } from "./gated-hooks.js";
-import { moveTerm, readMove } from "./move-term.js";
+import { MOVE_FORBIDDEN, moveTerm, readMove } from "./move-term.js";
 import { buildDomainRegistrations, requireInputRecord, requireString, ToolInputError, type AgentToolDefinition } from "@jini-ai/core";
 import { ForbiddenError } from "@jini-ai/cms/core";
 
@@ -194,7 +194,7 @@ export function buildTaxonomyRegistrations(
           const deps = { ...routeDeps, mutationActor, outwardErrorMessage: ({ error }: { error: Error }) => error.message };
           return { term: await moveTerm(deps, ctx.principal.id, move) };
         } catch (error) {
-          if (error instanceof ForbiddenError) throw new ToolInputError({ message: "You cannot move terms." });
+          if (error instanceof ForbiddenError) throw new ToolInputError({ message: MOVE_FORBIDDEN });
           throw error;
         }
       },

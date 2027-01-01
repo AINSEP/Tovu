@@ -1,5 +1,6 @@
 import { planBundle, runBundle } from "./theme-bundle.js";
-import { bundlePorts, type BundleHost } from "./theme-bundle-ports.js";
+import type { BundlePorts } from "#src/contracts/core/theme-bundle";
+type BundleHost = (ctx: Parameters<ToolHandler>[0], options: Parameters<ToolHandler>[1], sources: unknown) => Promise<BundlePorts>;
 import { findStoredTheme } from "./theme-discovery.js";
 import { isReservedThemePreviewPath } from "./preview-policy.js";
 import type { Tracker } from "@jini-ai/core/contracts/site/diagnostics-observability";
@@ -226,7 +227,7 @@ function bundleHandler(routeDeps: SetActiveThemeToolDeps, host: BundleHost | und
       return preview ? plainThemePlan(theme, themeId) : activate();
     }
     if (!host || !writableThemeIds(routeDeps).includes(themeId)) throw new ToolInputError({ message: "The theme bundle cannot be activated on this site." });
-    const ports = await bundlePorts(host, ctx, options, input.pluginSources);
+    const ports = await host(ctx, options, input.pluginSources);
     const plan = await planBundle(theme.manifest, ports);
     if (preview || typeof input.planId !== "string") return plan;
     return runBundle(plan, input.planId, ports, activate);

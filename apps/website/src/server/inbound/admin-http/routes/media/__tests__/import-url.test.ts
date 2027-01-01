@@ -53,7 +53,7 @@ test("admin URL import stores exact downloaded bytes and returns a complete admi
   assert.equal(json.media.width, null);
   assert.equal(typeof json.media.createdAt, "string");
   const blob = await deps.assetBlobRepo.findByHash({ workspaceId: deps.workspaceId, sha256: json.media.sha256 });
-  assert.ok(blob);
+  assert.ok(blob, "The media bytes must be stored");
   assert.deepEqual(Buffer.from((await deps.blobStore.get({ storageKey: blob.storageKey }))!), PNG);
 });
 
@@ -167,7 +167,7 @@ test("admin URL import accepts WebVTT captions despite a misleading response hea
   assert.equal(status, 201);
   assert.equal(json.media.contentType, "text/vtt");
   const blob = await deps.assetBlobRepo.findByHash({ workspaceId: deps.workspaceId, sha256: json.media.sha256 });
-  assert.ok(blob);
+  assert.ok(blob, "The media bytes must be stored");
   assert.deepEqual(Buffer.from(await deps.blobStore.get({ storageKey: blob.storageKey })), bytes);
   // A caption track uses the original-byte path; the general media DTO's URL resolver is separate.
   const response = await fetch(`${origin}/m/${json.media.slug}/original.vtt?v=${json.media.sha256.slice(0, 12)}`);

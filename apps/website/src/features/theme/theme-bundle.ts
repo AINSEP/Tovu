@@ -1,36 +1,10 @@
 import { createHash } from "node:crypto";
 import { ToolInputError } from "@jini-ai/core";
-import { satisfies, validRange } from "semver";
-
-export interface ThemeRequirement { id: string; range: string }
-type Candidate = { version: string; enabled: boolean; conflict?: string };
-type Package = { id: string; version: string; digest: string; conflict?: string; warning?: string };
-export type BundlePorts = {
-  installed: (id: string) => Promise<Candidate | undefined>;
-  preview: (id: string) => Promise<Package | undefined>;
-  install: (id: string, digest: string) => Promise<void>;
-  enable: (id: string) => Promise<void>;
-  restore: (id: string, version: string, added: boolean) => Promise<void>;
-};
-
-function isRange(range: unknown): range is string {
-  return typeof range === "string" && Boolean(range.trim()) && Boolean(validRange(range));
-}
-
-export function themeRequirements(value: unknown): { plugins?: ThemeRequirement[] } {
-  if (value === undefined) return {};
-  if (!Array.isArray(value)) throw new Error("plugins must be a list of plugin ids and version ranges.");
-  const seen = new Set<string>();
-  const plugins = value.map((item: unknown) => {
-    if (!item || typeof item !== "object" || !("id" in item) || !("range" in item)) throw new Error("Each plugin needs an id and range.");
-    const { id, range } = item;
-    if (typeof id !== "string" || !id.trim() || seen.has(id)) throw new Error("Give each plugin a unique id.");
-    if (!isRange(range)) throw new Error("Give each plugin a valid version range.");
-    seen.add(id);
-    return { id, range };
-  });
-  return { plugins };
-}
+import { satisfies } from "semver";
+import type { BundlePorts, BundlePackage } from "#src/contracts/core/theme-bundle";
+import type { ThemeRequirement } from "./theme-requirements.js";
+export type { BundlePorts, ThemeRequirement };
+export { themeRequirements } from "./theme-requirements.js";
 
 type Step = ThemeRequirement & {
   action: "present" | "enable" | "install" | "missing" | "conflict";
@@ -53,7 +27,7 @@ async function inspect(requirement: ThemeRequirement, ports: BundlePorts): Promi
   return inspectPackage(requirement, await ports.preview(id));
 }
 
-function inspectPackage(requirement: ThemeRequirement, pkg: Package | undefined): Step {
+function inspectPackage(requirement: ThemeRequirement, pkg: BundlePackage | undefined): Step {
   const { id, range } = requirement;
   if (!pkg) return { ...requirement, action: "missing", reason: "Supply a plugin folder or ZIP." };
   if (pkg.conflict || pkg.id !== id || !satisfies(pkg.version, range)) {
@@ -75,7 +49,8 @@ async function undo(changed: Step[], ports: BundlePorts) {
   for (const step of changed.reverse()) {
     try {
       await ports.restore(step.id, step.version ?? "", step.action === "install");
-    } catch {
+    } catch (error) {
+      console.warn("Could not restore a theme plugin", error instanceof Error ? error.name : "unknown error");
       remaining.push(step.id);
     }
   }

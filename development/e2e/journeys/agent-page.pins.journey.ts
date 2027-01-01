@@ -329,12 +329,15 @@ function registerPageControlLevels({ STATIC_SITE_TAB_PATH, CREDENTIALS_SECTION_H
       el.dispatchEvent(new Event("change", { bubbles: true }));
     }, driverWriteValue);
 
+    // The DOM attribute changed immediately —
     await expect(owner).toHaveValue(driverWriteValue);
     // A sibling field change forces a controlled render. A DOM-only owner write reverts here.
     // Only Playwright fills the private field with synthetic text. Never submit the credential.
     await tokenField.fill("fixture-only");
     await expect(saveButton).toBeEnabled();
     await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    // And the value must still be what was written — not reverted by a stale-render fight, and not
+    // silently cleared.
     await expect(owner).toHaveValue(driverWriteValue);
     await tokenField.fill("");
     await expect(saveButton).toBeDisabled();

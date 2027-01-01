@@ -30,8 +30,8 @@ test("assistant tools create/edit a dropdown with options and persist only decla
   const created = await call("forms_create_definition", { name: "Contact", slug: "contact", fields: [field] });
   assert.equal(created.ok, true);
   const definition = (await deps.formDefinitionRepo.list({ workspaceId: "ws" }))[0];
-  assert.ok(definition);
-  assert.ok(definition.fields[0]);
+  assert.ok(definition, "The form definition must be saved");
+  assert.ok(definition.fields[0], "The saved form must retain its first control");
   assert.equal(definition.fields[0].type, "select");
   const updated = await call("forms_update_definition", { formId: definition.id, expectedVersion: definition.version, fields: [{ ...field, options: [...field.options, { value: "help", label: "Help" }], helpText: "Pick a topic" }] });
   assert.equal(updated.ok, true);
@@ -86,7 +86,7 @@ test("builder controls toggle on input and remain fillable without JavaScript", 
   const { window } = new JSDOM(html, { runScripts: "dangerously" });
   const input = (id: string) => window.document.querySelector<HTMLInputElement>('[name="' + id + '"]');
   const topic = input("topic");
-  assert.ok(topic);
+  assert.ok(topic, "The topic controller must be rendered");
   assert.equal(input("reply")?.disabled, true);
   topic.value = "help";
   topic.dispatchEvent(new window.Event("input", { bubbles: true }));
@@ -94,4 +94,27 @@ test("builder controls toggle on input and remain fillable without JavaScript", 
   assert.equal(input("reply")?.parentElement?.hidden, false);
   window.close();
   plain.window.close();
+});
+
+test("restoring a controller applies its retained answer to dependents in the same input event", () => {
+  const host = TOVU_WIDGET_RENDER_HOST.contactForm;
+  const html = "<form>" + host.forms.renderHtmlFormBody({ fields, hooks: host.presentation.hooks }) + "</form>";
+  const { window } = new JSDOM(html, { runScripts: "dangerously" });
+  function change(name: string, value: string) {
+    const input = window.document.querySelector<HTMLInputElement>(`[name="${name}"]`);
+    assert.ok(input, `expected ${name} control`);
+    input.value = value;
+    input.dispatchEvent(new window.Event("input", { bubbles: true }));
+  }
+  try {
+    change("topic", "help");
+    change("reply", "a@example.com");
+    change("topic", "sales");
+    change("topic", "help");
+    const data = new window.FormData(window.document.forms[0]);
+    assert.equal(data.get("reply"), "a@example.com");
+    assert.equal(data.has("extra"), false);
+  } finally {
+    window.close();
+  }
 });

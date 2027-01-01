@@ -382,7 +382,7 @@ const eventLog = scopeEventLog({ replay });
 // The durable transcript is `ai_chat_messages.events_json`. Dropping a run's replay events when
 // the lifecycle evicts its record gives both the same lifetime (memory cause 2, 2026-10-21).
 // Assistant runs → AI trace when a trace provider or analytics AI capability is configured.
-const tracing = traceRunLifecycle({ lifecycle: createRunLifecycle({ eventLog }, { recordStopRequests: !!routeDeps.observability, dropEventsOnEviction: true, delegatedResultCorrelation, toolResultMedia: { store: toolResultMediaStore } }), sink: routeDeps.aiTraceSink, observability: routeDeps.observability });
+const tracing = traceRunLifecycle({ lifecycle: createRunLifecycle({ eventLog }, { dropEventsOnEviction: true, recordStopRequests: !!routeDeps.observability, delegatedResultCorrelation, toolResultMedia: { store: toolResultMediaStore } }), sink: routeDeps.aiTraceSink, observability: routeDeps.observability });
   return tracing;
 }
 

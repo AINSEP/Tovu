@@ -20,9 +20,9 @@ function lastAttempt({ filePath }: { filePath: string }): Partial<UpdateAttempt>
 }
 
 /** The open attempt that is replacing the version now launching, with when it reached the installer. */
-function replacing({ attempt, version }: { attempt: Partial<UpdateAttempt> | null; version: string }): { to: string; handedOffAt: string } | null {
+function replacing({ attempt, version }: { attempt: Partial<UpdateAttempt> | null; version: string }): { to: string; handedOffAt: string; offset?: number } | null {
   if (!attempt || attempt.outcome !== null || attempt.from !== version || typeof attempt.to !== "string") return null;
-  return { to: attempt.to, handedOffAt: attempt.handedOffAt ?? "" };
+  return { to: attempt.to, offset: attempt.installerLogOffset, handedOffAt: attempt.handedOffAt ?? "" };
 }
 
 /** The version still being installed, or `null` when this launch is an ordinary one. */
@@ -37,7 +37,7 @@ export function installInProgress({ filePath, currentVersion, argv }: {
   const age = now() - Date.parse(running.handedOffAt);
   // A missing hand-off or a clock set backwards gives no usable age, so the launch goes ahead.
   if (!(age >= 0 && age < INSTALL_WINDOW_MS)) return null;
-  return installerCancelled({ file: shipItLog, offset: attempt?.installerLogOffset }) ? null : running.to;
+  return installerCancelled({ file: shipItLog, offset: running.offset }) ? null : running.to;
 }
 
 /** The native dialog, reduced to the one call used here; Electron's `dialog` satisfies it. */

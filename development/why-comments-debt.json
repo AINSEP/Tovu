@@ -17296,6 +17296,98 @@
     {
       "id": "baa2e51d24e7",
       "reason": "Part of the one-off audit script test-rigor-inventory.mjs, which was deleted; there is no code left for this comment to explain."
+    },
+    {
+      "id": "34a6ac877e1b",
+      "reason": "The test now checks the stable parent path. The speech package hashes the helper source to isolate old binaries."
+    },
+    {
+      "id": "9991668e22a8",
+      "reason": "Source-hash directories now separate speech protocols. The host no longer calculates a package-specific cache path."
+    },
+    {
+      "id": "cfa1192270ca",
+      "reason": "Speech setup no longer reads the installed package manifest."
+    },
+    {
+      "id": "c6db3cbc4fd4",
+      "reason": "The configured path is a parent. The speech library checks the source hash before reusing the binary."
+    },
+    {
+      "id": "47d782386ec9",
+      "reason": "The trace decorator now also records local spans without a configured trace sink. The retained comment explains failure isolation and the new span-only case."
+    },
+    {
+      "id": "6f3a346cd1d0",
+      "reason": "The visual journey compares declared tabs with rendered controls. It no longer parses source syntax."
+    },
+    {
+      "id": "284ee10538de",
+      "reason": "The journey reads exported tab definitions and checks the rendered tab list. It no longer locates compiled rules files."
+    },
+    {
+      "id": "4baf9594f34d",
+      "reason": "The tab inventory now tests rendered query controls instead of parsing a conditional spread expression."
+    },
+    {
+      "id": "fe93747fe77f",
+      "reason": "Recovery tab checks use the live settings dialog instead of extracting an inline array from source."
+    },
+    {
+      "id": "e2a6e7a2c7d2",
+      "reason": "The driver writes the owner field now. An independent synthetic token edit forces a controlled render and checks that the owner value survives."
+    },
+    {
+      "id": "7e431ef73134",
+      "reason": "Discovery waits for an explicit submission. The current journey checks zero premature requests and one complete request instead of expecting a per-keystroke failure."
+    },
+    {
+      "id": "06b9c0920810",
+      "reason": "The provider panel and the quick connection form both contain key inputs. The journey now targets the accessible name within the provider panel."
+    },
+    {
+      "id": "e82aedcc2385",
+      "reason": "The discovery count is now a required assertion and no longer an expected failure."
+    },
+    {
+      "id": "0678c00cf338",
+      "reason": "Changing the protocol no longer starts discovery against an empty endpoint."
+    },
+    {
+      "id": "2e018103354c",
+      "reason": "Filling the endpoint alone no longer triggers discovery. The test must submit the completed value."
+    },
+    {
+      "id": "4d8d7b23f379",
+      "reason": "Admission shares a source counter across forms. The current file explains why each case needs isolated state and keeps the public submission rationale."
+    },
+    {
+      "id": "532e7ddcdede",
+      "reason": "Media journeys use the shared draft helper. Opening an editor no longer creates a post."
+    },
+    {
+      "id": "3d6ed7b33135",
+      "reason": "The saved preview loads the authenticated template renderer. The public slug is checked separately."
+    },
+    {
+      "id": "030d9de224db",
+      "reason": "The preview journeys now import the shared draft helper. There are no duplicate creation functions."
+    },
+    {
+      "id": "0ec00bac6321",
+      "reason": "The shared draft helper waits for the first save to allocate the identifier and slug."
+    },
+    {
+      "id": "b41b4cbb0230",
+      "reason": "The editor URL contains a mutable slug. The first save response supplies the durable identifier."
+    },
+    {
+      "id": "14094f2cc6e9",
+      "reason": "The menu editor now renders the failure in the shared alert component. Its current selector is documented beside the assertion."
+    },
+    {
+      "id": "d2ff5686e9fd",
+      "reason": "Missing or failed shards now set a failing exit status after writing the diagnostic report."
     }
   ]
 }

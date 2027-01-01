@@ -926,10 +926,10 @@ test("the site_backup_* tool copy names no host: the host's name, API origin and
 
 /** Resolves once `ready()` holds (checked every millisecond), or after `maxMs` so a regression fails
  *  on its assertion instead of hanging the suite. */
-function when(ready: () => boolean, maxMs = 2000): Promise<void> {
+function when(ready: () => boolean, maxMs = 2000, schedule = setTimeout): Promise<void> {
   const deadline = Date.now() + maxMs;
   return new Promise((resolve) => {
-    const tick = (): void => void (ready() || Date.now() > deadline ? resolve() : setTimeout(tick, 1));
+    const tick = (): void => void (ready() || Date.now() > deadline ? resolve() : schedule(tick, 1));
     tick();
   });
 }
@@ -960,7 +960,11 @@ test("a large site: each distinct binary is one blob, at most 4 in flight; ~750 
   const fileCount = planned.fileCount as number;
   assert.equal(fileCount, 6 + 41 + 700, "the small site's database and 5 files, 41 binaries, 700 pages");
   // Shut until four blob requests are waiting at once: a fifth in flight would be a regression.
-  h.github.blobGate = when(() => h.github.blobsInFlight >= 4);
+  // Start the overlap clock at the first blob, after the file scan.
+  let overlap: Promise<void> | undefined;
+  Object.defineProperty(h.github, "blobGate", {
+    get: () => overlap ??= when(() => h.github.blobsInFlight >= 4),
+  });
 
   const result = (await call(h.pushTool, { planId: planned.planId })) as Result;
 
@@ -1015,14 +1019,22 @@ test("a push past its wait budget returns inProgress with progress; re-calling w
   const gate = shutGate();
   h.github.blobGate = gate.promise;
 
-  const first = (await call(h.pushTool, { planId })) as Result;
+  // Expire the same budget when the blob is held, independent of local file read speed.
+  const schedule = setTimeout;
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const pending = call(h.pushTool, { planId });
+  const key = { planId, principalId: OWNER_PRINCIPAL, workspaceId: WORKSPACE_ID };
+  await when(() => h.github.blobsInFlight === 1 && h.deps.siteBackupPushJobs!.find(key)?.progress.filesDone === 5, 2000, schedule);
+  assert.equal(h.github.blobsInFlight, 1, "the upload reached the held database blob");
+  t.mock.timers.tick(20);
+  const first = (await pending) as Result;
+  t.mock.timers.reset();
   assert.equal(first.inProgress, true, JSON.stringify(first));
   assert.equal(first.planId, planId);
   const progress = first.progress as { filesDone: number; filesTotal: number; bytesDone: number; bytesTotal: number };
   assert.deepEqual(progress, { filesDone: 5, filesTotal: 6, bytesDone: progress.bytesTotal - DB_BYTES.length, bytesTotal: progress.bytesTotal }, "the inline text is done; the database blob is held");
   assert.match(first.message as string, /Call site_backup_push again with the same planId/);
 
-  const key = { planId, principalId: OWNER_PRINCIPAL, workspaceId: WORKSPACE_ID };
   const running = h.deps.siteBackupPushJobs!.find(key);
   assert.ok(running, "the budget leaves the original upload registered");
   const second = (await call(h.pushTool, { planId })) as Result;

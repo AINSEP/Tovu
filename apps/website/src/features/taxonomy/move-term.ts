@@ -9,6 +9,8 @@ import { ok, type JsonRouteSpec } from "@jini-ai/core/contracts/server";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 import { ToolInputError } from "@jini-ai/core";
 
+export const MOVE_FORBIDDEN = "You cannot move terms.";
+
 type RouteArgs = Parameters<typeof taxonomyRenameTermRoute.handle>[0];
 type Deps = RouteArgs["deps"];
 type Move = { termId: string; parentId: string | null; newName?: string };
@@ -66,7 +68,7 @@ export async function moveTerm(deps: Deps, principalId: string, move: Move) {
 
 function refuseMove(error: unknown): never {
   if (error instanceof ToolInputError) rejectRoute({ status: 400, code: "VALIDATION_ERROR", error: error.message });
-  if (error instanceof ForbiddenError) rejectRoute({ status: 403, code: "FORBIDDEN", error: "You cannot move terms." });
+  if (error instanceof ForbiddenError) rejectRoute({ status: 403, code: "FORBIDDEN", error: MOVE_FORBIDDEN });
   throw error;
 }
 

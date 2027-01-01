@@ -1,4 +1,4 @@
-import { withDescription, descriptionFromText } from "../description.js";
+import { withDescription, descriptionFromText } from "#src/server/inbound/public-http/routes/site/pages/description";
 /** @file featfallback public head contract: real SEO producer, injected owner ports, no module mocks. */
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -100,7 +100,7 @@ test("featfallback: skip video/trashed media; absolute HTTPS external body URLs 
 test("public descriptions use complete sentences, skip excluded sections and preserve manual overrides", async () => {
   const sentence = "This is the first sentence of a story about a quiet village high in the hills.";
   const expected = sentence + " " + sentence;
-  assert.ok(expected.length >= 150 && expected.length <= 160);
+  assert.ok(expected.length >= 150 && expected.length <= 160, "The chosen excerpt must fit the search description budget");
   const text = expected + " More details follow here.";
   const paragraph = (text: string) => ({ type: "paragraph", content: [{ type: "text", text }] });
   const doc = { type: "doc", content: [{ ...paragraph("Private."), attrs: { noSnippet: true } }, paragraph(text)] };

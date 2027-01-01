@@ -14,6 +14,8 @@ const PRIOR_HTML = '<section data-agent-element="prior" data-agent-role="region"
 const NEXT_HTML = `<section data-agent-element="next" data-agent-role="region"><h1>Next</h1><div data-embed-config='{"type":"widget","id":"atomic-widget"}'></div></section>`;
 
 async function seedInverse({ deps, kind }: { deps: SiteDeps; kind: "post" | "page-html" | "menu" }, _optional = {}): Promise<ChangeSetItemRecord> {
+  // Privacy defaults publish a page in the background. Finish that write before snapshotting the whole outbox.
+  await deps.siteConsentReady;
   const workspaceId = deps.workspaceId;
   let inversePayload: ChangeSetItemRecord["inversePayload"];
   let version: number;

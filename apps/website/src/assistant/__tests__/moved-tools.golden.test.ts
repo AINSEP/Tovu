@@ -49,6 +49,8 @@ const SHARE_REVOKE_UNBATCHED_BYTE_DELTA = -1121;
 // Exact wire cost for each reviewed addition, including its separator in the full catalog.
 // Confirmed deletions publish their own schemas so each request keeps its existing approval.
 const ADDED_COMMAND_BYTES = {
+  integrations_list_events: 1187,
+  theme_plan_bundle: 1829,
   system_ensure_site_key: 1286,
   system_preview_site_key_reset: 1236,
   plugins_get_preview_status: 1397,
@@ -105,7 +107,12 @@ const REWORDED_COMMAND_BYTE_DELTAS = {
   identity_policy_create: 26, // points signed-in chat to the approval tool
   pages_write_html: 552, // rich text conversion and keeping media embeds
   pages_write_region: 263, // keeping media embeds
-  content_post_update: -245, // requires expectedVersion
+  content_post_update: -245 + 231, // requires expectedVersion and describes the additional fields
+  deployment_preview_static_publish: 407,
+  taxonomy_rename_term: -392,
+  theme_set_active: 559,
+  'content_read.content_post': 128,
+  'content_read.webhook_subscription': 89,
   publish_content_publish: 260, // choosing all, some or excluded items
   site_export_static: 110, // report progress while polling
   sites_duplicate_site: 3, // names staging and test copies
@@ -251,12 +258,17 @@ test('moved tools, cards, approvals and counters match the golden recorded befor
   if (writing) writeFileSync(GOLDEN_URL, json);
   const golden = JSON.parse(readFileSync(GOLDEN_URL, 'utf8'));
   const addedBytes = Object.values(ADDED_COMMAND_BYTES);
-  const catalog = writing ? golden.catalog : {
-    names: golden.catalog.names + addedBytes.length,
-    bytes: golden.catalog.bytes + EXISTING_CATALOG_BYTE_DELTA + THEME_SOURCE_LOOKUP_BYTE_DELTA + ADMIN_SCREEN_SEARCH_BYTE_DELTA + SITE_KEY_STATUS_BYTE_DELTA + SHARE_REVOKE_UNBATCHED_BYTE_DELTA + addedBytes.reduce((sum, bytes) => sum + bytes, 0)
+  // The writer snapshots the complete catalog. Count reviewed changes from the original
+  // receipt independently so regenerating the snapshot cannot approve new wire costs.
+  const original = { names: 375, bytes: 1060659 };
+  const cleanInstallDrift = 1169; // measured on the base branch with 412 commands
+  const catalog = {
+    names: original.names + addedBytes.length,
+    bytes: original.bytes + cleanInstallDrift + EXISTING_CATALOG_BYTE_DELTA + THEME_SOURCE_LOOKUP_BYTE_DELTA + ADMIN_SCREEN_SEARCH_BYTE_DELTA + SITE_KEY_STATUS_BYTE_DELTA + SHARE_REVOKE_UNBATCHED_BYTE_DELTA + addedBytes.reduce((sum, bytes) => sum + bytes, 0)
       + Object.values(REWORDED_COMMAND_BYTE_DELTAS).reduce((sum, bytes) => sum + bytes, 0),
   };
-  const expected = { ...golden, catalog };
+  assert.deepEqual(actual.catalog, catalog, 'reviewed catalog contributions');
+  const expected = golden;
   for (const section of Object.keys(expected)) assert.deepEqual(actual[section], expected[section], section);
   assert.deepEqual(Object.keys(actual).sort(), Object.keys(expected).sort());
 });

@@ -79,7 +79,7 @@ export interface ThemeBuildInfo {
 
 /** `theme.json` — static theme identity. */
 export interface ThemeManifest {
-  plugins?: import("./theme-bundle.js").ThemeRequirement[];
+  plugins?: import("./theme-requirements.js").ThemeRequirement[];
   /** Ordered data declarations; optional scripts wait for all declared consent categories. */
   scripts?: readonly DeclaredScript[];
   id: string;
