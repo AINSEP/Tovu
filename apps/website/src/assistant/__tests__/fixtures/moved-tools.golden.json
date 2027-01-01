@@ -570,45 +570,6 @@
       "toolApprovalPolicy": null,
       "nativeMetadata": null
     },
-    "p_acme_office__read_rows": {
-      "description": "Read rows from a table.",
-      "inputSchema": {
-        "type": "object",
-        "required": [
-          "connectionRef",
-          "table"
-        ],
-        "additionalProperties": false,
-        "properties": {
-          "connectionRef": {
-            "type": "string"
-          },
-          "table": {
-            "type": "string"
-          },
-          "values": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "note": {
-            "type": "object"
-          }
-        }
-      },
-      "sideEffects": "none",
-      "readOnly": true,
-      "timeoutMs": 30000,
-      "metadata": {
-        "approval": {
-          "class": "read",
-          "confirmation": "direct"
-        }
-      },
-      "toolApprovalPolicy": null,
-      "nativeMetadata": null
-    },
     "p_acme_office__publish_rows": {
       "description": "Publish rows from a table.",
       "inputSchema": {
@@ -648,11 +609,50 @@
       },
       "toolApprovalPolicy": null,
       "nativeMetadata": null
+    },
+    "p_acme_office__read_rows": {
+      "description": "Read rows from a table.",
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "connectionRef",
+          "table"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "connectionRef": {
+            "type": "string"
+          },
+          "table": {
+            "type": "string"
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "note": {
+            "type": "object"
+          }
+        }
+      },
+      "sideEffects": "none",
+      "readOnly": true,
+      "timeoutMs": 30000,
+      "metadata": {
+        "approval": {
+          "class": "read",
+          "confirmation": "direct"
+        }
+      },
+      "toolApprovalPolicy": null,
+      "nativeMetadata": null
     }
   },
   "catalog": {
-    "names": 375,
-    "bytes": 1060659
+    "names": 416,
+    "bytes": 1110595
   },
   "staticDenied": {
     "status": "failed",
@@ -873,6 +873,17 @@
         "truncated": false
       }
     },
+    "append": {
+      "prompted": false,
+      "result": {
+        "status": "completed",
+        "output": {
+          "appended": 1,
+          "status": 200
+        },
+        "truncated": false
+      }
+    },
     "write": {
       "prompted": true,
       "rows": [
@@ -946,17 +957,6 @@
         "errorKind": "internal"
       },
       "pluginCalls": 1
-    },
-    "append": {
-      "prompted": false,
-      "result": {
-        "status": "completed",
-        "output": {
-          "appended": 1,
-          "status": 200
-        },
-        "truncated": false
-      }
     }
   },
   "counters": {

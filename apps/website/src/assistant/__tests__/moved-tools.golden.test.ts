@@ -50,6 +50,7 @@ const SHARE_REVOKE_UNBATCHED_BYTE_DELTA = -1121;
 // Confirmed deletions publish their own schemas so each request keeps its existing approval.
 const EVENT_QUERY_BYTES = 258;
 const ADDED_COMMAND_BYTES = {
+  analytics_list_stale_pages: 1248,
   integrations_list_events: EVENT_QUERY_BYTES + 929, // shared batch description and items schema
   assistant_chat_fork: 1655,
   theme_plan_bundle: 1829,
@@ -273,11 +274,12 @@ test('moved tools, cards, approvals and counters match the golden recorded befor
   if (writing) writeFileSync(GOLDEN_URL, json);
   const golden = JSON.parse(readFileSync(GOLDEN_URL, 'utf8'));
   const addedBytes = Object.values(ADDED_COMMAND_BYTES);
-  const catalog = writing ? golden.catalog : {
-    names: golden.catalog.names + addedBytes.length,
-    bytes: golden.catalog.bytes + EXISTING_CATALOG_BYTE_DELTA + THEME_SOURCE_LOOKUP_BYTE_DELTA + ADMIN_SCREEN_SEARCH_BYTE_DELTA + SITE_KEY_STATUS_BYTE_DELTA + SHARE_REVOKE_UNBATCHED_BYTE_DELTA + addedBytes.reduce((sum, bytes) => sum + bytes, 0)
+  const catalog = {
+    names: 375 + addedBytes.length,
+    bytes: 1_060_659 + EXISTING_CATALOG_BYTE_DELTA + THEME_SOURCE_LOOKUP_BYTE_DELTA + ADMIN_SCREEN_SEARCH_BYTE_DELTA + SITE_KEY_STATUS_BYTE_DELTA + SHARE_REVOKE_UNBATCHED_BYTE_DELTA + addedBytes.reduce((sum, bytes) => sum + bytes, 0)
       + Object.values(REWORDED_COMMAND_BYTE_DELTAS).reduce((sum, bytes) => sum + bytes, 0),
   };
+  assert.deepEqual(golden.catalog, catalog, "generated catalog must reconcile with the original receipt and reviewed additions");
   const expected = { ...golden, catalog };
   for (const section of Object.keys(expected)) assert.deepEqual(actual[section], expected[section], section);
   assert.deepEqual(Object.keys(actual).sort(), Object.keys(expected).sort());
