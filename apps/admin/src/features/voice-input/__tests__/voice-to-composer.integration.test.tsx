@@ -298,12 +298,17 @@ describe("holding space in the composer", () => {
     render(<VoiceComposerHarness transport={transport} transcript="never spoken" />);
     await findMicButton();
     const textarea = composerTextarea();
-    fireEvent.change(textarea, { target: { value: "half a sentence" } });
-
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
-    await user.click(textarea);
-    const event = fireEvent.keyDown(textarea, { key: " " });
+    await user.type(textarea, "half a sentence");
+    expect(textarea).toHaveFocus();
+    expect(textarea).toHaveValue("half a sentence");
+    // Observe the same keydown that types the space. A separate keydown arms a second hold.
+    const presses: KeyboardEvent[] = [];
+    textarea.addEventListener("keydown", key => presses.push(key), { once: true });
     await user.keyboard(" ");
+    expect(presses).toHaveLength(1);
+    expect(presses[0]?.key).toBe(" ");
+    const event = presses[0]?.defaultPrevented === false;
     act(() => {
       vi.advanceTimersByTime(SPACE_HOLD_TO_TALK_MS * 4);
     });
