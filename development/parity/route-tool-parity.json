@@ -1,6 +1,65 @@
 {
   "_about": "Route <-> chat-tool parity map, read by development/scripts/check-route-tool-parity.ts. Each admin route is {tools:[ids]} (covered), {chatless:'<reason>'} (auth-session | ui-only-asset | streaming-transport | internal-health | covered-by-generic:<tool> | intentional:<why>), {gap:'<note>'} (confirmed gap), {chatless:'human-act',reason:'<why>',assistedBy:[ids]} (human action), or {tools:[]} (untriaged; `suggested` is a heuristic hint, not coverage). T2 adds source/variant controls with callable inputs, issue IDs, explicit watch classifications and reviewed exemptions. Jini adapter-owned writes are covered at the listed routes, not by the Tovu request-site ratchet.",
   "routes": {
+    "GET /api/admin/v1/workspaces/:workspaceId/system/timings": {
+      "tools": [
+        "observability_read_timings"
+      ]
+    },
+    "GET /api/admin/v1/workspaces/:workspaceId/system/timings/examples": {
+      "tools": [
+        "observability_read_examples"
+      ]
+    },
+    "GET /api/admin/v1/workspaces/:workspaceId/system/timings/launches": {
+      "tools": [
+        "observability_read_launches"
+      ]
+    },
+    "GET /api/admin/v1/workspaces/:workspaceId/system/timings/spans": {
+      "tools": [
+        "observability_read_trace_spans"
+      ]
+    },
+    "POST /api/admin/v1/workspaces/:workspaceId/widgets/blocks": {
+      "tools": [
+        "widgets_create_instance"
+      ]
+    },
+    "POST /api/admin/v1/workspaces/:workspaceId/widgets/:id/separate": {
+      "tools": [
+        "widgets_insert_embed"
+      ]
+    },
+    "GET /api/admin/v1/workspaces/:workspaceId/integrations/events": {
+      "tools": [
+        "integrations_list_events"
+      ]
+    },
+    "GET /api/admin/v1/workspaces/:workspaceId/form-submissions/:submissionId/parent": {
+      "tools": [
+        "page.navigate"
+      ]
+    },
+    "GET /api/admin/v1/workspaces/:workspaceId/analytics/stale-pages": {
+      "tools": [
+        "analytics_list_stale_pages"
+      ]
+    },
+    "POST /api/admin/v1/workspaces/:workspaceId/storage/screenshots/preview": {
+      "chatless": "human-act",
+      "reason": "Only the site owner chooses the screenshot retention date and reviews the files selected for removal.",
+      "assistedBy": [
+        "assistant_admin_screen_link"
+      ]
+    },
+    "POST /api/admin/v1/workspaces/:workspaceId/storage/screenshots/apply": {
+      "chatless": "human-act",
+      "reason": "The site owner must confirm the reviewed screenshot selection in Storage.",
+      "assistedBy": [
+        "assistant_admin_screen_link"
+      ]
+    },
     "POST /api/admin/v1/a2ui/actions": {
       "chatless": "streaming-transport",
       "note": "The chat card response channel carries the current interaction and does not represent a standalone operator action."
@@ -3978,6 +4037,9 @@
     }
   },
   "uiControls": {
+    "apps/admin/src/components/HostExecutionTab.tsx#onChange:1afc775634ec": "tool:page.fill",
+    "apps/admin/src/components/HostExecutionTab.tsx#ExecutionTab.onConfigChange:2409954fde8d": "tool:settings_set_value",
+    "apps/admin/src/hooks/use-tovu-execution-adapters.hooks.ts#field.addEventListener:7c829ae9369f": "tool:page.press_key",
     "apps/admin/src/components/AssistantDock/AssistantDock.tsx#ChatCleanupSelectionActions:9f591cd6e850": "tool:assistant_chats_delete_selected",
     "apps/admin/src/components/AssistantDock/AssistantDock.tsx#ChatCleanupPanel:a4e270aa3d62": "tool:assistant_chats_cleanup",
     "apps/admin/src/features/ai-assistant/AiAssistant.tsx#AdminAssistantSwitch:d84cb70034d5": "tool:page.click",
@@ -4351,7 +4413,6 @@
     "apps/admin/src/features/ai-assistant/AiAssistant.tsx#SettingsDialogShell.onActiveTabIdChange:5854cd2c6d6e": "A150",
     "apps/admin/src/features/ai-assistant/AiAssistant.tsx#onChange:fee929f50a9d": "A12",
     "apps/admin/src/features/ai-assistant/AiAssistant.tsx#summary:fb7527b4c4d4": "A13",
-    "apps/admin/src/components/HostExecutionTab.tsx#ExecutionTab:5097f4411a7a": "A12",
     "apps/admin/src/features/authentication/model/provider-schemas.ts#key:680a04001a8e": "A120",
     "apps/admin/src/features/collections/collection-entry-panel.tsx#WidgetEmbedInsertControl:9fdad6f5e684": "A42",
     "apps/admin/src/features/pages/ThemePagesTab.tsx#InfoTip:67dee9134489": "A30",
