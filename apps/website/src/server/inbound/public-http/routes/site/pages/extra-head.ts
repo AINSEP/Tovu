@@ -1,3 +1,4 @@
+import { withDescription } from "#src/features/seo/index";
 import { createSeoPageHeadHook } from "@jini-ai/cms/seo/site/page-head-contributor";
 import type { PublicPostRecord as PostRecord } from "@jini-ai/cms/posts/post";
 import { postPublicPath, urlFor } from "#src/platform/routing/index";
@@ -51,7 +52,7 @@ export async function buildExtraHead({ deps, route, siteTitle, post }: { deps: R
     postFallbackPath: ({ post }) => publicPath ?? postPublicPath({ slug: post.slug }),
     resolveOrigin: ({ workspaceId }) => resolveWorkspaceOrigin({ originRegistry: deps.originRegistry, workspaceId, runtimeMode: deps.seoDeps.runtimeMode }, {}),
     seoContributor: createSeoPageHeadHook({
-      deps: seoDeps,
+      deps: withDescription(seoDeps, post),
       rootSlug: seoDeps.rootSlug,
       siteTitle: () => resolveSiteTitleForRender(deps, { preserveAuthoredFallback: true }),
     }),

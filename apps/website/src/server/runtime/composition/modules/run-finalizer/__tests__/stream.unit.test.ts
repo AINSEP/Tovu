@@ -1,11 +1,12 @@
+import { translateRunFrame } from "#src/contracts/core/assistant-run-events";
 import assert from "node:assert/strict";
 import test from "node:test";
 
 import { end, frame, text } from "../../../../../__tests__/run-finalizer-characterization.fixture.js";
 import type { RunDaemonClient } from "../../run-daemon-http-client.js";
-import type { Checkpointer } from "../checkpointer.js";
-import { createStreamReader } from "../stream.js";
-import { makeWatch, type Watch } from "../watch-state.js";
+import type { Checkpointer } from "../../../../../../../../../node_modules/@jini-ai/chat/dist/server/run-finalizer/checkpointer.js";
+import { createStreamReader } from "../../../../../../../../../node_modules/@jini-ai/chat/dist/server/run-finalizer/stream.js";
+import { makeWatch, type Watch } from "../../../../../../../../../node_modules/@jini-ai/chat/dist/server/run-finalizer/watch-state.js";
 
 /**
  * @file One events connection read directly: a real SSE body, a recording checkpointer, and the
@@ -29,7 +30,7 @@ test("an error frame before a succeeded end settles the connection as failed", a
   const frames: number[] = [];
   const checkpointer: Checkpointer = { onFrame: ({ watch }) => { frames.push(watch.events.length); } };
   const watch = watchOver(frame(RUN, "error", { message: "the agent crashed" }) + end(RUN, "succeeded"));
-  const result = await createStreamReader({ checkpointer }).read({ watch });
+  const result = await createStreamReader({ checkpointer, translateRunFrame, resumeFromCursor: true, runTiming: false }).read({ watch });
   assert.deepEqual(result, { kind: "ended", status: "failed" });
   assert.equal(watch.failed, true);
   assert.equal(watch.terminal, true);
@@ -39,14 +40,14 @@ test("an error frame before a succeeded end settles the connection as failed", a
 test("an error frame before a canceled end keeps the end's own status", async () => {
   const checkpointer: Checkpointer = { onFrame: () => {} };
   const watch = watchOver(frame(RUN, "error", { message: "stopped" }) + end(RUN, "canceled"));
-  assert.deepEqual(await createStreamReader({ checkpointer }).read({ watch }), { kind: "ended", status: "canceled" });
+  assert.deepEqual(await createStreamReader({ checkpointer, translateRunFrame, resumeFromCursor: true, runTiming: false }).read({ watch }), { kind: "ended", status: "canceled" });
 });
 
 test("a stream aborted while a frame is being checkpointed applies no later frame and is dropped", async () => {
   let seen = 0;
   const checkpointer: Checkpointer = { onFrame: ({ watch }) => { seen += 1; watch.abortStream.abort(); } };
   const watch = watchOver(text(RUN, "first") + text(RUN, "second") + end(RUN, "succeeded"));
-  const result = await createStreamReader({ checkpointer }).read({ watch });
+  const result = await createStreamReader({ checkpointer, translateRunFrame, resumeFromCursor: true, runTiming: false }).read({ watch });
   assert.deepEqual(result, { kind: "dropped" });
   assert.equal(seen, 1);
   assert.equal(watch.terminal, false, "the end frame after the abort never settled the watch");
@@ -61,7 +62,7 @@ test("a successful replay clears an earlier connection's failure and checkpoints
   watch.events = [{ kind: "text", text: "earlier partial" }];
   watch.attemptBase.push({ kind: "text", text: "saved base: " });
 
-  assert.deepEqual(await createStreamReader({ checkpointer }).read({ watch }), { kind: "ended", status: "succeeded" });
+  assert.deepEqual(await createStreamReader({ checkpointer, translateRunFrame, resumeFromCursor: true, runTiming: false }).read({ watch }), { kind: "ended", status: "succeeded" });
   assert.deepEqual(projections, [[{ kind: "text", text: "saved base: " }, { kind: "text", text: "replayed answer" }]]);
   assert.equal(watch.failed, false);
   assert.equal(watch.terminal, true);
@@ -87,7 +88,7 @@ test("a reconnect resumes after the last applied frame and checkpoints only the 
     new Response(at("1", text(RUN, "first ")), { status: 200 }),
     new Response(at("2", text(RUN, "second")) + at("3", end(RUN, "succeeded")), { status: 200 }),
   );
-  const reader = createStreamReader({ checkpointer });
+  const reader = createStreamReader({ checkpointer, translateRunFrame, resumeFromCursor: true, runTiming: false });
 
   assert.deepEqual(await reader.read({ watch }), { kind: "dropped" });
   assert.deepEqual(await reader.read({ watch }), { kind: "ended", status: "succeeded" });
@@ -103,7 +104,7 @@ test("a refused resume position is forgotten, so the next connection replays fro
     new Response(null, { status: 409 }),
     new Response(at("9", text(RUN, "whole reply")) + at("10", end(RUN, "succeeded")), { status: 200 }),
   );
-  const reader = createStreamReader({ checkpointer });
+  const reader = createStreamReader({ checkpointer, translateRunFrame, resumeFromCursor: true, runTiming: false });
 
   await reader.read({ watch });
   assert.deepEqual(await reader.read({ watch }), { kind: "dropped" });

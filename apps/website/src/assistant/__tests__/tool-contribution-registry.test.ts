@@ -180,6 +180,7 @@ test("installFirstPartyToolContributors installs exactly the converted domains â
     // registered first in `installFirstPartyToolContributors`. Each its own domain key.
     "content-stats",
     "analytics",
+    "stale-pages",
     // Commerce readiness and setup share the server's explicitly installed contributor.
     "commerce",
     "system-mail",
@@ -221,6 +222,7 @@ test("installFirstPartyToolContributors installs exactly the converted domains â
     "api-key-access",
     "policy-permissions",
     "integrations",
+    "integration-events",
     "media",
     // 2026-10-01 (82d2be726): `media_view_image`, its own key so it does not replace `media`'s
     // `@jini-ai/cms`-owned catalog.

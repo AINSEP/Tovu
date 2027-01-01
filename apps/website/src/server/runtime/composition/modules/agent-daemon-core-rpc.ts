@@ -1,3 +1,5 @@
+import { cliCredentialEnv } from "#src/assistant/cli-provider-keys";
+import { daemonCliKeysRequest, type DaemonCliKeysRequest } from "#src/assistant/daemon-core-protocol";
 import { respondToApiError } from "#src/server/error-mapping/respond";
 import { admittedDiagnosticAttributes, admittedOperation } from "../../../inbound/shared/diagnostic-metadata.js";
 import { redactedTovuError } from "@tovu/contracts/diagnostics-redaction";
@@ -5,7 +7,7 @@ import { durableAttemptOwnsAnswer } from "@jini-ai/daemon/run-start-decisions";
 /** Retained daemon state at its site owner. Auth precedes the bounded parser, as with tool RPC. */
 import { json, type RequestHandler } from "express";
 import { requireToolExecutionCallerExpress, type InternalRouteTarget } from "./tool-execution-caller-express.js";
-import { DaemonCoreError, daemonCoreRequest, daemonPlaybookRequest, daemonPeerRequest, daemonStoreRequest, type DaemonStoreRequest, type DaemonAttemptHead, type DaemonSettingsNamespace } from "#src/assistant/daemon-core-protocol";
+import { DaemonCoreError, daemonSpanRequest, daemonCoreRequest, daemonPlaybookRequest, daemonPeerRequest, daemonStoreRequest, type DaemonStoreRequest, type DaemonAttemptHead, type DaemonSettingsNamespace } from "#src/assistant/daemon-core-protocol";
 import { appendPeerMessage } from "./assistant-run-acceptance.js";
 import { readPlaybook } from "#src/assistant/playbook";
 import { resolveAgentPluginRefs } from "#src/features/agent-plugins/lifecycle";
@@ -19,7 +21,8 @@ import { DEFAULT_AGENT_ID } from "#src/server/inbound/assistant/default-agent-id
 // `authorize`/`settingsReady`: `cliConsentAllow` writes through `allowAssistantRunTools`, which
 // authorizes the settings write itself (AssistantOwnerGrantDeps); a narrower Pick let it read undefined.
 type CoreDeps = Pick<RouteDeps, "workspaceId" | "ownerPrincipalId" | "siteBinding" | "siteStoragePaths" | "chatRunLedger" | "chatHistory" |
-  "agentSessions" | "conversationToolApprovals" | "toolAttemptAuditSink" | "settingsRepo" | "getEffective" | "settingsUiTabsReady" | "siteTitleReady" | "tracker" | "aiTraceSink" | "clock" | "idGen" | "principalRepo" |
+  "adminExecutionCredentialRepo" | "siteAssistantSecretSealer" | "siteAssistantSecretKeyring" |
+  "agentSessions" | "conversationToolApprovals" | "toolAttemptAuditSink" | "settingsRepo" | "getEffective" | "settingsUiTabsReady" | "siteTitleReady" | "tracker" | "observability" | "localRunSpans" | "observabilityEnabled" | "aiTraceSink" | "clock" | "idGen" | "principalRepo" |
   "authorize" | "settingsReady" | "agentPluginLayout" | "pluginRuntimeReady">;
 
 /** Reuse the server's real attempt/settings/provider owners, with no second ledger or boot.
@@ -44,10 +47,16 @@ export function registerAgentDaemonCoreRoutes({ router, deps, env }: { router: I
 }
 
 function parseCoreCall({ deps, body }: { deps: CoreDeps; body: unknown }, _optional = {}): Promise<unknown> | undefined {
+  const keys = daemonCliKeysRequest.safeParse(body);
+  if (keys.success) return readCliKeys(deps, keys.data.input);
   const core = daemonCoreRequest.safeParse(body);
   if (core.success) return dispatch({ deps, request: core.data });
   const stores = daemonStoreRequest.safeParse(body);
   if (stores.success) return dispatchStore({ deps, request: stores.data });
+  const span = daemonSpanRequest.safeParse(body);
+  if (span.success) return Promise.resolve().then(() => {
+    if (deps.observabilityEnabled?.() ?? true) (deps.localRunSpans ?? deps.observability).recordFinished?.(span.data.input);
+  });
   const peer = daemonPeerRequest.safeParse(body);
   if (peer.success) return appendPeerMessage({ deps, input: peer.data.input });
   if (daemonPlaybookRequest.safeParse(body).success) return sitePlaybook({ deps });
@@ -199,6 +208,7 @@ async function bootstrapSnapshot({ deps }: { deps: CoreDeps }): Promise<unknown>
   await Promise.all([deps.settingsUiTabsReady, deps.siteTitleReady]);
   return { workspaceId: deps.workspaceId, ownerPrincipalId: await deps.ownerPrincipalId,
     siteBinding: deps.siteBinding, siteStoragePaths: deps.siteStoragePaths,
+    spanEnabled: !!(deps.localRunSpans ?? deps.observability).recordFinished,
     traceEnabled: deps.aiTraceSink !== undefined, traceCapture: deps.aiTraceSink?.capture ?? "metadata" };
 }
 
@@ -215,4 +225,11 @@ async function readSetting({ deps, input }: { deps: CoreDeps; input: Extract<Dae
   if (input.scopeContext.workspaceId !== deps.workspaceId) throw new DaemonCoreError({ reason: "foreign settings workspace" });
   await Promise.all([deps.settingsUiTabsReady, deps.siteTitleReady]);
   return deps.getEffective({ deps: { repo: deps.settingsRepo }, ...input });
+}
+
+/** The private launch request cannot choose a principal, workspace or environment variable. */
+async function readCliKeys(deps: CoreDeps, { runId, agentId }: DaemonCliKeysRequest["input"]) {
+  const run = await deps.chatRunLedger.durable?.find({ runId }, {});
+  if (!run?.principalId || !isLiveConsentRun({ deps, run }) || run.request.agentId !== agentId) return {};
+  return cliCredentialEnv(deps, { principalId: run.principalId, agentId });
 }

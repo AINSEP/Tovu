@@ -111,11 +111,39 @@ function executionContext(input: Record<string, unknown>): ToolExecutionContext 
   return { executionId: "exec-1", principal: { id: PRINCIPAL_ID }, run: { id: "run-1" }, input, signal: new AbortController().signal };
 }
 
+// An independent specification of the host addition. Neither the registration under test
+// nor its golden supplies expected routing fields. All engine fields remain pinned too.
+function expectedRoutingSchema(schema: unknown) {
+  const original = schema as { properties: { notify: { properties: { recipients: unknown } } } };
+  const { notify } = original.properties;
+  const routes = {
+    type: "array", description: "Send to all matching routes once per address. notify.recipients is the fallback. Clear with [].",
+    items: { type: "object", additionalProperties: false, required: ["when", "recipients"], properties: {
+      recipients: notify.properties.recipients,
+      when: { type: "object", additionalProperties: false, required: ["match", "rules"], properties: {
+        match: { type: "string", enum: ["all", "any"] },
+        rules: { type: "array", minItems: 1, items: {
+          type: "object", additionalProperties: false, required: ["field", "op"], properties: {
+            field: { type: "string" },
+            op: { type: "string", enum: ["equals", "notEquals", "empty", "notEmpty"] },
+            value: { type: "string", description: "Required for equals and notEquals." },
+          },
+        } },
+      } },
+    } },
+  };
+  assert.equal(Object.hasOwn(notify.properties, "routes"), false, "review host extension when engine adds routing");
+  return { ...original, properties: { ...original.properties, notify: { ...notify, properties: { ...notify.properties, routes } } } };
+}
+
 function catalogEntry(toolId: string): AgentToolDefinition {
   const entry = formsAgentToolCatalog.find((tool) => tool.name === toolId);
   assert.ok(entry, `catalog has no entry for '${toolId}'`);
   // Registrations publish the entry with its `{{read:<entity>}}` references resolved by the host's vocabulary.
   const resolved = resolveHostReadRefs({ value: entry }, { hostReads: contentReadVocabulary });
+  if (toolId === "forms_create_definition" || toolId === "forms_update_definition") {
+    return { ...resolved, inputSchema: expectedRoutingSchema(resolved.inputSchema) };
+  }
   if (toolId !== "forms_set_definition_status") return resolved;
   const schema = resolved.inputSchema as { properties: Record<string, unknown> };
   return { ...resolved, inputSchema: { ...schema, properties: { ...schema.properties, expectedVersion: {

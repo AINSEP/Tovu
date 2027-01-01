@@ -1,9 +1,9 @@
 /**
- * @file Confirms an accepted deploy from the status reads that already happen.
+ * @file Confirms an accepted deploy from status reads, including a bounded follow-up after acceptance.
  *
  * Acceptance writes a `started` ledger row. That row keeps the provider's deploy id so a later read
  * can be matched to it: a healthy read of any other run says nothing about this one. Every other
- * outcome leaves the row as it is.
+ * nonterminal outcome leaves the row as it is.
  */
 import { orFallback } from "@jini-ai/core/errors/idioms";
 import { TurnLock } from "@jini-ai/db/kernel";
@@ -19,7 +19,8 @@ export interface LandingPorts {
   publishHistoryStore?: LandingStore;
 }
 
-interface Ledger { store: LandingStore; workspaceId: string; runIds: Map<string, string> }
+type ReadStatus = (input: { platform: string; target: string; runId: string }, signal: AbortSignal) => Promise<DeployOpsStatus>;
+interface Ledger { readStatus: ReadStatus; store: LandingStore; workspaceId: string; runIds: Map<string, string> }
 interface Read { platform: string; target: string; runId: string | undefined; status: DeployOpsStatus }
 
 const keyOf = (platform: string, target: string) => JSON.stringify([platform, target]);
@@ -43,20 +44,25 @@ async function withDeployHistoryLock<T>(
 }
 
 /** Adds the deploy id the platform module returned, which the row writer does not pass on. */
-function keepingDeployIds({ store, runIds }: Ledger): PublishHistoryStore {
+function keepingDeployIds(ledger: Ledger): PublishHistoryStore {
+  const { store, runIds } = ledger;
   return {
     listDestinationHistory: input => store.listDestinationHistory(input),
     getLast: input => store.getLast(input),
     list: input => store.list(input),
     listLiveUrls: input => store.listLiveUrls(input),
-    recordSuccess: ({ workspaceId, entry }) => {
+    recordSuccess: async ({ workspaceId, entry }) => {
       const key = keyOf(entry.target, entry.projectName);
-      const deploymentId = entry.status === "started" ? runIds.get(key) : undefined;
+      const deploymentId = entry.deploymentId ?? runIds.get(key);
       runIds.delete(key);
-      return withDeployHistoryLock({ store, workspaceId,
+      const result = await withDeployHistoryLock({ store, workspaceId,
         // A new acceptance must append before or after a confirmation, never between its read and write.
         work: () => store.recordSuccess({ workspaceId, entry: deploymentId ? { ...entry, deploymentId } : entry }),
       });
+      if (entry.status === "started" && deploymentId) {
+        followDeployment(ledger, { platform: entry.target, target: entry.projectName, runId: deploymentId });
+      }
+      return result;
     },
   };
 }
@@ -70,16 +76,52 @@ function confirmedUrl({ recordedUrl, providerUrl }: { recordedUrl: string; provi
 }
 
 /** O(destinations), and only on a healthy read. */
-async function confirm({ store, workspaceId }: Ledger, { platform, target, runId, status }: Read): Promise<void> {
-  if (status.state !== "healthy") return;
+type Run = Parameters<ReadStatus>[0];
+
+async function pending({ store, workspaceId }: Ledger, run: Run) {
+  const rows = await store.listDestinationHistory({ workspaceId });
+  const row = rows.find(row => matchesLanding({ row, ...run }));
+  return row?.status === "started" && row.deploymentId === run.runId ? row : undefined;
+}
+
+async function settle(ledger: Ledger, run: Run, status: DeployOpsStatus, outcome: "confirmed" | "failed" | "stopped") {
+  const { store, workspaceId } = ledger;
   await withDeployHistoryLock({ store, workspaceId, work: async () => {
-    const rows = await store.listDestinationHistory({ workspaceId });
-    const row = rows.find(row => matchesLanding({ row, platform, target }));
-    // Without a requested run, some platforms name the deployment they read as the first item.
-    if (row?.status !== "started" || !row.deploymentId || row.deploymentId !== (runId ?? status.items[0]?.id)) return;
-    const url = confirmedUrl({ recordedUrl: row.url, providerUrl: status.url });
-    await store.recordSuccess({ workspaceId, entry: { ...row, url, reachable: true, status: "confirmed" } });
+    // A newer deployment or another status read may have won while the provider was answering.
+    const row = await pending(ledger, run);
+    if (!row) return;
+    const reachable = outcome === "confirmed";
+    const url = reachable ? confirmedUrl({ recordedUrl: row.url, providerUrl: status.url }) : row.url;
+    await store.recordSuccess({ workspaceId, entry: { ...row, url, reachable, status: outcome } });
   } });
+}
+
+async function confirm(ledger: Ledger, { platform, target, runId, status }: Read): Promise<void> {
+  // Without a requested run, some platforms name the deployment they read as the first item.
+  const id = runId ?? status.items[0]?.id;
+  if (status.state === "healthy" && id) await settle(ledger, { platform, target, runId: id }, status, "confirmed");
+}
+
+const outcomes = { healthy: "confirmed", failing: "failed", stopped: "stopped", unknown: null, deploying: null } as const;
+
+async function checkDeployment(ledger: Ledger, run: Run): Promise<boolean> {
+  if (!await pending(ledger, run)) return true;
+  const status = await ledger.readStatus(run, AbortSignal.timeout(10_000));
+  const outcome = outcomes[status.state];
+  if (!outcome || status.platform !== run.platform || status.target !== run.target) return false;
+  await settle(ledger, run, status, outcome);
+  return true;
+}
+
+/** Only accepted runs with an id schedule work. Each attempt finishes before the next delay starts. */
+function followDeployment(ledger: Ledger, run: Run, remaining = 6): void {
+  const timer = setTimeout(async () => {
+    const done = await orFallback({
+      work: () => checkDeployment(ledger, run), fallback: false, step: "check accepted deployment",
+    }, { observe: () => console.warn("[deploy-ops] could not check an accepted deploy") });
+    if (!done && remaining > 1) followDeployment(ledger, run, remaining - 1);
+  }, 15_000);
+  timer.unref();
 }
 
 function observed(ledger: Ledger, loaded: LoadedDeployOps): LoadedDeployOps {
@@ -105,9 +147,9 @@ function observed(ledger: Ledger, loaded: LoadedDeployOps): LoadedDeployOps {
 }
 
 /** The same two ports, with status reads able to confirm what a deploy recorded. */
-export function confirmingLandings({ loadDeployOps, publishHistoryStore }: LandingPorts, { workspaceId }: { workspaceId: string }): LandingPorts {
+export function confirmingLandings({ loadDeployOps, publishHistoryStore }: LandingPorts, { workspaceId, readStatus }: { workspaceId: string; readStatus: ReadStatus }): LandingPorts {
   if (!publishHistoryStore) return { loadDeployOps, publishHistoryStore };
-  const ledger: Ledger = { store: publishHistoryStore, workspaceId, runIds: new Map() };
+  const ledger: Ledger = { store: publishHistoryStore, workspaceId, readStatus, runIds: new Map() };
   return {
     publishHistoryStore: keepingDeployIds(ledger),
     loadDeployOps: async ctx => {

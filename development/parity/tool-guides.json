@@ -1,5 +1,5 @@
 {
-  "tools": 324,
+  "tools": 412,
   "local": [
     "search_components",
     "query",
@@ -18,68 +18,173 @@
   ],
   "named": {
     "agent_plugin_connect": [
-      "guide apps/website/src/features/plugin-runtime/plugin-tool-messages.ts:37 (prose)",
+      "guide ../Jini/packages/plugins/src/runtime/plugin-tool-messages.ts:38 (prose)",
       "guide content/agent-plugins/how-tovu-works/skills/build-agent-plugin/SKILL.md (prose)",
+      "guide content/agent-plugins/how-tovu-works/skills/how-tovu-works/SKILL.md (prose)",
       "registry registry:credential_save.description (prose)",
+      "registry registry:plugins_set_enabled.description (prose)",
       "registry registry:plugins_set_enabled.inputSchema.enabled (prose)"
     ],
     "agent_plugins_customize": [
       "registry registry:agent_plugins_install.description (prose)",
       "registry registry:agent_plugins_update.description (prose)"
     ],
+    "agent_plugins_install": [
+      "registry registry:agent_plugins_update.description (prose)",
+      "registry registry:plugins_install.description (prose)",
+      "registry registry:skills_install.description (prose)"
+    ],
+    "agent_plugins_update": [
+      "registry registry:agent_plugins_install.description (prose)"
+    ],
+    "assistant_admin_screen_link": [
+      "guide content/agent-plugins/how-tovu-works/skills/database-health/SKILL.md (prose)"
+    ],
     "assistant_ask_choice": [
-      "guide apps/website/src/server/inbound/assistant/assistant-system-overlay.ts:269 (prose)",
-      "guide content/agent-plugins/tovu-theme/skills/tovu-theme/SKILL.md (prose)"
+      "guide content/agent-plugins/how-tovu-works/skills/how-tovu-works/SKILL.md (prose)",
+      "guide content/agent-plugins/tovu-theme/skills/tovu-theme/SKILL.md (prose)",
+      "registry registry:trash_list_items.description (prose)"
     ],
     "assistant_chat_read": [
+      "registry registry:assistant_chat_fork.description (prose)",
       "registry registry:assistant_chats_list.description (prose)"
     ],
+    "assistant_chats_list": [
+      "registry registry:assistant_chat_delete.description (prose)",
+      "registry registry:assistant_chat_fork.description (prose)",
+      "registry registry:assistant_chat_read.description (prose)",
+      "registry registry:assistant_chat_read.inputSchema.chatId (prose)",
+      "registry registry:assistant_chat_update.description (prose)",
+      "registry registry:assistant_chats_delete_selected.description (prose)"
+    ],
+    "assistant_detect_execution_agents": [
+      "registry registry:assistant_test_execution_agent.description (prose)"
+    ],
+    "assistant_get_key_status": [
+      "registry registry:assistant_clear_execution_credential.description (prose)"
+    ],
     "assistant_render_ui": [
-      "guide apps/website/src/server/inbound/assistant/assistant-system-overlay.ts:254 (prose)",
-      "guide apps/website/src/server/inbound/assistant/assistant-system-overlay.ts:256 (prose)"
+      "guide content/agent-plugins/how-tovu-works/skills/how-tovu-works/SKILL.md (prose)"
+    ],
+    "backup_create_restore_point": [
+      "registry registry:content_read.database_restore_point.description (prose)",
+      "registry registry:database_execute_migrate_forward.description (prose)"
+    ],
+    "backup_execute_restore": [
+      "registry registry:backup_plan_restore.description (prose)"
+    ],
+    "backup_get_capabilities": [
+      "registry registry:backup_create_restore_point.description (prose)",
+      "registry registry:recovery_get_status.description (prose)"
     ],
     "backup_plan_restore": [
-      "registry registry:backup_execute_restore.description (prose)"
+      "registry registry:backup_execute_restore.description (prose)",
+      "registry registry:content_read.backup_restore_point.description (prose)",
+      "registry registry:recovery_resolve_deep_link.description (prose)"
     ],
     "change_sets_list": [
+      "registry registry:change_sets_revert.description (prose)",
       "registry registry:change_sets_revert.inputSchema.changeSetId (prose)"
     ],
     "change_sets_revert": [
-      "registry registry:change_sets_list.description (prose)"
+      "registry registry:change_sets_list.description (prose)",
+      "registry registry:pages_move_region.description (prose)",
+      "registry registry:pages_write_html.description (prose)",
+      "registry registry:pages_write_region.description (prose)"
+    ],
+    "collections_content_type_define": [
+      "registry registry:collections_entry_create.description (prose)"
+    ],
+    "collections_content_type_deprecate": [
+      "registry registry:collections_content_type_tombstone.description (prose)"
+    ],
+    "collections_content_type_reactivate": [
+      "registry registry:collections_content_type_deprecate.description (prose)"
+    ],
+    "collections_content_type_tombstone": [
+      "registry registry:collection_type_set_availability.description (prose)"
+    ],
+    "collections_content_type_update_fields": [
+      "registry registry:collections_content_type_define.description (prose)",
+      "registry registry:collections_entry_create.description (prose)"
     ],
     "collections_entry_create": [
+      "registry registry:collection_entry_set_visibility.inputSchema.id (prose)",
+      "registry registry:collections_content_type_define.description (prose)",
       "registry registry:collections_entry_publish.inputSchema.id (prose)",
       "registry registry:collections_entry_unpublish.inputSchema.id (prose)",
+      "registry registry:collections_entry_update.description (prose)",
       "registry registry:collections_entry_update.inputSchema.id (prose)"
     ],
     "collections_entry_publish": [
       "registry registry:collections_entry_create.description (prose)",
-      "registry registry:collections_entry_unpublish.description (prose)"
+      "registry registry:collections_entry_update.description (prose)"
     ],
     "collections_entry_unpublish": [
-      "registry registry:collections_entry_publish.description (prose)"
+      "registry registry:collections_entry_update.description (prose)"
+    ],
+    "collections_entry_update": [
+      "registry registry:collection_entry_set_visibility.description (prose)",
+      "registry registry:collections_content_type_update_fields.description (prose)",
+      "registry registry:collections_entry_publish.description (prose)",
+      "registry registry:collections_entry_unpublish.description (prose)"
     ],
     "comments_approve_comment": [
-      "registry registry:comments_mark_comment_spam.description (prose)"
+      "registry registry:comments_restore_comment.description (prose)"
     ],
     "comments_get_provider": [
-      "registry registry:comments_set_provider.description (prose)"
+      "registry registry:comments_get_settings.description (prose)",
+      "registry registry:comments_set_provider.description (prose)",
+      "registry registry:comments_set_provider.inputSchema.expectedRevision (prose)"
+    ],
+    "comments_get_settings": [
+      "registry registry:comments_get_provider.description (prose)",
+      "registry registry:comments_update_settings.description (prose)"
     ],
     "comments_mark_comment_spam": [
       "registry registry:comments_approve_comment.description (prose)"
     ],
     "comments_restore_comment": [
-      "registry registry:comments_approve_comment.description (prose)",
-      "registry registry:comments_mark_comment_spam.description (prose)",
       "registry registry:comments_trash_comment.description (prose)"
     ],
+    "comments_set_provider": [
+      "registry registry:comments_update_settings.description (prose)"
+    ],
     "comments_trash_comment": [
-      "registry registry:comments_approve_comment.description (prose)"
+      "registry registry:comments_mark_comment_spam.description (prose)",
+      "registry registry:comments_moderate_comment.description (prose)"
+    ],
+    "comments_update_settings": [
+      "registry registry:comments_set_provider.description (prose)"
+    ],
+    "consent_explain_blocked": [
+      "registry registry:consent_explain_blocked.description (prose)",
+      "registry registry:consent_get_readiness.description (prose)"
+    ],
+    "consent_get_readiness": [
+      "registry registry:consent_explain_blocked.description (prose)",
+      "registry registry:consent_get_readiness.description (prose)",
+      "registry registry:consent_get_settings.description (prose)"
     ],
     "consent_get_settings": [
+      "registry registry:consent_explain_blocked.description (prose)",
+      "registry registry:consent_get_readiness.description (prose)",
+      "registry registry:consent_publish_settings.description (prose)",
       "registry registry:consent_publish_settings.inputSchema.expectedPublishedId (prose)",
       "registry registry:consent_update_settings.description (prose)",
       "registry registry:consent_update_settings.inputSchema.expectedDraftId (prose)"
+    ],
+    "consent_publish_settings": [
+      "registry registry:consent_update_settings.description (prose)"
+    ],
+    "consent_update_settings": [
+      "registry registry:consent_publish_settings.description (prose)"
+    ],
+    "content_autosave_write": [
+      "registry registry:content_post_update.description (prose)",
+      "registry registry:pages_move_region.description (prose)",
+      "registry registry:pages_write_html.description (prose)",
+      "registry registry:pages_write_region.description (prose)"
     ],
     "content_post_create": [
       "guide content/agent-plugins/tovu-theme/skills/tovu-theme/SKILL.md (prose)",
@@ -92,71 +197,106 @@
       "registry registry:pages_read_html.inputSchema.id (prose)",
       "registry registry:pages_write_html.inputSchema.id (prose)",
       "registry registry:pages_write_region.inputSchema.id (prose)",
-      "registry registry:widgets_insert_embed.inputSchema.hostEntryId (prose)",
       "registry registry:widgets_remove_embed.inputSchema.hostEntryId (prose)",
       "registry registry:widgets_reorder_embeds.inputSchema.hostEntryId (prose)"
     ],
     "content_post_delete": [
       "registry registry:trash_item.inputSchema.entityType (prose)"
     ],
+    "content_post_preview": [
+      "guide content/agent-plugins/tovu-theme/skills/tovu-theme/SKILL.md (prose)"
+    ],
+    "content_post_search": [
+      "guide content/agent-plugins/how-tovu-works/skills/how-tovu-works/SKILL.md (prose)",
+      "registry registry:content_autosave_clear.description (prose)",
+      "registry registry:content_autosave_clear.inputSchema.postId (prose)",
+      "registry registry:content_autosave_read.inputSchema.postId (prose)",
+      "registry registry:content_autosave_write.inputSchema.postId (prose)",
+      "registry registry:content_read.content_post.description (prose)"
+    ],
     "content_post_update": [
       "guide content/agent-plugins/tovu-theme/skills/tovu-theme/SKILL.md (prose)",
       "registry registry:content_post_create.description (prose)",
+      "registry registry:content_post_delete.description (prose)",
       "registry registry:content_post_preview.description (prose)"
     ],
     "content_read.backup_restore_point": [
+      "registry registry:backup_execute_restore.description (prose)",
       "registry registry:backup_execute_restore.inputSchema.restorePointId (prose)",
+      "registry registry:backup_get_capabilities.description (prose)",
+      "registry registry:backup_plan_restore.description (prose)",
       "registry registry:backup_plan_restore.inputSchema.restorePointId (prose)",
       "registry registry:content_read.backup_restore_point.description (prose)",
-      "registry registry:content_read.backup_restore_point.inputSchema.id (prose)"
+      "registry registry:content_read.backup_restore_point.inputSchema.id (prose)",
+      "registry registry:recovery_get_status.description (prose)",
+      "registry registry:recovery_resolve_deep_link.description (prose)"
     ],
     "content_read.collection_content_type": [
+      "registry registry:collection_type_set_availability.description (prose)",
+      "registry registry:collections_content_type_deprecate.description (prose)",
+      "registry registry:collections_content_type_reactivate.description (prose)",
+      "registry registry:collections_content_type_tombstone.description (prose)",
+      "registry registry:collections_content_type_update_fields.description (prose)",
+      "registry registry:collections_entry_create.description (prose)",
       "registry registry:content_read.collection_content_type.description (prose)",
-      "registry registry:content_read.collection_content_type.inputSchema.id (prose)"
+      "registry registry:content_read.collection_content_type.inputSchema.id (prose)",
+      "registry registry:content_read.collection_entry.description (prose)"
     ],
     "content_read.collection_entry": [
+      "registry registry:collection_entry_set_visibility.description (prose)",
+      "registry registry:collection_entry_set_visibility.inputSchema.expectedVersion (prose)",
+      "registry registry:collection_entry_set_visibility.inputSchema.id (prose)",
+      "registry registry:collections_entry_publish.description (prose)",
       "registry registry:collections_entry_publish.inputSchema.expectedVersion (prose)",
       "registry registry:collections_entry_publish.inputSchema.id (prose)",
+      "registry registry:collections_entry_unpublish.description (prose)",
       "registry registry:collections_entry_unpublish.inputSchema.expectedVersion (prose)",
       "registry registry:collections_entry_unpublish.inputSchema.id (prose)",
+      "registry registry:collections_entry_update.description (prose)",
       "registry registry:collections_entry_update.inputSchema.expectedVersion (prose)",
       "registry registry:collections_entry_update.inputSchema.id (prose)",
+      "registry registry:content_read.collection_content_type.description (prose)",
       "registry registry:content_read.collection_entry.description (prose)",
       "registry registry:content_read.collection_entry.inputSchema.id (prose)"
     ],
     "content_read.comment": [
-      "registry registry:content_read.comment.description (prose)"
+      "registry registry:comments_approve_comment.description (prose)",
+      "registry registry:comments_mark_comment_spam.description (prose)",
+      "registry registry:comments_moderate_comment.description (prose)",
+      "registry registry:comments_restore_comment.description (prose)",
+      "registry registry:comments_trash_comment.description (prose)",
+      "registry registry:content_read.comment.description (prose)",
+      "registry registry:content_read.comment_moderation_queue.description (prose)"
     ],
     "content_read.comment_moderation_queue": [
       "registry registry:comments_approve_comment.inputSchema.commentId (prose)",
       "registry registry:comments_mark_comment_spam.inputSchema.commentId (prose)",
+      "registry registry:comments_moderate_comment.inputSchema.commentId (prose)",
       "registry registry:comments_restore_comment.inputSchema.commentId (prose)",
       "registry registry:comments_trash_comment.inputSchema.commentId (prose)",
+      "registry registry:content_read.comment.description (prose)",
       "registry registry:content_read.comment.inputSchema.id (prose)",
       "registry registry:content_read.comment_moderation_queue.description (prose)"
     ],
     "content_read.content_post": [
-      "guide content/agent-plugins/tovu-theme/skills/tovu-theme/SKILL.md (prose)",
-      "registry registry:content_duplicate.description (prose)",
+      "guide content/agent-plugins/how-tovu-works/skills/how-tovu-works/SKILL.md (gateway)",
+      "guide content/agent-plugins/tovu-theme/skills/tovu-theme/SKILL.md (gateway)",
       "registry registry:content_post_create.inputSchema.bodyJson.$defs.inlineContent.items[2].attrs.id (prose)",
       "registry registry:content_post_delete.inputSchema.id (prose)",
       "registry registry:content_post_search.description (prose)",
       "registry registry:content_post_update.description (prose)",
       "registry registry:content_post_update.inputSchema.bodyJson.$defs.inlineContent.items[2].attrs.id (prose)",
+      "registry registry:content_post_update.inputSchema.expectedVersion (prose)",
       "registry registry:content_post_update.inputSchema.id (prose)",
+      "registry registry:content_post_update.inputSchema.region (prose)",
       "registry registry:content_read.content_post.description (prose)",
       "registry registry:content_read.content_post.inputSchema.id (prose)",
       "registry registry:content_stats.description (prose)",
-      "registry registry:pages_move_region.inputSchema.id (prose)",
-      "registry registry:pages_read_html.inputSchema.id (prose)",
-      "registry registry:pages_write_html.inputSchema.id (prose)",
-      "registry registry:pages_write_region.inputSchema.id (prose)",
-      "registry registry:widgets_insert_embed.inputSchema.hostEntryId (prose)",
       "registry registry:widgets_remove_embed.inputSchema.hostEntryId (prose)",
       "registry registry:widgets_reorder_embeds.inputSchema.hostEntryId (prose)"
     ],
     "content_read.custom_credential": [
-      "guide apps/website/src/server/inbound/assistant/assistant-system-overlay.ts:204 (prose)",
+      "guide content/agent-plugins/how-tovu-works/skills/how-tovu-works/SKILL.md (gateway)",
       "registry registry:content_read.custom_credential.description (prose)",
       "registry registry:content_read.custom_credential.inputSchema.id (prose)",
       "registry registry:credential_save.description (prose)",
@@ -171,26 +311,37 @@
       "registry registry:custom_credential_write_files.inputSchema.label (prose)"
     ],
     "content_read.database_pending_migration": [
-      "registry registry:content_read.database_pending_migration.description (prose)"
+      "guide content/agent-plugins/how-tovu-works/skills/database-health/SKILL.md (gateway)",
+      "registry registry:content_read.database_pending_migration.description (prose)",
+      "registry registry:database_get_health.description (prose)",
+      "registry registry:database_get_schema_state.description (prose)",
+      "registry registry:database_plan_migrate_forward.description (prose)"
     ],
     "content_read.database_restore_point": [
+      "registry registry:backup_create_restore_point.description (prose)",
       "registry registry:backup_execute_restore.inputSchema.restorePointId (prose)",
       "registry registry:backup_plan_restore.inputSchema.restorePointId (prose)",
-      "registry registry:content_read.database_restore_point.description (prose)"
+      "registry registry:content_read.database_restore_point.description (prose)",
+      "registry registry:content_read.database_restore_point.inputSchema.id (prose)",
+      "registry registry:database_query_timeline.description (prose)"
     ],
     "content_read.external_mcp": [
       "registry registry:content_read.external_mcp.description (prose)",
       "registry registry:content_read.external_mcp.inputSchema.id (prose)",
       "registry registry:external_mcp_get_admissions.description (prose)",
       "registry registry:external_mcp_oauth_connect.description (prose)",
+      "registry registry:external_mcp_oauth_poll_device.description (prose)",
       "registry registry:external_mcp_probe_connection.inputSchema.id (prose)",
       "registry registry:external_mcp_save.description (prose)",
-      "registry registry:external_mcp_save.inputSchema.writeAllowedToolNames (prose)"
+      "registry registry:external_mcp_save.inputSchema.writeAllowedToolNames (prose)",
+      "registry registry:external_mcp_test_connection.description (prose)"
     ],
     "content_read.form_definition": [
-      "registry registry:content_duplicate.description (prose)",
       "registry registry:content_read.form_definition.description (prose)",
       "registry registry:content_read.form_definition.inputSchema.id (prose)",
+      "registry registry:forms_list_providers.description (prose)",
+      "registry registry:forms_list_submissions.description (prose)",
+      "registry registry:forms_set_definition_status.description (prose)",
       "registry registry:forms_update_definition.description (prose)",
       "registry registry:forms_update_definition.inputSchema.expectedVersion (prose)",
       "registry registry:pages_write_html.description (prose)",
@@ -199,31 +350,54 @@
     "content_read.identity_policy": [
       "registry registry:content_read.identity_policy.description (prose)",
       "registry registry:content_read.identity_policy.inputSchema.id (prose)",
+      "registry registry:content_read.identity_role.description (prose)",
+      "registry registry:content_read.identity_user.description (prose)",
+      "registry registry:identity_policy_add_permission.description (prose)",
+      "registry registry:identity_policy_attach.description (prose)",
       "registry registry:identity_policy_attach.inputSchema.policyId (prose)",
+      "registry registry:identity_policy_create.description (prose)",
       "registry registry:identity_policy_list_permissions.description (prose)",
+      "registry registry:identity_policy_update.description (prose)",
+      "registry registry:identity_policy_update.inputSchema.expectedVersion (prose)",
       "registry registry:identity_policy_update.inputSchema.policyId (prose)"
     ],
     "content_read.identity_role": [
+      "registry registry:content_read.identity_policy.description (prose)",
       "registry registry:content_read.identity_role.description (prose)",
       "registry registry:content_read.identity_role.inputSchema.id (prose)",
+      "registry registry:content_read.identity_user.description (prose)",
+      "registry registry:identity_policy_list_permissions.description (prose)",
+      "registry registry:identity_role_assign.description (prose)",
       "registry registry:identity_role_assign.inputSchema.roleId (prose)",
+      "registry registry:identity_role_create.description (prose)",
+      "registry registry:identity_role_rename.description (prose)",
+      "registry registry:identity_role_rename.inputSchema.expectedVersion (prose)",
       "registry registry:identity_role_rename.inputSchema.roleId (prose)"
     ],
     "content_read.identity_user": [
+      "registry registry:content_read.identity_policy.description (prose)",
+      "registry registry:content_read.identity_role.description (prose)",
       "registry registry:content_read.identity_user.description (prose)",
       "registry registry:content_read.identity_user.inputSchema.id (prose)",
+      "registry registry:content_read.member.description (prose)",
+      "registry registry:identity_policy_attach.description (prose)",
       "registry registry:identity_policy_attach.inputSchema.principalId (prose)",
+      "registry registry:identity_role_assign.description (prose)",
       "registry registry:identity_role_assign.inputSchema.principalId (prose)",
       "registry registry:identity_user_change_username.description (prose)",
+      "registry registry:identity_user_change_username.inputSchema.expectedVersion (prose)",
       "registry registry:identity_user_change_username.inputSchema.principalId (prose)",
+      "registry registry:identity_user_disable.description (prose)",
       "registry registry:identity_user_disable.inputSchema.principalId (prose)",
+      "registry registry:identity_user_enable.description (prose)",
       "registry registry:identity_user_enable.inputSchema.principalId (prose)",
+      "registry registry:identity_user_update_email.description (prose)",
+      "registry registry:identity_user_update_email.inputSchema.expectedVersion (prose)",
       "registry registry:identity_user_update_email.inputSchema.principalId (prose)"
     ],
     "content_read.media_asset": [
-      "guide content/agent-plugins/how-tovu-works/tovu-site-guide.json (prose)",
-      "guide content/agent-plugins/tovu-theme/skills/tovu-theme/SKILL.md (prose)",
-      "registry registry:content_duplicate.description (prose)",
+      "guide content/agent-plugins/how-tovu-works/tovu-site-guide.json (gateway)",
+      "guide content/agent-plugins/tovu-theme/skills/tovu-theme/SKILL.md (gateway)",
       "registry registry:content_post_create.inputSchema.bodyJson.$defs.blockNode[9] (prose)",
       "registry registry:content_post_create.inputSchema.bodyJson.$defs.blockNode[9].attrs.assetId (prose)",
       "registry registry:content_post_create.inputSchema.featuredImage (prose)",
@@ -232,49 +406,79 @@
       "registry registry:content_post_update.inputSchema.featuredImage (prose)",
       "registry registry:content_read.media_asset.description (prose)",
       "registry registry:content_read.media_asset.inputSchema.id (prose)",
+      "registry registry:library_list.description (prose)",
+      "registry registry:media_convert_video.description (prose)",
+      "registry registry:media_convert_video.inputSchema.mediaId (prose)",
       "registry registry:media_generate_asset.description (prose)",
       "registry registry:media_import_from_url.description (prose)",
+      "registry registry:media_replace_file.inputSchema.mediaId (prose)",
+      "registry registry:media_set_captions.description (prose)",
+      "registry registry:media_trash_asset.description (prose)",
       "registry registry:media_trash_asset.inputSchema.mediaId (prose)",
+      "registry registry:media_update_metadata.description (prose)",
+      "registry registry:media_update_metadata.inputSchema.captions[0].assetId (prose)",
+      "registry registry:media_update_metadata.inputSchema.expectedVersion (prose)",
       "registry registry:media_update_metadata.inputSchema.mediaId (prose)",
       "registry registry:media_view_image.description (prose)",
+      "registry registry:media_view_video.description (prose)",
       "registry registry:media_view_video.inputSchema.mediaId (prose)",
       "registry registry:media_view_video.inputSchema.slug (prose)"
     ],
     "content_read.member": [
       "registry registry:content_read.member.description (prose)",
       "registry registry:content_read.member.inputSchema.id (prose)",
+      "registry registry:members_delete.description (prose)",
       "registry registry:members_delete.inputSchema.memberId (prose)",
+      "registry registry:members_disable.description (prose)",
       "registry registry:members_disable.inputSchema.memberId (prose)",
+      "registry registry:members_enable.description (prose)",
+      "registry registry:members_enable.inputSchema.memberId (prose)",
+      "registry registry:members_update_profile.description (prose)",
       "registry registry:members_update_profile.inputSchema.memberId (prose)"
     ],
     "content_read.menu": [
-      "guide content/agent-plugins/tovu-theme/skills/tovu-theme/SKILL.md (prose)",
+      "guide content/agent-plugins/tovu-theme/skills/tovu-theme/SKILL.md (gateway)",
       "registry registry:content_post_create.description (prose)",
       "registry registry:content_read.menu.description (prose)",
       "registry registry:content_read.menu.inputSchema.id (prose)",
+      "registry registry:menus_assign_location.description (prose)",
       "registry registry:menus_assign_location.inputSchema.menuId (prose)",
       "registry registry:menus_update_menu_tree.inputSchema.id (prose)"
     ],
     "content_read.newsletter_campaign": [
       "registry registry:content_read.newsletter_campaign.description (prose)",
       "registry registry:content_read.newsletter_campaign.inputSchema.id (prose)",
+      "registry registry:newsletter_cancel_campaign.description (prose)",
       "registry registry:newsletter_cancel_campaign.inputSchema.campaignId (prose)",
+      "registry registry:newsletter_list_send_log.description (prose)",
       "registry registry:newsletter_list_send_log.inputSchema.campaignId (prose)",
+      "registry registry:newsletter_pause_campaign.description (prose)",
       "registry registry:newsletter_pause_campaign.inputSchema.campaignId (prose)",
+      "registry registry:newsletter_resume_campaign.description (prose)",
+      "registry registry:newsletter_schedule_campaign.description (prose)",
+      "registry registry:newsletter_send_campaign.description (prose)",
+      "registry registry:newsletter_send_test.description (prose)",
+      "registry registry:newsletter_update_campaign.description (prose)",
       "registry registry:newsletter_update_campaign.inputSchema.campaignId (prose)"
     ],
     "content_read.newsletter_list": [
       "registry registry:content_read.newsletter_list.description (prose)",
+      "registry registry:content_read.newsletter_list.inputSchema.id (prose)",
+      "registry registry:newsletter_archive_list.description (prose)",
       "registry registry:newsletter_archive_list.inputSchema.listId (prose)",
+      "registry registry:newsletter_create_campaign.description (prose)",
       "registry registry:newsletter_create_campaign.inputSchema.listId (prose)",
+      "registry registry:newsletter_create_list.description (prose)",
+      "registry registry:newsletter_create_subscription.description (prose)",
       "registry registry:newsletter_create_subscription.inputSchema.listId (prose)",
+      "registry registry:newsletter_import_subscriptions.description (prose)",
+      "registry registry:newsletter_list_subscriptions.description (prose)",
       "registry registry:newsletter_list_subscriptions.inputSchema.listId (prose)",
+      "registry registry:newsletter_remove_subscription.description (prose)",
       "registry registry:newsletter_remove_subscription.inputSchema.listId (prose)",
       "registry registry:newsletter_update_campaign.inputSchema.listId (prose)"
     ],
     "content_read.plugin": [
-      "guide apps/website/src/features/plugin-runtime/plugin-tool-messages.ts:2 (prose)",
-      "guide apps/website/src/features/plugin-runtime/plugin-tool-messages.ts:3 (prose)",
       "registry registry:agent_plugins_customize.inputSchema.pluginId (prose)",
       "registry registry:agent_plugins_install.inputSchema.source.bundledId (prose)",
       "registry registry:agent_plugins_update.description (prose)",
@@ -282,10 +486,13 @@
       "registry registry:content_read.plugin.inputSchema.id (prose)",
       "registry registry:pages_write_html.description (prose)",
       "registry registry:pages_write_region.description (prose)",
+      "registry registry:plugin_source_list.description (prose)",
+      "registry registry:plugin_source_open.description (prose)",
       "registry registry:plugins_install.description (prose)",
       "registry registry:plugins_set_enabled.description (prose)",
       "registry registry:plugins_set_enabled.inputSchema.family (prose)",
       "registry registry:plugins_set_enabled.inputSchema.pluginId (prose)",
+      "registry registry:plugins_uninstall.description (prose)",
       "registry registry:plugins_uninstall.inputSchema.family (prose)",
       "registry registry:plugins_uninstall.inputSchema.pluginId (prose)",
       "registry registry:provider_status.inputSchema.pluginId (prose)",
@@ -294,40 +501,58 @@
     "content_read.redirect": [
       "registry registry:content_read.redirect.description (prose)",
       "registry registry:content_read.redirect.inputSchema.id (prose)",
+      "registry registry:redirects_get_hits.description (prose)",
       "registry registry:redirects_get_hits.inputSchema.id (prose)",
+      "registry registry:redirects_tombstone.description (prose)",
       "registry registry:redirects_tombstone.inputSchema.id (prose)",
+      "registry registry:redirects_update.description (prose)",
+      "registry registry:redirects_update.inputSchema.expectedVersion (prose)",
       "registry registry:redirects_update.inputSchema.id (prose)"
     ],
     "content_read.seo_entry_meta": [
       "registry registry:content_read.seo_entry_meta.description (prose)",
+      "registry registry:seo_analyze_entry.description (prose)",
+      "registry registry:seo_get_settings.description (prose)",
       "registry registry:seo_set_entry_overrides.description (prose)",
       "registry registry:seo_set_entry_overrides.inputSchema.expectedVersion (prose)"
     ],
     "content_read.setting_definition": [
       "registry registry:content_read.setting_definition.description (prose)",
+      "registry registry:settings_clear_value.description (prose)",
       "registry registry:settings_clear_value.inputSchema.namespace (prose)",
+      "registry registry:settings_get_effective.description (prose)",
+      "registry registry:settings_get_raw.description (prose)",
       "registry registry:settings_set_value.description (prose)",
       "registry registry:settings_set_value.inputSchema.namespace (prose)",
       "registry registry:settings_set_value.inputSchema.value (prose)"
     ],
     "content_read.site": [
       "registry registry:content_read.site.description (prose)",
+      "registry registry:sites_restore_site.description (prose)",
+      "registry registry:sites_start_site.description (prose)",
+      "registry registry:sites_stop_site.description (prose)",
       "registry registry:sites_switch_site.description (prose)",
-      "registry registry:sites_switch_site.inputSchema.name (prose)"
+      "registry registry:sites_switch_site.inputSchema.name (prose)",
+      "registry registry:sites_trash_site.description (prose)"
     ],
     "content_read.taxonomy": [
       "registry registry:content_read.taxonomy.description (prose)",
       "registry registry:content_read.taxonomy.inputSchema.id (prose)",
       "registry registry:content_read.term.description (prose)",
+      "registry registry:content_read.term.inputSchema.id (prose)",
+      "registry registry:taxonomy_assign_terms.description (prose)",
+      "registry registry:taxonomy_create_term.description (prose)",
       "registry registry:taxonomy_create_term.inputSchema.taxonomyId (prose)",
       "registry registry:taxonomy_get_assigned_terms.description (prose)",
-      "registry registry:taxonomy_rename_term.inputSchema.termId (prose)"
+      "registry registry:taxonomy_plan_merge_term.description (prose)",
+      "registry registry:taxonomy_rename_term.inputSchema.termId (prose)",
+      "registry registry:taxonomy_set_term_assignments.description (prose)"
     ],
     "content_read.term": [
       "registry registry:content_read.term.description (prose)"
     ],
     "content_read.theme": [
-      "guide content/agent-plugins/tovu-theme/skills/tovu-theme/SKILL.md (prose)",
+      "guide content/agent-plugins/tovu-theme/skills/tovu-theme/SKILL.md (gateway)",
       "registry registry:agent_plugins_customize.description (prose)",
       "registry registry:content_read.theme.description (prose)",
       "registry registry:content_read.theme.inputSchema.id (prose)",
@@ -353,7 +578,10 @@
     "content_read.webhook_subscription": [
       "registry registry:content_read.webhook_subscription.description (prose)",
       "registry registry:content_read.webhook_subscription.inputSchema.id (prose)",
+      "registry registry:webhooks_create_subscription.description (prose)",
+      "registry registry:webhooks_get_deliveries.description (prose)",
       "registry registry:webhooks_get_deliveries.inputSchema.subscriptionId (prose)",
+      "registry registry:webhooks_pause_subscription.description (prose)",
       "registry registry:webhooks_pause_subscription.inputSchema.subscriptionId (prose)",
       "registry registry:webhooks_update_subscription.description (prose)",
       "registry registry:webhooks_update_subscription.inputSchema.expectedVersion (prose)"
@@ -361,12 +589,16 @@
     "content_read.widget_instance": [
       "registry registry:content_read.widget_instance.description (prose)",
       "registry registry:content_read.widget_instance.inputSchema.id (prose)",
+      "registry registry:content_read.widget_region.description (prose)",
       "registry registry:widgets_insert_embed.inputSchema.widgetEntryId (prose)",
       "registry registry:widgets_set_region_placements.inputSchema.placements.items.widgetEntryId (prose)",
+      "registry registry:widgets_trash_instance.description (prose)",
       "registry registry:widgets_trash_instance.inputSchema.widgetInstanceId (prose)",
+      "registry registry:widgets_update_instance.description (prose)",
       "registry registry:widgets_update_instance.inputSchema.widgetInstanceId (prose)"
     ],
     "content_read.widget_region": [
+      "registry registry:content_read.widget_instance.description (prose)",
       "registry registry:content_read.widget_region.description (prose)",
       "registry registry:content_read.widget_region.inputSchema.id (prose)",
       "registry registry:widgets_bind_region.inputSchema.regionKey (prose)",
@@ -380,67 +612,110 @@
       "registry registry:workspace_update.inputSchema.expectedVersion (prose)"
     ],
     "credential_copy_from_project": [
+      "registry registry:agent_plugin_connect.description (prose)",
+      "registry registry:credential_save.description (prose)",
       "registry registry:deployment_get_static_publish_capabilities.description (prose)",
+      "registry registry:deployment_get_static_publish_status.description (prose)",
+      "registry registry:mail_configure_provider.description (prose)",
+      "registry registry:media_generate_asset.description (prose)",
       "registry registry:project_key_use.description (prose)",
-      "registry registry:project_keys_list.description (prose)"
+      "registry registry:project_keys_list.description (prose)",
+      "registry registry:site_backup_plan.description (prose)",
+      "registry registry:source_control_get_capabilities.description (prose)"
     ],
     "credential_save": [
-      "guide apps/website/src/server/inbound/assistant/assistant-system-overlay.ts:277 (prose)",
       "guide content/agent-plugins/how-tovu-works/skills/build-agent-plugin/SKILL.md (prose)",
+      "guide content/agent-plugins/how-tovu-works/skills/how-tovu-works/SKILL.md (prose)",
       "guide content/agent-plugins/how-tovu-works/tovu-site-guide.json (prose)",
       "registry registry:agent_plugin_connect.description (prose)",
+      "registry registry:assistant_get_key_status.description (prose)",
       "registry registry:custom_credential_make_request.description (prose)",
+      "registry registry:custom_credential_set_username.description (prose)",
       "registry registry:custom_credential_verify.description (prose)",
       "registry registry:deployment_generate_bucket_hosting_setup.description (prose)",
       "registry registry:deployment_get_static_publish_capabilities.description (prose)",
+      "registry registry:deployment_get_static_publish_status.description (prose)",
       "registry registry:mail_configure_provider.description (prose)",
       "registry registry:mail_get_feedback_setup.description (prose)",
       "registry registry:media_generate_asset.description (prose)",
+      "registry registry:project_keys_list.description (prose)",
       "registry registry:site_backup_plan.description (prose)",
       "registry registry:source_control_get_capabilities.description (prose)"
     ],
     "custom_credential_make_request": [
-      "guide apps/website/src/server/inbound/assistant/assistant-system-overlay.ts:205 (prose)",
-      "guide apps/website/src/server/inbound/assistant/assistant-system-overlay.ts:273 (prose)",
+      "guide content/agent-plugins/how-tovu-works/skills/how-tovu-works/SKILL.md (prose)",
       "registry registry:content_read.custom_credential.description (prose)",
       "registry registry:custom_credential_verify.description (prose)",
-      "registry registry:custom_credential_write_files.inputSchema.branch (prose)",
+      "registry registry:custom_credential_write_files.description (prose)",
+      "registry registry:custom_credential_write_files.inputSchema.branch (prose)"
+    ],
+    "custom_credential_set_username": [
+      "registry registry:mail_configure_provider.description (prose)"
+    ],
+    "custom_credential_verify": [
+      "guide content/agent-plugins/how-tovu-works/skills/how-tovu-works/SKILL.md (prose)",
+      "registry registry:content_read.custom_credential.description (prose)",
+      "registry registry:custom_credential_make_request.description (prose)",
+      "registry registry:custom_credential_set_username.description (prose)",
+      "registry registry:custom_credential_write_files.description (prose)",
       "registry registry:deployment_ops_list_targets.description (prose)",
       "registry registry:deployment_ops_logs.description (prose)",
       "registry registry:deployment_ops_status.description (prose)",
       "registry registry:deployment_ops_wait.description (prose)"
     ],
-    "custom_credential_verify": [
-      "guide apps/website/src/server/inbound/assistant/assistant-system-overlay.ts:205 (prose)",
-      "guide apps/website/src/server/inbound/assistant/assistant-system-overlay.ts:272 (prose)",
-      "registry registry:content_read.custom_credential.description (prose)",
-      "registry registry:custom_credential_make_request.description (prose)",
-      "registry registry:deployment_ops_deploy.description (prose)",
-      "registry registry:deployment_ops_list_targets.description (prose)",
-      "registry registry:deployment_ops_logs.description (prose)",
-      "registry registry:deployment_ops_status.description (prose)",
-      "registry registry:deployment_ops_wait.description (prose)"
+    "custom_credential_write_files": [
+      "registry registry:custom_credential_make_request.description (prose)"
+    ],
+    "database_execute_migrate_forward": [
+      "registry registry:database_plan_migrate_forward.description (prose)"
+    ],
+    "database_get_health": [
+      "guide content/agent-plugins/how-tovu-works/skills/database-health/SKILL.md (prose)",
+      "registry registry:database_get_schema_state.description (prose)"
+    ],
+    "database_get_schema_state": [
+      "guide content/agent-plugins/how-tovu-works/skills/database-health/SKILL.md (prose)",
+      "registry registry:database_get_health.description (prose)"
     ],
     "database_plan_migrate_forward": [
       "registry registry:database_execute_migrate_forward.description (prose)"
     ],
+    "database_query_timeline": [
+      "registry registry:content_read.database_restore_point.description (prose)"
+    ],
     "database_transfer_plan": [
       "registry registry:database_transfer_run.description (prose)",
       "registry registry:database_transfer_run.inputSchema.planId (prose)",
-      "registry registry:database_transfer_set_destination.description (prose)"
+      "registry registry:database_transfer_set_destination.description (prose)",
+      "registry registry:database_transfer_status.description (prose)"
     ],
     "database_transfer_run": [
-      "registry registry:database_transfer_plan.description (prose)"
+      "registry registry:database_transfer_plan.description (prose)",
+      "registry registry:database_transfer_set_destination.description (prose)",
+      "registry registry:database_transfer_status.description (prose)"
     ],
     "database_transfer_set_destination": [
-      "registry registry:database_transfer_plan.description (prose)"
+      "registry registry:database_transfer_plan.description (prose)",
+      "registry registry:database_transfer_run.description (prose)",
+      "registry registry:database_transfer_status.description (prose)"
+    ],
+    "database_transfer_status": [
+      "registry registry:database_transfer_plan.description (prose)",
+      "registry registry:database_transfer_run.description (prose)",
+      "registry registry:database_transfer_set_destination.description (prose)"
+    ],
+    "deployment_diagnose_static_export": [
+      "registry registry:deployment_get_export_status.description (prose)",
+      "registry registry:deployment_get_static_publish_status.description (prose)",
+      "registry registry:deployment_trigger_export.description (prose)"
     ],
     "deployment_execute_static_publish": [
       "guide content/agent-plugins/how-tovu-works/tovu-site-guide.json (prose)",
       "registry registry:deployment_diagnose_static_export.description (prose)",
       "registry registry:deployment_get_static_publish_capabilities.description (prose)",
       "registry registry:deployment_get_static_publish_status.description (prose)",
-      "registry registry:deployment_ops_deploy.description (prose)"
+      "registry registry:deployment_ops_deploy.description (prose)",
+      "registry registry:deployment_trigger_export.description (prose)"
     ],
     "deployment_get_dockerfile": [
       "registry registry:deployment_set_dockerfile.description (prose)",
@@ -448,69 +723,84 @@
       "registry registry:deployment_set_dockerfile.inputSchema.ifMatch (prose)"
     ],
     "deployment_get_export_status": [
+      "registry registry:deployment_diagnose_static_export.description (prose)",
       "registry registry:deployment_trigger_export.description (prose)"
     ],
     "deployment_get_static_publish_capabilities": [
+      "guide content/agent-plugins/how-tovu-works/skills/how-tovu-works/SKILL.md (prose)",
       "guide content/agent-plugins/how-tovu-works/tovu-site-guide.json (prose)",
       "registry registry:credential_save.description (prose)",
       "registry registry:deployment_execute_static_publish.description (prose)",
       "registry registry:deployment_execute_static_publish.inputSchema.target (prose)",
       "registry registry:deployment_generate_bucket_hosting_setup.inputSchema.target (prose)",
-      "registry registry:deployment_ops_list_targets.description (prose)",
-      "registry registry:deployment_ops_logs.description (prose)",
-      "registry registry:deployment_ops_status.description (prose)",
-      "registry registry:deployment_ops_wait.description (prose)",
       "registry registry:deployment_preview_static_publish.description (prose)",
-      "registry registry:deployment_preview_static_publish.inputSchema.target (prose)"
+      "registry registry:deployment_preview_static_publish.inputSchema.target (prose)",
+      "registry registry:deployment_verify_publish_credential.description (prose)"
     ],
     "deployment_get_static_publish_status": [
       "registry registry:deployment_execute_static_publish.description (prose)"
     ],
     "deployment_ops_deploy": [
-      "registry registry:deployment_ops_list_targets.description (prose)",
-      "registry registry:deployment_ops_logs.description (prose)",
       "registry registry:deployment_ops_set_secret.description (prose)",
-      "registry registry:deployment_ops_status.description (prose)",
-      "registry registry:deployment_ops_wait.description (prose)"
+      "registry registry:deployment_ops_wait.description (prose)",
+      "registry registry:site_restart.description (prose)"
+    ],
+    "deployment_ops_list_secrets": [
+      "registry registry:deployment_ops_set_secret.description (prose)"
+    ],
+    "deployment_ops_logs": [
+      "registry registry:deployment_ops_status.description (prose)"
+    ],
+    "deployment_ops_set_secret": [
+      "guide content/agent-plugins/how-tovu-works/skills/how-tovu-works/SKILL.md (prose)",
+      "registry registry:deployment_ops_list_secrets.description (prose)"
     ],
     "deployment_ops_status": [
       "registry registry:deployment_get_publish_history.description (prose)",
-      "registry registry:deployment_ops_deploy.description (prose)"
+      "registry registry:deployment_ops_deploy.description (prose)",
+      "registry registry:deployment_ops_list_targets.description (prose)",
+      "registry registry:deployment_ops_logs.description (prose)",
+      "registry registry:deployment_ops_wait.description (prose)"
     ],
     "deployment_ops_wait": [
-      "registry registry:deployment_ops_deploy.description (prose)"
+      "registry registry:deployment_ops_deploy.description (prose)",
+      "registry registry:deployment_ops_status.description (prose)"
     ],
     "deployment_preview_static_publish": [
       "guide content/agent-plugins/how-tovu-works/tovu-site-guide.json (prose)",
       "registry registry:deployment_get_static_publish_capabilities.description (prose)"
     ],
     "deployment_set_dockerfile": [
-      "registry registry:deployment_get_dockerfile.description (prose)"
+      "registry registry:deployment_get_dockerfile.description (prose)",
+      "registry registry:deployment_set_dockerfile.description (prose)",
+      "registry registry:deployment_trigger_export.description (prose)"
     ],
     "deployment_trigger_export": [
-      "registry registry:deployment_get_export_status.description (prose)"
+      "registry registry:deployment_diagnose_static_export.description (prose)",
+      "registry registry:deployment_get_dockerfile.description (prose)",
+      "registry registry:deployment_get_export_status.description (prose)",
+      "registry registry:deployment_set_dockerfile.description (prose)"
     ],
     "describe_component": [
-      "guide apps/website/src/server/inbound/assistant/assistant-system-overlay.ts:257 (prose)",
+      "guide content/agent-plugins/how-tovu-works/skills/how-tovu-works/SKILL.md (prose)",
       "mcp-local ../Jini/packages/mcp/src/server/tools/component-catalog-tools.ts:35 (prose)",
       "registry registry:assistant_render_ui.description (prose)",
       "registry registry:search_components.description (prose)"
     ],
     "describe_tool": [
-      "guide apps/website/src/server/inbound/assistant/assistant-system-overlay.ts:174 (prose)",
-      "guide apps/website/src/server/inbound/assistant/assistant-system-overlay.ts:180 (prose)",
-      "guide apps/website/src/server/inbound/assistant/assistant-system-overlay.ts:209 (prose)",
-      "guide apps/website/src/server/inbound/assistant/assistant-system-overlay.ts:259 (prose)",
-      "guide apps/website/src/server/inbound/assistant/assistant-system-overlay.ts:271 (prose)",
-      "guide apps/website/src/server/inbound/assistant/assistant-system-overlay.ts:286 (prose)",
       "guide content/agent-plugins/how-tovu-works/skills/build-agent-plugin/SKILL.md (prose)",
+      "guide content/agent-plugins/how-tovu-works/skills/database-health/SKILL.md (prose)",
       "guide content/agent-plugins/how-tovu-works/skills/how-tovu-works/SKILL.md (prose)",
+      "guide content/agent-plugins/tovu-theme/skills/tovu-theme/SKILL.md (prose)",
       "mcp-local ../Jini/packages/mcp/src/server/run-tool-host.ts:16 (prose)",
-      "mcp-local ../Jini/packages/mcp/src/server/tools/tool-catalog-tools.ts:56 (prose)",
-      "registry registry:site_describe_capabilities.description (prose)"
+      "mcp-local ../Jini/packages/mcp/src/server/tools/tool-catalog-tools.ts:58 (prose)"
     ],
     "dns_instructions": [
       "registry registry:dns_plan.description (prose)"
+    ],
+    "dns_plan": [
+      "registry registry:dns_instructions.description (prose)",
+      "registry registry:dns_verify.description (prose)"
     ],
     "dns_verify": [
       "registry registry:dns_instructions.description (prose)",
@@ -520,58 +810,105 @@
       "registry registry:dns_verify.inputSchema.requirements (prose)"
     ],
     "domain_check_dns": [
-      "registry registry:domain_lookup_dns.description (prose)"
+      "registry registry:domain_lookup_dns.description (prose)",
+      "registry registry:domain_tls_status.description (prose)"
+    ],
+    "domain_lookup_dns": [
+      "registry registry:domain_check_dns.description (prose)"
+    ],
+    "domain_tls_status": [
+      "registry registry:domain_check_dns.description (prose)"
+    ],
+    "email_template_create": [
+      "registry registry:email_template_edit.description (prose)",
+      "registry registry:email_template_get.description (prose)",
+      "registry registry:email_template_list.description (prose)",
+      "registry registry:email_template_preview.description (prose)"
+    ],
+    "email_template_edit": [
+      "registry registry:email_template_create.description (prose)",
+      "registry registry:email_template_get.description (prose)",
+      "registry registry:email_template_list.description (prose)",
+      "registry registry:email_template_preview.description (prose)"
     ],
     "email_template_get": [
       "registry registry:email_template_create.description (prose)",
-      "registry registry:email_template_edit.description (prose)"
+      "registry registry:email_template_edit.description (prose)",
+      "registry registry:email_template_list.description (prose)",
+      "registry registry:email_template_preview.description (prose)",
+      "registry registry:email_template_rename.description (prose)"
+    ],
+    "email_template_list": [
+      "registry registry:email_template_edit.description (prose)",
+      "registry registry:email_template_get.description (prose)",
+      "registry registry:email_template_list.description (prose)"
+    ],
+    "email_template_preview": [
+      "registry registry:email_template_create.description (prose)",
+      "registry registry:email_template_edit.description (prose)",
+      "registry registry:email_template_get.description (prose)",
+      "registry registry:email_template_list.description (prose)"
     ],
     "execute_delegated_tool": [
       "guide ../Jini/packages/daemon/src/core/read-only-tools.ts:45 (prose)",
-      "guide apps/website/src/server/inbound/assistant/assistant-system-overlay.ts:210 (prose)",
-      "guide apps/website/src/server/inbound/assistant/assistant-system-overlay.ts:259 (prose)",
-      "guide apps/website/src/server/inbound/assistant/assistant-system-overlay.ts:271 (prose)",
-      "guide apps/website/src/server/inbound/assistant/assistant-system-overlay.ts:286 (prose)",
+      "guide content/agent-plugins/how-tovu-works/skills/database-health/SKILL.md (prose)",
+      "guide content/agent-plugins/how-tovu-works/skills/how-tovu-works/SKILL.md (prose)",
+      "guide content/agent-plugins/how-tovu-works/tovu-site-guide.json (prose)",
+      "guide content/agent-plugins/tovu-theme/skills/tovu-theme/SKILL.md (call)",
+      "guide content/agent-plugins/tovu-theme/skills/tovu-theme/SKILL.md (prose)",
       "mcp-local ../Jini/packages/mcp/src/server/run-tool-host.ts:16 (prose)",
       "mcp-local ../Jini/packages/mcp/src/server/tools/delegated-tool.ts:312 (prose)",
-      "mcp-local ../Jini/packages/mcp/src/server/tools/tool-catalog-tools.ts:56 (prose)"
+      "mcp-local ../Jini/packages/mcp/src/server/tools/tool-catalog-tools.ts:58 (prose)"
     ],
     "execute_readonly_delegated_tool": [
       "mcp-local ../Jini/packages/mcp/src/server/run-tool-host.ts:16 (prose)",
-      "mcp-local ../Jini/packages/mcp/src/server/tools/tool-catalog-tools.ts:150 (prose)"
+      "mcp-local ../Jini/packages/mcp/src/server/tools/tool-catalog-tools.ts:152 (prose)"
     ],
     "external_mcp_get_admissions": [
+      "registry registry:content_read.external_mcp.description (prose)",
       "registry registry:external_mcp_probe_connection.description (prose)",
       "registry registry:external_mcp_test_connection.description (prose)"
     ],
+    "external_mcp_list_grants": [
+      "registry registry:external_mcp_revoke.description (prose)"
+    ],
     "external_mcp_oauth_connect": [
       "registry registry:content_read.external_mcp.description (prose)",
+      "registry registry:credential_save.description (prose)",
       "registry registry:external_mcp_oauth_poll_device.description (prose)",
+      "registry registry:external_mcp_save.description (prose)",
       "registry registry:external_mcp_save.inputSchema.authMode (prose)"
     ],
     "external_mcp_oauth_poll_device": [
-      "registry registry:content_read.external_mcp.description (prose)",
       "registry registry:external_mcp_oauth_connect.description (prose)"
     ],
     "external_mcp_probe_connection": [
+      "registry registry:content_read.external_mcp.description (prose)",
       "registry registry:external_mcp_get_admissions.description (prose)",
       "registry registry:external_mcp_test_connection.description (prose)"
     ],
     "external_mcp_reauth_prompt": [
-      "guide apps/website/src/server/inbound/assistant/assistant-system-overlay.ts:282 (prose)"
+      "guide content/agent-plugins/how-tovu-works/skills/how-tovu-works/SKILL.md (prose)"
+    ],
+    "external_mcp_revoke": [
+      "registry registry:external_mcp_list_grants.description (prose)"
     ],
     "external_mcp_save": [
+      "guide content/agent-plugins/how-tovu-works/skills/how-tovu-works/SKILL.md (prose)",
       "registry registry:content_read.external_mcp.description (prose)",
+      "registry registry:credential_save.description (prose)",
       "registry registry:external_mcp_get_admissions.description (prose)",
       "registry registry:external_mcp_oauth_connect.description (prose)",
+      "registry registry:external_mcp_probe_connection.description (prose)",
       "registry registry:external_mcp_test_connection.description (prose)"
     ],
     "external_mcp_test_connection": [
-      "registry registry:external_mcp_probe_connection.description (prose)"
+      "registry registry:content_read.external_mcp.description (prose)",
+      "registry registry:external_mcp_save.description (prose)"
     ],
     "fetch_live_url": [
       "registry registry:content_post_preview.description (prose)",
-      "registry registry:deployment_ops_deploy.description (prose)",
+      "registry registry:fetch_published_page.description (prose)",
       "registry registry:web_fetch_page.description (prose)"
     ],
     "fetch_published_page": [
@@ -580,7 +917,6 @@
       "registry registry:content_post_preview.description (prose)",
       "registry registry:content_read.content_post.description (prose)",
       "registry registry:fetch_live_url.description (prose)",
-      "registry registry:site_get_profile.description (prose)",
       "registry registry:web_fetch_page.description (prose)"
     ],
     "files_copy": [
@@ -588,10 +924,13 @@
     ],
     "forms_create_definition": [
       "guide content/agent-plugins/how-tovu-works/tovu-site-guide.json (prose)",
-      "registry registry:forms_list_providers.description (prose)"
+      "registry registry:forms_list_providers.description (prose)",
+      "registry registry:pages_write_html.description (prose)",
+      "registry registry:pages_write_region.description (prose)"
     ],
     "forms_get_submission": [
-      "registry registry:content_read.form_definition.description (prose)"
+      "registry registry:forms_delivery_status.description (prose)",
+      "registry registry:forms_list_submissions.description (prose)"
     ],
     "forms_list_providers": [
       "registry registry:forms_create_definition.description (prose)",
@@ -604,22 +943,25 @@
     "forms_list_submissions": [
       "registry registry:content_read.form_definition.description (prose)",
       "registry registry:forms_delivery_status.inputSchema.submissionId (prose)",
-      "registry registry:forms_get_submission.inputSchema.submissionId (prose)"
+      "registry registry:forms_get_submission.description (prose)",
+      "registry registry:forms_get_submission.inputSchema.submissionId (prose)",
+      "registry registry:forms_pull_submissions.description (prose)"
     ],
     "forms_set_definition_status": [
-      "registry registry:content_duplicate.description (prose)",
-      "registry registry:content_read.form_definition.description (prose)"
+      "registry registry:forms_update_definition.description (prose)"
     ],
     "forms_update_definition": [
-      "registry registry:content_read.form_definition.description (prose)",
-      "registry registry:forms_list_providers.description (prose)"
+      "registry registry:forms_create_definition.description (prose)",
+      "registry registry:forms_list_providers.description (prose)",
+      "registry registry:forms_set_definition_status.description (prose)"
     ],
     "fs_list_files": [
       "guide content/agent-plugins/tovu-theme/skills/tovu-theme/SKILL.md (prose)",
+      "registry registry:fs_read_file.description (prose)",
       "registry registry:media_import_local_file.description (prose)",
       "registry registry:media_import_local_file.inputSchema.path (prose)",
-      "registry registry:media_replace_file.description (prose)",
       "registry registry:media_replace_file.inputSchema.path (prose)",
+      "registry registry:media_upload_asset.description (prose)",
       "registry registry:theme_import_local_file.description (prose)",
       "registry registry:theme_import_local_file.inputSchema.sourcePath (prose)"
     ],
@@ -628,26 +970,20 @@
       "guide content/agent-plugins/tovu-theme/skills/tovu-theme/references/kuinetic-worked-example.md (prose)",
       "registry registry:fs_list_files.description (prose)",
       "registry registry:fs_write_files.description (prose)",
-      "registry registry:media_import_local_file.description (prose)",
       "registry registry:pages_write_html.description (prose)",
       "registry registry:pages_write_region.description (prose)",
       "registry registry:theme_import_local_file.description (prose)"
     ],
     "fs_write_files": [
       "guide apps/website/src/server/inbound/assistant/assistant-runtime-guidance.ts:100 (prose)",
-      "registry registry:files_copy.description (prose)",
-      "registry registry:image_transform.description (prose)"
+      "guide content/agent-plugins/how-tovu-works/skills/how-tovu-works/SKILL.md (prose)",
+      "registry registry:files_copy.description (prose)"
     ],
     "get_run": [
       "mcp-local ../Jini/packages/mcp/src/server/tools/run-tools.ts:30 (call)"
     ],
     "id": [
-      "guide apps/website/src/features/plugin-runtime/plugin-tool-messages.ts:2 (prose)",
-      "guide apps/website/src/features/plugin-runtime/plugin-tool-messages.ts:5 (prose)",
-      "guide apps/website/src/server/inbound/assistant/assistant-system-overlay.ts:257 (prose)",
-      "guide apps/website/src/server/inbound/assistant/assistant-system-overlay.ts:280 (prose)",
-      "guide apps/website/src/server/inbound/assistant/assistant-system-overlay.ts:282 (prose)",
-      "guide apps/website/src/server/inbound/assistant/assistant-system-overlay.ts:283 (prose)",
+      "guide ../Jini/packages/plugins/src/runtime/plugin-tool-messages.ts:6 (prose)",
       "guide content/agent-plugins/how-tovu-works/skills/build-agent-plugin/SKILL.md (prose)",
       "guide content/agent-plugins/how-tovu-works/skills/how-tovu-works/SKILL.md (prose)",
       "guide content/agent-plugins/how-tovu-works/tovu-site-guide.json (prose)",
@@ -661,11 +997,11 @@
       "mcp-local ../Jini/packages/mcp/src/server/tools/run-tools.ts:150 (prose)",
       "mcp-local ../Jini/packages/mcp/src/server/tools/run-tools.ts:70 (prose)",
       "mcp-local ../Jini/packages/mcp/src/server/tools/run-tools.ts:89 (prose)",
-      "mcp-local ../Jini/packages/mcp/src/server/tools/tool-catalog-tools.ts:150 (prose)",
-      "mcp-local ../Jini/packages/mcp/src/server/tools/tool-catalog-tools.ts:155 (prose)",
-      "mcp-local ../Jini/packages/mcp/src/server/tools/tool-catalog-tools.ts:156 (prose)",
+      "mcp-local ../Jini/packages/mcp/src/server/tools/tool-catalog-tools.ts:152 (prose)",
       "mcp-local ../Jini/packages/mcp/src/server/tools/tool-catalog-tools.ts:157 (prose)",
-      "mcp-local ../Jini/packages/mcp/src/server/tools/tool-catalog-tools.ts:56 (prose)",
+      "mcp-local ../Jini/packages/mcp/src/server/tools/tool-catalog-tools.ts:158 (prose)",
+      "mcp-local ../Jini/packages/mcp/src/server/tools/tool-catalog-tools.ts:159 (prose)",
+      "mcp-local ../Jini/packages/mcp/src/server/tools/tool-catalog-tools.ts:58 (prose)",
       "registry registry:agent_plugin_connect.description (prose)",
       "registry registry:agent_plugin_connect.inputSchema.pluginId (prose)",
       "registry registry:agent_plugins_customize.description (prose)",
@@ -677,12 +1013,24 @@
       "registry registry:assistant_admin_screen_link.inputSchema.path (prose)",
       "registry registry:assistant_admin_screen_link.inputSchema.tab (prose)",
       "registry registry:assistant_ask_choice.description (prose)",
+      "registry registry:assistant_chat_delete.description (prose)",
+      "registry registry:assistant_chat_fork.description (prose)",
+      "registry registry:assistant_chat_fork.inputSchema.items (prose)",
+      "registry registry:assistant_chat_read.description (prose)",
+      "registry registry:assistant_chat_update.description (prose)",
+      "registry registry:assistant_chat_update.inputSchema.items (prose)",
       "registry registry:assistant_chats_list.description (prose)",
       "registry registry:assistant_render_ui.description (prose)",
+      "registry registry:backup_create_restore_point.description (prose)",
       "registry registry:backup_execute_restore.inputSchema.restorePointId (prose)",
       "registry registry:backup_plan_restore.inputSchema.restorePointId (prose)",
       "registry registry:change_sets_list.description (prose)",
+      "registry registry:change_sets_revert.description (prose)",
       "registry registry:change_sets_revert.inputSchema.changeSetId (prose)",
+      "registry registry:collection_entry_set_visibility.description (prose)",
+      "registry registry:collection_entry_set_visibility.inputSchema.id (prose)",
+      "registry registry:collection_entry_set_visibility.inputSchema.items (prose)",
+      "registry registry:collections_entry_create.description (prose)",
       "registry registry:collections_entry_publish.description (prose)",
       "registry registry:collections_entry_publish.inputSchema.id (prose)",
       "registry registry:collections_entry_publish.inputSchema.items (prose)",
@@ -692,15 +1040,22 @@
       "registry registry:collections_entry_update.description (prose)",
       "registry registry:collections_entry_update.inputSchema.id (prose)",
       "registry registry:collections_entry_update.inputSchema.items (prose)",
+      "registry registry:comments_approve_comment.description (prose)",
       "registry registry:comments_approve_comment.inputSchema.commentId (prose)",
+      "registry registry:comments_mark_comment_spam.description (prose)",
       "registry registry:comments_mark_comment_spam.inputSchema.commentId (prose)",
+      "registry registry:comments_moderate_comment.description (prose)",
+      "registry registry:comments_moderate_comment.inputSchema.commentId (prose)",
+      "registry registry:comments_restore_comment.description (prose)",
       "registry registry:comments_restore_comment.inputSchema.commentId (prose)",
+      "registry registry:comments_trash_comment.description (prose)",
       "registry registry:comments_trash_comment.inputSchema.commentId (prose)",
       "registry registry:consent_publish_settings.inputSchema.expectedPublishedId (prose)",
       "registry registry:consent_update_settings.inputSchema.expectedDraftId (prose)",
       "registry registry:content_duplicate.description (prose)",
       "registry registry:content_duplicate.inputSchema.id (prose)",
       "registry registry:content_duplicate.inputSchema.items (prose)",
+      "registry registry:content_post_create.description (prose)",
       "registry registry:content_post_create.inputSchema.bodyJson.$defs.blockNode[10].attrs.src (prose)",
       "registry registry:content_post_create.inputSchema.bodyJson.$defs.blockNode[11] (prose)",
       "registry registry:content_post_create.inputSchema.bodyJson.$defs.blockNode[11].attrs.placementId (prose)",
@@ -745,10 +1100,12 @@
       "registry registry:content_read.content_post.inputSchema.id (prose)",
       "registry registry:content_read.content_post.inputSchema.includeBody (prose)",
       "registry registry:content_read.content_post.inputSchema.kind (prose)",
+      "registry registry:content_read.content_post.inputSchema.region (prose)",
       "registry registry:content_read.custom_credential.description (prose)",
       "registry registry:content_read.custom_credential.inputSchema.id (prose)",
       "registry registry:content_read.database_pending_migration.description (prose)",
       "registry registry:content_read.database_restore_point.description (prose)",
+      "registry registry:content_read.database_restore_point.inputSchema.id (prose)",
       "registry registry:content_read.external_mcp.description (prose)",
       "registry registry:content_read.external_mcp.inputSchema.id (prose)",
       "registry registry:content_read.form_definition.description (prose)",
@@ -769,6 +1126,7 @@
       "registry registry:content_read.newsletter_campaign.description (prose)",
       "registry registry:content_read.newsletter_campaign.inputSchema.id (prose)",
       "registry registry:content_read.newsletter_list.description (prose)",
+      "registry registry:content_read.newsletter_list.inputSchema.id (prose)",
       "registry registry:content_read.plugin.description (prose)",
       "registry registry:content_read.plugin.inputSchema.id (prose)",
       "registry registry:content_read.redirect.description (prose)",
@@ -781,6 +1139,7 @@
       "registry registry:content_read.taxonomy.description (prose)",
       "registry registry:content_read.taxonomy.inputSchema.id (prose)",
       "registry registry:content_read.term.description (prose)",
+      "registry registry:content_read.term.inputSchema.id (prose)",
       "registry registry:content_read.term.inputSchema.items (prose)",
       "registry registry:content_read.theme.description (prose)",
       "registry registry:content_read.theme.inputSchema.id (prose)",
@@ -792,26 +1151,29 @@
       "registry registry:content_read.widget_instance.description (prose)",
       "registry registry:content_read.widget_instance.inputSchema.id (prose)",
       "registry registry:content_read.widget_region.description (prose)",
+      "registry registry:content_read.widget_region.inputSchema.id (prose)",
       "registry registry:content_read.workspace.description (prose)",
       "registry registry:content_read.workspace.inputSchema.id (prose)",
       "registry registry:credential_save.description (prose)",
       "registry registry:credential_save.inputSchema.target (prose)",
+      "registry registry:database_query_timeline.description (prose)",
       "registry registry:deployment_get_static_publish_capabilities.description (prose)",
       "registry registry:deployment_ops_list_targets.description (prose)",
       "registry registry:describe_component.description (prose)",
       "registry registry:describe_component.inputSchema.id (prose)",
       "registry registry:describe_component.inputSchema.items (prose)",
-      "registry registry:dns_instructions.inputSchema.requirements.items.providerId (prose)",
-      "registry registry:dns_plan.inputSchema.requirements.items.providerId (prose)",
-      "registry registry:dns_verify.inputSchema.requirements.items.providerId (prose)",
+      "registry registry:email_template_create.description (prose)",
       "registry registry:email_template_edit.description (prose)",
       "registry registry:email_template_edit.inputSchema.items (prose)",
       "registry registry:email_template_get.description (prose)",
       "registry registry:email_template_get.inputSchema.items (prose)",
       "registry registry:email_template_list.description (prose)",
       "registry registry:email_template_preview.description (prose)",
+      "registry registry:email_template_rename.description (prose)",
+      "registry registry:email_template_rename.inputSchema.items (prose)",
       "registry registry:external_mcp_oauth_connect.description (prose)",
       "registry registry:external_mcp_oauth_connect.inputSchema.id (prose)",
+      "registry registry:external_mcp_oauth_poll_device.description (prose)",
       "registry registry:external_mcp_oauth_poll_device.inputSchema.id (prose)",
       "registry registry:external_mcp_probe_connection.description (prose)",
       "registry registry:external_mcp_probe_connection.inputSchema.id (prose)",
@@ -827,6 +1189,7 @@
       "registry registry:external_mcp_test_connection.description (prose)",
       "registry registry:external_mcp_test_connection.inputSchema.id (prose)",
       "registry registry:external_mcp_test_connection.inputSchema.items (prose)",
+      "registry registry:files_copy.inputSchema.destination.themeId (prose)",
       "registry registry:files_copy.inputSchema.sources.items.path (prose)",
       "registry registry:forms_create_definition.description (prose)",
       "registry registry:forms_create_definition.inputSchema.fields (prose)",
@@ -834,48 +1197,74 @@
       "registry registry:forms_create_definition.inputSchema.fields.items.id (prose)",
       "registry registry:forms_create_definition.inputSchema.fields.items.name (prose)",
       "registry registry:forms_create_definition.inputSchema.provider.id (prose)",
+      "registry registry:forms_delivery_status.description (prose)",
       "registry registry:forms_delivery_status.inputSchema.submissionId (prose)",
       "registry registry:forms_get_submission.description (prose)",
       "registry registry:forms_get_submission.inputSchema.formId (prose)",
       "registry registry:forms_get_submission.inputSchema.submissionId (prose)",
+      "registry registry:forms_list_submissions.description (prose)",
       "registry registry:forms_list_submissions.inputSchema.formId (prose)",
+      "registry registry:forms_pull_submissions.description (prose)",
       "registry registry:forms_pull_submissions.inputSchema.targetId (prose)",
+      "registry registry:forms_set_definition_status.description (prose)",
       "registry registry:forms_set_definition_status.inputSchema.formId (prose)",
+      "registry registry:forms_update_definition.description (prose)",
       "registry registry:forms_update_definition.inputSchema.fields (prose)",
       "registry registry:forms_update_definition.inputSchema.fields.items.attributes (prose)",
       "registry registry:forms_update_definition.inputSchema.fields.items.id (prose)",
       "registry registry:forms_update_definition.inputSchema.fields.items.name (prose)",
       "registry registry:forms_update_definition.inputSchema.formId (prose)",
       "registry registry:forms_update_definition.inputSchema.provider.id (prose)",
+      "registry registry:identity_policy_attach.description (prose)",
       "registry registry:identity_policy_attach.inputSchema.policyId (prose)",
-      "registry registry:identity_policy_list_permissions.description (prose)",
+      "registry registry:identity_policy_create.description (prose)",
+      "registry registry:identity_policy_update.description (prose)",
       "registry registry:identity_policy_update.inputSchema.policyId (prose)",
+      "registry registry:identity_role_assign.description (prose)",
       "registry registry:identity_role_assign.inputSchema.roleId (prose)",
+      "registry registry:identity_role_create.description (prose)",
+      "registry registry:identity_role_rename.description (prose)",
       "registry registry:identity_role_rename.inputSchema.roleId (prose)",
       "registry registry:image_transform.description (prose)",
+      "registry registry:image_transform.inputSchema.destination.themeId (prose)",
       "registry registry:image_transform.inputSchema.source.path (prose)",
+      "registry registry:library_read.description (prose)",
+      "registry registry:library_read.inputSchema.documentId (prose)",
+      "registry registry:mail_configure_provider.description (prose)",
       "registry registry:mail_configure_provider.inputSchema.providerId (prose)",
       "registry registry:mail_get_activity.description (prose)",
       "registry registry:mail_get_activity.inputSchema.activityId (prose)",
       "registry registry:mail_list_activity.description (prose)",
       "registry registry:mail_list_providers.description (prose)",
       "registry registry:mail_remove_suppression.description (prose)",
+      "registry registry:mail_set_provider.description (prose)",
       "registry registry:mail_set_provider.inputSchema.providerId (prose)",
+      "registry registry:media_convert_video.description (prose)",
       "registry registry:media_generate_asset.description (prose)",
       "registry registry:media_import_from_url.description (prose)",
       "registry registry:media_import_local_file.description (prose)",
       "registry registry:media_list_providers.description (prose)",
       "registry registry:media_replace_file.description (prose)",
+      "registry registry:media_replace_file.inputSchema.mediaId (prose)",
+      "registry registry:media_trash_asset.description (prose)",
       "registry registry:media_trash_asset.inputSchema.mediaId (prose)",
-      "registry registry:media_update_metadata.description (prose)",
+      "registry registry:media_update_metadata.inputSchema.captions[0].assetId (prose)",
       "registry registry:media_update_metadata.inputSchema.mediaId (prose)",
+      "registry registry:media_upload_asset.description (prose)",
       "registry registry:media_view_image.description (prose)",
       "registry registry:media_view_image.inputSchema.mediaId (prose)",
       "registry registry:media_view_video.inputSchema.mediaId (prose)",
+      "registry registry:members_create.description (prose)",
       "registry registry:members_delete.inputSchema.memberId (prose)",
+      "registry registry:members_disable.description (prose)",
       "registry registry:members_disable.inputSchema.memberId (prose)",
+      "registry registry:members_enable.description (prose)",
+      "registry registry:members_enable.inputSchema.memberId (prose)",
+      "registry registry:members_update_profile.description (prose)",
       "registry registry:members_update_profile.inputSchema.memberId (prose)",
+      "registry registry:menus_assign_location.description (prose)",
       "registry registry:menus_assign_location.inputSchema.menuId (prose)",
+      "registry registry:menus_create_menu.description (prose)",
       "registry registry:menus_create_menu.inputSchema.items.$defs.navItem.id (prose)",
       "registry registry:menus_create_menu.inputSchema.items.$defs.navItem.target[0].entryId (prose)",
       "registry registry:menus_create_menu.inputSchema.items.$defs.navItem.target[1].termId (prose)",
@@ -885,11 +1274,16 @@
       "registry registry:menus_update_menu_tree.inputSchema.items.$defs.navItem.target[1].termId (prose)",
       "registry registry:newsletter_archive_list.inputSchema.listId (prose)",
       "registry registry:newsletter_cancel_campaign.inputSchema.campaignId (prose)",
+      "registry registry:newsletter_create_campaign.description (prose)",
       "registry registry:newsletter_create_campaign.inputSchema.listId (prose)",
+      "registry registry:newsletter_create_list.description (prose)",
+      "registry registry:newsletter_create_subscription.description (prose)",
       "registry registry:newsletter_create_subscription.inputSchema.listId (prose)",
       "registry registry:newsletter_create_subscription.inputSchema.subscriberId (prose)",
+      "registry registry:newsletter_import_subscriptions.description (prose)",
       "registry registry:newsletter_list_send_log.description (prose)",
       "registry registry:newsletter_list_send_log.inputSchema.campaignId (prose)",
+      "registry registry:newsletter_list_subscriptions.description (prose)",
       "registry registry:newsletter_list_subscriptions.inputSchema.listId (prose)",
       "registry registry:newsletter_pause_campaign.inputSchema.campaignId (prose)",
       "registry registry:newsletter_remove_subscription.description (prose)",
@@ -898,6 +1292,7 @@
       "registry registry:newsletter_resend_confirmation.inputSchema.subscriptionId (prose)",
       "registry registry:newsletter_update_campaign.inputSchema.campaignId (prose)",
       "registry registry:newsletter_update_campaign.inputSchema.listId (prose)",
+      "registry registry:observability_read_slowest.description (prose)",
       "registry registry:pages_move_region.description (prose)",
       "registry registry:pages_move_region.inputSchema.id (prose)",
       "registry registry:pages_move_region.inputSchema.items (prose)",
@@ -913,6 +1308,7 @@
       "registry registry:plugin_source_create.description (prose)",
       "registry registry:plugin_source_create.inputSchema.id (prose)",
       "registry registry:plugin_source_create.inputSchema.items (prose)",
+      "registry registry:plugin_source_delete.description (prose)",
       "registry registry:plugin_source_delete.inputSchema.id (prose)",
       "registry registry:plugin_source_edit.description (prose)",
       "registry registry:plugin_source_edit.inputSchema.id (prose)",
@@ -935,20 +1331,24 @@
       "registry registry:plugin_source_write.description (prose)",
       "registry registry:plugin_source_write.inputSchema.id (prose)",
       "registry registry:plugin_source_write.inputSchema.items (prose)",
+      "registry registry:plugins_install.description (prose)",
       "registry registry:plugins_install.inputSchema.replace (prose)",
       "registry registry:plugins_set_enabled.inputSchema.enabled (prose)",
       "registry registry:plugins_set_enabled.inputSchema.family (prose)",
       "registry registry:plugins_set_enabled.inputSchema.pluginId (prose)",
-      "registry registry:plugins_uninstall.description (prose)",
       "registry registry:plugins_uninstall.inputSchema.family (prose)",
       "registry registry:plugins_uninstall.inputSchema.pluginId (prose)",
       "registry registry:provider_status.inputSchema.pluginId (prose)",
+      "registry registry:publish_content_plan_pull.inputSchema.peerId (prose)",
       "registry registry:publish_content_publish.description (prose)",
-      "registry registry:recovery_resolve_deep_link.description (prose)",
+      "registry registry:publish_content_publish.inputSchema.excludeItems.items (prose)",
+      "registry registry:publish_content_publish.inputSchema.items.items (prose)",
+      "registry registry:publish_content_publish.inputSchema.peerId (prose)",
       "registry registry:recovery_resolve_deep_link.inputSchema.envelope.correlationId (prose)",
       "registry registry:recovery_resolve_deep_link.inputSchema.envelope.ledgerEventId (prose)",
       "registry registry:recovery_resolve_deep_link.inputSchema.envelope.restorePointId (prose)",
       "registry registry:recovery_resolve_deep_link.inputSchema.envelope.siteId (prose)",
+      "registry registry:redirects_create.description (prose)",
       "registry registry:redirects_get_hits.description (prose)",
       "registry registry:redirects_get_hits.inputSchema.id (prose)",
       "registry registry:redirects_get_hits.inputSchema.items (prose)",
@@ -958,24 +1358,34 @@
       "registry registry:redirects_update.description (prose)",
       "registry registry:redirects_update.inputSchema.id (prose)",
       "registry registry:redirects_update.inputSchema.items (prose)",
-      "registry registry:search_agent_plugin_local.description (prose)",
       "registry registry:search_agent_plugin_local.inputSchema.query (prose)",
       "registry registry:search_components.description (prose)",
+      "registry registry:seo_analyze_entry.description (prose)",
       "registry registry:seo_analyze_entry.inputSchema.entryId (prose)",
       "registry registry:seo_set_entry_overrides.inputSchema.entryId (prose)",
       "registry registry:settings_set_ui_preference.inputSchema.setting (prose)",
-      "registry registry:site_describe_capabilities.description (prose)",
       "registry registry:site_guide.description (prose)",
       "registry registry:site_guide.inputSchema.topic (prose)",
       "registry registry:sites_duplicate_site.description (prose)",
-      "registry registry:source_control_get_capabilities.description (prose)",
+      "registry registry:sites_restore_site.description (prose)",
+      "registry registry:sites_restore_site.inputSchema.items (prose)",
+      "registry registry:system_read_server_logs.description (prose)",
       "registry registry:taxonomy_assign_terms.description (prose)",
       "registry registry:taxonomy_assign_terms.inputSchema.contentId (prose)",
+      "registry registry:taxonomy_assign_terms.inputSchema.termIds.items (prose)",
+      "registry registry:taxonomy_create_taxonomy.description (prose)",
+      "registry registry:taxonomy_create_term.description (prose)",
       "registry registry:taxonomy_create_term.inputSchema.parentId (prose)",
       "registry registry:taxonomy_create_term.inputSchema.taxonomyId (prose)",
-      "registry registry:taxonomy_rename_term.description (prose)",
+      "registry registry:taxonomy_get_assigned_terms.description (prose)",
+      "registry registry:taxonomy_get_assigned_terms.inputSchema.contentId (prose)",
       "registry registry:taxonomy_rename_term.inputSchema.termId (prose)",
+      "registry registry:taxonomy_set_term_assignments.description (prose)",
+      "registry registry:taxonomy_set_term_assignments.inputSchema.contentId (prose)",
+      "registry registry:taxonomy_set_term_assignments.inputSchema.termIds.items (prose)",
+      "registry registry:taxonomy_unassign_terms.description (prose)",
       "registry registry:taxonomy_unassign_terms.inputSchema.contentId (prose)",
+      "registry registry:taxonomy_unassign_terms.inputSchema.termIds.items (prose)",
       "registry registry:theme_copy_file.inputSchema.themeId (prose)",
       "registry registry:theme_duplicate.description (prose)",
       "registry registry:theme_duplicate.inputSchema.newId (prose)",
@@ -983,57 +1393,145 @@
       "registry registry:theme_edit_file.inputSchema.themeId (prose)",
       "registry registry:theme_import_local_file.inputSchema.themeId (prose)",
       "registry registry:theme_list_files.inputSchema.themeId (prose)",
+      "registry registry:theme_plan_bundle.inputSchema.pluginSources (prose)",
       "registry registry:theme_read_file.inputSchema.themeId (prose)",
       "registry registry:theme_rename_file.inputSchema.themeId (prose)",
       "registry registry:theme_reset_file.inputSchema.themeId (prose)",
       "registry registry:theme_restore_trashed_file.inputSchema.themeId (prose)",
       "registry registry:theme_set_active.description (prose)",
+      "registry registry:theme_set_active.inputSchema.pluginSources (prose)",
       "registry registry:theme_set_active.inputSchema.themeId (prose)",
       "registry registry:theme_set_page_published.inputSchema.page (prose)",
       "registry registry:theme_trash_file.inputSchema.themeId (prose)",
       "registry registry:theme_write_file.inputSchema.themeId (prose)",
       "registry registry:tool_gaps_list.description (prose)",
+      "registry registry:trash_item.description (prose)",
       "registry registry:trash_item.inputSchema.entityId (prose)",
+      "registry registry:trash_list_items.description (prose)",
+      "registry registry:trash_restore_item.description (prose)",
       "registry registry:trash_restore_item.inputSchema.entityId (prose)",
-      "registry registry:visitor_tool_configure.description (prose)",
+      "registry registry:webhooks_create_subscription.description (prose)",
+      "registry registry:webhooks_get_deliveries.description (prose)",
       "registry registry:webhooks_get_deliveries.inputSchema.subscriptionId (prose)",
+      "registry registry:webhooks_pause_subscription.description (prose)",
       "registry registry:webhooks_pause_subscription.inputSchema.subscriptionId (prose)",
+      "registry registry:webhooks_update_subscription.description (prose)",
+      "registry registry:widgets_bind_region.description (prose)",
+      "registry registry:widgets_bind_region.inputSchema.regionKey (prose)",
+      "registry registry:widgets_create_instance.description (prose)",
+      "registry registry:widgets_insert_embed.description (prose)",
       "registry registry:widgets_insert_embed.inputSchema.hostEntryId (prose)",
+      "registry registry:widgets_insert_embed.inputSchema.separate.placementId (prose)",
       "registry registry:widgets_insert_embed.inputSchema.widgetEntryId (prose)",
+      "registry registry:widgets_remove_embed.description (prose)",
       "registry registry:widgets_remove_embed.inputSchema.hostEntryId (prose)",
       "registry registry:widgets_remove_embed.inputSchema.placementId (prose)",
+      "registry registry:widgets_reorder_embeds.description (prose)",
       "registry registry:widgets_reorder_embeds.inputSchema.hostEntryId (prose)",
+      "registry registry:widgets_reorder_embeds.inputSchema.orderedWidgetEntryIds.items (prose)",
       "registry registry:widgets_set_region_placements.inputSchema.placements.items.placementId (prose)",
       "registry registry:widgets_set_region_placements.inputSchema.placements.items.widgetEntryId (prose)",
+      "registry registry:widgets_set_region_placements.inputSchema.regionKey (prose)",
+      "registry registry:widgets_trash_instance.description (prose)",
       "registry registry:widgets_trash_instance.inputSchema.widgetInstanceId (prose)",
+      "registry registry:widgets_update_instance.description (prose)",
       "registry registry:widgets_update_instance.inputSchema.widgetInstanceId (prose)",
       "registry registry:workspace_update.description (prose)"
     ],
-    "identity_policy_create": [
-      "registry registry:identity_policy_attach.inputSchema.policyId (prose)",
-      "registry registry:identity_policy_update.inputSchema.policyId (prose)"
+    "identity_api_key_list": [
+      "registry registry:identity_api_key_revoke.description (prose)"
     ],
-    "identity_role_assign": [
-      "registry registry:identity_policy_attach.description (prose)",
+    "identity_policy_add_permission": [
+      "registry registry:identity_policy_create.description (prose)"
+    ],
+    "identity_policy_attach": [
+      "registry registry:content_read.identity_policy.description (prose)",
+      "registry registry:identity_policy_create.description (prose)",
+      "registry registry:identity_policy_list_permissions.description (prose)",
+      "registry registry:identity_policy_update.description (prose)",
+      "registry registry:identity_role_assign.description (prose)",
       "registry registry:identity_user_create.description (prose)"
     ],
+    "identity_policy_create": [
+      "registry registry:content_read.identity_policy.description (prose)",
+      "registry registry:identity_policy_attach.description (prose)",
+      "registry registry:identity_policy_attach.inputSchema.policyId (prose)",
+      "registry registry:identity_policy_update.description (prose)",
+      "registry registry:identity_policy_update.inputSchema.policyId (prose)",
+      "registry registry:identity_role_create.description (prose)"
+    ],
+    "identity_policy_list_permissions": [
+      "registry registry:identity_policy_add_permission.description (prose)"
+    ],
+    "identity_policy_update": [
+      "registry registry:content_read.identity_policy.description (prose)",
+      "registry registry:identity_policy_create.description (prose)",
+      "registry registry:identity_policy_list_permissions.description (prose)",
+      "registry registry:identity_role_rename.description (prose)"
+    ],
+    "identity_role_assign": [
+      "registry registry:content_read.identity_role.description (prose)",
+      "registry registry:identity_policy_attach.description (prose)",
+      "registry registry:identity_role_create.description (prose)",
+      "registry registry:identity_user_create.description (prose)",
+      "registry registry:identity_user_enable.description (prose)"
+    ],
     "identity_role_create": [
+      "registry registry:content_read.identity_role.description (prose)",
+      "registry registry:identity_policy_create.description (prose)",
+      "registry registry:identity_role_assign.description (prose)",
       "registry registry:identity_role_assign.inputSchema.roleId (prose)",
+      "registry registry:identity_role_rename.description (prose)",
       "registry registry:identity_role_rename.inputSchema.roleId (prose)"
     ],
+    "identity_role_rename": [
+      "registry registry:content_read.identity_role.description (prose)",
+      "registry registry:identity_policy_update.description (prose)",
+      "registry registry:identity_role_create.description (prose)",
+      "registry registry:identity_user_change_username.description (prose)"
+    ],
+    "identity_user_change_username": [
+      "registry registry:content_read.identity_user.description (prose)",
+      "registry registry:identity_role_rename.description (prose)",
+      "registry registry:identity_user_create.description (prose)",
+      "registry registry:identity_user_update_email.description (prose)"
+    ],
     "identity_user_create": [
+      "registry registry:content_read.identity_user.description (prose)",
+      "registry registry:identity_policy_attach.description (prose)",
       "registry registry:identity_policy_attach.inputSchema.principalId (prose)",
+      "registry registry:identity_role_assign.description (prose)",
       "registry registry:identity_role_assign.inputSchema.principalId (prose)",
+      "registry registry:identity_user_change_username.description (prose)",
       "registry registry:identity_user_change_username.inputSchema.principalId (prose)",
       "registry registry:identity_user_disable.inputSchema.principalId (prose)",
+      "registry registry:identity_user_enable.description (prose)",
       "registry registry:identity_user_enable.inputSchema.principalId (prose)",
-      "registry registry:identity_user_update_email.inputSchema.principalId (prose)"
+      "registry registry:identity_user_update_email.description (prose)",
+      "registry registry:identity_user_update_email.inputSchema.principalId (prose)",
+      "registry registry:members_create.description (prose)"
+    ],
+    "identity_user_disable": [
+      "registry registry:identity_user_enable.description (prose)",
+      "registry registry:members_disable.description (prose)"
+    ],
+    "identity_user_enable": [
+      "registry registry:identity_user_create.description (prose)",
+      "registry registry:identity_user_disable.description (prose)"
+    ],
+    "identity_user_update_email": [
+      "registry registry:content_read.identity_user.description (prose)",
+      "registry registry:identity_user_change_username.description (prose)",
+      "registry registry:identity_user_create.description (prose)"
     ],
     "image_transform": [
       "guide content/agent-plugins/tovu-theme/skills/tovu-theme/SKILL.md (prose)"
     ],
     "library_list": [
-      "guide content/agent-plugins/tovu-theme/skills/tovu-theme/SKILL.md (prose)"
+      "guide content/agent-plugins/tovu-theme/skills/tovu-theme/SKILL.md (prose)",
+      "registry registry:content_read.media_asset.description (prose)",
+      "registry registry:library_read.description (prose)",
+      "registry registry:library_read.inputSchema.documentId (prose)"
     ],
     "library_read": [
       "guide content/agent-plugins/tovu-theme/skills/tovu-theme/SKILL.md (prose)",
@@ -1043,66 +1541,107 @@
       "registry registry:mail_list_providers.description (prose)",
       "registry registry:mail_set_provider.description (prose)"
     ],
+    "mail_dns_status": [
+      "registry registry:mail_dns_verify.description (prose)"
+    ],
     "mail_dns_verify": [
       "registry registry:mail_dns_status.description (prose)"
     ],
     "mail_get_activity": [
+      "registry registry:mail_get_feedback_setup.description (prose)",
+      "registry registry:mail_list_activity.description (prose)"
+    ],
+    "mail_get_feedback_setup": [
+      "registry registry:mail_get_activity.description (prose)",
+      "registry registry:mail_get_readiness.description (prose)"
+    ],
+    "mail_get_readiness": [
+      "registry registry:mail_get_feedback_setup.description (prose)",
       "registry registry:mail_list_activity.description (prose)"
     ],
     "mail_list_activity": [
+      "registry registry:mail_clear_captured.description (prose)",
       "registry registry:mail_get_activity.description (prose)",
-      "registry registry:mail_get_activity.inputSchema.activityId (prose)"
+      "registry registry:mail_get_activity.inputSchema.activityId (prose)",
+      "registry registry:mail_get_readiness.description (prose)",
+      "registry registry:mail_list_suppressions.description (prose)",
+      "registry registry:mail_send_test.description (prose)",
+      "registry registry:system_get_mail_status.description (prose)"
     ],
     "mail_list_providers": [
+      "registry registry:mail_configure_provider.description (prose)",
       "registry registry:mail_configure_provider.inputSchema.providerId (prose)",
+      "registry registry:mail_get_feedback_setup.description (prose)",
+      "registry registry:mail_set_provider.description (prose)",
       "registry registry:system_get_mail_status.description (prose)"
     ],
     "mail_list_suppressions": [
+      "registry registry:mail_get_activity.description (prose)",
+      "registry registry:mail_list_activity.description (prose)",
       "registry registry:mail_remove_suppression.description (prose)"
     ],
+    "mail_remove_suppression": [
+      "registry registry:mail_clear_captured.description (prose)",
+      "registry registry:mail_list_suppressions.description (prose)"
+    ],
     "mail_send_test": [
-      "registry registry:mail_set_provider.description (prose)"
+      "registry registry:mail_clear_captured.description (prose)",
+      "registry registry:mail_configure_provider.description (prose)",
+      "registry registry:mail_get_readiness.description (prose)",
+      "registry registry:mail_set_provider.description (prose)",
+      "registry registry:system_get_mail_status.description (prose)"
     ],
     "mail_set_provider": [
       "registry registry:mail_configure_provider.description (prose)",
       "registry registry:mail_list_providers.description (prose)",
-      "registry registry:mail_send_test.description (prose)"
+      "registry registry:mail_send_test.description (prose)",
+      "registry registry:system_get_mail_status.description (prose)"
     ],
     "media_generate_asset": [
       "registry registry:content_post_create.inputSchema.bodyJson.$defs.blockNode[9].attrs.assetId (prose)",
       "registry registry:content_post_create.inputSchema.featuredImage (prose)",
       "registry registry:content_post_update.inputSchema.bodyJson.$defs.blockNode[9].attrs.assetId (prose)",
       "registry registry:content_post_update.inputSchema.featuredImage (prose)",
-      "registry registry:media_import_from_url.description (prose)"
+      "registry registry:media_list_providers.description (prose)"
     ],
     "media_import_from_url": [
+      "guide content/agent-plugins/how-tovu-works/skills/how-tovu-works/SKILL.md (prose)",
       "guide content/agent-plugins/tovu-theme/skills/tovu-theme/SKILL.md (prose)",
       "registry registry:content_post_create.inputSchema.bodyJson.$defs.blockNode[9].attrs.assetId (prose)",
       "registry registry:content_post_create.inputSchema.featuredImage (prose)",
       "registry registry:content_post_update.inputSchema.bodyJson.$defs.blockNode[9].attrs.assetId (prose)",
       "registry registry:content_post_update.inputSchema.featuredImage (prose)",
+      "registry registry:media_generate_asset.description (prose)",
       "registry registry:media_import_local_file.description (prose)",
+      "registry registry:media_upload_asset.description (prose)",
       "registry registry:theme_import_file_from_url.description (prose)",
       "registry registry:web_fetch_page.description (prose)"
     ],
     "media_import_local_file": [
+      "guide content/agent-plugins/how-tovu-works/skills/how-tovu-works/SKILL.md (prose)",
       "guide content/agent-plugins/tovu-theme/skills/tovu-theme/SKILL.md (prose)",
+      "registry registry:media_import_from_url.description (prose)",
       "registry registry:media_import_local_file.description (prose)",
       "registry registry:media_import_local_file.inputSchema.path (prose)",
       "registry registry:media_replace_file.inputSchema.path (prose)",
+      "registry registry:media_upload_asset.description (prose)",
       "registry registry:theme_import_local_file.description (prose)"
     ],
     "media_list_providers": [
+      "guide content/agent-plugins/how-tovu-works/skills/how-tovu-works/SKILL.md (prose)",
       "registry registry:credential_save.description (prose)"
     ],
-    "media_trash_asset": [
-      "registry registry:content_duplicate.description (prose)",
-      "registry registry:media_generate_asset.description (prose)",
-      "registry registry:media_import_from_url.description (prose)"
+    "media_replace_file": [
+      "registry registry:image_transform.description (prose)",
+      "registry registry:media_trash_asset.description (prose)",
+      "registry registry:media_update_metadata.description (prose)"
     ],
     "media_update_metadata": [
       "registry registry:media_generate_asset.description (prose)",
       "registry registry:media_import_from_url.description (prose)",
+      "registry registry:media_import_local_file.description (prose)",
+      "registry registry:media_replace_file.description (prose)",
+      "registry registry:media_upload_asset.description (prose)",
       "registry registry:media_view_image.description (prose)"
     ],
     "media_upload_asset": [
@@ -1113,82 +1652,167 @@
       "registry registry:media_generate_asset.description (prose)",
       "registry registry:media_import_from_url.description (prose)",
       "registry registry:media_trash_asset.inputSchema.mediaId (prose)",
+      "registry registry:media_update_metadata.inputSchema.captions[0].assetId (prose)",
       "registry registry:media_update_metadata.inputSchema.mediaId (prose)"
     ],
     "media_view_image": [
-      "guide apps/website/src/server/inbound/assistant/assistant-system-overlay.ts:174 (prose)",
-      "guide apps/website/src/server/inbound/assistant/assistant-system-overlay.ts:175 (prose)",
-      "guide content/agent-plugins/tovu-theme/skills/tovu-theme/SKILL.md (prose)"
+      "guide content/agent-plugins/how-tovu-works/skills/how-tovu-works/SKILL.md (prose)",
+      "guide content/agent-plugins/tovu-theme/skills/tovu-theme/SKILL.md (prose)",
+      "registry registry:media_generate_asset.description (prose)",
+      "registry registry:media_import_from_url.description (prose)",
+      "registry registry:media_import_local_file.description (prose)",
+      "registry registry:media_replace_file.description (prose)",
+      "registry registry:media_update_metadata.description (prose)",
+      "registry registry:media_update_metadata.inputSchema.expectedVersion (prose)",
+      "registry registry:media_upload_asset.description (prose)",
+      "registry registry:media_view_video.description (prose)"
     ],
     "media_view_video": [
+      "registry registry:media_convert_video.description (prose)",
       "registry registry:media_view_image.description (prose)"
     ],
+    "members_create": [
+      "registry registry:members_request_magic_link.description (prose)",
+      "registry registry:members_update_profile.description (prose)"
+    ],
     "members_delete": [
+      "registry registry:members_disable.description (prose)",
+      "registry registry:members_update_profile.description (prose)"
+    ],
+    "members_disable": [
+      "registry registry:members_delete.description (prose)",
+      "registry registry:members_update_profile.description (prose)"
+    ],
+    "members_enable": [
       "registry registry:members_disable.description (prose)"
     ],
     "members_request_magic_link": [
       "registry registry:members_create.description (prose)"
     ],
+    "members_update_profile": [
+      "registry registry:members_create.description (prose)"
+    ],
     "menus_assign_location": [
       "guide content/agent-plugins/tovu-theme/skills/tovu-theme/SKILL.md (prose)",
-      "registry registry:menus_create_menu.description (prose)"
+      "registry registry:menus_create_menu.description (prose)",
+      "registry registry:menus_update_menu_tree.description (prose)"
     ],
     "menus_create_menu": [
       "guide content/agent-plugins/tovu-theme/skills/tovu-theme/SKILL.md (prose)",
+      "registry registry:content_read.menu.description (prose)",
       "registry registry:content_read.menu.inputSchema.id (prose)",
       "registry registry:menus_assign_location.inputSchema.menuId (prose)",
       "registry registry:menus_update_menu_tree.inputSchema.id (prose)"
     ],
     "menus_update_menu_tree": [
-      "registry registry:content_post_create.description (prose)"
+      "registry registry:content_post_create.description (prose)",
+      "registry registry:menus_assign_location.description (prose)",
+      "registry registry:menus_create_menu.description (prose)"
+    ],
+    "newsletter_archive_list": [
+      "registry registry:newsletter_create_list.description (prose)",
+      "registry registry:newsletter_remove_subscription.description (prose)"
+    ],
+    "newsletter_cancel_campaign": [
+      "registry registry:newsletter_pause_campaign.description (prose)",
+      "registry registry:newsletter_schedule_campaign.description (prose)",
+      "registry registry:newsletter_update_campaign.description (prose)"
     ],
     "newsletter_create_campaign": [
+      "registry registry:content_read.newsletter_campaign.description (prose)",
       "registry registry:content_read.newsletter_campaign.inputSchema.id (prose)",
       "registry registry:newsletter_cancel_campaign.inputSchema.campaignId (prose)",
       "registry registry:newsletter_list_send_log.inputSchema.campaignId (prose)",
       "registry registry:newsletter_pause_campaign.inputSchema.campaignId (prose)",
+      "registry registry:newsletter_send_campaign.description (prose)",
+      "registry registry:newsletter_update_campaign.description (prose)",
       "registry registry:newsletter_update_campaign.inputSchema.campaignId (prose)"
     ],
     "newsletter_create_list": [
+      "registry registry:content_read.newsletter_list.description (prose)",
+      "registry registry:newsletter_archive_list.description (prose)",
       "registry registry:newsletter_archive_list.inputSchema.listId (prose)",
+      "registry registry:newsletter_create_campaign.description (prose)",
       "registry registry:newsletter_create_campaign.inputSchema.listId (prose)",
       "registry registry:newsletter_create_subscription.inputSchema.listId (prose)",
+      "registry registry:newsletter_list_subscriptions.description (prose)",
       "registry registry:newsletter_list_subscriptions.inputSchema.listId (prose)",
       "registry registry:newsletter_remove_subscription.inputSchema.listId (prose)",
       "registry registry:newsletter_update_campaign.inputSchema.listId (prose)"
     ],
     "newsletter_create_subscription": [
+      "registry registry:newsletter_remove_subscription.description (prose)",
       "registry registry:newsletter_remove_subscription.inputSchema.subscriptionId (prose)",
+      "registry registry:newsletter_resend_confirmation.description (prose)",
       "registry registry:newsletter_resend_confirmation.inputSchema.subscriptionId (prose)"
     ],
+    "newsletter_list_send_log": [
+      "registry registry:content_read.newsletter_campaign.description (prose)",
+      "registry registry:newsletter_list_subscriptions.description (prose)"
+    ],
     "newsletter_list_subscriptions": [
+      "registry registry:content_read.newsletter_list.description (prose)",
+      "registry registry:newsletter_list_send_log.description (prose)",
+      "registry registry:newsletter_remove_subscription.description (prose)",
       "registry registry:newsletter_remove_subscription.inputSchema.subscriptionId (prose)",
+      "registry registry:newsletter_resend_confirmation.description (prose)",
       "registry registry:newsletter_resend_confirmation.inputSchema.subscriptionId (prose)"
     ],
     "newsletter_pause_campaign": [
-      "registry registry:newsletter_resume_campaign.description (prose)"
+      "registry registry:newsletter_cancel_campaign.description (prose)",
+      "registry registry:newsletter_resume_campaign.description (prose)",
+      "registry registry:newsletter_update_campaign.description (prose)"
+    ],
+    "newsletter_remove_subscription": [
+      "registry registry:newsletter_archive_list.description (prose)",
+      "registry registry:newsletter_create_subscription.description (prose)"
+    ],
+    "newsletter_resend_confirmation": [
+      "registry registry:newsletter_create_subscription.description (prose)"
     ],
     "newsletter_resume_campaign": [
-      "registry registry:newsletter_pause_campaign.description (prose)"
+      "registry registry:newsletter_pause_campaign.description (prose)",
+      "registry registry:newsletter_send_campaign.description (prose)"
     ],
     "newsletter_schedule_campaign": [
-      "registry registry:newsletter_create_campaign.description (prose)"
+      "registry registry:newsletter_create_campaign.description (prose)",
+      "registry registry:newsletter_send_campaign.description (prose)",
+      "registry registry:newsletter_send_test.description (prose)"
     ],
     "newsletter_send_campaign": [
       "registry registry:newsletter_create_campaign.description (prose)",
-      "registry registry:newsletter_schedule_campaign.description (prose)"
+      "registry registry:newsletter_resume_campaign.description (prose)",
+      "registry registry:newsletter_schedule_campaign.description (prose)",
+      "registry registry:newsletter_send_test.description (prose)"
     ],
     "newsletter_send_test": [
-      "registry registry:newsletter_create_campaign.description (prose)"
+      "registry registry:newsletter_create_campaign.description (prose)",
+      "registry registry:newsletter_resume_campaign.description (prose)",
+      "registry registry:newsletter_schedule_campaign.description (prose)",
+      "registry registry:newsletter_send_campaign.description (prose)"
     ],
     "newsletter_update_campaign": [
-      "registry registry:newsletter_create_campaign.description (prose)"
+      "registry registry:newsletter_cancel_campaign.description (prose)",
+      "registry registry:newsletter_create_campaign.description (prose)",
+      "registry registry:newsletter_send_campaign.description (prose)",
+      "registry registry:newsletter_send_test.description (prose)"
+    ],
+    "observability_read_slowest": [
+      "registry registry:observability_read_timings.description (prose)"
+    ],
+    "observability_read_timings": [
+      "registry registry:observability_clear_trace.description (prose)",
+      "registry registry:observability_read_slowest.description (prose)"
+    ],
+    "observability_run_self_test": [
+      "registry registry:system_read_server_logs.description (prose)"
     ],
     "pages_move_region": [
       "registry registry:pages_write_region.description (prose)"
     ],
     "pages_read_html": [
-      "registry registry:fetch_published_page.description (prose)",
+      "guide content/agent-plugins/tovu-theme/skills/tovu-theme/SKILL.md (prose)",
+      "registry registry:content_read.content_post.description (prose)",
       "registry registry:pages_move_region.description (prose)",
       "registry registry:pages_move_region.inputSchema.expectedVersion (prose)",
       "registry registry:pages_move_region.inputSchema.regionId (prose)",
@@ -1196,166 +1820,234 @@
       "registry registry:pages_write_html.inputSchema.expectedVersion (prose)",
       "registry registry:pages_write_region.description (prose)",
       "registry registry:pages_write_region.inputSchema.expectedVersion (prose)",
-      "registry registry:pages_write_region.inputSchema.regionId (prose)",
-      "registry registry:site_get_profile.description (prose)"
+      "registry registry:pages_write_region.inputSchema.regionId (prose)"
     ],
     "pages_write_html": [
       "guide content/agent-plugins/tovu-theme/skills/tovu-theme/SKILL.md (prose)",
-      "registry registry:pages_move_region.description (prose)",
-      "registry registry:pages_read_html.description (prose)",
+      "registry registry:content_post_update.description (prose)",
       "registry registry:pages_write_region.description (prose)"
     ],
     "pages_write_region": [
+      "registry registry:content_post_update.description (prose)",
       "registry registry:media_update_metadata.description (prose)",
       "registry registry:pages_move_region.description (prose)",
-      "registry registry:pages_read_html.description (prose)",
       "registry registry:pages_write_html.description (prose)",
-      "registry registry:widgets_insert_embed.inputSchema.hostEntryId (prose)",
       "registry registry:widgets_remove_embed.inputSchema.hostEntryId (prose)",
       "registry registry:widgets_reorder_embeds.inputSchema.hostEntryId (prose)"
     ],
     "plugin_source_create": [
-      "registry registry:plugin_source_create.description (prose)",
-      "registry registry:plugin_source_delete.description (prose)",
-      "registry registry:plugin_source_edit.description (prose)",
       "registry registry:plugin_source_list.description (prose)",
       "registry registry:plugin_source_open.description (prose)",
-      "registry registry:plugin_source_read.description (prose)",
-      "registry registry:plugin_source_rollback.description (prose)",
-      "registry registry:plugin_source_seal.description (prose)",
-      "registry registry:plugin_source_write.description (prose)",
       "registry registry:plugins_install.description (prose)",
       "registry registry:plugins_set_enabled.description (prose)"
     ],
-    "plugin_source_open": [
-      "registry registry:plugin_source_create.description (prose)",
-      "registry registry:plugin_source_delete.description (prose)",
+    "plugin_source_delete": [
       "registry registry:plugin_source_edit.description (prose)",
       "registry registry:plugin_source_list.description (prose)",
-      "registry registry:plugin_source_open.description (prose)",
+      "registry registry:plugin_source_write.description (prose)"
+    ],
+    "plugin_source_edit": [
+      "registry registry:plugin_source_delete.description (prose)",
+      "registry registry:plugin_source_list.description (prose)",
       "registry registry:plugin_source_read.description (prose)",
-      "registry registry:plugin_source_rollback.description (prose)",
       "registry registry:plugin_source_seal.description (prose)",
       "registry registry:plugin_source_write.description (prose)"
     ],
+    "plugin_source_list": [
+      "registry registry:plugin_source_delete.description (prose)",
+      "registry registry:plugin_source_read.description (prose)"
+    ],
+    "plugin_source_open": [
+      "registry registry:plugin_source_create.description (prose)",
+      "registry registry:plugin_source_list.description (prose)",
+      "registry registry:plugins_install.description (prose)"
+    ],
+    "plugin_source_read": [
+      "registry registry:plugin_source_edit.description (prose)",
+      "registry registry:plugin_source_list.description (prose)"
+    ],
+    "plugin_source_rollback": [
+      "registry registry:plugin_source_seal.description (prose)"
+    ],
     "plugin_source_seal": [
+      "registry registry:plugin_source_read.description (prose)",
+      "registry registry:plugin_source_rollback.description (prose)",
+      "registry registry:plugin_source_write.description (prose)"
+    ],
+    "plugin_source_write": [
       "registry registry:plugin_source_create.description (prose)",
       "registry registry:plugin_source_delete.description (prose)",
       "registry registry:plugin_source_edit.description (prose)",
       "registry registry:plugin_source_list.description (prose)",
-      "registry registry:plugin_source_open.description (prose)",
       "registry registry:plugin_source_read.description (prose)",
-      "registry registry:plugin_source_rollback.description (prose)",
-      "registry registry:plugin_source_seal.description (prose)",
-      "registry registry:plugin_source_write.description (prose)",
-      "registry registry:plugins_set_enabled.description (prose)"
+      "registry registry:plugin_source_seal.description (prose)"
     ],
     "plugins_install": [
-      "guide apps/website/src/features/plugin-runtime/plugin-tool-messages.ts:70 (prose)"
+      "guide ../Jini/packages/plugins/src/runtime/plugin-tool-messages.ts:71 (prose)",
+      "registry registry:agent_plugins_install.description (prose)",
+      "registry registry:agent_plugins_update.description (prose)",
+      "registry registry:content_read.plugin.description (prose)",
+      "registry registry:plugin_source_create.description (prose)",
+      "registry registry:plugins_set_enabled.description (prose)",
+      "registry registry:plugins_uninstall.description (prose)",
+      "registry registry:skills_install.description (prose)",
+      "registry registry:theme_plan_bundle.inputSchema.pluginSources (prose)",
+      "registry registry:theme_set_active.inputSchema.pluginSources (prose)"
     ],
     "plugins_set_enabled": [
-      "guide apps/website/src/features/agent-plugins/host-tool-ports.ts:31 (prose)",
-      "guide apps/website/src/features/plugin-runtime/capability-card.ts:8 (prose)",
-      "guide apps/website/src/features/plugin-runtime/plugin-tool-messages.ts:39 (prose)",
-      "guide apps/website/src/features/plugin-runtime/plugin-tool-messages.ts:40 (prose)",
-      "guide apps/website/src/features/plugin-runtime/plugin-tool-messages.ts:68 (prose)",
+      "guide ../Jini/packages/plugins/src/runtime/capability-card.ts:10 (prose)",
+      "guide ../Jini/packages/plugins/src/runtime/plugin-tool-messages.ts:40 (prose)",
+      "guide ../Jini/packages/plugins/src/runtime/plugin-tool-messages.ts:41 (prose)",
+      "guide ../Jini/packages/plugins/src/runtime/plugin-tool-messages.ts:69 (prose)",
+      "guide apps/website/src/features/agent-plugins/host-tool-ports.ts:33 (prose)",
+      "registry registry:agent_plugin_connect.description (prose)",
       "registry registry:agent_plugins_customize.description (prose)",
       "registry registry:agent_plugins_install.description (prose)",
+      "registry registry:content_read.plugin.description (prose)",
       "registry registry:fs_list_files.inputSchema.root (prose)",
       "registry registry:fs_read_file.inputSchema.root (prose)",
       "registry registry:mail_list_providers.description (prose)",
-      "registry registry:plugin_source_create.description (prose)",
-      "registry registry:plugin_source_delete.description (prose)",
-      "registry registry:plugin_source_edit.description (prose)",
-      "registry registry:plugin_source_list.description (prose)",
-      "registry registry:plugin_source_open.description (prose)",
-      "registry registry:plugin_source_read.description (prose)",
       "registry registry:plugin_source_rollback.description (prose)",
       "registry registry:plugin_source_seal.description (prose)",
-      "registry registry:plugin_source_write.description (prose)",
       "registry registry:plugins_install.description (prose)",
       "registry registry:plugins_uninstall.description (prose)",
       "registry registry:plugins_uninstall.inputSchema.family (prose)",
       "registry registry:search_agent_plugin_local.description (prose)"
     ],
     "plugins_uninstall": [
-      "guide apps/website/src/features/plugin-runtime/plugin-tool-messages.ts:59 (prose)",
-      "registry registry:plugin_source_delete.description (prose)"
+      "guide ../Jini/packages/plugins/src/runtime/plugin-tool-messages.ts:60 (prose)",
+      "registry registry:content_read.plugin.description (prose)",
+      "registry registry:plugin_source_delete.description (prose)",
+      "registry registry:plugin_source_rollback.description (prose)",
+      "registry registry:plugins_set_enabled.description (prose)"
     ],
     "project_key_use": [
       "guide content/agent-plugins/how-tovu-works/skills/build-agent-plugin/SKILL.md (prose)",
-      "registry registry:provider_status.description (prose)"
+      "registry registry:project_keys_list.description (prose)",
+      "registry registry:provider_status.description (prose)",
+      "registry registry:site_restart.description (prose)"
+    ],
+    "project_keys_list": [
+      "registry registry:project_key_use.description (prose)",
+      "registry registry:site_restart.description (prose)"
     ],
     "provider_status": [
       "registry registry:credential_save.description (prose)"
     ],
+    "publish_backstop_get_run": [
+      "registry registry:publish_backstop_undo.description (prose)"
+    ],
+    "publish_backstop_plan": [
+      "registry registry:publish_backstop_send.description (prose)"
+    ],
+    "publish_backstop_send": [
+      "registry registry:publish_backstop_plan.description (prose)"
+    ],
     "publish_content_connect": [
-      "registry registry:publish_content_disconnect.description (prose)"
+      "registry registry:publish_content_create_peer.description (prose)",
+      "registry registry:publish_content_disconnect.description (prose)",
+      "registry registry:publish_content_status.description (prose)"
+    ],
+    "publish_content_disconnect": [
+      "registry registry:publish_content_delete_peer.description (prose)"
     ],
     "publish_content_execute_pull": [
       "registry registry:publish_content_plan_pull.description (prose)"
     ],
+    "publish_content_list_peers": [
+      "registry registry:publish_backstop_plan.description (prose)",
+      "registry registry:publish_content_delete_peer.inputSchema.peerId (prose)",
+      "registry registry:publish_content_rename_peer.inputSchema.peerId (prose)",
+      "registry registry:publish_content_rotate_peer_key.description (prose)",
+      "registry registry:publish_content_rotate_peer_key.inputSchema.peerId (prose)"
+    ],
     "publish_content_plan_pull": [
-      "registry registry:publish_content_execute_pull.description (prose)"
+      "registry registry:publish_content_execute_pull.description (prose)",
+      "registry registry:publish_content_execute_pull.inputSchema.bundleId (prose)",
+      "registry registry:publish_content_publish.description (prose)"
     ],
     "publish_content_publish": [
-      "guide apps/website/src/server/inbound/assistant/assistant-system-overlay.ts:193 (prose)",
-      "guide apps/website/src/server/inbound/assistant/assistant-system-overlay.ts:195 (prose)",
-      "registry registry:publish_content_execute_pull.description (prose)",
+      "guide content/agent-plugins/how-tovu-works/skills/how-tovu-works/SKILL.md (prose)",
+      "registry registry:publish_content_connect.description (prose)",
       "registry registry:publish_content_plan_pull.description (prose)"
     ],
     "publish_content_status": [
-      "registry registry:publish_content_connect.description (prose)"
+      "guide content/agent-plugins/how-tovu-works/skills/how-tovu-works/SKILL.md (prose)",
+      "registry registry:publish_backstop_gaps.description (prose)",
+      "registry registry:publish_content_publish.description (prose)"
     ],
     "query": [
       "guide ../Jini/packages/mcp/src/server/tool-result-pages.ts:63 (prose)",
       "guide ../Jini/packages/mcp/src/server/tool-result-pages.ts:70 (prose)",
       "guide ../Jini/packages/mcp/src/server/tool-result-pages.ts:90 (prose)",
-      "guide apps/website/src/server/inbound/assistant/assistant-system-overlay.ts:207 (prose)",
       "guide content/agent-plugins/tovu-theme/skills/tovu-theme/SKILL.md (prose)",
+      "registry registry:analytics_list_recent_hits.description (prose)",
       "registry registry:assistant_admin_screen_link.description (prose)",
+      "registry registry:assistant_chats_list.description (prose)",
+      "registry registry:assistant_get_key_status.description (prose)",
       "registry registry:content_post_search.description (prose)",
       "registry registry:content_post_search.inputSchema.items (prose)",
       "registry registry:content_post_search.inputSchema.query (prose)",
       "registry registry:content_read.content_post.description (prose)",
       "registry registry:content_read.content_post.inputSchema.query (prose)",
+      "registry registry:content_read.plugin.description (prose)",
+      "registry registry:content_read.webhook_subscription.description (prose)",
+      "registry registry:domain_lookup_dns.description (prose)",
+      "registry registry:domain_lookup_dns.inputSchema.types (prose)",
+      "registry registry:integrations_list_events.description (prose)",
+      "registry registry:mail_list_activity.description (prose)",
+      "registry registry:mail_list_suppressions.description (prose)",
       "registry registry:search_agent_plugin_local.description (prose)",
       "registry registry:search_components.description (prose)",
       "registry registry:search_components.inputSchema.items (prose)",
       "registry registry:site_guide.description (prose)",
-      "registry registry:site_guide.inputSchema.topic (prose)"
+      "registry registry:site_guide.inputSchema.topic (prose)",
+      "registry registry:webhooks_get_deliveries.description (prose)"
+    ],
+    "recovery_get_status": [
+      "registry registry:backup_get_capabilities.description (prose)",
+      "registry registry:content_read.database_pending_migration.description (prose)"
     ],
     "redirects_create": [
       "registry registry:content_read.redirect.inputSchema.id (prose)",
       "registry registry:redirects_get_hits.inputSchema.id (prose)",
       "registry registry:redirects_import.description (prose)",
-      "registry registry:redirects_import.inputSchema.rules (prose)",
       "registry registry:redirects_tombstone.inputSchema.id (prose)",
       "registry registry:redirects_update.description (prose)",
       "registry registry:redirects_update.inputSchema.id (prose)"
     ],
+    "redirects_get_hits": [
+      "registry registry:content_read.redirect.description (prose)"
+    ],
+    "redirects_import": [
+      "registry registry:redirects_create.description (prose)"
+    ],
     "redirects_tombstone": [
-      "registry registry:content_read.redirect.description (prose)",
+      "registry registry:redirects_update.description (prose)",
       "registry registry:redirects_update.inputSchema.status (prose)"
     ],
     "redirects_update": [
+      "registry registry:redirects_create.description (prose)",
+      "registry registry:redirects_import.description (prose)",
       "registry registry:redirects_tombstone.description (prose)"
     ],
     "search_agent_plugin_local": [
-      "guide apps/website/src/features/plugin-runtime/capability-card.ts:8 (prose)",
-      "guide apps/website/src/features/plugin-runtime/plugin-tool-messages.ts:2 (prose)",
-      "guide apps/website/src/features/plugin-runtime/plugin-tool-messages.ts:3 (prose)",
+      "guide ../Jini/packages/plugins/src/runtime/capability-card.ts:10 (prose)",
+      "guide ../Jini/packages/plugins/src/runtime/plugin-tool-messages.ts:4 (prose)",
       "registry registry:agent_plugin_connect.description (prose)",
       "registry registry:agent_plugin_connect.inputSchema.pluginId (prose)",
+      "registry registry:agent_plugin_write_note.description (prose)",
+      "registry registry:content_read.plugin.description (prose)",
       "registry registry:mail_list_providers.description (prose)",
       "registry registry:plugins_set_enabled.description (prose)",
       "registry registry:plugins_set_enabled.inputSchema.family (prose)",
       "registry registry:plugins_set_enabled.inputSchema.pluginId (prose)",
+      "registry registry:plugins_uninstall.description (prose)",
       "registry registry:plugins_uninstall.inputSchema.family (prose)",
       "registry registry:plugins_uninstall.inputSchema.pluginId (prose)"
     ],
     "search_components": [
-      "guide apps/website/src/server/inbound/assistant/assistant-system-overlay.ts:257 (prose)",
+      "guide content/agent-plugins/how-tovu-works/skills/how-tovu-works/SKILL.md (prose)",
       "mcp-local ../Jini/packages/mcp/src/server/tools/component-catalog-tools.ts:70 (prose)",
       "mcp-local ../Jini/packages/mcp/src/server/tools/component-catalog-tools.ts:75 (prose)",
       "registry registry:assistant_render_ui.description (prose)",
@@ -1364,62 +2056,123 @@
     ],
     "search_tools": [
       "guide ../Jini/packages/daemon/src/core/read-only-tools.ts:49 (prose)",
-      "guide apps/website/src/server/inbound/assistant/assistant-system-overlay.ts:167 (prose)",
-      "guide apps/website/src/server/inbound/assistant/assistant-system-overlay.ts:170 (prose)",
-      "guide apps/website/src/server/inbound/assistant/assistant-system-overlay.ts:207 (prose)",
-      "guide apps/website/src/server/inbound/assistant/assistant-system-overlay.ts:240 (prose)",
-      "guide apps/website/src/server/inbound/assistant/assistant-system-overlay.ts:259 (prose)",
-      "guide apps/website/src/server/inbound/assistant/assistant-system-overlay.ts:271 (prose)",
-      "guide apps/website/src/server/inbound/assistant/assistant-system-overlay.ts:286 (prose)",
-      "guide apps/website/src/server/inbound/assistant/assistant-system-overlay.ts:86 (prose)",
-      "guide apps/website/src/server/inbound/assistant/assistant-system-overlay.ts:88 (prose)",
-      "guide apps/website/src/server/inbound/assistant/assistant-system-overlay.ts:89 (prose)",
-      "guide apps/website/src/server/inbound/assistant/assistant-system-overlay.ts:97 (prose)",
+      "guide apps/website/src/server/inbound/assistant/assistant-system-overlay.ts:62 (prose)",
+      "guide apps/website/src/server/inbound/assistant/assistant-system-overlay.ts:64 (prose)",
       "guide content/agent-plugins/how-tovu-works/skills/build-agent-plugin/SKILL.md (prose)",
       "guide content/agent-plugins/how-tovu-works/skills/how-tovu-works/SKILL.md (prose)",
       "guide content/agent-plugins/tovu-theme/skills/tovu-theme/SKILL.md (prose)",
-      "mcp-local ../Jini/packages/mcp/src/server/tools/tool-catalog-tools.ts:150 (prose)",
-      "mcp-local ../Jini/packages/mcp/src/server/tools/tool-catalog-tools.ts:155 (prose)",
+      "mcp-local ../Jini/packages/mcp/src/server/tools/tool-catalog-tools.ts:152 (prose)",
+      "mcp-local ../Jini/packages/mcp/src/server/tools/tool-catalog-tools.ts:157 (prose)",
       "registry registry:site_describe_capabilities.description (prose)",
       "registry registry:site_guide.description (prose)",
       "registry registry:skills_install.description (prose)"
     ],
+    "seo_analyze_entry": [
+      "registry registry:content_read.seo_entry_meta.description (prose)"
+    ],
+    "seo_set_entry_overrides": [
+      "registry registry:seo_set_settings.description (prose)"
+    ],
+    "seo_set_settings": [
+      "registry registry:seo_regenerate_sitemap.description (prose)",
+      "registry registry:seo_set_entry_overrides.description (prose)"
+    ],
+    "settings_clear_value": [
+      "registry registry:settings_get_effective.description (prose)",
+      "registry registry:settings_get_raw.description (prose)",
+      "registry registry:settings_reset.description (prose)",
+      "registry registry:settings_set_value.description (prose)"
+    ],
     "settings_get_effective": [
+      "registry registry:content_read.setting_definition.description (prose)",
+      "registry registry:settings_get_raw.description (prose)",
       "registry registry:settings_list_ui_locales.description (prose)",
-      "registry registry:settings_set_ui_preference.description (prose)"
+      "registry registry:settings_set_value.description (prose)"
+    ],
+    "settings_get_raw": [
+      "registry registry:content_read.setting_definition.description (prose)",
+      "registry registry:settings_get_effective.description (prose)"
     ],
     "settings_set_ui_preference": [
-      "registry registry:settings_list_ui_locales.description (prose)"
+      "registry registry:settings_list_ui_locales.description (prose)",
+      "registry registry:settings_set_value.description (prose)"
     ],
     "settings_set_value": [
-      "registry registry:settings_clear_value.description (prose)"
+      "registry registry:assistant_get_subagents_status.description (prose)",
+      "registry registry:settings_clear_value.description (prose)",
+      "registry registry:settings_set_ui_preference.description (prose)",
+      "registry registry:settings_write_definition.description (prose)"
+    ],
+    "settings.local_access.get": [
+      "guide content/agent-plugins/how-tovu-works/skills/how-tovu-works/SKILL.md (gateway)"
+    ],
+    "settings.local_access.set": [
+      "guide content/agent-plugins/how-tovu-works/skills/how-tovu-works/SKILL.md (gateway)"
     ],
     "site_backup_plan": [
       "registry registry:backup_get_capabilities.description (prose)",
       "registry registry:site_backup_push.description (prose)",
-      "registry registry:site_backup_push.inputSchema.planId (prose)"
+      "registry registry:site_backup_push.inputSchema.planId (prose)",
+      "registry registry:site_export_static.description (prose)",
+      "registry registry:site_import_backup.description (prose)",
+      "registry registry:site_share_create.description (prose)"
     ],
     "site_backup_push": [
       "registry registry:backup_get_capabilities.description (prose)",
       "registry registry:site_backup_plan.description (prose)",
-      "registry registry:site_backup_push.description (prose)"
-    ],
-    "site_export_static": [
+      "registry registry:site_backup_push.description (prose)",
+      "registry registry:site_export_static.description (prose)",
+      "registry registry:site_import_backup.description (prose)",
       "registry registry:site_share_create.description (prose)"
     ],
+    "site_describe_capabilities": [
+      "registry registry:site_get_profile.description (prose)"
+    ],
+    "site_export_static": [
+      "guide content/agent-plugins/how-tovu-works/skills/how-tovu-works/SKILL.md (prose)",
+      "registry registry:site_backup_plan.description (prose)",
+      "registry registry:site_backup_push.description (prose)",
+      "registry registry:site_share_create.description (prose)",
+      "registry registry:site_share_list.description (prose)",
+      "registry registry:site_share_revoke.description (prose)"
+    ],
     "site_get_profile": [
-      "guide content/agent-plugins/tovu-theme/skills/tovu-theme/SKILL.md (prose)",
-      "registry registry:site_describe_capabilities.description (prose)"
+      "guide content/agent-plugins/tovu-theme/skills/tovu-theme/SKILL.md (prose)"
     ],
     "site_guide": [
       "guide content/agent-plugins/how-tovu-works/skills/how-tovu-works/SKILL.md (call)",
-      "guide content/agent-plugins/how-tovu-works/skills/how-tovu-works/SKILL.md (prose)",
       "guide content/agent-plugins/how-tovu-works/tovu-site-guide.json (prose)",
       "mcp-local ../Jini/packages/mcp/src/server/run-tool-host.ts:16 (prose)",
       "registry registry:site_guide.inputSchema.topic (prose)"
     ],
-    "site_share_list": [
+    "site_import_backup": [
+      "registry registry:site_import_list.description (prose)"
+    ],
+    "site_import_list": [
+      "registry registry:site_import_backup.description (prose)",
+      "registry registry:site_share_list.description (prose)"
+    ],
+    "site_restart": [
+      "registry registry:project_key_use.description (prose)"
+    ],
+    "site_share_create": [
+      "registry registry:site_backup_plan.description (prose)",
+      "registry registry:site_backup_push.description (prose)",
+      "registry registry:site_export_static.description (prose)",
+      "registry registry:site_import_backup.description (prose)",
+      "registry registry:site_share_list.description (prose)",
       "registry registry:site_share_revoke.description (prose)"
+    ],
+    "site_share_list": [
+      "registry registry:site_export_static.description (prose)",
+      "registry registry:site_import_list.description (prose)",
+      "registry registry:site_share_create.description (prose)",
+      "registry registry:site_share_revoke.description (prose)"
+    ],
+    "site_share_revoke": [
+      "registry registry:site_export_static.description (prose)",
+      "registry registry:site_share_create.description (prose)",
+      "registry registry:site_share_list.description (prose)"
     ],
     "sites_duplicate_site": [
       "registry registry:content_read.site.description (prose)",
@@ -1428,15 +2181,20 @@
     "sites_switch_site": [
       "registry registry:sites_create_site.description (prose)"
     ],
+    "skills_list": [
+      "registry registry:skills_set_enabled.description (prose)"
+    ],
     "source_control_execute_commit": [
       "registry registry:site_backup_plan.description (prose)",
       "registry registry:source_control_get_capabilities.description (prose)"
     ],
     "source_control_get_capabilities": [
+      "guide content/agent-plugins/how-tovu-works/skills/how-tovu-works/SKILL.md (prose)",
       "registry registry:backup_get_capabilities.description (prose)",
       "registry registry:credential_save.description (prose)",
       "registry registry:site_backup_plan.description (prose)",
       "registry registry:site_backup_plan.inputSchema.credential (prose)",
+      "registry registry:source_control_execute_commit.description (prose)",
       "registry registry:source_control_execute_commit.inputSchema.provider (prose)"
     ],
     "start_run": [
@@ -1447,28 +2205,51 @@
       "mcp-local ../Jini/packages/mcp/src/server/tools/run-tools.ts:89 (prose)"
     ],
     "system_get_mail_status": [
+      "registry registry:mail_get_feedback_setup.description (prose)",
+      "registry registry:mail_get_readiness.description (prose)",
+      "registry registry:mail_list_activity.description (prose)",
+      "registry registry:mail_list_providers.description (prose)",
+      "registry registry:mail_send_test.description (prose)",
       "registry registry:mail_set_provider.description (prose)",
       "registry registry:mail_set_provider.inputSchema.providerId (prose)",
       "registry registry:members_request_magic_link.description (prose)"
     ],
+    "system_read_server_logs": [
+      "registry registry:observability_read_timings.description (prose)",
+      "registry registry:observability_run_self_test.description (prose)",
+      "registry registry:system_restart_assistant_daemon.description (prose)"
+    ],
     "taxonomy_assign_terms": [
-      "registry registry:taxonomy_get_assigned_terms.description (prose)",
       "registry registry:taxonomy_unassign_terms.description (prose)"
     ],
     "taxonomy_create_taxonomy": [
       "registry registry:taxonomy_create_term.inputSchema.taxonomyId (prose)"
     ],
     "taxonomy_create_term": [
-      "registry registry:taxonomy_rename_term.inputSchema.termId (prose)"
+      "registry registry:content_read.term.inputSchema.id (prose)",
+      "registry registry:taxonomy_create_taxonomy.description (prose)",
+      "registry registry:taxonomy_rename_term.inputSchema.termId (prose)",
+      "registry registry:taxonomy_set_term_assignments.description (prose)"
     ],
     "taxonomy_execute_merge_term": [
       "registry registry:taxonomy_plan_merge_term.description (prose)"
     ],
+    "taxonomy_get_assigned_terms": [
+      "registry registry:content_read.taxonomy.description (prose)",
+      "registry registry:taxonomy_set_term_assignments.description (prose)",
+      "registry registry:taxonomy_unassign_terms.description (prose)"
+    ],
     "taxonomy_plan_merge_term": [
       "registry registry:taxonomy_execute_merge_term.description (prose)"
     ],
+    "taxonomy_set_term_assignments": [
+      "registry registry:taxonomy_create_term.description (prose)"
+    ],
     "taxonomy_unassign_terms": [
       "registry registry:taxonomy_assign_terms.description (prose)"
+    ],
+    "theme_check_held_back": [
+      "registry registry:theme_restore_held_back.description (prose)"
     ],
     "theme_copy_file": [
       "registry registry:theme_reset_file.description (prose)"
@@ -1479,6 +2260,7 @@
     ],
     "theme_edit_file": [
       "guide content/agent-plugins/tovu-theme/skills/tovu-theme/SKILL.md (prose)",
+      "guide content/agent-plugins/tovu-theme/skills/tovu-theme/references/template-recovery.md (prose)",
       "registry registry:agent_plugins_customize.description (prose)",
       "registry registry:theme_copy_file.description (prose)",
       "registry registry:theme_duplicate.description (prose)",
@@ -1509,10 +2291,14 @@
       "registry registry:theme_trash_file.inputSchema.path (prose)",
       "registry registry:theme_write_file.inputSchema.path (prose)"
     ],
-    "theme_read_file": [
-      "guide apps/website/src/server/inbound/assistant/assistant-system-overlay.ts:167 (prose)",
-      "guide apps/website/src/server/inbound/assistant/assistant-system-overlay.ts:170 (prose)",
+    "theme_plan_bundle": [
       "guide content/agent-plugins/tovu-theme/skills/tovu-theme/SKILL.md (prose)",
+      "registry registry:theme_set_active.description (prose)",
+      "registry registry:theme_set_active.inputSchema.planId (prose)"
+    ],
+    "theme_read_file": [
+      "guide content/agent-plugins/tovu-theme/skills/tovu-theme/SKILL.md (prose)",
+      "guide content/agent-plugins/tovu-theme/skills/tovu-theme/references/template-recovery.md (prose)",
       "registry registry:theme_edit_file.description (prose)",
       "registry registry:theme_edit_file.inputSchema.oldString (prose)",
       "registry registry:theme_import_file_from_url.description (prose)",
@@ -1528,7 +2314,16 @@
       "guide content/agent-plugins/tovu-theme/skills/tovu-theme/SKILL.md (prose)",
       "registry registry:theme_write_file.description (prose)"
     ],
+    "theme_reset_file": [
+      "guide content/agent-plugins/tovu-theme/skills/tovu-theme/references/template-recovery.md (prose)",
+      "registry registry:theme_restore_original_release.description (prose)",
+      "registry registry:theme_save_original.description (prose)"
+    ],
+    "theme_restore_held_back": [
+      "registry registry:theme_check_held_back.description (prose)"
+    ],
     "theme_restore_trashed_file": [
+      "guide content/agent-plugins/tovu-theme/skills/tovu-theme/references/template-recovery.md (prose)",
       "registry registry:theme_edit_file.description (prose)",
       "registry registry:theme_import_file_from_url.description (prose)",
       "registry registry:theme_import_local_file.description (prose)",
@@ -1540,6 +2335,7 @@
     "theme_set_active": [
       "guide content/agent-plugins/tovu-theme/skills/tovu-theme/SKILL.md (prose)",
       "registry registry:theme_duplicate.description (prose)",
+      "registry registry:theme_plan_bundle.description (prose)",
       "registry registry:theme_trash.description (prose)"
     ],
     "theme_set_page_published": [
@@ -1556,6 +2352,7 @@
     "theme_write_file": [
       "guide content/agent-plugins/tovu-theme/skills/tovu-theme/SKILL.md (prose)",
       "guide content/agent-plugins/tovu-theme/skills/tovu-theme/references/kuinetic-worked-example.md (prose)",
+      "guide content/agent-plugins/tovu-theme/skills/tovu-theme/references/template-recovery.md (prose)",
       "registry registry:theme_copy_file.description (prose)",
       "registry registry:theme_duplicate.description (prose)",
       "registry registry:theme_edit_file.description (prose)",
@@ -1568,56 +2365,77 @@
     ],
     "trash_item": [
       "registry registry:content_read.menu.description (prose)",
-      "registry registry:forms_list_submissions.description (prose)",
       "registry registry:menus_create_menu.description (prose)",
-      "registry registry:menus_update_menu_tree.description (prose)"
+      "registry registry:menus_update_menu_tree.description (prose)",
+      "registry registry:trash_list_items.description (prose)"
     ],
     "trash_list_items": [
+      "registry registry:change_sets_list.description (prose)",
+      "registry registry:trash_item.description (prose)",
       "registry registry:trash_list_items.inputSchema.entityTypes.items (prose)",
+      "registry registry:trash_restore_item.description (prose)",
       "registry registry:trash_restore_item.inputSchema.entityId (prose)",
       "registry registry:trash_restore_item.inputSchema.entityType (prose)"
     ],
     "trash_restore_item": [
-      "registry registry:change_sets_list.description (prose)",
+      "registry registry:change_sets_revert.description (prose)",
       "registry registry:content_post_delete.description (prose)",
       "registry registry:members_delete.description (prose)",
+      "registry registry:members_enable.description (prose)",
       "registry registry:theme_trash.description (prose)",
-      "registry registry:trash_item.description (prose)",
       "registry registry:trash_list_items.description (prose)"
     ],
     "visitor_tool_configure": [
       "registry registry:visitor_tool_delete.description (prose)",
-      "registry registry:visitor_tool_save.description (prose)"
+      "registry registry:visitor_tool_save.description (prose)",
+      "registry registry:visitor_tools_list.description (prose)"
     ],
     "visitor_tools_list": [
       "registry registry:visitor_tool_configure.description (prose)"
     ],
     "wait_for": [
-      "guide apps/website/src/server/inbound/assistant/assistant-system-overlay.ts:174 (call)",
-      "guide apps/website/src/server/inbound/assistant/assistant-system-overlay.ts:174 (prose)",
-      "guide apps/website/src/server/inbound/assistant/assistant-system-overlay.ts:179 (call)",
-      "guide apps/website/src/server/inbound/assistant/assistant-system-overlay.ts:181 (prose)",
+      "guide content/agent-plugins/how-tovu-works/skills/how-tovu-works/SKILL.md (prose)",
       "mcp-local ../Jini/packages/mcp/src/server/run-tool-host.ts:16 (call)"
     ],
     "web_fetch_page": [
-      "guide apps/website/src/server/inbound/assistant/assistant-system-overlay.ts:226 (prose)",
+      "guide content/agent-plugins/how-tovu-works/skills/how-tovu-works/SKILL.md (prose)",
       "guide content/agent-plugins/tovu-theme/skills/tovu-theme/SKILL.md (prose)",
       "registry registry:theme_import_file_from_url.description (prose)",
       "registry registry:web_screenshot_page.description (prose)"
     ],
     "web_screenshot_page": [
-      "guide apps/website/src/server/inbound/assistant/assistant-runtime-guidance.ts:42 (prose)",
-      "guide apps/website/src/server/inbound/assistant/assistant-runtime-guidance.ts:45 (prose)",
-      "guide apps/website/src/server/inbound/assistant/assistant-system-overlay.ts:226 (prose)",
-      "guide apps/website/src/server/inbound/assistant/assistant-system-overlay.ts:227 (prose)",
-      "guide content/agent-plugins/tovu-theme/skills/tovu-theme/SKILL.md (prose)"
+      "guide apps/website/src/server/inbound/assistant/assistant-runtime-guidance.ts:40 (prose)",
+      "guide apps/website/src/server/inbound/assistant/assistant-runtime-guidance.ts:43 (prose)",
+      "guide content/agent-plugins/how-tovu-works/skills/how-tovu-works/SKILL.md (prose)",
+      "guide content/agent-plugins/tovu-theme/skills/tovu-theme/SKILL.md (prose)",
+      "registry registry:system_read_server_logs.description (prose)"
     ],
     "webhooks_create_subscription": [
+      "registry registry:content_read.webhook_subscription.description (prose)",
+      "registry registry:webhooks_get_deliveries.description (prose)",
       "registry registry:webhooks_get_deliveries.inputSchema.subscriptionId (prose)",
-      "registry registry:webhooks_pause_subscription.inputSchema.subscriptionId (prose)"
+      "registry registry:webhooks_pause_subscription.description (prose)",
+      "registry registry:webhooks_pause_subscription.inputSchema.subscriptionId (prose)",
+      "registry registry:webhooks_update_subscription.description (prose)"
+    ],
+    "webhooks_get_deliveries": [
+      "registry registry:content_read.webhook_subscription.description (prose)"
+    ],
+    "webhooks_pause_subscription": [
+      "registry registry:content_read.webhook_subscription.description (prose)",
+      "registry registry:webhooks_create_subscription.description (prose)",
+      "registry registry:webhooks_get_deliveries.description (prose)",
+      "registry registry:webhooks_update_subscription.description (prose)"
+    ],
+    "webhooks_update_subscription": [
+      "registry registry:content_read.webhook_subscription.description (prose)",
+      "registry registry:webhooks_create_subscription.description (prose)",
+      "registry registry:webhooks_get_deliveries.description (prose)",
+      "registry registry:webhooks_pause_subscription.description (prose)"
     ],
     "widgets_create_instance": [
       "guide content/agent-plugins/how-tovu-works/tovu-site-guide.json (prose)",
+      "registry registry:content_read.widget_instance.description (prose)",
       "registry registry:content_read.widget_instance.inputSchema.id (prose)",
       "registry registry:forms_create_definition.description (prose)",
       "registry registry:widgets_insert_embed.inputSchema.widgetEntryId (prose)",
@@ -1632,18 +2450,55 @@
       "registry registry:content_post_update.inputSchema.bodyJson.$defs.blockNode[11].attrs.placementId (prose)",
       "registry registry:forms_create_definition.description (prose)",
       "registry registry:widgets_create_instance.description (prose)",
-      "registry registry:widgets_remove_embed.inputSchema.placementId (prose)"
+      "registry registry:widgets_remove_embed.inputSchema.placementId (prose)",
+      "registry registry:widgets_reorder_embeds.description (prose)"
+    ],
+    "widgets_remove_embed": [
+      "registry registry:widgets_reorder_embeds.description (prose)",
+      "registry registry:widgets_trash_instance.description (prose)"
     ],
     "widgets_set_region_placements": [
-      "registry registry:content_read.widget_region.description (prose)",
-      "registry registry:widgets_create_instance.description (prose)"
+      "registry registry:widgets_bind_region.description (prose)",
+      "registry registry:widgets_create_instance.description (prose)",
+      "registry registry:widgets_update_instance.description (prose)"
+    ],
+    "widgets_trash_instance": [
+      "registry registry:widgets_remove_embed.description (prose)"
+    ],
+    "workspace_update": [
+      "registry registry:content_read.workspace.description (prose)"
     ]
   },
-  "gatewayForm": {},
+  "gatewayForm": {
+    "content_read.content_post": [
+      "guide content/agent-plugins/how-tovu-works/skills/how-tovu-works/SKILL.md (gateway)",
+      "guide content/agent-plugins/tovu-theme/skills/tovu-theme/SKILL.md (gateway)"
+    ],
+    "content_read.custom_credential": [
+      "guide content/agent-plugins/how-tovu-works/skills/how-tovu-works/SKILL.md (gateway)"
+    ],
+    "content_read.database_pending_migration": [
+      "guide content/agent-plugins/how-tovu-works/skills/database-health/SKILL.md (gateway)"
+    ],
+    "content_read.media_asset": [
+      "guide content/agent-plugins/how-tovu-works/tovu-site-guide.json (gateway)",
+      "guide content/agent-plugins/tovu-theme/skills/tovu-theme/SKILL.md (gateway)"
+    ],
+    "content_read.menu": [
+      "guide content/agent-plugins/tovu-theme/skills/tovu-theme/SKILL.md (gateway)"
+    ],
+    "content_read.theme": [
+      "guide content/agent-plugins/tovu-theme/skills/tovu-theme/SKILL.md (gateway)"
+    ],
+    "settings.local_access.get": [
+      "guide content/agent-plugins/how-tovu-works/skills/how-tovu-works/SKILL.md (gateway)"
+    ],
+    "settings.local_access.set": [
+      "guide content/agent-plugins/how-tovu-works/skills/how-tovu-works/SKILL.md (gateway)"
+    ]
+  },
   "unknownCalls": [
-    "agent_plugin_<id>  registry registry:plugins_set_enabled.inputSchema.enabled",
-    "agent_plugin_ui_ux_design  guide content/agent-plugins/tovu-theme/skills/tovu-theme/SKILL.md",
-    "agent_plugin_site_import  guide content/agent-plugins/tovu-theme/skills/tovu-theme/SKILL.md"
+    "agent_plugin_<id>  registry registry:plugins_set_enabled.inputSchema.enabled"
   ],
   "candidates": {
     "unclassified": [
@@ -1660,13 +2515,6 @@
         ]
       },
       {
-        "path": "apps/website/src/assistant/component-catalog-tool.ts",
-        "ids": [
-          "describe_component",
-          "search_components"
-        ]
-      },
-      {
         "path": "apps/website/src/assistant/content-target-inputs.ts",
         "ids": [
           "content_post_preview",
@@ -1678,20 +2526,26 @@
         "path": "apps/website/src/assistant/credential-guidance.ts",
         "ids": [
           "assistant_ask_choice",
-          "content_read.custom_credential",
-          "media_list_providers",
-          "source_control_get_capabilities",
-          "deployment_get_static_publish_capabilities",
-          "credential_save",
-          "agent_plugin_connect",
-          "external_mcp_save",
-          "deployment_ops_set_secret"
+          "credential_save"
+        ]
+      },
+      {
+        "path": "apps/website/src/assistant/frontend-control-capabilities.ts",
+        "ids": [
+          "site_share_create"
         ]
       },
       {
         "path": "apps/website/src/assistant/lost-frontend-binding.ts",
         "ids": [
           "publish_content_publish"
+        ]
+      },
+      {
+        "path": "apps/website/src/assistant/media-description-guidance.ts",
+        "ids": [
+          "media_view_image",
+          "media_update_metadata"
         ]
       },
       {
@@ -1715,20 +2569,19 @@
         ]
       },
       {
-        "path": "apps/website/src/assistant/site-guide-pointer.ts",
-        "ids": [
-          "site_guide",
-          "fs_list_files",
-          "theme_list_files",
-          "theme_read_file",
-          "media_import_local_file",
-          "media_import_from_url"
-        ]
-      },
-      {
         "path": "apps/website/src/assistant/tool-registrations.ts",
         "ids": [
           "sites_switch_site"
+        ]
+      },
+      {
+        "path": "apps/website/src/contracts/core/page-html.ts",
+        "ids": [
+          "content_read.form_definition",
+          "forms_create_definition",
+          "pages_read_html",
+          "fs_read_file",
+          "content_read.plugin"
         ]
       },
       {
@@ -1739,18 +2592,18 @@
         ]
       },
       {
-        "path": "apps/website/src/features/agent-plugins/connect-sign-in-wait.ts",
-        "ids": [
-          "agent_plugin_connect"
-        ]
-      },
-      {
-        "path": "apps/website/src/features/agent-plugins/connect-tool.ts",
+        "path": "apps/website/src/features/agent-plugins/connect-bindings.ts",
         "ids": [
           "search_agent_plugin_local",
           "credential_save",
           "agent_plugin_connect",
           "plugins_set_enabled"
+        ]
+      },
+      {
+        "path": "apps/website/src/features/agent-plugins/connect-sign-in-wait.ts",
+        "ids": [
+          "agent_plugin_connect"
         ]
       },
       {
@@ -1775,8 +2628,8 @@
       {
         "path": "apps/website/src/features/agent-plugins/install-tool.ts",
         "ids": [
-          "agent_plugins_customize",
-          "plugins_set_enabled"
+          "plugins_set_enabled",
+          "agent_plugins_customize"
         ]
       },
       {
@@ -1786,39 +2639,24 @@
         ]
       },
       {
+        "path": "apps/website/src/features/agent-plugins/local-cli-skills.ts",
+        "ids": [
+          "search_agent_plugin_local"
+        ]
+      },
+      {
         "path": "apps/website/src/features/agent-plugins/provider-plugin-link.ts",
         "ids": [
           "plugins_set_enabled"
         ]
       },
       {
-        "path": "apps/website/src/features/agent-plugins/uninstall-tool.ts",
+        "path": "apps/website/src/features/change-sets/tool-registrations.ts",
         "ids": [
-          "plugins_uninstall"
-        ]
-      },
-      {
-        "path": "apps/website/src/features/analytics/tool-registrations.ts",
-        "ids": [
-          "analytics_list_recent_hits"
-        ]
-      },
-      {
-        "path": "apps/website/src/features/asset-transfer/copy-tool.ts",
-        "ids": [
-          "fs_write_files"
-        ]
-      },
-      {
-        "path": "apps/website/src/features/consent/tool-registrations.ts",
-        "ids": [
-          "consent_get_settings"
-        ]
-      },
-      {
-        "path": "apps/website/src/features/content-duplication/tool-registrations.ts",
-        "ids": [
-          "content_duplicate"
+          "trash_list_items",
+          "change_sets_revert",
+          "trash_restore_item",
+          "change_sets_list"
         ]
       },
       {
@@ -1842,7 +2680,7 @@
         ]
       },
       {
-        "path": "apps/website/src/features/custom-credentials/tool-registrations.ts",
+        "path": "apps/website/src/features/custom-credentials/tool-registrations.copy.ts",
         "ids": [
           "credential_save",
           "custom_credential_make_request",
@@ -1850,93 +2688,33 @@
         ]
       },
       {
-        "path": "apps/website/src/features/database/db-messages.ts",
-        "ids": [
-          "database_plan_migrate_forward"
-        ]
-      },
-      {
-        "path": "apps/website/src/features/database-transfer/destination-store.ts",
-        "ids": [
-          "database_transfer_set_destination"
-        ]
-      },
-      {
-        "path": "apps/website/src/features/database-transfer/transfer-messages.ts",
-        "ids": [
-          "database_transfer_plan",
-          "database_transfer_set_destination",
-          "database_transfer_run"
-        ]
-      },
-      {
-        "path": "apps/website/src/features/deployments/agent-tools.ts",
-        "ids": [
-          "deployment_get_dockerfile",
-          "deployment_get_export_status",
-          "deployment_execute_static_publish",
-          "deployment_trigger_export",
-          "deployment_set_dockerfile"
-        ]
-      },
-      {
-        "path": "apps/website/src/features/deployments/export-run.ts",
-        "ids": [
-          "deployment_get_export_status"
-        ]
-      },
-      {
         "path": "apps/website/src/features/deployments/publish-agent-tools.ts",
         "ids": [
           "deployment_get_static_publish_capabilities",
           "deployment_execute_static_publish",
-          "deployment_preview_static_publish",
-          "credential_save",
           "credential_copy_from_project",
+          "credential_save",
+          "deployment_diagnose_static_export",
+          "deployment_preview_static_publish",
           "deployment_get_static_publish_status"
         ]
       },
       {
-        "path": "apps/website/src/features/deployments/tool-registrations.ts",
+        "path": "apps/website/src/features/deployments/publish-credential-verify-tool.ts",
         "ids": [
-          "deployment_set_dockerfile",
-          "deployment_get_dockerfile"
+          "deployment_get_static_publish_capabilities"
         ]
       },
       {
-        "path": "apps/website/src/features/domain-dns/dns-tools.ts",
+        "path": "apps/website/src/features/deployments/publish-history-read.ts",
         "ids": [
-          "dns_verify",
-          "dns_instructions"
+          "deployment_ops_status"
         ]
       },
       {
-        "path": "packages/devops/src/dns/site/mail-dns-tools.ts",
-        "ids": [
-          "mail_dns_verify"
-        ]
-      },
-      {
-        "path": "apps/website/src/features/domain-dns/tools.ts",
-        "ids": [
-          "domain_check_dns"
-        ]
-      },
-      {
-        "path": "apps/website/src/features/email-templates/agent-tools.ts",
+        "path": "apps/website/src/features/email-templates/tool-registrations.ts",
         "ids": [
           "email_template_get"
-        ]
-      },
-      {
-        "path": "../Jini/packages/mcp/src/external/agent-tools.ts",
-        "ids": [
-          "content_read.external_mcp",
-          "external_mcp_oauth_connect",
-          "external_mcp_save",
-          "external_mcp_oauth_poll_device",
-          "external_mcp_probe_connection",
-          "external_mcp_get_admissions"
         ]
       },
       {
@@ -1946,27 +2724,11 @@
         ]
       },
       {
-        "path": "../Jini/packages/mcp/src/external/operations-tools.ts",
-        "ids": [
-          "external_mcp_test_connection",
-          "external_mcp_get_admissions",
-          "content_read.external_mcp",
-          "external_mcp_probe_connection",
-          "external_mcp_save"
-        ]
-      },
-      {
         "path": "apps/website/src/features/external-mcp/tool-registrations.ts",
         "ids": [
-          "external_mcp_save",
+          "external_mcp_probe_connection",
           "external_mcp_oauth_connect",
-          "external_mcp_oauth_poll_device"
-        ]
-      },
-      {
-        "path": "apps/website/src/features/fs-files/agent-tools.ts",
-        "ids": [
-          "fs_read_file"
+          "external_mcp_save"
         ]
       },
       {
@@ -1976,93 +2738,39 @@
         ]
       },
       {
-        "path": "apps/website/src/features/fs-files/tool-registrations.ts",
+        "path": "apps/website/src/features/identity/tool-registrations.ts",
         "ids": [
-          "fs_list_files",
-          "fs_read_file"
+          "identity_user_create",
+          "identity_policy_add_permission"
         ]
       },
       {
-        "path": "apps/website/src/features/identity/permission-list-tool.ts",
-        "ids": [
-          "content_read.identity_policy"
-        ]
-      },
-      {
-        "path": "apps/website/src/features/image-transform/tool.ts",
-        "ids": [
-          "fs_write_files"
-        ]
-      },
-      {
-        "path": "apps/website/src/features/mail-status/agent-tools.ts",
-        "ids": [
-          "mail_list_providers",
-          "system_get_mail_status",
-          "mail_configure_provider",
-          "mail_send_test",
-          "mail_set_provider"
-        ]
-      },
-      {
-        "path": "apps/website/src/features/mail-status/delivery-agent-tools.ts",
-        "ids": [
-          "mail_get_activity",
-          "mail_list_activity",
-          "mail_list_suppressions",
-          "credential_save"
-        ]
-      },
-      {
-        "path": "apps/website/src/features/mail-status/delivery-tool-registrations.ts",
-        "ids": [
-          "mail_list_activity"
-        ]
-      },
-      {
-        "path": "apps/website/src/features/mail-status/provider-agent-tools.ts",
-        "ids": [
-          "plugins_set_enabled",
-          "search_agent_plugin_local",
-          "mail_configure_provider",
-          "mail_set_provider",
-          "credential_save",
-          "mail_list_providers"
-        ]
-      },
-      {
-        "path": "apps/website/src/features/mail-status/provider-tool-registrations.ts",
-        "ids": [
-          "mail_list_providers",
-          "credential_save"
-        ]
-      },
-      {
-        "path": "apps/website/src/features/mail-status/tool-registrations.ts",
-        "ids": [
-          "system_get_mail_status"
-        ]
-      },
-      {
-        "path": "apps/website/src/features/media/library-save-attachment.ts",
-        "ids": [
-          "files_copy"
-        ]
-      },
-      {
-        "path": "apps/website/src/features/media/promote-chat-attachment.ts",
-        "ids": [
-          "media_upload_asset"
-        ]
-      },
-      {
-        "path": "apps/website/src/features/media/view-video-tool.ts",
+        "path": "apps/website/src/features/media/captions-tool.ts",
         "ids": [
           "content_read.media_asset"
         ]
       },
       {
-        "path": "apps/website/src/features/media-generation/providers-tools.ts",
+        "path": "apps/website/src/features/media/large-upload-routing-copy.ts",
+        "ids": [
+          "fs_list_files"
+        ]
+      },
+      {
+        "path": "apps/website/src/features/media/tool-registrations.ts",
+        "ids": [
+          "content_read.media_asset"
+        ]
+      },
+      {
+        "path": "apps/website/src/features/media-generation/host-media-providers.ts",
+        "ids": [
+          "media_generate_asset",
+          "credential_save"
+        ]
+      },
+      {
+        "path": "apps/website/src/features/media-generation/provider-card-host.ts",
         "ids": [
           "media_list_providers"
         ]
@@ -2070,86 +2778,20 @@
       {
         "path": "apps/website/src/features/media-generation/tool-registrations.ts",
         "ids": [
-          "media_generate_asset",
+          "credential_copy_from_project",
           "credential_save"
         ]
       },
       {
-        "path": "apps/website/src/features/members/agent-tools.ts",
+        "path": "apps/website/src/features/pages/markup-review-store.ts",
         "ids": [
-          "content_read.member",
-          "members_request_magic_link",
-          "trash_restore_item",
-          "members_delete",
-          "system_get_mail_status"
+          "content_post_update"
         ]
       },
       {
-        "path": "apps/website/src/features/newsletter/agent-tools.ts",
+        "path": "apps/website/src/features/permanent-delete/tool-registrations.ts",
         "ids": [
-          "newsletter_create_campaign",
-          "content_read.newsletter_campaign",
-          "newsletter_create_list",
-          "content_read.newsletter_list",
-          "newsletter_update_campaign",
-          "newsletter_send_test",
-          "newsletter_send_campaign",
-          "newsletter_schedule_campaign",
-          "newsletter_resume_campaign",
-          "newsletter_create_subscription",
-          "newsletter_list_subscriptions"
-        ]
-      },
-      {
-        "path": "apps/website/src/features/observability/tool-registrations.ts",
-        "ids": [
-          "observability_run_self_test"
-        ]
-      },
-      {
-        "path": "apps/website/src/features/pages/agent-tools.ts",
-        "ids": [
-          "content_post_create",
-          "content_read.content_post",
-          "pages_read_html",
-          "pages_write_region",
-          "pages_write_html",
-          "pages_move_region"
-        ]
-      },
-      {
-        "path": "apps/website/src/features/pages/tool-registrations.ts",
-        "ids": [
-          "pages_read_html",
-          "pages_write_html",
-          "pages_write_region",
-          "pages_move_region",
-          "content_post_update",
-          "content_post_create"
-        ]
-      },
-      {
-        "path": "../Jini/packages/cms/src/trash/permanent/agent-tools.ts",
-        "ids": [
-          "trash_list_items",
-          "trash_item",
-          "media_trash_asset",
-          "comments_trash_comment",
-          "identity_user_disable",
-          "content_read.custom_credential",
-          "deployment_get_static_publish_capabilities",
-          "source_control_get_capabilities"
-        ]
-      },
-      {
-        "path": "../Jini/packages/plugins/src/runtime/agent-tools.ts",
-        "ids": [
-          "search_agent_plugin_local",
-          "content_read.plugin",
-          "agent_plugin_connect",
-          "plugins_set_enabled",
-          "plugin_source_seal",
-          "plugin_source_create"
+          "media_list_providers"
         ]
       },
       {
@@ -2159,11 +2801,9 @@
         ]
       },
       {
-        "path": "../Jini/packages/plugins/src/runtime/install-tool-catalog.ts",
+        "path": "apps/website/src/features/plugin-runtime/plugin-host-copy.ts",
         "ids": [
-          "content_read.plugin",
-          "plugins_set_enabled",
-          "plugin_source_create"
+          "plugins_set_enabled"
         ]
       },
       {
@@ -2174,56 +2814,37 @@
         ]
       },
       {
-        "path": "../Jini/packages/plugins/src/runtime/source-tool-catalog.ts",
+        "path": "apps/website/src/features/post/post-catalog-host.ts",
         "ids": [
-          "plugin_source_create",
-          "plugin_source_open",
-          "plugin_source_seal",
-          "plugins_set_enabled",
-          "plugins_uninstall"
+          "pages_read_html",
+          "content_read.content_post"
         ]
       },
       {
-        "path": "apps/website/src/features/post/content-stats-tool.ts",
+        "path": "apps/website/src/features/post/post-tool-view-deps.ts",
+        "ids": [
+          "publish_content_publish",
+          "menus_update_menu_tree",
+          "content_read.menu"
+        ]
+      },
+      {
+        "path": "apps/website/src/features/post/tiptap-doc-schema.ts",
+        "ids": [
+          "content_post_create"
+        ]
+      },
+      {
+        "path": "apps/website/src/features/post/tool-registrations.ts",
         "ids": [
           "content_read.content_post",
-          "content_stats"
-        ]
-      },
-      {
-        "path": "apps/website/src/features/post/preview-tool.ts",
-        "ids": [
-          "fetch_published_page",
-          "fetch_live_url",
-          "content_post_update",
-          "content_post_preview",
-          "content_read.content_post"
+          "pages_read_html"
         ]
       },
       {
         "path": "apps/website/src/features/project-keys/host-bindings.ts",
         "ids": [
           "credential_copy_from_project"
-        ]
-      },
-      {
-        "path": "apps/website/src/features/publish-content/disconnect-tool.ts",
-        "ids": [
-          "publish_content_connect"
-        ]
-      },
-      {
-        "path": "apps/website/src/features/publish-content/publish-tool.ts",
-        "ids": [
-          "publish_content_connect"
-        ]
-      },
-      {
-        "path": "apps/website/src/features/publish-content/tool-registrations.ts",
-        "ids": [
-          "publish_content_plan_pull",
-          "publish_content_connect",
-          "publish_content_execute_pull"
         ]
       },
       {
@@ -2237,9 +2858,25 @@
         ]
       },
       {
-        "path": "apps/website/src/features/settings/site-title-write.ts",
+        "path": "apps/website/src/features/recovery/tool-copy.ts",
         "ids": [
-          "comments_set_provider"
+          "source_control_get_capabilities",
+          "site_backup_plan",
+          "site_backup_push",
+          "content_read.backup_restore_point",
+          "content_read.database_restore_point"
+        ]
+      },
+      {
+        "path": "apps/website/src/features/settings/reset-tool.ts",
+        "ids": [
+          "settings_clear_value"
+        ]
+      },
+      {
+        "path": "apps/website/src/features/settings/site-title-read-tools.ts",
+        "ids": [
+          "settings_clear_value"
         ]
       },
       {
@@ -2251,9 +2888,8 @@
         ]
       },
       {
-        "path": "apps/website/src/features/settings/ui-locales-tool.ts",
+        "path": "apps/website/src/features/settings/visitor-assistant-settings-tools.ts",
         "ids": [
-          "settings_set_ui_preference",
           "settings_get_effective"
         ]
       },
@@ -2265,42 +2901,10 @@
         ]
       },
       {
-        "path": "apps/website/src/features/settings/visitor-tools-configure.ts",
-        "ids": [
-          "visitor_tools_list"
-        ]
-      },
-      {
-        "path": "apps/website/src/features/site-backup/backup-service.ts",
-        "ids": [
-          "credential_save",
-          "site_backup_push",
-          "site_backup_plan"
-        ]
-      },
-      {
-        "path": "apps/website/src/features/site-backup/share-service.ts",
-        "ids": [
-          "site_share_revoke"
-        ]
-      },
-      {
-        "path": "apps/website/src/features/site-backup/sources.ts",
-        "ids": [
-          "site_backup_plan"
-        ]
-      },
-      {
         "path": "apps/website/src/features/site-backup/tool-registrations.ts",
         "ids": [
-          "source_control_get_capabilities",
-          "site_backup_plan",
-          "credential_save",
-          "source_control_execute_commit",
-          "site_backup_push",
           "site_export_static",
-          "site_share_list",
-          "site_import_list"
+          "source_control_get_capabilities"
         ]
       },
       {
@@ -2312,18 +2916,15 @@
         ]
       },
       {
-        "path": "apps/website/src/features/site-inspection/live-url.ts",
+        "path": "apps/website/src/features/site-inspection/tool-registrations.ts",
         "ids": [
-          "fetch_live_url",
           "fetch_published_page"
         ]
       },
       {
-        "path": "apps/website/src/features/site-inspection/tool-registrations.ts",
+        "path": "apps/website/src/features/site-update/tools.ts",
         "ids": [
-          "fetch_published_page",
-          "pages_read_html",
-          "fetch_live_url"
+          "site_update_check"
         ]
       },
       {
@@ -2342,18 +2943,16 @@
         ]
       },
       {
-        "path": "apps/website/src/features/source-control/tool-registrations.ts",
+        "path": "apps/website/src/features/skills/manage-tools.ts",
         "ids": [
-          "source_control_execute_commit",
-          "source_control_get_capabilities",
-          "credential_save"
+          "skills_list",
+          "skills_set_enabled"
         ]
       },
       {
-        "path": "apps/website/src/features/taxonomy/agent-tools.ts",
+        "path": "apps/website/src/features/taxonomy/tool-registrations.ts",
         "ids": [
-          "content_read.taxonomy",
-          "taxonomy_assign_terms"
+          "taxonomy_create_term"
         ]
       },
       {
@@ -2383,6 +2982,7 @@
       {
         "path": "apps/website/src/features/theme/capability-card.ts",
         "ids": [
+          "content_read.menu",
           "menus_update_menu_tree"
         ]
       },
@@ -2391,7 +2991,8 @@
         "ids": [
           "theme_write_file",
           "theme_edit_file",
-          "theme_set_active"
+          "theme_set_active",
+          "content_read.theme"
         ]
       },
       {
@@ -2425,268 +3026,35 @@
         ]
       },
       {
-        "path": "apps/website/src/features/theme/theme-file-import.ts",
+        "path": "apps/website/src/features/theme/restore-original-release-tool.ts",
         "ids": [
-          "theme_write_file"
+          "theme_reset_file"
         ]
       },
       {
-        "path": "apps/website/src/features/theme/theme-read-content.ts",
+        "path": "apps/website/src/features/theme/save-original-tool.ts",
+        "ids": [
+          "theme_reset_file"
+        ]
+      },
+      {
+        "path": "apps/website/src/features/theme/set-active-theme-tool.ts",
+        "ids": [
+          "plugins_install",
+          "theme_set_active",
+          "theme_plan_bundle"
+        ]
+      },
+      {
+        "path": "apps/website/src/features/theme/theme-bundle.ts",
+        "ids": [
+          "theme_plan_bundle"
+        ]
+      },
+      {
+        "path": "apps/website/src/features/theme/theme-file-hash.ts",
         "ids": [
           "theme_read_file"
-        ]
-      },
-      {
-        "path": "apps/website/src/features/theme/trash-theme-tool.ts",
-        "ids": [
-          "trash_restore_item",
-          "theme_set_active",
-          "theme_trash_file",
-          "theme_trash",
-          "trash_list_items"
-        ]
-      },
-      {
-        "path": "apps/website/src/features/theme/verify-active-theme.ts",
-        "ids": [
-          "theme_read_file",
-          "theme_write_file"
-        ]
-      },
-      {
-        "path": "apps/website/src/features/web/agent-tools.ts",
-        "ids": [
-          "media_import_from_url",
-          "fetch_published_page",
-          "fetch_live_url"
-        ]
-      },
-      {
-        "path": "apps/website/src/features/web/web-page.ts",
-        "ids": [
-          "web_fetch_page"
-        ]
-      },
-      {
-        "path": "apps/website/src/features/web-screenshot/catalog-host.ts",
-        "ids": [
-          "web_fetch_page"
-        ]
-      },
-      {
-        "path": "apps/website/src/features/deployments/deploy-ops/agent-tools.ts",
-        "ids": [
-          "custom_credential_make_request",
-          "deployment_ops_deploy",
-          "deployment_get_static_publish_capabilities",
-          "custom_credential_verify",
-          "deployment_ops_wait",
-          "fetch_live_url",
-          "deployment_ops_status",
-          "deployment_execute_static_publish"
-        ]
-      },
-      {
-        "path": "apps/website/src/features/deployments/deploy-ops/run-ops.ts",
-        "ids": [
-          "credential_save"
-        ]
-      },
-      {
-        "path": "apps/website/src/features/deployments/static-publish/adapter.ts",
-        "ids": [
-          "deployment_diagnose_static_export"
-        ]
-      },
-      {
-        "path": "apps/website/src/features/deployments/static-publish/domain-publish-tool.ts",
-        "ids": [
-          "deployment_get_static_publish_status"
-        ]
-      },
-      {
-        "path": "apps/website/src/features/newsletter/delivery/tool-registrations.ts",
-        "ids": [
-          "newsletter_send_campaign",
-          "newsletter_pause_campaign"
-        ]
-      },
-      {
-        "path": "apps/website/src/server/runtime/boot/resolve-mailer.ts",
-        "ids": [
-          "mail_set_provider"
-        ]
-      },
-      {
-        "path": "apps/website/src/server/runtime/composition/domain-dns-adapters.ts",
-        "ids": [
-          "domain_lookup_dns"
-        ]
-      },
-      {
-        "path": "apps/website/src/server/runtime/composition/permanent-delete-deps.ts",
-        "ids": [
-          "media_trash_asset"
-        ]
-      },
-      {
-        "path": "apps/website/src/server/runtime/composition/plugin-host.ts",
-        "ids": [
-          "plugins_set_enabled"
-        ]
-      },
-      {
-        "path": "apps/website/src/server/runtime/composition/plugin-runtime.ts",
-        "ids": [
-          "plugins_set_enabled",
-          "plugin_source_rollback"
-        ]
-      },
-      {
-        "path": "apps/website/src/server/runtime/composition/site-guide-tools.ts",
-        "ids": [
-          "site_guide"
-        ]
-      },
-      {
-        "path": "apps/website/src/server/runtime/composition/site-guide.ts",
-        "ids": [
-          "site_guide"
-        ]
-      },
-      {
-        "path": "apps/website/src/server/runtime/composition/trash-user-tool-port.ts",
-        "ids": [
-          "trash_item"
-        ]
-      },
-      {
-        "path": "apps/website/src/server/runtime/composition/modules/site-assistant.ts",
-        "ids": [
-          "site_guide"
-        ]
-      },
-      {
-        "path": "apps/website/src/server/inbound/admin-http/routes/system/dockerfile-source.ts",
-        "ids": [
-          "deployment_set_dockerfile"
-        ]
-      },
-      {
-        "path": "apps/website/src/server/inbound/admin-http/routes/system/publish-site.ts",
-        "ids": [
-          "deployment_execute_static_publish"
-        ]
-      },
-      {
-        "path": "apps/admin/src/features/skills/api.ts",
-        "ids": [
-          "fs_read_file"
-        ]
-      },
-      {
-        "path": "../Jini/packages/core/src/settings/agent-tools.ts",
-        "ids": [
-          "settings_get_effective",
-          "settings_set_value"
-        ]
-      },
-      {
-        "path": "../Jini/packages/core/src/settings/tool-registrations.ts",
-        "ids": [
-          "settings_set_value"
-        ]
-      },
-      {
-        "path": "../Jini/packages/mcp/src/server/resources/site-guide-resource.ts",
-        "ids": [
-          "site_guide"
-        ]
-      },
-      {
-        "path": "apps/website/src/contracts/core/fs-folder-recovery.ts",
-        "ids": [
-          "fs_list_files",
-          "media_import_local_file"
-        ]
-      },
-      {
-        "path": "apps/website/src/contracts/core/page-html.ts",
-        "ids": [
-          "pages_read_html",
-          "fs_read_file"
-        ]
-      },
-      {
-        "path": "apps/website/src/features/post/agent-tools.ts",
-        "ids": [
-          "content_read.content_post",
-          "fetch_published_page",
-          "content_post_update",
-          "menus_update_menu_tree",
-          "content_read.menu",
-          "trash_restore_item"
-        ]
-      },
-      {
-        "path": "apps/website/src/features/post/post-tool-delete.ts",
-        "ids": [
-          "content_post_delete"
-        ]
-      },
-      {
-        "path": "apps/website/src/features/post/post-tool-duplicate.ts",
-        "ids": [
-          "content_duplicate"
-        ]
-      },
-      {
-        "path": "apps/website/src/features/post/post-tool-input.ts",
-        "ids": [
-          "content_read.media_asset"
-        ]
-      },
-      {
-        "path": "apps/website/src/features/post/post-tool-schemas.ts",
-        "ids": [
-          "content_read.media_asset",
-          "media_upload_asset",
-          "media_generate_asset",
-          "media_import_from_url",
-          "content_post_create",
-          "content_read.content_post"
-        ]
-      },
-      {
-        "path": "apps/website/src/features/post/post-tool-update.ts",
-        "ids": [
-          "content_post_update",
-          "pages_write_html",
-          "pages_write_region"
-        ]
-      },
-      {
-        "path": "apps/website/src/features/post/post-tool-views.ts",
-        "ids": [
-          "publish_content_publish",
-          "menus_update_menu_tree",
-          "content_read.menu"
-        ]
-      },
-      {
-        "path": "apps/website/src/features/post/tiptap-block-schema.ts",
-        "ids": [
-          "media_upload_asset",
-          "media_generate_asset",
-          "media_import_from_url",
-          "content_read.media_asset",
-          "widgets_insert_embed"
-        ]
-      },
-      {
-        "path": "apps/website/src/features/post/tiptap-doc-schema.ts",
-        "ids": [
-          "content_post_create"
         ]
       },
       {
@@ -2696,10 +3064,22 @@
         ]
       },
       {
+        "path": "apps/website/src/features/theme/theme-file-import.ts",
+        "ids": [
+          "theme_write_file"
+        ]
+      },
+      {
         "path": "apps/website/src/features/theme/theme-file-trash-tools.ts",
         "ids": [
           "theme_restore_trashed_file",
           "theme_trash_file"
+        ]
+      },
+      {
+        "path": "apps/website/src/features/theme/theme-read-content.ts",
+        "ids": [
+          "theme_read_file"
         ]
       },
       {
@@ -2723,6 +3103,37 @@
         ]
       },
       {
+        "path": "apps/website/src/features/theme/tool-registrations.ts",
+        "ids": [
+          "theme_restore_held_back",
+          "theme_check_held_back"
+        ]
+      },
+      {
+        "path": "apps/website/src/features/theme/trash-theme-tool.ts",
+        "ids": [
+          "trash_restore_item",
+          "theme_set_active",
+          "theme_trash_file",
+          "theme_trash",
+          "trash_list_items"
+        ]
+      },
+      {
+        "path": "apps/website/src/features/theme/verify-active-theme.ts",
+        "ids": [
+          "theme_read_file",
+          "theme_write_file"
+        ]
+      },
+      {
+        "path": "apps/website/src/features/trash/tool-registrations.ts",
+        "ids": [
+          "assistant_ask_choice",
+          "trash_item"
+        ]
+      },
+      {
         "path": "apps/website/src/features/trash/trash-item-tool.ts",
         "ids": [
           "trash_restore_item",
@@ -2730,163 +3141,292 @@
         ]
       },
       {
-        "path": "@jini-ai/cms/change-sets/agent-tools.ts",
+        "path": "apps/website/src/features/web/agent-tools.ts",
         "ids": [
-          "change_sets_list",
-          "trash_restore_item",
-          "change_sets_revert"
+          "media_import_from_url",
+          "fetch_published_page",
+          "fetch_live_url"
         ]
       },
       {
-        "path": "@jini-ai/cms/comments/agent-tools.ts",
+        "path": "apps/website/src/features/web/web-page.ts",
         "ids": [
-          "comments_get_provider",
-          "comments_mark_comment_spam",
-          "comments_trash_comment",
-          "comments_restore_comment",
-          "comments_approve_comment"
+          "web_fetch_page"
         ]
       },
       {
-        "path": "@jini-ai/cms/content-duplication/agent-tools.ts",
+        "path": "apps/website/src/features/deployments/deploy-ops/agent-tools.ts",
         "ids": [
-          "forms_set_definition_status",
+          "deployment_ops_deploy"
+        ]
+      },
+      {
+        "path": "apps/website/src/features/deployments/deploy-ops/run-ops.ts",
+        "ids": [
+          "credential_save"
+        ]
+      },
+      {
+        "path": "apps/website/src/features/deployments/static-publish/adapter.ts",
+        "ids": [
+          "deployment_diagnose_static_export",
+          "credential_copy_from_project"
+        ]
+      },
+      {
+        "path": "apps/website/src/features/newsletter/delivery/tool-registrations.ts",
+        "ids": [
+          "newsletter_send_campaign"
+        ]
+      },
+      {
+        "path": "apps/website/src/server/inbound/assistant/agent-daemon-run-launch.ts",
+        "ids": [
+          "search_agent_plugin_local"
+        ]
+      },
+      {
+        "path": "apps/website/src/server/inbound/assistant/agent-plugin-prompt-variants.ts",
+        "ids": [
+          "search_agent_plugin_local"
+        ]
+      },
+      {
+        "path": "apps/website/src/server/runtime/boot/resolve-mailer.ts",
+        "ids": [
+          "mail_set_provider"
+        ]
+      },
+      {
+        "path": "apps/website/src/server/runtime/composition/admin-operations.ts",
+        "ids": [
+          "external_mcp_list_grants",
+          "external_mcp_revoke",
+          "system_read_server_logs"
+        ]
+      },
+      {
+        "path": "apps/website/src/server/runtime/composition/admin-status-tools.ts",
+        "ids": [
+          "credential_save",
+          "assistant_detect_execution_agents",
+          "settings_set_value"
+        ]
+      },
+      {
+        "path": "apps/website/src/server/runtime/composition/agent-pause-tools.ts",
+        "ids": [
+          "resume_agent_work"
+        ]
+      },
+      {
+        "path": "apps/website/src/server/runtime/composition/api-key-tools.ts",
+        "ids": [
+          "identity_api_key_list"
+        ]
+      },
+      {
+        "path": "apps/website/src/server/runtime/composition/assistant-provider-settings-tools.ts",
+        "ids": [
+          "assistant_get_key_status"
+        ]
+      },
+      {
+        "path": "apps/website/src/server/runtime/composition/chat-bulk-tools.ts",
+        "ids": [
+          "assistant_chats_list"
+        ]
+      },
+      {
+        "path": "apps/website/src/server/runtime/composition/chat-conversation-tools.ts",
+        "ids": [
+          "assistant_chats_list",
+          "assistant_chat_read",
+          "assistant_chat_fork"
+        ]
+      },
+      {
+        "path": "apps/website/src/server/runtime/composition/content-target-inputs.ts",
+        "ids": [
+          "content_read.content_post"
+        ]
+      },
+      {
+        "path": "apps/website/src/server/runtime/composition/domain-dns-adapters.ts",
+        "ids": [
+          "domain_lookup_dns"
+        ]
+      },
+      {
+        "path": "apps/website/src/server/runtime/composition/draft-capture.ts",
+        "ids": [
+          "web_screenshot_page"
+        ]
+      },
+      {
+        "path": "apps/website/src/server/runtime/composition/installed-extension-tools.ts",
+        "ids": [
+          "content_post_search"
+        ]
+      },
+      {
+        "path": "apps/website/src/server/runtime/composition/named-publish-peer-tools.ts",
+        "ids": [
+          "publish_content_list_peers",
+          "publish_content_connect",
+          "publish_content_disconnect"
+        ]
+      },
+      {
+        "path": "apps/website/src/server/runtime/composition/permanent-delete-deps.ts",
+        "ids": [
           "media_trash_asset"
         ]
       },
       {
-        "path": "@jini-ai/cms/content-types/errors.ts",
-        "ids": [
-          "collections_content_type_update_fields"
-        ]
-      },
-      {
-        "path": "@jini-ai/cms/entries/agent-tools.ts",
-        "ids": [
-          "collections_entry_create",
-          "collections_entry_publish",
-          "collections_entry_unpublish"
-        ]
-      },
-      {
-        "path": "@jini-ai/cms/forms/agent-tools.ts",
-        "ids": [
-          "forms_list_submissions",
-          "forms_list_providers",
-          "forms_create_definition",
-          "forms_update_definition",
-          "forms_set_definition_status",
-          "forms_get_submission",
-          "widgets_create_instance",
-          "widgets_insert_embed",
-          "trash_item"
-        ]
-      },
-      {
-        "path": "@jini-ai/cms/forms/duplicate-form.ts",
-        "ids": [
-          "content_duplicate",
-          "forms_set_definition_status"
-        ]
-      },
-      {
-        "path": "@jini-ai/cms/media/agent-tools.ts",
-        "ids": [
-          "media_upload_asset",
-          "pages_write_region"
-        ]
-      },
-      {
-        "path": "@jini-ai/cms/navigation/agent-tools.ts",
-        "ids": [
-          "menus_create_menu",
-          "trash_item",
-          "menus_assign_location"
-        ]
-      },
-      {
-        "path": "@jini-ai/cms/redirects/agent-tools.ts",
-        "ids": [
-          "redirects_create",
-          "redirects_tombstone",
-          "redirects_update"
-        ]
-      },
-      {
-        "path": "@jini-ai/cms/taxonomy/agent-tools.ts",
-        "ids": [
-          "taxonomy_create_taxonomy",
-          "taxonomy_create_term",
-          "taxonomy_unassign_terms",
-          "taxonomy_assign_terms",
-          "taxonomy_execute_merge_term",
-          "taxonomy_plan_merge_term"
-        ]
-      },
-      {
-        "path": "@jini-ai/cms/trash/agent-tools.ts",
-        "ids": [
-          "trash_list_items",
-          "trash_restore_item"
-        ]
-      },
-      {
-        "path": "@jini-ai/cms/trash/tool-registrations.ts",
-        "ids": [
-          "trash_restore_item",
-          "trash_list_items"
-        ]
-      },
-      {
-        "path": "@jini-ai/cms/trash/trash-item-tool.ts",
-        "ids": [
-          "trash_item"
-        ]
-      },
-      {
-        "path": "@jini-ai/cms/widgets/agent-tools.ts",
-        "ids": [
-          "widgets_create_instance",
-          "content_post_create",
-          "pages_write_region",
-          "widgets_set_region_placements",
-          "widgets_insert_embed"
-        ]
-      },
-      {
-        "path": "@jini-ai/cms/widgets/embed-service.ts",
-        "ids": [
-          "pages_write_region",
-          "pages_write_html"
-        ]
-      },
-      {
-        "path": "@jini-ai/cms/publish/content/agent-tools.ts",
-        "ids": [
-          "publish_content_execute_pull",
-          "publish_content_publish",
-          "publish_content_plan_pull",
-          "publish_content_status"
-        ]
-      },
-      {
-        "path": "@jini-ai/integrations/custom-credentials/provider-settings-card.ts",
+        "path": "apps/website/src/server/runtime/composition/plugin-host.ts",
         "ids": [
           "plugins_set_enabled"
         ]
       },
       {
-        "path": "@jini-ai/integrations/webhooks/tools/agent-tools.ts",
+        "path": "apps/website/src/server/runtime/composition/plugin-runtime.ts",
         "ids": [
-          "webhooks_create_subscription"
+          "plugins_set_enabled",
+          "plugin_source_rollback"
+        ]
+      },
+      {
+        "path": "apps/website/src/server/runtime/composition/policy-permission-tools.ts",
+        "ids": [
+          "identity_policy_list_permissions"
+        ]
+      },
+      {
+        "path": "apps/website/src/server/runtime/composition/post-autosave-tools.ts",
+        "ids": [
+          "content_post_search"
+        ]
+      },
+      {
+        "path": "apps/website/src/server/runtime/composition/publish-backstop-tools.ts",
+        "ids": [
+          "publish_content_list_peers",
+          "publish_backstop_send",
+          "publish_backstop_plan",
+          "publish_backstop_get_run"
+        ]
+      },
+      {
+        "path": "apps/website/src/server/runtime/composition/publish-peer-credential-card.ts",
+        "ids": [
+          "publish_content_connect"
+        ]
+      },
+      {
+        "path": "apps/website/src/server/runtime/composition/settings-definition-tools.ts",
+        "ids": [
+          "settings_set_value",
+          "settings_remove_definition"
+        ]
+      },
+      {
+        "path": "apps/website/src/server/runtime/composition/site-guide-tools.ts",
+        "ids": [
+          "site_guide"
+        ]
+      },
+      {
+        "path": "apps/website/src/server/runtime/composition/site-guide.ts",
+        "ids": [
+          "site_guide"
+        ]
+      },
+      {
+        "path": "apps/website/src/server/runtime/composition/trash-user-tool-port.ts",
+        "ids": [
+          "trash_item"
+        ]
+      },
+      {
+        "path": "apps/website/src/server/runtime/composition/modules/assistant-tool-exec.ts",
+        "ids": [
+          "files_copy"
+        ]
+      },
+      {
+        "path": "apps/website/src/server/runtime/composition/modules/site-assistant-turn.ts",
+        "ids": [
+          "site_guide"
+        ]
+      },
+      {
+        "path": "apps/admin/src/features/skills/api.ts",
+        "ids": [
+          "fs_read_file"
+        ]
+      },
+      {
+        "path": "../Jini/packages/core/src/settings/agent-tools.ts",
+        "ids": [
+          "settings_get_effective",
+          "settings_set_value"
+        ]
+      },
+      {
+        "path": "../Jini/packages/core/src/settings/tool-registrations.ts",
+        "ids": [
+          "settings_set_value"
+        ]
+      },
+      {
+        "path": "../Jini/packages/core/src/tool-metadata/custom-credentials.ts",
+        "ids": [
+          "credential_copy_from_project",
+          "credential_save"
+        ]
+      },
+      {
+        "path": "../Jini/packages/mcp/src/external/agent-tools.ts",
+        "ids": [
+          "external_mcp_oauth_connect",
+          "external_mcp_save",
+          "external_mcp_oauth_poll_device",
+          "external_mcp_get_admissions"
+        ]
+      },
+      {
+        "path": "../Jini/packages/mcp/src/external/operations-tools.ts",
+        "ids": [
+          "external_mcp_get_admissions",
+          "external_mcp_probe_connection",
+          "external_mcp_save"
+        ]
+      },
+      {
+        "path": "../Jini/packages/mcp/src/external/save-input.ts",
+        "ids": [
+          "external_mcp_save"
+        ]
+      },
+      {
+        "path": "../Jini/packages/mcp/src/external/tool-registrations.ts",
+        "ids": [
+          "external_mcp_oauth_poll_device"
+        ]
+      },
+      {
+        "path": "../Jini/packages/mcp/src/server/resources/site-guide-resource.ts",
+        "ids": [
+          "site_guide"
         ]
       }
     ]
   },
   "sourceProblems": [],
   "pinnedFit": {
-    "namedDescriptors": 202,
-    "schemaBytes": 534198,
+    "namedDescriptors": 315,
+    "schemaBytes": 957001,
     "limitTools": 64,
     "limitBytes": 262144,
     "fits": false

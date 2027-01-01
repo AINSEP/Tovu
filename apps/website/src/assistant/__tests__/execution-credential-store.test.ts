@@ -548,3 +548,20 @@ test("a non-Error seal failure still fails closed with the distinct error, carry
   );
   assert.equal(await repo.findByWorkspaceAndPrincipal({ workspaceId: WORKSPACE, principalId: ADMIN_A }), null);
 });
+
+test("a saved key is not used after its protocol changes, and comes back on switching back", async () => {
+  const { deps, repo, sealer } = makeDeps();
+  const scope = { workspaceId: WORKSPACE, principalId: ADMIN_A };
+  const read = () => resolveExecutionCredential({ deps: { repo, sealer }, input: scope });
+  await setExecutionCredential(deps, { ...scope, apiKey: "invented-own-key-0001", protocol: "anthropic", providerId: "mine", baseUrl: "https://gateway.example.test" });
+  const moved = await setExecutionCredential(deps, { ...scope, protocol: "openai" });
+  assert.equal(moved.isSet, false);
+  assert.equal(moved.savedKeyFor, "anthropic (gateway.example.test)");
+  assert.equal(moved.baseUrl, "https://api.openai.com/v1");
+  assert.equal(await read(), null);
+  assert.equal(await resolveExecutionCredential({ deps: { repo, sealer }, input: scope, endpoint: "https://api.openai.com/v1" }), null);
+  const back = await setExecutionCredential(deps, { ...scope, protocol: "anthropic" });
+  assert.equal(back.isSet, true);
+  assert.equal((await read())?.apiKey, "invented-own-key-0001");
+  assert.equal((await read())?.baseUrl, "https://gateway.example.test");
+});

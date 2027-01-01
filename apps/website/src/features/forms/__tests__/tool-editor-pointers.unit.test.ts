@@ -28,3 +28,27 @@ test("form writes return the editor address and the button that changes status n
   const disabled = await call("forms_set_definition_status", { formId: created.definition.id, status: "disabled" });
   assert.equal(disabled.statusButtonLabel, "Enable");
 });
+
+test("assistant create and update return the routed notification settings", async () => {
+  let id = 0;
+  const tools = buildFormsRegistrations({
+    workspaceId: "ws", executeCommand, clock: { nowMs: () => 0 }, idGen: { newId: () => "id-" + ++id },
+    authorize: async () => ({ allowed: true, reason: "owner" }), changeSets: new InMemoryChangeSetRepo(),
+    formDefinitionRepo: new InMemoryFormDefinitionRepo(), formSubmissionRepo: new InMemoryFormSubmissionRepo(),
+    outbox: { enqueue: async () => {}, claimPending: async () => [], markDelivered: async () => {}, markFailed: async () => {} },
+  }, { deriveDuplicateName });
+  const call = async (id: string, input: unknown) => {
+    const tool = tools.find(t => t.descriptor.id === id);
+    assert.ok(tool, "The form tool should be registered");
+    return await tool.handler({ executionId: "exec", principal: { id: "owner" }, run: { id: "run" },
+      input, signal: new AbortController().signal }) as { definition: { id: string; version: number; notify: unknown } };
+  };
+  const when = { match: "any", rules: [{ field: "topic", op: "empty" }] };
+  const notify = { enabled: true, recipients: [], routes: [{ when, recipients: ["office@example.org"] }] };
+  const { definition } = await call("forms_create_definition", { name: "Contact", slug: "contact", notify,
+    fields: [{ id: "topic", type: "text", label: "Topic", required: false }] });
+  assert.deepEqual(definition.notify, notify);
+  const edited = { ...notify, routes: [] };
+  const saved = await call("forms_update_definition", { formId: definition.id, expectedVersion: definition.version, notify: edited });
+  assert.deepEqual(saved.definition.notify, edited);
+});

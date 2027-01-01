@@ -1,3 +1,4 @@
+import { themeRequirements } from "./theme-bundle.js";
 import { isObject } from "@jini-ai/cms/public-http/http/site/render/value-readers";
 import type { DeclaredScript } from "@jini-ai/core/contracts/site/cookie-consent";
 import { validateScripts } from "@jini-ai/cookie-consent/policy";
@@ -77,6 +78,7 @@ function parseRawManifestFields({ raw, id, scripts }: { raw: Readonly<JsonObject
   const templates = parseOptionalStringArray({ value: raw.templates });
   return {
     id: resolvedId,
+    ...themeRequirements(raw.plugins),
     name: String(raw.name ?? id),
     version: String(raw.version ?? "0.0.0"),
     apiVersion: raw.apiVersion === 2 ? 2 : undefined,

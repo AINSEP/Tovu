@@ -1,3 +1,4 @@
+import { catalogAuditDetail, isDelegatedGateway, normalizeProviderCall } from "./admin-command-input.js";
 import { hasAdminSessionChat } from "./admin-session-tools.js";
 import { SESSION_CHAT_TOOL_IDS } from "#src/contracts/core/admin-session-tool-ids";
 import { AsyncLocalStorage } from "node:async_hooks";
@@ -19,7 +20,7 @@ import {
   type ToolRegistry,
 } from "@jini-ai/core";
 import type { ToolExecutor } from "@jini-ai/daemon";
-import { constrainPrincipalToReadOnlyTools, principalIsReadOnlyConstrained } from "@jini-ai/daemon/read-only-tools";
+import { checkReadOnlyTool, defaultDaemonMessages, constrainPrincipalToReadOnlyTools, principalIsReadOnlyConstrained } from "@jini-ai/daemon/read-only-tools";
 
 import { MAGIC_LINK_PER_EMAIL, createRateLimiter } from "#src/contracts/core/rate-limit/rate-limit";
 import { LOCAL_ACCESS_TOOL_IDS } from "#src/contracts/core/tool-metadata/local-access";
@@ -28,7 +29,7 @@ import { createSurfaceExchangeStore, type SurfaceExchangeStore } from "@jini-ai/
 import type { FederatedApprovalDeps } from "./external-mcp-call-confirmation.js";
 import type { ToolAttemptAuditSink } from "@jini-ai/core/contracts/site/daemon-tool-audit";
 import { TOOL_ATTEMPT_PHASES } from "@jini-ai/daemon/tool-audit";
-import { appendToolCatalogAttempt, DESCRIBE_TOOL_TOOL_ID, describeToolAuditDetail, SEARCH_TOOLS_TOOL_ID, searchToolsAuditDetail } from "./tool-audit-preset.js";
+import { appendToolCatalogAttempt, DESCRIBE_TOOL_TOOL_ID, SEARCH_TOOLS_TOOL_ID } from "./tool-audit-preset.js";
 import { withFederatedRefusalDiagnosis } from "./server-federation-diagnosis.js";
 import { buildExternalMcpFederationDeps, createStoredExternalMcpConnectionSource, type StoredExternalMcpConnectionSource } from "./external-mcp-connection-source.js";
 import { attachAssistantToolExtensions, type AssistantToolExtensions, type InstalledExtensionRegistrar } from "./installed-extension-tools.js";
@@ -43,7 +44,7 @@ import type { AssistantPermanentDeletesPolicy } from "@jini-ai/core/contracts/si
 import { type AssistantToolRegistryDeps, buildAssistantToolRegistrations, reportDuplicateCommand, withHostInputExample } from "./tool-registrations.js";
 import { createAssistantToolExecutor, type AssistantToolExecutorDeps } from "./tool-recovery-preset.js";
 import { isNonArrayRecord } from "@jini-ai/core/records";
-import { mapToolExecutionResult, resolveDelegatedInput } from "@jini-ai/daemon/byok-meta-tool-result";
+import { mapToolExecutionResult } from "@jini-ai/daemon/byok-meta-tool-result";
 import { withSurfaceToolRefusals } from "./surface-tool-refusals.js";
 import { createSystemClock, createRandomUuidGenerator } from "@jini-ai/platform/system";
 import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
@@ -318,10 +319,6 @@ function createSurfaceFederationLifecycle({ federation, connectionSource }: { fe
   return { readFederationAdmissions, awaitFederation };
 }
 
-function isDelegatedGateway(name: string): boolean {
-  return name === META_TOOLS.execute || name === META_TOOLS.executeReadonly;
-}
-
 function admitsAdminCommand({ toolId, command, context, visibleRegistry }: {
   toolId: string; command: ToolDescriptor; context: CallContext; visibleRegistry: ToolRegistry;
 }): boolean {
@@ -388,53 +385,6 @@ function attemptIdentity({ audit, context }: { audit: ToolAttemptAudit; context:
   return { workspaceId: audit.workspaceId, principalId: context.principal.id, runId: context.run.id };
 }
 
-function catalogAuditDetail({ name, input, text, ok }: { name: string; input: unknown; text?: string; ok: boolean }) {
-  const candidate = { value: input };
-  if (!isNonArrayRecord(candidate)) return undefined;
-  const params = candidate.value;
-  if (name === META_TOOLS.describe && "id" in params && typeof params.id === "string") {
-    const { id } = params;
-    return describeToolAuditDetail({ id, entry: ok ? { id } : null }, {});
-  }
-  if (name !== META_TOOLS.search || !("query" in params) || typeof params.query !== "string") return undefined;
-  return searchToolsAuditDetail({
-    query: params.query,
-    limit: searchLimit({ input: params }),
-    hits: ok ? readSearchAuditHits({ text }) : [],
-  }, {});
-}
-
-function searchLimit({ input }: { input: object }): number {
-  return "limit" in input && typeof input.limit === "number" ? input.limit : 10;
-}
-
-function readSearchAuditHits({ text }: { text?: string }): { id: string }[] {
-  if (!text) return [];
-  try {
-    const hits: unknown = JSON.parse(text);
-    if (!Array.isArray(hits)) return [];
-    return hits.flatMap((hit: unknown) => {
-      const row = { value: hit };
-      return isNonArrayRecord(row) && typeof row.value.id === "string" ? [{ id: row.value.id }] : [];
-    });
-  } catch {
-    return [];
-  }
-}
-
-function normalizeProviderCall({ name, input }: { name: string; input: unknown }) {
-  const args = { value: input };
-  if (!isDelegatedGateway(name) || !isNonArrayRecord(args)) return { ok: true as const, call: { name, input } };
-  // Older providers sometimes encode the nested input as text. Jini still validates the envelope and command.
-  // This normalization moves into Jini 0.7.12, then this helper is deleted.
-  const normalized = resolveDelegatedInput({ raw: args.value.input });
-  if (!normalized.ok) return normalized;
-  const envelope = { ...args.value };
-  if (typeof envelope.toolId === "string") envelope.toolId = envelope.toolId.trim();
-  envelope.input = normalized.input ?? {};
-  return { ok: true as const, call: { name, input: envelope } };
-}
-
 /** A permanent delete the site switch has turned off is left out of the command list, so Jini alone
  * would answer a generic "Command not found". Give the same refusal as the handler gate instead: it
  * names the switch and the admin screen where a human can delete, and nothing runs or asks. */
@@ -485,6 +435,48 @@ function createSurfaceDiscovery({ registry, skillRevision }: { registry: ToolReg
   return { catalog, revision: () => `${toolRegistryRevision({ registry })}:${skillRevision()}` };
 }
 
+/** The gateways validate before dispatch. Direct callers need the same registered command contract. */
+function checkedExecutor(inner: ToolExecutor): ToolExecutor {
+  return { ...inner, async execute(call, options) {
+    const result = await inner.execute(call, { ...options, validateCommandInput: true });
+    if (result.status !== "failed" || !result.error || result.error.includes(call.toolId)) return result;
+    if (result.errorKind !== "internal" && !result.inputRecovery) return result;
+    // Keep the incident prefix intact so existing clients can still extract the report ID.
+    const prefix = "Error " + result.errorId + ": ";
+    const error = result.error.startsWith(prefix)
+      ? prefix + call.toolId + ": " + result.error.slice(prefix.length)
+      : call.toolId + ": " + result.error;
+    return { ...result, error };
+  } };
+}
+
+function requestedName(call: { name: string; input: unknown }) {
+  const args = { value: call.input };
+  if (!isNonArrayRecord(args)) return undefined;
+  if (isDelegatedGateway(call.name)) return args.value.toolId;
+  if (call.name === META_TOOLS.describe) return args.value.id;
+  return call.name;
+}
+
+/** Rank only the caller's discoverable names. A hidden command must keep the generic refusal.
+ * The daemon supplies spelling suggestions without ever dispatching an alternative. */
+async function suggestCommand({ call, result, context, registry, visibleRegistry }: {
+  call: { name: string; input: unknown }; result: Awaited<ReturnType<JiniSurface["executeTool"]>>;
+  context: CallContext; registry: ToolRegistry; visibleRegistry: ToolRegistry;
+}) {
+  if (!result.isError || typeof result.content !== "string") return result;
+  if (!/^(Command not found\.|There is no tool named )/.test(result.content)) return result;
+  const toolId = requestedName(call);
+  if (typeof toolId !== "string" || registry.has({ toolId })) return result;
+  const tools = await visibleRegistry.listForModel?.({ principal: context.principal }) ?? [];
+  const visible = tools.filter(command => admitsAdminCommand({ toolId: command.id, command, context, visibleRegistry }));
+  const hint = checkReadOnlyTool({ toolId, registry: { list: () => visible }, messages: {
+    ...defaultDaemonMessages.readOnly,
+    unknownToolMessage: ({ candidates }) => candidates.length ? "Unknown tool. Did you mean " + candidates.join(", ") + "?" : "",
+  } });
+  return hint ? { ...result, content: hint } : result;
+}
+
 function bindCommandSurface({ registry, visibleRegistry, deleteScope, executor, syncInstalled, skillRevision }: {
   registry: ToolRegistry; visibleRegistry: ToolRegistry; deleteScope: ReturnType<typeof createChatDeleteScope>;
   executor: ToolExecutor; syncInstalled: () => Promise<void>; skillRevision: () => number;
@@ -530,10 +522,14 @@ function bindCommandSurface({ registry, visibleRegistry, deleteScope, executor, 
       await syncInstalled();
       const hidden = await hiddenOwnerTools({ options, principalId: principal.id });
       if (!hasAdminSessionChat({ principal })) for (const id of SESSION_CHAT_TOOL_IDS) hidden.add(id);
-      return sessionAccessByCall.run(hasAdminSessionChat({ principal }), () => deleteScope.fresh({ principalId: principal.id, run: () =>
-        disabledDeleteRefusal({ call: normalized.call, registry, policy: deleteScope.policy() })
-        ?? surfaceFor({ hidden, readOnly: principalIsReadOnlyConstrained({ principal }) })
-          .executeTool({ ...normalized.call, signal }, { context: { principal, run, hidden, emitSurface } }) }));
+      const context = { principal, run, hidden, emitSurface };
+      return sessionAccessByCall.run(hasAdminSessionChat({ principal }), () => deleteScope.fresh({ principalId: principal.id, run: async () => {
+        const refused = disabledDeleteRefusal({ call: normalized.call, registry, policy: deleteScope.policy() });
+        if (refused) return refused;
+        const surface = surfaceFor({ hidden, readOnly: principalIsReadOnlyConstrained({ principal }) });
+        const result = await surface.executeTool({ ...normalized.call, signal }, { context });
+        return suggestCommand({ call: normalized.call, result, context, registry, visibleRegistry });
+      } }));
     },
   };
 }
@@ -596,8 +592,8 @@ export function createAdminCommandSurface(routeDeps: AdminCommandSurfaceRequired
     { ...options, federationConnect: options.federationConnect ?? createDefaultConnect({}, { bearerToken: desktop.bearerToken }) },
   );
   const federation: FederationRuntime | undefined = extensions?.federation;
-  const executor = composeSurfaceExecutor({ registry, surfaceExchanges, federation, reporter: routeDeps.reporter,
-    observability: routeDeps.observability, observabilityEnabled: routeDeps.observabilityEnabled }, options);
+  const executor = checkedExecutor(composeSurfaceExecutor({ registry, surfaceExchanges, federation, reporter: routeDeps.reporter,
+    observability: routeDeps.observability, observabilityEnabled: routeDeps.observabilityEnabled }, options));
 
   const ready = extensions?.installed ?? Promise.resolve();
   let skillRevision = 0;

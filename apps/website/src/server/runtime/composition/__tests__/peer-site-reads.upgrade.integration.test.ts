@@ -63,7 +63,9 @@ test('a failed upgrade puts the database back and says where the copy is', async
   assert.equal(await hasDescription(f.b.paths.contentDbPath), false);
 });
 
-test('a backup that cannot be written leaves the database unchanged', async t => {
+test('a backup that cannot be written leaves the database unchanged', {
+  skip: process.geteuid?.() === 0 && "Root can write through mode 0500, so this fixture cannot enforce read-only storage.",
+}, async t => {
   const f = await peerFixture(t);
   await makeBehind(f);
   // A read-only ops folder: no copy can be written there.

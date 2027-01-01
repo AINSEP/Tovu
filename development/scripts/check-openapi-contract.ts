@@ -132,6 +132,14 @@ async function probeOperation(
   { formSlug }: { formSlug?: string } = {},
 ): Promise<ProbeResult> {
   const input = buildContractProbeRequest({ operation: op, probeType, workspaceId: WORKSPACE_ID, headers }, { formSlug });
+  if (probeType === "VALIDATION_400" && op.operationId === "replace_media_providers") {
+    // Supply a current revision so the malformed provider map reaches validation.
+    const current = await fetch(baseUrl + input.url, { headers });
+    const etag = current.headers.get("etag");
+    await current.arrayBuffer();
+    if (current.status !== 200 || !etag) throw new Error("Could not read the provider revision for validation");
+    input.headers["if-match"] = etag;
+  }
   return runProbe({ ...input, op, baseUrl });
 }
 

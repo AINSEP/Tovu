@@ -1,4 +1,5 @@
 /** Tovu policy and presentation ports. Lifecycle and stack order belong to daemon. */
+import { logToolAuditFailure } from "./tool-audit-preset.js";
 import { randomBytes, randomUUID } from "node:crypto";
 import type { ToolExecutor } from "@jini-ai/daemon";
 import type { ToolRegistry } from "@jini-ai/core";
@@ -13,7 +14,7 @@ import type { RedactedToolFailuresDeps as DaemonFailureDeps, ToolFailureReporter
 export { TOOL_ERROR_ID_PATTERN, readToolErrorId, isRedactedToolFailure } from "@jini-ai/daemon/tool-recovery";
 export type { RedactedToolExecutionResult, DelegatedInternalErrorContext, FederationBootStatus, ToolFailureReporter } from "@jini-ai/daemon/tool-recovery";
 import { recoveryCredentialChecks } from "../contracts/core/tool-failure-diagnostics.js";
-import { redactSecretShapes } from "@tovu/contracts/secret-redaction";
+import { toolFailureText } from "./tool-failure-text.js";
 import { readOnlyRemedyRefusalMessage, tovuReadOnlyToolMessages } from "./read-only-tool-constraint.js";
 import type { ToolAttemptAuditSink } from "@jini-ai/core/contracts/site/daemon-tool-audit";
 /**
@@ -75,7 +76,7 @@ export function mintToolErrorId(required: Record<string, never>, optional = {}):
 /** Default reporter receives only already-redacted messages from the shared owner. Here that owner is
  * the site reporter handed to the tool stack; this adapter itself only redacts and stamps. */
 function failurePorts(options: RedactedToolFailuresDeps): DaemonFailureDeps {
-  return { redactSecretShapes, mintErrorId: options.mintErrorId ?? (() => mintToolErrorId({}, {})) };
+  return { redactSecretShapes: toolFailureText, mintErrorId: options.mintErrorId ?? (() => mintToolErrorId({}, {})) };
 }
 const recoveryPorts = {
   recoveryToolId: TOOL_FAILURE_RECOVERY_TOOL_ID,
@@ -84,7 +85,7 @@ const recoveryPorts = {
   buildRecoveryForm: buildRecoveryFormResource,
 };
 export function delegatedToolErrorDisclosure({ reporter }: { reporter: ToolFailureReporter }, _optional: Record<string, never> = {}) {
-  return daemonErrorDisclosure({ reporter, redactSecretShapes }, {});
+  return daemonErrorDisclosure({ reporter, redactSecretShapes: toolFailureText }, {});
 }
 export interface AssistantToolExecutorDeps {
   readonly prepareGuidance?: import("@jini-ai/core/contracts/site/daemon").PrepareToolGuidance;
@@ -103,5 +104,5 @@ export function createAssistantToolExecutor(required: AssistantToolExecutorDeps,
     ...(observability ? { observability } : {}), ...(observabilityEnabled ? { observabilityEnabled } : {}),
     ...(toolAttemptAudit ? { toolAttemptAudit: { ...toolAttemptAudit,
       now: () => new Date().toISOString(), newAttemptId: randomUUID,
-      onSinkError: () => console.error("[tool-audit] sink threw; execution is unaffected") } } : {}) }, optional);
+      onSinkError: logToolAuditFailure } } : {}) }, optional);
 }

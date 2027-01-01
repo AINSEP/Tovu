@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ExecutionConfig, ExecutionPort } from '@jini-ai/core/contracts/execution';
 import type { ChatPaneAgent, ChatPaneAgentSelection, ChatPaneRuntimeAccess } from '@jini-ai/chat/react';
 import type { UseExecutionConfig } from '@jini-ai/admin/shell/components/AssistantDock/hooks/execution-config.hooks';
@@ -26,12 +26,38 @@ function localCliUnavailableReason(
   return undecided ? LOCAL_CLI_UNDECIDED_REASON : LOCAL_CLI_HIDDEN_REASON;
 }
 
+/** A blank URL means the provider default once committed. Clearing the field to replace it
+ * must not start discovery at that default while the operator is still editing. */
+export function useEndpointEdit({ onChange }: { onChange: (config: ExecutionConfig) => void }, _optional = {}) {
+  const [field, setField] = useState<HTMLInputElement | null>(null);
+  const onConfigChange = useCallback((next: ExecutionConfig) => {
+    const active = document.activeElement;
+    setField(next.mode === 'byok' && !next.byok.baseUrl.trim() &&
+      active instanceof HTMLInputElement && active.type === 'url' ? active : null);
+    onChange(next);
+  }, [onChange]);
+  useEffect(() => {
+    if (!field) return;
+    const commit = () => setField(null);
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Enter' && !event.isComposing) commit();
+    };
+    field.addEventListener('blur', commit);
+    field.addEventListener('keydown', onKey);
+    return () => {
+      field.removeEventListener('blur', commit);
+      field.removeEventListener('keydown', onKey);
+    };
+  }, [field]);
+  return { onConfigChange, editingBlank: field !== null };
+}
+
 /** While the runtime is undecided, the tab gets a port that cannot list models. The shared tab asks
  * for models again when its port changes, so a deployed site still loads its list once it settles. */
 export function useSettledExecutionPort(
-  { port, unavailableReason }: { port: ExecutionPort; unavailableReason: string | undefined }, _optional = {},
+  { port, unavailableReason, editingBlank }: { port: ExecutionPort; unavailableReason: string | undefined; editingBlank?: boolean }, _optional = {},
 ): ExecutionPort {
-  const undecided = unavailableReason === LOCAL_CLI_UNDECIDED_REASON;
+  const undecided = unavailableReason === LOCAL_CLI_UNDECIDED_REASON || editingBlank === true;
   return useMemo(() => {
     if (!undecided) return port;
     const { listModels: _listModels, ...withoutModelList } = port;

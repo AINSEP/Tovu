@@ -17,7 +17,7 @@
   {
     "file": "apps/admin/src/features/pages/hooks/use-theme-canvas-styling.hooks.ts",
     "rule": "catch-reads-error",
-    "value": 3
+    "value": 1
   },
   {
     "file": "apps/admin/src/features/sites/hooks/use-live-import-site.hooks.ts",
@@ -175,11 +175,6 @@
     "value": 1
   },
   {
-    "file": "apps/website/src/features/site-backup/archive-paths.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
     "file": "apps/website/src/features/site-guide/facts.ts",
     "rule": "catch-reads-error",
     "value": 1
@@ -227,7 +222,7 @@
   {
     "file": "apps/website/src/platform/db/vault-credential-inventory.ts",
     "rule": "catch-reads-error",
-    "value": 4
+    "value": 2
   },
   {
     "file": "apps/website/src/platform/server-logs/index.ts",
@@ -235,14 +230,9 @@
     "value": 1
   },
   {
-    "file": "apps/website/src/platform/server-logs/log-buffer.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
     "file": "apps/website/src/platform/server-logs/log-file.ts",
     "rule": "catch-reads-error",
-    "value": 4
+    "value": 1
   },
   {
     "file": "apps/website/src/platform/site-dir/boot-site-dir.ts",
@@ -390,16 +380,6 @@
     "value": 1
   },
   {
-    "file": "apps/website/src/server/runtime/composition/browser-analytics.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "apps/website/src/server/runtime/composition/commerce.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
     "file": "apps/website/src/server/runtime/composition/domain-dns-adapters.ts",
     "rule": "catch-reads-error",
     "value": 4
@@ -418,11 +398,6 @@
     "file": "apps/website/src/server/runtime/composition/modules/core.ts",
     "rule": "catch-reads-error",
     "value": 1
-  },
-  {
-    "file": "apps/website/src/server/runtime/composition/modules/run-finalizer/bounded-follow.ts",
-    "rule": "catch-reads-error",
-    "value": 2
   },
   {
     "file": "apps/website/src/server/runtime/composition/modules/site-search.ts",
@@ -455,11 +430,6 @@
     "value": 2
   },
   {
-    "file": "apps/website/src/server/runtime/composition/plugin-credential-cards.ts",
-    "rule": "catch-reads-error",
-    "value": 2
-  },
-  {
     "file": "apps/website/src/server/runtime/composition/product-telemetry.ts",
     "rule": "catch-reads-error",
     "value": 5
@@ -488,11 +458,6 @@
     "file": "apps/website/src/server/runtime/composition/publish-trust-revocations.ts",
     "rule": "no-generic-failure-text",
     "value": 1
-  },
-  {
-    "file": "apps/website/src/server/runtime/composition/registered-sites.ts",
-    "rule": "catch-reads-error",
-    "value": 2
   },
   {
     "file": "apps/website/src/server/runtime/composition/site-cookie-consent.ts",

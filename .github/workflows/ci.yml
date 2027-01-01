@@ -578,6 +578,8 @@ jobs:
           }
           export -f node
           npm --script-shell=bash run test:cov
+          # Keep the manifest writer itself out of the raw coverage directory.
+          env -u NODE_V8_COVERAGE node --expose-internals development/scripts/merge-route-coverage.cjs --complete "$NODE_V8_COVERAGE"
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
@@ -617,7 +619,7 @@ jobs:
           for i in {1..32}; do
             shards+=("development/coverage/integrity-shards/integrity-input-$i")
           done
-          node --expose-internals development/scripts/merge-route-coverage.cjs \
+          node --expose-internals development/scripts/merge-route-coverage.cjs --integrity \
             development/coverage/lcov.info "${shards[@]}"
       - name: Check coverage-integrity
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}

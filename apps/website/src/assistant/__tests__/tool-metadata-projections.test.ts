@@ -21,6 +21,8 @@ const priorBaseline = JSON.parse(readFileSync(new URL('./fixtures/tool-metadata.
 
 // Pin the new admin parity projections alongside the existing fixture, which still checks every old key.
 const addedAdminProjections = [
+  ['analytics_list_stale_pages', 'stale pages outdated content recent views',
+    'Which popular pages need updating?', { class: 'read', confirmation: 'direct' }],
   // Access changes require a fresh operator approval from signed-in chat.
   ['identity_api_key_revoke', 'revoke disable invalidate API key access token',
     'Revoke the API key for the old integration.', { class: 'escalation', confirmation: 'plan' }],
@@ -80,6 +82,10 @@ const addedAdminProjections = [
     'Delete these selected conversations.', { class: 'delete', confirmation: 'plan' }],
   ['assistant_chat_create', 'create new saved conversation chat',
     'Start a new saved conversation.', { class: 'edit', confirmation: 'direct' }],
+  ['integrations_list_events', 'events plugin hooks webhook topics payload sender',
+    'Which events can plugins and webhooks receive?', { class: 'read', confirmation: 'direct' }],
+  ['assistant_chat_fork', 'fork branch split saved chat conversation from message',
+    'Fork my conversation from this message.', { class: 'edit', confirmation: 'direct' }],
   ['assistant_chat_update', 'rename title pin unpin saved chat conversation',
     'Pin this conversation.', { class: 'edit', confirmation: 'direct' }],
   ['assistant_chat_delete', 'delete remove saved conversation messages history',

@@ -104,7 +104,9 @@ export function useTemplateSource(
   // Keyed reads replace the cleanup flag: a prior route's source cannot populate this key.
   const queryFetch = useQueryFetchCallback(async () => {
     try { return await port.fetchTemplateSource({ url: templateAssetUrl({ themeId, templateFilename, apiVersion: themeApiVersion }) }); }
-    catch (error) { if (error instanceof Error) throw error; throw new Error("failed to load the template", { cause: error }); }
+    catch (error) { if (error instanceof Error) throw error; throw new Error(error === "offline"
+      ? "The template could not load while offline. Reconnect to the site."
+      : "The template did not load and no details were returned. Check your connection to the site.", { cause: error }); }
   }, [port, themeId, themeApiVersion, templateFilename]);
   // Query ownership handles StrictMode cleanup/replay without a module-level disposed flag
   // surviving the second mount (apps/admin/INFO.md's disposed-flag trap).

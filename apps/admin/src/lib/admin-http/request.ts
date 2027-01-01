@@ -244,7 +244,7 @@ const bindAdminHttp = (timeoutMs: number) => createAdminHttp<ApiError, AdminApiB
       if (isExpectedRefusal({ method, path, status: error.status, code: error.code })) return;
       if (!isPageWideFailure({ status: error.status, method, code: error.code })) return;
       const report = () => publishAdminFailure({ body: error.body, path, method, status: error.status, generation, ...(failureEntry ? { entry: failureEntry } : {}) }, { basePath });
-      if ((method ?? "GET") === "GET") reportReadFailure({ path, report });
+      if ((method ?? "GET") === "GET") reportReadFailure({ path, report }, { startupId: error.code === "AGENT_DAEMON_KNOWN_FAILED" ? errorIdOfBody({ body: error.body }) : undefined });
       else report();
     },
   },

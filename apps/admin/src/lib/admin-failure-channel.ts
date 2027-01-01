@@ -30,15 +30,33 @@ export const { adminFailureChannel, isPageWideFailure, publishAdminFailure, publ
   describeRequestFailure,
 });
 
-type ReadFailure = { path: string; failure: NonNullable<ReturnType<typeof adminFailureChannel.getSnapshot>> };
+type ReadFailure = { startupId?: string | undefined; path: string; failure: NonNullable<ReturnType<typeof adminFailureChannel.getSnapshot>> };
 let readFailure: ReadFailure | undefined;
+let dockIncident: string | undefined;
+
+/** A matching poll can finish on either side of the dock opening. Keep unrelated notices intact. */
+export function claimStartupNotice(id: string) {
+  dockIncident = id;
+  if (readFailure?.startupId === id && readFailure.failure === adminFailureChannel.getSnapshot()) {
+    readFailure = undefined;
+    adminFailureChannel.reset();
+  }
+  return () => { if (dockIncident === id) dockIncident = undefined; };
+}
+
+function shownInDock(id: string | undefined) {
+  return Boolean(id && id === dockIncident);
+}
 
 /** Run a page-wide report for a GET, remembering which request it was about. */
-export function reportReadFailure({ path, report }: { path: string; report: () => void }, _optional: Record<string, never> = {}): void {
+export function reportReadFailure({ path, report }: { path: string; report: () => void }, { startupId }: { startupId?: string | undefined } = {}): void {
+  if (shownInDock(startupId)) return;
   const before = adminFailureChannel.getSnapshot();
+  // Compare server IDs before display redaction. A reset or another notice ends this match.
+  if (startupId && readFailure?.startupId === startupId && readFailure.failure === before) return;
   report();
   const failure = adminFailureChannel.getSnapshot();
-  if (failure && failure !== before) readFailure = { path, failure };
+  if (failure && failure !== before) readFailure = { path, failure, startupId };
 }
 
 /** A screen that shows its own load failure takes that request's report off the page-wide notice. */

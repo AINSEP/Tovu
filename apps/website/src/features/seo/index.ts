@@ -132,3 +132,7 @@ export function createSeoDeps({ deps }: { deps: Omit<FeaturedImageDeps, "findMed
     dispatch: (input) => processOutbox(input),
   };
 }
+
+export { withDescription } from "./description.js";
+
+export { indexNowSite } from "./indexnow.js";

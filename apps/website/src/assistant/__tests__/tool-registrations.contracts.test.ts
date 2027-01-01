@@ -1,3 +1,5 @@
+import { routingDescriptor } from "../../features/forms/notification-routing.js";
+import { blockDescriptor } from "../../features/widgets/block-tools.js";
 // Before any catalog module: the hosting plugins ship from @jini-ai/agent-plugins (see the fixture).
 import "#src/features/agent-plugins/__tests__/fixtures/composed-bundle-env";
 import { agentPluginGuidanceRisk } from "@jini-ai/agent-plugins/site/tool-catalog";
@@ -132,6 +134,7 @@ import { getWorkspaceAgentToolCatalog } from "@jini-ai/cms/workspace";
 import { formsAgentToolCatalog } from "@jini-ai/cms/forms";
 import { identityAgentToolCatalog } from "@jini-ai/user-management/server";
 import { USER_CREATE_DESCRIPTION_SUFFIX, withoutPassword } from "@jini-ai/user-management/identity/tool-registrations";
+import { eventDirectoryTool } from "../../features/webhooks/event-directory.js";
 import { getWebhooksAgentToolCatalog } from "@jini-ai/integrations/webhooks/tools";
 import { getThemesAgentToolCatalog } from "../../features/theme/agent-tools.js";
 import { heldBackCatalog } from "../../features/theme/tool-registrations.js";
@@ -169,6 +172,7 @@ import { describeVisitorTool } from "@jini-ai/cms/settings/site/visitor-tools-re
 import { VISITOR_TOOLS_TOOL_HOST_POLICY } from "../../features/settings/visitor-tools-agent-tools.js";
 import { mailDeliveryAgentToolCatalog } from "@jini-ai/user-management/mail/status/delivery-agent-tools";
 import { analyticsAgentToolCatalog } from "@jini-ai/analytics/site/agent-tools";
+import { stalePagesCatalog } from "#src/features/seo/tool-registrations";
 import { membersAgentToolCatalog } from "@jini-ai/user-management/members/agent-tools";
 import { menusAgentToolCatalog } from "@jini-ai/cms/navigation";
 import { newsletterAgentToolCatalog } from "@jini-ai/user-management/newsletter/agent-tools";
@@ -262,21 +266,23 @@ function registrationsById(existing?: ContentTypeRecord): Map<string, ToolRegist
   return new Map([...buildConfirmedAssistantToolRegistrations({ routeDeps: toAssistantRegistryDeps({ routeDeps }), options: { contributions } }), guidance.loadRegistration].map((r) => [r.descriptor.id, r]));
 }
 
+function checkedToolGuidance(tool: { id: string; inputSchema?: unknown; description?: string }) {
+  const schema = tool.inputSchema as { properties?: Record<string, { description?: string }> } | undefined;
+  const fields = schema?.properties ?? {};
+  const guidance = [tool.description, ...Object.values(fields).map(field => field.description)].join('\n');
+  // Explicit argument/parameter references are inputs; return-shape names are not.
+  for (const match of guidance.matchAll(/(?:argument|parameter)\s+[`"'](\w+)[`"']|[`"'](\w+)[`"']\s+(?:argument|parameter)/g)) {
+    assert.ok(Object.hasOwn(fields, match[1] ?? match[2]!), `${tool.id}: ${match[0]}`);
+  }
+  return guidance;
+}
+
 test('every tool description and explicit prompt call names only declared input arguments', () => {
   const descriptors = [...registrationsById().values()].map(tool => tool.descriptor).concat(createCommandSurface({ commands: [], dispatch: () => undefined }).providerTools);
   const byId = new Map(descriptors.map(tool => [tool.id, tool]));
   const playbook = readFileSync(joinPath(bundledAgentPluginsDir({}, { env: {} }), 'how-tovu-works', 'skills', 'how-tovu-works', 'SKILL.md'), 'utf8');
   const prompts = [buildBaseSystemOverlay({ bashProhibitionEnabled: false }), buildBaseSystemOverlay({ bashProhibitionEnabled: true }), buildBaseSystemOverlay({ bashProhibitionEnabled: false }, { nativeToolAccess: true }), playbook];
-  for (const tool of descriptors) {
-    const schema = tool.inputSchema as { properties?: Record<string, { description?: string }> } | undefined;
-    const fields = schema?.properties ?? {};
-    const guidance = [tool.description, ...Object.values(fields).map(field => field.description)].join('\n');
-    // Explicit argument/parameter references are inputs; return-shape names are not.
-    for (const match of guidance.matchAll(/(?:argument|parameter)\s+[`"'](\w+)[`"']|[`"'](\w+)[`"']\s+(?:argument|parameter)/g)) {
-      assert.ok(Object.hasOwn(fields, match[1] ?? match[2]!), `${tool.id}: ${match[0]}`);
-    }
-    prompts.push(guidance);
-  }
+  for (const tool of descriptors) prompts.push(checkedToolGuidance(tool));
   // Check JSON call examples in descriptions AND the injected system guidance against the target,
   // rather than the tool that happens to mention it. Prose without a call is checked above.
   for (const text of prompts) for (const match of text.matchAll(/\b([a-z][a-z_0-9.]*)\(\s*(\{[^{}]*\})\s*\)/g)) {
@@ -314,6 +320,7 @@ const CATALOGS_BY_DOMAIN: Record<string, readonly AgentToolDefinition[]> = {
   "tool-gaps": toolGapsAgentToolCatalog,
   "content-stats": contentStatsAgentToolCatalog as unknown as AgentToolDefinition[],
   analytics: analyticsAgentToolCatalog as unknown as AgentToolDefinition[],
+  "stale-pages": stalePagesCatalog,
   commerce: [...commerceStatusCatalog, ...commerceCatalogToolCatalog, ...commerceResolutionToolCatalog] as unknown as AgentToolDefinition[],
   "system-mail": mailStatusAgentToolCatalog as unknown as AgentToolDefinition[],
   "system-mail-providers": mailProviderAgentToolCatalog as unknown as AgentToolDefinition[],
@@ -371,6 +378,7 @@ const CATALOGS_BY_DOMAIN: Record<string, readonly AgentToolDefinition[]> = {
   search: searchAgentToolCatalog,
   seo: getSeoAgentToolCatalog() as unknown as AgentToolDefinition[],
   redirects: getRedirectsAgentToolCatalog() as unknown as AgentToolDefinition[],
+  "integration-events": [eventDirectoryTool],
   integrations: getWebhooksAgentToolCatalog() as unknown as AgentToolDefinition[],
   post: postAgentToolCatalog as unknown as AgentToolDefinition[],
   themes: getThemesAgentToolCatalog() as unknown as AgentToolDefinition[],
@@ -552,7 +560,7 @@ test("every wired registration publishes the inputSchema from its catalog entry 
     const entry = catalogEntry(id);
     const description = id === "trash_list_items" ? trashListDescription({ description: entry.description }) : entry.description;
     const expectedDescription = id === "identity_policy_create" ? policyGrantDescription({ description }) : description;
-    const declared = { ...registration.descriptor, description: expectedDescription, inputSchema: entry.inputSchema };
+    const declared = blockDescriptor(routingDescriptor({ ...registration.descriptor, description: expectedDescription, inputSchema: entry.inputSchema }));
     // Three tools also accept the version the open panel showed: the same real helper their builds use.
     const catalogDescriptor = isPanelVersionTool(id) ? withPanelVersion({ toolId: id, build: () => [{ ...registration, descriptor: declared }] })[0]!.descriptor : declared;
     // A batchable tool publishes its catalog contract plus `items` — asserted against the REAL

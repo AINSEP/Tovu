@@ -1,8 +1,8 @@
+import { installSitesListTools, installPostTools, installSiteUpdateTools } from "./site-tool-contributors.js";
+import { bindThemeBundle } from "./theme-bundle-ports.js";
+import { AGENT_DEFS } from "@jini-ai/agent-runtime";
+import { createCliProviderKeySaveAdapter } from "@jini-ai/agent-plugins/connect";
 import { installAdminParityTools } from "./tool-catalog-admin.js";
-import { redactedTovuError } from "@tovu/contracts/diagnostics-redaction";
-import { postUpdateSearch } from "#src/contracts/core/tool-metadata/index";
-import { listToolSiteTrash } from "./modules/sites.js";
-import { processBuildRelease } from "./build-release.js";
 import { composePublishDestination } from "./publish-destination.js";
 import { buildContentDuplicationAgentToolCatalog } from '@jini-ai/cms/content-duplication/agent-tools';
 import { withPluginHookRefusals } from '@jini-ai/plugins/host/hook-refusals';
@@ -46,7 +46,6 @@ import { contributeAdminStatusTools } from "./admin-status-tools.js";
 import { contributeLocalAccessTools, type LocalAccessToolHost } from "#src/features/settings/local-access-tools";
 import { contributeRoutineTools, type RoutineToolHost } from "#src/features/routines/routine-tool-registrations";
 import { requireHumanConfirm as requireRoutineHumanConfirm } from "#src/contracts/core/human-confirm";
-import { contributeSiteUpdateTools, type SiteUpdateCheckRuntime } from "#src/features/site-update/tools";
 import { contributeSiteSearchTools } from "./site-search-tools.js";
 import { contributeAssistantHistoryTools } from "./assistant-history-tools.js";
 import { buildCredentialSaveRegistrations, credentialSaveDerivedRisk } from "#src/features/custom-credentials/credential-save-tool";
@@ -67,6 +66,7 @@ import type { AssistantToolContributions, AssistantToolRegistryDeps } from "#src
 import { createToolHumanConfirmer } from "#src/assistant/tool-approval-policy";
 import { ToolInputError, withToolMetadata } from "@jini-ai/core";
 import { contributeAnalyticsTools } from "@jini-ai/analytics/site/tool-registrations";
+import { contributeStalePages } from "#src/features/seo/tool-registrations";
 import { commerceToolContribution, describeResolutionApproval } from "@jini-ai/commerce/host";
 import { contributeMailStatusTools } from "#src/features/mail-status/tool-registrations";
 import { contributeMailProviderTools } from "#src/features/mail-status/provider-tool-registrations";
@@ -80,12 +80,11 @@ import { contributeObservabilityTools } from "@jini-ai/observability/tool-regist
 import { renderPostPreview } from "#src/server/runtime/composition/admin-http/post-preview";
 import { TemplatePreviewRenderError } from "@jini-ai/cms/admin-http/routes/posts/template-preview-render";
 import { contributeIdentityPolicyListPermissionsTools } from "@jini-ai/user-management/identity/permission-list-tool";
-import { contributeSitesListTools } from "#src/features/sites/index";
 import { contributePublishContentDisconnectTools } from "#src/features/publish-content/disconnect-tool";
 import { contributeNamedPublishPeerTools } from "./named-publish-peer-tools.js";
 import { selectConnectedDestination } from "@jini-ai/cms/publish/content/peer-registry";
 import { contributeThemeSetPagePublishedTools, readPageTheme } from "#src/features/theme/index";
-import { registerDuplicateResourceHandler, listDuplicateResourceHandlers } from "#src/assistant/index";
+import { cliKeyWriter, registerDuplicateResourceHandler, listDuplicateResourceHandlers } from "#src/assistant/index";
 import { contributeAgentPluginConnectTools, contributeAgentPluginSearchTools } from "#src/features/agent-plugins/tool-registrations";
 import { contributeCommentsTools } from "#src/features/comments/tool-registrations";
 import { contributePermanentDeleteTools } from "#src/features/permanent-delete/tool-registrations";
@@ -129,7 +128,6 @@ import { bindApprovalPreconditions } from "./approval-preconditions.js";
 import { contributePublishBackstopTools } from "./publish-backstop-tools.js";
 import { contributePublishContentTools } from "#src/features/publish-content/tool-registrations";
 import { installFirstPartyPublishContentTypes } from "./publish-content-manifest.js";
-import { contributePostTools } from "#src/features/post/tool-registrations";
 import { contributePostAutosaveTools } from "./post-autosave-tools.js";
 import { contributePostDuplicateHandlers } from "@jini-ai/cms/posts/post-tool-duplicate";
 import { POST_TOOL_HOST } from "#src/features/post/post-tool-policy";
@@ -141,7 +139,7 @@ import { contributeRecoveryTools } from "./recovery-tools.js";
 import { contributeTaxonomyTools } from "#src/features/taxonomy/tool-registrations";
 import { actorForMutation } from "./mutation-actor.js";
 import { contributeThemesTools } from "#src/features/theme/tool-registrations";
-import { contributeSetActiveThemeTools } from "#src/features/theme/set-active-theme-tool";
+import { contributeSetActiveThemeTools, buildSetActiveThemeRegistrations } from "#src/features/theme/set-active-theme-tool";
 import { contributePreviewSwitcherTools } from "#src/features/theme/preview-switcher-tools";
 import { contributeDuplicateThemeTools } from "#src/features/theme/duplicate-theme-tool";
 import { contributeImportThemeFileTools } from "#src/features/theme/import-theme-file-tool";
@@ -150,7 +148,7 @@ import { contributeChangeSetsTools } from "#src/features/change-sets/tool-regist
 import { contributeWorkspaceTools } from "@jini-ai/cms/workspace/site/tool-registrations";
 import { contributeFormsTools, contributeFormsDuplicateHandlers } from "#src/features/forms/tool-registrations";
 import { contributeIdentityTools } from "#src/features/identity/tool-registrations";
-import { contributeWebhooksTools } from "#src/features/webhooks/tool-registrations";
+import { contributeEventDirectory, contributeWebhooksTools } from "#src/features/webhooks/tool-registrations";
 import { contributeMediaTools, contributeMediaViewImageTools, type MediaConversionPorts } from "#src/features/media/tool-registrations";
 import { contributeMediaDuplicateHandlers } from "@jini-ai/cms/media/site/duplicate-asset";
 import { UPLOAD_CAPS } from "@tovu/contracts/upload-limits";
@@ -460,45 +458,13 @@ export function installFirstPartyToolContributors(
   } });
   const { findCandidate: findPublishCandidate, provisioning: publishTrustProvisioning } = composePublishDestination({ sourceRoot: () => bundledPluginsRoot, order: "candidates-first" });
   installCredentialSaveTools(contributions);
-  installWorkspaceToolContributors(contributions);
+  installWorkspaceToolContributors(contributions, readInstallAttachment);
   installAdminParityTools({ contributions });
   contributions.contributors.register({ contribution: contributeLocalAccessTools({ host: localAccess }) });
   if (routines) contributions.contributors.register({ contribution: contributeRoutineTools({ ...routines, requireHumanConfirm: requireRoutineHumanConfirm }) });
   installStorageTools(contributions, { siteStorage });
 }
 
-
-function installSitesListTools({ contributions }: { contributions: AssistantToolContributions }, _optional = {}): void {
-  const sitesList = contributeSitesListTools();
-  contributions.contributors.register({ contribution: { ...sitesList,
-    build: (deps: AssistantToolRegistryDeps) => sitesList.build({ ...deps, listTrashForTools: () => listToolSiteTrash({ deps }) }, undefined),
-  } });
-}
-
-function installPostTools({ contributions }: { contributions: AssistantToolContributions }, _optional = {}): void {
-  const post = contributePostTools();
-  contributions.contributors.register({ contribution: { ...post, build: (deps, surfaces) =>
-    post.build(deps, surfaces).map(registration => {
-      const { descriptor } = registration;
-      if (descriptor.id !== "content_post_update") return registration;
-      return { ...registration, descriptor: { ...descriptor, metadata: { ...descriptor.metadata, search: postUpdateSearch } } };
-    }),
-  } });
-}
-
-function installSiteUpdateTools({ contributions }: { contributions: AssistantToolContributions }, _optional = {}): void {
-  // Site update: absent unless the host composes a platform runtime as `siteUpdateRuntime` (desktop, self-hosted).
-  // Only apply is now gated on that runtime; the status read can report unavailability.
-  const siteUpdate = contributeSiteUpdateTools();
-  contributions.contributors.register({ contribution: { ...siteUpdate, build: (deps: AssistantToolRegistryDeps & { siteUpdateRuntime?: SiteUpdateCheckRuntime | null; ownerPrincipalId?: Promise<string> }, surfaces) => siteUpdate.build({
-    authorize: ({ ctx, permission }) => requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: deps.authorize }), workspaceId: deps.workspaceId, principalId: ctx.principal.id, permission }, { entityType: "site-update" }),
-    // No owner id composed means no principal can match it, so every update approval is refused.
-    readOwnerId: async () => { if (!deps.ownerPrincipalId) throw new Error("The installation owner is not known."); return await deps.ownerPrincipalId; },
-    runtime: deps.siteUpdateRuntime ?? null,
-    reportStatusFailure: ({ error }) => deps.tracker?.error({ error: redactedTovuError({ error }) }, { context: { operation: "site-update:status" } }),
-    build: processBuildRelease({}),
-  }, surfaces) } });
-}
 
 function installStatusAndAgentTools(contributions: AssistantToolContributions, getFindPublishCandidate: () => () => ReturnType<typeof findCandidateDestination>, getPublishTrustProvisioning: () => PublishTrustProvisioningPort) {
 
@@ -507,6 +473,7 @@ function installStatusAndAgentTools(contributions: AssistantToolContributions, g
   contributions.approvalPreconditions = bindApprovalPreconditions;
   contributions.contributors.register({ contribution: contributeContentStatsTools() });
   contributions.contributors.register({ contribution: contributeAnalyticsTools() });
+  contributions.contributors.register({ contribution: contributeStalePages() });
   // Readiness remains discoverable while disabled; setup handlers recheck the activation reader.
   contributions.contributors.register({ contribution: {
     domain: "commerce", risk: commerceToolContribution.risk,
@@ -621,6 +588,7 @@ function installResourceTools(contributions: AssistantToolContributions, { deplo
   contributions.contributors.register({ contribution: contributeApiKeyTools() });
   contributions.contributors.register({ contribution: contributePolicyPermissionTools() });
   contributions.contributors.register({ contribution: contributeWebhooksTools() });
+  contributions.contributors.register({ contribution: contributeEventDirectory() });
   installMediaTools({ contributions, mediaVideoPorts, mediaConversionPorts });
   contributions.contributors.register({ contribution: createMembersToolContributor({ catalog: membersAgentToolCatalog, hostReads: contentReadVocabulary, mailTransport: membersMailTransport }, {}) });
   contributions.contributors.register({ contribution: contributeMenusTools() });
@@ -726,6 +694,12 @@ function installCredentialSaveTools(contributions: AssistantToolContributions) {
         const api = buildApiCredentialSaveHandlers({ routeDeps, surfaces });
         return {
           apiCreate: api.create, apiRotate: api.rotate,
+          cliProviderKey: createCliProviderKeySaveAdapter({ toolId: tovuProviderSettingsCardIdentity.toolId,
+            app: tovuProviderSettingsCardIdentity.formApp, cards: { defineSecretCardTool }, askThenReport,
+            surfaceExchanges: surfaces.surfaceExchanges, clis: () => AGENT_DEFS, save: cliKeyWriter(originalDeps),
+            authorize: ({ ctx }) => requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: originalDeps.authorize }),
+              workspaceId: originalDeps.workspaceId, principalId: ctx.principal.id, permission: "admin.assistant.use" }),
+          }),
           mediaProvider: (ctx, optional = {}) => saveMediaCredential({ ctx, deps: routeDeps, surfaces, host: mediaProviderHost }, optional),
           sourceControl: buildSourceControlCredentialHandler({ deps: routeDeps, surfaces }),
           publishHost: buildPublishHostCredentialHandler({ deps: routeDeps, surfaces }),
@@ -750,7 +724,7 @@ function installCredentialSaveTools(contributions: AssistantToolContributions) {
   } });
 }
 
-function installWorkspaceToolContributors(contributions: AssistantToolContributions) {
+function installWorkspaceToolContributors(contributions: AssistantToolContributions, readInstallAttachment: InstallAttachmentReader) {
 
   contributions.contributors.register({ contribution: {
     domain: "project-keys", risk: projectKeysRisk,
@@ -777,7 +751,12 @@ function installWorkspaceToolContributors(contributions: AssistantToolContributi
   // `theme_set_active` (F7a, 2026-09-24) — a SEPARATE contributor, own domain key
   // (`"theme-set-active"`), because re-registering under `contributeThemesTools()`'s own `"theme"`
   // key would replace that domain's four file-operation tools instead of adding a fifth.
-  contributions.contributors.register({ contribution: contributeSetActiveThemeTools() });
+  const themeSwitch = contributeSetActiveThemeTools();
+  contributions.contributors.register({ contribution: { ...themeSwitch,
+    build: (deps, surfaces) => buildSetActiveThemeRegistrations(deps, bindThemeBundle({
+      surfaces, deps: { ...deps, readInstallAttachment, get hostSignals() { return resolveHostSignals({ env: process.env }); } },
+    })),
+  } });
   contributions.contributors.register({ contribution: contributePreviewSwitcherTools() });
   // `theme_duplicate` (2026-10-08) — own domain key (`"theme-duplicate"`) for the same reason.
   contributions.contributors.register({ contribution: contributeDuplicateThemeTools() });

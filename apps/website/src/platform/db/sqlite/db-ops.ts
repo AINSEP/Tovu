@@ -42,6 +42,11 @@ export class SqliteDbOpsAdapter implements DbOpsPort {
   private readonly copies: Pick<CopyCoordinator, "runExclusive" | "holdCopy">;
   private readonly filePath: string;
   private readonly live: ContentDb;
+  private phase: "restoring" | "restart" | undefined;
+
+  get restorePhase() {
+    return this.phase;
+  }
 
   /** `copies` is the coordinator shared with the database-copy retention pass and migration publication. */
   constructor(deps: { db: ContentDb; filePath: string; copies: Pick<CopyCoordinator, "runExclusive" | "holdCopy"> }) {
@@ -105,10 +110,44 @@ export class SqliteDbOpsAdapter implements DbOpsPort {
    */
   async restoreFromArtifact(required: { artifactRef: string }): Promise<{ restartRequired: boolean }> {
     // Held for the whole delegated restore (access, copy, rename), so no pruner removes the artifact mid-read.
-    const restore = (source: { artifactRef: string }) => this.inner.restoreFromArtifact(source);
     // An in-memory database has no file to install.
-    const work = this.filePath === ":memory:" ? () => restore(required)
-      : () => restoreKeepingDisconnections({ live: this.live, filePath: this.filePath, artifactRef: required.artifactRef, restore });
-    return this.copies.holdCopy({ path: required.artifactRef, work });
+    if (this.filePath === ":memory:") {
+      return this.copies.holdCopy({ path: required.artifactRef, work: () => this.inner.restoreFromArtifact(required) });
+    }
+    if (this.phase) throw new Error("A database restore is already underway or awaiting restart.");
+
+    // Requests already past the serving check and background writers share this connection.
+    // Stop them before the first await. A successful swap leaves this handle permanently stale.
+    const resume = suspendLiveWrites(this.live);
+    this.phase = "restoring";
+    try {
+      return await this.copies.holdCopy({
+        path: required.artifactRef,
+        work: () => restoreKeepingDisconnections({
+          live: this.live, filePath: this.filePath, artifactRef: required.artifactRef,
+          restore: async source => {
+            const result = await this.inner.restoreFromArtifact(source);
+            // Mark the swap before temporary-file cleanup, which can itself fail.
+            if (result.restartRequired) this.phase = "restart";
+            return result;
+          },
+        }),
+      });
+    } finally {
+      if (this.restorePhase === "restoring") {
+        resume();
+        this.phase = undefined;
+      }
+    }
   }
+}
+
+/** Offline restores can run after the connection was closed. Only undo a mode change we made. */
+function suspendLiveWrites(db: ContentDb): () => void {
+  const client = db.$client;
+  if (!client.open || client.pragma("query_only", { simple: true })) return () => undefined;
+  client.pragma("query_only = ON");
+  return () => {
+    if (client.open) client.pragma("query_only = OFF");
+  };
 }

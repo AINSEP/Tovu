@@ -116,6 +116,7 @@ it("treats an exact Media grid 404 as a missing asset for either entity name", a
 it.each([
   ["media", "media-asset", "image-17", { [`${WS}/media/grid?tab=all&orderBy=created&itemId=image-17`]: { media: [{ id: "image-17" }] } }, "/media?id=image-17"],
   ["forms", "form", "f1", { [`${WS}/forms/f1`]: { data: { id: "f1" } } }, "/forms/f1"],
+  ["forms", "form-submission", "s2", { [`${WS}/form-submissions/s2/parent`]: { formId: "f1" } }, "/forms/f1/submissions?submission=s2"],
   ["forms", "form-submissions", "f1", { [`${WS}/forms/f1`]: { data: { id: "f1" } } }, "/forms/f1/submissions"],
   ["collections", "collection-type", "events", contentTypes, "/collections/events"],
   ["collections", "collection-entry", "e1", { ...contentTypes, "/entries": { items: [{ id: "e1", type: "events" }] } }, "/collections/events/e1"],

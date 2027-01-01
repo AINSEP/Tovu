@@ -16,6 +16,7 @@ const CASES: readonly ProbeCase[] = [
   ["002-content-entry-authoring.yaml", "create_page", "VALIDATION_400", 400],
   ["005-plugin-system.yaml", "set_plugin_enabled", "PERM_403", 403],
   ["005-plugin-system.yaml", "set_plugin_enabled", "RESOURCE_404", 404],
+  ["006-identity-and-authorization.yaml", "disable_user", "PERM_403", 403],
   ["006-identity-and-authorization.yaml", "write_policy_permission", "RESOURCE_404", 404],
   ["007-settings-core-ledger.yaml", "set_setting_value", "PERM_403", 403],
   ["007-settings-core-ledger.yaml", "clear_setting_value", "PERM_403", 403],

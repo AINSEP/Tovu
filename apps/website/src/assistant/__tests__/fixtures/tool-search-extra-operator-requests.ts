@@ -51,6 +51,7 @@ export const extraOperatorRequests: Readonly<Record<string, string>> = {
   project_key_use: "Stop this site using the shared project key.",
   site_restart: "Restart the website process to load the updated settings.",
   preview_reload: "Refresh my open preview after those CSS and page edits.",
+  theme_plan_bundle: "Which plugin dependencies will this theme bundle need before I install it?",
   theme_edit_file: "Replace a single line in the theme's CSS file.",
   theme_rename_file: "Give this theme template a different filename.",
   theme_copy_file: "Make a spare copy of that theme stylesheet in the same folder.",

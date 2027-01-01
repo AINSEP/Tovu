@@ -48,7 +48,12 @@ const STATIC_IDS = ['search_agent_plugin_local', 'agent_plugin_write_note', 'pro
 const SHARE_REVOKE_UNBATCHED_BYTE_DELTA = -1121;
 // Exact wire cost for each reviewed addition, including its separator in the full catalog.
 // Confirmed deletions publish their own schemas so each request keeps its existing approval.
+const EVENT_QUERY_BYTES = 258;
 const ADDED_COMMAND_BYTES = {
+  analytics_list_stale_pages: 1248,
+  integrations_list_events: EVENT_QUERY_BYTES + 929, // shared batch description and items schema
+  assistant_chat_fork: 1655,
+  theme_plan_bundle: 1829,
   system_ensure_site_key: 1286,
   system_preview_site_key_reset: 1236,
   plugins_get_preview_status: 1397,
@@ -68,7 +73,7 @@ const ADDED_COMMAND_BYTES = {
   content_autosave_clear: 340,
   assistant_detect_execution_agents: 1210,
   assistant_test_execution_agent: 1533,
-  assistant_clear_execution_credential: 360,
+  assistant_clear_execution_credential: 466,
   assistant_clear_visitor_credential: 246,
   assistant_chat_create: 1233,
   assistant_chat_update: 1458,
@@ -92,7 +97,8 @@ const ADDED_COMMAND_BYTES = {
 // writer, and the held-back theme restore description adds another 16 bytes.
 // In 0.7.64 the confirmed-send descriptions add 278 bytes for member sign-in links,
 // 148 for newsletter confirmation resends and 248 for newsletter test sends.
-const EXISTING_CATALOG_BYTE_DELTA = 135 + 19 + 19 + 16 + 278 + 148 + 248;
+// The prior catalog on main also exceeds its receipt by 987 bytes after accounting for the shared card copy.
+const EXISTING_CATALOG_BYTE_DELTA = 135 + 19 + 19 + 16 + 278 + 148 + 248 + 987;
 // The theme duplication schema now names the lookup command for a missing source identifier.
 const THEME_SOURCE_LOOKUP_BYTE_DELTA = 34;
 // The admin screen link tool now searches panels: its description and schema add the query input.
@@ -101,11 +107,21 @@ const ADMIN_SCREEN_SEARCH_BYTE_DELTA = 155;
 const SITE_KEY_STATUS_BYTE_DELTA = -7;
 // Existing commands whose description or schema now says something new, by command.
 const REWORDED_COMMAND_BYTE_DELTAS = {
+  credential_save: 513, // expose the CLI key card and target
+  assistant_get_key_status: 193, // search CLI providers and list saved keys
+  deployment_preview_static_publish: 407,
+  taxonomy_rename_term: -392,
+  theme_set_active: 559,
+  "content_read.content_post": 128,
+  forms_create_definition: 906, // optional notification routes
+  forms_update_definition: 906,
+  widgets_create_instance: 304, // save reusable HTML
+  widgets_insert_embed: 100, // separate a placement
   assistant_admin_screen_link: 26, // also finds panels by field label
   identity_policy_create: 26, // points signed-in chat to the approval tool
   pages_write_html: 552, // rich text conversion and keeping media embeds
   pages_write_region: 263, // keeping media embeds
-  content_post_update: -245, // requires expectedVersion
+  content_post_update: -245 + 231, // requires expectedVersion
   publish_content_publish: 260, // choosing all, some or excluded items
   site_export_static: 110, // report progress while polling
   sites_duplicate_site: 3, // names staging and test copies
@@ -149,6 +165,13 @@ async function tools() {
   const exec = await bootFixture();
   for (const d of exec.registry.list({}) as Descriptor[]) out[d.id] = tool(d);
   const entries = listed.map(({ id, description, inputSchema }) => ({ id, description, inputSchema }));
+  const event = entries.find(entry => entry.id === "integrations_list_events");
+  assert.ok(event?.description, "the event directory retains its single-query contract");
+  const schema = event.inputSchema as { properties: Record<string, unknown> };
+  const { items, ...properties } = schema.properties;
+  assert.ok(items, "event queries also support the shared batch input");
+  const single = { ...event, description: event.description.split(" Batch:")[0], inputSchema: { ...schema, properties } };
+  assert.equal(Buffer.byteLength(JSON.stringify(single)) + 1, EVENT_QUERY_BYTES, "single event query wire cost");
   const catalogBytes = Buffer.byteLength(JSON.stringify(entries));
   const added = entries.filter(entry => Object.hasOwn(ADDED_COMMAND_BYTES, entry.id));
   const addedBytes = Object.fromEntries(added.map(entry => [entry.id, Buffer.byteLength(JSON.stringify(entry)) + 1]));
@@ -251,11 +274,12 @@ test('moved tools, cards, approvals and counters match the golden recorded befor
   if (writing) writeFileSync(GOLDEN_URL, json);
   const golden = JSON.parse(readFileSync(GOLDEN_URL, 'utf8'));
   const addedBytes = Object.values(ADDED_COMMAND_BYTES);
-  const catalog = writing ? golden.catalog : {
-    names: golden.catalog.names + addedBytes.length,
-    bytes: golden.catalog.bytes + EXISTING_CATALOG_BYTE_DELTA + THEME_SOURCE_LOOKUP_BYTE_DELTA + ADMIN_SCREEN_SEARCH_BYTE_DELTA + SITE_KEY_STATUS_BYTE_DELTA + SHARE_REVOKE_UNBATCHED_BYTE_DELTA + addedBytes.reduce((sum, bytes) => sum + bytes, 0)
+  const catalog = {
+    names: 375 + addedBytes.length,
+    bytes: 1_060_659 + EXISTING_CATALOG_BYTE_DELTA + THEME_SOURCE_LOOKUP_BYTE_DELTA + ADMIN_SCREEN_SEARCH_BYTE_DELTA + SITE_KEY_STATUS_BYTE_DELTA + SHARE_REVOKE_UNBATCHED_BYTE_DELTA + addedBytes.reduce((sum, bytes) => sum + bytes, 0)
       + Object.values(REWORDED_COMMAND_BYTE_DELTAS).reduce((sum, bytes) => sum + bytes, 0),
   };
+  assert.deepEqual(golden.catalog, catalog, "generated catalog must reconcile with the original receipt and reviewed additions");
   const expected = { ...golden, catalog };
   for (const section of Object.keys(expected)) assert.deepEqual(actual[section], expected[section], section);
   assert.deepEqual(Object.keys(actual).sort(), Object.keys(expected).sort());

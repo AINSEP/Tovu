@@ -1,3 +1,4 @@
+import { installOfflineChatInventory } from "../support/offline-chat.js";
 import type { Page } from "@playwright/test";
 // @unrun: owner-requested edit-only dispatch, 2026-10-10. Browser execution is held.
 import { randomUUID } from "node:crypto";
@@ -131,6 +132,7 @@ function registerChatWidthPin({ viewport }: { viewport: { name: string; width: n
           runStarts.push(request.url());
         }
       });
+      await installOfflineChatInventory(page);
       await page.goto("/admin/posts", { waitUntil: "domcontentloaded" });
       const api = assistantJourneyApi({ page });
       const before = await captureAssistantArtifacts({ api });

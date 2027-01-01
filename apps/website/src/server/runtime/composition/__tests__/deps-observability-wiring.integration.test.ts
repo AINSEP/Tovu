@@ -280,7 +280,9 @@ test("a production route failure is saved with the code and the same reference r
   assert.doesNotMatch(found.row?.message ?? "", /fixture\.reader/);
 });
 
-test("production serves health checks when the failure record directory is read-only", async t => {
+test("production serves health checks when the failure record directory is read-only", {
+  skip: process.geteuid?.() === 0 && "Root can write through mode 0500, so this fixture cannot enforce read-only storage.",
+}, async t => {
   useProductionMode({ t });
   const deps = await siteDeps(t, {}, dir => {
     const folder = path.join(dir, "failure-records");
@@ -294,4 +296,78 @@ test("production serves health checks when the failure record directory is read-
   await health.text();
   await deps.flushTelemetry?.();
   assert.deepEqual(fs.readdirSync(path.join(deps.siteBinding.dir, "failure-records")), []);
+});
+
+async function recordedSite(t: TestContext) {
+  let dir = "";
+  const { bootProviderPlugins } = await import("../provider-plugins.js");
+  const deps = await siteDeps(t, { bootProviderPlugins: (required, options) =>
+    bootProviderPlugins(required, { ...options, env: { TOVU_AI_TRACE_PATH: path.join(dir, "trace.sqlite") } }) }, root => { dir = root; });
+  await deps.pluginRuntimeReady;
+  const span = deps.observability.trackOperation({ name: "fixture.render" });
+  span.end({ outcome: "failed", failed: true });
+  await deps.flushTelemetry?.();
+  assert.ok(fs.existsSync(path.join(dir, "trace.sqlite")), "The trace should be stored on disk");
+  return deps;
+}
+
+test("the timing routes read the opted-in site trace and respect the time window", async t => {
+  const { bootAuthenticated } = await import("#src/server/__tests__/helpers/http-test-server");
+  const deps = await recordedSite(t);
+  const { baseUrl, cookie } = await bootAuthenticated(createApp(deps), t);
+  async function read(suffix: string) {
+    const response = await fetch(`${baseUrl}/api/admin/v1/workspaces/${deps.workspaceId}/system/timings${suffix}`, { headers: { cookie } });
+    assert.equal(response.status, 200, suffix);
+    return response.json();
+  }
+  const report = await read("?kind=operation&since=0");
+  assert.equal(report.recording, true);
+  assert.equal(report.rows.find((row: { name: string }) => row.name === "fixture.render")?.failed, 1);
+  assert.deepEqual((await read(`?since=${Date.now() + 60000}`)).rows, []);
+  const { examples } = await read("/examples?kind=operation&name=fixture.render");
+  assert.equal(examples.length, 1);
+  const { spans } = await read(`/spans?traceId=${examples[0].traceId}`);
+  assert.equal(spans[0].name, "fixture.render");
+  assert.equal((await read("/launches")).launches.length, 1);
+});
+
+test("the assistant timing tool reads the same failed operation from the site", async t => {
+  const { buildObservabilityRegistrations } = await import("@jini-ai/observability/tool-registrations");
+  const deps = await recordedSite(t);
+  const tool = buildObservabilityRegistrations(deps).find(entry => entry.descriptor.id === "observability_read_timings");
+  assert.ok(tool, "The timing tool should be registered");
+  const result = await tool.handler({ principal: { id: await deps.ownerPrincipalId }, input: { kinds: ["operation"], nameContains: "fixture.render", limit: 1 },
+    signal: new AbortController().signal } as never) as { rows: { name: string; failed: number }[] };
+  assert.equal(result.rows.length, 1);
+  assert.equal(result.rows[0]?.name, "fixture.render");
+  assert.equal(result.rows[0]?.failed, 1);
+});
+
+test("a failed home content lookup saves exactly the incident shown on the visitor page", async t => {
+  useProductionMode({ t });
+  const deps = await siteDeps(t);
+  await deps.pluginRuntimeReady;
+  await deps.presentationRepo.save({ workspaceId: deps.workspaceId, activeThemeId: NO_THEME_ID, updatedAt: deps.clock.nowIso() });
+  const { openSqliteDatabase } = await import("#src/platform/db/kernel/drivers/sqlite-driver");
+  const content = openSqliteDatabase(path.join(deps.siteBinding.dir, "empty.sqlite"));
+  t.after(() => content.close());
+  deps.postRepo.findBySlug = async () => {
+    content.prepare("SELECT slug FROM missing_pages").get();
+    return null;
+  };
+  const base = await startTestServer(createApp(deps), t);
+  const response = await fetch(base);
+  assert.equal(response.status, 500);
+  const html = await response.text();
+  assert.doesNotMatch(html, /missing_pages/);
+  const errorId = html.match(/ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}/)?.[0];
+  assert.ok(errorId, "The visitor page should include an incident reference");
+  await deps.flushTelemetry?.();
+  const file = openSqliteDatabase(path.join(deps.siteBinding.dir, "failure-records", "errors.sqlite"), { readonly: true });
+  try {
+    const rows = file.prepare<[], { error_id: string; message: string }>("SELECT error_id, message FROM errors").all();
+    assert.equal(rows.length, 1);
+    assert.match(rows[0]?.message ?? "", /missing_pages/);
+    assert.equal(rows[0]?.error_id, errorId);
+  } finally { file.close(); }
 });

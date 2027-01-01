@@ -274,3 +274,29 @@ test("the manifest contributor builds the same site_guide tool on the engine it 
   assert.deepEqual(registrations.map(registration => registration.descriptor.id), ["site_guide"]);
   assert.deepEqual(await registrations[0]!.handler(context({ operation: "explain", topic: "forms" })), { via: "contributed", topic: "forms" });
 });
+
+test("site_guide overview and themes explain point to design guidance without an active guide plugin", async () => {
+  const d = deps();
+  const grants = new Set(["admin.assistant.use", "theme.set"]);
+  d.authorize = async ({ permission }) => ({ allowed: grants.has(permission), reason: "test grants" });
+  const loader = createPluginContributionLoader({
+    findPackages: async () => [], readFile: async () => { throw new Error("No guide plugin installed"); },
+    importModule: async () => { throw new Error("Guide must remain data-only"); },
+  });
+  Object.defineProperty(d, "agentPluginLifecycle", { value: { ...createTovuAgentPluginLifecycle({ layout: d.agentPluginLayout }, { bundledSourceRoot: bundledAgentPluginsDir() }), loadPluginContributions: loader.loadPluginContributions } });
+  const registration = buildSiteGuideRegistrations({ deps: d })[0];
+  assert.ok(registration, "The site guide should be registered");
+  const overview = await registration.handler(context({ operation: "overview" })) as { topics: Array<{ id: string; summary: string }> };
+  const summary = overview.topics.find(topic => topic.id === "themes")?.summary ?? "";
+  assert.match(summary, /ui-ux-design/);
+  assert.match(summary, /tovu-theme/);
+  const explained = await registration.handler(context({ operation: "explain", topic: "themes" })) as { topics: Array<{ explanation: string; pointers: Array<{ tool?: string; label: string }> }> };
+  const theme = explained.topics[0];
+  assert.ok(theme, "The site guide should cover themes");
+  assert.match(theme.explanation, /load_agent_plugin\(\{"pluginId":"ui-ux-design"\}\)/);
+  assert.match(theme.explanation, /load_agent_plugin\(\{"pluginId":"tovu-theme"\}\)/);
+  assert.match(theme.explanation, /before making design decisions or editing/);
+  for (const pluginId of ["ui-ux-design", "tovu-theme"]) assert.ok(theme.pointers.some(pointer => pointer.tool === "load_agent_plugin" && pointer.label.includes(pluginId)), "The theme guide should link to the design plugin");
+  grants.delete("theme.set");
+  await assert.rejects(registration.handler(context({ operation: "explain", topic: "themes" })), /Topic unavailable/);
+});

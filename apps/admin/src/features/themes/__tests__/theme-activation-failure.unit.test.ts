@@ -48,6 +48,6 @@ describe("themeActivationFailure", () => {
   });
 
   it("falls back to the translated key for a rejection that is not an Error", () => {
-    expect(themeActivationFailure({ error: "nope", fallbackKey: "failed to switch theme", t: identity })).toBe("failed to switch theme");
+    expect(themeActivationFailure({ error: "nope", fallbackKey: "failed to switch theme", t: identity })).toBe("The site did not confirm the theme change. No details were returned. Check your connection to the site.");
   });
 });

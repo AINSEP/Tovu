@@ -8,6 +8,7 @@
 
 /** The steps one menu open is made of, bound by `main.ts` to this launch's `ctx`. */
 interface SiteOpenActionPorts {
+  withFolderFence: (required: { dir: string; run: () => Promise<void> }) => Promise<void>;
   /** `site-dir-store.ts`'s `adoptSiteDir`: re-classify (and init, if empty) the folder; resolves to the site dir. */
   adoptSiteDir: (required: { dir: string }) => Promise<string>;
   /** `main.ts`'s `openSiteWindow`. */
@@ -48,7 +49,8 @@ async function promptAndOpenNewSite({ ports }: { ports: SiteOpenActionPorts }, _
     return;
   }
   if (dir === null) return;
-  await adoptAndOpenSite({ dir, ports });
+  // Open Recent already holds the folder key. A picker only learns it after selection.
+  await ports.withFolderFence({ dir, run: () => adoptAndOpenSite({ dir, ports }) });
 }
 
 export { adoptAndOpenSite, promptAndOpenNewSite };

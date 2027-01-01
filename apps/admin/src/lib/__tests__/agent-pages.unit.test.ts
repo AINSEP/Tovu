@@ -147,3 +147,11 @@ describe("buildAdminAgentPages", () => {
     expect(seen).not.toHaveBeenCalled();
   });
 });
+
+it("page.navigate passes a saved chat id to the dock's owner-checked deep link", async () => {
+  const navigate = vi.spyOn(router, "navigate").mockImplementation(() => {});
+  const screen = buildAdminAgentPages()["ai-assistant"];
+  expect(screen).toBeDefined();
+  await screen?.navigate({ query: { conversation: "chat-42" } });
+  expect(navigate).toHaveBeenCalledWith({ routePath: "/ai-assistant?conversation=chat-42" });
+});

@@ -714,10 +714,6 @@
       "reason": "wording largely survives at packages/admin/src/media/adapters/http.ts (76% shared word triples); code changed in 'refactor(admin-media): provider settings store comes from @jini-ai/admin'"
     },
     {
-      "id": "b662b2e1a1c4",
-      "reason": "wording largely survives at apps/website/src/server/runtime/composition/modules/run-finalizer/bounded-follow.ts (57% shared word triples); code changed in 'refactor(run-finalizer): A5 extract run-finalizer/stream.ts and bounded-follow.ts'"
-    },
-    {
       "id": "ba6bb4834c07",
       "reason": "the code it explained left this spot in 'refactor(scripts): coverage-integrity gate runs on @jini-ai/devops/checks/coverage'; comment not carried over (Jini follow-up if the code now lives there)"
     },

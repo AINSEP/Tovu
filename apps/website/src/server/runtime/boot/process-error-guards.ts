@@ -1,3 +1,4 @@
+import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { formatErrorForLog } from "@jini-ai/core";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import type { Tracker } from "@jini-ai/core/contracts/site/diagnostics-observability";
@@ -164,12 +165,13 @@ function logLegacyFatal(
  * request-time rejection guard's log-and-continue policy. Dependencies are injectable for unit tests.
  * The raw reason rides along so an unexpected composition failure keeps its stack in server.log.
  * @param error The rejected startup reason; Error messages and non-Error reasons are retained.
- * @returns Never in production; the injected exit port may return in tests.
+ * @returns Schedules exit after the bounded drain when the site has a reporter.
  * @complexity O(n) time/space in diagnostic length; one log and one exit.
  */
 export function reportFatalBootFailure(
   { error }: { error: unknown },
-  { log = console.error, exit = (code: number) => process.exit(code) }: {
+  { incidents, log = console.error, exit = (code: number) => process.exit(code) }: {
+    incidents?: { reporter: Pick<ErrorReporter, "record">; flush: () => Promise<void> };
     log?: (message: string, reason: unknown) => void; exit?: (code: number) => void;
   } = {},
 ): void {
@@ -177,6 +179,15 @@ export function reportFatalBootFailure(
     const reason = error instanceof Error ? error.message : String(error);
     log(`[boot] Tovu failed to start: ${reason.replace(/\s+/g, " ")}. Restart Tovu after resolving this error; if the site is running in another app, stop it there first.`, error);
   } finally {
-    exit(1);
+    if (!incidents) exit(1);
+    else {
+      try { incidents.reporter.record({ error, operation: "server.boot", step: "Start the site" }); }
+      catch (recordError) {
+        /* The original diagnostic still owns stderr if recording fails. */
+        console.debug("Could not record the boot failure", describeErrorForLog({ err: recordError }));
+      } finally {
+        fatalDrain({ flush: incidents.flush, exit });
+      }
+    }
   }
 }

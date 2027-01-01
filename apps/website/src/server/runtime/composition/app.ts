@@ -153,7 +153,9 @@ function attachMemoryServices({ routeDeps, pluginRuntime }: {
   const trace = memoryTrace({ runtime: pluginRuntime, env: process.env });
   if (trace) {
     Object.assign(routeDeps, trace.ports);
-    routeDeps.pluginRuntimeReady = Promise.all([routeDeps.pluginRuntimeReady, trace.ready]).then(() => {});
+    routeDeps.pluginRuntimeReady = Promise.all([routeDeps.pluginRuntimeReady, trace.ready]).then(([, local]) => {
+      routeDeps.localRunSpans = local?.diagnostics.runSpans;
+    });
   }
   routeDeps.siteConsent = bindSiteConsentService({ deps: routeDeps });
 }

@@ -1,3 +1,6 @@
+import { indexNowSite } from "#src/features/seo/index";
+import { asyncRoute } from "#src/platform/express/async-route";
+import { registerTermArchive } from "./term-archive.js";
 import type { RouteRegistrar } from "#src/server/routes/types";
 import { registerEntryRoute } from "./pages/handlers/entry.js";
 import { registerListingRewrites } from "./pages/handlers/listing.js";
@@ -14,6 +17,12 @@ export const registerSiteRoutes: RouteRegistrar = (required, _options = {}) => {
   registerListingRewrites(required, {});
   registerHomeRoute(required, {});
   registerEntryRoute(required, {});
+  registerTermArchive(required, {});
   registerNestedPathRoute(required, {});
+  required.app.get(/^\/[a-f0-9]{64}\.txt$/, asyncRoute({ handler: async (req, res, next) => {
+    const site = await indexNowSite(required.deps);
+    if (!site || req.path !== "/" + site.key + ".txt") return next();
+    res.type("text/plain").send(site.key);
+  } }));
   registerSlugRoute(required, {});
 };

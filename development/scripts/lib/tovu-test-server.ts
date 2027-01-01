@@ -75,6 +75,11 @@ export async function loginBarePrincipal(routeDeps: TovuRouteDeps, baseUrl: stri
     version: 1,
   });
 
+  // Disabling a missing principal returns 404 before the permission check. Use a different, active target.
+  await routeDeps.principalRepo.save({
+    id: "contract-probe-target", workspaceId: routeDeps.workspaceId, kind: "user",
+    displayName: "Contract probe target", status: "active", createdAt: routeDeps.clock.nowIso(),
+  });
   const res = await fetch(`${baseUrl}/api/admin/v1/auth/login`, {
     method: "POST",
     headers: { "content-type": "application/json" },

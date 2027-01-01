@@ -82,6 +82,7 @@ const HOST_ACTION_KEYWORDS: Readonly<Record<string, string>> = {
   comments_update_settings: "turn off comments on the site disable site commenting stop accepting new comments",
   "content_read.content_post": "read saved page text body content about page what is in it current draft article",
   "content_read.setting_definition": "workspace define a setting available setting definition schema key field",
+  "content_read.webhook_subscription": "webhooks webhook subscriptions destinations endpoints receiving sending events URLs",
   observability_read_timings: "operations take longest on average how often fail average latency percentiles operation failure rate",
   content_duplicate: "copy page copy post copy form duplicate page clone entry duplicate draft from existing content",
   credential_save: "save api key add api key enter api key store payment provider credential configure checkout integration secret token email service API key transactional email delivery SMTP sender provider credential",

@@ -353,7 +353,7 @@ jobs:
               site-import.journey.ts native-dialog-families.journey.ts
           - name: linux 3
             os: ubuntu-latest
-            command: npm run e2e:journeys -- admin-layout.pins.journey.ts deployment.pins.journey.ts
+            command: npm run e2e:journeys -- admin-layout.pins.journey.ts deployment.pins.journey.ts storage-preview.journey.ts
           - name: linux 4
             os: ubuntu-latest
             command: >-

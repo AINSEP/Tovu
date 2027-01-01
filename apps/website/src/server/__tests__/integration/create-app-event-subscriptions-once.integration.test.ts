@@ -71,13 +71,14 @@ test("rebuilding the site app on the same RouteDeps (export, published-page fetc
     createApp(deps);
   });
   assert.deepEqual(servedOnce, {
-    "entry.published": 1,
-    "entry.unpublished": 1,
-    "entry.updated": 1,
+    "entry.published": 2,
+    "entry.unpublished": 2,
+    "entry.updated": 2,
     "form.attachment.cleanup": 1,
     "form.notification.deliver": 1,
     "form.submission.received": 3,
     "newsletter.send.batch.claimed": 1,
+    "seo.indexnow.submit": 1,
     "seo.sitemap_invalidated": 1,
     "workspace.created": 1,
   }, "required subscribers are independent of the current registry");

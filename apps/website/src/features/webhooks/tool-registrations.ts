@@ -162,3 +162,5 @@ export function buildWebhooksRegistrations(
 export function contributeWebhooksTools(): ToolContributor<IntegrationsToolDeps, AssistantSurfaceDeps> {
   return { domain: "integrations", build: buildWebhooksRegistrations, risk: webhooksDerivedRisk };
 }
+
+export { contributeEventDirectory } from "./event-directory.js";

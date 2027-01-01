@@ -104,6 +104,23 @@ test("[unrun] recovery restore [sqlite]: plan → confirm → execute swaps cont
   const restored = ledger.items.filter((row) => row.kind === "restore.executed" && row.restorePointId === restorePointId);
   assert.equal(restored.length, 1, JSON.stringify(ledger.items));
   assert.equal(restored[0].outcome, "success");
+
+  // The old handle cannot persist a save to the restored file, even if SQLite still accepts it.
+  const refused = await expectJson<{ error: string; code: string }>(
+    await send(site, "POST", `${site.ws}/posts`, { title: "Draft before restart", status: "draft" }), 503
+  );
+  assert.equal(refused.code, "RESTORE_RESTART_REQUIRED");
+  assert.match(refused.error, /restart/i);
+  for (const response of [
+    await send(site, "POST", "/api/admin/v1/auth/login", {}),
+    await send(site, "GET", "/api/admin/v1/recovery/status"),
+    await send(site, "GET", "/api/admin/v1/database/timeline"),
+  ]) {
+    const message = await expectJson<{ error: string; code: string }>(response, 503);
+    assert.equal(message.code, "RESTORE_RESTART_REQUIRED");
+    assert.match(message.error, /restart/i);
+  }
+  assert.deepEqual(postIdsOnDisk(site), onDisk);
 });
 
 test("[unrun] recovery restore [sqlite]: executing with a different restorePointId than the one confirmed is 409 PLAN_STALE and swaps nothing", async (t) => {

@@ -1,3 +1,4 @@
+import { protectUsedBlocks } from "#src/features/widgets/block-trash";
 import { clearCollectionEntryTerms } from "../../site-deps/entry-trash-adapter.js";
 import { ENTRY_TRASH_TYPE, isCollectionEntry } from "#src/features/trash/entry-trash";
 import { createDirectoryTrashAdapter, unhideIfRemoveThrows } from "@jini-ai/cms/trash/adapters/directory";
@@ -87,7 +88,7 @@ export function composeMemoryTrash(required: MemoryTrashInput, _optional = {}) {
     } });
   }
   attachFormAttachmentPurge({ adapters: trashAdapters, formSubmissionRepo, mediaRepo, postRepo, clock, idGen, outbox, entryRefsRepo, routeDeps });
-  const trash = attributeAssistantTrash({ trash: createTrashService({
+  const attributed = attributeAssistantTrash({ trash: createTrashService({
     repo: trashRepo,
     adapters: trashAdapters,
     idGen: { newId: () => randomUUID() },
@@ -98,6 +99,7 @@ export function composeMemoryTrash(required: MemoryTrashInput, _optional = {}) {
   }, {
     retentionDays: TRASH_RETENTION_DAYS,
   }) });
+  const trash = protectUsedBlocks(attributed, () => ({ entryRepo, entryRefsRepo: entryRefsRepo(), postRepo }));
   // Folder moves before the Trash row is written; if that write throws, move the folder back.
   const removePlugin: RemovePluginFn = unhideIfRemoveThrows({ onRollbackError: reportDirectoryRollbackFailure, adapter: pluginTrashAdapter, remove: bindRemoveEntity({
     trash,

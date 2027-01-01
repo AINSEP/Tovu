@@ -1,3 +1,4 @@
+import { registerMediaOriginalVideoRoute } from "#src/server/inbound/public-http/routes/site/media-rendition";
 import type { VideoImportOptions } from "#src/features/media-import/import-video-conversion";
 import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 /** Quick wins A contract: guarded admin URL import uses the real upload repositories. */
@@ -29,6 +30,7 @@ async function harness(t: TestContext, options: { allowed?: boolean; response?: 
   app.use(express.json());
   app.use((_req, res, next) => { res.locals.principal = { id: "import-owner" }; next(); });
   registerAdminMediaImportUrlRoute({ errors: routeErrors, app, deps }, { logEgressRefusal: (line) => logs.push(line), ...(options.videoImport ? { videoImport: options.videoImport } : {}) });
+  registerMediaOriginalVideoRoute({ app, deps });
   const origin = await startTestServer(app, t);
   const post = async (body: unknown, workspace = base.workspaceId) => {
     const response = await fetch(`${origin}/api/admin/v1/workspaces/${workspace}/media/import-url`, {
@@ -36,7 +38,7 @@ async function harness(t: TestContext, options: { allowed?: boolean; response?: 
     });
     return { status: response.status, json: await response.json() };
   };
-  return { deps, calls, logs, post };
+  return { deps, calls, logs, post, origin };
 }
 
 test("admin URL import stores exact downloaded bytes and returns a complete admin media DTO", async (t) => {
@@ -106,7 +108,7 @@ test("URL import without a log port sends the DNS diagnosis only to the operator
     url: "https://internal.example/a.png",
   }), { status: 400, body: { error: "Target is not public" } });
   assert.deepEqual(requests, [{ method: "GET", url: "https://internal.example/a.png",
-    headers: { Accept: "image/*, video/*" }, timeoutMs: 20_000,
+    headers: { Accept: "image/*, video/*, text/vtt" }, timeoutMs: 20_000,
     maxResponseBytes: MEDIA_IMPORT_MAX_BYTES, bodyAs: "bytes",
   }]);
   assert.deepEqual(warnings, [["[media-import] admin URL import refused: internal.example resolves to 10.1.2.3"]]);
@@ -156,4 +158,21 @@ test("admin URL import: a failed conversion keeps the original, the raw cause go
   assert.match((notes[0]!.cause as Error).message, /secret\/ffmpeg/, "the raw cause reaches the operator log");
   assert.doesNotMatch(notes[0]!.note, /secret|ENOENT|spawn/, "the owner-facing sentence is plain words");
   assert.doesNotMatch(JSON.stringify(json), /secret|ENOENT|spawn/);
+});
+
+test("admin URL import accepts WebVTT captions despite a misleading response header and serves the exact bytes", async (t) => {
+  const bytes = Buffer.from("WEBVTT\n\n00:00.000 --> 00:01.000\nHello, captions.\n");
+  const { deps, post, origin } = await harness(t, { response: { bodyBytes: bytes } });
+  const { status, json } = await post({ url: "https://cdn.example/captions.vtt" });
+  assert.equal(status, 201);
+  assert.equal(json.media.contentType, "text/vtt");
+  const blob = await deps.assetBlobRepo.findByHash({ workspaceId: deps.workspaceId, sha256: json.media.sha256 });
+  assert.ok(blob, "The imported media should have stored bytes");
+  assert.deepEqual(Buffer.from(await deps.blobStore.get({ storageKey: blob.storageKey })), bytes);
+  // A caption track uses the original-byte path; the general media DTO's URL resolver is separate.
+  const response = await fetch(`${origin}/m/${json.media.slug}/original.vtt?v=${json.media.sha256.slice(0, 12)}`);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("content-type")?.split(";")[0], "text/vtt");
+  assert.equal(response.headers.get("x-content-type-options"), "nosniff");
+  assert.deepEqual(Buffer.from(await response.arrayBuffer()), bytes);
 });

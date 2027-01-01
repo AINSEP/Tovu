@@ -90,7 +90,9 @@ export const CONTENT_ANALYZER_MANIFEST: PluginManifest = {
 // export, so the host owns the entry. Built from `import.meta.url` alone, not `import.meta.resolve`:
 // the tier-2 worker loads this module through tsx's CJS register and esbuild-style bundles, both of
 // which shim `import.meta` with only `url`, so `import.meta.resolve` is undefined there.
-const ENTRY = realpathSync(fileURLToPath(new URL(`./plugin${path.extname(fileURLToPath(import.meta.url))}`, import.meta.url)));
+function workerEntry(): string {
+  return realpathSync(fileURLToPath(new URL(`./plugin${path.extname(fileURLToPath(import.meta.url))}`, import.meta.url)));
+}
 
 /** Load metadata consumed by the server composition root. `entryPath` is the worker entry module
  * next to this file — `plugin.ts` under `tsx`, `plugin.js` in the compiled `dist/` twin — taken from
@@ -98,11 +100,11 @@ const ENTRY = realpathSync(fileURLToPath(new URL(`./plugin${path.extname(fileURL
 export const CONTENT_ANALYZER_RUNTIME_SOURCE = {
   manifest: CONTENT_ANALYZER_MANIFEST,
   source: "built-in" as const,
-  entryPath: ENTRY,
+  get entryPath() { return workerEntry(); },
   // Tier-2 code runs only inside the Tier-2 host's worker; the host injects its own seam that
   // loads `entryPath` there. Reaching this default means something tried to import it in-process.
   importModule: (): Promise<never> => Promise.reject(new Error("tier-2 plugin code never runs in the server process")),
   // Shown read-only by the admin Plugins screen's package-files viewer: this folder under `tsx`,
   // its compiled `dist/` twin in a production build.
-  sourceDir: path.dirname(ENTRY),
+  get sourceDir() { return path.dirname(workerEntry()); },
 };

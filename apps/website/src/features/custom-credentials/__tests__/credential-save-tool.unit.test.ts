@@ -16,6 +16,7 @@ const cases = [
   { adapter: 'publishHost', input: { kind: 'publish-host', target: 's3', prefill: { bucket: 'site', region: 'region-1' } }, forwarded: { target: 's3', bucket: 'site', region: 'region-1' } },
   { adapter: 'agentPluginToken', input: { kind: 'agent-plugin-token', target: 'supabase' }, forwarded: { pluginId: 'supabase' } },
   { adapter: 'providerSettings', input: { kind: 'provider-settings', target: 'observability-example' }, forwarded: { pluginId: 'observability-example' } },
+  { adapter: 'cliProviderKey', input: { kind: 'cli-provider-key', target: 'opencode/openai' }, forwarded: { target: 'opencode/openai' } },
   { adapter: 'pluginProvider', input: { kind: 'plugin-provider', target: 'mail-host' }, forwarded: { provider: 'mail-host' } },
 ] as const;
 
@@ -74,6 +75,7 @@ test('unknown kinds, cross-kind fields, secret arguments and target replacement 
     { kind: 'publish-host', target: 's3', prefill: { target: 'other' } },
     { kind: 'publish-host', target: 's3', prefill: [] },
     { kind: 'provider-settings', target: 'observability-example', token: 'card-only-value' },
+    { kind: 'cli-provider-key', target: 'opencode/openai', key: 'card-only-value' },
     { kind: 'provider-settings', target: 'observability-example', label: 'other row' },
     { kind: 'plugin-provider', target: 'mail-host', label: 'other row' },
     { kind: 'plugin-provider', target: 'mail-host', baseUrl: 'https://elsewhere.example' },
@@ -87,7 +89,7 @@ test('unknown credential kinds explain the supported kinds without calling an ow
   const f = fixture();
   await assert.rejects(f.registrations[0]!.handler({ ...f.context, input: { kind: 'unsupported' } }), {
     name: 'ToolInputError',
-    message: 'Unknown credential kind. Use api, media-provider, source-control, publish-host, agent-plugin-token, plugin-provider or provider-settings.',
+    message: 'Unknown credential kind. Use api, media-provider, source-control, publish-host, agent-plugin-token, plugin-provider, provider-settings or cli-provider-key.',
   });
   assert.deepEqual(f.calls, []);
 });
@@ -242,4 +244,12 @@ test('provider settings explain how to open a card and fail explicitly when that
   await assert.rejects(registration!.handler({ ...f.context, input: { kind: 'provider-settings', target: 'observability-example' } }), { name: 'ToolInputError', message: 'Provider settings are not available here.' });
   assert.deepEqual(f.calls, []);
   assert.match(credentialSaveCatalog[0]!.description, /When explicitly asked to show provider settings, open kind provider-settings/);
+});
+
+test('the shared credential contract advertises the CLI provider card and its target', () => {
+  const [tool] = credentialSaveCatalog;
+  assert.ok(tool, "Credential saving should be registered");
+  assert.match(tool.description, /cli-provider-key/);
+  assert.match(JSON.stringify(tool.inputSchema), /"cli-provider-key"/);
+  assert.match(JSON.stringify(tool.inputSchema), /<cli id>\/<provider id>/);
 });

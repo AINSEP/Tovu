@@ -46,7 +46,8 @@ import { ContentTypeAlreadyExistsError, NoopContentTypeIndexProvisioner, toConte
 import { createEntry, importEntry, updateEntry, toEntryOutbox, VersionConflictError, type EntryListPort, type EntryRepoPort } from "@jini-ai/cms/entries";
 import { findMediaByIdOrSlug, getLatestTransformDefinition } from "@jini-ai/cms/media";
 import { CORE_PUBLIC_TRANSFORM_NAME } from "@jini-ai/cms/media/site/bootstrap";
-import { extractEntryRefs } from "@jini-ai/cms/widgets";
+import { BLOCK_PREFIX, blockHtml } from "./reusable-blocks.js";
+import { parseWidgetInstancePayload, extractEntryRefs } from "@jini-ai/cms/widgets";
 import { toSlug } from "@jini-ai/cms/html/site/slug";
 import { getEntryLockState, type WidgetHostPorts } from "@jini-ai/cms/widgets";
 import type { RemoveWidgetFn, WidgetRegionBindingRepoPort } from "@jini-ai/cms/widgets";
@@ -105,6 +106,22 @@ export const READ_ONLY_WIDGET_POST_WRITES: WidgetPostWrites = {
   restorePostForward: async () => refuseReadOnlyPostWrite(),
 };
 
+// The widget service has already bound the workspace outbox. Preserve its request intact.
+type EntryUpdate = WidgetHostPorts["entries"]["updateEntry"];
+function validateBlockUpdates(write: EntryUpdate): EntryUpdate {
+  return async (request, options) => {
+    const { input, deps } = request;
+    if (input.fieldsJson) {
+      const current = await deps.entryRepo.findById({ workspaceId: input.workspaceId, id: input.id });
+      if (current?.type === "widget" && current.slug.startsWith(BLOCK_PREFIX)) {
+        const { config } = parseWidgetInstancePayload({ fieldsJson: input.fieldsJson });
+        blockHtml(config.mode === "html" ? config.html : undefined);
+      }
+    }
+    return write(request, options);
+  };
+}
+
 /**
  * Binds A6's host operations to their existing owners. Post writes capture the full host repo;
  * the Jini read view must never be spread into a replacement for its prototype methods.
@@ -115,7 +132,8 @@ export const READ_ONLY_WIDGET_POST_WRITES: WidgetPostWrites = {
 export function buildWidgetHostPorts(required: { postRepo?: PostRepoPort; postWrites: WidgetPostWrites }, _optional: Record<string, never> = {}): WidgetHostPorts {
   return {
     entries: {
-      createEntry, updateEntry, importEntry, toEntryOutbox,
+      createEntry, importEntry, toEntryOutbox,
+      updateEntry: validateBlockUpdates(updateEntry),
       isVersionConflict: (error) => error instanceof VersionConflictError,
     },
     contentTypes: {
