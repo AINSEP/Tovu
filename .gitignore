@@ -241,3 +241,6 @@ chat.db
 /cloud/**/raw/
 /cloud-results/*-raw/
 /cloud-results/*/raw/
+
+# Raw coverage output is a CI artifact, never tracked.
+*.lcov
