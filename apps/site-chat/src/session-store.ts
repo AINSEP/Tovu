@@ -68,13 +68,19 @@ export function siteStorageKey({ key }: { key: string }, options: { root?: HTMLE
   return variant === 'react' || variant === 'vanilla' ? `${key}.compare.${variant}` : key;
 }
 
+function reportDraftStorageFailure(error: unknown) {
+  if (error instanceof DOMException && (error.name === "SecurityError" || error.name === "QuotaExceededError")) return;
+  console.debug("Visitor draft storage is unavailable", typeof error);
+}
+
 const DRAFT_KEY = 'tovu.site-assistant.draft.v1';
 
 /** Restore only plain text. Browser storage cannot establish who authored a draft. */
 export function readVisitorDraft(): string {
   try {
     return sessionStorage.getItem(siteStorageKey({ key: DRAFT_KEY })) ?? '';
-  } catch {
+  } catch (error) {
+    reportDraftStorageFailure(error);
     return '';
   }
 }
@@ -90,7 +96,8 @@ export function trackVisitorDraft({ root }: { root: HTMLElement }) {
     try {
       if (field.value) sessionStorage.setItem(key, field.value);
       else sessionStorage.removeItem(key);
-    } catch {
+    } catch (error) {
+      reportDraftStorageFailure(error);
       // Storage can be unavailable or full. Navigation must still work.
     }
   };

@@ -1,3 +1,4 @@
+import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { createHash } from "node:crypto";
 import { ToolInputError } from "@jini-ai/core";
 import { satisfies, validRange } from "semver";
@@ -75,7 +76,8 @@ async function undo(changed: Step[], ports: BundlePorts) {
   for (const step of changed.reverse()) {
     try {
       await ports.restore(step.id, step.version ?? "", step.action === "install");
-    } catch {
+    } catch (error) {
+      console.warn("Could not restore a theme plugin", describeErrorForLog({ err: error }));
       remaining.push(step.id);
     }
   }

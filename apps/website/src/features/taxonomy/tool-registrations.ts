@@ -194,7 +194,7 @@ export function buildTaxonomyRegistrations(
           const deps = { ...routeDeps, mutationActor, outwardErrorMessage: ({ error }: { error: Error }) => error.message };
           return { term: await moveTerm(deps, ctx.principal.id, move) };
         } catch (error) {
-          if (error instanceof ForbiddenError) throw new ToolInputError({ message: "You cannot move terms." });
+          if (error instanceof ForbiddenError) throw new ToolInputError({ message: "You cannot move terms." }, { cause: error });
           throw error;
         }
       },

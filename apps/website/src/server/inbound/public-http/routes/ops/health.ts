@@ -1,3 +1,4 @@
+import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import type { Express } from "express";
 import { asyncRoute } from "@jini-ai/http-kit";
 import { processBuildCommit, readBuildCommit } from "#src/server/runtime/composition/build-release";
@@ -90,5 +91,8 @@ function daemonLiveness() {
 async function reportDiskSpace(res: import("express").Response, freeDiskBytes: () => Promise<number>) {
   // Hosting probes depend on the existing JSON. Disk pressure is advisory even at zero bytes.
   try { res.set("X-Disk-Free-Bytes", String(await freeDiskBytes())); }
-  catch { /* A missing measurement says nothing about database readability. */ }
+  catch (error) {
+    /* A missing measurement says nothing about database readability. */
+    console.debug("Could not read available disk space", describeErrorForLog({ err: error }));
+  }
 }

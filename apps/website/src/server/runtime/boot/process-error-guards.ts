@@ -1,3 +1,4 @@
+import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { formatErrorForLog } from "@jini-ai/core";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import type { Tracker } from "@jini-ai/core/contracts/site/diagnostics-observability";
@@ -181,8 +182,12 @@ export function reportFatalBootFailure(
     if (!incidents) exit(1);
     else {
       try { incidents.reporter.record({ error, operation: "server.boot", step: "Start the site" }); }
-      catch { /* The original diagnostic still owns stderr if recording fails. */ }
-      fatalDrain({ flush: incidents.flush, exit });
+      catch (recordError) {
+        /* The original diagnostic still owns stderr if recording fails. */
+        console.debug("Could not record the boot failure", describeErrorForLog({ err: recordError }));
+      } finally {
+        fatalDrain({ flush: incidents.flush, exit });
+      }
     }
   }
 }

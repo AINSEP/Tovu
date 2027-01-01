@@ -1,3 +1,4 @@
+import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -11,7 +12,10 @@ export function macInstallerLog(): string | undefined {
 export function installerLogOffset(file: string | undefined): number | undefined {
   if (!file) return undefined;
   try { return fs.statSync(file, { throwIfNoEntry: false })?.size ?? 0; }
-  catch { return undefined; }
+  catch (error) {
+    console.debug("Could not measure the installer log", describeErrorForLog({ err: error }));
+    return undefined;
+  }
 }
 
 /** ShipIt outlives the app. Only a final cancellation in this handoff's new bytes ends the wait. */
@@ -28,5 +32,8 @@ export function installerCancelled({ file, offset }: { file?: string; offset?: n
     const tail = buffer.toString("utf8").trimEnd();
     return tail.endsWith("ShipIt quitting") && tail.lastIndexOf("Installation cancelled:") >
       Math.max(tail.lastIndexOf("Detected this as an install request"), tail.lastIndexOf("Resuming installation attempt"));
-  } catch { return false; }
+  } catch (error) {
+    console.debug("Could not check installer cancellation", describeErrorForLog({ err: error }));
+    return false;
+  }
 }
