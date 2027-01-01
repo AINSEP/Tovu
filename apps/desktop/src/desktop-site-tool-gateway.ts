@@ -19,12 +19,12 @@ export interface DesktopSiteToolTarget {
   /** The actual server lease, not its reusable port or directory. */
   generation: object;
 }
-interface GatewayPorts {
+export interface SiteGatewayPorts {
   resolveSite(required: { siteDir: string }, optional?: Pad): DesktopSiteToolTarget | undefined;
   request(required: { target: DesktopSiteToolTarget; path: string; init: RequestInit }, optional?: Pad): Promise<Response>;
 }
 type ScheduleDeadline = (required: { expire: () => void; timeoutMs: number }) => () => void;
-type RequestPorts = GatewayPorts & { scheduleDeadline: ScheduleDeadline };
+type RequestPorts = SiteGatewayPorts & { scheduleDeadline: ScheduleDeadline };
 type ReadSiteReply<T> = (response: Response, signal: AbortSignal) => Promise<T>;
 
 function scheduleNativeDeadline({ expire, timeoutMs }: { expire: () => void; timeoutMs: number }, _optional = {}): () => void {
@@ -314,7 +314,7 @@ async function prepareSite({ ports, target, runId, principal, scope, timeoutMs, 
 }
 
 export function createDesktopSiteToolGateway(
-  { resolveSite, request }: GatewayPorts,
+  { resolveSite, request }: SiteGatewayPorts,
   { timeoutMs = 60_000, scheduleDeadline = scheduleNativeDeadline }: { timeoutMs?: number; scheduleDeadline?: ScheduleDeadline } = {},
 ): DesktopSiteToolGateway {
   const ports = { resolveSite, request, scheduleDeadline };

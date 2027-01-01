@@ -37,7 +37,7 @@ const server = (port: number) => ({ port, workspaceId: `ws-${port}`, adminUrl: `
 openSites.set("/sites/bakery", { siteDir: "/sites/bakery", server: server(4100) });
 
 const reporter = { record: () => undefined } as never;
-const { siteThemePreviews, desktopSiteTools } = createSiteTransports({
+const { siteThemePreviews, desktopSiteTools, readSitePermissions } = createSiteTransports({
   openSites, desktopReporter: reporter,
   siteSession: ({ partition }) => ({ fetch: async (url, init) => { fetched.push({ partition, url, init }); return new Response("ok"); } }),
   desktopOperations: { trackOperation: ({ name }) => {
@@ -97,4 +97,12 @@ test("a tool request for a lease the site no longer holds is refused, even when 
   const before = fetched.length;
   assert.throws(() => gateway().request({ target: { origin: "http://127.0.0.1:4100", generation: stale }, path: "/api/tools/list" }), { message: "Site stopped or restarted" });
   assert.equal(fetched.length, before);
+});
+
+test("saved permissions are read from the on-screen site through its own partition", async () => {
+  const before = fetched.length;
+  // This fixture's site answers plain text, which is not a permissions snapshot.
+  assert.equal(await readSitePermissions({ addressee: { siteDir: "/sites/bakery", name: "Bakery" } }), false);
+  assert.equal(fetched[before]?.partition, sitePartition({ siteDir: "/sites/bakery" }));
+  assert.equal(fetched[before]?.url, "http://127.0.0.1:4100/api/admin/v1/workspaces/ws-4100/system/assistant-full-cli");
 });

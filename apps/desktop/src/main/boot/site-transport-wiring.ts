@@ -6,7 +6,8 @@
 import type { ObservabilityPort } from "@jini-ai/core/contracts/observability";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { sitePartition } from "../../desktop-auth.ts";
-import { createDesktopSiteToolGateway } from "../../desktop-site-tool-gateway.ts";
+import { createDesktopSitePermissionReader } from "../../desktop-site-permissions.ts";
+import { createDesktopSiteToolGateway, type SiteGatewayPorts } from "../../desktop-site-tool-gateway.ts";
 import { createSiteThemePreviewSubscriptions, openSiteThemePreviewStream } from "../../site-theme-preview.ts";
 import { bindDesktopSiteFetch } from "./site-session-fetch.ts";
 import type { OpenSites } from "./open-site-types.ts";
@@ -42,7 +43,7 @@ export function createSiteTransports(
     }),
   } });
   /** The selected server lease is the generation identity, even when its port is reused. */
-  const desktopSiteTools = createDesktopSiteToolGateway({
+  const siteGateway: SiteGatewayPorts = {
     resolveSite: ({ siteDir }) => {
       const entry = openSites.get(siteDir);
       return entry ? { origin: new URL(entry.server.adminUrl).origin,
@@ -53,6 +54,7 @@ export function createSiteTransports(
       if (!entry) throw new Error("Site stopped or restarted");
       return fetchSiteTools({ partition: sitePartition({ siteDir: entry.siteDir }), url: new URL(route, target.origin).href, init });
     },
-  });
-  return { siteThemePreviews, desktopSiteTools };
+  };
+  const desktopSiteTools = createDesktopSiteToolGateway(siteGateway);
+  return { siteThemePreviews, desktopSiteTools, readSitePermissions: createDesktopSitePermissionReader(siteGateway) };
 }

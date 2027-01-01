@@ -428,6 +428,7 @@ test("daemon dev mode passes bypass in the executor's options bag", async () => 
   const { assistantCliPermissions } = await import("@tovu/contracts/assistant-native-fallbacks");
   const { resolveNativeToolPolicy } = await import("@jini-ai/agent-runtime/native-tool-policy");
   const { getAgentDef } = await import("@jini-ai/agent-runtime");
+  const { assistantRunSettingFields } = await import("@tovu/contracts/assistant-run-settings");
   const nativeCapabilities = assistantCliPermissions({ enabled: false }).capabilities;
   const resolvePermissionMode = new Function("env", "resolveAgentPermissionMode", "resolveHostSignals", permissionFunction.body.getText(permissionFunction.getSourceFile()));
   const mode = resolvePermissionMode(env, resolveAgentPermissionMode, () => ({ hosted: false, nativeToolsRestricted: false, labels: [] }));
@@ -451,7 +452,7 @@ test("daemon dev mode passes bypass in the executor's options bag", async () => 
     // The launch closure now also reads the run's admitted Agent Plugin ids; none are admitted in this dev-mode run.
     pluginIds: [],
   };
-  const runSettingFields = evaluateDaemonExpression<(ports: unknown) => Record<string, unknown>>(daemonFunction("runSettingFields"), { ASSISTANT_SETTING_SOURCES: [] });
+  const runSettingFields = evaluateDaemonExpression<(ports: unknown) => Record<string, unknown>>(daemonFunction("runSettingFields"), { assistantRunSettingFields });
   const captured = evaluateDaemonExpression<Promise<{ required: Record<string, unknown>; optional: Record<string, unknown> }>>(runCall, {
     ...launchPorts, ports: launchPorts, runSettingFields, argvPromptVariants: undefined,
   });

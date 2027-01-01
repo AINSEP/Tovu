@@ -1,4 +1,7 @@
+import { existsSync } from "node:fs";
+import { homedir } from "node:os";
 import { getAgentDef } from "@jini-ai/agent-runtime";
+import { assistantRunSettingFields, RUN_ENVIRONMENT_EXCLUSIONS } from "@tovu/contracts/assistant-run-settings";
 import { requiresPersonalMcp } from "@tovu/contracts/assistant-run-personal-mcp";
 import type { AssistantHostRequired, TurnInput, TurnPlan } from "@jini-ai/daemon/host";
 import type { readLoginShellEnvironment } from "@jini-ai/platform/child-environment";
@@ -24,6 +27,7 @@ type TurnReaders = {
   readFullCliAccess?: (required: { addressee: TurnAddressee | null }, optional?: Pad) => Promise<boolean | AssistantCliPermissions>;
   readLoginShellEnvironment: typeof readLoginShellEnvironment;
   getDef?: typeof getAgentDef;
+  fileExists?: (path: string) => boolean;
 };
 
 const DESKTOP_SYSTEM_OVERLAY = [
@@ -79,7 +83,7 @@ export async function resolveDesktopTurnAccess(
   let parityEnv: Record<string, string> | undefined;
   if (nativeCapabilities.loginEnvironment) {
     parityEnv = await readLoginShellEnvironment({
-      baseEnv: hostEnv, excludedPrefixes: ["TOVU_", "JINI_"], excludedKeys: ["DATABASE_URL"], excludedSuffixes: ["_ROOT_KEY"],
+      baseEnv: hostEnv, ...RUN_ENVIRONMENT_EXCLUSIONS,
     }, desktopLoginShellOptions({ platform: process.platform, desktop: true }));
   }
   return { nativeCapabilities, nativeToolAccess, parityEnv };
@@ -95,9 +99,9 @@ function turnLocation(
 }
 
 function planTurn(
-  { input, scope, signals, workDir, hostEnv, access }: {
+  { input, scope, signals, workDir, hostEnv, access, fileExists }: {
     input: TurnInput; scope: DesktopTurnScope | null; signals: HostSignals; workDir: string; hostEnv: HostEnv;
-    access: Awaited<ReturnType<typeof resolveDesktopTurnAccess>>;
+    access: Awaited<ReturnType<typeof resolveDesktopTurnAccess>>; fileExists: (path: string) => boolean;
   },
   _optional: Pad = {},
 ): TurnPlan {
@@ -113,6 +117,7 @@ function planTurn(
       ...(resumeSessionId === undefined ? {} : { resumeSessionId }),
       ...(parityEnv === undefined ? {} : { env: parityEnv }),
       disallowedTools: resolveAssistantDisallowedTools({ nativeToolAccess }, {}),
+      ...assistantRunSettingFields({ userSettings: nativeCapabilities.userSettings, homeDir: hostEnv.HOME ?? hostEnv.USERPROFILE ?? homedir(), fileExists }),
       systemPromptOverlay: turnOverlay({ addressee, nativeToolAccess, resuming: resumeSessionId !== undefined }),
     },
   };
@@ -149,7 +154,7 @@ export function bindDesktopTurnPolicy(
       if (def && !access.nativeCapabilities.userMcp && requiresPersonalMcp({ def })) {
         throw new Error(`${def.name} can't run with the current CLI access because it always loads its own MCP servers. Choose another installed agent.`);
       }
-      return planTurn({ input, scope, signals, workDir, hostEnv, access });
+      return planTurn({ input, scope, signals, workDir, hostEnv, access, fileExists: readers.fileExists ?? existsSync });
     },
   };
 }

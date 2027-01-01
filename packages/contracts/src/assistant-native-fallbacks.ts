@@ -1,4 +1,4 @@
-import { fillNativePermissions, projectNativePermissions } from "@jini-ai/agent-runtime/native-permissions";
+import { fillNativePermissions, projectNativePermissions, validateNativePermissionSnapshot } from "@jini-ai/agent-runtime/native-permissions";
 import { CLI_CAPABILITY_KEYS, PERSONAL_MCP_CAPABILITY, type AssistantCliCapability, type AssistantCliPermissions } from "./assistant-subagents-policy.js";
 import { CORE_HOST_SIGNAL_FALLBACK, evaluateHostSignals, type HostSignalOptions } from "./host-signals.js";
 
@@ -29,6 +29,18 @@ function withoutPersonalMcp(permissions: AssistantCliPermissions): AssistantCliP
     return [agentId, { ...entry, capabilities: rest }];
   }));
   return { byAgent, enabled: permissions.enabled, capabilities };
+}
+
+/** Validates an owner snapshot a site saved or returned: the master flag and every known capability must be booleans.
+ * @throws InvalidNativePermissionsError for any malformed snapshot, so the caller denies access.
+ * @complexity O(c) for the fixed capability list.
+ */
+export function parseCliPermissionsSnapshot(required: { value: unknown }): AssistantCliPermissions {
+  const validated = validateNativePermissionSnapshot({ value: required.value, capabilityKeys: CLI_CAPABILITY_KEYS }, { message: "Invalid CLI permissions" });
+  const { enabled, capabilities } = validated;
+  const { byAgent } = required.value as Partial<AssistantCliPermissions>;
+  // Normalize legacy snapshots so stored personal MCP values never reach a launch decision.
+  return assistantCliPermissions({ enabled, capabilities, ...(byAgent ? { byAgent } : {}) });
 }
 
 /** Product policy shared by the site daemon and Electron host. No I/O or framework imports. */
