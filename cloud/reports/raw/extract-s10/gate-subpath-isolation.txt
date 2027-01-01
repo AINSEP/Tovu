@@ -1,2 +1,0 @@
-$ node --import tsx scripts/check-subpath-isolation.ts
-exit 0

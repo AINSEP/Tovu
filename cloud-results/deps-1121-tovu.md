@@ -72,3 +72,5 @@ No source changes. Lockfiles were updated with `npm update --package-lock-only -
 
 ## Raw outputs
 `cloud-results/deps-1121-tovu-raw/`: base and step gate logs (`base-*`, `step2-*`, `step4-*`), admin failure lists, the Tiptap test-file list, and the changed-file test list.
+
+> Note, 2026-12-31: most of the raw command output this write-up points to was removed from the repository. Commit `cdcbfd286f` still has every file.

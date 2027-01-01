@@ -164,3 +164,5 @@ Each batch has its own commit pair (Jini `feat(...)`, Tovu `refactor(...)`). cms
 7. **Commits:**
    - The two `wip(admin)` E snapshots (`b915678ed`, `266e852c0`) exist only because of the push-every-10-minutes rule. The reviewed state is the commit after each.
    - The admin-http menus repoints (B's barrel users in `admin-http/http/menus.ts`, `menus-dto.unit.test.ts`, `routes/menus/delete.ts`) were made by the coordinator and committed with B.
+
+> Note, 2026-12-31: most of the raw command output this write-up points to was removed from the repository. Commit `cdcbfd286f` still has every file.

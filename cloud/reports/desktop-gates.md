@@ -92,3 +92,5 @@ The pre-push hook ran the same gates on the push of `5c67a256` and reported `che
 Pushed commits on `release/desktop-v0.1.31`: `27963fd0`, `e07b8a55`, `5c67a256`, plus this report's commit.
 
 DESKTOP-GATES DONE
+
+> Note, 2026-12-31: most of the raw command output this write-up points to was removed from the repository. Commit `cdcbfd286f` still has every file.

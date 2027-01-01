@@ -312,3 +312,5 @@ Review: `origin/plan/whats-left-1122:reviews/ex5a-review-holds-tovu.md` (r62t-re
 1. **C043 exception:** the content-analyzer trust list (`worker.ts` `TIER2_IMPORT_POLICY`) is a coordinator decision. Remove it, and move content-analyzer onto SDK-only imports, if the owner prefers.
 2. **Merge order:** Jini `codex/ex2-holds-tovu-jini` (`c57e0a89`, on merge-14) before this Tovu branch. It is a breaking signature change for any other `startTier2Worker` host; none exists in Jini or Tovu.
 3. **C026:** 25 guard hits remain (unchanged decision list from item 5 above).
+
+> Note, 2026-12-31: most of the raw command output this write-up points to was removed from the repository. Commit `cdcbfd286f` still has every file.

@@ -138,3 +138,5 @@ Tovu `f6f85e8a` + Jini `8f330f4a`: the build, typecheck, cross-package and post-
 - Tovu `cloud/localhost-1109`: `5b4728b1` calendly overlay; `c91aa56d` extract-s8 pins; `f6f85e8a` a10b pin; then the report commit.
 
 LAND-1109-G DONE
+
+> Note, 2026-12-31: most of the raw command output this write-up points to was removed from the repository. Commit `cdcbfd286f` still has every file.
