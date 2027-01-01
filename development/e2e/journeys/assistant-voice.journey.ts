@@ -170,17 +170,21 @@ test("tapping Space types a normal space without starting capture", async ({ pag
   expect(await page.evaluate(() => window.__fakeMic.starts)).toBe(0);
 });
 
+// A hold arms on any draft: the space the keydown typed is taken back out when the hold engages.
 for (const draft of ["draft", " "]) {
-  test(`holding Space on draft ${JSON.stringify(draft)} does not arm voice`, async ({ page }) => {
-    const { composer, mic } = await openVoiceComposer({ page });
+  test(`holding Space on draft ${JSON.stringify(draft)} records and keeps the draft`, async ({ page }) => {
+    const { chat, composer, mic } = await openVoiceComposer({ page });
     await composer.fill(draft);
     await composer.press("End");
     await page.keyboard.down("Space");
     await page.clock.runFor(HOLD_WINDOW_MS);
-    await expect(mic).toHaveAttribute("aria-pressed", "false");
+    await expect(chat.ui.root.getByRole("button", { name: "Recording — release to insert" })).toHaveAttribute("aria-pressed", "true");
+    await expect(composer).toHaveValue(draft);
     await page.keyboard.up("Space");
-    await expect(composer).toHaveValue(draft + " ");
-    expect(await page.evaluate(() => window.__fakeMic.starts)).toBe(0);
+    await expect.poll(() => page.evaluate(() => window.__fakeMic.finishTranscript(""))).toBe(true);
+    await expect(mic).toHaveAttribute("aria-pressed", "false");
+    await expect(composer).toHaveValue(draft);
+    expect(await page.evaluate(() => window.__fakeMic.starts)).toBe(1);
   });
 }
 
