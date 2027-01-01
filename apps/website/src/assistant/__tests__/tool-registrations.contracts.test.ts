@@ -172,7 +172,7 @@ import { describeVisitorTool } from "@jini-ai/cms/settings/site/visitor-tools-re
 import { VISITOR_TOOLS_TOOL_HOST_POLICY } from "../../features/settings/visitor-tools-agent-tools.js";
 import { mailDeliveryAgentToolCatalog } from "@jini-ai/user-management/mail/status/delivery-agent-tools";
 import { analyticsAgentToolCatalog } from "@jini-ai/analytics/site/agent-tools";
-import { stalePagesCatalog } from "#src/features/analytics/stale-pages";
+import { stalePagesCatalog } from "#src/features/seo/tool-registrations";
 import { membersAgentToolCatalog } from "@jini-ai/user-management/members/agent-tools";
 import { menusAgentToolCatalog } from "@jini-ai/cms/navigation";
 import { newsletterAgentToolCatalog } from "@jini-ai/user-management/newsletter/agent-tools";

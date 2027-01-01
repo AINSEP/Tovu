@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createApp, createRouteDeps } from "../../runtime/composition/app.js";
 import { bootAuthenticated } from "../helpers/http-test-server.js";
-import { contributeStalePages } from "#src/features/analytics/stale-pages";
+import { contributeStalePages } from "#src/features/seo/tool-registrations";
 
 test("route and assistant return the same public pages by recent traffic, with an age fallback", async t => {
   const deps = createRouteDeps();

@@ -1,4 +1,4 @@
-import { indexNowSite } from "#src/features/seo/indexnow";
+import { indexNowSite } from "#src/features/seo/index";
 import { asyncRoute } from "#src/platform/express/async-route";
 import { registerTermArchive } from "./term-archive.js";
 import type { RouteRegistrar } from "#src/server/routes/types";

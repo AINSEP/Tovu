@@ -2,7 +2,7 @@ import { stalePagesMetadata, stalePagesToolId as name } from "#src/contracts/cor
 import type { AnalyticsToolDeps } from "@jini-ai/analytics/site/tool-registrations";
 import { adaptLegacyAuthorize, buildDomainRegistrations, indexCatalogById, requireInputRecord, requireToolPermission, ToolInputError,
   type AgentToolDefinition, type ToolContributor } from "@jini-ai/core";
-import { publicContent } from "../seo/public-content.js";
+import { publicContent } from "./public-content.js";
 import { postPublicPath } from "#src/platform/routing/index";
 
 type Deps = AnalyticsToolDeps & Parameters<typeof publicContent>[0];
@@ -51,7 +51,7 @@ export const stalePagesCatalog: AgentToolDefinition[] = [{
 
 export function contributeStalePages(): ToolContributor<Deps, unknown> {
   return { domain, risk, build: deps => buildDomainRegistrations({
-    domain, derivedRisk: risk, catalogModule: "features/analytics/stale-pages.ts",
+    domain, derivedRisk: risk, catalogModule: "features/seo/tool-registrations.ts",
     metadata: stalePagesMetadata,
     catalog: indexCatalogById({ catalog: stalePagesCatalog }),
     handlers: { [name]: async ctx => {

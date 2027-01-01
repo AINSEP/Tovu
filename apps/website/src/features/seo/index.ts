@@ -134,3 +134,5 @@ export function createSeoDeps({ deps }: { deps: Omit<FeaturedImageDeps, "findMed
 }
 
 export { withDescription } from "./description.js";
+
+export { indexNowSite } from "./indexnow.js";
