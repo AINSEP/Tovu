@@ -24,7 +24,7 @@ const ADMIN_PARITY_COMMANDS = [
   "system_ensure_site_key", "system_preview_site_key_reset",
   "publish_content_create_peer", "publish_content_rotate_peer_key", "assistant_list_saved_provider_models", "settings_write_definition",
 ] as const;
-const ADDITIONAL_COMMANDS = ["assistant_chat_fork", "integrations_list_events", "theme_plan_bundle"] as const;
+const ADDITIONAL_COMMANDS = ["analytics_list_stale_pages", "assistant_chat_fork", "integrations_list_events", "theme_plan_bundle"] as const;
 const EXPECTED_ADMIN_COMMANDS = 426 + ADDITIONAL_COMMANDS.length;
 // Offered only to a signed-in admin chat.
 const SESSION_COMMANDS = ["identity_api_key_create_principal", "identity_api_key_list", "identity_api_key_revoke", "identity_policy_add_permission"];
