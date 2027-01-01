@@ -163,7 +163,7 @@ test("EVERY wired tool's outbound Gemini schema is structurally valid — the wh
     "content-duplication", "content-stats", "content-types", "credential-copy", "credential-save", "custom-credentials",
     "database", "database-transfer", "deploy-ops", "deployments", "domain-dns", "email-templates", "entries",
     "external-mcp", "external-mcp-grants", "external-mcp-operations", "files-copy", "forms", "fs-files", "identity",
-    "identity-policy-list-permissions", "image-transform", "integrations", "media", "media-generation", "media-import",
+    "identity-policy-list-permissions", "image-transform", "integration-events", "integrations", "media", "media-generation", "media-import",
     "media-providers", "media-video-view", "media-view", "members", "local-access", "media-provider-delete", "media-captions", "media-usage", "menus", "newsletter", "newsletter-delivery", "newsletter-import",
     "observability", "pages", "permanent-delete", "plugin-source", "plugins", "plugins-install", "api-key-access", "policy-permissions", "settings-definitions", "post", "post-preview", "project-keys", "provider-status", "publish-content",
     "publish-content-disconnect", "recovery", "redirects", "search", "seo", "settings", "settings-ui-locales", "visitor-tools",
