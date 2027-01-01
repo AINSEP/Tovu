@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import type { RunDaemonClient } from "../../run-daemon-http-client.js";
-import { createFollower, probeRun, type FollowerPorts } from "./bounded-follow.js";
+import { createFollower, probeRun, type FollowerPorts } from "../../../../../../../../../node_modules/@jini-ai/chat/dist/server/run-finalizer/bounded-follow.js";
 import { deferred, flush, manualScheduler } from "../../../../../__tests__/run-finalizer-characterization.fixture.js";
-import type { StreamResult } from "./stream.js";
-import { makeWatch, type Watch } from "./watch-state.js";
+import type { StreamResult } from "../../../../../../../../../node_modules/@jini-ai/chat/dist/server/run-finalizer/stream.js";
+import { makeWatch, type Watch } from "../../../../../../../../../node_modules/@jini-ai/chat/dist/server/run-finalizer/watch-state.js";
 
 /**
  * @file The bounded follower driven directly: a stream that stays quiet past the resolution

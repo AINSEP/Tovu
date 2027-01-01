@@ -1,4 +1,5 @@
-import type { AssistantRunFinalizerOptions as EngineOptions } from "@jini-ai/chat/server/run-finalizer";
+import { reportSafely, type RunTimerPort } from "@jini-ai/chat/core/durable-runs/run-finalizer";
+import type { AssistantRunFinalizerOptions as EngineOptions, type RunFinalizerLedger } from "@jini-ai/chat/server/run-finalizer";
 import { createNoopObservabilityPort, type ObservabilityPort } from "@jini-ai/core/contracts/observability";
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { createNodeSupervisorScheduler } from "@jini-ai/sidecar/supervisor/node";
@@ -38,7 +39,42 @@ const log: NonNullable<EngineOptions["log"]> = {
   },
 };
 
+/** A write that ends or hands off a watch is tried three times: one storage fault must not leave
+ * the row `running` with nothing watching it. The last failure propagates to the watch's log.
+ * @complexity At most three writes and two timers. */
+async function writeWithRetry(
+  { timers, delayMs, runId, write }: { timers: RunTimerPort; delayMs: number; runId: string; write: () => Promise<boolean> },
+  _optional = {},
+): Promise<boolean> {
+  for (let retries = 2; retries > 0; retries--) {
+    try {
+      return await write();
+    } catch (error) {
+      reportSafely({ report: () => console.warn(`[assistant-run-finalizer] write for run ${runId} failed; trying again`, describeErrorForLog({ err: error })) });
+      await new Promise<void>(run => { timers.schedule({ delayMs, run }); });
+    }
+  }
+  return write();
+}
+
+/** The factory's writeAttempts covers the follower but not durable recovery settlement.
+ * Apply one retry budget at the ledger boundary. Frame checkpoints with a receipt callback
+ * already have their own backoff and must never block the stream. */
+function recoveryLedger({ ledger, timers, delayMs }: {
+  ledger: RunFinalizerLedger; timers: RunTimerPort; delayMs: number;
+}): RunFinalizerLedger {
+  return {
+    durable: ledger.durable,
+    reconcileInterrupted: (input, options) => ledger.reconcileInterrupted(input, options),
+    settle: input => writeWithRetry({ timers, delayMs, runId: input.runId, write: () => ledger.settle(input) }),
+    checkpoint: (input, options) => options?.onPersisted
+      ? ledger.checkpoint(input, options)
+      : writeWithRetry({ timers, delayMs, runId: input.runId, write: () => ledger.checkpoint(input, options) }),
+  };
+}
+
 export function finalizerOptions({ observability = createNoopObservabilityPort({}), ...options }: HostOptions): EngineOptions {
+  const scheduler = options.scheduler ?? createNodeSupervisorScheduler({});
   return {
     // The engine reads onAttemptEnded through the shared options.
     // Asks the host's handler at every watch end, never cached: a host may install it after construction.
@@ -52,7 +88,8 @@ export function finalizerOptions({ observability = createNoopObservabilityPort({
     /** The trailing checkpoint timer. A global timer the process may exit past: a quiet run must not
      * hold an idle site open. `setTimeout` and `clearTimeout` are read at every call, so a test that
      * replaces the globals still sees this timer; an injected `scheduler` never does. */
-    scheduler: options.scheduler ?? createNodeSupervisorScheduler({}),
+    scheduler,
+    ledger: recoveryLedger({ ledger: options.ledger, timers: scheduler, delayMs: options.reconnectDelayMs ?? 2_000 }),
     verifyChildDead: options.verifyChildDead ?? verifyAttemptChildDead,
     supportsNativeResume: options.supportsNativeResume ?? (({ agentId }) => agentCarriesOwnMemory({ agentId }, {})),
     savedWorkNotice: "Stopped. Saved work is above.",
@@ -60,7 +97,7 @@ export function finalizerOptions({ observability = createNoopObservabilityPort({
      * the row `running` with nothing watching it. The last failure propagates to the watch's log.
      * A rejected write is tried again after `reconnectDelayMs`, waited through `timers`.
      * @complexity At most three writes and two timers. */
-    writeAttempts: 3,
+    writeAttempts: 1,
     /** Reads one connection to the end. A reconnect asks only for the frames after the last one applied,
      *  keeping what is already collected. */
     resumeFromCursor: true,
