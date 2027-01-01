@@ -5,7 +5,11 @@ type Condition = { match: "all" | "any"; rules: Rule[] };
 const attribute = "data-show-when";
 
 export class InvalidCondition extends Error {
-  constructor(readonly field: string, reason: string) { super(reason); }
+  readonly field: string;
+  constructor(field: string, reason: string) {
+    super(reason);
+    this.field = field;
+  }
 }
 
 function invalid(field: string): never {
