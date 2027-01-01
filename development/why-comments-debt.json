@@ -8118,6 +8118,10 @@
       "reason": "Moved to Jini @jini-ai/desktop-host/shell/speech/mac-on-device-transcriber.ts (DT-desktop-1), reworded neutral: zero-model-download, no-silent-network-fallback, helper spike history and lazy swiftc cache rationale kept; product name -> 'a local-first host', Tovu file pointers dropped."
     },
     {
+      "id": "966d465dd2f3",
+      "reason": "visitor-credential-form-dependencies.hooks.ts removed the fixed server-model preference. With an empty hint, @jini-ai/admin visitor-credential-form.rules.js uses provider order for an unset model."
+    },
+    {
       "id": "1818f7d1ce34",
       "reason": "Obsolete pointer (DT-desktop-1): the binding now lives in Jini beside speech/macos; its header cites speech/macos/speech-helper.swift directly."
     },
