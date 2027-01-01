@@ -31,6 +31,7 @@
 import fs from "node:fs";
 import { SITE_NAME_MAX_LENGTH, siteNameError } from "./contracts/site-name.ts";
 import { orFallbackSync } from "@jini-ai/core/errors/idioms";
+import { createNodeAtomicFilesystem, writeFileAtomic } from "@jini-ai/platform/fs";
 import path from "node:path";
 
 const CONFIG_FILE_NAME = "config.json";
@@ -113,18 +114,11 @@ export function writeSiteName({ siteDir, rawName }: { siteDir: string; rawName: 
   }
 
   const filePath = path.join(siteDir, CONFIG_FILE_NAME);
-  const tempPath = `${filePath}.${process.pid}.tmp`;
   try {
-    fs.writeFileSync(tempPath, `${JSON.stringify({ ...config, name }, null, 2)}\n`);
-    fs.renameSync(tempPath, filePath);
+    // A temp file left behind would be litter inside the operator's own site directory, which is the
+    // one place this app should leave none; the shared writer removes its own after a failure.
+    writeFileAtomic({ filePath, content: `${JSON.stringify({ ...config, name }, null, 2)}\n`, fs: createNodeAtomicFilesystem({}) });
   } catch (error) {
-    // Best-effort: a temp file left behind would be picked up by nothing, but it is litter inside
-    // the operator's own site directory, which is the one place this app should leave none.
-    try {
-      fs.rmSync(tempPath, { force: true });
-    } catch {
-      // The original write already failed; the cleanup failing too changes nothing to report.
-    }
     throw new Error(`${filePath} could not be written: ${(error as Error).message}`);
   }
 

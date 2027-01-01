@@ -4,7 +4,8 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
-import { createSitePreviewStore, sitePreviewRoot, type SitePreviewFs } from "../site-preview/site-preview-store.js";
+import { createSitePreviewStore, sitePreviewRoot } from "../site-preview/site-preview-store.js";
+import type { PreviewFs } from "../../../platform/site-previews/index.js";
 
 /**
  * @file `site-preview-store.ts` — the admin Sites card preview cache. A real temp directory for the
@@ -35,8 +36,8 @@ test("write then read and version round-trip through an atomic rename, creating 
 test("a name that is not a site folder name never becomes a path", () => {
   const root = tempRoot();
   const touched: string[] = [];
-  const spy = Object.fromEntries(["statSync", "readFileSync", "writeFileSync", "renameSync", "mkdirSync", "rmSync"]
-    .map((key) => [key, () => { touched.push(key); throw new Error("touched"); }])) as unknown as SitePreviewFs;
+  const spy = Object.fromEntries(["statSync", "lstatSync", "readFileSync", "openSync", "writeFileSync", "renameSync", "mkdirSync", "rmSync"]
+    .map((key) => [key, () => { touched.push(key); throw new Error("touched"); }])) as unknown as PreviewFs;
   const store = createSitePreviewStore({ root }, { fs: spy });
   for (const name of ["../alpha", "Alpha", "", "a/b"]) {
     assert.equal(store.version({ name }), null);
@@ -47,15 +48,16 @@ test("a name that is not a site folder name never becomes a path", () => {
 });
 
 test("a failed write removes its temp file and reports null; a failed cleanup is swallowed", () => {
+  const root = tempRoot();
   const removed: string[] = [];
-  const failing: SitePreviewFs = {
+  const failing: PreviewFs = {
     ...fs,
-    mkdirSync: (() => undefined) as SitePreviewFs["mkdirSync"],
-    writeFileSync: () => {},
     renameSync: () => { throw new Error("EXDEV"); },
-    rmSync: ((file: string) => { removed.push(file); throw new Error("EPERM"); }) as SitePreviewFs["rmSync"],
+    rmSync: ((file: string) => { removed.push(file); throw new Error("EPERM"); }) as PreviewFs["rmSync"],
   };
-  const store = createSitePreviewStore({ root: "/previews" }, { fs: failing, pid: 42 });
+  const store = createSitePreviewStore({ root }, { fs: failing });
   assert.equal(store.write({ name: "alpha", bytes: Buffer.from("x") }), null);
-  assert.deepEqual(removed, ["/previews/alpha.jpg.42.tmp"]);
+  assert.deepEqual(removed, fs.readdirSync(root).map((entry) => path.join(root, entry)), "the temp file is the one it tried to remove");
+  assert.equal(removed.length, 1);
+  assert.equal(store.version({ name: "alpha" }), null);
 });
