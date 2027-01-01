@@ -79,3 +79,19 @@ test("test-connection answers an unexpected failure with a private 500, never th
   assert.equal(capture.statusCode, 500);
   assertAdminResponse({ actual: capture.jsonBody, expected: { error: "internal error", code: "INTERNAL_ERROR" } }, { failure: {"message":"The assistant task operation could not be completed.","action":"Check the result before repeating this operation. Copy details and report this problem.","step":"assistant task operation"} });
 });
+
+test("a refused provider connection keeps the existing public message without transport details", async () => {
+  const run = buildConnectionRoute({
+    testProviderConnection: async () => ({
+      ok: false, kind: "invalid_base_url", latencyMs: 1, detail: "connect ECONNREFUSED [REDACTED:ipv4]:1 private-fixture",
+    }),
+  });
+  const { res, capture } = createCapturingResponse();
+  res.locals.principal = { id: "principal-test" };
+  await run({
+    params: { workspaceId: "workspace-test" },
+    body: { protocol: "azure", baseUrl: "https://provider.example", apiKey: "private-fixture", model: "deployment" },
+  }, res);
+  assert.equal(capture.statusCode, 200, "a completed probe reports its outcome in the response body");
+  assert.deepEqual(capture.jsonBody, { ok: false, message: "fetch failed" }, "the response contains only the public failure message");
+});

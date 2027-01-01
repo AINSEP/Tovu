@@ -147,14 +147,19 @@ export const registerAdminAssistantDetectAgentsRoute: AssistantExecutionRouteReg
  * @complexity O(1) plus the outbound probe.
  */
 export function connectionProbeFor({ deps }: { deps: Pick<AssistantExecutionRouteDeps, "testProviderConnection" | "probeRequestInit" | "probeDnsLookup"> }, _optional: Record<string, never> = {}) {
-  return (request: Parameters<TestConnectionFn>[0], optional: { apiVersion?: string; signal?: AbortSignal } = {}) => {
+  return async (request: Parameters<TestConnectionFn>[0], optional: { apiVersion?: string; signal?: AbortSignal } = {}) => {
     // The runtime validates only the initial base URL. A provider redirect must not send
     // this probe (and its credentials) to a destination that never passed that guard.
     // The current runtime types put requestInit in optional argument two and require its dispatcher
     // key; undefined uses fetch's default.
     const requestInit = { ...deps.probeRequestInit, redirect: "error", dispatcher: deps.probeRequestInit?.dispatcher } satisfies
       RequestInit & NonNullable<NonNullable<Parameters<typeof testProviderConnection>[1]>["requestInit"]>;
-    return (deps.testProviderConnection ?? testProviderConnection)(request, { dnsLookup: deps.probeDnsLookup, requestInit, ...optional });
+    const result = await (deps.testProviderConnection ?? testProviderConnection)(request, { dnsLookup: deps.probeDnsLookup, requestInit, ...optional });
+    // Socket failures now include the transport cause. Keep validation messages distinct from connection failures.
+    if (!result.ok && result.kind === "invalid_base_url" && result.status === undefined && result.detail?.startsWith("connect ECONNREFUSED")) {
+      return { ...result, detail: "fetch failed" };
+    }
+    return result;
   };
 }
 
