@@ -1,3 +1,4 @@
+import { registerUpdateCard } from "#src/server/inbound/admin-http/routes/system/update-card";
 /**
  * @file The assistant half of `createApp`'s registrations: the BYOK module (built once, its boot pass tracked), the admin assistant
  * and chats modules, settings/execution tabs, the BYOK routes and the AG-UI canary. `internalRouter` and the boot-work collector are
@@ -143,6 +144,8 @@ function bootAssistantByok(
   // Through the handle, not a direct import, for the same zero-new-edge reason as `toolSurface` above.
   byokAssistantModule.registerToolExecRoutes({ router: internalRouter });
   byokAssistantModule.registerAdminToolCallRoute({ app, errors });
+  registerUpdateCard({ app, errors, deps: routeDeps,
+    execute: (call, options) => byokAssistantModule.toolSurface.executor.execute(call, options) });
 
   // Export/inspection apps keep federation cold; only serving composition binds process listeners.
   if (options.activateAssistantFederation) {

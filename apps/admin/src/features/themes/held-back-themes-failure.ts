@@ -1,3 +1,4 @@
+import { themeRequestError } from "./theme-request-error";
 import { formatUserFacingError, type UserFacingError } from "@jini-ai/core";
 import { TOVU_ADMIN_ERROR_OPTIONS } from "@/lib/admin-error-options";
 import type { Translate } from "@jini-ai/core/text";
@@ -48,7 +49,7 @@ export function heldBackFailure(
 ): HeldBackFailure {
   const known = error instanceof ApiError && error.code !== undefined ? MESSAGE_BY_CODE[error.code] : undefined;
   if (known !== undefined && error instanceof ApiError) return { message: t(known), problems: problemsOf(error), report: null };
-  const message = describeApiError({ e: error, fallback: t(fallbackKey) });
+  const message = describeApiError({ e: error, fallback: themeRequestError({ error, key: fallbackKey, t }) });
   const errorId = apiErrorIdOf({ error });
   if (errorId === undefined) return { message, problems: [], report: null };
   const report = formatUserFacingError(

@@ -5,7 +5,7 @@ import type { TransformDefinitionRepoPort } from "@jini-ai/cms/media";
 import { uploadMedia } from "@jini-ai/cms/media";
 import { getMediaProviderCredentials, resolveMediaProviderCredential } from "@jini-ai/cms/media/site/provider-credential-store";
 import { resolveProviderCredentialsFromEnv, type MediaProviderRegistry } from "@jini-ai/integrations/media-providers";
-import { IMAGE_MODEL_IDS, imageModelIdsFrom } from "@jini-ai/integrations/media-providers/catalog";
+import { IMAGE_MODELS, IMAGE_MODEL_IDS, imageModelIdsFrom } from "@jini-ai/integrations/media-providers/catalog";
 import { MEDIA_PROVIDER_ALIASES, MEDIA_PROVIDER_ENV_VARS, defaultGenerateMedia, buildNoCredentialError } from "./host-media-providers.js";
 import { issueCredentialSetup } from "#src/contracts/core/tool-failure-diagnostics";
 
@@ -19,8 +19,12 @@ export interface MediaGenerationToolDeps extends Omit<Parameters<typeof buildMed
   env?: NodeJS.ProcessEnv;
 }
 
+// Credential discovery runs first. Its fallback also selects the setup card's
+// provider, so honor the catalog flag even when another vendor comes first.
+const defaultModelId = IMAGE_MODELS.find(model => model.default && IMAGE_MODEL_IDS.includes(model.id))?.id ?? IMAGE_MODEL_IDS[0];
+
 export const { buildMediaGenerationRegistrations, contributeMediaGenerationTools } = bindMediaGenerationTools<MediaProviderRegistry>({
-  imageModelIds: IMAGE_MODEL_IDS, imageModelIdsFrom, defaultModelId: "gpt-image-2", mediaAssetReadToolId: "content_read.media_asset",
+  imageModelIds: IMAGE_MODEL_IDS, imageModelIdsFrom, defaultModelId, mediaAssetReadToolId: "content_read.media_asset",
   findModel: ({ registry, id }: { registry: MediaProviderRegistry; id: string }) => registry.findModel({ id }) ?? undefined,
   uploadMedia, uploadCaps: UPLOAD_CAPS, credentialBindings: MEDIA_CREDENTIAL_BINDINGS,
   getMediaProviderCredentials, resolveMediaProviderCredential, resolveProviderCredentialsFromEnv,

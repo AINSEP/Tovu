@@ -103,7 +103,7 @@ describe("useThemes — duplicate", () => {
     await act(async () => {
       await result.current.duplicate?.({ themeId: "basic" });
     });
-    expect(result.current.error).toBe("failed to duplicate theme");
+    expect(result.current.error).toBe("The site did not confirm the theme copy. No details were returned. Check your connection to the site.");
   });
 });
 

@@ -38,6 +38,10 @@ async function siteWithMigrationCopy(t: TestContext, name: string): Promise<{ pa
   t.after(() => fs.rmSync(parent, { recursive: true, force: true }));
   const dir = path.join(parent, name);
   await initSite({ dir, name });
+  const maintenance = path.join(dir, ".maintenance");
+  fs.mkdirSync(path.join(maintenance, "automatic"), { recursive: true });
+  fs.writeFileSync(path.join(maintenance, "maintenance.sqlite"), "backup policy and update attempt");
+  fs.writeFileSync(path.join(maintenance, "automatic", "copy.backup"), MARKER);
   fs.mkdirSync(path.join(dir, "ops"), { recursive: true });
   fs.writeFileSync(path.join(dir, "ops", COPY_NAME), MARKER);
   fs.writeFileSync(path.join(dir, "ops", `${COPY_NAME}-wal`), MARKER);
@@ -86,6 +90,7 @@ test("duplicateSite never carries the source's pre-migrations copy", async (t) =
   const database = resolveSiteDatabasePaths({ dir: target, siteId: duplicate.siteId }).contentDbPath;
   assert.equal(fs.existsSync(database), true, "sanity: the duplicate has its own database");
   assert.notEqual(database, resolveSiteDatabasePaths({ dir }).contentDbPath);
+  assert.equal(fs.existsSync(path.join(target, ".maintenance")), false);
   assert.deepEqual(copyTraces(target), []);
 });
 
@@ -102,6 +107,7 @@ test("the site backup collects no pre-migrations copy from any scope", async (t)
     },
     include: { database: true, media: true, themes: true, plugins: true, settings: true },
   });
+  assert.equal(collected.files.some(file => file.absPath.includes(".maintenance")), false);
   assert.ok(collected.files.some((f) => f.path === "settings/.site-meta.json"), "sanity: the settings scope ran");
   assert.deepEqual(
     collected.files.filter((f) => path.basename(f.path).startsWith(MIGRATION_BACKUP_PREFIX) || f.absPath.includes(`${path.sep}ops${path.sep}`)).map((f) => f.path),
