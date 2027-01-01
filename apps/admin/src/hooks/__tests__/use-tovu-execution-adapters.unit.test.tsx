@@ -3,7 +3,7 @@ import { expect, it, vi } from 'vitest';
 import { useTovuAssistantTransport as useAssistantTransport } from '@/components/AssistantDock/hooks/assistant-transport.binding';
 import type { UseExecutionConfig } from '@jini-ai/admin/shell/components/AssistantDock/hooks/execution-config.hooks';
 import { DEFAULT_EXECUTION_CONFIG } from '@/lib/execution-settings';
-import { useTovuDockExecution, useTovuSettingsExecution } from '../use-tovu-execution-adapters.hooks';
+import { useEndpointEdit, useSettledExecutionPort, useTovuDockExecution, useTovuSettingsExecution } from '../use-tovu-execution-adapters.hooks';
 import { useTovuExecutionPolicy } from '../use-tovu-execution-policy.hooks';
 
 const saved = { ...DEFAULT_EXECUTION_CONFIG, localCli: { agentId: 'codex' } };
@@ -111,4 +111,36 @@ it('the real transport hook reads the effective BYOK ref before dispatching a de
   expect(modes).toEqual(['byok']);
   expect(source.executionConfigRef.current.mode).toBe('local-cli');
   expect(source.setExecutionConfig).not.toHaveBeenCalled();
+});
+
+it.each(['blur', 'Enter', 'replacement'])('defers blank endpoint discovery until %s', (action) => {
+  const field = document.createElement('input');
+  field.type = 'url';
+  document.body.append(field);
+  const onChange = vi.fn();
+  const port = { listModels: vi.fn(), detectAgents: vi.fn(), testConnection: vi.fn(), testAgent: vi.fn() };
+  const { result, unmount } = renderHook(() => {
+    const edit = useEndpointEdit({ onChange });
+    const settled = useSettledExecutionPort({ port, unavailableReason: undefined, editingBlank: edit.editingBlank });
+    return { ...edit, settled };
+  });
+  try {
+    expect(result.current.settled).toBe(port);
+    field.focus();
+    const blank = { ...saved, mode: 'byok' as const, byok: { ...saved.byok, baseUrl: '' } };
+    act(() => result.current.onConfigChange(blank));
+    expect(onChange).toHaveBeenCalledWith(blank);
+    expect(result.current.settled.listModels).toBeUndefined();
+    act(() => { field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true })); });
+    expect(result.current.settled.listModels).toBeUndefined();
+    act(() => {
+      if (action === 'blur') field.blur();
+      else if (action === 'Enter') field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+      else result.current.onConfigChange({ ...blank, byok: { ...blank.byok, baseUrl: 'https://example.org' } });
+    });
+    expect(result.current.settled).toBe(port);
+  } finally {
+    unmount();
+    field.remove();
+  }
 });
