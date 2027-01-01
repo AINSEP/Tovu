@@ -67,6 +67,13 @@ function boundedAttributes({ context, secrets }: { context: Omit<ErrorReport["co
   return Object.fromEntries([...accepted, ...own]);
 }
 
+// Original contract before linked diagnostics
+/**
+ * A fresh `Error` holding only the redacted name, message and stack. Why a copy even when nothing was
+ * redacted: provider SDKs serialize `cause` chains and enumerable own fields (a request body, a
+ * header bag), none of which went through redaction; `redactedError` returns the original object
+ * unchanged when message and stack were clean.
+ */
 /** Keep the original stack and append only the linked types and code locations. Provider SDKs
  * can serialize the entire cause graph, including custom fields and private messages. */
 function diagnosticStack(error: Error): string | undefined {

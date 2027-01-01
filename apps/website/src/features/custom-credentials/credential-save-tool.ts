@@ -12,7 +12,9 @@ const credentialSave = createCredentialSaveTools({ metadata: customCredentialToo
 
 // Keep the search purpose specific to the requested action and the full shared card contract available.
 const purpose = "Save an API key, token or password, or rotate a workspace credential, through a secure human form.";
+/** Publish the credential kinds whose adapters are bound by this host. */
 export const credentialSaveCatalog = credentialSave.credentialSaveCatalog.map(tool => ({ ...tool, purpose }));
+/** The package's unknown-kind refusal lists every kind, so name only the ones bound here. */
 export const credentialSaveDerivedRisk = credentialSave.credentialSaveDerivedRisk;
 export const buildCredentialSaveRegistrations: typeof credentialSave.buildCredentialSaveRegistrations = (required, optional) =>
   credentialSave.buildCredentialSaveRegistrations(required, optional).map(registration => ({

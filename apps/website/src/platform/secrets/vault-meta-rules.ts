@@ -44,6 +44,10 @@ function assertMigrationProvenance({ migration }: { migration: VaultJson }, _opt
   }
 }
 
+/** Dispatch Tovu's api-connection formats or Jini's kind parser, retaining a destination's `savedAt`.
+ * @throws VaultError invalid-meta from structural parsing or a non-string `savedAt`; Jini's OAuth error for invalid token metadata.
+ * @complexity O(metadata size); one structural parse, no I/O.
+ */
 /** Dispatch Tovu's api-connection formats or Jini's kind parser, retaining a destination's `savedAt`
  * and an assistant key's saved destination.
  * @throws VaultError invalid-meta from structural parsing, a non-string `savedAt` or a malformed key

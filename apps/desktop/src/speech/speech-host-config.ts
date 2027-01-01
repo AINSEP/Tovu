@@ -14,11 +14,18 @@ import type { MacSpeechHost, MacTranscriberMessages } from "@jini-ai/voice/macos
 const dirname = path.dirname(fileURLToPath(import.meta.url));
 const SPEECH_CHANNEL_NAMESPACE = "tovu:speech";
 const HELPER_BINARY_NAME = "tovu-speech-helper";
+// Original contract before source-hash caching
+// The Jini helper takes an explicit locale and has a non-prompting availability probe.
+// Keep its cache separate so an existing legacy executable cannot bypass that protocol.
+// Resolved from THIS module's own directory (`src/speech/`), where the cache has always lived.
 // Voice separates protocols by Swift source hash under this stable parent directory.
 export const DEFAULT_BINARY_PATH = path.join(dirname, ".build", HELPER_BINARY_NAME);
 
 /** The installed app archive is read-only; Jini stages its Swift source next to this binary. */
 export function packagedSpeechHelperBinaryPath({ userDataDir }: { userDataDir: string }, _optional = {}): string {
+  // Original contract before source-hash caching
+  // Voice doesn't export its package.json. Resolve its installed entry first to find the matching manifest.
+  // userData survives updates, and Jini reuses any existing binary at the configured path.
   return path.join(userDataDir, "speech", HELPER_BINARY_NAME);
 }
 export const macTranscriberMessages: MacTranscriberMessages = {

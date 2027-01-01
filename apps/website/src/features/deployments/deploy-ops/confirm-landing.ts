@@ -75,6 +75,7 @@ function confirmedUrl({ recordedUrl, providerUrl }: { recordedUrl: string; provi
   return recordedUrl || (providerUrl?.startsWith("https://") ? providerUrl : "");
 }
 
+/** O(destinations), and only on a healthy read. */
 type Run = Parameters<ReadStatus>[0];
 
 async function pending({ store, workspaceId }: Ledger, run: Run) {

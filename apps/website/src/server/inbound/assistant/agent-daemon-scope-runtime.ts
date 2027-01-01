@@ -104,6 +104,11 @@ const assistantPromptAugmenter: PromptAugmenter = {
   return assistantPromptAugmenter;
 }
 
+// Original contract before tool ordering
+/** Put theme file tools first within the bounded startup publication (64 tools / 256 KiB of
+ * schemas). Late contributor registration must not hide them while native file tools are visible.
+ * Only reorder admitted IDs. The catalog and executor still own visibility and authorization.
+ * @complexity O(n) time/space for n visible tools and four fixed priority IDs. No I/O. */
 // Match the direct calls in shipped guides. Dotted ids use the delegated gateway because
 // the transport assigns them different wire names. Check changes with check:tool-guides --require-direct.
 const guideTools = new Set([

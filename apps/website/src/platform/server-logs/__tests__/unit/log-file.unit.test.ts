@@ -11,6 +11,8 @@ import { createLogBuffer } from '../../log-buffer.js';
 import { createRotatingLogFileSink, readLogFileTail } from "../../log-file.js";
 import { readLogFileEntries } from "@jini-ai/observability/log-file";
 
+// Original contract before shared log handling
+/** In-memory files; `failAppend` simulates a full disk. */
 // Engine filesystem calls use named imports. Restore those bindings after every injected fault.
 function syncMocks(t: TestContext) {
   syncBuiltinESMExports();
