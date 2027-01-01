@@ -1,3 +1,4 @@
+import { prepareCliRemoval } from "#src/assistant/cli-provider-keys";
 import {
   adaptLegacyAuthorize, buildDomainRegistrations, indexCatalogById, requireInputRecord, requireToolPermission, ToolInputError,
   type AgentToolDefinition, type DerivedRiskByToolId, type ToolContributor, type ToolExecutionContext, type ToolExecutionOptions,
@@ -39,8 +40,8 @@ export const assistantProviderSettingsCatalog: readonly AgentToolDefinition[] = 
     inputSchema: { type: "object", additionalProperties: false, properties: visitorFields },
     inputExample: { provider: "saved-provider", model: "configured-model" } },
   { name: CLEAR_EXECUTION, sideEffects: "deletes-durable-state", authorization: { permission: USE_ASSISTANT },
-    description: "Ask the signed-in operator to remove their saved assistant key. Pass providerId to select a provider, or omit it to use the current provider. The provider and model stay configured.",
-    inputSchema: { type: "object", additionalProperties: false, properties: { providerId: executionFields.providerId } }, inputExample: {} },
+    description: "Ask the signed-in operator to remove their saved assistant key. Pass providerId to select a provider, or omit it to use the current provider. The provider and model stay configured. For a CLI key pass both agentId and providerId from assistant_get_key_status.",
+    inputSchema: { type: "object", additionalProperties: false, properties: { agentId: string, providerId: executionFields.providerId } }, inputExample: {} },
   { name: CLEAR_VISITOR, sideEffects: "deletes-durable-state", authorization: { permission: ADMIN_ASSISTANT_PERMISSION },
     description: "Ask the operator to remove the saved visitor assistant key. The selected provider and model stay configured.",
     inputSchema: { type: "object", additionalProperties: false, properties: {} }, inputExample: {} },
@@ -132,8 +133,24 @@ function executionProviderId(input: unknown): string | null | undefined {
   return providerId === "" ? null : providerId;
 }
 
+async function clearCliKey({ deps, ctx, surfaces }: { deps: Deps; ctx: ToolExecutionContext; surfaces: ChatDeleteSurfaceDeps }, options: ToolExecutionOptions) {
+  const selection = await prepareCliRemoval(deps, ctx.principal.id, ctx.input);
+  if (!selection) return { saved: false };
+  const decision = await createToolHumanConfirmer({ surfaces })({ ctx, description: {
+    description: "", toolId: CLEAR_EXECUTION, errorCode: "EXECUTION_CREDENTIAL_CLEAR", title: "Remove your saved CLI key?",
+    details: [{ label: "CLI", value: selection.name }, { label: "Affected providers", value: selection.providers }],
+    confirmLabel: "Remove key", humanOnly: true,
+  } }, options);
+  if (!decision.confirmed) return { ok: false, reason: decision.reason };
+  ctx.signal.throwIfAborted();
+  await selection.remove();
+  ctx.noteDurableChange?.();
+  return { saved: false };
+}
+
 async function clearExecution({ deps, ctx, surfaces }: { deps: Deps; ctx: ToolExecutionContext; surfaces: ChatDeleteSurfaceDeps }, options: ToolExecutionOptions = {}) {
   await permission({ deps, ctx, name: USE_ASSISTANT });
+  if (Object.hasOwn(requireInputRecord({ input: ctx.input }), "agentId")) return clearCliKey({ deps, ctx, surfaces }, options);
   const { adminExecutionCredentialRepo } = deps;
   if (!adminExecutionCredentialRepo) throw new ToolInputError({ message: "Assistant execution settings are unavailable on this server." });
   const scope = { workspaceId: deps.workspaceId, principalId: ctx.principal.id };

@@ -1,3 +1,5 @@
+import { cliCredentialEnv } from "#src/assistant/cli-provider-keys";
+import { daemonCliKeysRequest, type DaemonCliKeysRequest } from "#src/assistant/daemon-core-protocol";
 import { respondToApiError } from "#src/server/error-mapping/respond";
 import { admittedDiagnosticAttributes, admittedOperation } from "../../../inbound/shared/diagnostic-metadata.js";
 import { redactedTovuError } from "@tovu/contracts/diagnostics-redaction";
@@ -19,6 +21,7 @@ import { DEFAULT_AGENT_ID } from "#src/server/inbound/assistant/default-agent-id
 // `authorize`/`settingsReady`: `cliConsentAllow` writes through `allowAssistantRunTools`, which
 // authorizes the settings write itself (AssistantOwnerGrantDeps); a narrower Pick let it read undefined.
 type CoreDeps = Pick<RouteDeps, "workspaceId" | "ownerPrincipalId" | "siteBinding" | "siteStoragePaths" | "chatRunLedger" | "chatHistory" |
+  "adminExecutionCredentialRepo" | "siteAssistantSecretSealer" | "siteAssistantSecretKeyring" |
   "agentSessions" | "conversationToolApprovals" | "toolAttemptAuditSink" | "settingsRepo" | "getEffective" | "settingsUiTabsReady" | "siteTitleReady" | "tracker" | "observability" | "localRunSpans" | "observabilityEnabled" | "aiTraceSink" | "clock" | "idGen" | "principalRepo" |
   "authorize" | "settingsReady" | "agentPluginLayout" | "pluginRuntimeReady">;
 
@@ -44,6 +47,8 @@ export function registerAgentDaemonCoreRoutes({ router, deps, env }: { router: I
 }
 
 function parseCoreCall({ deps, body }: { deps: CoreDeps; body: unknown }, _optional = {}): Promise<unknown> | undefined {
+  const keys = daemonCliKeysRequest.safeParse(body);
+  if (keys.success) return readCliKeys(deps, keys.data.input);
   const core = daemonCoreRequest.safeParse(body);
   if (core.success) return dispatch({ deps, request: core.data });
   const stores = daemonStoreRequest.safeParse(body);
@@ -220,4 +225,11 @@ async function readSetting({ deps, input }: { deps: CoreDeps; input: Extract<Dae
   if (input.scopeContext.workspaceId !== deps.workspaceId) throw new DaemonCoreError({ reason: "foreign settings workspace" });
   await Promise.all([deps.settingsUiTabsReady, deps.siteTitleReady]);
   return deps.getEffective({ deps: { repo: deps.settingsRepo }, ...input });
+}
+
+/** The private launch request cannot choose a principal, workspace or environment variable. */
+async function readCliKeys(deps: CoreDeps, { runId, agentId }: DaemonCliKeysRequest["input"]) {
+  const run = await deps.chatRunLedger.durable?.find({ runId }, {});
+  if (!run?.principalId || !isLiveConsentRun({ deps, run }) || run.request.agentId !== agentId) return {};
+  return cliCredentialEnv(deps, { principalId: run.principalId, agentId });
 }
