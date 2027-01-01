@@ -40,6 +40,16 @@ async function inventoryFields(required: ProviderChoiceRequired, live: readonly 
   }
 }
 
+type CheckoutStatus = Record<string, unknown> & {
+  checkout?: { active: boolean; ready: boolean; reason: string | null };
+};
+
+// Activation storage can fail while reading the provider configuration succeeds.
+function withActivationFailure(status: CheckoutStatus, reason: string | null | undefined) {
+  if (!reason || status.checkout?.active !== false) return status;
+  return { ...status, checkout: { ...status.checkout, ready: false, reason } };
+}
+
 /**
  * The shared status tool says which providers are installed, not which one the owner set up, so a
  * chat could not answer that. Adds yes/no and the provider's name only: never account or key data.
@@ -49,13 +59,8 @@ export function withPaymentProviderChoice(required: ProviderChoiceRequired, { un
   const { registration, providers, warn } = required;
   return { ...registration, handler: async context => {
     // The wrapped handler runs first: it is what checks the caller's permission.
-    const status = await registration.handler(context) as Record<string, unknown> & {
-      checkout?: { active: boolean; ready: boolean; reason: string | null };
-    };
-    // Activation storage can fail while reading the provider configuration succeeds.
-    const reason = unreadableActivation?.();
-    const result = reason && status.checkout?.active === false
-      ? { ...status, checkout: { ...status.checkout, ready: false, reason } } : status;
+    const status = await registration.handler(context) as CheckoutStatus;
+    const result = withActivationFailure(status, unreadableActivation?.());
     try {
       await required.settingsReady;
       const chosen = await readCommerceConfiguration(required);
