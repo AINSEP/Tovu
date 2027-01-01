@@ -1,4 +1,5 @@
 import { eventDirectoryMetadata, apiKeyToolMetadata, policyPermissionMetadata, operationsMetadata, publishHistoryMetadata, emailTemplateRenameMetadata, mediaProviderDeleteMetadata, mediaUsageMetadata, pageVerbMetadata, sitesAdminMetadata, staticOptionsMetadata, mediaCaptionsMetadata, skillsManageMetadata, pluginPreviewMetadata, themeSaveOriginalMetadata, themeOriginalReleaseMetadata, fsCustomRootMetadata, publishCredentialVerifyMetadata, settingsResetMetadata, newsletterImportMetadata, adminStatusMetadata, assistantProviderSettingsMetadata, publishBackstopMetadata, namedPublishPeerMetadata, chatConversationMetadata, chatBulkMetadata, settingsDefinitionMetadata } from "./admin-parity.js";
+import { stalePagesMetadata } from "./stale-pages.js";
 import { adminLiveContentMetadata } from "./admin-live-content.js";
 import { toolMetadata as commerce } from '@jini-ai/core/tool-metadata/commerce';
 import { toolMetadata as consent } from '@jini-ai/core/tool-metadata/consent';
@@ -185,6 +186,7 @@ export const nativeToolIndexQueries: Readonly<Record<string, readonly string[]>>
 export const nativeToolMetadata = projectToolMetadata<HostToolApprovalPolicy>({ domains: [
   { domain: 'agent-plugins', tools: agentPluginsToolMetadata },
   { domain: 'analytics', tools: analytics },
+  { domain: 'stale-pages', tools: stalePagesMetadata },
   { domain: 'assistant', tools: assistant },
   { domain: 'change-sets', tools: change_sets },
   { domain: 'comments', tools: {

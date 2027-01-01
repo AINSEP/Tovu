@@ -21,6 +21,8 @@ const priorBaseline = JSON.parse(readFileSync(new URL('./fixtures/tool-metadata.
 
 // Pin the new admin parity projections alongside the existing fixture, which still checks every old key.
 const addedAdminProjections = [
+  ['analytics_list_stale_pages', 'stale pages outdated content recent views',
+    'Which popular pages need updating?', { class: 'read', confirmation: 'direct' }],
   // Access changes require a fresh operator approval from signed-in chat.
   ['identity_api_key_revoke', 'revoke disable invalidate API key access token',
     'Revoke the API key for the old integration.', { class: 'escalation', confirmation: 'plan' }],
