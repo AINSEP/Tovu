@@ -12,7 +12,7 @@ const input = { principalId: "owner", conversationId: "chat" };
 function saved(overrides: Partial<DurableRun> = {}) {
   const message = runningMessage("old", { content: "part", events: [{ kind: "text", text: "part" }] });
   const { ledger, snapshot } = recoveryLedgerFixture({ message, now });
-  assert.ok(ledger.durable);
+  assert.ok(ledger.durable, "The fixture should use a durable ledger");
   const durable = { ...ledger.durable, load: async () => ({ ...snapshot(), ...overrides }) };
   return { message, ledger: { ...ledger, durable } };
 }
@@ -70,7 +70,7 @@ const stops: [string, Partial<DurableRun>, string, string?][] = [
 for (const [reason, overrides, status, code] of stops) {
   test(`dead attempt stops for ${reason} and records one explanation`, async () => {
     const { ledger, message } = saved(overrides);
-    assert.ok(message.events);
+    assert.ok(message.events, "The recovered message should retain events");
     message.events.push(reason === "pending answer" ? { kind: "ext", name: "mcp-ui", data: {} } : { kind: "raw", line: reason });
     const launches: string[] = [];
     const engine = createAssistantRunFinalizer({ ledger, now, daemon: {
@@ -84,7 +84,7 @@ for (const [reason, overrides, status, code] of stops) {
     const notices = message.events.filter(event => event.kind === "status");
     assert.equal(notices.length, 1);
     assert.equal(notices[0]?.code, code);
-    assert.ok(notices[0]?.label);
+    assert.ok(notices[0]?.label, "The recovery notice should have a label");
   });
 }
 

@@ -183,7 +183,7 @@ test("static export preserves snippet exclusions in saved rich text and HTML", a
   const outputDir = await mkdtemp(path.join(tmpdir(), "snippet-export-"));
   t.after(() => rm(outputDir, { recursive: true, force: true }));
   const post = await deps.postRepo.findBySlug({ workspaceId: deps.workspaceId, slug: "how-themes-work" });
-  assert.ok(post);
+  assert.ok(post, "The exported post should exist");
   await deps.postRepo.save({ ...post, bodyJson: { type: "doc", content: [
     { type: "paragraph", attrs: { noSnippet: true }, content: [{ type: "text", text: "Excluded paragraph." }] },
     { type: "paragraph", content: [{ type: "text", text: "Available for search." }] },
@@ -203,7 +203,7 @@ test("the static download renders linked block content on a published post", asy
   const deps = site();
   const { workspaceId } = deps;
   const post = await deps.postRepo.findBySlug({ workspaceId, slug: "how-themes-work" });
-  assert.ok(post);
+  assert.ok(post, "The post should exist before rendering");
   const { instance } = await saveBlock(buildWidgetsDeps({ ...deps, authorize: async () => ({ allowed: true, reason: "fixture" }) }),
     { workspaceId, actor: { principalId: "owner", kind: "user" } }, "Hours", "<h2>Block details</h2><button>Check hours</button>");
   await deps.postRepo.save({ ...post, bodyJson: { type: "doc", content: [
@@ -211,8 +211,8 @@ test("the static download renders linked block content on a published post", asy
   ] }, version: post.version + 1 });
   const copy = await captureStaticSite({ render: input => exportSite({ ...input, routeDeps: deps, includeThemePreviews: false }),
     context: async () => ({ name: "Site", slug: "site", theme: "none" }), now: () => new Date("2026-10-31T00:00:00Z") }, {});
-  assert.ok(!("reason" in copy));
+  assert.ok(!("reason" in copy), "The static copy should succeed");
   const html = staticDownloadLayout({ copy }).find(file => file.path === "sites/none/how-themes-work/index.html")?.content.toString();
-  assert.ok(html);
-  assert.ok(html.includes("<h2>Block details</h2><button>Check hours</button>"));
+  assert.ok(html, "The export should include HTML");
+  assert.ok(html.includes("<h2>Block details</h2><button>Check hours</button>"), "The exported HTML should render the saved block");
 });

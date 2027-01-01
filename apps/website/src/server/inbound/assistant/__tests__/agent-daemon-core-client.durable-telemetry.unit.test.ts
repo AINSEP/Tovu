@@ -254,7 +254,7 @@ test('finished spans share the ordered queue limit and never send extra payloads
   await client.close();
   assert.deepEqual(warnings, ['[agent-daemon] telemetry queue is full']);
   assert.deepEqual(sent.map(item => item.operation), ['telemetryCapture', ...Array(127).fill('telemetrySpan'), 'telemetryFlush']);
-  assert.ok(!JSON.stringify(sent).includes('private'));
+  assert.ok(!JSON.stringify(sent).includes('private'), "Telemetry should omit private content");
 });
 
 test('close drains outstanding catalog writes without retrying a failed append', async () => {

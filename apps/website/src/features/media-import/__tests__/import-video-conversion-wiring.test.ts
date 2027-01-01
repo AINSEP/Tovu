@@ -237,12 +237,12 @@ test("assistant URL import converts a 64 MiB MOV through the production transpor
   const { media } = await f.run("media_import_from_url", { url: "https://cdn.example/Holiday.MOV" });
 
   assert.equal(f.converted.length, 1);
-  assert.ok(f.converted[0]);
+  assert.ok(f.converted[0], "The converter should receive the video");
   assert.equal(createHash("sha256").update(f.converted[0]).digest("hex"), createHash("sha256").update(bytes).digest("hex"));
   const original = await f.deps.mediaRepo.findById({ workspaceId: WORKSPACE, id: media.id });
-  assert.ok(original);
+  assert.ok(original, "The original video should be retained");
   const blob = await f.deps.assetBlobRepo.findByHash({ workspaceId: WORKSPACE, sha256: original.source.sha256 });
-  assert.ok(blob);
+  assert.ok(blob, "The video data should be readable");
   assert.deepEqual(Buffer.from(await f.deps.blobStore.get({ storageKey: blob.storageKey })), bytes);
   const all = await f.deps.mediaRepo.list({ workspaceId: WORKSPACE });
   assert.equal(all.length, 2);
@@ -274,11 +274,11 @@ for (const source of ["url", "local"] as const) {
       : await f.run("media_import_local_file", { root: "custom", path: "Holiday.vtt" });
 
     const stored = await f.deps.mediaRepo.findById({ workspaceId: WORKSPACE, id: media.id });
-    assert.ok(stored);
+    assert.ok(stored, "The converted video should be stored");
     const sha256 = createHash("sha256").update(bytes).digest("hex");
     assert.equal(stored.source.sha256, sha256);
     const blob = await f.deps.assetBlobRepo.findByHash({ workspaceId: WORKSPACE, sha256 });
-    assert.ok(blob);
+    assert.ok(blob, "The stored video should have binary data");
     assert.deepEqual(Buffer.from(await f.deps.blobStore.get({ storageKey: blob.storageKey })), bytes);
     const track = await resolveMediaCaptionsTrack({ deps: f.deps, input: { workspaceId: WORKSPACE,
       captions: { assetId: media.id, srclang: "en", label: "English" } } });

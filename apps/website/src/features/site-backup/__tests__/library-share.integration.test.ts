@@ -380,7 +380,7 @@ test("portable S3 export serves the imported photo anonymously without the sourc
   const h = await importFixture(t);
   const sharp = (await import("sharp")).default;
   const photo = await sharp({ create: { width: 512, height: 512, channels: 3, background: "red" } }).png({ compressionLevel: 0 }).toBuffer();
-  assert.ok(photo.length > 64 * 1024);
+  assert.ok(photo.length > 64 * 1024, "The sample photo should exceed 64 KiB");
   const hash = createHash("sha256").update(photo).digest("hex");
   const key = computeBlobStorageKey({ workspaceId: "ws", sha256: hash });
   h.files.set("uploads/" + key, photo);
@@ -400,7 +400,7 @@ test("portable S3 export serves the imported photo anonymously without the sourc
   const upload = await h.backend.upload({ principalId: "recipient", archive });
   const pending = await h.backend.importBackup({ principalId: "recipient", source: { uploadId: upload.uploadId } });
   await h.backend.completeOwner({ principalId: "recipient", importId: pending.importId, adminPassword: OWNER_PASSWORD });
-  const site = h.workspace.registry({}).list({})[0]; assert.ok(site);
+  const site = h.workspace.registry({}).list({})[0]; assert.ok(site, "The shared site should exist");
   const imported = openContentDb({ filePath: resolveSiteDatabasePaths({ dir: site.path }, { workspace: h.workspace }).contentDbPath });
   t.after(() => imported.$client.close());
   const { deps: defaults } = libraryFixture();
@@ -419,5 +419,5 @@ test("portable S3 export serves the imported photo anonymously without the sourc
   const pixels = sharp(Buffer.from(await response.arrayBuffer()));
   assert.equal((await pixels.metadata()).width, 512);
   const [red, green, blue] = await pixels.resize(1, 1).raw().toBuffer();
-  assert.ok(red > 240 && green < 15 && blue < 15);
+  assert.ok(red > 240 && green < 15 && blue < 15, "The decoded sample should be red");
 });

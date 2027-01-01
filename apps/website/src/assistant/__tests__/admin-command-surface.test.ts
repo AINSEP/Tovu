@@ -1640,7 +1640,7 @@ async function delegatedReply(s: ReturnType<typeof surface>, toolId: string, inp
   }, {});
   assert.equal(reply.ok, false);
   if (!reply.ok && reply.error.code === "INTERNAL_ERROR") {
-    assert.ok(reply.error.message);
+    assert.ok(reply.error.message, "The delegated failure should have a message");
     assert.match(reply.error.requestId ?? "", TOOL_ERROR_ID_PATTERN);
   }
   // HTTP spells its error category as an enum. Check the wire code and the human remedy separately.

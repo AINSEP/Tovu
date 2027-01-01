@@ -307,7 +307,7 @@ async function recordedSite(t: TestContext) {
   const span = deps.observability.trackOperation({ name: "fixture.render" });
   span.end({ outcome: "failed", failed: true });
   await deps.flushTelemetry?.();
-  assert.ok(fs.existsSync(path.join(dir, "trace.sqlite")));
+  assert.ok(fs.existsSync(path.join(dir, "trace.sqlite")), "The trace should be stored on disk");
   return deps;
 }
 
@@ -335,7 +335,7 @@ test("the assistant timing tool reads the same failed operation from the site", 
   const { buildObservabilityRegistrations } = await import("@jini-ai/observability/tool-registrations");
   const deps = await recordedSite(t);
   const tool = buildObservabilityRegistrations(deps).find(entry => entry.descriptor.id === "observability_read_timings");
-  assert.ok(tool);
+  assert.ok(tool, "The timing tool should be registered");
   const result = await tool.handler({ principal: { id: await deps.ownerPrincipalId }, input: { kinds: ["operation"], nameContains: "fixture.render", limit: 1 },
     signal: new AbortController().signal } as never) as { rows: { name: string; failed: number }[] };
   assert.equal(result.rows.length, 1);
@@ -361,7 +361,7 @@ test("a failed home content lookup saves exactly the incident shown on the visit
   const html = await response.text();
   assert.doesNotMatch(html, /missing_pages/);
   const errorId = html.match(/ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}/)?.[0];
-  assert.ok(errorId);
+  assert.ok(errorId, "The visitor page should include an incident reference");
   await deps.flushTelemetry?.();
   const file = openSqliteDatabase(path.join(deps.siteBinding.dir, "failure-records", "errors.sqlite"), { readonly: true });
   try {

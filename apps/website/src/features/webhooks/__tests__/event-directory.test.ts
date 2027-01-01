@@ -15,7 +15,7 @@ test("directory covers the SDK and public webhook payload, with multi-term searc
 
 test("read tool and route search the same directory", async () => {
   const [tool] = contributeEventDirectory().build({ workspaceId: "w", authorize: async () => ({ allowed: true, reason: "owner" }) } as never, {} as never);
-  assert.ok(tool?.descriptor.readOnly);
+  assert.ok(tool?.descriptor.readOnly, "The event directory should be read only");
   const input = { query: "webhook" };
   const result = await tool.handler({ input, principal: { id: "owner" } } as never);
   const response = await eventsRoute.handle({ input, authorize: async () => {} } as never);

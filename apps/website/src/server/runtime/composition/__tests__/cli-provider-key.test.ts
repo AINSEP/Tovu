@@ -52,7 +52,7 @@ async function fixture(deps = createRouteDeps(), actor?: string) {
     { surfaces: { surfaceExchanges }, options: { contributions } });
   async function call(toolId: string, input: Record<string, unknown>, params?: Record<string, string>) {
     const tool = registrations.find(item => item.descriptor.id === toolId);
-    assert.ok(tool);
+    assert.ok(tool, "The requested credential tool should be registered");
     let cards = 0;
     const transcript: unknown[] = [];
     const result = await tool.handler({ executionId: "exec", principal: { id: principalId }, run: { id: "run" },
@@ -62,9 +62,9 @@ async function fixture(deps = createRouteDeps(), actor?: string) {
         assert.deepEqual(surfaceExchanges.deliver({ exchangeId: "exchange-1", principalId, params }, { toolId }), { ok: true });
       }
     } });
-    if (params) assert.ok(cards > 0);
+    if (params) assert.ok(cards > 0, "Credential input should use the existing card");
     else assert.equal(cards, 0);
-    if (params?.key) assert.ok(!JSON.stringify([result, transcript]).includes(params.key));
+    if (params?.key) assert.ok(!JSON.stringify([result, transcript]).includes(params.key), "Tool results and transcripts should omit credential values");
     return result;
   }
   const save = (key: string) => call("credential_save", { kind: "cli-provider-key", target: "opencode/openai" }, { key });
@@ -80,8 +80,8 @@ test("the card seals a personal CLI key independently of API mode and refuses mu
   const rows = await repo.list({ ...scope, ownerKey: "tovu" });
   assert.equal(rows[0]?.binding, "cli-provider-key/opencode");
   assert.equal(rows.length, 1);
-  assert.ok(rows[0]?.sealed);
-  assert.ok(!JSON.stringify(rows).includes(key));
+  assert.ok(rows[0]?.sealed, "The personal vault row should be sealed");
+  assert.ok(!JSON.stringify(rows).includes(key), "The stored row should contain no plaintext key");
   assert.deepEqual(await readExecutionCredentialRows({ repo, scope }), []);
   assert.equal(await deps.adminExecutionCredentialRepo.findByWorkspaceAndPrincipal(scope), null);
   assert.deepEqual(await save("invalid\nmade-up-cli-key"), { saved: false, reason: "error", message: "That is not a usable key. Paste it on one line." });
@@ -115,7 +115,7 @@ test("key status lists CLI providers without opening a secret and removal requir
   const agentId = "opencode";
   const status = async () => {
     const result = await call("assistant_get_key_status", { agentId, query: "openai" });
-    assert.ok(!JSON.stringify(result).includes("fake-personal-key"));
+    assert.ok(!JSON.stringify(result).includes("fake-personal-key"), "Key status should contain no credential values");
     return (result as { providers: { providerId: string; saved: boolean }[] }).providers.find(p => p.providerId === "openai")?.saved;
   };
   assert.equal(await status(), false);
@@ -145,7 +145,7 @@ async function startSite(dir: string) {
   const server = app.listen(0, "127.0.0.1");
   await once(server, "listening");
   const address = server.address();
-  assert.ok(address && typeof address === "object");
+  assert.ok(address && typeof address === "object", "The local provider should have a listening address");
   const core = await createAgentDaemonCoreDeps({ env: { TOVU_SITE_LISTENER_ORIGIN: `http://127.0.0.1:${address.port}` }, token });
   return { ...await fixture(deps), core, dir, close: async () => {
     await core.close();
@@ -193,7 +193,7 @@ async function recordEnvironment(site: RunningSite, launch: Awaited<ReturnType<t
   const events = await eventLog.replay({ runId, afterCursor: null });
   const env = JSON.parse(await readFile(file, "utf8")) as Record<string, string>;
   const transcript = JSON.stringify([events, terminal]);
-  assert.ok(!transcript.includes("offline-fake-key"));
+  assert.ok(!transcript.includes("offline-fake-key"), "Provider failures should omit credential values");
   if (env.OPENAI_API_KEY === "offline-fake-key-rejected") {
     assert.equal(terminal.state, "failed");
     assert.match(transcript, /Invalid API key/);
@@ -211,7 +211,7 @@ async function fakeRun(site: RunningSite, agentId: string, authStatus = "unknown
   const request = { agentId, contextRef: JSON.stringify(context) };
   await deps.chatHistory({ kind: "user", workspaceId, userId: principalId }).create({ id: conversationId });
   const store = deps.chatRunLedger.durable;
-  assert.ok(store);
+  assert.ok(store, "The launch should have a durable store");
   await store.accept({ conversationId, messageId, runId, workspaceId, principalId, now: Date.now(), request }, {});
   if (agentId === "codex") assert.deepEqual(await core.readCliKeys({ runId, agentId: "opencode" }), {});
   const launch = await captureDaemonRun(context, { request, runId, bindings: { routeDeps: core, DEFAULT_AGENT_ID: "codex",
@@ -219,8 +219,8 @@ async function fakeRun(site: RunningSite, agentId: string, authStatus = "unknown
   assert.equal(launch.agentId, agentId);
   const env = await recordEnvironment(site, launch);
   const record = await store.find({ runId }, {});
-  assert.ok(record);
-  assert.ok(!JSON.stringify([record, launch.prompt]).includes("offline-fake-key"));
+  assert.ok(record, "The launch record should exist");
+  assert.ok(!JSON.stringify([record, launch.prompt]).includes("offline-fake-key"), "The prompt and launch record should omit credential values");
   return env;
 }
 

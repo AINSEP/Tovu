@@ -106,8 +106,8 @@ test("Part C discovers the active theme through the site profile, rather than tr
 test("every tool tovu-theme's skill and references cite is a real native tool or a per-plugin tool", async () => {
   const host = await assembleRunToolHost({ runId: "guide-check", resolveBaseUrl: () => "http://127.0.0.1" });
   const local = new Set(host.required.tools.map(tool => tool.name));
-  assert.ok(local.has("execute_delegated_tool"));
-  assert.ok(local.has("describe_tool"));
+  assert.ok(local.has("execute_delegated_tool"), "Local tools should support delegated execution");
+  assert.ok(local.has("describe_tool"), "Local tools should support command descriptions");
   const { registry } = await realToolCatalog();
   const registered = new Set(registry.list({}).map(tool => tool.id));
   const declared = new Set([...Object.keys(nativeToolMetadata.byId), ...local]);

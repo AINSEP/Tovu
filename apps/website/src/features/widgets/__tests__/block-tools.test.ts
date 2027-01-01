@@ -16,7 +16,7 @@ function fixture() {
   const tools = buildWidgetsRegistrations(deps);
   const call = async (id: string, input: unknown) => {
     const tool = tools.find(t => t.descriptor.id === id);
-    assert.ok(tool);
+    assert.ok(tool, "The block tool should be registered");
     assert.equal(tool.descriptor.requiresConfirmation, undefined);
     return await tool.handler({ executionId: "exec", principal: { id: "owner" }, run: { id: "run" },
       input, signal: new AbortController().signal }) as { instance: { id: string; slug: string }; placementId: string; entryVersion: number };
@@ -61,7 +61,7 @@ test("assistant separates only the chosen rich-text placement", async () => {
   const copy = await place(second.entryVersion, target);
   assert.notEqual(copy.instance.id, instance.id);
   const body = JSON.stringify((await page())?.bodyJson);
-  assert.ok(body.includes(copy.instance.id) && body.includes(instance.id));
+  assert.ok(body.includes(copy.instance.id) && body.includes(instance.id), "The page should reference the original and independent copy");
   assert.equal(copy.placementId, first.placementId);
 });
 
@@ -82,7 +82,7 @@ test("assistant separates an HTML occurrence with page edit and widget read perm
   const saved = await place({ occurrence: 2 });
   assert.equal(saved.entryVersion, 2);
   const html = (await page())?.bodyHtml;
-  assert.ok(html?.startsWith(marker));
+  assert.ok(html?.startsWith(marker), "The untouched marker should stay first");
   const markers = scanEmbedMarkers({ html: html ?? "" }).markers;
   assert.deepEqual(markers.map(m => m.type), ["widget", "media"]);
   assert.deepEqual(markers[1]?.config.content, block.config);

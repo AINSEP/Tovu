@@ -100,7 +100,7 @@ test("featfallback: skip video/trashed media; absolute HTTPS external body URLs 
 test("public descriptions use complete sentences, skip excluded sections and preserve manual overrides", async () => {
   const sentence = "This is the first sentence of a story about a quiet village high in the hills.";
   const expected = sentence + " " + sentence;
-  assert.ok(expected.length >= 150 && expected.length <= 160);
+  assert.ok(expected.length >= 150 && expected.length <= 160, "The expected description should fit the preview range");
   const text = expected + " More details follow here.";
   const paragraph = (text: string) => ({ type: "paragraph", content: [{ type: "text", text }] });
   const doc = { type: "doc", content: [{ ...paragraph("Private."), attrs: { noSnippet: true } }, paragraph(text)] };

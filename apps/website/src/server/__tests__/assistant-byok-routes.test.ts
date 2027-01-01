@@ -1600,9 +1600,9 @@ for (const [status, guidance] of [
     const errors = frames.filter(frame => frame.event === "error");
     assert.equal(errors.length, 1);
     const failure = errors[0]?.payload;
-    assert.ok(failure);
+    assert.ok(failure, "The provider should emit a failure frame");
     assert.match(String(failure.message), guidance);
-    assert.ok(String(failure.message).includes(String(failure.errorId)));
+    assert.ok(String(failure.message).includes(String(failure.errorId)), "The failure message should include the incident reference");
     assert.match(String(failure.action), status === 401 ? /key/i : /try/i);
     assert.equal(frames.at(-1)?.payload.reason, "error");
   });
@@ -1613,7 +1613,7 @@ test("API chat uses the selected model after Save key and reload", async t => {
   const { baseUrl, cookie } = await bootAuthenticated(createApp(deps), t);
   const endpoint = await stubProvider(t, (_count, body, request) => {
     assert.equal(body.model, "codex");
-    assert.ok(request.headers.authorization === "Bearer made-up-local-key");
+    assert.ok(request.headers.authorization === "Bearer made-up-local-key", "The provider should receive the selected API credential");
     return sseBody(openAiTextChunk("Ready"), openAiFinishChunk("stop"), openAiDone());
   });
   const { cliKeyWriter, cliKeyStatus } = await import("#src/assistant/cli-provider-keys");
@@ -1628,10 +1628,10 @@ test("API chat uses the selected model after Save key and reload", async t => {
   });
   assert.equal(saved.status, 200);
   const receipt = await saved.text();
-  assert.ok(!receipt.includes(cliKey) && !receipt.includes("made-up-local-key"));
+  assert.ok(!receipt.includes(cliKey) && !receipt.includes("made-up-local-key"), "The save response should contain no credential values");
   const status = await cliKeyStatus(deps, principalId, { agentId });
-  assert.ok(status.savedProviderIds.includes("openai"));
-  assert.ok(!JSON.stringify(status).includes(cliKey));
+  assert.ok(status.savedProviderIds.includes("openai"), "The CLI provider should remain configured");
+  assert.ok(!JSON.stringify(status).includes(cliKey), "Provider status should contain no credential values");
   const turn = (baseUrlOverride: string) => postByokTurn(baseUrl, cookie, {
     messages: [{ role: "user", content: "Continue the draft." }],
     byok: { ...selection, baseUrl: baseUrlOverride, apiKey: "", model: "codex" },
@@ -1642,7 +1642,7 @@ test("API chat uses the selected model after Save key and reload", async t => {
   const reply = await turn(endpoint);
   assert.equal(reply.status, 200);
   const transcript = await reply.text();
-  assert.ok(!transcript.includes(cliKey) && !transcript.includes("made-up-local-key"));
+  assert.ok(!transcript.includes(cliKey) && !transcript.includes("made-up-local-key"), "Chat events should contain no credential values");
   const frames = parseSseFrames(transcript);
   assert.deepEqual(frames.filter(f => f.payload.type === "text_delta").map(f => f.payload.delta), ["Ready"]);
 });

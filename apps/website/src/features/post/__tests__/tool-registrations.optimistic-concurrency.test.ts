@@ -356,7 +356,7 @@ test("post regions keep adjacent table and embed bytes and reject a concurrent e
   const list = await call(get, { id: "p1", region: "list" }) as { version: number; regions: { handle: string }[] };
   assert.equal(list.regions.length, blocks.length);
   const region = list.regions[4]?.handle;
-  assert.ok(region);
+  assert.ok(region, "The post should contain the region");
   const read = () => call(get, { id: "p1", region });
   assert.deepEqual(await read(), { id: "p1", version: 2, region, bodyJson: BODY_A });
   const edit = () => call(update, { id: "p1", region, expectedVersion: list.version, bodyJson: BODY_B });
@@ -367,7 +367,7 @@ test("post regions keep adjacent table and embed bytes and reject a concurrent e
   await assert.rejects(edit, /current version 3/i);
   assert.deepEqual(await read(), { id: "p1", version: 3, region, bodyJson: BODY_B });
   const row = await postRepo.findById({ workspaceId: WORKSPACE_ID, id: "p1" });
-  assert.ok(row);
+  assert.ok(row, "The updated post should exist");
   const saved = (row.bodyJson as { content: unknown[] }).content.slice();
   saved[4] = blocks[4];
   assert.equal(JSON.stringify(saved), original);

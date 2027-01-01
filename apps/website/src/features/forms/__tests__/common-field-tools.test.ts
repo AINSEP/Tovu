@@ -30,8 +30,8 @@ test("assistant tools create/edit a dropdown with options and persist only decla
   const created = await call("forms_create_definition", { name: "Contact", slug: "contact", fields: [field] });
   assert.equal(created.ok, true);
   const definition = (await deps.formDefinitionRepo.list({ workspaceId: "ws" }))[0];
-  assert.ok(definition);
-  assert.ok(definition.fields[0]);
+  assert.ok(definition, "The form definition should exist");
+  assert.ok(definition.fields[0], "The form should have a first field");
   assert.equal(definition.fields[0].type, "select");
   const updated = await call("forms_update_definition", { formId: definition.id, expectedVersion: definition.version, fields: [{ ...field, options: [...field.options, { value: "help", label: "Help" }], helpText: "Pick a topic" }] });
   assert.equal(updated.ok, true);
@@ -86,7 +86,7 @@ test("builder controls toggle on input and remain fillable without JavaScript", 
   const { window } = new JSDOM(html, { runScripts: "dangerously" });
   const input = (id: string) => window.document.querySelector<HTMLInputElement>('[name="' + id + '"]');
   const topic = input("topic");
-  assert.ok(topic);
+  assert.ok(topic, "The topic field should exist");
   assert.equal(input("reply")?.disabled, true);
   topic.value = "help";
   topic.dispatchEvent(new window.Event("input", { bubbles: true }));
