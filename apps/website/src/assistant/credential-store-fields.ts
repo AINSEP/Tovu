@@ -2,12 +2,16 @@ import type { VaultRecord } from '@jini-ai/core/contracts/vault';
 import type { CredentialTokenHint } from "@jini-ai/core/contracts/site/secrets-credential-token";
 import { destinationName, keptKeyDestination } from "./credential-destination.js";
 
+function maskedHint(hint: CredentialTokenHint | null) {
+  return hint?.last4 ? `••••${hint.last4}` : null;
+}
+
 /** Both assistant views expose presence and hints from the same vault snapshot. A key kept for a
  * different destination reads as not set, and `savedKeyFor` names that destination. */
 export function credentialViewFields({ record, tokenHint = null }: { record: VaultRecord | null; tokenHint?: CredentialTokenHint | null }, _options = {}) {
   const kept = record?.sealed != null ? keptKeyDestination({ meta: record.meta }) : null;
   if (record && kept) return { isSet: false, masked: null, tokenHint: null, updatedAt: record.updatedAt, savedKeyFor: destinationName(kept) };
-  return { isSet: record?.sealed != null, masked: tokenHint?.last4 ? `••••${tokenHint.last4}` : null,
+  return { isSet: record?.sealed != null, masked: maskedHint(tokenHint),
     tokenHint, updatedAt: record?.updatedAt ?? null };
 }
 

@@ -37,11 +37,7 @@ export const registerReadyzRoute: NoDepsRouteRegistrar = ({ app }, { productRoot
   app.get("/readyz", asyncRoute({ handler: async (_req, res) => {
     if (unresponsive(runningDaemon?.())) res.set("X-Assistant-Daemon", "unresponsive");
     if (buildCommit) res.set("X-Build-Commit", buildCommit);
-    // Hosting probes depend on the existing JSON. Disk pressure is advisory even at zero bytes.
-    if (freeDiskBytes) {
-      try { res.set("X-Disk-Free-Bytes", String(await freeDiskBytes())); }
-      catch { /* A missing measurement says nothing about database readability. */ }
-    }
+    if (freeDiskBytes) await reportDiskSpace(res, freeDiskBytes);
     const snapshot = getReadinessSnapshot();
     const daemonField = isAssistantDaemonKnownFailed() ? { assistantDaemonKnownFailed: true as const } : {};
 
@@ -89,4 +85,10 @@ function daemonLiveness() {
     }
     return current.failed;
   };
+}
+
+async function reportDiskSpace(res: import("express").Response, freeDiskBytes: () => Promise<number>) {
+  // Hosting probes depend on the existing JSON. Disk pressure is advisory even at zero bytes.
+  try { res.set("X-Disk-Free-Bytes", String(await freeDiskBytes())); }
+  catch { /* A missing measurement says nothing about database readability. */ }
 }

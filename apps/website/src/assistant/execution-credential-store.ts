@@ -226,7 +226,7 @@ export async function resolveExecutionCredential({ deps, input, endpoint }: { de
     const repo = assistantVaultRepo({ repo: deps.repo });
     const rows = await readExecutionCredentialRows({ repo, scope: input });
     const selected = selectExecutionCredentialRow({ rows, providerId: input.providerId });
-    const row = endpoint === undefined ? selected : findExecutionCredentialForEndpoint({ rows, selected, endpoint });
+    const row = findExecutionCredentialForEndpoint({ rows, selected, endpoint });
     if (!row || keptKeyDestination({ meta: row.meta })) return null;
     // Open the selected snapshot, so rotation cannot change the endpoint after selection.
     const snapshot = Object.create(repo) as typeof repo;
@@ -244,8 +244,9 @@ export async function resolveExecutionCredential({ deps, input, endpoint }: { de
  * the requested endpoint identifies exactly one saved key. The probe still checks the endpoint
  * against the snapshot that was actually opened. */
 function findExecutionCredentialForEndpoint(
-  { rows, selected, endpoint }: { rows: VaultRecord[]; selected: VaultRecord | null; endpoint: string }, _optional = {},
+  { rows, selected, endpoint }: { rows: VaultRecord[]; selected: VaultRecord | null; endpoint: string | undefined }, _optional = {},
 ): VaultRecord | null {
+  if (endpoint === undefined) return selected;
   const normalize = (url: unknown) => typeof url === "string" ? url.trim().replace(/\/+$/, "") : null;
   const requested = normalize(endpoint);
   if (normalize(selected?.meta.baseUrl) === requested) return selected;

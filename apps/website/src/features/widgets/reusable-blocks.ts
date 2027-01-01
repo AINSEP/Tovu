@@ -70,10 +70,14 @@ async function copyTarget(deps: EmbedServiceDeps, input: Separate) {
   return { body, placements, target };
 }
 
+function requireBlock(instance: { id: string; slug: string }, id: string) {
+  if (instance.id !== id || !instance.slug.startsWith(BLOCK_PREFIX)) invalid("Choose a reusable block.");
+}
+
 export async function separateBlock(deps: EmbedServiceDeps & WidgetWriteServiceDeps, input: Separate) {
   const { workspaceId, actor, widgetInstanceId } = input;
   const { instance } = await getWidgetInstance({ deps, input: { workspaceId, actor, widgetInstanceId } });
-  if (instance.id !== widgetInstanceId || !instance.slug.startsWith(BLOCK_PREFIX)) invalid("Choose a reusable block.");
+  requireBlock(instance, widgetInstanceId);
   const { body, placements, target } = await copyTarget(deps, input);
   const config = { ...instance.config, ...target.content as JsonObject };
   const copy = await saveBlock(deps, { workspaceId, actor }, instance.title + " (copy)", config.html);
@@ -98,7 +102,7 @@ export async function separateHtmlBlock(deps: Pick<WidgetsRouteDeps, "entryRepo"
   input: Omit<Separate, "placementId"> & { occurrence: number }) {
   const { workspaceId, actor, widgetInstanceId, occurrence } = input;
   const { instance } = await getWidgetInstance({ deps, input: { workspaceId, actor, widgetInstanceId } });
-  if (instance.id !== widgetInstanceId || !instance.slug.startsWith(BLOCK_PREFIX)) invalid("Choose a reusable block.");
+  requireBlock(instance, widgetInstanceId);
   const page = await deps.postRepo.findById({ workspaceId, id: input.hostEntryId });
   if (page?.bodyFormat !== "html" || !page.bodyHtml || page.deletedAt) invalid("Choose an HTML page.");
   if (page.version !== input.baseVersion) throw new WidgetVersionConflictError({ message: "Reload the page before separating this block.", currentVersion: page.version });

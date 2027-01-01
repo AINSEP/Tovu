@@ -60,9 +60,10 @@ export function withPaymentProviderChoice(required: ProviderChoiceRequired, { un
       await required.settingsReady;
       const chosen = await readCommerceConfiguration(required);
       const live = providers.list();
-      const installed = live.find(({ provider }) => provider.id === chosen?.providerId);
-      const inventory = await inventoryFields(required, live, chosen?.providerId);
-      return { ...result, ...inventory, paymentProvider: { configured: chosen !== null, provider: installed?.provider.displayName ?? chosen?.providerId ?? null } };
+      const providerId = chosen?.providerId;
+      const installed = live.find(({ provider }) => provider.id === providerId);
+      const inventory = await inventoryFields(required, live, providerId);
+      return { ...result, ...inventory, paymentProvider: { configured: chosen !== null, provider: installed?.provider.displayName ?? providerId ?? null } };
     } catch (error) {
       warn(`The payment provider setting could not be read. Cause: ${formatErrorForLog({ error }, TOVU_ERROR_REDACTION_OPTIONS)}`);
       return result;

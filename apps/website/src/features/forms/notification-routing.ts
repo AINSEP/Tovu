@@ -57,6 +57,10 @@ export function recipients(notify: RoutedNotify, data: Record<string, unknown>) 
   return unique(selected.length ? selected.flatMap(route => route.recipients) : notify.recipients);
 }
 
+function hasRoutes(notify: RoutedNotify | undefined): notify is RoutedNotify {
+  return Boolean(notify?.enabled && notify.routes?.length);
+}
+
 type Ports = Pick<RegisterFormNotifySubscriberDeps, "bus" | "formDefinitionRepo" | "formSubmissionRepo">;
 
 // Only the source subscription needs the submission id. Keep concurrent events isolated and
@@ -80,7 +84,7 @@ export function notificationPorts({ bus, formDefinitionRepo: repo, formSubmissio
       const definition = await repo.findById(input);
       const id = source.getStore();
       const notify: RoutedNotify | undefined = definition?.notify;
-      if (!id || !definition || !notify?.enabled || !notify.routes?.length) return definition;
+      if (!id || !definition || !hasRoutes(notify)) return definition;
       validateRoutes(definition);
       const submission = await formSubmissionRepo.findById({ workspaceId: input.workspaceId, id });
       if (!submission || submission.formDefinitionId !== definition.id || submission.validation) return null;

@@ -44,9 +44,13 @@ export function claimStartupNotice(id: string) {
   return () => { if (dockIncident === id) dockIncident = undefined; };
 }
 
+function shownInDock(id: string | undefined) {
+  return Boolean(id && id === dockIncident);
+}
+
 /** Run a page-wide report for a GET, remembering which request it was about. */
 export function reportReadFailure({ path, report }: { path: string; report: () => void }, { startupId }: { startupId?: string | undefined } = {}): void {
-  if (startupId && startupId === dockIncident) return;
+  if (shownInDock(startupId)) return;
   const before = adminFailureChannel.getSnapshot();
   // Compare server IDs before display redaction. A reset or another notice ends this match.
   if (startupId && readFailure?.startupId === startupId && readFailure.failure === before) return;

@@ -55,9 +55,13 @@ function toView({ record, tokenHint = null }: { record: VaultRecord | null; toke
     baseUrl: record?.meta.baseUrl as string | null ?? null, model: record?.meta.model as string | null ?? null };
 }
 
+function siteDestination(existing: VaultRecord | null) {
+  return { provider: existing?.provider ?? "google", baseUrl: existing?.meta.baseUrl as string | null ?? null };
+}
+
 function siteSettings({ input, existing }: { input: SetSiteAssistantCredentialInput; existing: VaultRecord | null }, _options = {}) {
   const meta = existing?.meta;
-  const current = { provider: existing?.provider ?? "google", baseUrl: meta?.baseUrl as string | null ?? null };
+  const current = siteDestination(existing);
   const provider = input.provider ?? current.provider;
   const hasNewKey = input.apiKey !== undefined;
   const baseUrl = nextBaseUrl({ requested: input.baseUrl, provider, current, kept: keptKeyDestination({ meta }), hasNewKey, isFirstSave: existing === null });

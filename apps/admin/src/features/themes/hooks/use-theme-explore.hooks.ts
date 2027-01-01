@@ -618,6 +618,11 @@ function useCachedThemeReads({ themeId, port }: { themeId: string; port: ThemeEx
   }), [port, detailLoader, sourceLoader, detailFetchFor]);
 }
 
+function selectFallbackUrl(files: readonly ThemeExploreFile[], path: string | null) {
+  const fallback = files.find(file => file.path === path);
+  if (fallback) writeThemeExploreSelectionToUrl(fallback);
+}
+
 /**
  * ⌘S / Ctrl+S saves the open file.
  *
@@ -1289,8 +1294,7 @@ export function useThemeExplore(
       // Deleting the open file falls back to the default one; the address bar follows it, the same
       // way the external-removal path in `refreshModifiedState` already does.
       const fallbackPath = defaultSelectedPath({ files: next.files, apiVersion: next.detail?.apiVersion });
-      const fallback = openFileRef.current.selected === path ? next.files.find((f) => f.path === fallbackPath) : undefined;
-      if (fallback) writeThemeExploreSelectionToUrl(fallback);
+      if (openFileRef.current.selected === path) selectFallbackUrl(next.files, fallbackPath);
       setSelected((current) => (current === path ? fallbackPath : current));
     } catch (e) {
       reportCurrentThemeWriteError(themeId, () => themeRequestError({ error: e, key: "failed to delete file", t: tRef.current }));
