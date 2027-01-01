@@ -11,7 +11,7 @@ export function macInstallerLog(): string | undefined {
 function reportInstallerRead(error: unknown) {
   // The log may be absent before the installer starts. Never include its contents or path.
   if ((error as NodeJS.ErrnoException)?.code !== "ENOENT") {
-    console.warn("Installer status unavailable", error instanceof Error ? error.name : "unknown error");
+    console.warn("Installer status unavailable", error instanceof Error ? error.name : typeof error);
   }
 }
 

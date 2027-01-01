@@ -70,5 +70,5 @@ export const registerReadyzRoute: NoDepsRouteRegistrar = ({ app }, { productRoot
 };
 
 function diskErrorKind(error: unknown): string {
-  return error instanceof Error ? error.name : "unknown error";
+  return error instanceof Error ? error.name : typeof error;
 }

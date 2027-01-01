@@ -50,7 +50,7 @@ async function undo(changed: Step[], ports: BundlePorts) {
     try {
       await ports.restore(step.id, step.version ?? "", step.action === "install");
     } catch (error) {
-      console.warn("Could not restore a theme plugin", error instanceof Error ? error.name : "unknown error");
+      console.warn("Could not restore a theme plugin", error instanceof Error ? error.name : typeof error);
       remaining.push(step.id);
     }
   }
