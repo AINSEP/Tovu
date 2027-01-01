@@ -16,7 +16,7 @@ import "@jini-ai/voice/react/styles.css";
 /**
  * @file The composer's push-to-talk mic button, a `leadingAccessory` slot consumer for
  * `@jini-ai/chat/react`'s `ChatPane`. Jini Voice owns the gesture (press and hold the button, or
- * hold Space in an empty composer), the capture, its timeout and the failure copy. Tovu supplies
+ * hold Space in the composer, with or without a draft), the capture, its timeout and the failure copy. Tovu supplies
  * the desktop shell's speech bridge as the source, and two lines of its own copy.
  */
 const APP_NAME = "Tovu";
