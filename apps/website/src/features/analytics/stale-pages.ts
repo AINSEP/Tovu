@@ -31,7 +31,10 @@ export async function stalePages(deps: Deps, days: number) {
   const cutoff = Date.parse(deps.seoDeps.clock.nowIso()) - days * 86_400_000;
   const pages = (await publicContent(deps)).filter(post => post.kind === "page" && Date.parse(post.updatedAt) <= cutoff);
   // The sink exposes only its recent buffer. A failed read still permits an age-only report.
-  const views = await recentViews(deps).catch(() => null);
+  const views = await recentViews(deps).catch((error: unknown) => {
+    console.warn("Showing page age without recent views", { reason: error instanceof TypeError ? "invalid analytics data" : "read unavailable" });
+    return null;
+  });
   const items = pages.map(({ id, title, slug, updatedAt }) => {
     const path = postPublicPath({ slug });
     return { id, title, path, updatedAt, recentViews: views ? views.get(path) ?? 0 : null };

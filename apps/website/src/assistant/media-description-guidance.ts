@@ -59,8 +59,9 @@ export async function describeImageResult(result: unknown, imageType: (sha256: s
     if (!record(asset) || typeof asset.sha256 !== "string" || asset.description !== undefined) return result;
     const type = await imageType(asset.sha256);
     return type?.startsWith("image/") ? missingDescription(result) : result;
-  } catch {
+  } catch (error) {
     // A metadata lookup must never turn a successful upload into a retry.
+    console.warn("Image guidance unavailable", { reason: error instanceof SyntaxError ? "invalid preview" : "metadata unavailable" });
     return result;
   }
 }
