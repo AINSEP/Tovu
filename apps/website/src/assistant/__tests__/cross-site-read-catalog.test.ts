@@ -74,6 +74,7 @@ test('complete production catalog classifies every reader and exercises every sc
   t.diagnostic(counts);
   // Exercise the host event directory and local theme planner with valid inputs as well as the generic target checks.
   const hostReads = [
+    { domain: 'stale-pages', id: 'analytics_list_stale_pages', input: { days: 90 } },
     { domain: 'integration-events', id: 'integrations_list_events', input: { query: 'post' } },
     { domain: 'theme-set-active', id: 'theme_plan_bundle', input: { themeId: 'studio' } },
   ] as const;
