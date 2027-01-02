@@ -294,6 +294,10 @@ test("send-test-campaign: a per-address mailer failure is reported with ok:false
     { address: "good@test.com", ok: true, errorCode: null },
     { address: "bad@test.com", ok: false, errorCode: "invalid_recipient", message: "rejected by provider" },
   ]);
+  assert.deepEqual(mailer.calls.map(([message]) => [message.to.email, message.subject]), [
+    ["good@test.com", "[TEST] Summer Newsletter"],
+    ["bad@test.com", "[TEST] Summer Newsletter"],
+  ]);
 });
 
 test("send-test-campaign: a failed send with no provider message retains the provider code with a null diagnostic message (non-compliant MailerPort double)", async (t) => {
