@@ -2115,7 +2115,7 @@
     ],
     "theme_plan_bundle": [
       "Which plugins does this theme need?",
-      "What will be installed if I turn on this theme?"
+      "Does this theme depend on any plugins?"
     ],
     "theme_duplicate": [
       "Duplicate this theme.",

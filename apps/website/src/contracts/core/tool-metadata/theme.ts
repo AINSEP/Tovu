@@ -15,7 +15,7 @@ export const toolMetadata = {
       keywords: "theme bundle plugin requirements dependencies preview install plan",
       queries: [
         "Which plugins does this theme need?",
-        "What will be installed if I turn on this theme?",
+        "Does this theme depend on any plugins?",
       ],
     },
     approval: { class: "read", confirmation: "direct" },
