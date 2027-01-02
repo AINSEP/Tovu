@@ -18,7 +18,7 @@ test("a fork uses only the owner's messages through the chosen row without sendi
     workspaceId, chatHistory, authorize: async () => ({ allowed: true, reason: "matched" }),
   }, { surfaceExchanges });
   const tool = tools.find(item => item.descriptor.id === "assistant_chat_fork");
-  assert.ok(tool);
+  assert.ok(tool, "The fork tool must be registered");
   const fork = (id: string, messageId: string) => tool.handler({
     principal: { id }, input: { id: "source", messageId }, executionId: "call", run: { id: "run" }, signal: new AbortController().signal,
   });
@@ -34,7 +34,7 @@ test("a fork uses only the owner's messages through the chosen row without sendi
   const messages = await owner.messages({ conversationId: result.id });
   assert.equal(messages.length, 1);
   const seed = messages[0];
-  assert.ok(seed && isForkSeed(seed));
+  assert.ok(seed && isForkSeed(seed), "The fork must start from the copied messages");
   assert.match(seed.content, /opening/);
   assert.match(seed.content, /selected/);
   assert.doesNotMatch(seed.content, /later/);

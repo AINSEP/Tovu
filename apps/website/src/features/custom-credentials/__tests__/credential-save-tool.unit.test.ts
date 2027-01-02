@@ -248,7 +248,7 @@ test('provider settings explain how to open a card and fail explicitly when that
 
 test('the shared credential contract advertises the CLI provider card and its target', () => {
   const [tool] = credentialSaveCatalog;
-  assert.ok(tool);
+  assert.ok(tool, "The credential card must be published");
   assert.match(tool.description, /cli-provider-key/);
   assert.match(JSON.stringify(tool.inputSchema), /"cli-provider-key"/);
   assert.match(JSON.stringify(tool.inputSchema), /<cli id>\/<provider id>/);

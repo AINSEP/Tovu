@@ -1600,9 +1600,9 @@ for (const [status, guidance] of [
     const errors = frames.filter(frame => frame.event === "error");
     assert.equal(errors.length, 1);
     const failure = errors[0]?.payload;
-    assert.ok(failure);
+    assert.ok(failure, "The turn must end with a failure event");
     assert.match(String(failure.message), guidance);
-    assert.ok(String(failure.message).includes(String(failure.errorId)));
+    assert.ok(String(failure.message).includes(String(failure.errorId)), "The message must carry its report ID");
     assert.match(String(failure.action), status === 401 ? /key/i : /try/i);
     assert.equal(frames.at(-1)?.payload.reason, "error");
   });
@@ -1613,7 +1613,7 @@ test("API chat uses the selected model after Save key and reload", async t => {
   const { baseUrl, cookie } = await bootAuthenticated(createApp(deps), t);
   const endpoint = await stubProvider(t, (_count, body, request) => {
     assert.equal(body.model, "codex");
-    assert.ok(request.headers.authorization === "Bearer made-up-local-key");
+    assert.ok(request.headers.authorization === "Bearer made-up-local-key", "The saved key must reach the provider");
     return sseBody(openAiTextChunk("Ready"), openAiFinishChunk("stop"), openAiDone());
   });
   const selection = { protocol: "openai", baseUrl: endpoint };

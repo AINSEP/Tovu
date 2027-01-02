@@ -181,8 +181,9 @@ export function reportFatalBootFailure(
     if (!incidents) exit(1);
     else {
       try { incidents.reporter.record({ error, operation: "server.boot", step: "Start the site" }); }
-      catch { /* The original diagnostic still owns stderr if recording fails. */ }
-      fatalDrain({ flush: incidents.flush, exit });
+      // The original diagnostic still owns stderr if recording fails.
+      catch (recordError) { log("[boot] The startup failure could not be recorded", recordError); }
+      finally { fatalDrain({ flush: incidents.flush, exit }); }
     }
   }
 }

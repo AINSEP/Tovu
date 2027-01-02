@@ -501,6 +501,12 @@ interface ThemeExploreOptions {
  *
  * @complexity Time O(n) in `files.length` — at most three independent scans, no nesting.
  */
+/** Where the editor goes after a delete: the default file, opened only when the deleted one was open. */
+function selectionAfterDelete({ files, apiVersion, deleted, open }: { files: ThemeExploreFile[]; apiVersion: 2 | undefined; deleted: string; open: string | null }, _options = {}) {
+  const fallbackPath = defaultSelectedPath({ files, apiVersion });
+  return { fallbackPath, fallback: open === deleted ? files.find((f) => f.path === fallbackPath) : undefined };
+}
+
 function defaultSelectedPath({ files, apiVersion }: { files: ThemeExploreFile[]; apiVersion: 2 | undefined }, _options = {}): string | null {
   const indexPagePath = resolveThemeLayout({}, { apiVersion }).indexPagePath;
   return (
@@ -1263,8 +1269,7 @@ export function useThemeExplore(
       setFiles(next.files);
       // Deleting the open file falls back to the default one; the address bar follows it, the same
       // way the external-removal path in `refreshModifiedState` already does.
-      const fallbackPath = defaultSelectedPath({ files: next.files, apiVersion: next.detail?.apiVersion });
-      const fallback = openFileRef.current.selected === path ? next.files.find((f) => f.path === fallbackPath) : undefined;
+      const { fallbackPath, fallback } = selectionAfterDelete({ files: next.files, apiVersion: next.detail?.apiVersion, deleted: path, open: openFileRef.current.selected });
       if (fallback) writeThemeExploreSelectionToUrl(fallback);
       setSelected((current) => (current === path ? fallbackPath : current));
     } catch (e) {

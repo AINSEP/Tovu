@@ -29,15 +29,16 @@ import { publicPostRepo } from "#src/features/post/post-read";
 /** The page decides which throws are normal fallbacks and reports the rest under the
  * visitor's reference. Throwing inside tracker.trace would save a different ID first. */
 async function tracePhase<T>({ tracker, name, run }: { tracker: Tracker; name: string; run: () => T | Promise<T> }): Promise<T> {
-  const result = await tracker.trace({ name, run: async span => {
-    try { return { ok: true as const, value: await run() }; }
+  const failures: unknown[] = [];
+  const value = await tracker.trace({ name, run: async span => {
+    try { return await run(); }
     catch (error) {
       span.setOutcome({ outcome: "failed", failed: true });
-      return { ok: false as const, error };
+      failures.push(error);
     }
   } });
-  if (!result.ok) throw result.error;
-  return result.value;
+  if (failures.length) throw failures[0];
+  return value as T;
 }
 
 /** `GET /`. */

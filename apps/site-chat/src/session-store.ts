@@ -1,3 +1,4 @@
+import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { createBrowserSessionStore } from "@jini-ai/chat/browser/session-store";
 import type { BrowserSessionStore, SessionStoragePort } from "@jini-ai/chat/browser/session-store";
 import { readSiteChatComparisonVariant } from "./site-chat-comparison";
@@ -74,7 +75,8 @@ const DRAFT_KEY = 'tovu.site-assistant.draft.v1';
 export function readVisitorDraft(): string {
   try {
     return sessionStorage.getItem(siteStorageKey({ key: DRAFT_KEY })) ?? '';
-  } catch {
+  } catch (error) {
+    console.warn('[site-chat] The unsent question could not be restored', describeErrorForLog({ err: error }));
     return '';
   }
 }
@@ -90,8 +92,9 @@ export function trackVisitorDraft({ root }: { root: HTMLElement }) {
     try {
       if (field.value) sessionStorage.setItem(key, field.value);
       else sessionStorage.removeItem(key);
-    } catch {
+    } catch (error) {
       // Storage can be unavailable or full. Navigation must still work.
+      console.warn('[site-chat] The unsent question could not be kept', describeErrorForLog({ err: error }));
     }
   };
   view?.addEventListener('pagehide', save);

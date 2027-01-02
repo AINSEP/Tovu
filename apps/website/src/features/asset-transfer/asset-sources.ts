@@ -10,15 +10,21 @@ import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { readStoredBytes } from "@jini-ai/cms/media/site/original-bytes";
 import type { AssetTheme } from '@jini-ai/core/contracts/site/asset-transfer-tool-ports';
 import type { DocumentArchiveReaderPort, ImageTransformerPort, VersionedMediaRepoPort } from '@jini-ai/cms/media';
-import type { AuthorizedFiles, FsFilesToolDeps } from "#src/features/fs-files/index";
+import type { FsFilesToolDeps } from "../fs-files/tool-registrations.js";
 import type { bindMediaImportTools, MediaImportToolDeps } from '@jini-ai/cms/media/site-import/bindings';
 import type { ImageImportPolicy } from '@jini-ai/cms/media/import';
 import type { HttpClientPort } from '#src/platform/http/index';
 
+/** What the asset tools need from the file owner: one authorized folder, then one bounded read. */
+export interface LocalAssetFiles {
+  resolveFolder(input: { ctx: Pick<ToolExecutionContext, "principal">; source: Record<string, unknown> }): Promise<{ rootPath: string; relativePath: string }>;
+  readFile(input: { rootPath: string; relativePath: string; maxBytes: number }): Promise<Buffer>;
+}
+
 /** The host's theme policy and Library saver for asset tools, bound once at the tool composition root.
  * Method syntax on purpose: the host binds it over its own richer theme type. */
 export interface AssetHostPort<T extends AssetTheme = AssetTheme> {
-  readonly files: AuthorizedFiles;
+  readonly files: LocalAssetFiles;
   readonly themeWritePermission: string;
   /** @throws the theme owner's unknown-theme error, a caller shape error. */
   findTheme(required: { themeId: string }): T;

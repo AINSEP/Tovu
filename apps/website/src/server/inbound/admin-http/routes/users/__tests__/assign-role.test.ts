@@ -48,7 +48,7 @@ test("each route environment has its own app and identity records", async () => 
   assert.notEqual(first.app, second.app);
   assert.notEqual(first.deps.principalRepo, second.deps.principalRepo);
   const lookup = { workspaceId: second.deps.workspaceId, id: "only-in-first" };
-  assert.ok(await first.deps.principalRepo.findById(lookup));
+  assert.ok(await first.deps.principalRepo.findById(lookup), "The first fixture must keep its own account");
   assert.equal(await second.deps.principalRepo.findById(lookup), null);
 });
 

@@ -79,7 +79,7 @@ for (const [state, outcome] of [["healthy", "confirmed"], ["failing", "failed"],
   test(`accepted deployment automatically follows a queued run to ${state} with bounded reads`, async t => {
     const f = await fixture();
     const platform = f.registry.get("example-host");
-    assert.ok(platform);
+    assert.ok(platform, "The fixture platform must be installed");
     const store = new InMemoryPublishHistoryStore({ peerKind: "tovu-peer", resolvePublishHistoryListLimit });
     const deps = { ...f.deps, publishHistoryStore: store };
     let calls = 0;

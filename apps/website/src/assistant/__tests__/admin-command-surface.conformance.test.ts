@@ -108,7 +108,7 @@ test("discovered commands route to the same principal and registered policy", as
     const authenticated = hasAdminSessionChat({ principal: caller });
     const tools = await surface.daemonCalls.listToolsFor({ principalId: caller.id, adminSessionChat: authenticated });
     const commands = tools.filter(tool => tool.metadata?.callerScope !== "host-only");
-    assert.ok(commands.length > 0);
+    assert.ok(commands.length > 0, "The principal must discover at least one command");
     for (const command of commands) {
       const { id } = command;
       const described = await surface.executeTool({ principal: caller, run, call: { name: META_TOOLS.describe, input: { id } } });

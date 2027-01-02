@@ -19,7 +19,7 @@ import {
   type ToolRegistry,
 } from "@jini-ai/core";
 import type { ToolExecutor } from "@jini-ai/daemon";
-import { checkReadOnlyTool, defaultDaemonMessages, constrainPrincipalToReadOnlyTools, principalIsReadOnlyConstrained } from "@jini-ai/daemon/read-only-tools";
+import { constrainPrincipalToReadOnlyTools, principalIsReadOnlyConstrained } from "@jini-ai/daemon/read-only-tools";
 
 import { MAGIC_LINK_PER_EMAIL, createRateLimiter } from "#src/contracts/core/rate-limit/rate-limit";
 import { LOCAL_ACCESS_TOOL_IDS } from "#src/contracts/core/tool-metadata/local-access";
@@ -48,6 +48,7 @@ import { withSurfaceToolRefusals } from "./surface-tool-refusals.js";
 import { createSystemClock, createRandomUuidGenerator } from "@jini-ai/platform/system";
 import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
 import { readDaemonCallContext } from "@jini-ai/daemon/daemon-call-context";
+import { checkedExecutor, isDelegatedGateway, suggestCommand } from "./admin-command-corrections.js";
 import { stripSearchKeywords } from "./tool-search-keywords.js";
 
 type CallContext = {
@@ -318,10 +319,6 @@ function createSurfaceFederationLifecycle({ federation, connectionSource }: { fe
   return { readFederationAdmissions, awaitFederation };
 }
 
-function isDelegatedGateway(name: string): boolean {
-  return name === META_TOOLS.execute || name === META_TOOLS.executeReadonly;
-}
-
 function admitsAdminCommand({ toolId, command, context, visibleRegistry }: {
   toolId: string; command: ToolDescriptor; context: CallContext; visibleRegistry: ToolRegistry;
 }): boolean {
@@ -485,48 +482,6 @@ function createSurfaceDiscovery({ registry, skillRevision }: { registry: ToolReg
   return { catalog, revision: () => `${toolRegistryRevision({ registry })}:${skillRevision()}` };
 }
 
-/** The gateways validate before dispatch. Direct callers need the same registered command contract. */
-function checkedExecutor(inner: ToolExecutor): ToolExecutor {
-  return { ...inner, async execute(call, options) {
-    const result = await inner.execute(call, { ...options, validateCommandInput: true });
-    if (result.status !== "failed" || !result.error || result.error.includes(call.toolId)) return result;
-    if (result.errorKind !== "internal" && !result.inputRecovery) return result;
-    // Keep the incident prefix intact so existing clients can still extract the report ID.
-    const prefix = "Error " + result.errorId + ": ";
-    const error = result.error.startsWith(prefix)
-      ? prefix + call.toolId + ": " + result.error.slice(prefix.length)
-      : call.toolId + ": " + result.error;
-    return { ...result, error };
-  } };
-}
-
-function requestedName(call: { name: string; input: unknown }) {
-  const args = { value: call.input };
-  if (!isNonArrayRecord(args)) return undefined;
-  if (isDelegatedGateway(call.name)) return args.value.toolId;
-  if (call.name === META_TOOLS.describe) return args.value.id;
-  return call.name;
-}
-
-/** Rank only the caller's discoverable names. A hidden command must keep the generic refusal.
- * The daemon supplies spelling suggestions without ever dispatching an alternative. */
-async function suggestCommand({ call, result, context, registry, visibleRegistry }: {
-  call: { name: string; input: unknown }; result: Awaited<ReturnType<JiniSurface["executeTool"]>>;
-  context: CallContext; registry: ToolRegistry; visibleRegistry: ToolRegistry;
-}) {
-  if (!result.isError || typeof result.content !== "string") return result;
-  if (!/^(Command not found\.|There is no tool named )/.test(result.content)) return result;
-  const toolId = requestedName(call);
-  if (typeof toolId !== "string" || registry.has({ toolId })) return result;
-  const tools = await visibleRegistry.listForModel?.({ principal: context.principal }) ?? [];
-  const visible = tools.filter(command => admitsAdminCommand({ toolId: command.id, command, context, visibleRegistry }));
-  const hint = checkReadOnlyTool({ toolId, registry: { list: () => visible }, messages: {
-    ...defaultDaemonMessages.readOnly,
-    unknownToolMessage: ({ candidates }) => candidates.length ? "Unknown tool. Did you mean " + candidates.join(", ") + "?" : "",
-  } });
-  return hint ? { ...result, content: hint } : result;
-}
-
 function bindCommandSurface({ registry, visibleRegistry, deleteScope, executor, syncInstalled, skillRevision }: {
   registry: ToolRegistry; visibleRegistry: ToolRegistry; deleteScope: ReturnType<typeof createChatDeleteScope>;
   executor: ToolExecutor; syncInstalled: () => Promise<void>; skillRevision: () => number;
@@ -578,7 +533,8 @@ function bindCommandSurface({ registry, visibleRegistry, deleteScope, executor, 
         if (refused) return refused;
         const surface = surfaceFor({ hidden, readOnly: principalIsReadOnlyConstrained({ principal }) });
         const result = await surface.executeTool({ ...normalized.call, signal }, { context });
-        return suggestCommand({ call: normalized.call, result, context, registry, visibleRegistry });
+        return suggestCommand({ call: normalized.call, result, principal, registry, visibleRegistry,
+          admits: command => admitsAdminCommand({ toolId: command.id, command, context, visibleRegistry }) });
       } }));
     },
   };
