@@ -32,7 +32,12 @@ test("owner setup accepts the optional password without echoing or caching it", 
     });
     assert.equal(res.statusCode, 200); assert.equal(res.getHeader("cache-control"), "no-store");
     assert.deepEqual(calls, [{ principalId: "owner", importId: "import", adminPassword: "new-owner-password", savedKeysPassword: "separate-saved-keys-password" }]);
-    assert.equal(Buffer.concat(chunks).toString().includes("separate-saved-keys-password"), false);
+    const response = Buffer.concat(chunks).toString();
+    assert.equal(response.includes("separate-saved-keys-password"), false);
+    assert.equal(response.includes("new-owner-password"), false);
+    assert.deepEqual(JSON.parse(response.slice(response.indexOf("\r\n\r\n") + 4)), {
+      ...pending, status: "ready", state: "ready",
+    });
   } finally { clearTimeout(timer); socket.destroy(); }
 });
 
