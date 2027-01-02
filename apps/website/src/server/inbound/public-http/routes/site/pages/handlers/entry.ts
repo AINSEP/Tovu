@@ -1,4 +1,4 @@
-import { renderBreadcrumbs } from "#src/features/theme/index";
+import { renderBreadcrumbs } from "../../../../http/site/breadcrumbs.js";
 /**
  * @file `GET /<content type>/<slug>`: one published collection entry's own page, rendered the way a
  * post is (theme template or generic page, SEO head, redirects, themed 404).

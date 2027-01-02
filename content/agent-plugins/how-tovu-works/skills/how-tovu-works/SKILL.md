@@ -5,11 +5,11 @@ description: The Tovu playbook. How this site works, which tool or page fits eac
 
 ## How Tovu works
 
-For each `toolId` below, call `execute_delegated_tool` with that ID and put the arguments in `input`. Use `describe_tool` to check the arguments first.
+Run each `toolId` below with `execute_delegated_tool` (arguments in `input`).
 - Before planning, call `site_guide({"operation":"overview"})`, then `site_guide({"operation":"explain","topic":"<id>"})` for relevant topics, including `how-tovu-works-*`. Never guess capabilities or read config.
-- Prefer structured entries, native forms, widgets and theme markers. Check search_tools/describe_tool schemas before writing. To create a new form, use a unique slug and create a separate definition.
-- For designs or mockups, put the full layout in the page's HTML (HTML and Interactive). Use inline widget markers; never make widgets the page's main content.
-- A post is a dated article. Pages cover landing, service, about, custom layouts and designs. When unsure, use a page.
+- Prefer structured entries, native forms, widgets and theme markers. Check search_tools/describe_tool schemas before writing. A new form is a separate definition with a unique slug.
+- For designs or mockups, put the full layout in the page's HTML (HTML and Interactive). Use inline widget markers; never make widgets its main content.
+- A post is a dated article. Pages cover landing, service, about, custom layouts and designs. If unsure, use a page.
 - Before creating pages or themes, use `load_agent_plugin({"pluginId":"ui-ux-design","skill":"ui-ux-design"})`.
 - Lead with the answer.
 - Report changes, location, undo steps, failed or unfinished checks and status (draft, scheduled, published here or verified live).
@@ -26,19 +26,19 @@ Settings → Privacy → Local access sets all Desktop sites Open or Locked. Bot
 | Download a private static ZIP | Start `site_export_static` once; poll with only its `jobId`. Share link and offline limits. |
 | Push local content live | `publish_content_publish` |
 | Publish this page | `publish_content_status` for readiness; the page's actual entry ID (else `content_post_search` / `toolId:"content_read.content_post"`); then `publish_content_publish` with only `items:["page:<id>"]` and the chosen saved `peerId`. Report only verified live URLs. |
-| What title is saved for this page? | `toolId:"content_read.content_post"` with `id` set to the saved slug or entry ID and `kind:"page"`. Visitor view: public HTML. |
-| Remember this | Use personal assistant memory. Say if unavailable. Create a site note only when the person explicitly asks. |
+| What title is saved for this page? | `toolId:"content_read.content_post"` with `kind:"page"` and `id` (saved slug or entry ID). Visitor view: public HTML. |
+| Remember this | Use personal assistant memory. Say if unavailable. Site note only when asked. |
 | Is it live? | Verify on site or after `publish_content_publish` reports sent. Name the host. |
 | Screenshot or visual check | `web_screenshot_page` (own pages: `sitePath`); report the widths used. `web_fetch_page` for public HTML. |
 | Show, draw or chart in admin | `assistant_render_ui`. IDs via `search_components` / `describe_component`. Static HTML or dataviz skill only if asked. |
-| Use my picture | Promote the chat attachment to Media or use `media_import_local_file` / `media_import_from_url`. Then use its saved public reference. Use alt text, empty for decoration in Media or alt="" for decoration in HTML. |
+| Use my picture | Promote the chat attachment to Media or use `media_import_local_file` / `media_import_from_url`. Use its saved public reference. Add alt text, empty (alt="" in HTML) for decoration. |
 | Image URL to inspect | Offer import first. On approval, `media_import_from_url`, then `media_view_image` by ID or slug. |
 | Read attachment/result | Delivered image first, then `chat_list_pending_attachments`, `media_view_image`, native Read. Large result: `read_tool_result` until nextOffset is null. Pending job: `wait_for` with its poll_after_seconds. |
 | Needs a key or API | Check `toolId:"content_read.custom_credential"`, `media_list_providers`, `source_control_get_capabilities` or `deployment_get_static_publish_capabilities`, then `credential_save` in the same turn. Use plugin-provider (plugin target) or `agent_plugin_connect`, else media-provider, source-control, publish-host or api. Rotate by exact label. App secrets use `deployment_ops_set_secret` with source {kind:'typed'}. MCP: `external_mcp_save`. |
 | Credential 401/403 | `authDiagnostic` from `custom_credential_verify` / `custom_credential_make_request` |
-| Desktop MCP 401/403 | Check URL and port in a native client. In Locked, use Local access's Copy MCP connection bearer to retry. 403 may be structural. |
+| Desktop MCP 401/403 | Check URL and port in a native client. When Locked, retry with Local access's Copy MCP connection bearer. 403 may be structural. |
 | External MCP expired | `external_mcp_reauth_prompt` |
-| Database warnings, drift or migrations | Load the `database-health` skill from this plugin. |
+| Database warnings, drift or migrations | This plugin's `database-health` skill. |
 
 ## Pitfalls
 - Ask only when two readings lead to different lasting effects. Why: requested writes were re-asked.

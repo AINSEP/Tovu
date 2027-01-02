@@ -1,7 +1,7 @@
 import { resolveWorkspaceOrigin, toAbsoluteUrl } from "@jini-ai/cms/seo";
 import { escapeHtml } from "@jini-ai/core/text";
 import { resolveActiveTheme } from "#src/features/theme/active-theme";
-import { renderBreadcrumbs } from "#src/features/theme/index";
+import { renderBreadcrumbs } from "../../http/site/breadcrumbs.js";
 import { archivePosts, archivePageSize } from "#src/features/taxonomy/index";
 import type { DiscoveredTheme } from "#src/features/theme/theme";
 import { renderSite } from "../../http/site/render-site.js";

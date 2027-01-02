@@ -1,4 +1,4 @@
-import { renderBreadcrumbs } from "#src/features/theme/index";
+import { renderBreadcrumbs } from "../../../../http/site/breadcrumbs.js";
 import { renderTemplateBranchIfEligible as renderTemplateBranch, renderBarePostPage, renderGenericPostPage as renderGenericPage } from "@jini-ai/cms/public-http/routes/site/pages/handlers/post";
 import { renderCommentsMarkers } from "@jini-ai/cms/comments/site/public-markers";
 import type { SiteChatSelection } from "../../../../http/site/site-chat-markup.js";
