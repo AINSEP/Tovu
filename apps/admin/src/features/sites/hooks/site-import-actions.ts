@@ -5,7 +5,7 @@ import type { useSiteImportState } from "./use-site-import-state.hooks";
 import type { useSiteImport } from "./use-site-transfer.hooks";
 
 /** Both import notices carry plain text, so include a server reference only once. */
-function importFailureMessage({ error, fallback }: { error: unknown; fallback: string }) {
+export function importFailureMessage({ error, fallback }: { error: unknown; fallback: string }) {
   const message = describeApiError({ e: error, fallback });
   const reference = apiErrorIdOf({ error })?.trim();
   if (!reference || reference === UNAVAILABLE_ERROR_ID || message.includes(reference)) return message;

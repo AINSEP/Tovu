@@ -148,6 +148,8 @@ it.each([[true, false], [false, false], [false, true]])("allows owner setup with
   const calls = service({ carriesKeys, matched });
   importScreen();
   fireEvent.click(await screen.findByRole("button", { name: FINISH_SETUP }));
+  // A copy of a site already here asks first whether to update that site or make a new one.
+  if (matched) fireEvent.click(screen.getByRole("button", { name: "Make a new site" }));
   expect(Boolean(screen.queryByLabelText("Saved keys password"))).toBe(carriesKeys);
   fireEvent.change(screen.getByLabelText("Password"), { target: { value: "administrator" } });
   fireEvent.change(screen.getByLabelText("Confirm password"), { target: { value: "administrator" } });

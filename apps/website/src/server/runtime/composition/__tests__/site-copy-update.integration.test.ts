@@ -1,6 +1,8 @@
 import { readSiteCopyId } from "@jini-ai/devops/backup/site/share-preparation";
 import assert from "node:assert/strict";
 import test from "node:test";
+import type { CopyImportView } from "#src/features/site-backup/site-copy";
+import { readSiteDir } from "#src/platform/site-dir/read-site-dir";
 import type { CopyRow } from "../site-copy-plan.js";
 import { fixture } from "./site-copy.fixture.js";
 
@@ -19,6 +21,7 @@ function checkPlan(preview: { rows: CopyRow[] }) {
   assert.equal(rows.get("post-1")?.state, "here");
   assert.equal(rows.get("post-2")?.state, "conflict");
   assert.equal(rows.get("post-3")?.state, "removed");
+  assert.equal(rows.get("post-3")?.label, "slug-3");
   assert.equal(rows.get("post-3")?.trash?.tool, "trash_item");
   assert.equal(rows.get("media")?.state, "there");
 }
@@ -104,4 +107,16 @@ test("an archive claiming a peer ID cannot use its baseline, and a failed write 
   assert.equal((await read("post-1"))?.title, "Incoming");
   assert.equal((await read("post-2"))?.title, "Title 2");
   assert.deepEqual(await repo.findOne(key), peer);
+});
+
+test("only the site being served is marked as the copy this session can update", async t => {
+  const { upload, uploadHere, dir } = await fixture(t);
+  const here: CopyImportView = await uploadHere();
+  assert.deepEqual(here.choices, ["update", "new"]);
+  assert.deepEqual(here.matches?.map(match => match.current), [true]);
+  assert.equal(here.matches?.[0]?.siteId, readSiteDir({ dir }).meta.siteId);
+  // A process serving no site, such as the desktop command, marks nothing.
+  const elsewhere: CopyImportView = await upload();
+  assert.equal(elsewhere.matches?.length, 1);
+  assert.equal(elsewhere.matches?.[0]?.current, undefined);
 });

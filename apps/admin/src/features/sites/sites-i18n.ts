@@ -1,5 +1,5 @@
 import { SITES_SETTINGS_DICT } from "./sites-settings-i18n";
-import { SITE_TRANSFER_DICT } from "./site-transfer-i18n";
+import { SITE_TRANSFER_DICT, SITE_UPDATE_DICT } from "./site-transfer-i18n";
 import { COMMON_I18N } from "../../lib/i18n-common";
 
 import { createDictionaryTranslator, mergeLocaleOverlays } from '@jini-ai/core/text';
@@ -329,7 +329,7 @@ const SITE_LIST_DICT: Record<string, Record<string, string>> = {
 };
 
 const overlays = [SITES_DETAIL_DICT, SITES_TOKEN_DICT, LOCAL_SITES_DICT, SITE_CARD_DICT,
-  SITE_STOP_SERVING_DICT, SITE_LIST_DICT, SITE_TRANSFER_DICT, SITES_SETTINGS_DICT];
+  SITE_STOP_SERVING_DICT, SITE_LIST_DICT, SITE_TRANSFER_DICT, SITE_UPDATE_DICT, SITES_SETTINGS_DICT];
 // The shared merger ignores unknown locales; this host keeps its existing fail-fast contract.
 for (const overlay of overlays) {
   for (const locale of Object.keys(overlay)) {
