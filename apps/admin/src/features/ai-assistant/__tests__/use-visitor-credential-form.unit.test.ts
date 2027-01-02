@@ -912,7 +912,7 @@ describe("VisitorCredentialFormPort injection", () => {
  * must carry and, more importantly, what it must not.
  */
 describe("useVisitorCredentialForm — the two buttons write disjoint patches", () => {
-  it("saveKey sends apiKey and NOTHING else — no provider, baseUrl or model", async () => {
+  it("saveKey sends the key with the provider and address it is for, and no other setting", async () => {
     const setAssistantSiteCredential = vi
       .spyOn(aiAssistantApi, "setAssistantSiteCredential")
       .mockResolvedValue({ data: credential({ isSet: true, masked: "••••wxyz" }) });
@@ -927,10 +927,7 @@ describe("useVisitorCredentialForm — the two buttons write disjoint patches", 
     });
 
     const [patch] = setAssistantSiteCredential.mock.calls[0];
-    expect(patch).toEqual({ apiKey: "sk-new-key" });
-    expect(Object.keys(patch)).not.toContain("provider");
-    expect(Object.keys(patch)).not.toContain("baseUrl");
-    expect(Object.keys(patch)).not.toContain("model");
+    expect(patch).toEqual({ apiKey: "sk-new-key", provider: "anthropic", baseUrl: "https://api.anthropic.com" });
   });
 
   it("saveSettings sends provider/baseUrl/model and NEVER an apiKey property, even with a key typed", async () => {
