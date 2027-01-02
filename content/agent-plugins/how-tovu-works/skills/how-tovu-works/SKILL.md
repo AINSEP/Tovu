@@ -7,7 +7,7 @@ description: The Tovu playbook. How this site works, which tool or page fits eac
 
 Run each `toolId` below with `execute_delegated_tool` (arguments in `input`).
 - Before planning, call `site_guide({"operation":"overview"})`, then `site_guide({"operation":"explain","topic":"<id>"})` for relevant topics, including `how-tovu-works-*`. Never guess capabilities or read config.
-- Prefer structured entries, native forms, widgets and theme markers. Check search_tools/describe_tool schemas before writing. A new form is a separate definition with a unique slug.
+- Prefer structured entries, native forms, widgets and theme markers. Check search_tools/describe_tool schemas before writing. New form: separate definition, unique slug.
 - For designs or mockups, put the full layout in the page's HTML (HTML and Interactive). Use inline widget markers; never make widgets its main content.
 - A post is a dated article. Pages cover landing, service, about, custom layouts and designs. If unsure, use a page.
 - Before creating pages or themes, use `load_agent_plugin({"pluginId":"ui-ux-design","skill":"ui-ux-design"})`.
@@ -36,7 +36,7 @@ Settings → Privacy → Local access sets all Desktop sites Open or Locked. Bot
 | Read attachment/result | Delivered image first, then `chat_list_pending_attachments`, `media_view_image`, native Read. Large result: `read_tool_result` until nextOffset is null. Pending job: `wait_for` with its poll_after_seconds. |
 | Needs a key or API | Check `toolId:"content_read.custom_credential"`, `media_list_providers`, `source_control_get_capabilities` or `deployment_get_static_publish_capabilities`, then `credential_save` in the same turn. Use plugin-provider (plugin target) or `agent_plugin_connect`, else media-provider, source-control, publish-host or api. Rotate by exact label. App secrets use `deployment_ops_set_secret` with source {kind:'typed'}. MCP: `external_mcp_save`. |
 | Credential 401/403 | `authDiagnostic` from `custom_credential_verify` / `custom_credential_make_request` |
-| Desktop MCP 401/403 | Check URL and port in a native client. When Locked, retry with Local access's Copy MCP connection bearer. 403 may be structural. |
+| Desktop MCP 401/403 | Check URL and port in a native client; when Locked, retry with Local access's Copy MCP connection bearer. 403 may be structural. |
 | External MCP expired | `external_mcp_reauth_prompt` |
 | Database warnings, drift or migrations | This plugin's `database-health` skill. |
 
