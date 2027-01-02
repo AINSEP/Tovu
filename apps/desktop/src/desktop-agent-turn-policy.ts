@@ -125,7 +125,7 @@ function planTurn(
 
 /** Bind the product's prompts, host facts and permissions to the generic per-turn contract. */
 export function bindDesktopTurnPolicy(
-  { hostEnv, resolveSignals, ...readers }: TurnReaders & { hostEnv: HostEnv; resolveSignals: (required: { env: HostEnv }, optional?: Pad) => HostSignals },
+  { hostEnv, resolveSignals, fileExists = existsSync, ...readers }: TurnReaders & { hostEnv: HostEnv; resolveSignals: (required: { env: HostEnv }, optional?: Pad) => HostSignals },
   _optional: Pad = {},
 ): DesktopTurnPolicy {
   // Key the resume lookup and the CLI launch on the same access decision, even if owner settings
@@ -154,7 +154,7 @@ export function bindDesktopTurnPolicy(
       if (def && !access.nativeCapabilities.userMcp && requiresPersonalMcp({ def })) {
         throw new Error(`${def.name} can't run with the current CLI access because it always loads its own MCP servers. Choose another installed agent.`);
       }
-      return planTurn({ input, scope, signals, workDir, hostEnv, access, fileExists: readers.fileExists ?? existsSync });
+      return planTurn({ input, scope, signals, workDir, hostEnv, access, fileExists });
     },
   };
 }
