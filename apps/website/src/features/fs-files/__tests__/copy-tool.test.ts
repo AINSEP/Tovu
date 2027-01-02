@@ -192,7 +192,9 @@ test("a URL copied to media fetches under the media import policy and imports th
   const url = "https://cdn.example.test/hero.png";
   const imported = await h.call({ sources: [{ root: "url", url }], destination: { kind: "media" } }) as Result;
   assert.deepEqual(imported.media.map((media) => [media.slug, (media as { sourceUrl?: string }).sourceUrl]), [["hero", url]]);
-  // The media policy accepts images, videos and captions; the theme fetch would ask for its own narrower accept list.
+  // The media policy accepts images and videos; the theme fetch would ask for its own narrower accept list.
+
+  // It accepts WebVTT captions too.
   assert.deepEqual(h.requests.map(({ method, url, headers }) => [method, url, headers?.Accept]), [["GET", url, "image/*, video/*, text/vtt"]]);
   assert.notEqual(THEME_IMPORT_ACCEPT, "image/*, video/*, text/vtt");
 });

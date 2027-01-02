@@ -128,6 +128,9 @@ export function readShards({ directory, layout }: { directory: string; layout: s
   });
 }
 
+/** No test outcome changes this report's exit status; infrastructure errors still surface. */
+
+// A shard that did not finish is such an error, and a failed suite counts as one: the CLI exits 1 for it.
 /** Keep diagnostics even on red runs, then tell the CLI whether every shard finished. */
 export function writeCoverageReport({ directory, layout, out, repo }: { directory: string; layout: string; out: string; repo: string }, _options: Options = {}): boolean {
   const shards = readShards({ directory, layout });

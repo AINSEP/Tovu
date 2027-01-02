@@ -281,6 +281,7 @@ test.describe("apps/desktop shell", () => {
       await expect.poll(() => app.evaluate(({ webContents }, id) => webContents.fromId(id)?.executeJavaScript("document.querySelector('#e2e-spelling-editor').value"), guestId)).toBe("teh ");
       // The context menu is where Electron tells the main process what the native spellchecker flagged, and
       // the word is marked some time after it is typed, so right-click again until the menu reports it.
+      // A matching menu stays open: the next step picks the suggestion from it.
       await expect.poll(() => inspectSpellingMenu({ app, guestId }), { intervals: [250, 500, 1000] })
         .toEqual({ word: "teh", offersThe: true });
       await chooseSpellingSuggestion({ app, guestId });

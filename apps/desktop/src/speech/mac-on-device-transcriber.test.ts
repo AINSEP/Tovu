@@ -213,6 +213,8 @@ test("createMacOnDeviceTranscriptionPort composes overrides into a working port 
   assert.deepEqual(await port.transcribe({ wavBuffer: Buffer.from("x") }), { text: "hello", elapsedMs: 50 });
 });
 
+// REGRESSION: fails if the legacy helper cache is reused for the explicit-locale protocol.
+
 // The source hash keeps the explicit-locale protocol separate from legacy helpers.
 test("the default native helper uses the source-hashed cache and preserves en-US", async () => {
   assert.equal(path.basename(DEFAULT_BINARY_PATH), "tovu-speech-helper");

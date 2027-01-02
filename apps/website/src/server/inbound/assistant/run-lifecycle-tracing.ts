@@ -5,9 +5,13 @@ import type { ObservabilityPort } from "@jini-ai/core/contracts/observability";
 // The engine observes committed events through its trace decorator even for span-only sites.
 const silentSink: AiTraceSink = { capture: "off", record() {} };
 
+// A site that only records spans has no such sink. It gets the wrapper too, with the silent sink above.
 /**
- * Tracing failures are reported by error class only
- * (never the message, which may carry prompt or credential text) and never change a
+ * Assistant runs → AI trace (provider wave 2, 2026-10-25). Only when an AI-trace provider plugin is
+ * installed, enabled and configured (or analytics contributes its AI capability) does `RouteDeps`
+ * carry a sink; otherwise the lifecycle is returned untouched, so a default install adds no wrapper
+ * frame. Tracing failures are reported by
+ * error class only (never the message, which may carry prompt or credential text) and never change a
  * run's own result: that containment is the daemon decorator's (`withAiTracing`).
  * @param required The daemon's run lifecycle and the configured sink, if any.
  * @param optional `warn` for sink failures (default: console).
