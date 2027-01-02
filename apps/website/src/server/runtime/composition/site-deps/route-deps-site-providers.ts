@@ -90,7 +90,7 @@ interface RouteDepsProviderAnalyticsRequired {
   observability: Awaited<ReturnType<ReturnType<typeof providerPluginBoot>>>["observability"];
 }
 
-export function routeDepsSiteThemesTelemetry(required: RouteDepsSiteThemesTelemetryRequired, _optional = {}): Pick<NewsletterRouteDeps & AdminCommandSurfaceDeps, "mailFeedbackRoute" | "siteTitlePreservationStore" | "siteDisplayName" | "siteTimeZone" | "changeSets" | "revertRegistry" | "revertTransaction" | "themes" | "themesDir" | "packageThemesDir" | "siteBinding" | "createSite" | "federatedMcpPresetRegistry" | "agentPluginLayout" | "agentPluginLifecycle" | "skillLayout" | "siteBackupSources" | "siteStoragePaths" | "outbox" | "bus" | "observability" | "tracker" | "visitorTracker" | "observabilityEnabled" | "flushTelemetry" | "browserAnalytics" | "consentAdapters" | "telemetryStatus" | "sendTelemetryTest" | "aiTraceSink" | "providerConfig" | "reapplyProvider"> {
+export function routeDepsSiteThemesTelemetry(required: RouteDepsSiteThemesTelemetryRequired, _optional = {}): Pick<NewsletterRouteDeps & AdminCommandSurfaceDeps, "mailFeedbackRoute" | "siteTitlePreservationStore" | "siteDisplayName" | "siteTimeZone" | "changeSets" | "revertRegistry" | "revertTransaction" | "themes" | "themesDir" | "packageThemesDir" | "siteBinding" | "createSite" | "federatedMcpPresetRegistry" | "agentPluginLayout" | "agentPluginLifecycle" | "skillLayout" | "siteBackupSources" | "siteStoragePaths" | "outbox" | "bus" | "observability" | "localRunSpans" | "tracker" | "visitorTracker" | "observabilityEnabled" | "flushTelemetry" | "browserAnalytics" | "consentAdapters" | "telemetryStatus" | "sendTelemetryTest" | "aiTraceSink" | "providerConfig" | "reapplyProvider"> {
   const { dbPath, resolvedSiteBinding, agentPluginLayout, agentPluginLifecycle, federatedMcpPresetRegistry, skillLayout, resolvedThemesDir, kernel, resolvedUploadsDir, isMediaRemote, mediaIsRemoteByEnv, workspaceId, clock, idGen, pluginRuntime, siteTitlePreservationStore, siteDisplayName, siteTimeZone, menuRepo, outbox, bus, trashRepo, siteAssistantSecretSealer, providerConfigSource, customCredentialSetRepo, providerPlugins, aiTraceSink, observability, tracker, postRepo, changeSets, siteThemes } = required;
   return {
     mailFeedbackRoute: createSiteMailFeedbackRoute({ db: kernel, workspaceId, credentials: { repo: customCredentialSetRepo, sealer: siteAssistantSecretSealer },
@@ -128,12 +128,13 @@ export function routeDepsSiteThemesTelemetry(required: RouteDepsSiteThemesTeleme
 
 function siteTelemetryProviderDeps({ observability, tracker, providerPlugins, aiTraceSink, providerConfigSource }: Pick<RouteDepsSiteThemesTelemetryRequired,
   "observability" | "tracker" | "providerPlugins" | "aiTraceSink" | "providerConfigSource"
->): Pick<NewsletterRouteDeps & AdminCommandSurfaceDeps, "observability" | "tracker" | "visitorTracker" | "observabilityEnabled" | "flushTelemetry" | "browserAnalytics" | "consentAdapters" | "telemetryStatus" | "sendTelemetryTest" | "aiTraceSink" | "providerConfig" | "reapplyProvider"> {
+>): Pick<NewsletterRouteDeps & AdminCommandSurfaceDeps, "observability" | "localRunSpans" | "tracker" | "visitorTracker" | "observabilityEnabled" | "flushTelemetry" | "browserAnalytics" | "consentAdapters" | "telemetryStatus" | "sendTelemetryTest" | "aiTraceSink" | "providerConfig" | "reapplyProvider"> {
   return {
     // From provider plugins (see `providerPlugins` above for the rule-of-two it follows).
     observability,
     tracker,
     visitorTracker: providerPlugins.visitorTracker,
+    localRunSpans: providerPlugins.traceDiagnostics?.runSpans,
     observabilityEnabled: providerPlugins.observabilityEnabled,
     flushTelemetry: () => providerPlugins.dispose({}),
     browserAnalytics: providerPlugins.browserAnalytics,
