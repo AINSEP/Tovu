@@ -138,7 +138,6 @@ export function createServingApp(
   const { siteRetention, siteStorage } = startServingStorage({ routeDeps, reporter: errors.reporter }, optional);
   const bootWork: Promise<void>[] = [];
   const shutdownReleases: Array<() => void | Promise<void>> = [];
-  if (siteRetention) startMaintenance(routeDeps, shutdownReleases, errors.reporter);
   const formPull = createServingFormPullTrigger({ autoPull: routeDeps.formSubmissionsAutoPull, workspaceId: routeDeps.workspaceId }, { reporter: errors.reporter });
   // Routines (P3-T1a.T): the slot is placed inside createApp's admin routes; the host composes into it
   // after createApp returns. Absent `optional.routines` (tests, hermetic roots) means ineligible and dark.
@@ -156,6 +155,8 @@ export function createServingApp(
   const routines = startServingRoutineHost({ routeDeps, errors, routineRouter }, optional);
   bindRoutines(routines.ready);
   const background = startServingBackgroundWork({ routeDeps, formPull, reporter: errors.reporter }, optional);
+  // Last, so a composition that throws leaves no timer running without an owner.
+  if (siteRetention) startMaintenance(routeDeps, shutdownReleases, errors.reporter);
   return { app, routines, siteRetention, ...background, bootWork,
     releaseOnShutdown: async () => { await Promise.all(shutdownReleases.map(async release => release())); } };
 }
