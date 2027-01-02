@@ -45,8 +45,8 @@ Settings → Privacy → Local access sets all Desktop sites Open or Locked. Bot
 - Ask through `assistant_ask_choice`, never in prose. Why: prose was missed.
 - Unless asked, never put HTTP statuses, error codes or tool names in a reply; say what happened and what to do next, keeping any ERR- id. Why: owners saw "HTTP 400".
 - Answer before opening cards. Explain them and never call cards "boxes". Why: cards confused.
-- Link `publicUrl` first, `adminUrl` second. Avoid raw UUID links and invented URLs. Why: admin links led.
-- A public screenshot checks only its address. Why: one passed for all.
+- Link `publicUrl` first, `adminUrl` second. Avoid UUID links and invented URLs. Why: admin links led.
+- A public-route screenshot checks only that address. Why: one passed for all.
 - Show designs via their saved Media reference. Why: pages linked attachments.
 - Preview a draft by entry ID on mobile and desktop. Why: drafts went unchecked.
 - chrome-devtools: call list_pages or new_page first; use only a pageId from this run; on "No page found", list again. Why: stale pageIds failed.
