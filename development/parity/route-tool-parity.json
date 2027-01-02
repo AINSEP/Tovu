@@ -541,6 +541,10 @@
         "forms_get_submission"
       ]
     },
+    "GET /api/admin/v1/workspaces/:workspaceId/form-submissions/:submissionId/parent": {
+      "chatless": "ui-only-asset",
+      "note": "Finds which form editor to open for a submission link."
+    },
     "POST /api/admin/v1/workspaces/:workspaceId/forms/submissions/pull": {
       "tools": [
         "forms_pull_submissions"
@@ -1493,6 +1497,27 @@
         "system_read_server_logs"
       ]
     },
+    "GET /api/admin/v1/workspaces/:workspaceId/system/timings": {
+      "tools": [
+        "observability_read_timings"
+      ]
+    },
+    "GET /api/admin/v1/workspaces/:workspaceId/system/timings/examples": {
+      "tools": [
+        "observability_read_timings"
+      ]
+    },
+    "GET /api/admin/v1/workspaces/:workspaceId/system/timings/launches": {
+      "tools": [
+        "observability_read_timings"
+      ],
+      "note": "Partial coverage. The tool reports launch timings in total, not launch by launch."
+    },
+    "GET /api/admin/v1/workspaces/:workspaceId/system/timings/spans": {
+      "tools": [
+        "observability_read_slowest"
+      ]
+    },
     "GET /api/admin/v1/workspaces/:workspaceId/system/publish": {
       "chatless": "streaming-transport",
       "note": "The browser polls the deployment run. deployment_execute_static_publish returns the result inline."
@@ -2048,6 +2073,20 @@
     "POST /api/admin/storage/cleanup": {
       "tools": [
         "site_storage_cleanup"
+      ]
+    },
+    "POST /api/admin/v1/workspaces/:workspaceId/storage/screenshots/preview": {
+      "chatless": "human-act",
+      "reason": "Only the owner picks the date before which screenshots are removed and reviews the result.",
+      "assistedBy": [
+        "site_storage_report"
+      ]
+    },
+    "POST /api/admin/v1/workspaces/:workspaceId/storage/screenshots/apply": {
+      "chatless": "human-act",
+      "reason": "Only the owner can confirm removing the screenshots they just reviewed.",
+      "assistedBy": [
+        "site_storage_report"
       ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/email-templates": {
