@@ -70,7 +70,7 @@ const ADDED_COMMAND_BYTES = {
   content_autosave_clear: 340,
   assistant_detect_execution_agents: 1210,
   assistant_test_execution_agent: 1533,
-  assistant_clear_execution_credential: 360,
+  assistant_clear_execution_credential: 360 + 106, // the added 106: removes one selected command-line key
   assistant_clear_visitor_credential: 246,
   assistant_chat_create: 1233,
   assistant_chat_update: 1458,
@@ -121,7 +121,6 @@ const REWORDED_COMMAND_BYTE_DELTAS = {
   credential_save: 182 + 331, // saves CLI provider keys and looks a provider up by name
   // (the added 331: the CLI key kind is offered now that this host saves it)
   assistant_get_key_status: 193, // lists a command-line assistant's saved and supported providers
-  assistant_clear_execution_credential: 106, // removes one selected command-line key
   change_sets_list: -5, // names the supported records, menu link updates included
   change_sets_revert: 78, // same supported records
   publish_content_publish: 260, // choosing all, some or excluded items
