@@ -1,3 +1,4 @@
+import { webhookEvents } from "#src/features/webhooks/event-directory";
 import { InMemoryDeliveryEnvelopeStore } from "@jini-ai/integrations/webhooks/site/repo.memory";
 import type { DeliveryEnvelopeStorePort as DeliveryEnvelopeStore, WebhookDeliveryRepoPort, WebhookSubscriptionRepoPort, WebhookTopic } from "@jini-ai/integrations/webhooks";
 import { enqueueDelivery } from "@jini-ai/integrations/webhooks/site/delivery";
@@ -62,8 +63,8 @@ export function createIntegrationsModule(deps: IntegrationsModuleDeps): ServerMo
     name: "integrations",
     start: () => {
       const formsWebhookEnvelopeStore = webhookEnvelopeStoreFor({ deliveryRepo: deps.webhookDeliveryRepo });
-      void deps.bus.subscribe<JsonObject>({
-        eventName: "form.submission.received",
+      for (const topic of webhookEvents) void deps.bus.subscribe<JsonObject>({
+        eventName: topic.name,
         handler: async (event) => {
           await enqueueDelivery({
             deps: {

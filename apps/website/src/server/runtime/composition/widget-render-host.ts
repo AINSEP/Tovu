@@ -1,3 +1,4 @@
+import { conditionalFields, formBehavior } from "#src/features/forms/conditions";
 import { randomUUID } from "node:crypto";
 import type { WidgetEntriesClasses, WidgetPostContentClasses, WidgetRenderHost } from "@jini-ai/cms/public-http/http/site/render/widgets/widget-render-contract";
 import { renderImageTag, renderVideoTag } from "@jini-ai/cms/widgets/media-tags";
@@ -43,7 +44,11 @@ export const TOVU_WIDGET_RENDER_HOST: WidgetRenderHost = {
   entries: { renderEntryList, renderEntryListStructuredData, isCollectionListLayout, collectionListFaqPage: COLLECTION_LIST_FAQ_PAGE, entryListAttribute: ENTRY_LIST_ATTRIBUTE, classes: LEGACY_ENTRIES_CLASSES },
   postContent: { formatDateLabel, postDisplayDateIso, classes: LEGACY_POST_CONTENT_CLASSES },
   contactForm: {
-    forms: { stampFormFieldMaxLengths, renderFormSuccessSlot, renderFormErrorSlot, fieldMaxChars, renderFormCollection, renderHtmlForm, renderHtmlFormBody, renderFormSchemaHash },
+    forms: { stampFormFieldMaxLengths, renderFormSuccessSlot, renderFormErrorSlot, fieldMaxChars, renderFormSchemaHash,
+      renderFormCollection: (input, options) => formBehavior(renderFormCollection({ ...input, fields: conditionalFields(input.fields) }, options), input.fields),
+      renderHtmlForm: (input, options) => formBehavior(renderHtmlForm({ ...input, fields: conditionalFields(input.fields) }, options), input.fields),
+      renderHtmlFormBody: (input, options) => formBehavior(renderHtmlFormBody({ ...input, fields: conditionalFields(input.fields) }, options), input.fields),
+    },
     presentation: {
       formClass: FORM_PRESENTATION_NAMES.formClass,
       errorClass: FORM_PRESENTATION_NAMES.errorClass,
