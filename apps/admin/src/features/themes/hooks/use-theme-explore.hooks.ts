@@ -1315,8 +1315,7 @@ export function useThemeExplore(
 
   // Typing after a click withdraws that switch. Restore the URL and let the read cleanup
   // cancel both successful and failed replies before they can replace the edited buffer.
-  const withdrawSwitch = useCallback((value: string) => { if (pendingSelection?.themeId === themeId && selected !== null && value !== source) select(selected); }, [pendingSelection, themeId, selected, source, select]);
-  const editSource = useCallback((value: string) => { withdrawSwitch(value); setSource(value); }, [withdrawSwitch]);
+  const editSource = useCallback((value: string) => { if (selected !== null && value !== source && pendingSelection?.themeId === themeId) select(selected); setSource(value); }, [pendingSelection, themeId, selected, source, select]);
 
   /**
    * Publish or unpublish the currently SELECTED file's page — a no-op if it has no publish state at
