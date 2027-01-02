@@ -2113,10 +2113,6 @@
       "Capture the page at a custom width.",
       "Screenshot my local development server."
     ],
-    "theme_plan_bundle": [
-      "Which plugins does this theme need?",
-      "Does this theme depend on any plugins?"
-    ],
     "theme_duplicate": [
       "Duplicate this theme.",
       "Copy the active theme into a new theme.",
