@@ -501,12 +501,6 @@ interface ThemeExploreOptions {
  *
  * @complexity Time O(n) in `files.length` — at most three independent scans, no nesting.
  */
-/** Where the editor goes after a delete: the default file, opened only when the deleted one was open. */
-function selectionAfterDelete({ files, apiVersion, deleted, open }: { files: ThemeExploreFile[]; apiVersion: 2 | undefined; deleted: string; open: string | null }, _options = {}) {
-  const fallbackPath = defaultSelectedPath({ files, apiVersion });
-  return { fallbackPath, fallback: open === deleted ? files.find((f) => f.path === fallbackPath) : undefined };
-}
-
 function defaultSelectedPath({ files, apiVersion }: { files: ThemeExploreFile[]; apiVersion: 2 | undefined }, _options = {}): string | null {
   const indexPagePath = resolveThemeLayout({}, { apiVersion }).indexPagePath;
   return (
@@ -515,6 +509,14 @@ function defaultSelectedPath({ files, apiVersion }: { files: ThemeExploreFile[];
     files[0]?.path ??
     null
   );
+}
+
+/** Where the editor goes after a delete: the default file. The address follows only when the deleted file was open. */
+function selectionAfterDelete({ files, apiVersion, deleted, open }: { files: ThemeExploreFile[]; apiVersion: 2 | undefined; deleted: string; open: string | null }, _options = {}): string | null {
+  const fallbackPath = defaultSelectedPath({ files, apiVersion });
+  const fallback = open === deleted ? files.find((f) => f.path === fallbackPath) : undefined;
+  if (fallback) writeThemeExploreSelectionToUrl(fallback);
+  return fallbackPath;
 }
 
 /**
@@ -1248,11 +1250,10 @@ export function useThemeExplore(
    */
   const confirmDelete = useCallback(async () => {
     if (deleteTarget === null) return;
-    const path = deleteTarget;
     setDeleting(true);
     setError(null);
     try {
-      await write.mutate({ input: () => port.deleteThemeFile({ themeId: themeId, path: path }) }) as Awaited<ReturnType<typeof port.deleteThemeFile>>;
+      await write.mutate({ input: () => port.deleteThemeFile({ themeId: themeId, path: deleteTarget }) }) as Awaited<ReturnType<typeof port.deleteThemeFile>>;
       if (openFileRef.current.themeId !== themeId) return;
       modifiedRefreshSettlement.next();
       // The file is gone from here on, whatever the re-read says — see `refetchAfterMutation`. The
@@ -1260,18 +1261,17 @@ export function useThemeExplore(
       // (the one change a delete makes to it) and is reported as its own error.
       setDeleteTarget(null);
       setPendingSelection(null);
-      setNotice(translateWith({ t: tRef.current, key: "Deleted {file}", token: "file", value: path }));
+      setNotice(translateWith({ t: tRef.current, key: "Deleted {file}", token: "file", value: deleteTarget }));
       const refetched = await refetchAfterMutation({ themeId, port: cachedReads, t: tRef.current });
       if (openFileRef.current.themeId !== themeId) return;
-      const next = refetched.ok ? refetched : { detail, files: files.filter((f) => f.path !== path) };
+      const next = refetched.ok ? refetched : { detail, files: files.filter((f) => f.path !== deleteTarget) };
       if (refetched.ok) setDetail(refetched.detail);
       else setError(refetched.message);
       setFiles(next.files);
       // Deleting the open file falls back to the default one; the address bar follows it, the same
       // way the external-removal path in `refreshModifiedState` already does.
-      const { fallbackPath, fallback } = selectionAfterDelete({ files: next.files, apiVersion: next.detail?.apiVersion, deleted: path, open: openFileRef.current.selected });
-      if (fallback) writeThemeExploreSelectionToUrl(fallback);
-      setSelected((current) => (current === path ? fallbackPath : current));
+      const fallbackPath = selectionAfterDelete({ files: next.files, apiVersion: next.detail?.apiVersion, deleted: deleteTarget, open: openFileRef.current.selected });
+      setSelected((current) => (current === deleteTarget ? fallbackPath : current));
     } catch (e) {
       reportCurrentThemeWriteError(themeId, () => themeRequestError({ error: e, key: "failed to delete file", t: tRef.current }));
     } finally {
@@ -1315,11 +1315,8 @@ export function useThemeExplore(
 
   // Typing after a click withdraws that switch. Restore the URL and let the read cleanup
   // cancel both successful and failed replies before they can replace the edited buffer.
-  const editSource = useCallback((value: string) => {
-    if (pendingSelection?.themeId === themeId && selected !== null && value !== source) select(selected);
-    setSource(value);
-  }, [pendingSelection, themeId, selected, source, select]);
-
+  const withdrawSwitch = useCallback((value: string) => { if (pendingSelection?.themeId === themeId && selected !== null && value !== source) select(selected); }, [pendingSelection, themeId, selected, source, select]);
+  const editSource = useCallback((value: string) => { withdrawSwitch(value); setSource(value); }, [withdrawSwitch]);
 
   /**
    * Publish or unpublish the currently SELECTED file's page — a no-op if it has no publish state at
