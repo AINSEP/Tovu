@@ -240,7 +240,7 @@ test("reusable HTML blocks retain widget identity and markup across site transfe
     { workspaceId: WORKSPACE_ID, actor: { principalId: "owner", kind: "user" } }, "Hours", "<h2>Hours</h2><button>Contact</button>");
   await roundTrip(src.site, dst.site);
   const entry = await dst.ports.entries.findById({ workspaceId: WORKSPACE_ID, id: instance.id });
-  assert.ok(entry);
+  assert.ok(entry, "The block must be part of the published content");
   assert.equal(entry.slug, instance.slug);
   assert.deepEqual(parseWidgetInstancePayload({ fieldsJson: entry.fieldsJson }).config, instance.config);
 });

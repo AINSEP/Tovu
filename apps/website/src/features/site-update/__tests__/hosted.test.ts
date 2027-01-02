@@ -133,6 +133,6 @@ test("manual steps retain the planning failure for support", async t => {
   const errors: unknown[] = [];
   input.plan = async () => { throw failure; };
   const runtime = hostedRuntime({ ...input, reportError: error => errors.push(error) });
-  assert.ok((await runtime.details("1", "2")).steps);
+  assert.ok((await runtime.details("1", "2")).steps, "A failed plan must fall back to the manual steps");
   assert.deepEqual(errors, [failure]);
 });

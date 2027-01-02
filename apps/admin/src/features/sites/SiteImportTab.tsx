@@ -66,7 +66,7 @@ export function SiteImportTab({ useLiveTransferHook = useLiveTransfer, t, useImp
           <InfoTip label={importOptionsTip({ t })} triggerLabel={t("About importing")} placement="inline" agentHandle="sites-import-info" />
         </p>
       </div>
-      <ImportProgress controller={controller} t={t} useUpdate={useUpdate} />
+      <ImportProgress controller={controller} t={t} useUpdate={useUpdate} useCopyChoiceHook={useCopyChoice} />
       <div className="onboarding-card">
         {controller.unsupportedHere ? <ArchiveUnsupported t={t} /> : <ArchiveSource controller={controller} t={t} />}
         {mode === "desktop"
@@ -255,10 +255,26 @@ function DesktopImportSource({ controller, desktop, t }: { controller: SiteImpor
   );
 }
 
+/** The finished import: its name, anything worth knowing, then the way in. */
+function ImportReady({ current, name, t }: { current: SiteImport; name: string; t: Translate }) {
+  return (
+    <div className="notice site-transfer-done" role="status">
+      <span className="site-transfer-status">{interpolate({ template: t("{name} is ready."), vars: { name } })}</span>
+      <CurrentImportNotices item={current} t={t} />
+      {current.adminUrl ? (
+        <a className="btn-primary" href={current.adminUrl} target="_blank" rel="noreferrer"
+          {...agentHandle({ handle: "sites-import-open" }, { role: "link", label: "Open the imported site's admin" })}>
+          {t("Open")}
+        </a>
+      ) : <span>{t("Start it from All sites to open its admin.")}</span>}
+    </div>
+  );
+}
+
 /** The import just started or resumed: update-or-new when it is a copy, the new owner's password step, then Open. */
-function ImportProgress({ controller, t, useUpdate }: { controller: SiteImportController; t: Translate; useUpdate?: UseSiteUpdate }) {
+function ImportProgress({ controller, t, useUpdate, useCopyChoiceHook }: { controller: SiteImportController; t: Translate; useUpdate?: UseSiteUpdate; useCopyChoiceHook: typeof useCopyChoice }) {
   const current = controller.current;
-  const { asNew, chooseNew } = useCopyChoice(current?.importId);
+  const { asNew, chooseNew } = useCopyChoiceHook(current?.importId);
   if (!current) return null;
   const name = current.newSiteName ?? t("the new site");
   if (current.state === "needs-owner" && current.matches?.length && !asNew) {
@@ -266,20 +282,7 @@ function ImportProgress({ controller, t, useUpdate }: { controller: SiteImportCo
   }
   if (current.state === "needs-owner") return <OwnerStep controller={controller} name={name} t={t} />;
   if (current.state === "failed") return <div className="notice error" role="alert">{current.error ?? t("Import failed. No site was changed.")}</div>;
-  if (current.state === "ready") {
-    return (
-      <div className="notice site-transfer-done" role="status">
-        <span className="site-transfer-status">{interpolate({ template: t("{name} is ready."), vars: { name } })}</span>
-        <CurrentImportNotices item={current} t={t} />
-        {current.adminUrl ? (
-          <a className="btn-primary" href={current.adminUrl} target="_blank" rel="noreferrer"
-            {...agentHandle({ handle: "sites-import-open" }, { role: "link", label: "Open the imported site's admin" })}>
-            {t("Open")}
-          </a>
-        ) : <span>{t("Start it from All sites to open its admin.")}</span>}
-      </div>
-    );
-  }
+  if (current.state === "ready") return <ImportReady current={current} name={name} t={t} />;
   return <div className="notice" role="status">{t("Checking the archive…")}</div>;
 }
 

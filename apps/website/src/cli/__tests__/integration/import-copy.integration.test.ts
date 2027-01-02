@@ -23,7 +23,7 @@ test("first import adopts lineage, a match waits, explicit new forks it", { time
   };
   const first = await run();
   const id = await readSiteCopyId({ directory: first.dir });
-  assert.ok(id);
+  assert.ok(id, "The imported site must carry a shared identity");
   assert.equal(id, plan.site.copyId);
   assert.equal(JSON.parse(fs.readFileSync(path.join(first.dir, ".site-meta.json"), "utf8")).sharedSiteId, id);
   const store = openContentDbReadOnly({ filePath: resolveSiteDatabasePaths({ dir: first.dir }, { workspace: h.workspace }).contentDbPath });
@@ -70,7 +70,7 @@ test("a damaged neighbor is reported during preview and creation without blockin
   fs.writeFileSync(path.join(broken, ".site-copy-id"), randomUUID());
   const second = await run();
   assert.notEqual(await readSiteCopyId({ directory: second.dir }), marker.sharedSiteId);
-  assert.ok(incidents.forwarded.length >= 2);
+  assert.ok(incidents.forwarded.length >= 2, "Each damaged neighbor must be reported");
   for (const { error } of incidents.forwarded) assert.match(error.message, /broken-neighbor.*IDs disagree/);
   await assert.rejects(ensureSharedSiteId(broken), /IDs disagree/);
 });

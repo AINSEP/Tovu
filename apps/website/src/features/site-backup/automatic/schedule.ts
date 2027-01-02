@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { maintenanceState } from "../maintenance/state.js";
+import { maintenanceState } from "#src/platform/db/sqlite/maintenance-state";
 
 export interface Policy {
   frequency: "off" | "daily" | "hourly";
@@ -92,6 +92,18 @@ function phase(state: State, running: boolean) {
   return state.failure ? "retrying" : "scheduled";
 }
 
+/** What the owner sees: the schedule, the kept copies and the last failure. */
+function summary(current: State, bytes: (id: string) => number, running: boolean) {
+  const { policy, copies, next, failure, lastFailure, verified, pending, notice } = current;
+  const kept = pending ? [...copies, pending] : copies;
+  const totalBytes = kept.reduce((sum, copy) => sum + bytes(copy.id), 0);
+  const latest = copies[0];
+  return { policy, next: failure?.retryAt ?? next, lastFailure, verified, count: copies.length,
+    totalBytes, state: phase(current, running),
+    latest: latest && { id: latest.id, at: latest.at, secondCopy: !!latest.remote, remoteIndex: latest.remote?.at(-1) },
+    notice: notice ? { id: notice, message: failure ? `${failure.reason ?? "Automatic backup did not finish."} Tovu will retry.` : "An automatic backup failed. A later retry succeeded." } : undefined };
+}
+
 export function automaticBackups(root: string, storage: Storage, now = Date.now, reportError?: (error: unknown) => void) {
   const store = maintenanceState<State>(root, "automatic");
   const read = (): State => store.read() ?? { policy: defaults, copies: [] };
@@ -101,17 +113,7 @@ export function automaticBackups(root: string, storage: Storage, now = Date.now,
     return state;
   });
 
-  function status() {
-    const current = read();
-    const { policy, copies, next, failure, lastFailure, verified, pending, notice } = current;
-    const kept = pending ? [...copies, pending] : copies;
-    const totalBytes = kept.reduce((sum, copy) => sum + (storage.bytes?.(copy.id) ?? 0), 0);
-    const latest = copies[0];
-    return { policy, next: failure?.retryAt ?? next, lastFailure, verified, count: copies.length,
-      totalBytes, state: phase(current, active.has(root)),
-      latest: latest && { id: latest.id, at: latest.at, secondCopy: !!latest.remote, remoteIndex: latest.remote?.at(-1) },
-      notice: notice ? { id: notice, message: failure ? `${failure.reason ?? "Automatic backup did not finish."} Tovu will retry.` : "An automatic backup failed. A later retry succeeded." } : undefined };
-  }
+  const status = () => summary(read(), id => storage.bytes?.(id) ?? 0, active.has(root));
 
   async function makeCopy(state: State) {
     // Resume a failed upload from the same encrypted file. Never queue missed intervals.

@@ -511,7 +511,7 @@ test("the shared marker and portable ID survive moving home and renaming the sit
   const f = fixture();
   try {
     const id = await ensureSharedSiteId(f.dir);
-    assert.ok(id);
+    assert.ok(id, "The site must receive a shared identity before it moves");
     const moved = await moveLegacySite({ dir: f.dir }, { workspace: f.workspace, repoRoot: f.repoRoot });
     assert.equal(await readSiteCopyId({ directory: moved }), id);
     const { to } = await renameSiteFolder({ oldName: "alpha", newName: "renamed" }, { workspace: f.workspace });

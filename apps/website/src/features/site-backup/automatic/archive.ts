@@ -5,10 +5,10 @@ import { siteTempRoot, SITE_TEMP_PREFIXES } from "#src/platform/temp/site-temp-r
 import { assertFreeDiskSpace } from "@jini-ai/platform/fs";
 import { dirname, join } from "node:path";
 import { pipeline } from "node:stream/promises";
-import Database from "better-sqlite3";
+import { openNativeSqlite } from "#src/platform/db/kernel/drivers/sqlite";
 import { SITE_BACKUP_DATABASE_PATH } from "@jini-ai/devops/backup/site/sources";
 import type { DbOpsPort } from "@jini-ai/core/contracts/site/gated-mutations-ports";
-import { collectSiteBackupFiles, readPlannedFile, type SiteBackupSources } from "../site-backup/sources.js";
+import { collectSiteBackupFiles, readPlannedFile, type SiteBackupSources } from "../sources.js";
 
 type Member = { path: string; bytes: number; content: AsyncIterable<Uint8Array> | Uint8Array[] };
 export type ArchiveKey = { id: string; key: Uint8Array };
@@ -145,7 +145,7 @@ export async function verifyArchive(path: string, key: ArchiveKey) {
     await decrypt(path, key, plain);
     const restored = join(dir, "restored");
     await extract(plain, restored);
-    const db = new Database(join(restored, SITE_BACKUP_DATABASE_PATH), { readonly: true });
+    const db = openNativeSqlite(join(restored, SITE_BACKUP_DATABASE_PATH), { readonly: true });
     try {
       if (db.pragma("integrity_check", { simple: true }) !== "ok" || !db.prepare("SELECT 1 FROM sqlite_master WHERE type='table'").get()) {
         throw new Error("Database verification failed.");

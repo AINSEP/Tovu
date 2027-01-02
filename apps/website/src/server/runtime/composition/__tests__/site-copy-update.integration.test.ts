@@ -29,7 +29,7 @@ function checkPlan(preview: { rows: CopyRow[] }) {
 test("verified copy uses the gated publishing routes and keeps removals and local edits", async t => {
   const { h, deps, post, upload } = await fixture(t);
   const kernel = deps.contentKernel;
-  assert.ok(kernel);
+  assert.ok(kernel, "The fixture site must have a database");
   await kernel.run(db => db.updateTable("posts").set({ title: "Mine" }).where("id", "in", ["post-1", "post-2"]).execute());
   h.db.$client.exec("UPDATE posts SET title = 'Theirs' WHERE id IN ('post-0','post-2')");
   h.db.$client.exec("DELETE FROM posts WHERE id = 'post-3'");
@@ -48,7 +48,7 @@ test("verified copy uses the gated publishing routes and keeps removals and loca
   assert.equal((await read("post-0"))?.title, "Theirs");
   assert.equal((await read("post-1"))?.title, "Mine");
   assert.equal((await read("post-2"))?.title, "Mine");
-  assert.ok(await read("post-3"));
+  assert.ok(await read("post-3"), "An item removed from the copy must stay on this site");
   assert.equal((await deps.mediaRepo.findById({ workspaceId: deps.workspaceId, id: "media" }))?.caption, "Morning");
   await execute(post, staged.bundleId, ["post:post-2"]);
   assert.equal((await read("post-2"))?.title, "Theirs");
@@ -61,15 +61,15 @@ test("verified copy uses the gated publishing routes and keeps removals and loca
 test("an archive claiming a peer ID cannot use its baseline, and a failed write can resume", async t => {
   const { deps, h, post, dir, upload } = await fixture(t);
   const kernel = deps.contentKernel;
-  assert.ok(kernel);
+  assert.ok(kernel, "The fixture site must have a database");
   const claimed = await readSiteCopyId({ directory: dir });
-  assert.ok(claimed);
+  assert.ok(claimed, "The archive must carry a shared identity");
   // Give the matching baseline to a publishing peer alone. A difference must now conflict.
   await kernel.run(db => db.updateTable("publish_content_baselines").set({ peer_principal_id: claimed })
     .where("entity_id", "=", "post-2").execute());
   const key = { workspaceId: deps.workspaceId, peerPrincipalId: claimed, entityType: "post", entityId: "post-2" };
   const peer = await deps.publishContentBaselineRepo.findOne(key);
-  assert.ok(peer);
+  assert.ok(peer, "The matching baseline must exist under the claimed identity");
   h.db.$client.exec("UPDATE posts SET title = 'Incoming' WHERE id IN ('post-0','post-1','post-2')");
   const incoming = await upload();
   const route = "site-imports/" + incoming.importId + "/update";
@@ -92,15 +92,15 @@ test("an archive claiming a peer ID cannot use its baseline, and a failed write 
   });
   await post(root + "execute", { ...input, confirmationToken }, 500);
   fault.mock.restore();
-  assert.ok(interrupted);
+  assert.ok(interrupted, "The injected failure must interrupt one write");
   const read = (id: string) => deps.postRepo.findById({ workspaceId: deps.workspaceId, id });
   const written = await read(interrupted);
   assert.equal(written?.title, "Incoming");
   const retry = await post(route + "/plan");
   assert.equal(retry.lastRun.phase, "failed");
   const run = await deps.publishContentRunRepo.findById({ workspaceId: deps.workspaceId, id: retry.lastRun.id });
-  assert.ok(run?.restorePointId);
-  assert.ok(run.itemsJson?.includes(interrupted));
+  assert.ok(run?.restorePointId, "The run must save a restore point");
+  assert.ok(run.itemsJson?.includes(interrupted), "The run must record the interrupted item");
   await execute(post, bundleId, []);
   assert.equal((await read(interrupted))?.version, written?.version);
   assert.equal((await read("post-0"))?.title, "Incoming");

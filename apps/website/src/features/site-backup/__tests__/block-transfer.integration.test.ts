@@ -23,7 +23,7 @@ test("a site ZIP keeps a shared block, its page placement and its usage index", 
   const created = await h.backend.completeOwner({ principalId, importId, adminPassword: OWNER_PASSWORD });
   assert.equal(created.state, "ready");
   const site = h.workspace.registry({}).list({}).find(row => row.id === created.newSiteId);
-  assert.ok(site);
+  assert.ok(site, "The archive must import as a site");
   const imported = openContentDb({ filePath: resolveSiteDatabasePaths({ dir: site.path }, { workspace: h.workspace }).contentDbPath });
   t.after(() => closeSqliteConnection({ source: imported }));
   const row = imported.$client.prepare("SELECT fields_json FROM entries WHERE id = 'hours'").get() as { fields_json: string };

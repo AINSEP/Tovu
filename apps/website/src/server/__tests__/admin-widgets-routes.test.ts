@@ -1689,7 +1689,7 @@ test("a page can keep an independent copy before the shared block goes to Trash"
   assert.notEqual(copy.instance.id, instance.id);
   assert.equal((await send(url + "/trash", {})).status, 200);
   const page = await deps.postRepo.findById({ workspaceId: deps.workspaceId, id: hostEntryId });
-  assert.ok(JSON.stringify(page?.bodyJson).includes(copy.instance.id));
+  assert.ok(JSON.stringify(page?.bodyJson).includes(copy.instance.id), "The page must place the independent copy");
 });
 
 test("separating one HTML block retains authored attributes and leaves its sibling linked", async t => {
@@ -1711,8 +1711,8 @@ test("separating one HTML block retains authored attributes and leaves its sibli
   const response = await send(instance.id + "/separate", { hostEntryId, occurrence: 2, baseVersion: 1 });
   assert.equal(response.status, 200, await response.clone().text());
   const page = await deps.postRepo.findById({ workspaceId: deps.workspaceId, id: hostEntryId });
-  assert.ok(page?.bodyHtml);
-  assert.ok(page?.bodyHtml?.startsWith(marker));
+  assert.ok(page?.bodyHtml, "The HTML page must still have a body");
+  assert.ok(page?.bodyHtml?.startsWith(marker), "The first marker must stay untouched");
   const { scanEmbedMarkers } = await import("@jini-ai/cms/widgets/markers");
   const markers = scanEmbedMarkers({ html: page.bodyHtml }).markers;
   assert.deepEqual(markers.map(m => m.type), ["widget", "media"]);

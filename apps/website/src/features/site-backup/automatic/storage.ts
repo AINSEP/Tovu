@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import type { BlobStorePort } from "@jini-ai/cms/media";
 import type { DbOpsPort } from "@jini-ai/core/contracts/site/gated-mutations-ports";
 import type { KeyringPort } from "@jini-ai/core/contracts/vault";
-import type { SiteBackupSources } from "../site-backup/sources.js";
+import type { SiteBackupSources } from "../sources.js";
 import { siteMembers, temporary, verifyArchive, writeArchive } from "./archive.js";
 import { automaticBackups, type Storage } from "./schedule.js";
 

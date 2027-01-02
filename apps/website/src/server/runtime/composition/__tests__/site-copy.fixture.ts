@@ -27,7 +27,7 @@ export async function fixture(t: test.TestContext) {
   const first = await upload("local");
   const ready = await backend.completeOwner({ principalId: "local", importId: first.importId, adminPassword: OWNER_PASSWORD });
   const dir = workspace.registry({}).list({}).find(row => row.id === ready.newSiteId)?.path;
-  assert.ok(dir);
+  assert.ok(dir, "The fixture must have a site folder");
   let store: { close(): Promise<void> } | undefined;
   t.after(async () => { await store?.close(); });
   const dbPath = resolveSiteDatabasePaths({ dir }, { workspace }).contentDbPath;

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { ToolInputError } from "@jini-ai/core";
 import type { SiteUpdatePlan } from "@jini-ai/devops/deploy";
-import { maintenanceState } from "../maintenance/state.js";
+import { maintenanceState } from "#src/platform/db/sqlite/maintenance-state";
 import type { ApprovedHandoffPorts } from "./approved-handoff.js";
 
 export interface HostedPlan extends SiteUpdatePlan {
@@ -35,7 +35,7 @@ const busy = () => new ToolInputError({ message: "An update is already running o
 const manual = "The deployment could not be verified. Check the host before trying again.";
 const restore = "The new build did not pass its health check. Data may have changed. Approve a separate restore in Recovery before reverting. Restoring discards newer changes.";
 
-export function hostedSupervisor(root: string, provider: HostedProvider, now = Date.now) {
+export function hostedSupervisor(root: string, provider: HostedProvider, now = Date.now, reportError?: (error: unknown) => void) {
   const state = maintenanceState<Attempt>(root, "update");
   function begin(plan: HostedPlan) {
     return state.change(old => {
@@ -55,7 +55,10 @@ export function hostedSupervisor(root: string, provider: HostedProvider, now = D
       ? move(old, "reverting", "Checking the previous build after the update failed.")
       : move(old, "checking", "Waiting for the new build to answer its health check.");
     // Commit the intent before the network call. A lost response may still mean the host accepted it.
-    const accepted = await provider.deploy(rollback ? old.plan.previous : old.plan.revision).catch(() => undefined);
+    const accepted = await provider.deploy(rollback ? old.plan.previous : old.plan.revision).catch((error: unknown) => {
+      reportError?.(error);
+      return undefined;
+    });
     if (accepted === false) move(next, rollback ? "inspect" : "failed", rollback ? manual : "The host refused the deployment. No replacement started.");
   }
   async function tick() {
@@ -81,9 +84,18 @@ export function hostedSupervisor(root: string, provider: HostedProvider, now = D
   }
   async function verify(job: Attempt) {
     const back = job.phase === "reverting";
-    if (await provider.healthy(back ? job.plan.previous : job.plan.revision).catch(() => false)) {
+    // A restarting host refuses connections for a while. Report the last refusal once, at the deadline.
+    let refusal: { error: unknown } | undefined;
+    const healthy = await provider.healthy(back ? job.plan.previous : job.plan.revision).catch((error: unknown) => {
+      refusal = { error };
+      return false;
+    });
+    if (healthy) {
       move(job, back ? "rolled-back" : "updated", back ? "The update failed. The previous build is healthy again." : "The new build passed its health check.");
-    } else if (now() >= job.deadline) await failHealth(job, back);
+    } else if (now() >= job.deadline) {
+      if (refusal) reportError?.(refusal.error);
+      await failHealth(job, back);
+    }
   }
   async function failHealth(job: Attempt, back: boolean) {
     if (back) move(job, "inspect", manual);

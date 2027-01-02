@@ -21,7 +21,7 @@ export interface HostedInputs {
 /** Only the owner-confirmed tool invokes this preparation. The serving process consumes the durable queue. */
 export function hostedRuntime(input: HostedInputs) {
   const { check, provider, lock } = input;
-  const supervisor = hostedSupervisor(input.root, provider);
+  const supervisor = hostedSupervisor(input.root, provider, Date.now, input.reportError);
   const site = {
     checkForUpdate: ({ runningVersion }: { runningVersion: string }, options = {}) =>
       checkForUpdateFromFeed({ runningVersion, feed: check.feed }, { ...options, ids: check.ids }),

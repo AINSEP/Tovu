@@ -23,7 +23,7 @@ test("legacy manifests have no copy identity, damaged declarations are refused",
   const { importFixture } = await import("#src/features/site-backup/__tests__/import.fixture");
   const { plan } = await importFixture(t);
   const files = new Map(plan.bufferedFiles?.map(file => [file.path, file.content]));
-  assert.ok(plan.database);
+  assert.ok(plan.database, "The plan must include the database");
   files.set("content.db", plan.database.bytes);
   const legacy = fixtureManifest({ plan, files });
   const parse = (value: string) => parseArchiveManifest({ bytes: Buffer.from(value), schema: plan.schema });

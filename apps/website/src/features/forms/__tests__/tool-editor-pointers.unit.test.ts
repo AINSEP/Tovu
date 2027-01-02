@@ -39,7 +39,7 @@ test("assistant create and update return the routed notification settings", asyn
   }, { deriveDuplicateName });
   const call = async (id: string, input: unknown) => {
     const tool = tools.find(t => t.descriptor.id === id);
-    assert.ok(tool);
+    assert.ok(tool, "The form tool must be registered");
     return await tool.handler({ executionId: "exec", principal: { id: "owner" }, run: { id: "run" },
       input, signal: new AbortController().signal }) as { definition: { id: string; version: number; notify: unknown } };
   };

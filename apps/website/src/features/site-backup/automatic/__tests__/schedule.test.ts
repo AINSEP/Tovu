@@ -57,7 +57,7 @@ test("retry the same copy across restarts with a single notice", async t => {
   storage.replicate = async () => { throw new Error("private"); };
   await service.tick();
   const notice = service.status().notice;
-  assert.ok(notice);
+  assert.ok(notice, "A failed backup must leave a notice");
   assert.doesNotMatch(JSON.stringify(notice), /private/);
   service.acknowledge(notice.id);
   advance(300000);
@@ -97,7 +97,7 @@ test("failure survives an unattended retry and can be acknowledged once", async 
   storage.capture = async () => { throw new Error("disk full"); };
   await service.tick();
   const first = service.status().notice;
-  assert.ok(first);
+  assert.ok(first, "A failed backup must leave a notice");
   storage.capture = async () => {};
   advance(300000);
   await open().tick();
@@ -120,9 +120,9 @@ test("capture failures report the original error on each attempt and persist onl
   time += 300000;
   await service.tick();
   assert.deepEqual(failures, [disk, disk]);
-  assert.ok(failures.every(error => error === disk));
+  assert.ok(failures.every(error => error === disk), "Every report must carry the original disk error");
   const notice = open().status().notice;
-  assert.ok(notice);
+  assert.ok(notice, "A failed backup must leave a notice");
   assert.match(notice.message, /disk/i);
   assert.doesNotMatch(notice.message, /private/);
 });
@@ -143,7 +143,7 @@ test("verification reports missing, unauthenticated and corrupt copies separatel
     assert.equal(result.state, "invalid");
     assert.deepEqual(failures.splice(0), [error]);
     const reason = service.status().verified?.reason;
-    assert.ok(reason);
+    assert.ok(reason, "A failed check must explain itself");
     assert.match(reason, pattern);
     assert.doesNotMatch(JSON.stringify(result), /private/);
   }

@@ -203,7 +203,7 @@ test("the static download renders linked block content on a published post", asy
   const deps = site();
   const { workspaceId } = deps;
   const post = await deps.postRepo.findBySlug({ workspaceId, slug: "how-themes-work" });
-  assert.ok(post);
+  assert.ok(post, "The seeded post must exist before it is edited");
   const { instance } = await saveBlock(buildWidgetsDeps({ ...deps, authorize: async () => ({ allowed: true, reason: "fixture" }) }),
     { workspaceId, actor: { principalId: "owner", kind: "user" } }, "Hours", "<h2>Block details</h2><button>Check hours</button>");
   await deps.postRepo.save({ ...post, bodyJson: { type: "doc", content: [
@@ -211,8 +211,8 @@ test("the static download renders linked block content on a published post", asy
   ] }, version: post.version + 1 });
   const copy = await captureStaticSite({ render: input => exportSite({ ...input, routeDeps: deps, includeThemePreviews: false }),
     context: async () => ({ name: "Site", slug: "site", theme: "none" }), now: () => new Date("2026-10-31T00:00:00Z") }, {});
-  assert.ok(!("reason" in copy));
+  assert.ok(!("reason" in copy), "The static copy must not be refused");
   const html = staticDownloadLayout({ copy }).find(file => file.path === "sites/none/how-themes-work/index.html")?.content.toString();
-  assert.ok(html);
-  assert.ok(html.includes("<h2>Block details</h2><button>Check hours</button>"));
+  assert.ok(html, "The exported page must be in the copy");
+  assert.ok(html.includes("<h2>Block details</h2><button>Check hours</button>"), "The exported page must contain the reusable block");
 });

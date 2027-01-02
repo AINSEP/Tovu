@@ -4,7 +4,6 @@ import { join } from "node:path";
 import { copyFile, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { pathToFileURL } from "node:url";
-import Database from "better-sqlite3";
 import type { HttpClientPort } from "@jini-ai/core/primitives";
 import { runDeploy } from "@jini-ai/devops/deploy";
 import { bindDeployOpsRuntime } from "#src/features/deployments/deploy-ops/run-ops";
@@ -14,7 +13,7 @@ import type { SiteUpdateCheckRuntime, SiteUpdateLockPort } from "#src/features/s
 import type { RouteDeps } from "#src/server/routes/types";
 import { processBuildCommit, readBuildCommit } from "../build-release.js";
 import { createHttpJsonGetter } from "./site-update-binding.js";
-import { sqliteKernel } from "#src/platform/db/kernel/drivers/sqlite";
+import { openNativeSqlite, sqliteKernel } from "#src/platform/db/kernel/drivers/sqlite";
 import { openSqliteContentConnection } from "#src/platform/db/sqlite/content-db";
 
 type Get = ReturnType<typeof createHttpJsonGetter>;
@@ -66,7 +65,7 @@ const rehearse: HostedInputs["rehearse"] = async (plan, artifactRef) => {
     },
     runCandidateMigrations: async ({ databasePath, candidate }) => {
       if (candidate.release) await migrateCopy(candidate.release, databasePath);
-      const db = new Database(databasePath, { readonly: true });
+      const db = openNativeSqlite(databasePath, { readonly: true });
       try {
         return db.pragma("integrity_check", { simple: true }) === "ok" ? { status: "ok" } : { status: "blocked", reason: "The database copy failed verification." };
       } finally { db.close(); }

@@ -68,6 +68,21 @@ export function recipients(notify: RoutedNotify, data: Record<string, unknown>) 
 
 type Ports = Pick<RegisterFormNotifySubscriberDeps, "bus" | "formDefinitionRepo" | "formSubmissionRepo">;
 
+type RoutedRead = { repo: FormDefinitionRepoPort; formSubmissionRepo: Ports["formSubmissionRepo"];
+  input: Parameters<FormDefinitionRepoPort["findById"]>[0]; id: string | undefined };
+
+/** The form as its notification sees it: the recipients this submission's answers select. */
+async function routedDefinition({ repo, formSubmissionRepo, input, id }: RoutedRead) {
+  if (!id) return repo.findById(input);
+  const definition = await repo.findById(input);
+  const notify: RoutedNotify | undefined = definition?.notify;
+  if (!definition || !notify?.enabled || !notify.routes?.length) return definition;
+  validateRoutes(definition);
+  const submission = await formSubmissionRepo.findById({ workspaceId: input.workspaceId, id });
+  if (!submission || submission.formDefinitionId !== definition.id || submission.validation) return null;
+  return { ...definition, notify: { ...notify, recipients: recipients(notify, submission.data) } };
+}
+
 // Only the source subscription needs the submission id. Keep concurrent events isolated and
 // leave the engine's per-recipient outbox jobs, retries and sender resolution untouched.
 export function notificationPorts({ bus, formDefinitionRepo: repo, formSubmissionRepo }: Ports): Ports {
@@ -85,16 +100,7 @@ export function notificationPorts({ bus, formDefinitionRepo: repo, formSubmissio
           : handler(event),
       }),
     },
-    formDefinitionRepo: routingRepo(repo, async input => {
-      const definition = await repo.findById(input);
-      const id = source.getStore();
-      const notify: RoutedNotify | undefined = definition?.notify;
-      if (!id || !definition || !notify?.enabled || !notify.routes?.length) return definition;
-      validateRoutes(definition);
-      const submission = await formSubmissionRepo.findById({ workspaceId: input.workspaceId, id });
-      if (!submission || submission.formDefinitionId !== definition.id || submission.validation) return null;
-      return { ...definition, notify: { ...notify, recipients: recipients(notify, submission.data) } };
-    }),
+    formDefinitionRepo: routingRepo(repo, input => routedDefinition({ repo, formSubmissionRepo, input, id: source.getStore() })),
   };
 }
 

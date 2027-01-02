@@ -13,7 +13,7 @@ import { createRouteDeps } from "../../app.js";
 import { installFirstPartyToolContributors } from "../../tool-catalog-manifest.js";
 import { registerUpdateCard, requestUpdateCard } from "#src/server/inbound/admin-http/routes/system/update-card";
 import { hostedRuntime } from "#src/features/site-update/hosted-runtime";
-import { temporary } from "#src/features/automatic-backup/archive";
+import { temporary } from "#src/features/site-backup/automatic/archive";
 import { setTimeout as delay } from "node:timers/promises";
 
 test("the admin executor parks the hosted update until the owner redeems its actual card", async t => {
@@ -50,7 +50,7 @@ test("the admin executor parks the hosted update until the owner redeems its act
     assert.equal((response as { state: string }).state, "approval");
     const html = (response as { surface: { payload: { resource: { resource: { text: string } } } } }).surface.payload.resource.resource.text;
     const match = html.match(/var PLAN = (.+);/);
-    assert.ok(match);
+    assert.ok(match, "The card must carry its plan");
     const params = JSON.parse(match[1]).confirm.params;
     const exchangeId = params[SURFACE_EXCHANGE_ID_PARAM];
     const deliver = (principalId: string) => surface.surfaceExchanges.deliver({ exchangeId, principalId, params }, { toolId: "site_update_apply" });
@@ -67,6 +67,6 @@ test("failed card requests report the cause alongside manual steps", async () =>
   const failure = new Error("executor unavailable");
   const errors: unknown[] = [];
   const result = await requestUpdateCard(async () => { throw failure; }, "owner", "2", error => errors.push(error));
-  assert.ok("steps" in result && result.steps);
+  assert.ok("steps" in result && result.steps, "A failed card request must give manual steps");
   assert.deepEqual(errors, [failure]);
 });

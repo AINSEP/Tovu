@@ -1,4 +1,4 @@
-import { backupService } from "#src/features/automatic-backup/storage";
+import { backupService } from "#src/features/site-backup/automatic/storage";
 import { scheduleMaintenance } from "#src/features/maintenance/schedule";
 import { DISPOSABLE_RETENTION } from "@tovu/contracts/disposable-retention";
 import { disposableFilesSweep } from "./retention-policies/disposable-files.js";

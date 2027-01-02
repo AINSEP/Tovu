@@ -88,7 +88,7 @@ async function checkArchiveMembers(archive: Buffer) {
     else archivedPackage.set(file.entryPath.slice(archivePackageRoot.length + 1), bytes);
   }
   assert.deepEqual(archivedPackage, packageFiles, "A exports every required package byte");
-  assert.ok(archivedDatabase);
+  assert.ok(archivedDatabase, "The archive must contain the database");
   return archivedDatabase;
 }
 

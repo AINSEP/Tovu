@@ -6,7 +6,7 @@ import fs from "node:fs/promises";
 import { syncBuiltinESMExports } from "node:module";
 import { mkdir, stat, writeFile, readFile, readdir } from "node:fs/promises";
 import Database from "better-sqlite3";
-import { resolveAgentPluginLayout } from "../../agent-plugins/layout.js";
+import { resolveAgentPluginLayout } from "../../../agent-plugins/layout.js";
 import { backupService } from "../storage.js";
 import { temporary, verifyArchive } from "../archive.js";
 
@@ -40,7 +40,7 @@ test("real file plan and snapshot stream to recoverable encrypted object parts",
       },
       blobStore: {
         putIfAbsent: async ({ bytes: part, sha256 }: { bytes: Buffer; sha256: string }) => {
-          assert.ok(part.length <= 4 * 1024 * 1024);
+          assert.ok(part.length <= 4 * 1024 * 1024, "No uploaded part may exceed the chunk size");
           objects.set(sha256, part);
           return { storageKey: sha256, written: true };
         },
@@ -48,7 +48,7 @@ test("real file plan and snapshot stream to recoverable encrypted object parts",
         remove: async ({ storageKey }: { storageKey: string }) => objects.delete(storageKey),
       },
     } as unknown as Parameters<typeof backupService>[0]);
-    assert.ok(service);
+    assert.ok(service, "Backups must be available for this site");
     const rule = { frequency: "daily", hourly: 1, daily: 0, monthly: 0, secondCopy: true } as const;
     service.configure(rule);
     await service.tick();
@@ -58,16 +58,16 @@ test("real file plan and snapshot stream to recoverable encrypted object parts",
     assert.match(service.status().verified?.reason ?? "", /key/i);
     activeKey = key;
     const latest = service.status().latest;
-    assert.ok(latest);
+    assert.ok(latest, "The finished copy must be listed");
     const { id, remoteIndex } = latest;
-    assert.ok(remoteIndex);
+    assert.ok(remoteIndex, "The second copy must name its index");
     function object(key: string) {
       const value = objects.get(key);
-      assert.ok(value);
+      assert.ok(value, "Every key in the index must resolve to an object");
       return value;
     }
     const index = JSON.parse(object(remoteIndex).toString()) as { parts: string[] };
-    assert.ok(index.parts.length >= 2);
+    assert.ok(index.parts.length >= 2, "The archive must span several parts");
     const size = (await stat(join(siteDir, ".maintenance", "automatic", id + ".backup"))).size;
     assert.ok(size < bytes.length + 4096, "object storage media is excluded");
     const restored = join(siteDir, "remote");
@@ -101,7 +101,7 @@ test("low space stops before a database snapshot is requested", async t => {
         captureRestorePoint: async () => { captures++; throw new Error("unexpected capture"); },
       },
     } as unknown as Parameters<typeof backupService>[0]);
-    assert.ok(service);
+    assert.ok(service, "Backups must be available for this site");
     service.configure({ frequency: "daily", hourly: 1, daily: 0, monthly: 0, secondCopy: false });
     await service.tick();
     assert.equal(captures, 0);

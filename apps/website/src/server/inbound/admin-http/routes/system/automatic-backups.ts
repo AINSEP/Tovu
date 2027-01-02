@@ -1,8 +1,8 @@
 import { defineJsonRoute, ok, err, type RouteErrorPorts } from "@jini-ai/core/contracts/server";
 import { PUSH_PERMISSION } from "@jini-ai/devops/backup/site/backup-service";
 import type { Express } from "express";
-import { policy } from "#src/features/automatic-backup/schedule";
-import { backupService } from "#src/features/automatic-backup/storage";
+import { policy } from "#src/features/site-backup/automatic/schedule";
+import { backupService } from "#src/features/site-backup/automatic/storage";
 import type { RouteDeps } from "#src/server/routes/types";
 import { mountAdminJsonRoute } from "../../admin-json-route-ports.js";
 import type { OperatorPrincipalRecord } from "../../dev-auth.js";

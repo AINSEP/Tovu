@@ -92,6 +92,13 @@ export async function separateBlock(deps: EmbedServiceDeps & WidgetWriteServiceD
   return { ...copy, entryVersion: result.entry.version, placementId: input.placementId };
 }
 
+async function currentPageHtml(deps: Pick<WidgetsRouteDeps, "postRepo">, { workspaceId, hostEntryId, baseVersion }: Pick<Separate, "workspaceId" | "hostEntryId" | "baseVersion">) {
+  const page = await deps.postRepo.findById({ workspaceId, id: hostEntryId });
+  if (page?.bodyFormat !== "html" || !page.bodyHtml || page.deletedAt) invalid("Choose an HTML page.");
+  if (page.version !== baseVersion) throw new WidgetVersionConflictError({ message: "Reload the page before separating this block.", currentVersion: page.version });
+  return page.bodyHtml;
+}
+
 // A standalone media marker keeps local media links live without retaining a widget reference.
 // Source offsets let the rest of the authored page survive byte for byte.
 export async function separateHtmlBlock(deps: Pick<WidgetsRouteDeps, "entryRepo" | "postRepo" | "authorize">,
@@ -99,10 +106,7 @@ export async function separateHtmlBlock(deps: Pick<WidgetsRouteDeps, "entryRepo"
   const { workspaceId, actor, widgetInstanceId, occurrence } = input;
   const { instance } = await getWidgetInstance({ deps, input: { workspaceId, actor, widgetInstanceId } });
   if (instance.id !== widgetInstanceId || !instance.slug.startsWith(BLOCK_PREFIX)) invalid("Choose a reusable block.");
-  const page = await deps.postRepo.findById({ workspaceId, id: input.hostEntryId });
-  if (page?.bodyFormat !== "html" || !page.bodyHtml || page.deletedAt) invalid("Choose an HTML page.");
-  if (page.version !== input.baseVersion) throw new WidgetVersionConflictError({ message: "Reload the page before separating this block.", currentVersion: page.version });
-  const html = page.bodyHtml;
+  const html = await currentPageHtml(deps, input);
   const marker = scanEmbedMarkers({ html }).markers.find(row => row.occurrence === occurrence);
   if (marker?.type !== "widget" || marker.id !== instance.id) invalid("Choose the block marker by id and occurrence.");
   const config = { ...instance.config, ...marker.config.content as JsonObject };

@@ -75,7 +75,7 @@ test("the same rule controls visibility and delivery without putting recipients 
   const forms = await resolver.resolveMany([{ id: "contact", widgetType: "contact-form", config: { formDefinitionId: "f" } }],
     { workspaceId: "w", preview: false });
   const result = forms.get("contact");
-  assert.ok(result?.ok);
+  assert.ok(result?.ok, "The submission must be accepted");
   assert.doesNotMatch(JSON.stringify(result.ir), /@example\.org/i);
   const html = renderWidgetIr(result.ir);
   assert.match(html, /name="topic"/);

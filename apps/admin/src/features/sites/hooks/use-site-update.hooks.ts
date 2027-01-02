@@ -92,7 +92,8 @@ async function readChanged({ port }: Context, runId: string): Promise<{ changed:
   try {
     const run = await port.readRun({ runId });
     return { changed: run.report?.rows.filter((row) => row.writes).length ?? null, finished: run.phase === "applied" };
-  } catch {
+  } catch (error) {
+    console.error("The finished update's report could not be read", error);
     return { changed: null, finished: true };
   }
 }
