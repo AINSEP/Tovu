@@ -1,4 +1,4 @@
-import { ensureSharedSiteId } from "#src/platform/site-dir/shared-site-id";
+import { ensureSharedSiteId } from "#src/platform/site-dir/index";
 import { prepareShareContent as prepare, type SharePreparationPorts } from "@jini-ai/devops/backup/site/share-preparation";
 import type { BlobStorePort, ImageTransformerPort } from "@jini-ai/cms/media";
 import { runtimeSchemaVersion } from "#src/platform/site-dir/index";

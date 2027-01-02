@@ -2,11 +2,21 @@ import { createReadStream, statSync } from "node:fs";
 import { mkdir, rename, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
-import type { RouteDeps } from "#src/server/routes/types";
+import type { BlobStorePort } from "@jini-ai/cms/media";
+import type { DbOpsPort } from "@jini-ai/core/contracts/site/gated-mutations-ports";
+import type { KeyringPort } from "@jini-ai/core/contracts/vault";
+import type { SiteBackupSources } from "../site-backup/sources.js";
 import { siteMembers, temporary, verifyArchive, writeArchive } from "./archive.js";
 import { automaticBackups, type Storage } from "./schedule.js";
 
-type Deps = Pick<RouteDeps, "siteBackupSources" | "siteStoragePaths" | "dbOps" | "blobStore" | "siteAssistantSecretKeyring" | "workspaceId">;
+type Deps = {
+  siteBackupSources?: SiteBackupSources;
+  siteStoragePaths: { readonly contentDbPath: string };
+  dbOps: DbOpsPort;
+  blobStore: BlobStorePort;
+  siteAssistantSecretKeyring: Pick<KeyringPort, "derive">;
+  workspaceId: string;
+};
 const digest = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 
 async function upload(deps: Deps, bytes: Uint8Array) {

@@ -5,9 +5,7 @@ import { createNodeAtomicFilesystem, writeFileAtomic } from "@jini-ai/platform/f
 import { randomUUID } from "node:crypto";
 import { realpathSync } from "node:fs";
 import { join } from "node:path";
-import { existingCopyId } from "#src/platform/site-dir/shared-site-id";
-import { candidateSiteDirs, readSiteCandidate } from "#src/platform/site-dir/site-registry";
-import type { SitesWorkspace } from "#src/platform/site-dir/sites-home";
+import { candidateSiteDirs, existingCopyId, readSiteCandidate, type SitesWorkspace } from "#src/platform/site-dir/index";
 
 export interface CopyMatch {
   siteId: string;
