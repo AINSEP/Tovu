@@ -1,3 +1,4 @@
+import { ensureSharedSiteId } from "#src/platform/site-dir/shared-site-id";
 import { prepareShareContent as prepare, type SharePreparationPorts } from "@jini-ai/devops/backup/site/share-preparation";
 import type { BlobStorePort, ImageTransformerPort } from "@jini-ai/cms/media";
 import { runtimeSchemaVersion } from "#src/platform/site-dir/index";
@@ -21,6 +22,7 @@ const SHARE_INCLUDE: SiteBackupInclude = { database: true, media: true, themes: 
  * @complexity O(site entries + snapshot + referenced blob bytes), bounded by archive caps.
  */
 export async function prepareShareContent(required: SharePreparationPorts<SiteBackupSources, ShareDatabaseProjection, Pick<BlobStorePort, "get" | "sizeOf">, ImageTransformerPort>, optional: { signal?: AbortSignal; packageThemesRoot?: string } = {}): Promise<SiteSharePlanContent> {
+  await ensureSharedSiteId(required.sources.siteDir);
   const deps = { include: SHARE_INCLUDE, steps: shareSteps, checkShareLimits, prepareExtensions: prepareArchiveExtensions, bufferArchiveMedia, runtimeSchema: runtimeSchemaVersion };
   return { ...await prepare({ ...required, deps }, optional), tovuVersion: required.sources.tovuVersion };
 }

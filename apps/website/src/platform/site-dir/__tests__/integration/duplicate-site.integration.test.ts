@@ -84,6 +84,9 @@ test("a duplicate carries content, uploads, and themes, but never chat history, 
 
     // Fresh identity — the one field that must NEVER be copied.
     assert.notEqual(result.siteId, source.siteId, "duplicateSite must mint a NEW siteId");
+    const readShared = (dir: string) => JSON.parse(fs.readFileSync(path.join(dir, ".site-meta.json"), "utf8")).sharedSiteId;
+    assert.ok(readShared(source.dir));
+    assert.notEqual(readShared(result.dir), readShared(source.dir));
     assert.match(result.siteId, /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
     assert.equal(result.dir, targetDir);
 

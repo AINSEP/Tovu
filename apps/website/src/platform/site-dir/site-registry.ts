@@ -112,7 +112,7 @@ export function listSites(optional: ListSitesOptional = {}): SiteListEntry[] {
 /** Catalog rows first, then every immediate subdirectory of each discovery root (unvalidated).
  * @complexity O(r + n): r catalog rows plus n entries across the roots.
  */
-function candidateSiteDirs({ workspace }: { workspace: Pick<SitesWorkspace, "registry" | "roots"> }): Set<string> {
+export function candidateSiteDirs({ workspace }: { workspace: Pick<SitesWorkspace, "registry" | "roots"> }): Set<string> {
   const known = new Set(workspace.registry({}).list({}).map((entry) => entry.path));
   for (const root of workspace.roots({})) {
     for (const entry of readRootEntries({ root })) if (entry.isDirectory()) known.add(path.join(root, entry.name));
@@ -129,7 +129,7 @@ function readRootEntries({ root }: { root: string }): fs.Dirent[] {
   }
 }
 
-function readSiteCandidate({ dir }: { dir: string }): ReturnType<typeof readSiteDir> | undefined {
+export function readSiteCandidate({ dir }: { dir: string }): ReturnType<typeof readSiteDir> | undefined {
   // Not a valid site (missing/corrupt config.json or .site-meta.json) — skip it rather than
   // fail the whole listing over one stray or half-written directory (see listSites's doc).
   return orFallbackSync({ work: () => readSiteDir({ dir }), fallback: undefined, step: "Read site discovery candidate" });
