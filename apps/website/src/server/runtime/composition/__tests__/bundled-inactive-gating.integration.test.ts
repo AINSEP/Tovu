@@ -14,6 +14,12 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test, { after, before } from "node:test";
 
+import { createSurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
+import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
+import { createRandomUuidGenerator, createSystemClock } from "@jini-ai/platform/system";
+import { askAgentPluginChoice } from "#src/assistant/ask-choice-tool";
+import { createAutomaticPluginRuns } from "#src/features/agent-plugins/automatic-agent-plugins";
+import { createRouteDeps } from "#src/server/runtime/composition/app";
 import { currentToolIdFor } from "#src/assistant/content-read-tool";
 import { realToolCatalog } from "#src/assistant/__tests__/real-tool-catalog.fixture";
 import { TOVU_CAPABILITY_CARDS, resolveSiteGuideEngine } from "#src/server/runtime/composition/site-guide";
@@ -244,6 +250,10 @@ test("every core, public and bundled guide tool pointer resolves to a currently 
   await withSeededWorkspace(async () => {
     const { registry } = await realToolCatalog();
     await registerInstalledAgentPluginTools({ registry, ctx: { withExtensionApprovalPolicy, workspaceId: WORKSPACE_ID, agentPluginLayout: resolveAgentPluginLayout({ siteDir: process.env.TOVU_AGENT_PLUGINS_DIR ?? resolveSiteRoot() }) } });
+    // The composition root adds the guidance loader beside the catalog, so guides may point to it.
+    registry.register(createAutomaticPluginRuns({ askAgentPluginChoice, deps: createRouteDeps(), surfaces: {
+      surfaceExchanges: createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" }),
+    } }).loadRegistration);
     const ids = new Set(registry.list({}).map(tool => tool.id));
     const parsed = resolveSiteGuideEngine({}).parseGuideTopics({ raw: await readFile(path.join(bundle.root, "how-tovu-works", "tovu-site-guide.json"), "utf8") });
     if (!parsed.ok) throw new Error(parsed.reason);

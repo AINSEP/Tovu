@@ -425,6 +425,7 @@ test("daemon dev mode passes bypass in the executor's options bag", async () => 
   // The daemon's own function delegates to the shared resolver (hardwiring audit #5); evaluate its
   // real body against that real resolver with an empty env, i.e. local mode.
   const { resolveAgentPermissionMode } = await import("#src/contracts/core/agent-permission-mode");
+  const { PLAYBOOK_POINTER } = await import("#src/assistant/playbook");
   const { assistantCliPermissions } = await import("@tovu/contracts/assistant-native-fallbacks");
   const { resolveNativeToolPolicy } = await import("@jini-ai/agent-runtime/native-tool-policy");
   const { getAgentDef } = await import("@jini-ai/agent-runtime");
@@ -453,7 +454,7 @@ test("daemon dev mode passes bypass in the executor's options bag", async () => 
   };
   const runSettingFields = evaluateDaemonExpression<(ports: unknown) => Record<string, unknown>>(daemonFunction("runSettingFields"), { ASSISTANT_SETTING_SOURCES: [] });
   const captured = evaluateDaemonExpression<Promise<{ required: Record<string, unknown>; optional: Record<string, unknown> }>>(runCall, {
-    ...launchPorts, ports: launchPorts, runSettingFields, argvPromptVariants: undefined,
+    ...launchPorts, ports: launchPorts, runSettingFields, argvPromptVariants: undefined, PLAYBOOK_POINTER,
   });
   const { required, optional } = await captured;
   assert.equal(Object.hasOwn(required, "permissionMode"), false);
