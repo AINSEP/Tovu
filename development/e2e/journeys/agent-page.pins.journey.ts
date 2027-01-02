@@ -329,12 +329,22 @@ function registerPageControlLevels({ STATIC_SITE_TAB_PATH, CREDENTIALS_SECTION_H
       el.dispatchEvent(new Event("change", { bubbles: true }));
     }, driverWriteValue);
 
+    // The DOM attribute changed immediately —
     await expect(owner).toHaveValue(driverWriteValue);
+    // — but the decisive check is whether REACT's own state changed, not just the DOM. Give React a
+    // frame to re-render (mirrors the driver's own `settle()`, two animation frames), then check a
+    // state-DERIVED side effect: `publishCredentialRowReadyToSave` gates Save on a non-blank token,
+    // which is real React state (`row.token`), not the raw input's own value. If the prototype-setter
+    // write only touched the DOM and React never saw it, `row.token` stays "" and Save stays
+    // disabled regardless of what `.value` shows.
+    // The token field is no longer exposed to the page driver, so the owner field is the one written here:
     // A sibling field change forces a controlled render. A DOM-only owner write reverts here.
     // Only Playwright fills the private field with synthetic text. Never submit the credential.
     await tokenField.fill("fixture-only");
     await expect(saveButton).toBeEnabled();
     await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    // And the value must still be what was written — not reverted by a stale-render fight, and not
+    // silently cleared.
     await expect(owner).toHaveValue(driverWriteValue);
     await tokenField.fill("");
     await expect(saveButton).toBeDisabled();

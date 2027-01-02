@@ -36,6 +36,7 @@ function savedPostPreviewUrl(page: Page, post: Awaited<ReturnType<typeof createD
   return preview.href;
 }
 
+/** Wait for the real live-site navigation, not the iframe's initial about:blank document. */
 /** Saved previews use the authenticated theme renderer so consent stays out of the opaque
  * sandbox. Verify both the exact frame navigation and the independently served public slug. */
 async function savedPostFrame(page: Page, post: Awaited<ReturnType<typeof createDraft>>): Promise<Frame> {

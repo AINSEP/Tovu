@@ -56,9 +56,18 @@ test.describe("Bug pin: byok-azure-path", () => {
  * pins the good (discovery) behavior; block 2 pins the asymmetry and the opaque failure text,
  * flagged explicitly as a gap worth knowing about, NOT fixed here.
  *
- * Azure starts with a blank endpoint, so it exercises the entire edit. Check the request
- * count before and after Enter to catch both premature discovery and a missing final request.
- * The discovery-count test intercepts the endpoint and checks the complete submitted URL.
+ * **A separate, generic bug this file's Azure scenario happens to make maximally visible**:
+ * `ExecutionTab`'s model-discovery `useEffect` re-fires on every `config.byok.baseUrl`
+ * change with no debounce (`ExecutionTab.tsx`'s dep array includes `config.byok.baseUrl`
+ * directly). Every OTHER preset ships a pre-filled default `baseUrl`, so an operator rarely
+ * types one from scratch; Azure's preset baseUrl is `''` (`DEFAULT_PROVIDER_PRESETS`'s
+ * `azure-openai` entry), which FORCES the operator to type the whole endpoint by hand,
+ * firing one `/assistant/execution/models` POST per keystroke — measured live at 30+ requests
+ * typing a 38-character URL. Harmless for Azure specifically (the request never leaves this
+ * server — see above), but the same effect fires for every other protocol too, where a typed
+ * `baseUrl` edit with an already-saved API key present WOULD spam the real provider on every
+ * keystroke. That's a real, separately-reportable finding beyond this file's Azure scope;
+ * `describe` block 4 asserts settled discovery once per edit as an expected failure until fixed.
  *
  * Runs against this file's own hermetic two-server harness (`../playwright.admin.config.ts`),
  * never a shared dev server. One login per `test()` for the `request`-fixture blocks
@@ -66,6 +75,11 @@ test.describe("Bug pin: byok-azure-path", () => {
  * either file's header for why: the real `LOGIN_STRICT` rate limiter, untouched, is tripped
  * by this suite's OWN login volume, not by anything under test), one login per `test()` for
  * the page-driven blocks (the UI has no other way to authenticate).
+ */
+/* The endpoint field now commits on Enter, which settles the keystroke finding above.
+ * Azure starts with a blank endpoint, so it exercises the entire edit. Check the request
+ * count before and after Enter to catch both premature discovery and a missing final request.
+ * The discovery-count test intercepts the endpoint and checks the complete submitted URL.
  */
 
 const A2UI_LOGIN = { username: "admin", password: PIN_PASSWORD };
@@ -849,12 +863,17 @@ async function configureGoogleByokAgainstDeputy(page: Page, baseUrl: string): Pr
   // `label:has-text("API key") input` resolved to BOTH the key field and the model combobox and
   // failed Playwright's strict-mode check.
   //
-  // `.jini-byok-card input[aria-label="API key"]`, not `input[type="password"]`: the API key
+  // `.jini-byok-card .jini-field-input-row input`, not `input[type="password"]`: the API key
   // field's `type` toggles to `text` whenever the form's "Show"/"Hide" reveal button is clicked
   // (`ByokProviderForm.tsx`'s `revealKey` state) — a real attribute, but not a stable identity.
-  // Only the labelled API key in the provider card belongs to this Save key button.
+  // `.jini-field-input-row` is the structural wrapper only the API key field's row uses (Base URL
+  // and Model are plain `.jini-field` labels with no such wrapper), so it stays unique across the
+  // whole suite regardless of reveal state. Standardized across every `byok-*.spec.ts` file
+  // 2026-08-05.
   // The two LEDGER-owned fields first, and let their autosave fully settle before the key is typed.
   // The ordering is load-bearing — see the note below.
+  // Since the quick Connect field was added, only the labelled API key in the provider card belongs to
+  // this Save key button, so the locator is `.jini-byok-card input[aria-label="API key"]`.
   await page.locator('label:has-text("Base URL") input').fill(baseUrl);
   await setByokModel(page, "gemini-2.5-flash");
   await expect(page.locator(".settings-ui-save.is-saved")).toBeVisible({ timeout: 15_000 });
@@ -3076,6 +3095,9 @@ test.describe("model discovery settles committed Base URL edits", () => {
     // The field commits on Enter. No partial URL may trigger discovery.
     expect(modelsCallCount).toBe(afterSelect);
     await endpoint.press("Enter");
+    // First prove discovery reached the finished URL. A blocked probe or broken harness must fail
+    // normally; only the known over-eager request count is an expected failure.
+    // The count is now an ordinary expectation, because the field commits once.
     await expect.poll(() => lastBaseUrl, { timeout: 10_000 }).toBe(TYPED);
     expect(modelsCallCount - afterSelect).toBe(1);
   });
@@ -3093,12 +3115,18 @@ test.describe("the real operator path in the browser: exact messages shown, in o
 
     await page.getByRole("tab", { name: "Azure OpenAI" }).click();
 
+    // Immediate, because `config.byok.protocol` changing re-fires the discovery effect right
+    // away with whatever baseUrl the azure preset seeds — which is `''`. This is accurate
+    // (there genuinely is no baseUrl yet), not misleading, even though it appears before the
+    // operator has done anything.
     // Discovery needs a key before it can report the missing endpoint. Never save or test it.
     await page.locator('.jini-byok-card input[aria-label="API key"]').fill("fake-azure-key-NOT-REAL");
     await expect(page.locator(".jini-field-hint.is-error[role='status']")).toHaveText(
       "Could not load live models: baseUrl is required",
     );
 
+    // A single `.fill()` (not per-keystroke — that behavior is this file's own dedicated
+    // block below) settles the discovery effect on the real, azure-specific message.
     const endpoint = page.getByRole("textbox", { name: /^Base URL/ });
     await endpoint.fill("https://my-resource.openai.azure.com");
     await endpoint.press("Enter");

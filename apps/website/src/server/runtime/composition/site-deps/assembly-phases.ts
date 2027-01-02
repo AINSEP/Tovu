@@ -262,6 +262,9 @@ export function assembleRouteDepsPhase(
 
 
   // Self-hosted update tools: bound only when the operator opted in by environment (see site-update-binding.ts).
+  // Fence writes before capture so rollback cannot discard later acknowledged writes: in-process that is the shared
+  // operation lock; across processes it is the update supervisor's durable lease, which this tree does not have yet.
+  // The hosted update worker takes the same lock.
   const updateLock = createOperationUpdateLock({ lock: { acquireOperationLock, releaseOperationLock }, siteId: workspaceId, clock });
   const check = bindSiteUpdateRuntime({
     env: process.env, dbOps, ids: idGen, lock: updateLock, getJson: createHttpJsonGetter({ client: guardedOutboundHttpClient }),

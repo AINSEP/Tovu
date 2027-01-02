@@ -242,6 +242,7 @@ function registerMenuConflictTest() {
     await expect(page.locator(".jini-save-ok")).toBeVisible();
     await other.getByRole("button", { name: "Save" }).click();
 
+    // fb8962f41 moved the editor's save error into the top `.notice.error` alert banner.
     // fb8962f41 moved the editor's save error into the top `.jini-notice-error` alert banner.
     const error = other.locator(".jini-notice-error[role='alert']");
     await expect(error).toBeVisible();

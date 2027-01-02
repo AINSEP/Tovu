@@ -20,16 +20,19 @@ test.afterEach(async () => { await cleanup.cleanup({}); });
  *
  * Public, no-login submission is INTENDED (owner, 2026-10-04): a form on a public page must accept
  * strangers. So the stress cases here are the abuse ones: honeypot spam, the per-(IP, form) rate
- * limit, a spoofed X-Forwarded-For not resetting it, double submit, oversized and unknown
- * fields, markup in answers, and an anonymous caller never reading submissions back.
+ * limit (5 / 60 s, burst 0, `@jini-ai/cms/forms/site/rate-limit-profile`), a spoofed X-Forwarded-For not
+ * resetting it, double submit, oversized and unknown fields, markup in answers, and an anonymous
+ * caller never reading submissions back.
  *
- * Admission counts five attempts per source across forms. The pin fixture gives each test
- * an isolated site state and fresh counters. Keep the same source for all attempts in a test.
+ * Every test uses its OWN form, because the rate limiter keys on (source IP, form id) and every
+ * request in this suite comes from the same loopback IP.
  *
  * Public markup comes from `apps/website/src/features/forms/html-render.ts`; the submit route is
  * `server/inbound/public-http/routes/site/forms-submit.ts` (JSON for fetch callers, a 303 PRG for a
  * real `Accept: text/html` form post).
  */
+/* Admission now counts five attempts per source across forms. The pin fixture gives each test
+ * an isolated site state and fresh counters. Keep the same source for all attempts in a test. */
 interface FieldSpec {
   id: string;
   label: string;

@@ -46,6 +46,14 @@ function readPanelCaptures(): PanelDeclaration[] {
 
 
 
+// The lists were once read from source. These rules explain entries below that still come from packages or flags:
+/** Parse tab declarations without importing React or browser-only feature dependencies.
+ * Fail closed on unsupported syntax so source changes cannot silently remove captures. */
+// Screens that moved into @jini-ai/admin keep their tab ids in the package's built rules files.
+// 2667cbdfd gates Observability's Queries tab as `...(visible ? [{ id: "queries", … }] : [])`.
+// The journey owner on the default TanStack adapter sees it, so capture the whenTrue literals.
+// ea4f8967a moved Recovery's tabs into an inline SettingsDialogShell `tabs` array.
+
 // Register one independent test per deep link before Playwright shards the file.
 // Check the inventory against the rendered controls so a newly shipped tab fails visibly.
 const adminRequire = createRequire(new URL("../../../apps/admin/package.json", import.meta.url));

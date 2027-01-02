@@ -336,6 +336,8 @@ export function registerAdminSiteImportRoutes(
     originRefusalMessage: "Import owner setup failed: submit this form from the same signed-in Tovu site.",
     maxArchiveBytes: SHARE_LIMITS.maxArchiveBytes, uploadDeadlineMs, uploadIdleMs, setTimeout, clearTimeout,
     mount: ({ method, path, handle }) => {
+      // Copy updates require a staging backend, which this host does not provide.
+      // That was the host before copy updates; the second registration now mounts only their plan route.
       if (preview && path !== siteImportListRouteSpec.path + "/:importId/update") return;
       app[method](preview ? path + "/plan" : path, (req, res) => handle({
         workspaceId: () => String(req.params.workspaceId), principalId: () => getAuthedPrincipal(res).id,
