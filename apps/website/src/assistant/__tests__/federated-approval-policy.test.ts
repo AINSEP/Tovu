@@ -18,13 +18,20 @@ function fixture(tool: Partial<RemoteToolDescriptor>, confirmed=false) {
 test('declared publish, unpublish and deploy are gated even with an opaque tool name',async()=>{
   for(const description of ['Publishes a site.','Unpublishes a page.','Deploys the app.','Restores a backup over existing data.']) {
     const f=fixture({description,annotations:{readOnlyHint:false}});
-    await f.handler(ctx()); assert.equal(f.approvals.length,1,description);assert.equal(f.calls(),0);
+    const input = { site: 'garden', revision: 7 };
+    assert.deepEqual(await f.handler(ctx(input)), { cancelled: true });
+    assert.equal(f.approvals.length, 1, description);
+    assert.equal(f.approvals[0].description?.endsWith(description), true, description);
+    assert.deepEqual(f.approvals[0].arguments, { site: 'garden', revision: 7 });
+    assert.equal(f.calls(), 0);
   }
 });
 test('deletion declared by an opaque remote tool requires approval before execution', async () => {
   const f = fixture({ description: 'Deletes an item.' });
-  const result = await f.handler(ctx());
+  const result = await f.handler(ctx({ id: 'post-42' }));
   assert.deepEqual(result, { cancelled: true });
+  assert.equal(f.approvals[0].approvalClass, 'delete');
+  assert.deepEqual(f.approvals[0].arguments, { id: 'post-42' });
   assert.equal(f.approvals.length, 1);
   assert.equal(f.calls(), 0);
 });

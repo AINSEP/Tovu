@@ -150,18 +150,20 @@ test("restart recovery through the lazy history ledger persists the surviving da
 test("recovery probes the previous live daemon port and switches only after that process dies", async () => {
   let alive = true;
   let discovered = 0;
+  const cursors: Array<string | null> = [];
   const calls: string[] = [];
   const client = createHttpRunDaemonClient({ observability: createNoopObservabilityPort({}) }, {
     previousDaemon: async () => { discovered++; return { url: "http://127.0.0.1:4101", pid: 77 }; },
     isAlive: ({ pid }) => { assert.equal(pid, 77); return alive; },
     currentUrl: () => "http://127.0.0.1:4102",
-    fetch: async (url) => { calls.push(String(url)); return new Response(null, { status: String(url).includes(":4101/") ? 200 : 404 }); },
+    fetch: async (url, init) => { cursors.push(new Headers(init?.headers).get("Last-Event-ID")); calls.push(String(url)); return new Response(null, { status: String(url).includes(":4101/") ? 200 : 404 }); },
   });
   assert.equal(await client.runStatus({ runId: "run-old", principalId: "owner" }, {}), 200);
-  assert.equal((await client.openEvents({ runId: "run-old", principalId: "owner" }, {})).status, 200);
+  assert.equal((await client.openEvents({ runId: "run-old", principalId: "owner" }, { afterCursor: "event-12" })).status, 200);
   alive = false;
   assert.equal(await client.runStatus({ runId: "run-old", principalId: "owner" }, {}), 404);
   assert.equal(discovered, 1);
+  assert.deepEqual(cursors, [null, "event-12", null]);
   assert.deepEqual(calls, ["http://127.0.0.1:4101/api/runs/run-old", "http://127.0.0.1:4101/api/runs/run-old/events", "http://127.0.0.1:4102/api/runs/run-old"]);
 });
 

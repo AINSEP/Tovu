@@ -86,7 +86,9 @@ function seed(overrides: Partial<PostRecord> = {}): PostRecord {
 // ---------------------------------------------------------------------------
 
 test("deletePost stamps a trash marker and keeps the row (soft, not hard)", async () => {
-  const repo = new InMemoryPostRepo({}, { initialRows: [seed()] });
+  const article = seed({ bodyJson: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Keep this story" }] }] } });
+  const expected = structuredClone(article);
+  const repo = new InMemoryPostRepo({}, { initialRows: [article] });
 
   const { post } = await deletePost({ deps: { repo, clock, outbox: noopOutbox, remove: removeVia(repo) }, input: { workspaceId: WS, id: "post-1" } });
 
@@ -100,6 +102,12 @@ test("deletePost stamps a trash marker and keeps the row (soft, not hard)", asyn
   assert.ok(stillThere, "softDelete must never remove the row");
   assert.equal(stillThere.title, "Hello World", "every field survives, so a restore is lossless");
   assert.equal(stillThere.bodyJson && typeof stillThere.bodyJson, "object");
+  assert.deepEqual(stillThere, {
+    ...expected,
+    deletedAt: "2026-07-30T12:00:00.000Z",
+    updatedAt: "2026-07-30T12:00:00.000Z",
+    version: 4,
+  });
   assert.equal(isTrashed(stillThere), true);
 });
 
@@ -136,6 +144,10 @@ test("deletePost is kind-blind, exactly like updatePost — the kind guard belon
   const repo = new InMemoryPostRepo({}, { initialRows: [seed({ id: "pg1", kind: "page", slug: "about" })] });
   const { post } = await deletePost({ deps: { repo, clock, outbox: noopOutbox, remove: removeVia(repo) }, input: { workspaceId: WS, id: "pg1" } });
   assert.equal(post.kind, "page");
+  const stored = await repo.findById({ workspaceId: WS, id: "pg1" });
+  assert.equal(stored?.deletedAt, "2026-07-30T12:00:00.000Z");
+  assert.equal(stored?.slug, "about");
+  assert.deepEqual((await listAdminPages({ deps: { repo }, input: { workspaceId: WS } })).posts, []);
 });
 
 // ---------------------------------------------------------------------------

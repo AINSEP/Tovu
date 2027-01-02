@@ -59,7 +59,8 @@ test("site-import upload refusals: compressed body 400 and second concurrent upl
   assert.deepEqual(await answer(await post({ "content-encoding": "gzip" })), { status: 400, body: { code: "IMPORT_FAILED", message: "ZIP upload failed: send an uncompressed request body." } });
   const first = post(); await started;
   assert.deepEqual(await answer(await post()), { status: 409, body: { code: "BUSY", message: "Another ZIP upload is running." } });
-  release(); assert.equal((await first).status, 201);
+  release();
+  assert.deepEqual(await answer(await first), { status: 201, body: { uploadId: "u" } });
 });
 
 

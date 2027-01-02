@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
+import { packThemeFilesEntities } from "../../theme/publish-content.js";
 import test from "node:test";
 
 import { MAX_DOCUMENT_BYTES } from "@jini-ai/cms/media";
@@ -55,19 +56,18 @@ test("every file-backed publish-content contributor imports file-tree-policy", (
   }
 });
 
-test("THEME_FILE_TREE_ALLOWED_EXTENSIONS covers every extension used by the real static/tovu-theme theme", (t) => {
-  const themeDir = path.resolve(import.meta.dirname, "../../../../../../sites/tovu-dev/themes/static/tovu-theme");
-  let files: string[];
-  try {
-    files = listFilesRecursive(themeDir);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-    t.skip("local static/tovu-theme fixture is unavailable");
-    return;
-  }
+test("THEME_FILE_TREE_ALLOWED_EXTENSIONS covers every extension used by the real static/tovu-theme theme", async () => {
+  const themesDir = path.resolve(import.meta.dirname, "../../../../../../content/themes");
+  const themeDir = path.join(themesDir, "static/tovu-theme");
+  const files = listFilesRecursive(themeDir).map((file) => path.relative(themeDir, file).split(path.sep).join("/"));
+  const { entities, skipped } = await packThemeFilesEntities({ themesDir });
+  const theme = entities.find(({ id }) => id === "static/tovu-theme");
+  assert.ok(theme, JSON.stringify(skipped));
+  const packed = theme.state.files as Array<{ path: string }>;
+  assert.deepEqual(packed.map(({ path }) => path).sort(), files.sort());
   assert.ok(files.length > 0, "the local theme must contain files to check");
   for (const file of files) {
-    const ext = file.includes(".") ? file.slice(file.lastIndexOf(".") + 1).toLowerCase() : "";
+    const ext = path.basename(file) === "LICENSE" ? "txt" : file.includes(".") ? file.slice(file.lastIndexOf(".") + 1).toLowerCase() : "";
     assert.ok(
       THEME_FILE_TREE_ALLOWED_EXTENSIONS.includes(ext),
       `real theme file "${file}" has extension "${ext}", missing from the allow-list`

@@ -118,7 +118,11 @@ test("update-campaign: keeps the supplied document on PATCH and a later metadata
     assert.equal(capture.statusCode, 200);
     assert.deepEqual((capture.jsonBody as { data: CampaignRecord }).data.bodyJson, bodyJson);
   }
-  assert.deepEqual((await deps.newsletterCampaignRepo.findById({ workspaceId: WORKSPACE_ID, id: campaign.id }))?.bodyJson, bodyJson);
+  const stored = await deps.newsletterCampaignRepo.findById({ workspaceId: WORKSPACE_ID, id: campaign.id });
+  assert.deepEqual(stored?.bodyJson, bodyJson);
+  assert.equal(stored?.subject, "Changed subject");
+  const revisions = await deps.newsletterCampaignRepo.listRevisions({ workspaceId: WORKSPACE_ID, campaignId: campaign.id });
+  assert.deepEqual(revisions.map(({ state }) => state.subject).sort(), ["Changed subject", "Summer Newsletter"]);
 });
 
 test("update-campaign: mismatched workspaceId 404s", async (t) => {
@@ -222,7 +226,7 @@ test("update-campaign: unknown campaign id -> 404 NEWSLETTER_CAMPAIGN_NOT_FOUND"
   assert.equal((json as { code?: string }).code, "NEWSLETTER_CAMPAIGN_NOT_FOUND");
 });
 
-test("update-campaign: patches all six string fields; bodyJson is accepted for validation only (document storage is unsupported)", async (t) => {
+test("update-campaign: patches all six string fields and stores the submitted document", async (t) => {
   const { app, deps } = buildApp();
   const campaign = await seedCampaign(deps, { id: "full-patch-camp" });
   await deps.newsletterListRepo.save(makeList({ id: "list-2", slug: "second-list" }));
@@ -233,7 +237,7 @@ test("update-campaign: patches all six string fields; bodyJson is accepted for v
     fromEmail: "new-sender@example.com",
     replyTo: "new-reply@example.com",
     listId: "list-2",
-    bodyJson: { type: "doc", content: [] },
+    bodyJson: { type: "doc", content: [{ type: "text", text: "Autumn edition" }] },
   });
   assert.equal(status, 200, JSON.stringify(json));
   const body = json as { data: CampaignRecord };
@@ -243,6 +247,7 @@ test("update-campaign: patches all six string fields; bodyJson is accepted for v
   assert.equal(body.data.fromEmail, "new-sender@example.com");
   assert.equal(body.data.replyTo, "new-reply@example.com");
   assert.equal(body.data.listId, "list-2");
+  assert.deepEqual(body.data.bodyJson, { type: "doc", content: [{ type: "text", text: "Autumn edition" }] });
   const stored = await deps.newsletterCampaignRepo.findById({ workspaceId: WORKSPACE_ID, id: campaign.id });
   assert.deepEqual(stored, body.data);
 });
@@ -310,6 +315,10 @@ test("update-campaign: a matching expectedVersion succeeds and advances the vers
   assert.equal(status, 200, JSON.stringify(json));
   const body = json as { data: { subject: string; version: number } };
   assert.equal(body.data.subject, "Updated with a correct version");
+  const revisions = await deps.newsletterCampaignRepo.listRevisions({ workspaceId: WORKSPACE_ID, campaignId: campaign.id });
+  assert.deepEqual(revisions.map(({ actorId, state }) => ({ actorId, subject: state.subject, version: state.version })), [
+    { actorId: "test-principal", subject: "Updated with a correct version", version: campaign.version + 1 },
+  ]);
   assert.equal(body.data.version, campaign.version + 1);
 });
 
