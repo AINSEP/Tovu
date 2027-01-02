@@ -1,11 +1,11 @@
 import { createHash } from "node:crypto";
 import { ToolInputError } from "@jini-ai/core";
 import { createServerLogger } from "#src/platform/observability/server-logger";
-import { satisfies, validRange } from "semver";
+import { satisfies } from "semver";
+import type { ThemeRequirement } from "./theme-requirements.js";
 
 const logger = createServerLogger({ event: "theme.bundle" });
 
-export interface ThemeRequirement { id: string; range: string }
 type Candidate = { version: string; enabled: boolean; conflict?: string };
 type Package = { id: string; version: string; digest: string; conflict?: string; warning?: string };
 export type BundlePorts = {
@@ -15,25 +15,6 @@ export type BundlePorts = {
   enable: (id: string) => Promise<void>;
   restore: (id: string, version: string, added: boolean) => Promise<void>;
 };
-
-function isRange(range: unknown): range is string {
-  return typeof range === "string" && Boolean(range.trim()) && Boolean(validRange(range));
-}
-
-export function themeRequirements(value: unknown): { plugins?: ThemeRequirement[] } {
-  if (value === undefined) return {};
-  if (!Array.isArray(value)) throw new Error("plugins must be a list of plugin ids and version ranges.");
-  const seen = new Set<string>();
-  const plugins = value.map((item: unknown) => {
-    if (!item || typeof item !== "object" || !("id" in item) || !("range" in item)) throw new Error("Each plugin needs an id and range.");
-    const { id, range } = item;
-    if (typeof id !== "string" || !id.trim() || seen.has(id)) throw new Error("Give each plugin a unique id.");
-    if (!isRange(range)) throw new Error("Give each plugin a valid version range.");
-    seen.add(id);
-    return { id, range };
-  });
-  return { plugins };
-}
 
 type Step = ThemeRequirement & {
   action: "present" | "enable" | "install" | "missing" | "conflict";

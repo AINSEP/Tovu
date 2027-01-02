@@ -1,4 +1,4 @@
-import { themeRequirements } from "./theme-bundle.js";
+import { themeRequirements } from "./theme-requirements.js";
 import { isObject } from "@jini-ai/cms/public-http/http/site/render/value-readers";
 import type { DeclaredScript } from "@jini-ai/core/contracts/site/cookie-consent";
 import { validateScripts } from "@jini-ai/cookie-consent/policy";

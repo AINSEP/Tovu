@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { planBundle, runBundle, themeRequirements, type BundlePorts } from "../theme-bundle.js";
+import { planBundle, runBundle, type BundlePorts } from "../theme-bundle.js";
+import { themeRequirements } from "../theme-requirements.js";
 
 const theme = { id: "studio", version: "1.0.0", ...themeRequirements(["forms", "gallery"].map(id => ({ id, range: "^1" }))) };
 
