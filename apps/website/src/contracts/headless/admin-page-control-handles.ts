@@ -71,6 +71,9 @@ const DIRECT_CONTROLS: readonly (string | RegExp)[] = [
   'sites-import-archive-form', 'sites-import-file-remove', 'sites-import-file-choose', 'sites-import-link',
   'sites-import-live-form', 'sites-import-live-address', 'sites-import-live-desktop',
   'sites-import-open', 'sites-import-owner-form',
+  // Comparing two copies and picking a side write nothing. Applying and trashing are listed below.
+  'sites-import-update-copy', 'sites-import-make-new', 'sites-import-update-refresh',
+  /^sites-import-update-conflict-[a-z0-9-]+-(?:mine|theirs)$/,
   /^sites-export-[1-9][0-9]*-(?:copy|download)$/,
   /^sites-import-[1-9][0-9]*-(?:finish|open)$/,
   /^sites-tab-(?:all|new|trash)$/,
@@ -98,6 +101,8 @@ const PROTECTED_CONTROLS: readonly (string | RegExp)[] = [
   // Preserve the existing secret, provider, folder and restore confirmations.
   /^sites-create-token-[a-z0-9-]+$/,
   'sites-create-submit', 'sites-create-admin-password', 'sites-create-admin-password-reveal',
+  'sites-import-update-apply', 'sites-import-update-confirm', 'sites-import-update-trash',
+  /^sites-import-update-removed-[a-z0-9-]+$/,
   'sites-import-start', 'sites-import-owner-submit', 'sites-import-live-start', 'sites-export-create',
   /^sites-export-[1-9][0-9]*-revoke$/,
   'ai-assistant-admin-byok-migration', 'ai-assistant-admin-byok-save-key', 'ai-assistant-admin-byok-save-settings',
