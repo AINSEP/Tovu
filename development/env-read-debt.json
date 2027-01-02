@@ -46,9 +46,6 @@
     "NODE_TEST_CONTEXT::apps/website/src/server/runtime/composition/observability-export.ts": {
       "count": 1
     },
-    "PATH::apps/website/src/features/site-backup/import-database.ts": {
-      "count": 1
-    },
     "TOVU_ADMIN_ASSISTANT::apps/website/src/server/runtime/composition/admin-assistant-enabled.ts": {
       "count": 1
     },
