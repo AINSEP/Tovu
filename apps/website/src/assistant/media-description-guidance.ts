@@ -1,4 +1,5 @@
 import type { ToolRegistration } from "@jini-ai/core";
+import { orFallback } from "@jini-ai/core/errors/idioms";
 
 const imageSavingTools = new Set([
   "media_generate_asset",
@@ -53,16 +54,14 @@ function missingDescription(result: Record<string, unknown>) {
 /** Decorate each approved save before batching. Keep previews and failed saves intact. */
 export async function describeImageResult(result: unknown, imageType: (sha256: string) => Promise<string | undefined>) {
   if (!record(result)) return result;
-  try {
+  // A metadata lookup must never turn a successful upload into a retry.
+  return orFallback({ fallback: result, step: "Check the saved image for a description", work: async () => {
     if (Array.isArray(result.content)) return describePreview(result, result.content);
     const asset = result.media;
     if (!record(asset) || typeof asset.sha256 !== "string" || asset.description !== undefined) return result;
     const type = await imageType(asset.sha256);
     return type?.startsWith("image/") ? missingDescription(result) : result;
-  } catch {
-    // A metadata lookup must never turn a successful upload into a retry.
-    return result;
-  }
+  } });
 }
 
 function describePreview(result: Record<string, unknown>, content: unknown[]) {

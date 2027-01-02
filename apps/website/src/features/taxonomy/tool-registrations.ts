@@ -191,8 +191,7 @@ export function buildTaxonomyRegistrations(
         if (!("parentId" in input)) return update.handler(ctx, options);
         const move = readMove(requireString({ input, key: "termId" }), input);
         try {
-          const deps = { ...routeDeps, mutationActor, outwardErrorMessage: ({ error }: { error: Error }) => error.message };
-          return { term: await moveTerm(deps, ctx.principal.id, move) };
+          return { term: await moveTerm({ ...routeDeps, mutationActor }, ctx.principal.id, move) };
         } catch (error) {
           if (error instanceof ForbiddenError) throw new ToolInputError({ message: "You cannot move terms." });
           throw error;

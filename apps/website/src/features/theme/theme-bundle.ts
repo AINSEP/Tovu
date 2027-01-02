@@ -1,6 +1,9 @@
 import { createHash } from "node:crypto";
 import { ToolInputError } from "@jini-ai/core";
+import { createServerLogger } from "#src/platform/observability/server-logger";
 import { satisfies, validRange } from "semver";
+
+const logger = createServerLogger({ event: "theme.bundle" });
 
 export interface ThemeRequirement { id: string; range: string }
 type Candidate = { version: string; enabled: boolean; conflict?: string };
@@ -75,7 +78,8 @@ async function undo(changed: Step[], ports: BundlePorts) {
   for (const step of changed.reverse()) {
     try {
       await ports.restore(step.id, step.version ?? "", step.action === "install");
-    } catch {
+    } catch (error) {
+      logger.warn({ message: "Could not restore a plugin after a theme switch failed" }, { meta: { pluginId: step.id }, error });
       remaining.push(step.id);
     }
   }

@@ -11,6 +11,8 @@ import { ToolInputError } from "@jini-ai/core";
 
 type RouteArgs = Parameters<typeof taxonomyRenameTermRoute.handle>[0];
 type Deps = RouteArgs["deps"];
+/** The move words its own refusals, so it needs no wording from the route. */
+type MoveDeps = Omit<Deps, "outwardErrorMessage">;
 type Move = { termId: string; parentId: string | null; newName?: string };
 
 export function readMove(termId: string, body: Record<string, unknown>): Move {
@@ -33,7 +35,7 @@ function moveFailure(error: unknown): never {
   throw error;
 }
 
-async function saveMove(deps: Deps, principalId: string, move: Move): Promise<Term> {
+async function saveMove(deps: MoveDeps, principalId: string, move: Move): Promise<Term> {
   const current = await deps.termRepo.findByIdFull({ id: move.termId });
   if (!current) throw new ToolInputError({ message: "The term could not be found." });
   // importTerm always writes active status. Moving a retired term must never revive it.
@@ -51,7 +53,7 @@ async function saveMove(deps: Deps, principalId: string, move: Move): Promise<Te
   }, { parentId: move.parentId });
 }
 
-export async function moveTerm(deps: Deps, principalId: string, move: Move) {
+export async function moveTerm(deps: MoveDeps, principalId: string, move: Move) {
   await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: deps.authorize }),
     workspaceId: deps.workspaceId, principalId, permission: "admin.taxonomy.manage" });
   const terms: RenameTermRequired["deps"]["terms"] = deps.termRepo;

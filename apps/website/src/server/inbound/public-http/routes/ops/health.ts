@@ -1,5 +1,6 @@
 import type { Express } from "express";
 import { asyncRoute } from "@jini-ai/http-kit";
+import { orFallback } from "@jini-ai/core/errors/idioms";
 import { processBuildCommit, readBuildCommit } from "#src/server/runtime/composition/build-release";
 
 import type { BootModuleResult, ModuleLifecycleStatus } from "@jini-ai/core/contracts/site/lifecycle-boot-lifecycle";
@@ -37,8 +38,9 @@ export const registerReadyzRoute: NoDepsRouteRegistrar = ({ app }, { productRoot
     if (buildCommit) res.set("X-Build-Commit", buildCommit);
     // Hosting probes depend on the existing JSON. Disk pressure is advisory even at zero bytes.
     if (freeDiskBytes) {
-      try { res.set("X-Disk-Free-Bytes", String(await freeDiskBytes())); }
-      catch { /* A missing measurement says nothing about database readability. */ }
+      // A missing measurement says nothing about database readability.
+      const bytes = await orFallback({ work: freeDiskBytes, fallback: undefined, step: "Measure the free disk space" });
+      if (bytes !== undefined) res.set("X-Disk-Free-Bytes", String(bytes));
     }
     const snapshot = getReadinessSnapshot();
     const daemonField = isAssistantDaemonKnownFailed() ? { assistantDaemonKnownFailed: true as const } : {};
