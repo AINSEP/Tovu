@@ -114,16 +114,38 @@ test("writeSiteName leaves no temp file behind on success", () => {
   assert.deepEqual(fs.readdirSync(dir), ["config.json"]);
 });
 
-test("writeSiteName reports a failed write as operator-facing and leaves config.json untouched", () => {
+test("writeSiteName reports a failed write as operator-facing and leaves config.json untouched", (t) => {
   const dir = writeConfig({ name: "old", port: 4321 });
-  // Occupy this process's temp name with a non-empty folder: the write fails (EISDIR) and even the
-  // best-effort cleanup cannot remove it — the original failure is still the one reported.
-  const squatter = path.join(dir, `config.json.${process.pid}.tmp`);
-  fs.mkdirSync(path.join(squatter, "inside"), { recursive: true });
+  // The replacement is refused after the new bytes were written beside it (a locked file, for one).
+  t.mock.method(fs, "renameSync", () => { throw new Error("EBUSY: resource busy"); });
   assert.throws(() => writeSiteName({ siteDir: dir, rawName: "new" }), {
-    message: new RegExp(`^${path.join(dir, "config.json").replaceAll("\\", "\\\\")} could not be written: EISDIR`),
+    message: `${path.join(dir, "config.json")} could not be written: EBUSY: resource busy`,
   });
   assert.deepEqual(readConfig(dir), { name: "old", port: 4321 });
+  assert.deepEqual(fs.readdirSync(dir), ["config.json"], "the unfinished copy is removed");
+});
+
+test("writeSiteName keeps the original failure when its temp name is taken", (t) => {
+  const dir = writeConfig({ name: "old" });
+  const open = fs.openSync;
+  // Occupy this process's temp name with a non-empty folder: the write fails (EEXIST) and even the
+  // best-effort cleanup cannot remove it — the original failure is still the one reported.
+  t.mock.method(fs, "openSync", (...args: Parameters<typeof fs.openSync>) => {
+    if (args[1] === "wx") fs.mkdirSync(path.join(String(args[0]), "inside"), { recursive: true });
+    return open(...args);
+  });
+  assert.throws(() => writeSiteName({ siteDir: dir, rawName: "new" }), /config\.json could not be written: EEXIST/);
+  assert.deepEqual(readConfig(dir), { name: "old" });
+  assert.equal(fs.readdirSync(dir).length, 2, "the occupied name belongs to someone else, so it stays");
+});
+
+test("a rename is not blocked by a temp file an earlier crash left behind, and keeps the file's permissions", () => {
+  const dir = writeConfig({ name: "old" });
+  fs.chmodSync(path.join(dir, "config.json"), 0o640);
+  fs.mkdirSync(path.join(dir, `config.json.${process.pid}.tmp`));
+  writeSiteName({ siteDir: dir, rawName: "new" });
+  assert.equal(readConfig(dir).name, "new");
+  if (process.platform !== "win32") assert.equal(fs.statSync(path.join(dir, "config.json")).mode & 0o777, 0o640);
 });
 
 test("the written file is valid JSON that round-trips, with a trailing newline", () => {

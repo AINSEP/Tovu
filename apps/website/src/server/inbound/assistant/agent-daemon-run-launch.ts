@@ -8,7 +8,7 @@ import { readAssistantRunToolPolicy, assistantRunPlan, runFilesystemAccess } fro
 import { admittedToolSources } from '@jini-ai/daemon';
 import { type AssistantCliPermissions } from "@tovu/contracts/assistant-subagents-policy";
 import { redactSecretShapes } from "@tovu/contracts/secret-redaction";
-import { ASSISTANT_SETTING_SOURCES } from "./assistant-system-overlay.js";
+import { assistantRunSettingFields, RUN_ENVIRONMENT_EXCLUSIONS } from "@tovu/contracts/assistant-run-settings";
 import { resolveAssistantRuntimeLaunch, type AssistantRuntimeGuidanceInput } from "./assistant-runtime-guidance.js";
 import { getCustomFsRoot } from "@jini-ai/cms/fs-files/custom-root-store";
 import { pluginPromptSelection } from "./agent-plugin-prompt-variants.js";
@@ -54,8 +54,7 @@ export async function launchAgentRun(ports: RunPorts & {
   const runtimeLaunch = await resolveAssistantRuntimeLaunch({ deps: { settingsRepo: routeDeps.settingsRepo, getEffective: routeDeps.getEffective,
     settingsReady: routeDeps.siteTitleReady, workspaceId: routeDeps.workspaceId }, principalId: principal.id, agentId: sessionBinding.agentId, subagentsEnabled, isOwner }, { getDef: getAgentDef, probeChrome: probeAssistantChrome, claimBrowser: () => claimBrowserForRun({ lease: ports.browserLease, runId: run.id }), readPlaybook: routeDeps.readPlaybook });
   ports.runState.startupStage = 'shell environment';
-  const parityEnv = nativeCapabilities.loginEnvironment ? await readLoginShellEnvironment({ baseEnv: env,
-    excludedPrefixes: ["TOVU_", "JINI_"], excludedKeys: ["DATABASE_URL"], excludedSuffixes: ["_ROOT_KEY"] },
+  const parityEnv = nativeCapabilities.loginEnvironment ? await readLoginShellEnvironment({ baseEnv: env, ...RUN_ENVIRONMENT_EXCLUSIONS },
     desktopLoginShellOptions({ platform: process.platform, desktop: Boolean(process.versions.electron) || env.ELECTRON_RUN_AS_NODE === "1" })) : undefined;
   // Owner 2026-10-27: the folder picked with the composer's folder control is readable, never writable.
   const pickedFolder = getCustomFsRoot({ workspaceId: routeDeps.workspaceId, optional: { siteDir: routeDeps.siteBinding.dir } });
@@ -69,12 +68,8 @@ export async function launchAgentRun(ports: RunPorts & {
 function runSettingFields(ports: LaunchPorts, _optional = {}) {
   const { nativeCapabilities, env, homedir, existsSync, resolveAssistantRunSettings, model, reasoning } = ports;
   return {
-    // Site chat excludes personal hooks and permissions even when personal configuration is on.
-    // Keep the locked settings policy when the owner switches personal configuration off.
-    // See ASSISTANT_SETTING_SOURCES for why these layers are excluded in locked runs.
-    ...(nativeCapabilities.userSettings ? {} : { settingSources: ASSISTANT_SETTING_SOURCES }),
-    // Site runs retain the host's auto-memory/no-system-search policy rather than user hooks; Full CLI cannot omit it.
-    settings: resolveAssistantRunSettings({ homeDir: (env.HOME ?? env.USERPROFILE ?? homedir()), fileExists: existsSync }),
+    ...assistantRunSettingFields({ userSettings: nativeCapabilities.userSettings, homeDir: (env.HOME ?? env.USERPROFILE ?? homedir()), fileExists: existsSync },
+      { resolveSettings: resolveAssistantRunSettings }),
     ...(model !== undefined ? { model } : {}),
     ...(reasoning !== undefined ? { reasoning } : {}),
   };

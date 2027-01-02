@@ -1,7 +1,6 @@
-import { validateNativePermissionSnapshot } from "@jini-ai/agent-runtime/native-permissions";
 import { readEffectiveFailClosed, type SettingsRepoPort } from "@jini-ai/core/settings";
-import { ASSISTANT_SUBAGENTS_NAMESPACE, ASSISTANT_SUBAGENTS_KEY, ASSISTANT_CLI_PERMISSIONS_KEY, CLI_CAPABILITY_KEYS, type AssistantCliPermissions } from "@tovu/contracts/assistant-subagents-policy";
-import { assistantCliPermissions } from "@tovu/contracts/assistant-native-fallbacks";
+import { ASSISTANT_SUBAGENTS_NAMESPACE, ASSISTANT_SUBAGENTS_KEY, ASSISTANT_CLI_PERMISSIONS_KEY, type AssistantCliPermissions } from "@tovu/contracts/assistant-subagents-policy";
+import { assistantCliPermissions, parseCliPermissionsSnapshot } from "@tovu/contracts/assistant-native-fallbacks";
 import { readAssistantRuntimePreferences, type AssistantRuntimePreferenceDeps } from "./runtime-preferences.js";
 
 /** Fresh, owner/site-scoped launch snapshot in the existing ledger. Legacy booleans are read only
@@ -20,18 +19,6 @@ export async function readAssistantCliPermissions(required: {
       return assistantCliPermissions({ enabled: await readAssistantSubagentsEnabled(required, { readFailure: "throw", ...(optional.onSource ? { onSource: optional.onSource } : {}) }) });
     },
     denied: () => assistantCliPermissions({ enabled: false }) }, optional);
-}
-
-/** Validates a persisted owner snapshot: the master flag and every known capability must be booleans.
- * @throws InvalidNativePermissionsError for any malformed snapshot, so the caller denies access.
- * @complexity O(c) for the fixed capability list.
- */
-function parseCliPermissionsSnapshot(required: { value: unknown }): AssistantCliPermissions {
-  const validated = validateNativePermissionSnapshot({ value: required.value, capabilityKeys: CLI_CAPABILITY_KEYS }, { message: "Invalid CLI permissions" });
-  const { enabled, capabilities } = validated;
-  const { byAgent } = required.value as Partial<AssistantCliPermissions>;
-  // Normalize legacy snapshots so stored personal MCP values never reach a launch decision.
-  return assistantCliPermissions({ enabled, capabilities, ...(byAgent ? { byAgent } : {}) });
 }
 
 /** Shared read-failure policy: HTTP readers propagate the error; the daemon logs a safe diagnostic

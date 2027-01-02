@@ -5,6 +5,7 @@ import { formatErrorForLog } from "@jini-ai/core";
 import { TOVU_ERROR_REDACTION_OPTIONS } from "@tovu/contracts/secret-redaction";
 
 import { removeDirectoryTree } from "@jini-ai/platform/fs";
+import { stopSiteServer } from "./project-ipc.server.ts";
 import { type OpenSiteEntry } from "./project-ipc.site-lifecycle.ts";
 import { SITE_ORIGIN, readTrackedSites, untrackSite } from "./tracked-sites.ts";
 import { mayEraseDirectory } from "@jini-ai/platform/fs";
@@ -103,7 +104,7 @@ function liveForeignServers({ deps, siteDir, ownPid }: { deps: Pick<ProjectIpcDe
  * @complexity O(1) beyond `fs.rm`'s own cost over the site directory's contents, plus however long
  *   an already-queued operation on the same site takes to settle.
  */
-export async function handleDelete({ id, deps }: { id: string; deps: Pick<ProjectIpcDeps, "serializer" | "projectsPath" | "openSites" | "cancelPreviewCapture" | "repoRoot" | "readRegistry" | "registryPath" | "isLiveServeRow" | "recordSiteClosed" | "deletePreview" | "removeSiteTree" | "sharedSites" | "trimRetiredSiteCache" | "warn" | "retirement"> }, _options = {}): Promise<void> {
+export async function handleDelete({ id, deps }: { id: string; deps: Pick<ProjectIpcDeps, "serializer" | "projectsPath" | "openSites" | "cancelPreviewCapture" | "pendingTeardowns" | "repoRoot" | "readRegistry" | "registryPath" | "isLiveServeRow" | "recordSiteClosed" | "deletePreview" | "removeSiteTree" | "sharedSites" | "trimRetiredSiteCache" | "warn" | "retirement"> }, _options = {}): Promise<void> {
   await deps.serializer.run({ key: id, fn: () => deleteProject({ id, deps }) });
 }
 
@@ -113,7 +114,7 @@ export async function handleDelete({ id, deps }: { id: string; deps: Pick<Projec
  *
  * @complexity see {@link handleDelete}.
  */
-async function deleteProject({ id, deps }: { id: string; deps: Pick<ProjectIpcDeps, "projectsPath" | "openSites" | "cancelPreviewCapture" | "repoRoot" | "readRegistry" | "registryPath" | "isLiveServeRow" | "recordSiteClosed" | "deletePreview" | "removeSiteTree" | "sharedSites" | "trimRetiredSiteCache" | "warn" | "retirement"> }, _options = {}): Promise<void> {
+async function deleteProject({ id, deps }: { id: string; deps: Pick<ProjectIpcDeps, "projectsPath" | "openSites" | "cancelPreviewCapture" | "pendingTeardowns" | "repoRoot" | "readRegistry" | "registryPath" | "isLiveServeRow" | "recordSiteClosed" | "deletePreview" | "removeSiteTree" | "sharedSites" | "trimRetiredSiteCache" | "warn" | "retirement"> }, _options = {}): Promise<void> {
   const row = readTrackedSites({ projectsPath: deps.projectsPath }).find((entry) => entry.siteDir === id);
   if (row === undefined) return;
 
@@ -136,13 +137,9 @@ async function deleteProject({ id, deps }: { id: string; deps: Pick<ProjectIpcDe
   // screen"; a sibling instance keeping its own copy running is not endangered by that.
   if (erasesFiles) assertNoOtherServer({ id, openEntry, deps });
 
-  deps.cancelPreviewCapture?.({ siteDir: id }, {});
-  if (openEntry !== undefined) {
-    // The real server always has stop; the field is optional for tests of other handlers.
-    if (!openEntry.server.stop) throw new Error(`Cannot delete ${id}: its running server has no stop method.`);
-    await openEntry.server.stop();
-    closeStoppedProject({ id, openEntry, deps });
-  }
+  // The same stop the card's Stop uses, so the supervisor never reports this exit as a crash.
+  await stopSiteServer({ id, deps });
+  if (openEntry !== undefined) closeStoppedWindow({ id, openEntry });
   // The row is the recovery handle for a partial erase: keep it until removal succeeds. Erase arm
   // only: the untrack arm keeps the folder, so it must never produce sign-in removal proof.
   if (erasesFiles) await eraseWithRetirementProof({ id, siteId: row.siteId, deps });
@@ -214,16 +211,10 @@ function removeFromSharedCatalog({ id, sharedSites }: { id: string; sharedSites:
   catch (error) { console.warn("tovu desktop: could not remove the erased website from the shared catalog.", formatErrorForLog({ error }, TOVU_ERROR_REDACTION_OPTIONS)); }
 }
 
-/** Remove this process's stopped handle and close its window before folder deletion.
+/** Once {@link stopSiteServer} has done its part, remove this process's stopped handle and close its window before folder deletion.
  * @complexity O(1) time and space.
  */
-function closeStoppedProject(
-  { id, openEntry, deps }: { id: string; openEntry: OpenSiteEntry; deps: Pick<ProjectIpcDeps, "openSites" | "recordSiteClosed" | "registryPath"> }, _options = {},
-): void {
-  deps.openSites.delete(id);
-  // By pid: `recordSiteOpened` can leave a still-draining earlier child's row for this same site dir,
-  // and a close by site dir alone would drop that one too (D-07).
-  deps.recordSiteClosed({ registryDir: deps.registryPath, siteDir: id }, { pid: openEntry.server.pid });
+function closeStoppedWindow({ id, openEntry }: { id: string; openEntry: OpenSiteEntry }, _options = {}): void {
   // A sites-home-opened (embedded-tab) entry has no `window` at all — see `openSiteServer` in
   // `main.ts` — so this is optional, not a missing null check.
   const window = openEntry.window;

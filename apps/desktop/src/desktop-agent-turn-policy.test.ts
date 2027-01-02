@@ -294,3 +294,22 @@ test("the session lookup keys the same resolved cwd the host will actually launc
   assert.equal(plan.cwd, bound.cwd);
   assert.equal(plan.runOptions.nativeToolAccess, true);
 });
+
+test("the saved switches shape the run's settings fields the way a site chat run's do", async () => {
+  const addressee = { siteDir: "/site", name: "Site" };
+  let saved = assistantCliPermissions({ enabled: true, capabilities: { userSettings: false, shell: false } });
+  const policy = bindDesktopTurnPolicy({
+    hostEnv: { HOME: "/home/op" }, resolveSignals: () => local, readFullCliAccess: async () => saved,
+    readLoginShellEnvironment: async () => ({}), fileExists: () => false,
+  });
+  const plan = () => policy.plan({ runId: "r", input: { agentId: "claude", prompt: "Hi" }, scope: { addressee }, workDir: "/work", signals: local });
+  const off = (await plan()).runOptions;
+  assert.deepEqual(off.settingSources, []);
+  assert.equal(off.settings, '{"autoMemoryEnabled":false}');
+  assert.equal(off.nativeCapabilities?.shell, false);
+  saved = assistantCliPermissions({ enabled: true });
+  const on = (await plan()).runOptions;
+  assert.equal("settingSources" in on, false);
+  assert.equal(on.settings, '{"autoMemoryEnabled":false}');
+  assert.equal(on.nativeCapabilities?.shell, true);
+});

@@ -22,7 +22,8 @@ function harness({ renameFails = false, saved = [] as SavedRow[] }: { renameFail
     delete: async (...args: unknown[]) => { calls.push(["delete", ...args]); },
   };
   const app = { use() {}, ...Object.fromEntries(["get", "post", "put", "patch", "delete"].map(method => [method, (path: string, handler: Handler) => { routes.set(`${method} ${path}`, handler); }])) } as unknown as Express;
-  const deps = { workspaceId: "ws", tracker: createTracker({}), chatHistory: () => store, chatRunLedger: { reconcileInterrupted: async () => 0,
+  // No saved credential setting: the save path reads it only when it removed something.
+  const deps = { workspaceId: "ws", settingsRepo: {}, getEffective: async () => null, tracker: createTracker({}), chatHistory: () => store, chatRunLedger: { reconcileInterrupted: async () => 0,
     durable: { head: async () => null, cancel: async (...args: unknown[]) => { calls.push(["cancel", ...args]); } } } } as unknown as RouteDeps;
   const finalizer = { watch() {}, recover: async (...args: unknown[]) => { calls.push(["recover", ...args]); } };
   createAssistantChatsModule(deps, { finalizer: finalizer as unknown as AssistantRunFinalizer }).registerRoutes!({ errors: createRouteIncidentReporter().errors, app });

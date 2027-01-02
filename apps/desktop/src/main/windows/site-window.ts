@@ -7,6 +7,7 @@ import { TOVU_ERROR_REDACTION_OPTIONS } from "@tovu/contracts/secret-redaction";
  * window (macOS, not quitting) or stop the site in the order crash recovery depends on. `main.ts`
  * passes the supervisor, the backend starter, the window factory and the teardown tracker in.
  */
+import { stopSiteChild } from "../../site-child-stop.ts";
 import type { QuitPhase } from "@jini-ai/desktop-host/shutdown";
 
 /** The slice of a `tovu serve` handle this open touches. */
@@ -95,8 +96,7 @@ async function stopSiteServer<S extends SiteWindowServer, W extends SiteWindow, 
   { siteDir, ctx, server, ports }: Pick<ClosedWindow<S, W, C>, "siteDir" | "ctx" | "server" | "ports">,
   _optional = {},
 ): Promise<void> {
-  await server.stop();
-  ports.recordSiteClosed({ registryPath: ctx.registryPath, siteDir, pid: server.pid });
+  await stopSiteChild({ server, forget: ({ pid }) => ports.recordSiteClosed({ registryPath: ctx.registryPath, siteDir, pid }) });
 }
 
 /**

@@ -5,6 +5,8 @@ import { createServerLogger } from "#src/platform/observability/server-logger";
 import { markTerminalResponse } from "#src/server/inbound/shared/request-admissions";
 import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
 import { readPickedFolders } from "#src/assistant/run-page-context";
+import { CREDENTIAL_MESSAGE_BLOCKED } from "@tovu/contracts/credential-message-policy";
+import { redactChatText, shouldBlockCredentialMessage } from "#src/assistant/credential-chat-intake";
 /**
  * @file Durable chat history for the admin assistant — `GET/POST/PATCH/DELETE /api/assistant/chats`.
  *
@@ -406,7 +408,7 @@ function listChatMessagesRoute({ deps, finalizer }: ChatsRouteContext, _optional
 }
 
 /** The redacted message to append, or the 400 message for the first invalid field. */
-function parseSavedMessage({ body, messageId }: { body: Record<string, unknown>; messageId: string }): { message: ChatMessage } | { error: string } {
+function parseSavedMessage({ body, messageId }: { body: Record<string, unknown>; messageId: string }): { message: ChatMessage; secretRedacted: boolean } | { error: string } {
   if (body.role !== "user" && body.role !== "assistant") return { error: "'role' must be 'user' or 'assistant'" };
   if (typeof body.content !== "string") return { error: "'content' must be a string" };
   try { readPickedFolders({ value: body.folders }, {}); }
@@ -415,13 +417,13 @@ function parseSavedMessage({ body, messageId }: { body: Record<string, unknown>;
     return { error: "Invalid picked folders" };
   }
   const sent = body as unknown as ChatMessage;
-  const message: ChatMessage = redactUserMessage({ message: {
+  const { message, secretRedacted } = redactUserMessage<ChatMessage>({ message: {
     ...sent,
     id: messageId,
     // Streamed text deltas saved as one event per run, the same shape the server finalizer writes.
     ...(Array.isArray(sent.events) ? { events: runEventsForSave({ events: sent.events }) } : {}),
-  } }).message;
-  return { message };
+  } }, { redactUserText: redactChatText });
+  return { message, secretRedacted };
 }
 
 async function afterMessageSaved({ context, res, id, saved, message, store }: { context: ChatsRouteContext; res: Response; id: string; saved: ChatMessage; message: ChatMessage; store: ReturnType<typeof storeFor> }): Promise<void> {
@@ -449,11 +451,17 @@ function saveChatMessageRoute(context: ChatsRouteContext): ChatRoute {
       respondToApiError({ res, code: "VALIDATION_ERROR", message: parsed.error }, { status: 400 });
       return;
     }
-    const { message } = parsed;
+    const { message, secretRedacted } = parsed;
     const store = storeFor({ deps: context.deps, res });
-    store
-      .appendMessage({ conversationId: id, message })
-      .then(async (saved) => {
+    // Only text that still holds a credential here counts. A message the browser already cleaned,
+    // or one saved earlier, saves as before.
+    shouldBlockCredentialMessage({ detected: secretRedacted, deps: context.deps })
+      .then(async (blocked) => {
+        if (blocked) {
+          res.status(422).json(CREDENTIAL_MESSAGE_BLOCKED);
+          return;
+        }
+        const saved = await store.appendMessage({ conversationId: id, message });
         if (!saved) {
           respondToApiError({ res, code: "NOT_FOUND", message: "not found" }, { status: 404 });
           return;

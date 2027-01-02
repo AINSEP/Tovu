@@ -8,6 +8,7 @@ import { PROJECT_NOT_OPEN_MESSAGE, type OpenSiteSurfaceInput } from "./contracts
 import { readTrackedSites } from "./tracked-sites.ts";
 import type { ChildTransitions } from "@jini-ai/sidecar/supervisor";
 import { type ProjectIpcDeps } from "./project-ipc.types.ts";
+import { stopSiteChild } from "./site-child-stop.ts";
 import { buildSiteRecord, type SharedRunning } from "./project-ipc.records.ts";
 
 
@@ -202,23 +203,24 @@ async function stopExternalServer(
 }
 
 /**
- * {@link handleStop}'s side effect, split out so the handler above reads as its three steps — find
+ * {@link handleStop}'s side effect, and {@link handleDelete}'s first step on a running site. Split out so the handler above reads as its three steps — find
  * the row, stop the server, report the result — rather than interleaving the drain's own ordering
  * rules with them. Assumes it holds this site's serializer key.
  *
  * @complexity see {@link handleStop}.
  */
-async function stopSiteServer({ id, deps }: { id: string; deps: Pick<ProjectIpcDeps, "openSites" | "cancelPreviewCapture" | "registryPath" | "recordSiteClosed" | "pendingTeardowns"> }, _options = {}): Promise<void> {
+export async function stopSiteServer({ id, deps }: { id: string; deps: Pick<ProjectIpcDeps, "openSites" | "cancelPreviewCapture" | "registryPath" | "recordSiteClosed" | "pendingTeardowns"> }, _options = {}): Promise<void> {
   deps.cancelPreviewCapture?.({ siteDir: id }, {});
   const openEntry = deps.openSites.get(id);
   if (openEntry === undefined) return;
-  if (!openEntry.server.stop) throw new Error(`Cannot stop ${id}: its running server has no stop method.`);
+  const { server } = openEntry;
+  // The real server always has stop; the field is optional for tests of other handlers.
+  if (!server.stop) throw new Error(`Cannot stop ${id}: its running server has no stop method.`);
   deps.openSites.delete(id);
-  const teardown = openEntry.server.stop().then(() => {
+  const teardown = stopSiteChild({ server: { pid: server.pid, stop: () => server.stop!() },
     // By pid, never by site dir alone: a live SIBLING app instance can hold its own row for this same
     // site, and a close by site dir would take that one too (D-07). A failed Stop keeps this row.
-    deps.recordSiteClosed({ registryDir: deps.registryPath, siteDir: id }, { pid: openEntry.server.pid });
-  }, error => {
+    forget: ({ pid }) => deps.recordSiteClosed({ registryDir: deps.registryPath, siteDir: id }, { pid }) }).catch((error: unknown) => {
     // Stop could not confirm exit. Keep this live child supervised so Keep running can retain
     // its normal memory and crash recovery, rather than losing it from the lifecycle entirely.
     if (!deps.openSites.has(id)) deps.openSites.set(id, openEntry);

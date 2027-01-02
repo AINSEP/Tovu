@@ -399,7 +399,7 @@ function initializeProductTelemetry(): Promise<void> {
 }
 
 /** The main-owned theme-preview streams and desktop site-tool gateway — see `site-transport-wiring.ts`. */
-const { siteThemePreviews, desktopSiteTools } = createSiteTransports({ openSites, desktopReporter, desktopOperations,
+const { siteThemePreviews, desktopSiteTools, readSitePermissions } = createSiteTransports({ openSites, desktopReporter, desktopOperations,
   siteSession: ({ partition }) => desktopPartitions.siteSession({ partition }) });
 
 /** Serializes site opens PER SITE DIR — see this file's own header on why. */
@@ -760,7 +760,7 @@ async function bootSitesHomeMode(): Promise<void> {
     desktopChatHost = startSitesHomeChat({
       start: startChat, projectsPath: sitesCtx.projectsPath, readSender: () => chatSender,
       shellUrl: pathToFileURL(SITES_RENDERER_PATH).href, isQuitting: () => quitPhase !== "idle",
-      agentRuntime: desktopAgentRuntime, beforeAddedRows: desktopPartitions.beforeAddedRows, readSiteName,
+      agentRuntime: desktopAgentRuntime, beforeAddedRows: desktopPartitions.beforeAddedRows, readSiteName, readFullCliAccess: readSitePermissions,
     }, { siteTools: desktopSiteTools, preferenceChanged: refreshLocalPreferenceMenu,
       reporter: desktopReporter, versions: desktopVersions, identityOperations: desktopOperations });
   });

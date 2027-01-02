@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { redactAdminRunContextRef } from "../credential-chat-intake.js";
+import { redactAdminRunContextRef, redactChatText } from "../credential-chat-intake.js";
 import { parseRunStartContextRef } from "../run-start-context.js";
 import { CREDENTIAL_PASTE_MODEL_NOTE } from "../credential-guidance.js";
 
@@ -124,4 +124,17 @@ test("strict intake blocks a current credential paste while the default still wa
   assert.equal(await block(current), true);
   assert.equal(await block(history), false);
   assert.equal(reads, 2);
+});
+
+test("a run context read directly removes a site key and adds the credential note", () => {
+  const tail = "aB0_-".repeat(6);
+  const parsed = parseRunStartContextRef({ contextRef: JSON.stringify({ prompt: `Use tovu_ak_0123456789ab.${tail}`, principalId: "owner" }) });
+  assert.equal(parsed.prompt, `Use tovu_ak_0123456789ab.[token removed]\n\n${CREDENTIAL_PASTE_MODEL_NOTE}`);
+});
+
+test("the chat redactor counts every removal and is idempotent", () => {
+  const key = "tovu_ak_0123456789ab." + "aB0_-".repeat(6);
+  const first = redactChatText({ text: `${key} and api_key=x` });
+  assert.deepEqual(first, { text: "tovu_ak_0123456789ab.[token removed] and api_key=[token removed]", secretRedacted: true, count: 2 });
+  assert.deepEqual(redactChatText({ text: first.text }), { text: first.text, secretRedacted: false, count: 0 });
 });

@@ -1,9 +1,8 @@
 import { respondToApiError } from "#src/server/error-mapping/respond";
-import { redactUserText } from "@jini-ai/chat/core";
 import { CREDENTIAL_MESSAGE_BLOCKED } from "@tovu/contracts/credential-message-policy";
 import { durableAttemptOwnsAnswer } from "@jini-ai/daemon/run-start-decisions";
 import type { DaemonDurableRunStore } from "#src/assistant/daemon-core-protocol";
-import { redactAdminRunContextRef, shouldBlockCredentialMessage } from "#src/assistant/credential-chat-intake";
+import { redactAdminRunContextRef, redactChatText, shouldBlockCredentialMessage } from "#src/assistant/credential-chat-intake";
 import { UNKNOWN_MUTATION_ERROR } from "@jini-ai/chat/server/durable-runs";
 import { RUN_PRINCIPAL_HEADER } from "#src/assistant/daemon-access";
 import type { Express } from "express";
@@ -40,7 +39,7 @@ export function registerCredentialRunIntake(
   app.post("/api/runs/:runId/messages", async (req, res, next) => {
     try {
       const { text } = (req.body ?? {}) as { text?: unknown };
-      const detected = typeof text === "string" && redactUserText({ text }).secretRedacted;
+      const detected = typeof text === "string" && redactChatText({ text }).secretRedacted;
       if (deps && await shouldBlockCredentialMessage({ detected, deps })) {
         res.status(422).json(CREDENTIAL_MESSAGE_BLOCKED);
         return;

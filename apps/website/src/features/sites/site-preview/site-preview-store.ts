@@ -6,9 +6,8 @@
  * decisions for the same reasons: the record carries a VERSION (the file's mtime), never the bytes,
  * because the Sites listing is re-read on every refresh; a write goes temp-file-then-rename, because
  * a torn image with a newer mtime would replace a working thumbnail with a broken one; and every
- * failure is `null`, never a throw, because a preview is decoration. NEEDS-JINI: both twins are
- * plain-Node digest/name-keyed image caches and belong in one Jini module (see this feature's
- * report); they are not shared yet because neither app imports the other's source.
+ * failure is `null`, never a throw, because a preview is decoration. Both twins are
+ * plain-Node digest/name-keyed image caches over one module, `platform/site-previews`.
  *
  * Keyed by the site's FOLDER NAME rather than the desktop's directory digest: on the server the
  * folder name is already every site's identity (every Sites write takes it), and the same bound
@@ -19,18 +18,14 @@
  * folder (`.gitignore`'s `sites/.tovu/`), so a capture never shows up in `git status` the way a
  * file inside the tracked `sites/<name>/` would.
  */
-import nodeFs from "node:fs";
-import { orFallbackSync } from "@jini-ai/core/errors/idioms";
 import path from "node:path";
 import { SITE_NAME_PATTERN } from "#src/platform/site-dir/index";
+import { createPreviewFiles, type PreviewFs } from "#src/platform/site-previews/index";
 import type { SiteBinding } from "@jini-ai/core/contracts/site/platform-site-dir";
 
 /** JPEG: a 640px screenshot is ~40 KB here against ~300 KB as PNG, and it is only a thumbnail. */
 export const SITE_PREVIEW_CONTENT_TYPE = "image/jpeg";
 const EXTENSION = ".jpg";
-
-/** The subset of `node:fs` the store touches — injectable so every failure branch is testable. */
-export type SitePreviewFs = Pick<typeof nodeFs, "statSync" | "readFileSync" | "writeFileSync" | "renameSync" | "mkdirSync" | "rmSync">;
 
 export interface SitePreviewStore {
   /** The capture's mtime in ms, or `null` when there is none or `name` is not a site folder name. */
@@ -53,45 +48,13 @@ export function sitePreviewRoot({ binding }: { binding: Pick<SiteBinding, "dir" 
  * A filesystem-backed {@link SitePreviewStore} rooted at `root`.
  * @complexity Each call O(1) syscalls; `read`/`write` O(n) in the image size.
  */
-export function createSitePreviewStore(
-  { root }: { root: string },
-  { fs = nodeFs, pid = process.pid }: { fs?: SitePreviewFs; pid?: number } = {},
-): SitePreviewStore {
-  /** `null` for anything that is not a valid site folder name — never a path built from it. */
-  function fileFor({ name }: { name: string }, _optional = {}): string | null {
-    if (name.length < 1 || name.length > 100 || !SITE_NAME_PATTERN.test(name)) return null;
-    return path.join(root, `${name}${EXTENSION}`);
-  }
-
+export function createSitePreviewStore({ root }: { root: string }, { fs }: { fs?: PreviewFs } = {}): SitePreviewStore {
+  const files = createPreviewFiles({ directory: root, extension: EXTENSION }, fs ? { fs } : {});
+  /** False for anything that is not a valid site folder name — never a path built from it. */
+  const valid = ({ name }: { name: string }) => name.length >= 1 && name.length <= 100 && SITE_NAME_PATTERN.test(name);
   return {
-    version({ name }) {
-      const file = fileFor({ name });
-      if (file === null) return null;
-      // No capture yet is the ordinary state for every new or never-started site.
-      return orFallbackSync({ work: () => fs.statSync(file).mtimeMs, fallback: null, step: "Read preview cache timestamp" });
-    },
-    read({ name }) {
-      const file = fileFor({ name });
-      if (file === null) return null;
-      return orFallbackSync({ work: () => fs.readFileSync(file), fallback: null, step: "Read preview cache image" });
-    },
-    write({ name, bytes }) {
-      const file = fileFor({ name });
-      if (file === null) return null;
-      const temp = `${file}.${pid}.tmp`;
-      try {
-        fs.mkdirSync(root, { recursive: true });
-        fs.writeFileSync(temp, bytes);
-        fs.renameSync(temp, file);
-        return fs.statSync(file).mtimeMs;
-      } catch {
-        try {
-          fs.rmSync(temp, { force: true });
-        } catch {
-          // The write already failed; a failed cleanup adds nothing to report.
-        }
-        return null;
-      }
-    },
+    version: ({ name }) => valid({ name }) ? files.version({ stem: name }) : null,
+    read: ({ name }) => valid({ name }) ? files.read({ stem: name }) : null,
+    write: ({ name, bytes }) => valid({ name }) ? files.write({ stem: name, bytes }) : null,
   };
 }

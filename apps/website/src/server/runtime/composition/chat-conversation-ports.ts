@@ -1,7 +1,8 @@
 import { isNonArrayRecord } from "@jini-ai/core";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
-import { MAX_CONVERSATION_TITLE_LENGTH, deriveConversationTitle, redactUserText } from "@jini-ai/chat/core";
+import { MAX_CONVERSATION_TITLE_LENGTH, deriveConversationTitle } from "@jini-ai/chat/core";
 import type { ChatStore } from "@jini-ai/chat/store";
+import { redactChatText } from "#src/assistant/credential-chat-intake";
 import { deriveContentConversationTitle } from "@tovu/contracts/content-chat-title";
 import type { RouteDeps } from "#src/server/routes/types";
 
@@ -23,7 +24,7 @@ export async function createOwnedConversation({ deps, principalId, body }: {
   // — a conversation needs a name the moment it appears in the list, and a model call to
   // produce one would put a spinner in front of every "New chat".
   const seed = typeof fields.firstMessage === "string"
-    ? deriveAssistantConversationTitle({ text: redactUserText({ text: fields.firstMessage }).text }) : "";
+    ? deriveAssistantConversationTitle({ text: redactChatText({ text: fields.firstMessage }).text }) : "";
   const store = deps.chatHistory({ kind: "user", workspaceId: deps.workspaceId, userId: principalId });
   const conversation = await store.create({ id, ...(seed ? { title: seed, titleSource: "fallback" as const } : {}) });
   // Owner-action product event (consent-gated port): a chat was started; never its text.
@@ -37,7 +38,7 @@ export async function createOwnedConversation({ deps, principalId, body }: {
  *  A typed title is user text like a message — a pasted credential must never be stored in
  *  the chat list, so it goes through the same redactor as the first-message seed above. */
 function parseRenameTitle({ body }: { body: Record<string, unknown> }): { title: string } | { error: string } {
-  const title = typeof body.title === "string" ? redactUserText({ text: body.title }).text.trim() : "";
+  const title = typeof body.title === "string" ? redactChatText({ text: body.title }).text.trim() : "";
   if (!title) return { error: "'title' must be a non-empty string" };
   if (title.length > MAX_CONVERSATION_TITLE_LENGTH) return { error: `'title' must be at most ${MAX_CONVERSATION_TITLE_LENGTH} characters` };
   return { title };

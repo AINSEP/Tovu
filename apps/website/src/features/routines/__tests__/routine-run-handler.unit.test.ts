@@ -5,6 +5,7 @@ import test from "node:test";
 import type { RoutineRun } from "@jini-ai/daemon";
 import { CODEX_ROUTINE_REFUSAL, chooseRoutineAgent, createRoutineRunHandler, type RoutineRunHandlerRequired } from "../routine-run-handler.js";
 import { collapseSummary } from "@jini-ai/daemon";
+import { redactChatText } from "../../../assistant/credential-chat-intake.js";
 
 /**
  * @file The routine run handler against fakes: the acceptance seam, chat history, the agent list and
@@ -37,7 +38,7 @@ function harness(options: { agents?: unknown[]; owner?: typeof OWNER | null; set
       watchSettlement: async (required) => { calls.watched.push(required); return options.settle ?? { status: "completed", text: "All good" }; },
     },
     updateRun: (update) => { calls.updates.push(update); },
-    now: () => 1_000, newId: (() => { let n = 0; return () => `id-${++n}`; })(),
+    redactPrompt: redactChatText, now: () => 1_000, newId: (() => { let n = 0; return () => `id-${++n}`; })(),
     localeTime: ({ at }) => `T${at}`, catchUpText: ({ localTime }) => `Tovu was closed or asleep at ${localTime}.`,
   };
   const handler = createRoutineRunHandler(deps, {});
@@ -293,4 +294,15 @@ test("a conflicting reply ID fails the routine without deleting the accepted con
   assert.equal(calls.created.length, 1);
   assert.deepEqual(calls.deleted, []);
   assert.deepEqual(calls.watched, []);
+});
+
+test("a site key in the routine's prompt reaches neither the stored message nor the run", async () => {
+  const tail = "aB0_-".repeat(6);
+  const h = harness();
+  const handle = await h.handler(fire({ prompt: `Import with tovu_ak_0123456789ab.${tail}` }));
+  await handle.prepare!(h.row());
+  await handle.start!();
+  await handle.completion;
+  assert.equal(h.calls.appended[0]!.message.content, "Import with tovu_ak_0123456789ab.[token removed]");
+  assert.equal(JSON.stringify([h.calls.appended, h.calls.accepted]).includes(tail), false);
 });

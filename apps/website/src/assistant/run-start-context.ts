@@ -1,6 +1,7 @@
 import { readChatAgentPluginState, type ChatAgentPluginState } from "@jini-ai/agent-plugins/lifecycle";
 import { CREDENTIAL_PASTE_MODEL_NOTE } from "./credential-guidance.js";
-import { guardUserText, redactUserText } from "@jini-ai/chat/core";
+import { guardUserText } from "@jini-ai/chat/core";
+import { redactChatText } from "./credential-chat-intake.js";
 import { parseRoutineRunMarker, type RoutineRunMarker } from "@tovu/contracts/routines";
 /**
  * @file `parseRunStartContextRef` — the decode/validate step for a run-start request's
@@ -151,10 +152,10 @@ export function parseRunStartContextRef({ contextRef }: { contextRef: string }, 
   const parsed = readRunContextEnvelope(contextRef);
   const rawPrompt = requireNonEmptyContextField({ value: parsed.prompt, label: "prompt" });
   const currentText = typeof parsed.userPrompt === "string" ? parsed.userPrompt : rawPrompt;
-  const currentRedacted = parsed.secretRedacted === true || redactUserText({ text: currentText }, {}).secretRedacted;
+  const currentRedacted = parsed.secretRedacted === true || redactChatText({ text: currentText }, {}).secretRedacted;
   // Always sanitize complete context, but a new redaction in OLD history must not add a paste
   // notice. The same options cover resume tails, stateless CLIs and cold native sessions.
-  const guardOptions = { modelNote: currentRedacted ? CREDENTIAL_PASTE_MODEL_NOTE : "", secretRedacted: currentRedacted };
+  const guardOptions = { modelNote: currentRedacted ? CREDENTIAL_PASTE_MODEL_NOTE : "", secretRedacted: currentRedacted, redactUserText: redactChatText };
   const folders = readPickedFolders({ value: parsed.folders }, {});
   // Folder references bypass user-text redaction only after directory validation.
   const prompt = withPickedFoldersBlock({ text: guardUserText({ text: rawPrompt }, guardOptions), folders });

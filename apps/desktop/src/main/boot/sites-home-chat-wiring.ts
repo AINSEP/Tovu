@@ -11,15 +11,15 @@ export { createSiteTransports } from "./site-transport-wiring.ts";
 
 /** Bind embedded chat to this launch's actual shell window and the application-owned runtime. */
 export function startSitesHomeChat(
-  { start, projectsPath, readSender, shellUrl, isQuitting, agentRuntime, beforeAddedRows, readSiteName }:
-    Pick<DesktopChatMainDeps, "agentRuntime" | "beforeAddedRows" | "projectsPath" | "readSiteName"> & {
+  { start, projectsPath, readSender, shellUrl, isQuitting, agentRuntime, beforeAddedRows, readSiteName, readFullCliAccess }:
+    Pick<DesktopChatMainDeps, "agentRuntime" | "beforeAddedRows" | "projectsPath" | "readSiteName"> & Required<Pick<DesktopChatMainDeps, "readFullCliAccess">> & {
       start: typeof startDesktopChat; readSender: () => WebContents | undefined;
       shellUrl: string; isQuitting: () => boolean;
     },
   options: DesktopChatMainOptions = {},
 ): ReturnType<typeof startDesktopChat> {
   return start({
-    agentRuntime, ipcMain, projectsPath, userDataDir: app.getPath("userData"), beforeAddedRows, readSiteName,
+    agentRuntime, ipcMain, projectsPath, userDataDir: app.getPath("userData"), beforeAddedRows, readSiteName, readFullCliAccess,
     allowedSender: ({ sender, frameUrl }) => {
       const current = readSender();
       if (isQuitting() || !current || current !== sender) return false;

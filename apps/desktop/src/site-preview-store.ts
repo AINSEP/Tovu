@@ -31,8 +31,8 @@
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { describeRedactedError } from "./describe-redacted-error.ts";
 import crypto from "node:crypto";
-import fs from "node:fs";
 import path from "node:path";
+import { createPreviewFiles } from "../../website/src/platform/site-previews/preview-files.ts";
 
 const PREVIEW_DIR_NAME = "site-previews";
 
@@ -46,7 +46,8 @@ const PREVIEW_EXTENSION = ".png";
  *
  * Deliberately not re-exported from `desktop-auth.ts`: that module's export is a session-partition
  * string (`persist:tovu-site-<digest>`), not the digest, and parsing the digest back out of it
- * would couple this file to that string's shape.
+ * would couple this file to that string's shape. `site-folder-keys.test.ts` pins both values, and why
+ * `desktop-agent-service.ts`'s `siteScopeKey` differs.
  *
  * @complexity O(n) in the path length.
  */
@@ -69,13 +70,18 @@ function previewDir({ userDataDir }: { userDataDir: string }, _optional = {}): s
   return path.join(userDataDir, PREVIEW_DIR_NAME);
 }
 
+/** This app's preview folder and image type over the store it shares with the admin's Sites screen. */
+function previewFiles({ userDataDir }: { userDataDir: string }, { onWriteError }: { onWriteError?: (required: { error: unknown }) => void } = {}) {
+  return createPreviewFiles({ directory: previewDir({ userDataDir }), extension: PREVIEW_EXTENSION }, onWriteError ? { onWriteError } : {});
+}
+
 /**
  * Absolute path of one site's cached preview. Pure — says nothing about whether it exists.
  *
  * @complexity O(n) in the path length.
  */
 function previewPath({ userDataDir, siteDir }: { userDataDir: string; siteDir: string }, _optional = {}): string {
-  return path.join(previewDir({ userDataDir }), `${siteDigest({ siteDir })}${PREVIEW_EXTENSION}`);
+  return previewFiles({ userDataDir }).path({ stem: siteDigest({ siteDir }) });
 }
 
 /**
@@ -92,11 +98,7 @@ function previewPath({ userDataDir, siteDir }: { userDataDir: string; siteDir: s
  * @complexity O(1) — one `stat`.
  */
 function readPreviewVersion({ userDataDir, siteDir }: { userDataDir: string; siteDir: string }, _optional = {}): number | null {
-  try {
-    return fs.statSync(previewPath({ userDataDir, siteDir })).mtimeMs;
-  } catch {
-    return null;
-  }
+  return previewFiles({ userDataDir }).version({ stem: siteDigest({ siteDir }) });
 }
 
 /**
@@ -113,12 +115,8 @@ function readPreviewVersion({ userDataDir, siteDir }: { userDataDir: string; sit
  * @complexity O(n) in the file size — one read plus one base64 encode.
  */
 function readPreviewDataUrl({ userDataDir, siteDir }: { userDataDir: string; siteDir: string }, _optional = {}): string | null {
-  try {
-    const bytes = fs.readFileSync(previewPath({ userDataDir, siteDir }));
-    return `data:image/png;base64,${bytes.toString("base64")}`;
-  } catch {
-    return null;
-  }
+  const bytes = previewFiles({ userDataDir }).read({ stem: siteDigest({ siteDir }) });
+  return bytes && `data:image/png;base64,${bytes.toString("base64")}`;
 }
 
 /**
@@ -137,23 +135,10 @@ function readPreviewDataUrl({ userDataDir, siteDir }: { userDataDir: string; sit
  */
 function writePreview({ userDataDir, siteDir, bytes }: { userDataDir: string; siteDir: string; bytes: Buffer },
   { reporter }: { reporter?: Pick<ErrorReporter, "record"> } = {}): number | null {
-  const filePath = previewPath({ userDataDir, siteDir });
-  const tempPath = `${filePath}.${process.pid}.tmp`;
-  try {
-    fs.mkdirSync(previewDir({ userDataDir }), { recursive: true });
-    fs.writeFileSync(tempPath, bytes);
-    fs.renameSync(tempPath, filePath);
-    return fs.statSync(filePath).mtimeMs;
-  } catch (error) {
+  return previewFiles({ userDataDir }, { onWriteError: ({ error }) => {
     // The message names the failing step; the description masks the local path it carries.
     reporter?.record({ error: new Error(`site preview write failed: ${describeRedactedError({ err: error })}`), operation: "desktop.site-preview.write", step: "Save the site preview" });
-    try {
-      fs.rmSync(tempPath, { force: true });
-    } catch {
-      // The write already failed; a failed cleanup adds nothing to report.
-    }
-    return null;
-  }
+  } }).write({ stem: siteDigest({ siteDir }), bytes });
 }
 
 /**
@@ -163,12 +148,9 @@ function writePreview({ userDataDir, siteDir, bytes }: { userDataDir: string; si
  * @complexity O(1).
  */
 function deletePreview({ userDataDir, siteDir }: { userDataDir: string; siteDir: string }, _optional = {}): void {
-  try {
-    fs.rmSync(previewPath({ userDataDir, siteDir }), { force: true });
-  } catch {
-    // Best-effort. An orphan is swept at next boot, and is invisible until then — see
-    // {@link sweepOrphanedPreviews}.
-  }
+  // Best-effort. An orphan is swept at next boot, and is invisible until then — see
+  // {@link sweepOrphanedPreviews}.
+  previewFiles({ userDataDir }).remove({ stem: siteDigest({ siteDir }) });
 }
 
 /**
@@ -185,22 +167,7 @@ function deletePreview({ userDataDir, siteDir }: { userDataDir: string; siteDir:
  * @complexity O(n + m) — one `readdir` against a Set built from the tracked rows.
  */
 function sweepOrphanedPreviews({ userDataDir, trackedSiteDirs }: { userDataDir: string; trackedSiteDirs: string[] }, _optional = {}): void {
-  const keep = new Set(trackedSiteDirs.map((dir) => `${siteDigest({ siteDir: dir })}${PREVIEW_EXTENSION}`));
-  let entries: string[];
-  try {
-    entries = fs.readdirSync(previewDir({ userDataDir }));
-  } catch {
-    // No directory yet is the ordinary first-run state, not a failure.
-    return;
-  }
-  for (const entry of entries) {
-    if (keep.has(entry)) continue;
-    try {
-      fs.rmSync(path.join(previewDir({ userDataDir }), entry), { force: true });
-    } catch {
-      // Leave it; the next boot tries again.
-    }
-  }
+  previewFiles({ userDataDir }).sweep({ keep: trackedSiteDirs.map((siteDir) => siteDigest({ siteDir })) });
 }
 
 /** Use the host's current profile for every operation so isolated runs stay isolated. */

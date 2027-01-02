@@ -674,7 +674,7 @@ test("handleDelete on a running project the app CREATED stops the server before 
     await new Promise<void>((resolve) => setImmediate(resolve));
     assert.equal(fs.existsSync(siteDir), true, "files must survive until stop completes");
     assert.deepEqual(readTrackedSites({ projectsPath: deps.projectsPath }).map((row) => row.siteDir), [siteDir]);
-    assert.equal(deps.openSites.has(siteDir), true);
+    assert.equal(deps.openSites.has(siteDir), false, "the entry is dropped before the stop, so the supervisor does not report a crash");
     assert.deepEqual(order, []);
   } finally {
     release();
@@ -685,6 +685,34 @@ test("handleDelete on a running project the app CREATED stops the server before 
   assert.equal(deps.openSites.has(siteDir), false);
   assert.equal(fs.existsSync(siteDir), false);
   assert.deepEqual(readTrackedSites({ projectsPath: deps.projectsPath }), []);
+});
+
+test("handleDelete on a running site is never reported as a crash, and Quit can wait for its stop", async () => {
+  const siteDir = path.join(tempDir(), "deleted-while-running");
+  fs.mkdirSync(siteDir);
+  const unexpected: string[] = [];
+  let exited = (_exit: { code: number | null; signal: string | null }) => {};
+  const openSites = createChildEntries<SupervisorEntry & { server: { pid: number; stop: () => Promise<void> } }>({ onUnexpectedExit: ({ key }) => unexpected.push(key) });
+  let tracked = 0;
+  const deps = baseDeps({ openSites, pendingTeardowns: { track: async () => { tracked++; } } });
+  trackSite({ beforeAddedRows: () => {}, projectsPath: deps.projectsPath, siteDir }, { origin: SITE_ORIGIN.adopted });
+  openSites.set(siteDir, { server: { port: 4321, pid: 41, onExit: ({ listener }) => { exited = listener as typeof exited; }, stop: async () => exited({ code: null, signal: "SIGTERM" }) } });
+  await handleDelete({ id: siteDir, deps });
+  assert.deepEqual(unexpected, []);
+  assert.equal(openSites.lastExitOf({ key: siteDir }), null);
+  assert.equal(tracked, 1);
+});
+
+test("handleDelete keeps the site supervised and tracked when its server will not stop", async () => {
+  const siteDir = path.join(tempDir(), "delete-cannot-stop");
+  fs.mkdirSync(siteDir);
+  const deps = baseDeps({ recordSiteClosed: () => assert.fail("an unconfirmed stop keeps the crash-safety row") });
+  trackSite({ beforeAddedRows: () => {}, projectsPath: deps.projectsPath, siteDir }, { origin: SITE_ORIGIN.adopted });
+  const entry = { server: { pid: 42, stop: async () => { throw new Error("still running"); } } };
+  deps.openSites.set(siteDir, entry);
+  await assert.rejects(() => handleDelete({ id: siteDir, deps }), { message: "still running" });
+  assert.equal(deps.openSites.get(siteDir), entry);
+  assert.deepEqual(readTrackedSites({ projectsPath: deps.projectsPath }).map((row) => row.siteDir), [siteDir]);
 });
 
 test("handleDelete stops a sites-home-opened (embedded-tab) entry that carries no window at all", async () => {

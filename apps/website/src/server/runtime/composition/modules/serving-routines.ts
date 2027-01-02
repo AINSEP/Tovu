@@ -2,8 +2,7 @@ import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
 import { orFallback } from "@jini-ai/core/errors/idioms";
 import type { RoutineTimers } from "#src/features/routines/routine-host";
 import { randomUUID } from "node:crypto";
-import { mkdir, rename, rm, writeFile } from "node:fs/promises";
-import { dirname } from "node:path";
+import { writeFileAtomicAsync } from "@jini-ai/platform/fs";
 import type { Express, Router } from "express";
 import type { RoutineRunHandler } from "@jini-ai/daemon";
 import type { AgentSummary } from "@jini-ai/daemon/http";
@@ -15,6 +14,7 @@ import { holdsSiteOwnerAuthority } from "#src/server/inbound/admin-http/dev-auth
 import type { RoutineAccess } from "#src/features/routines/routine-commands";
 import { installRoutineWakeReceiver, type RoutineWakeChannel } from "#src/features/routines/routine-wake-receiver";
 import { createRoutineRunHandler } from "#src/features/routines/routine-run-handler";
+import { redactChatText } from "#src/assistant/credential-chat-intake";
 import { listAssistantAgents } from "#src/assistant/agents";
 import { ownerChatAcceptanceFor, type AssistantAcceptanceRouteDeps } from "./assistant-run-acceptance.js";
 import { siteStoreHooksFor, type SiteStoreHooks } from "../site-deps/store-close-hooks.js";
@@ -43,15 +43,7 @@ export function createRoutinesNotReadyStarter(_optional: Record<string, never> =
 
 /** Tmp file + rename: the desktop reader never sees a half-written beacon. Private (0600) like the DB. */
 export async function writeRoutineBeaconAtomically({ path, enabled, now }: { path: string; enabled: number; now: () => number }, _optional: Record<string, never> = {}): Promise<void> {
-  await mkdir(dirname(path), { recursive: true });
-  const tmp = `${path}.${process.pid}.${randomUUID()}.tmp`;
-  try {
-    await writeFile(tmp, JSON.stringify({ v: 1, enabled, updatedAt: now() }), { mode: 0o600 });
-    await rename(tmp, path);
-  } catch (error) {
-    await orFallback({ work: () => rm(tmp, { force: true }), fallback: undefined, step: "Remove the routine beacon temp file" });
-    throw error;
-  }
+  await writeFileAtomicAsync({ filePath: path, content: JSON.stringify({ v: 1, enabled, updatedAt: now() }) }, { createParent: true, mode: 0o600 });
 }
 
 /** Node timers behind the scheduler port; unref'd so a pending slot never holds a stopping process open. */
@@ -126,7 +118,7 @@ export function ownerChatRunHandler({ routeDeps, access }: { routeDeps: ServingR
       const actor = { principalId: creatorId, workspaceId };
       return (await access({ actor })) ? actor : null;
     } },
-    agents: { list: optional.agentList ?? (() => listAssistantAgents()) }, chatHistory: deps.chatHistory, runStarter, updateRun,
+    agents: { list: optional.agentList ?? (() => listAssistantAgents()) }, chatHistory: deps.chatHistory, runStarter, updateRun, redactPrompt: redactChatText,
     now: Date.now, newId: randomUUID, localeTime: ({ at }) => new Date(at).toLocaleString(), catchUpText: routineCatchUpText,
     approvals,
   }, { observability: deps.observability }) };

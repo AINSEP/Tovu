@@ -97,6 +97,8 @@ function siteControlRefusal({ error }: { error: unknown }, _options = {}): strin
  * Not the workspace id — every local site is `workspace-local`, so keying by it let only the first
  * running site own a scope. Not `.site-meta.json`'s siteId either: a copied site carries the same one.
  * Hashed so the key is bounded and the URL path never carries the owner's directory.
+ * Not `sitePartition`'s or `siteDigest`'s key either: those name SAVED data by the folder's resolved
+ * spelling, so they must not start following symlinks or folding case as this launch-only key does.
  * @complexity O(n) in directory path length; one realpath call.
  */
 export function siteScopeKey({ siteDir }: { siteDir: string }, _options = {}): SiteScopeKey {

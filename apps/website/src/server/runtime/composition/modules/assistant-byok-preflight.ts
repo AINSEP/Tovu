@@ -1,3 +1,5 @@
+import { CREDENTIAL_MESSAGE_BLOCKED } from "@tovu/contracts/credential-message-policy";
+import { shouldBlockCredentialMessage } from "#src/assistant/credential-chat-intake";
 import { adminSessionPrincipal } from "#src/assistant/admin-session-tools";
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { respondToApiError } from "#src/server/error-mapping/respond";
@@ -20,7 +22,7 @@ import { AttachmentUnavailableError, prepareByokMessageAttachments } from "#src/
 import { sendAdminFailure } from "#src/server/inbound/shared/admin-failure";
 import { DETAILED_REPLY_GUIDANCE } from "#src/server/inbound/assistant/assistant-runtime-guidance";
 import { readAssistantRuntimePreferences } from "../../../../assistant/runtime-preferences.js";
-import { resolveMessages } from "./assistant-byok-history.js";
+import { currentTurnHasCredential, resolveMessages } from "./assistant-byok-history.js";
 import type { ByokExecutor } from "./assistant-byok-execution.js";
 import type { ByokTurnContext } from "./assistant-byok-turn.js";
 import { beginStream, writeStreamEvent } from "../stream-response.js";
@@ -146,6 +148,15 @@ function turnMessagesOrRespond({ body, res }: { body: ByokTurnBody; res: Respons
   return [...withPageContextBlock({ messages: history, pageContext: readRunPageContext({ value: body.pageContext }), folders })];
 }
 
+/** The turn's messages once the credential setting allows them, or `null` once the refusal has been sent. */
+async function acceptedTurnMessagesOrRespond({ body, res, routeDeps }: { body: ByokTurnBody; res: Response; routeDeps: RouteDeps }): Promise<ProviderChatMessage[] | null> {
+  const messages = turnMessagesOrRespond({ body, res });
+  if (!messages) return null;
+  if (!await shouldBlockCredentialMessage({ detected: currentTurnHasCredential({ raw: body.messages }), deps: routeDeps })) return messages;
+  res.status(422).json(CREDENTIAL_MESSAGE_BLOCKED);
+  return null;
+}
+
 /** An Azure credential cannot reach a model without its base URL; say so on the stream the client is reading. */
 function refuseAzureWithoutBaseUrl({ req, res, credential }: { req: Request; res: Response; credential: ResolvedByokCredential }): boolean {
   if (credential.protocol !== "azure" || credential.baseUrl) return false;
@@ -173,7 +184,7 @@ async function resolveTurnInputsOrRespond(
   reporter: ErrorReporter,
 ): Promise<ByokTurnInputs | null> {
   const body = (req.body ?? {}) as ByokTurnBody;
-  const messages = turnMessagesOrRespond({ body, res });
+  const messages = await acceptedTurnMessagesOrRespond({ body, res, routeDeps });
   if (!messages) return null;
 
   const authed = getAuthedPrincipal(res);

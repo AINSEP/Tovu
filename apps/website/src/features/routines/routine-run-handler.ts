@@ -1,7 +1,6 @@
 import type { ObservabilityPort } from "@jini-ai/core/contracts/observability";
 import { runTracedOperation } from "@jini-ai/core/errors/reporter";
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
-import { redactUserText } from "@jini-ai/chat/core";
 import { RunInputConflictError, type ChatStoreFactory } from "@jini-ai/chat/store/runtime";
 import { collapseSummary, type RoutineRun, type RoutineRunCompletion, type RoutineRunHandler, type RoutineRunHandlerStart, type RoutineRunStarter } from "@jini-ai/daemon";
 import type { AgentSummary } from "@jini-ai/daemon/http";
@@ -29,6 +28,8 @@ export interface RoutineRunHandlerRequired {
   /** The seam this handler needs from `assistant-run-acceptance.ts` (structural, so tests inject fakes). */
   runStarter: RoutineRunStarter<RoutineRunMarker>;
   updateRun: (required: { id: string; patch: Partial<RoutineRun> }) => void;
+  /** The admin chat's own redactor: a routine's prompt is stored and sent as an ordinary owner message. */
+  redactPrompt: (required: { text: string }) => { text: string };
   now: () => number;
   newId: () => string;
   /** The consumed slot's time in the owner's locale, for the catch-up explanation. */
@@ -141,7 +142,7 @@ async function prepareRoutineRun({ required, routine, run, ids, catchUp, slotAt,
   // The actual choice is recorded before launch so a crash after acceptance still shows what ran.
   run.agentId = choice.agentId; run.model = choice.model; run.conversationId = ids.conversationId; run.assistantMessageId = ids.assistantMessageId;
   required.updateRun({ id: run.id, patch: { agentId: choice.agentId, model: choice.model, conversationId: ids.conversationId, assistantMessageId: ids.assistantMessageId } });
-  const redacted = redactUserText({ text: routine.prompt }).text;
+  const redacted = required.redactPrompt({ text: routine.prompt }).text;
   const prompt = catchUp && slotAt !== null ? `${required.catchUpText({ localTime: required.localeTime({ at: slotAt }, {}) }, {})}\n\n${redacted}` : redacted;
   const store = required.chatHistory({ kind: "user", workspaceId: actor.workspaceId, userId: actor.principalId });
   await store.create({ id: ids.conversationId, title: routine.name, titleSource: "fallback" }, {});
