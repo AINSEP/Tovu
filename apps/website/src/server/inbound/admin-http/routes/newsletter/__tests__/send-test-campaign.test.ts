@@ -343,6 +343,8 @@ test("send-test-campaign: the response exposes the provider error code separatel
   await handler({ params: { workspaceId: WORKSPACE_ID, id: "camp-1" }, body: { testAddresses: ["bad@test.com"] } }, res);
   assert.equal(capture.statusCode, 200);
   assert.deepEqual(capture.jsonBody, { data: { results: [{ address: "bad@test.com", ok: false, errorCode: "invalid_recipient", message: "rejected by provider" }] } });
+  assert.deepEqual(mailer.sentTo, ["bad@test.com"]);
+  assert.deepEqual(mailer.calls[0]?.[0].replyTo, { email: "help@acme.test" });
 });
 
 test("send-test-campaign: a failed send whose result carries no errorCode reports errorCode null (sendTestCampaign's errorCode is optional)", async (t) => {
