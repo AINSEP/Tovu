@@ -49,7 +49,7 @@ import { SiteAssistantHeader } from "./SiteAssistantHeader";
 const SITE_ASSISTANT_AGENT: ChatPaneAgent = { id: "site-assistant", name: "Site Assistant", available: true };
 
 export function SiteAssistantWidget({ useSiteAssistantWidgetHook = useSiteAssistantWidget }: { useSiteAssistantWidgetHook?: typeof useSiteAssistantWidget } = {}) {
-  const { open, paneKey, panelRef, launcherRef, closePanel, i18n, t, suggestions, toggleOpen,
+  const { open, initialDraft, paneKey, panelRef, launcherRef, closePanel, i18n, t, suggestions, toggleOpen,
     comparisonControl, transport, hasMessages, persistedMessages, resetConversation, handleMessagesChange, toolConfirmation } = useSiteAssistantWidgetHook({});
 
   return (
@@ -65,6 +65,7 @@ export function SiteAssistantWidget({ useSiteAssistantWidgetHook = useSiteAssist
             agentControl={comparisonControl}
             agents={[SITE_ASSISTANT_AGENT]}
             initialSelection={{ agentId: SITE_ASSISTANT_AGENT.id }}
+            initialDraft={initialDraft}
             initialMessages={persistedMessages}
             variant="embed"
             title={t('Ask this site')}

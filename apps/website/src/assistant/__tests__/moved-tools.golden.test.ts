@@ -49,6 +49,7 @@ const SHARE_REVOKE_UNBATCHED_BYTE_DELTA = -1121;
 // Exact wire cost for each reviewed addition, including its separator in the full catalog.
 // Confirmed deletions publish their own schemas so each request keeps its existing approval.
 const ADDED_COMMAND_BYTES = {
+  assistant_chat_fork: 1655, // copies an owned chat up to a chosen message
   integrations_list_events: 1187, // searches plugin hooks and webhook events
   system_ensure_site_key: 1286,
   system_preview_site_key_reset: 1236,
@@ -69,7 +70,7 @@ const ADDED_COMMAND_BYTES = {
   content_autosave_clear: 340,
   assistant_detect_execution_agents: 1210,
   assistant_test_execution_agent: 1533,
-  assistant_clear_execution_credential: 360,
+  assistant_clear_execution_credential: 360 + 106, // the added 106: removes one selected command-line key
   assistant_clear_visitor_credential: 246,
   assistant_chat_create: 1233,
   assistant_chat_update: 1458,
@@ -117,7 +118,9 @@ const REWORDED_COMMAND_BYTE_DELTAS = {
   'content_read.content_post': 128, // reads one block by its region handle
   'content_read.webhook_subscription': 89, // search words that keep it findable beside the event list
   deployment_get_static_publish_status: 414, // offers saved keys through the picker before asking for a new one
-  credential_save: 182, // saves CLI provider keys and looks a provider up by name
+  credential_save: 182 + 331, // saves CLI provider keys and looks a provider up by name
+  // (the added 331: the CLI key kind is offered now that this host saves it)
+  assistant_get_key_status: 193, // lists a command-line assistant's saved and supported providers
   change_sets_list: -5, // names the supported records, menu link updates included
   change_sets_revert: 78, // same supported records
   publish_content_publish: 260, // choosing all, some or excluded items

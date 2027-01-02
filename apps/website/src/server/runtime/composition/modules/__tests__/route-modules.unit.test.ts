@@ -127,6 +127,7 @@ const CASES: readonly ModuleCase[] = [
       `PUT ${W}/forms/:formId`,
       `PUT ${W}/forms/:formId/authoring`,
       `GET ${W}/forms/:formId/submissions`,
+      `GET ${W}/form-submissions/:submissionId/parent`,
       `GET ${W}/forms/:formId/submissions/:submissionId`,
       `DELETE ${W}/forms/:formId/submissions/:submissionId`,
       // why: 789a6e02 (forms_pull_submissions) added the admin pull route to this module.

@@ -3058,6 +3058,72 @@ describe("useThemeExplore — switching files in the HTML view never shows the e
     expect(result.current.highlightedPath).toBe("pages/about.html");
   });
 
+  it.each(["write", "refresh"] as const)("ignores a delete %s that lands in another theme", async phase => {
+    const rose = createFakeThemeExplorePort({ files: TWO_PAGES, contents: TWO_CONTENTS });
+    const iris = createFakeThemeExplorePort({
+      detail: { id: "iris", name: "Iris", tier: "static", status: "valid", errors: [], hasOriginal: false },
+      files: TWO_PAGES, contents: TWO_CONTENTS,
+    });
+    let release = () => {};
+    let started = () => {};
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    const entered = new Promise<void>(resolve => { started = resolve; });
+    let deleting = false;
+    const port: ThemeExplorePort = {
+      ...rose,
+      async deleteThemeFile(input) {
+        deleting = true;
+        if (phase === "write") {
+          started();
+          await gate;
+        }
+        return rose.deleteThemeFile(input);
+      },
+      async getThemeDetail(input) {
+        if (input.themeId === "iris") return iris.getThemeDetail(input);
+        if (deleting && phase === "refresh") {
+          started();
+          await gate;
+        }
+        return rose.getThemeDetail(input);
+      },
+    };
+    const { result, rerender } = renderHook(({ themeId }) =>
+      useThemeExplore({ themeId, dependencies: { port, t: key => key } }), { initialProps: { themeId: "basic" } });
+    await waitFor(() => expect(result.current.sourceLoaded).toBe(true));
+    act(() => result.current.openDeleteConfirm("pages/about.html"));
+    expect(result.current.deleteTarget).toBe("pages/about.html");
+    let pending = Promise.resolve();
+    await act(async () => {
+      pending = result.current.confirmDelete();
+      await entered;
+    });
+    rerender({ themeId: "iris" });
+    await waitFor(() => expect(result.current.detail?.id).toBe("iris"));
+    await act(async () => {
+      release();
+      await pending;
+    });
+    expect(result.current.detail?.id).toBe("iris");
+    expect(result.current.deleteTarget).toBeNull();
+    expect(result.current.files.map(file => file.path)).toContain("pages/about.html");
+  });
+
+  it("keeps edits made after a file switch starts when the read lands", async () => {
+    const port = createFakeThemeExplorePort({ files: TWO_PAGES, contents: TWO_CONTENTS });
+    const about = holdReads(port, "pages/about.html");
+    const { result } = renderHook(() => useThemeExplore({ themeId: "basic", dependencies: { port, t: (k) => k } }));
+    await waitFor(() => expect(result.current.source).toBe("<h1>Home</h1>"));
+    act(() => result.current.setView("html"));
+    act(() => result.current.select("pages/about.html"));
+    act(() => result.current.setSource("new draft"));
+    await act(async () => { about.release(); });
+    await waitFor(() => expect(result.current.highlightedPath).toBe("pages/index.html"));
+    expect(result.current.selected).toBe("pages/index.html");
+    expect(result.current.source).toBe("new draft");
+    expect(result.current.dirty).toBe(true);
+  });
+
   it("saves the file still open, never the incoming one, when Save lands while the next file's text is in flight", async () => {
     const port = createFakeThemeExplorePort({ files: TWO_PAGES, contents: TWO_CONTENTS });
     holdReads(port, "pages/about.html");

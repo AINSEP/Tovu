@@ -473,7 +473,7 @@ const lastWindowQuit = createLastWindowQuitPrompt<BrowserWindow>({ ports: {
 } });
 
 /** Gives back the app windows when a running app with none showing is reopened. */
-const appReopen = createAppReopen<BrowserWindow>({ app, quitPhase: () => quitPhase, windowCount: () => appWindowCount() }, { selftest: SELFTEST });
+const appReopen = createAppReopen<BrowserWindow>({ app, quitPhase: () => quitPhase, windowCount: () => appWindowCount() }, { selftest: SELFTEST, reportError: ({ error }) => dialog.showErrorBox("Tovu could not reopen", error instanceof Error ? error.message : String(error)) });
 
 /** Every app window, as it is created. Capture windows do not come through here. */
 function trackAppWindow({ window }: { window: BrowserWindow }, _optional = {}): void {

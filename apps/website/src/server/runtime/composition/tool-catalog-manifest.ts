@@ -1,3 +1,4 @@
+import { cliProviderKeyCard } from "./cli-provider-key-card.js";
 import { installAdminParityTools } from "./tool-catalog-admin.js";
 import { redactedTovuError } from "@tovu/contracts/diagnostics-redaction";
 import { installPostTools } from "./post-tool-contributor.js";
@@ -715,6 +716,7 @@ function installCredentialSaveTools(contributions: AssistantToolContributions) {
         const api = buildApiCredentialSaveHandlers({ routeDeps, surfaces });
         return {
           apiCreate: api.create, apiRotate: api.rotate,
+          cliProviderKey: cliProviderKeyCard({ deps: originalDeps, surfaces }),
           mediaProvider: (ctx, optional = {}) => saveMediaCredential({ ctx, deps: routeDeps, surfaces, host: mediaProviderHost }, optional),
           sourceControl: buildSourceControlCredentialHandler({ deps: routeDeps, surfaces }),
           publishHost: buildPublishHostCredentialHandler({ deps: routeDeps, surfaces }),

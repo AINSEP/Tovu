@@ -67,12 +67,13 @@ export function createTovuStoreVault(required: {
   context?: VaultContext; newId?: (input: VaultOptions) => string;
 }, _options = {}): SecretsVaultService {
   if (!required.repo.vault) throw new VaultError({ code: "invalid-record" });
+  const binding = required.kind === "personal-execution" ? required.context?.binding ?? null : null;
   const protect = <T>({ operation }: { operation: () => Promise<T> }, _optional = {}): Promise<T> => protectStorage({ operation, source: required });
   return new SecretsVaultService({ repo: required.repo.vault, metaParsers: storeMetaParsers,
     authorize: async ({ context }) => {
       if (required.context && context.workspaceId !== required.context.workspaceId) throw new VaultError({ code: "context" });
       const invalidOwner = context.kind !== required.kind || context.ownerKey !== "tovu";
-      const invalidScope = context.principalId !== (required.context?.principalId ?? null) || ("binding" in context && context.binding !== null);
+      const invalidScope = context.principalId !== (required.context?.principalId ?? null) || ("binding" in context && context.binding !== binding);
       if (invalidOwner || invalidScope) throw new VaultError({ code: "context" });
     },
     keyring: createStoreKeyring({ source: required }),

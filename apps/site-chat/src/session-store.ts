@@ -1,3 +1,4 @@
+import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { createBrowserSessionStore } from "@jini-ai/chat/browser/session-store";
 import type { BrowserSessionStore, SessionStoragePort } from "@jini-ai/chat/browser/session-store";
 import { readSiteChatComparisonVariant } from "./site-chat-comparison";
@@ -66,4 +67,36 @@ export function siteStorageKey({ key }: { key: string }, options: { root?: HTMLE
   const root = options.root === undefined ? globalThis.document?.getElementById('tovu-site-assistant-root') : options.root;
   const variant = root ? readSiteChatComparisonVariant({ document: root.ownerDocument }) : null;
   return variant === 'react' || variant === 'vanilla' ? `${key}.compare.${variant}` : key;
+}
+
+const DRAFT_KEY = 'tovu.site-assistant.draft.v1';
+
+/** Restore only plain text. Browser storage cannot establish who authored a draft. */
+export function readVisitorDraft(): string {
+  try {
+    return sessionStorage.getItem(siteStorageKey({ key: DRAFT_KEY })) ?? '';
+  } catch (error) {
+    console.warn('[site-chat] The unsent question could not be restored', describeErrorForLog({ err: error }));
+    return '';
+  }
+}
+
+/** Snapshot at navigation so edits, suggestions, sends and confirmed resets all use
+ * the composer's final value. Keep unsent questions inside this tab and comparison variant. */
+export function trackVisitorDraft({ root }: { root: HTMLElement }) {
+  const key = siteStorageKey({ key: DRAFT_KEY }, { root });
+  const view = root.ownerDocument.defaultView;
+  const save = () => {
+    const field = root.querySelector('textarea');
+    if (!field) return;
+    try {
+      if (field.value) sessionStorage.setItem(key, field.value);
+      else sessionStorage.removeItem(key);
+    } catch (error) {
+      // Storage can be unavailable or full. Navigation must still work.
+      console.warn('[site-chat] The unsent question could not be kept', describeErrorForLog({ err: error }));
+    }
+  };
+  view?.addEventListener('pagehide', save);
+  return () => view?.removeEventListener('pagehide', save);
 }

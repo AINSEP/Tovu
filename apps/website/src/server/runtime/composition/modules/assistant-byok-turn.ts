@@ -136,13 +136,30 @@ function endByokResponse({ res, lowered, reason }: { res: Response; lowered: boo
   res.end();
 }
 
+// Use only the adapter's HTTP code for guidance. The upstream detail belongs to the incident.
+function providerFailureCopy(code: unknown, errorId: string) {
+  const reference = `Reference ${errorId}.`;
+  switch (code) {
+    case "401":
+      return { message: `The provider rejected the API key. Check or replace it and try again. ${reference}`,
+        action: "Check the API key for this provider." };
+    case "429":
+      return { message: `The provider's rate limit was reached. ${reference}`, action: "Wait a moment and try again." };
+    case "500":
+    case "503":
+      return { message: `The provider could not complete the request. ${reference}`, action: "Try again later." };
+    default:
+      return { message: `The assistant could not finish this reply. ${reference}`, action: "Try sending your message again." };
+  }
+}
+
 function createByokFailureWriter({ res, reporter, runId, credential, messages, abort }: {
   res: Response; reporter: ErrorReporter; runId: string; credential: ResolvedByokCredential; messages: readonly ProviderChatMessage[]; abort: AbortController;
-}, _optional = {}): { reported: () => boolean; write: (required: { error: unknown; displayMessage?: string }) => void } {
+}, _optional = {}): { reported: () => boolean; write: (required: { error: unknown; displayMessage?: string; providerCode?: unknown }) => void } {
   let errorId: string | undefined;
   return {
     reported: () => errorId !== undefined,
-    write: ({ error, displayMessage }) => {
+    write: ({ error, displayMessage, providerCode }) => {
       if (errorId || abort.signal.aborted || res.destroyed || res.writableEnded) return;
       // Latch before writing so an emitted error and a subsequent throw keep one incident and frame.
       // A provider can echo chat text. Mask it in the thrown value so ordinary chat words cannot erase fixed incident labels.
@@ -152,9 +169,10 @@ function createByokFailureWriter({ res, reporter, runId, credential, messages, a
       }));
       markTerminalResponse({ res }, { errorId });
       try {
+        const copy = providerFailureCopy(providerCode, errorId);
         writeStreamEvent({ res, event: "error", data: {
-          type: "error", message: displayMessage ?? `The assistant could not finish this reply. Reference ${errorId}.`,
-          action: "Try sending your message again.", errorId,
+          type: "error", message: displayMessage ?? copy.message,
+          action: copy.action, errorId,
         } });
       } catch (error) {
         // The incident already owns this terminal failure even if the transport cannot carry it.
@@ -389,7 +407,7 @@ function traceByokTurn({ routeDeps, run, credential, messages, principal, abort,
           aiTrace?.observe(event);
           if (event.type === "error") {
             runUsage.flush();
-            return failure.write({ error: new Error(typeof event.message === "string" ? event.message : "Assistant execution failed.") });
+            return failure.write({ providerCode: event.code, error: new Error(typeof event.message === "string" ? event.message : "Assistant execution failed.") });
           }
           runUsage.observe(event);
           if (event.type === "end") runUsage.flush();

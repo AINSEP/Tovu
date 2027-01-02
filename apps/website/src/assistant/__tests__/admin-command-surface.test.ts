@@ -1,3 +1,7 @@
+import { createInMemoryEventLog, createRunLifecycle } from "@jini-ai/daemon";
+import { delegatedToolExecuteRoute } from "@jini-ai/daemon/http";
+import { createReporterRouteInternalError } from "@jini-ai/http-kit";
+import { delegatedToolErrorDisclosure } from "../tool-recovery-preset.js";
 import { META_TOOLS, scriptedCall } from "@jini-ai/mcp";
 import "../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import { testSiteLayoutContext } from "#src/__tests__/fixtures/site-layout-context";
@@ -264,7 +268,8 @@ test("BYOK can find, describe and run web_fetch_page, and the wired client refus
   assert.deepEqual(JSON.parse(textOf(described)).inputSchema, wireSchema(s.registry.list({}).find(tool => tool.id === "web_fetch_page")?.inputSchema));
   const refused = await s.executeTool({ principal: PRINCIPAL, run: RUN, call: call("execute_delegated_tool", { toolId: "web_fetch_page", input: { url: "http://127.0.0.1/admin" } }) });
   assert.equal(refused.isError, true);
-  assert.match(textOf(refused), /web_fetch_page: egress to '127\.0\.0\.1' rejected: resolved address is loopback\. Only public internet pages can be fetched\./);
+  // Every tool failure passes one redactor, which also hides network addresses. The reason stays.
+  assert.match(textOf(refused), /web_fetch_page: egress to '\[redacted\]' rejected: resolved address is loopback\. Only public internet pages can be fetched\./);
 });
 
 test("describe_tool returns a real tool's input schema, and refuses an unknown id with a next step", async () => {
@@ -1622,4 +1627,83 @@ test("the daemon catalog counts only the registrations visible to the run's prin
   assert.ok(!roster.includes(hostOnly), "the host-only tool is left out of the model roster");
   daemon.finish({ runId: "viewer-run" });
   await assert.rejects(daemon.start({ runId: "owner-run", principalId: owner }), { name: "SiteCatalogTooLargeError" });
+});
+
+async function delegatedReply(s: ReturnType<typeof surface>, toolId: string, input: Record<string, unknown>) {
+  const reporter = testToolReporter();
+  const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
+  const { run } = await lifecycle.start({ contextRef: "tool-errors" });
+  const reply = await delegatedToolExecuteRoute.handle({
+    input: { runId: run.id, toolUseId: "call", toolId, input },
+    deps: { lifecycle, toolExecutor: s.daemonCalls.executor, toolRegistry: s.registry,
+      resolvePrincipal: () => PRINCIPAL, ...delegatedToolErrorDisclosure({ reporter }),
+      reportInternalError: createReporterRouteInternalError({ reporter }) },
+  }, {});
+  assert.equal(reply.ok, false);
+  if (!reply.ok && reply.error.code === "INTERNAL_ERROR") {
+    assert.ok(reply.error.message, "The refusal must explain itself");
+    assert.match(reply.error.requestId ?? "", TOOL_ERROR_ID_PATTERN);
+  }
+  // HTTP spells its error category as an enum. Check the wire code and the human remedy separately.
+  if (!reply.ok && reply.error.code === "UNKNOWN_TOOL") {
+    assert.match(reply.error.message, /There is no tool named .*Closest names: fixture_page_count/);
+    return reply.error.code.replaceAll("_", " ") + " " + reply.error.message;
+  }
+  return JSON.stringify(reply);
+}
+
+test("tool error corrections across command and executor paths", async t => {
+  const s = surface();
+  const id = "fixture_page_count";
+  const typo = "fixture_page_coun";
+  const secret = "PRIVATE_VALUE_CANARY";
+  let invoked = 0;
+  s.registry.register({
+    descriptor: { id, description: "Count pages", readOnly: true, inputSchema: {
+      type: "object", required: ["limit"], properties: { limit: { type: "integer", minimum: 1, maximum: 5 } },
+    } },
+    policy: { authorize: () => "allow" },
+    handler: async () => { invoked++; return {}; },
+  });
+  s.registry.register({
+    descriptor: { id: "fixture_unavailable", description: "Test failures", readOnly: true, inputSchema: { type: "object" } },
+    policy: { authorize: () => "allow" },
+    handler: async () => { throw new Error("Unavailable service"); },
+  });
+  const invoke = async (route: string, toolId: string, input: Record<string, unknown>) => {
+    if (route === "http") return delegatedReply(s, toolId, input);
+    if (route === "executor" || route === "daemon") {
+      const executor = route === "daemon" ? s.daemonCalls.executor : s.executor;
+      try {
+        const result = await executor.execute({ principal: PRINCIPAL, run: RUN, toolId, input });
+        return JSON.stringify(result);
+      } catch (error) {
+        return error instanceof Error ? error.message : "";
+      }
+    }
+    const request = route === "direct" ? call(toolId, input) : call(route, route === META_TOOLS.describe ? { id: toolId } : { toolId, input });
+    const result = await forCaller(s).executeTool(request);
+    assert.equal(result.isError, true);
+    return textOf(result);
+  };
+  const cases = [
+    { name: "internal", tool: "fixture_unavailable", input: {}, correction: TOOL_ERROR_ID_PATTERN },
+    { name: "unknown", tool: typo, input: {}, correction: /unknown tool/i },
+    { name: "missing", tool: id, input: {}, correction: /required|missing|provide/i },
+    { name: "range", tool: id, input: { limit: 9 }, correction: /5/ },
+    { name: "type", tool: id, input: { limit: secret }, correction: /integer|number/i },
+  ];
+  for (const route of [META_TOOLS.execute, META_TOOLS.executeReadonly, "executor", "daemon", "http", META_TOOLS.describe, "direct"]) {
+    for (const row of cases) {
+      if ((route === META_TOOLS.describe || route === "direct") && row.tool !== typo) continue;
+      await t.test(route + " " + row.name, async () => {
+        const text = await invoke(route, row.tool, row.input);
+        assert.ok(!text.includes(secret), "a value leaked");
+        assert.match(text, row.correction);
+        assert.ok(text.includes(row.name === "internal" ? "fixture_unavailable" : id), text);
+        if (row.tool === id) assert.match(text, /limit/);
+      });
+    }
+  }
+  assert.equal(invoked, 0);
 });

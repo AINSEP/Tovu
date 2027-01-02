@@ -90,7 +90,7 @@ interface RouteDepsProviderAnalyticsRequired {
   observability: Awaited<ReturnType<ReturnType<typeof providerPluginBoot>>>["observability"];
 }
 
-export function routeDepsSiteThemesTelemetry(required: RouteDepsSiteThemesTelemetryRequired, _optional = {}): Pick<NewsletterRouteDeps & AdminCommandSurfaceDeps, "mailFeedbackRoute" | "siteTitlePreservationStore" | "siteDisplayName" | "siteTimeZone" | "changeSets" | "revertRegistry" | "revertTransaction" | "themes" | "themesDir" | "packageThemesDir" | "siteBinding" | "createSite" | "federatedMcpPresetRegistry" | "agentPluginLayout" | "agentPluginLifecycle" | "skillLayout" | "siteBackupSources" | "siteStoragePaths" | "outbox" | "bus" | "observability" | "tracker" | "visitorTracker" | "observabilityEnabled" | "flushTelemetry" | "browserAnalytics" | "consentAdapters" | "telemetryStatus" | "sendTelemetryTest" | "aiTraceSink" | "providerConfig" | "reapplyProvider"> {
+export function routeDepsSiteThemesTelemetry(required: RouteDepsSiteThemesTelemetryRequired, _optional = {}): Pick<NewsletterRouteDeps & AdminCommandSurfaceDeps, "mailFeedbackRoute" | "siteTitlePreservationStore" | "siteDisplayName" | "siteTimeZone" | "changeSets" | "revertRegistry" | "revertTransaction" | "themes" | "themesDir" | "packageThemesDir" | "siteBinding" | "createSite" | "federatedMcpPresetRegistry" | "agentPluginLayout" | "agentPluginLifecycle" | "skillLayout" | "siteBackupSources" | "siteStoragePaths" | "outbox" | "bus" | "observability" | "traceTimings" | "tracker" | "visitorTracker" | "observabilityEnabled" | "flushTelemetry" | "browserAnalytics" | "consentAdapters" | "telemetryStatus" | "sendTelemetryTest" | "aiTraceSink" | "providerConfig" | "reapplyProvider"> {
   const { dbPath, resolvedSiteBinding, agentPluginLayout, agentPluginLifecycle, federatedMcpPresetRegistry, skillLayout, resolvedThemesDir, kernel, resolvedUploadsDir, isMediaRemote, mediaIsRemoteByEnv, workspaceId, clock, idGen, pluginRuntime, siteTitlePreservationStore, siteDisplayName, siteTimeZone, menuRepo, outbox, bus, trashRepo, siteAssistantSecretSealer, providerConfigSource, customCredentialSetRepo, providerPlugins, aiTraceSink, observability, tracker, postRepo, changeSets, siteThemes } = required;
   return {
     mailFeedbackRoute: createSiteMailFeedbackRoute({ db: kernel, workspaceId, credentials: { repo: customCredentialSetRepo, sealer: siteAssistantSecretSealer },
@@ -126,14 +126,23 @@ export function routeDepsSiteThemesTelemetry(required: RouteDepsSiteThemesTeleme
   };
 }
 
+/** Give the timing tools and admin client the same five reads. Passing the whole diagnostics
+ * reader would also register unrelated tools for other data stored in the file. */
+function timingReads(reader: RouteDeps["traceTimings"]): RouteDeps["traceTimings"] {
+  if (!reader) return undefined;
+  const { readTimings, readExamples, readLaunches, readTraceSpans, readSlowest } = reader;
+  return { readTimings, readExamples, readLaunches, readTraceSpans, readSlowest };
+}
+
 function siteTelemetryProviderDeps({ observability, tracker, providerPlugins, aiTraceSink, providerConfigSource }: Pick<RouteDepsSiteThemesTelemetryRequired,
   "observability" | "tracker" | "providerPlugins" | "aiTraceSink" | "providerConfigSource"
->): Pick<NewsletterRouteDeps & AdminCommandSurfaceDeps, "observability" | "tracker" | "visitorTracker" | "observabilityEnabled" | "flushTelemetry" | "browserAnalytics" | "consentAdapters" | "telemetryStatus" | "sendTelemetryTest" | "aiTraceSink" | "providerConfig" | "reapplyProvider"> {
+>): Pick<NewsletterRouteDeps & AdminCommandSurfaceDeps, "observability" | "traceTimings" | "tracker" | "visitorTracker" | "observabilityEnabled" | "flushTelemetry" | "browserAnalytics" | "consentAdapters" | "telemetryStatus" | "sendTelemetryTest" | "aiTraceSink" | "providerConfig" | "reapplyProvider"> {
   return {
     // From provider plugins (see `providerPlugins` above for the rule-of-two it follows).
     observability,
     tracker,
     visitorTracker: providerPlugins.visitorTracker,
+    traceTimings: timingReads(providerPlugins.traceDiagnostics?.reader),
     observabilityEnabled: providerPlugins.observabilityEnabled,
     flushTelemetry: () => providerPlugins.dispose({}),
     browserAnalytics: providerPlugins.browserAnalytics,

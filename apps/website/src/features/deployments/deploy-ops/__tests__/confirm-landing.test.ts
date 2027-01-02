@@ -74,3 +74,29 @@ test("anything short of a healthy report of this deploy leaves it unconfirmed", 
   const history = await f.historyStore.list({ workspaceId: "ws" });
   assert.deepEqual(history.map(row => [row.status, row.reachable]), [["started", false]]);
 });
+
+for (const [state, outcome] of [["healthy", "confirmed"], ["failing", "failed"], ["stopped", "stopped"], ["deploying", "accepted"]] as const) {
+  test(`accepted deployment automatically follows a queued run to ${state} with bounded reads`, async t => {
+    const f = await fixture();
+    const platform = f.registry.get("example-host");
+    assert.ok(platform, "The fixture platform must be installed");
+    const store = new InMemoryPublishHistoryStore({ peerKind: "tovu-peer", resolvePublishHistoryListLimit });
+    const deps = { ...f.deps, publishHistoryStore: store };
+    let calls = 0;
+    platform.module.deploy = async () => ({ platform: "example-host", target: "shop", started: true, summary: "queued", runId: "42" });
+    platform.module.status = async (_ctx, input) => {
+      assert.equal(input.runId, "42");
+      calls++;
+      return observed({ state: calls === 1 ? "deploying" : state });
+    };
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    await runDeploy({ deps, input: { platform: "example-host", target: "shop" } });
+    assert.equal(calls, 0);
+    for (let i = 0; i < 10; i++) {
+      t.mock.timers.tick(15_000);
+      await new Promise(resolve => setImmediate(resolve));
+      assert.equal(calls, Math.min(i + 1, state === "deploying" ? 6 : 2));
+    }
+    assert.deepEqual((await readPublishHistory({ store, workspaceId: "ws" })).map(row => row.status), [outcome]);
+  });
+}

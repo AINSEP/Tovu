@@ -6,6 +6,7 @@ import { mountJsonRoute, type JsonRoutePorts } from "@jini-ai/http-kit";
 import type { FormSubmissionsPullResult } from "@jini-ai/cms/forms/site/import-remote-submissions";
 import { adminRouteMountOptions, adminRoutePortDeps, createAdminJsonRoutePorts } from "#src/server/inbound/admin-http/admin-request-ports";
 import { formsGetRoute } from "@jini-ai/cms/admin-http/routes/forms/get-by-id";
+import { submissionParentRoute } from "#src/server/inbound/admin-http/routes/forms/submission-parent";
 import { formsGetSubmissionRoute } from "@jini-ai/cms/admin-http/routes/forms/get-submission";
 import { formsListRoute } from "@jini-ai/cms/admin-http/routes/forms/list";
 import { formsListSubmissionsRoute } from "@jini-ai/cms/admin-http/routes/forms/list-submissions";
@@ -119,6 +120,9 @@ export const registerAdminFormsListSubmissionsRoute: FormsRouteRegistrar = ({ ap
 };
 
 export const registerAdminFormsGetSubmissionRoute: FormsRouteRegistrar = ({ app, deps, errors }, _options = {}) => {
+  mountAdminJsonRoute({ app, errors, spec: submissionParentRoute, deps: {
+    ...adminRoutePortDeps({ deps }), formDefinitionRepo: deps.formDefinitionRepo, formSubmissionRepo: deps.formSubmissionRepo,
+  } }, adminRouteMountOptions({ operation: "routes/forms/submission-parent", authorization: "direct" }));
   mountAdminJsonRoute({ app, errors, spec: formsGetSubmissionRoute, deps: {
     ...adminRoutePortDeps({ deps }), formDefinitionRepo: deps.formDefinitionRepo, formSubmissionRepo: deps.formSubmissionRepo, formDeliveryStatus: deps.formDeliveryStatus,
   } }, adminRouteMountOptions({ operation: "routes/forms/get-submission", authorization: "direct" }));

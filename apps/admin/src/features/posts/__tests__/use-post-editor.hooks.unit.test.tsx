@@ -605,6 +605,37 @@ describe("usePostEditor — pending-content-preview debounce (2026-08-14, moved 
     return fakeForm;
   }
 
+  it("uses the supplied clock and cancels the scheduled preview on unmount", async () => {
+    const port = createFakePostEditorPort({ post: { ...POST, status: "published", publishAt: "2020-01-01T00:00:00Z" } });
+    const cancel = vi.fn();
+    const schedule = vi.fn(() => cancel);
+    const timing = { clock: { nowMs: () => 0 }, schedule };
+    const { result, unmount } = renderHook(() => usePostEditor({
+      postId: "p1", deps: { routeKeys: createPostEditorRouteKeyStore(), port, navigate: fakeNavigate(), t: fakeT, timing },
+    }));
+    await waitFor(() => expect(result.current.scheduled).toBe(true));
+    attachFakeForm(result.current.previewFormRef);
+    act(() => result.current.setView("preview"));
+    expect(schedule).toHaveBeenCalledWith(expect.any(Function), 500);
+    expect(cancel).not.toHaveBeenCalled();
+    unmount();
+    expect(cancel).toHaveBeenCalledOnce();
+  });
+
+  it("recognizes future publication and cancels a preview on unmount", async () => {
+    const port = createFakePostEditorPort({ post: { ...POST, status: "published", publishAt: "2099-01-01T00:00:00Z" } });
+    const { result, unmount } = renderHook(() => usePostEditor({
+      postId: "p1", deps: { routeKeys: createPostEditorRouteKeyStore(), port, navigate: fakeNavigate(), t: fakeT },
+    }));
+    await waitFor(() => expect(result.current.scheduled).toBe(true));
+    vi.useFakeTimers();
+    const form = attachFakeForm(result.current.previewFormRef);
+    act(() => result.current.setView("preview"));
+    unmount();
+    act(() => vi.advanceTimersByTime(500));
+    expect(form.submit).not.toHaveBeenCalled();
+  });
+
   it("collapses THREE rapid pending changes into exactly ONE submit, 500ms after the LAST one — not the first, not three", async () => {
     const port = createFakePostEditorPort({ post: { ...POST, status: "published" } });
     const { result } = renderHook(() => usePostEditor({ postId: "p1", deps: { routeKeys: createPostEditorRouteKeyStore(), port, navigate: fakeNavigate(), t: fakeT } }));

@@ -25,7 +25,8 @@ import { slugRedirectPath } from "@jini-ai/admin/shell/lib/slug-redirect-path";
 import type { PostEditorRouteKeyStore } from "@jini-ai/admin/posts/post-editor-route-key";
 import { editorTemplateOptions } from "@jini-ai/admin/shell/lib/editor-template-options.rules";
 import { useAdminLocale } from "@/hooks/use-admin-locale.hooks";
-import { useTrashedRecord } from "@/lib/trashed-record.hooks";
+import { usePostRecovery, overwritePostVersion } from "./post-editor-recovery.hooks";
+import { persistWorkingPost, type FirstSaveRequest } from "./post-editor-persistence";
 import { useAgentScreenEntry } from "@jini-ai/admin/shell/hooks/use-agent-screen-context.hooks";
 import { useContentRefreshSubscription } from "@jini-ai/admin/shell/hooks/use-content-refresh-subscription.hooks";
 import { useExternalEntryRefresh } from "@jini-ai/admin/shell/hooks/use-external-entry-refresh.hooks";
@@ -39,7 +40,7 @@ import { POSTS_RESOURCE } from "@jini-ai/cms/react/posts/posts-list-rules";
 import { buildPostAutosaveDraft, isoToLocalDateTimeInput, isScheduledPost, postSlugForTitle, postSlugFollowsTitle, localDateTimeInputToIso, type PostSaveConflict, resolvePostPreviewBranches } from "@jini-ai/cms/react/posts/post-editor-rules";
 import { t as translate } from "../posts-i18n";
 import { t as translatePageEditor } from "../../pages/page-editor-i18n";
-import { defaultPostEditorPort } from "./post-editor-dependencies.hooks";
+import { defaultPostEditorPort, defaultPostEditorTiming, type PostEditorTiming } from "./post-editor-dependencies.hooks";
 import { isLiveEditor } from "@jini-ai/admin/shell/lib/live-tiptap-editor";
 import { formatOutsideChangeMessage, formatSaveErrorMessage, formatSaveSuccessMessage, POST_NOT_LOADED_SAVE_REFUSED, reportPostLoadFailure, type SaveStatusOverride } from "@jini-ai/cms/react/posts/hooks/post-editor-messages";
 import { useLoadedPostApply, type LoadedPostRow } from "./use-loaded-post-apply.hooks";
@@ -54,7 +55,7 @@ import {
   resolveActivePostTheme,
   resolveEditorSlug,
 } from "@jini-ai/cms/react/posts/hooks/post-editor-state.rules";
-import { buildPostUpdatePatch, keepNewerEdit, savedPostFields, withEverPublished } from "@jini-ai/cms/react/posts/hooks/post-editor-save.rules";
+import { keepNewerEdit, savedPostFields, withEverPublished } from "@jini-ai/cms/react/posts/hooks/post-editor-save.rules";
 
 /** A save that also moves the post to this status; `undefined` keeps its current one. */
 
@@ -322,6 +323,7 @@ export interface PostEditorController extends PostEditorUiController {
 
 /** {@link usePostEditor}'s injected second parameter — see this file's header for the conversion this belongs to. */
 interface PostEditorDependencies {
+  timing?: PostEditorTiming;
   useExpandedModeHook?: typeof useExpandedMode;
   port: PostEditorPort;
   /** The host composition's one route-key store; a save-driven slug rename is recorded here so the panel keeps its key. */
@@ -377,14 +379,12 @@ function computePreviewDirty(
  */
 function schedulePendingContentPreviewSubmit(input: {
   active: boolean;
+  schedule: PostEditorTiming["schedule"];
   form: HTMLFormElement | null;
 }): () => void {
   const { form } = input;
   if (!input.active || form === null) return () => {};
-  const timer = setTimeout(() => {
-    form.submit();
-  }, 500);
-  return () => clearTimeout(timer);
+  return input.schedule(() => form.submit(), 500);
 }
 
 /** A new post (no id yet) counts as unsaved for the leave guard, like an edited one. */
@@ -431,29 +431,8 @@ function describeDeleteFailure(error: unknown, t: (key: string) => string): stri
     : "The site did not confirm the deletion. Check the list before trying again.";
 }
 
-/**
- * An explicit overwrite refreshes only the basis version. Applying the returned
- * content would discard the working copy, and the caller preserves the attempted status.
- */
-async function overwritePostVersion({ recovery, read, save, unavailable }: {
-  recovery: ReturnType<typeof useSettlementGeneration>;
-  read: () => Promise<{ post: AdminPost }>;
-  save: (expectedVersion: number) => Promise<void>;
-  unavailable: () => void;
-}): Promise<void> {
-  const generation = recovery.next();
-  const fresh = await read().then(({ post }) => post, () => null);
-  // Navigation or a newer Save owns the editor once this recovery is obsolete.
-  if (!recovery.isCurrent({ generation })) return;
-  if (!fresh) {
-    unavailable();
-    return;
-  }
-  await save(fresh.version);
-}
-
 export function usePostEditor({ postId, deps }: { postId: string; deps: PostEditorDependencies }, _options: Record<string, never> = {}): PostEditorController {
-  const { port, navigate, t, routeKeys, useExpandedModeHook = useExpandedMode } = deps;
+  const { timing = defaultPostEditorTiming, port, navigate, t, routeKeys, useExpandedModeHook = useExpandedMode } = deps;
   const [post, setPost] = useState<AdminPost | null>(null);
   const [title, setTitle] = useState("");
   const [storedSlug, setStoredSlug] = useState("");
@@ -552,7 +531,7 @@ export function usePostEditor({ postId, deps }: { postId: string; deps: PostEdit
   // operator renames the slug and saves — see `entryId` below.
   // `entryId`, `loadedId`, `scheduled` and `previewFormTarget` all come from the loaded row — see
   // `loadedPostHandles` (`post-editor-state.rules.ts`) for why writes target the row's id.
-  const { entryId, loadedId, scheduled, previewFormTarget } = loadedPostHandles({ post, postId, nowMs: Date.now(), isScheduledPost });
+  const { entryId, loadedId, scheduled, previewFormTarget } = loadedPostHandles({ post, postId, nowMs: timing.clock.nowMs(), isScheduledPost });
   // The loaded row only once it exists server-side — a new post's local working copy (id `""`)
   // has no row to autosave against, name to the assistant, refresh or preview yet.
   const savedPost = loadedId ? post : null;
@@ -563,7 +542,7 @@ export function usePostEditor({ postId, deps }: { postId: string; deps: PostEdit
   const savedRouteSlug = useRef<string | null>(null);
   // First Save has no row id for compare-and-set yet. Share its request synchronously so
   // same-tick Save/Publish clicks use one record, then apply the latest intent to its real id.
-  const firstSaveRequest = useRef<{ patch: Parameters<PostEditorPort["updatePost"]>[0]["patch"]; response: Promise<{ post: AdminPost }> } | null>(null);
+  const firstSaveRequest = useRef<FirstSaveRequest | null>(null);
 
   const reportUploadFailure = uploadFailureReporter({ setMessage, setError, t });
   const editor = useEditor({
@@ -770,17 +749,12 @@ export function usePostEditor({ postId, deps }: { postId: string; deps: PostEdit
   // its row, so it kept showing — and would have saved over — the old text, with the old slug in
   // the address bar. Same clean/dirty/saving rule the Pages editor applies
   // (`use-external-entry-refresh.hooks.ts`): a clean editor takes the new row; a dirty one is left alone.
-  // A post trashed elsewhere (the assistant, another tab) shows up as a 404 on the same re-read.
-  const trashed = useTrashedRecord({
-    recordId: savedPost?.id ?? null,
-    isDirty: () => isDirty,
-    leave: () => navigate(savedPost?.kind === "page" ? "/pages" : "/posts"),
-  });
+  const { trashedWithEdits, fetchLatest } = usePostRecovery({ savedPost, isDirty, navigate, port });
   const externalRefresh = useExternalEntryRefresh<AdminPost>({
     routeIdentity: postId,
     saveSettlement,
     loaded: savedPost,
-    fetchLatest: ({ id }, _options = {}) => trashed.watch({ id, read: port.getPost({ id }).then((loaded) => loaded.post) }),
+    fetchLatest,
     isDirty: () => isDirty,
     isSaving: () => saving,
     applyLatest: applyExternalPost,
@@ -845,6 +819,7 @@ export function usePostEditor({ postId, deps }: { postId: string; deps: PostEdit
     () =>
       schedulePendingContentPreviewSubmit({
         active: view === "preview" && Boolean(post?.id) && canShowPendingContentPreview,
+        schedule: timing.schedule,
         form: previewForm,
       }),
     // `loadedId` (`post?.id`), not `post` — the original (`PostPreview`'s own effect, before this moved) keyed on
@@ -853,7 +828,7 @@ export function usePostEditor({ postId, deps }: { postId: string; deps: PostEdit
     // itself is still read fresh via closure for the `active`/`null` check above, same as `postId`
     // is elsewhere in this hook — only the DEPENDENCY entry is narrowed.
     // `previewForm` (2026-10-05): a remounted form + iframe pair must be re-submitted into.
-    [view, loadedId, canShowPendingContentPreview, bodyJson, templateChoice, author, showAuthor, featuredMediaId, previewForm]
+    [view, loadedId, canShowPendingContentPreview, bodyJson, templateChoice, author, showAuthor, featuredMediaId, previewForm, timing.schedule]
   );
 
   /**
@@ -879,12 +854,8 @@ export function usePostEditor({ postId, deps }: { postId: string; deps: PostEdit
     const nextStatus = statusOverride ?? status;
     try {
       const bodyJson = editor.getJSON() as Record<string, unknown>;
-      const patch = buildPostUpdatePatch({
-        working: { title, slug, followsTitle, status: nextStatus, bodyJson, templateChoice, overridesThemePage, publishAt, featuredMediaId, author, showAuthor, hideCoverImageInBody },
-        original,
-        expectedVersion,
-      });
-      const response = await persistWorkingPost({ patch, generation });
+      const working = { title, slug, followsTitle, status: nextStatus, bodyJson, templateChoice, overridesThemePage, publishAt, featuredMediaId, author, showAuthor, hideCoverImageInBody };
+      const response = await persistWorkingPost({ working, original, expectedVersion, generation, entryId, port, firstSaveRequest, settlement });
       const { post: saved } = response;
       // A newer save/publish was issued after this one — that later call owns the outcome now, so
       // this stale response must not paint over it (root cause 1, 2026-09-05 stale-settlement sweep:
@@ -903,31 +874,6 @@ export function usePostEditor({ postId, deps }: { postId: string; deps: PostEdit
         setSaving(false);
         setSaveSettlement(counter => counter + 1);
       }
-    }
-  }
-
-  /** Share creation until a real id is available; only the latest queued intent may update it.
-   * Identical double-clicks reuse the create result. Failed creates release the request for retry.
-   * @complexity O(snapshot bytes) comparison, at most one create and one subsequent update. */
-  async function persistWorkingPost({ patch, generation }: {
-    patch: Parameters<PostEditorPort["updatePost"]>[0]["patch"]; generation: ReturnType<typeof settlement.next>;
-  }, _options = {}): Promise<{ post: AdminPost }> {
-    if (entryId) return port.updatePost({ target: { id: entryId }, patch });
-    const first = firstSaveRequest.current;
-    if (first) {
-      const created = await first.response;
-      if (!settlement.isCurrent({ generation }) || JSON.stringify(first.patch) === JSON.stringify(patch)) return created;
-      return port.updatePost({ target: { id: created.post.id }, patch: { ...patch, expectedVersion: created.post.version } });
-    }
-    // Create derives an automatic slug itself. Do not send a version basis for a row
-    // that does not exist, and do not create a blank row followed by a fallible PUT.
-    const { expectedVersion: _basis, slugFromTitle: _automatic, ...fields } = patch;
-    const request = { patch, response: port.createPost({ ...fields, title }) };
-    firstSaveRequest.current = request;
-    try { return await request.response; }
-    catch (error) {
-      if (firstSaveRequest.current === request) firstSaveRequest.current = null;
-      throw error;
     }
   }
 
@@ -1140,7 +1086,7 @@ export function usePostEditor({ postId, deps }: { postId: string; deps: PostEdit
     togglePreviewExpanded,
     setStatus,
     message,
-    error: trashed.trashedWithEdits ? t("This was moved to Trash or deleted. Your unsaved changes are still here. Restore it from Trash before saving.") : error,
+    error: trashedWithEdits ? t("This was moved to Trash or deleted. Your unsaved changes are still here. Restore it from Trash before saving.") : error,
     saving,
     confirmingDelete,
     confirmingUnchangedSave,

@@ -1,4 +1,4 @@
-const { copyFileSync, linkSync, mkdtempSync, readdirSync, rmSync, createWriteStream } = require("node:fs");
+const { copyFileSync, linkSync, readFileSync, writeFileSync, statSync, mkdtempSync, readdirSync, rmSync, createWriteStream } = require("node:fs");
 const { dirname, join } = require("node:path");
 const { pipeline } = require("node:stream/promises");
 const { Readable } = require("node:stream");
@@ -48,10 +48,46 @@ async function mergeRouteCoverage({ output, shards }, { cwd = process.cwd() } = 
   }
 }
 
+const manifest = "completion.json";
+
+function inventory(shard) {
+  return readdirSync(shard).filter(file => COVERAGE_FILE.test(file)).sort()
+    .map(file => [file, statSync(join(shard, file)).size]);
+}
+
+// Only a finished test command may seal its output. V8 can leave valid files even after a crash.
+function completeShard(shard) {
+  const files = inventory(shard);
+  if (!files.length) throw new Error("No raw coverage files in " + shard);
+  for (const [file] of files) {
+    const raw = JSON.parse(readFileSync(join(shard, file), "utf8"));
+    if (!Array.isArray(raw.result) || !raw.result.length) throw new Error("Incomplete coverage in " + file);
+  }
+  writeFileSync(join(shard, manifest), JSON.stringify(files));
+}
+
+function checkShard(shard) {
+  let expected;
+  try {
+    expected = readFileSync(join(shard, manifest), "utf8");
+  } catch (cause) {
+    throw new Error("Missing completion manifest in " + shard, { cause });
+  }
+  const files = inventory(shard);
+  if (!files.length || JSON.stringify(files) !== expected) throw new Error("Incomplete coverage in " + shard);
+}
+
+async function run(args) {
+  if (args[0] === "--complete") return completeShard(args[1]);
+  const integrity = args[0] === "--integrity";
+  const [output, ...shards] = integrity ? args.slice(1) : args;
+  if (integrity) shards.forEach(checkShard);
+  await mergeRouteCoverage({ output, shards });
+}
+
 module.exports = { mergeRouteCoverage };
 if (require.main === module) {
-  const [, , output, ...shards] = process.argv;
-  mergeRouteCoverage({ output, shards }).catch(error => {
+  run(process.argv.slice(2)).catch(error => {
     console.error(error);
     process.exitCode = 1;
   });

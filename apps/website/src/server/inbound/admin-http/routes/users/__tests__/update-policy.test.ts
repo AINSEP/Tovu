@@ -1,12 +1,9 @@
-import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 import { assertAdminResponse } from "#src/server/inbound/admin-http/http/__tests__/assert-admin-response";
 import "../../../../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
+import { userRouteFactory } from "./user-route-fixture.js";
 import assert from "node:assert/strict";
 import test from "node:test";
-import express from "express";
-import type { NextFunction, Request, Response } from "express";
 
-import { createRouteDeps } from "#src/server/runtime/composition/app";
 import {
   createCapturingResponse,
   extractRouteHandler,
@@ -23,48 +20,7 @@ function urlFor(policyId: string) {
   return `/api/admin/v1/workspaces/${WORKSPACE_ID}/policies/${policyId}`;
 }
 
-async function buildApp(
-  depsOverrides: Partial<UsersRouteDeps> = {},
-  principalId?: string
-): Promise<{ app: express.Express; deps: UsersRouteDeps; ownerId: string }> {
-  const routeErrors = createRouteIncidentReporter().errors;
-  const base = createRouteDeps();
-  await base.identityReady;
-  const ownerId = await base.ownerPrincipalId;
-  const callerId = principalId ?? ownerId;
-
-  const deps: UsersRouteDeps = {
-    workspaceId: base.workspaceId,
-    authorize: base.authorize,
-    clock: base.clock,
-    idGen: base.idGen,
-    principalRepo: base.principalRepo,
-    userRepo: base.userRepo,
-    sessionRepo: base.sessionRepo,
-    roleRepo: base.roleRepo,
-    policyRepo: base.policyRepo,
-    policyPermissionRepo: base.policyPermissionRepo,
-    rolePolicyRepo: base.rolePolicyRepo,
-    principalRoleRepo: base.principalRoleRepo,
-    principalPolicyRepo: base.principalPolicyRepo,
-    passwordHasher: base.passwordHasher,
-    transactions: base.transactions,
-    tokens: base.tokens,
-    ownerPrincipalId: base.ownerPrincipalId,
-    removeUser: base.removeUser,
-    isInTrash: base.isInTrash,
-    outbox: base.outbox,
-    ...depsOverrides,
-  };
-  const app = express();
-  app.use(express.json());
-  app.use((_req: Request, res: Response, next: NextFunction) => {
-    res.locals.principal = { id: callerId };
-    next();
-  });
-  registerAdminPolicyUpdateRoute({ errors: routeErrors, app, deps });
-  return { app, deps, ownerId };
-}
+const buildApp = userRouteFactory(registerAdminPolicyUpdateRoute);
 
 test("UPDATE_POLICY route: 404 when workspaceId does not match", async (t) => {
   const { app } = await buildApp();

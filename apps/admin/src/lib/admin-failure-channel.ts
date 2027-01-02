@@ -32,12 +32,29 @@ export const { adminFailureChannel, isPageWideFailure, publishAdminFailure, publ
 
 type ReadFailure = { startupId?: string | undefined; path: string; failure: NonNullable<ReturnType<typeof adminFailureChannel.getSnapshot>> };
 let readFailure: ReadFailure | undefined;
+let dockIncident: string | undefined;
+
+/** A matching poll can finish on either side of the dock opening. Keep unrelated notices intact. */
+export function claimStartupNotice(id: string) {
+  dockIncident = id;
+  if (readFailure?.startupId === id && readFailure.failure === adminFailureChannel.getSnapshot()) {
+    readFailure = undefined;
+    adminFailureChannel.reset();
+  }
+  return () => { if (dockIncident === id) dockIncident = undefined; };
+}
+
+function alreadyShown(startupId: string | undefined, shown: ReturnType<typeof adminFailureChannel.getSnapshot>): boolean {
+  if (!startupId) return false;
+  if (startupId === dockIncident) return true;
+  // Compare server IDs before display redaction. A reset or another notice ends this match.
+  return readFailure?.startupId === startupId && readFailure.failure === shown;
+}
 
 /** Run a page-wide report for a GET, remembering which request it was about. */
 export function reportReadFailure({ path, report }: { path: string; report: () => void }, { startupId }: { startupId?: string | undefined } = {}): void {
   const before = adminFailureChannel.getSnapshot();
-  // Compare server IDs before display redaction. A reset or another notice ends this match.
-  if (startupId && readFailure?.startupId === startupId && readFailure.failure === before) return;
+  if (alreadyShown(startupId, before)) return;
   report();
   const failure = adminFailureChannel.getSnapshot();
   if (failure && failure !== before) readFailure = { path, failure, startupId };

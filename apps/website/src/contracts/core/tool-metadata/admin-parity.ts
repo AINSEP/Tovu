@@ -315,6 +315,10 @@ export const chatConversationMetadata = {
     search: { keywords: "create new saved conversation chat", queries: ["Start a new saved conversation."] },
     approval: { class: "edit", confirmation: "direct" },
   },
+  assistant_chat_fork: {
+    search: { keywords: "fork branch split saved chat conversation from message", queries: ["Fork my conversation from this message."] },
+    approval: { class: "edit", confirmation: "direct" },
+  },
   assistant_chat_update: {
     search: { keywords: "rename title pin unpin saved chat conversation", queries: ["Pin this conversation."] },
     approval: { class: "edit", confirmation: "direct" },

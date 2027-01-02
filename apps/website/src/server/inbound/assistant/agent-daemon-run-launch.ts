@@ -80,11 +80,12 @@ function runSettingFields(ports: LaunchPorts, _optional = {}) {
   };
 }
 
-function executeRun(ports: LaunchPorts, _optional = {}) {
-  const { agentExecutor, run, sessionBinding, routeDeps, policy, resolvePermissionMode, nativeToolAccess, nativeCapabilities, pluginIds, parityEnv, subagentsEnabled, resolveAssistantDisallowedTools, attachmentRunFields, pickedFolder, runtimeLaunch, filesystemAccess } = ports;
+async function executeRun(ports: LaunchPorts, _optional = {}) {
+  const { agentExecutor, run, sessionBinding, routeDeps, policy, resolvePermissionMode, nativeToolAccess, nativeCapabilities, pluginIds, subagentsEnabled, resolveAssistantDisallowedTools, attachmentRunFields, pickedFolder, runtimeLaunch, filesystemAccess } = ports;
   const { prompt, pluginVariants } = ports.runState;
   // Prepared guidance is not delivered guidance: the executor commits only what the spawned variant carries.
   const argvPromptVariants = pluginVariants && pluginPromptSelection({ ...pluginVariants, commit: (required, optional) => ports.siteTools.commitPluginGuidance(required, optional) });
+  const environment = await launchEnvironment(ports);
   return agentExecutor.run({
     runId: run.id,
     agentId: sessionBinding.agentId,
@@ -105,7 +106,7 @@ function executeRun(ports: LaunchPorts, _optional = {}) {
     ...(argvPromptVariants ? { argvPromptVariants } : {}),
     subagentStartContext: { ids: pluginIds, instructions: 'Before you start, call load_agent_plugin for every parent plugin and follow it. Discover Tovu tools with search_tools, describe before executing, and honor approvals.' },
     cliParity: nativeToolAccess,
-    ...(parityEnv ? { env: parityEnv } : {}),
+    ...environment,
     // Explicit capability denies are applied by the runtime after this legacy native grant.
     // Read path denies remain defense in depth for owner-authorized local filesystem access.
     disallowedTools: resolveAssistantDisallowedTools({ agentId: sessionBinding.agentId, subagentsEnabled, nativeToolAccess }, {}),
@@ -212,4 +213,15 @@ async function prepareCliLaunch(ports: RunPorts, { def, allowed }: { def: Return
     event: 'agent', data: { type: 'status', label: 'full_cli_access', detail: def.fullCliAccessNote },
   } });
   return true;
+}
+
+async function launchEnvironment({ parityEnv, sessionBinding: { agentId }, getAgentDef, assistantInventory, routeDeps, run }: LaunchPorts) {
+  const base = parityEnv ? { env: parityEnv } : {};
+  if (!getAgentDef({ id: agentId })?.providerKeys?.length) return base;
+  const inventory = await assistantInventory.listAssistantAgents({ selectedAgentId: agentId });
+  if (inventory.find(agent => agent.id === agentId)?.authStatus === "ok") return base;
+  const credentialEnv = await routeDeps.readCliKeys({ runId: run.id, agentId });
+  if (!Object.keys(credentialEnv).length) return base;
+  // An explicit parity environment replaces the executor baseline, including its credential overlay.
+  return parityEnv ? { env: { ...parityEnv, ...credentialEnv } } : { credentialEnv };
 }

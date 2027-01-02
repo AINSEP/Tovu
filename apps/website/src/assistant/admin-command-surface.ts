@@ -11,9 +11,7 @@ import {
   createToolRegistry,
   isReadOnlyTool,
   toolRegistryRevision,
-  type Principal,
-  type RunRef,
-  type SurfaceEmitter,
+  type Principal, type RunRef, type SurfaceEmitter,
   type ToolDescriptor,
   type ToolRegistration,
   type ToolRegistry,
@@ -48,6 +46,7 @@ import { withSurfaceToolRefusals } from "./surface-tool-refusals.js";
 import { createSystemClock, createRandomUuidGenerator } from "@jini-ai/platform/system";
 import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
 import { readDaemonCallContext } from "@jini-ai/daemon/daemon-call-context";
+import { checkedExecutor, isDelegatedGateway, suggestCommand } from "./admin-command-corrections.js";
 import { stripSearchKeywords } from "./tool-search-keywords.js";
 
 type CallContext = {
@@ -318,10 +317,6 @@ function createSurfaceFederationLifecycle({ federation, connectionSource }: { fe
   return { readFederationAdmissions, awaitFederation };
 }
 
-function isDelegatedGateway(name: string): boolean {
-  return name === META_TOOLS.execute || name === META_TOOLS.executeReadonly;
-}
-
 function admitsAdminCommand({ toolId, command, context, visibleRegistry }: {
   toolId: string; command: ToolDescriptor; context: CallContext; visibleRegistry: ToolRegistry;
 }): boolean {
@@ -530,10 +525,15 @@ function bindCommandSurface({ registry, visibleRegistry, deleteScope, executor, 
       await syncInstalled();
       const hidden = await hiddenOwnerTools({ options, principalId: principal.id });
       if (!hasAdminSessionChat({ principal })) for (const id of SESSION_CHAT_TOOL_IDS) hidden.add(id);
-      return sessionAccessByCall.run(hasAdminSessionChat({ principal }), () => deleteScope.fresh({ principalId: principal.id, run: () =>
-        disabledDeleteRefusal({ call: normalized.call, registry, policy: deleteScope.policy() })
-        ?? surfaceFor({ hidden, readOnly: principalIsReadOnlyConstrained({ principal }) })
-          .executeTool({ ...normalized.call, signal }, { context: { principal, run, hidden, emitSurface } }) }));
+      const context = { principal, run, hidden, emitSurface };
+      return sessionAccessByCall.run(hasAdminSessionChat({ principal }), () => deleteScope.fresh({ principalId: principal.id, run: async () => {
+        const refused = disabledDeleteRefusal({ call: normalized.call, registry, policy: deleteScope.policy() });
+        if (refused) return refused;
+        const surface = surfaceFor({ hidden, readOnly: principalIsReadOnlyConstrained({ principal }) });
+        const result = await surface.executeTool({ ...normalized.call, signal }, { context });
+        return suggestCommand({ call: normalized.call, result, principal, registry, visibleRegistry,
+          admits: command => admitsAdminCommand({ toolId: command.id, command, context, visibleRegistry }) });
+      } }));
     },
   };
 }
@@ -596,8 +596,8 @@ export function createAdminCommandSurface(routeDeps: AdminCommandSurfaceRequired
     { ...options, federationConnect: options.federationConnect ?? createDefaultConnect({}, { bearerToken: desktop.bearerToken }) },
   );
   const federation: FederationRuntime | undefined = extensions?.federation;
-  const executor = composeSurfaceExecutor({ registry, surfaceExchanges, federation, reporter: routeDeps.reporter,
-    observability: routeDeps.observability, observabilityEnabled: routeDeps.observabilityEnabled }, options);
+  const executor = checkedExecutor(composeSurfaceExecutor({ registry, surfaceExchanges, federation, reporter: routeDeps.reporter,
+    observability: routeDeps.observability, observabilityEnabled: routeDeps.observabilityEnabled }, options));
 
   const ready = extensions?.installed ?? Promise.resolve();
   let skillRevision = 0;

@@ -14,6 +14,7 @@ import { currentRequestOccurrence } from "#src/platform/observability/request-oc
 import { randomBytes } from "node:crypto";
 import type { ErrorReport, ObservabilityPort, OperationAttributes } from "@jini-ai/core/contracts/observability";
 import type { Tracker, TrackerErrorContext } from "@jini-ai/core/contracts/site/diagnostics-observability";
+import { crashFacts } from "@jini-ai/core/errors/group";
 import { createErrorCatalog } from "@jini-ai/core/errors/catalog";
 import { mintToolErrorId } from "@jini-ai/core/errors/error-id";
 import { createErrorReporter, type ErrorReporter } from "@jini-ai/core/errors/reporter";
@@ -66,12 +67,24 @@ function boundedAttributes({ context, secrets }: { context: Omit<ErrorReport["co
   return Object.fromEntries([...accepted, ...own]);
 }
 
+/** Keep the original stack and append only the linked types and code locations. Provider SDKs
+ * can serialize the entire cause graph, including custom fields and private messages. */
+function diagnosticStack(error: Error): string | undefined {
+  if (error.cause === undefined && !(error instanceof AggregateError)) return error.stack;
+  // The input is already redacted. The engine also shortens file paths and bounds the graph.
+  const facts = crashFacts(error, undefined, text => text).stack;
+  const start = facts?.search(/\n(?:Caused by:|Member \d+:)/) ?? -1;
+  if (!facts || start < 0) return error.stack;
+  return (error.stack ?? error.name) + facts.slice(start);
+}
+
 /**
  * A fresh `Error` holding only the redacted name, message and stack. Why a copy even when nothing was
  * redacted: provider SDKs serialize `cause` chains and enumerable own fields (a request body, a
  * header bag), none of which went through redaction; `redactedError` returns the original object
  * unchanged when message and stack were clean.
  */
+/** Copy only the approved fields, even when the redactor returned the original error. */
 function cleanErrorView({ error, secrets }: { error: Error; secrets: readonly string[] }): Error {
   const view = new Error(error.message);
   // Non-enumerable like `Error.prototype.name`, so the view carries no own enumerable field at all.
@@ -82,8 +95,9 @@ function cleanErrorView({ error, secrets }: { error: Error; secrets: readonly st
   // The redactor has already admitted this code. Copy only its value so SQLite can index it.
   const code: unknown = Object.getOwnPropertyDescriptor(error, "code")?.value;
   if (typeof code === "string") Object.defineProperty(view, "code", { value: code });
-  if (error.stack === undefined) delete view.stack;
-  else view.stack = error.stack;
+  const stack = diagnosticStack(error);
+  if (stack === undefined) delete view.stack;
+  else view.stack = stack;
   return view;
 }
 

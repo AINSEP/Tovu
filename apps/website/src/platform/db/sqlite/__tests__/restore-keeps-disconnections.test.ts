@@ -37,3 +37,24 @@ test("restoring an earlier restore point keeps a computer disconnected after it 
   assert.deepEqual(disconnectionsIn(artifactRef), [], "the restore point itself is left as it was captured");
   assert.deepEqual(fs.readdirSync(dir).filter(name => name.includes("keeping")), [], "no working copy is left behind");
 });
+
+test("file replacement stops writes on the old connection, but a failed restore releases it", async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "restore-writes-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const filePath = path.join(dir, "content.db");
+  const db = await openPreparedContentDb(filePath);
+  t.after(() => closeSqliteConnection({ source: db }));
+  const adapter = new SqliteDbOpsAdapter({ db, filePath, copies: createCopyCoordinator({}, {}) });
+  const { artifactRef } = await adapter.captureRestorePoint({ scopeId: "workspace-1" });
+  const save = () => db.$client.exec("INSERT INTO draft_probe VALUES (1)");
+  db.$client.exec("CREATE TABLE draft_probe (id INTEGER)");
+  await assert.rejects(adapter.restoreFromArtifact({ artifactRef: path.join(dir, "absent.db") }));
+  save();
+  const restoring = adapter.restoreFromArtifact({ artifactRef });
+  try {
+    assert.throws(save, { code: "SQLITE_READONLY" });
+  } finally {
+    await restoring;
+  }
+  assert.throws(save, { code: "SQLITE_READONLY" });
+});
