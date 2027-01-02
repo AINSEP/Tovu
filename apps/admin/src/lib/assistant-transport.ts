@@ -19,7 +19,7 @@ export { terminalOutcomeNotice, terminalReasonNotice } from "@tovu/assistant-run
 const RUNS_URL = "/api/runs";
 const client = createAssistantTransportClient({ ports: {
  runsUrl: RUNS_URL, byokTurnUrl: "/api/admin/v1/assistant/byok-turn", byokRunIdPrefix: "byok:", notices: RUN_NOTICES,
- fetch: (url, init) => fetch(url, init),
+ get fetch() { return globalThis.fetch; },
  mintId: () => uniqueId(),
  projectPrompt: ({ prompt, context }) => promptWithSelectedSkills({ prompt, context }),
  projectInput: ({ input }) => withSelectedSkillGuidance({ input }),

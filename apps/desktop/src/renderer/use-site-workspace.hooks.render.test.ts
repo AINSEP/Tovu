@@ -114,6 +114,24 @@ test('selecting the current view of a site with no address loads nothing', () =>
   assert.deepEqual(dispatched, [{ type: 'select-view', view: 'admin' }], 'no load and no remount for a portless site');
 });
 
+test('a detached guest stays failed until reload changes the reset key', t => {
+  const fake = workspaceBridge();
+  const hook = renderHook({ t, useHook: () => useSiteWorkspace({ project: OWN, hidden: false }, { getBridge: fake.getBridge }) });
+  const window = installDom();
+  const guest = Object.assign(window.document.createElement('webview'), {
+    canGoBack: () => false, canGoForward: () => false,
+  }) as unknown as HTMLWebViewElement;
+  act(() => hook.current().guestRef(guest));
+  act(() => { guest.dispatchEvent(Object.assign(new window.Event('did-fail-load'), { isMainFrame: true, errorCode: -102 })); });
+  assert.equal(hook.current().failed, true);
+  act(() => hook.current().guestRef(null));
+  hook.rerender();
+  assert.equal(hook.current().failed, true, 'detaching the guest must leave recovery available');
+  // No replacement node can clear the failure here. Only the new key can.
+  act(() => hook.current().reload());
+  assert.equal(hook.current().failed, false);
+});
+
 test('an attached guest reports its history and navigations into the workspace', (t) => {
   const fake = workspaceBridge();
   const hook = renderHook({ t, useHook: () => useSiteWorkspace({ project: OWN, hidden: false }, { getBridge: fake.getBridge }) });

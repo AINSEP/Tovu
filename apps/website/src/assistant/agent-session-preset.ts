@@ -1,4 +1,6 @@
 /** Tovu agent definition lookup, native timer port and user-facing refusal wording. */
+// The daemon reaches CLI run approvals through this entry, so it never loads the broad assistant barrel.
+export { createCliCardApprovals } from "./cli-approval-cards.js";
 import { AGENT_DEFS } from "@jini-ai/agent-runtime";
 import { agentCarriesOwnMemory as carriesMemory, agentAcceptsHostMintedSessionId as acceptsSessionId,
   waitForStoppingRuns as waitForDaemonStoppingRuns } from "@jini-ai/daemon/session-coordination";

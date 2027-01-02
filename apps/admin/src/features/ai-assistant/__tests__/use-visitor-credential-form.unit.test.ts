@@ -1122,11 +1122,23 @@ describe("visitor credential form with an injected probe transport", () => {
     expect(result.current.config).toEqual(selected);
   });
 
-  it("prefers the discovered Gemini default for a stored key with no saved model", async () => {
+  it("uses vendor order for a stored key with no saved model", async () => {
     const { result } = await mountProbe(createFakeExecutionPort({ models: ["first-model", "gemini-flash-latest"] }),
       credential({ isSet: true, provider: "anthropic", baseUrl: "https://api.anthropic.com" }));
     expect(result.current.discovery).toEqual({ status: "ok", models: ["first-model", "gemini-flash-latest"] });
-    expect(result.current.config.model).toBe("gemini-flash-latest");
+    expect(result.current.config.model).toBe("first-model");
+    expect(result.current.dirty).toBe(false);
+  });
+
+  it.each(["live", "empty", "failed"])("keeps a saved model after %s discovery", async scenario => {
+    const executionPort = { ...createFakeExecutionPort(), async listModels() {
+      if (scenario === "failed") throw new Error("offline");
+      return scenario === "live" ? ["new-model"] : [];
+    } };
+    const { result } = await mountProbe(executionPort,
+      credential({ isSet: true, provider: "anthropic", baseUrl: "https://api.anthropic.com", model: "saved" }));
+    expect(result.current.discovery.status).toBe(scenario === "failed" ? "error" : "ok");
+    expect(result.current.config.model).toBe("saved");
     expect(result.current.dirty).toBe(false);
   });
 
@@ -1208,7 +1220,7 @@ describe("visitor credential form with an injected probe transport", () => {
 
 
 it.each([
-  [["first", "gemini-flash-latest"], "gemini-flash-latest"],
+  [["first", "gemini-flash-latest"], "first"],
   [[], ""],
 ] as const)("typed-key discovery seeds only a model actually returned by the provider: %j", async (models, expected) => {
   vi.useFakeTimers();
@@ -1222,13 +1234,13 @@ it.each([
   expect(result.current.config.model).toBe(expected);
 });
 
-it("an explicit key test prefers the provider's discovered Gemini default", async () => {
+it("an explicit key test uses the first live model", async () => {
   const port = createFakeVisitorCredentialFormPort();
   const executionPort = createFakeExecutionPort({ models: ["first-model", "gemini-flash-latest"] });
   const { result } = renderHook(() => useVisitorCredentialForm({ port }, { executionPort }));
   await act(async () => { await Promise.resolve(); });
   await act(async () => { await result.current.runKeyTest(); });
-  expect(result.current.config.model).toBe("gemini-flash-latest");
+  expect(result.current.config.model).toBe("first-model");
   expect(result.current.discovery).toEqual({ status: "ok", models: ["first-model", "gemini-flash-latest"] });
 });
 

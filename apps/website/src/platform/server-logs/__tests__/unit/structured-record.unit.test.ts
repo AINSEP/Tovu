@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { readStructuredRecord } from "../../structured-record.js";
+import { readStructuredLogRecord as readStructuredRecord } from "@jini-ai/observability/log-file";
 
 const envelope = (extra: string) => `{"level":"info","event":"site.booted","message":"Booted","errorCode":null${extra}}`;
 

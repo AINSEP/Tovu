@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { saveCampaign } from "@jini-ai/user-management/newsletter/campaign-write-service";
+import { NewsletterConflictError } from "@jini-ai/user-management/newsletter/errors";
+import { InMemoryNewsletterListRepo } from "@jini-ai/user-management/newsletter/repo.memory";
 import { SqlNewsletterCampaignRepo } from "@jini-ai/user-management/newsletter/repo";
 import type { CampaignRecord } from "@jini-ai/user-management/newsletter/types";
 
@@ -37,4 +40,36 @@ test("postgres: simultaneous campaign outcomes preserve both counter updates", a
   const stored = await repoB.findById(key);
   assert.deepEqual(stored?.counters, { ...campaign.counters, delivered: 1, failed: 1 });
   assert.equal(stored?.updatedAt, failedAt);
+});
+
+test("postgres: a waiting campaign edit cannot append a revision from a stale draft", async t => {
+  const { first, second, observer } = openPostgresContentionFixture({ database: "campaign_draft_contention_fixture", t });
+  const workspaceId = "ws";
+  const now = "2026-12-01T00:00:00.000Z";
+  const listRepo = new InMemoryNewsletterListRepo({}, { initialRows: [
+    { id: "list", workspaceId, name: "All", slug: "all", isDefault: true, status: "active", createdAt: now, updatedAt: now },
+  ] });
+  const deps = (store: typeof first) => ({
+    campaignRepo: new SqlNewsletterCampaignRepo(newsletterSqlDeps({ store })),
+    listRepo, clock: { nowIso: () => now }, ids: { newId: () => "draft" },
+  });
+  const fields = { subject: "Original", fromName: "News", fromEmail: "news@example.test", replyTo: "news@example.test", listId: "list" };
+  const { campaign } = await saveCampaign({ deps: deps(first), input: { workspaceId, actorId: "author", fields } });
+  const edit = (store: typeof first, subject: string) => saveCampaign({ deps: deps(store), input: {
+    workspaceId, id: campaign.id, expectedVersion: campaign.version, actorId: "editor", fields: { ...fields, subject },
+  } });
+  const { refused } = await first.transaction(async () => {
+    await edit(first, "First");
+    const refused = assert.rejects(edit(second, "Second"), (error: unknown) =>
+      error instanceof NewsletterConflictError && error.expectedVersion === 1 && error.actualVersion === 2);
+    void refused.catch(() => {});
+    await waitForPostgresLock({ observer, event: "advisory" });
+    return { refused };
+  });
+  await refused;
+  const { campaignRepo } = deps(second);
+  const saved = await campaignRepo.findById({ workspaceId, id: campaign.id });
+  assert.deepEqual([saved?.subject, saved?.version], ["First", 2]);
+  const revisions = await campaignRepo.listRevisions({ workspaceId, campaignId: campaign.id });
+  assert.deepEqual(revisions.map(row => row.state.subject), ["Original", "First"]);
 });

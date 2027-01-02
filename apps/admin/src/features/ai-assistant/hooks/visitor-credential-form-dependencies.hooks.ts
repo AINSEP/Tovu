@@ -23,10 +23,6 @@ import { DEFAULT_VISITOR_PRESET_ID, describeApiError } from "../rules";
  * `visitor-credential-form-port.ts` for why the split exists.
  */
 
-/** The model discovery seeds first when a key offers it: the server's own default (`site-assistant.ts`'s
- *  `DEFAULT_MODEL`), so the UI agrees with what the server would pick. */
-const VISITOR_PREFERRED_MODEL = "gemini-flash-latest";
-
 /** This app's error copy and stored-key endpoint rules, as the form's injected rules. */
 export const visitorCredentialFormRules: VisitorCredentialFormRules = {
   describeApiError, describeProbeError, storedKeyIsForOtherEndpoint, hasUsableKey, storedKeyBlocksProbe,
@@ -46,7 +42,9 @@ const hostBindings: Omit<VisitorCredentialFormDependencies, "port"> = {
   presetRules: visitorPresetRules,
   presets: DEFAULT_PROVIDER_PRESETS,
   defaultPresetId: DEFAULT_VISITOR_PRESET_ID,
-  preferredModel: VISITOR_PREFERRED_MODEL,
+  // The engine requires a hint. An empty hint lets discovery use provider order
+  // without overriding an existing selection or inventing a model on failure.
+  preferredModel: "",
   createExecutionPort: () => createExecutionPort({ useStoredCredential: true }),
 };
 
