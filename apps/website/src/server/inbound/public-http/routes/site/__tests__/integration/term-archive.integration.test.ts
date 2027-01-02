@@ -35,7 +35,7 @@ async function assignedPosts() {
 
 function archiveList(document: string) {
   const list = document.match(/<main><h1>[^<]+<\/h1><p>[^<]+<\/p>(<ul>.*?<\/ul>)/s);
-  assert.ok(list);
+  assert.ok(list, "the archive renders its list");
   return list[1];
 }
 
@@ -128,7 +128,7 @@ test("archive reads stay bounded as the site grows from 20 to 420 posts", async 
     assert.match(html ?? "", /Story 10</);
     assert.doesNotMatch(html ?? "", /Story 0</);
   }
-  assert.ok(reads[0] > 0 && reads[0] <= 2);
+  assert.ok(reads[0] > 0 && reads[0] <= 2, "the archive reads the posts table once or twice, whatever their number");
   assert.equal(reads[0], reads[1]);
   assert.deepEqual(reads, [1, 1]);
 });

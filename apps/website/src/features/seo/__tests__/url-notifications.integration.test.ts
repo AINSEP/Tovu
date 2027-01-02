@@ -23,7 +23,7 @@ test("opt-in key, coalesced outbox, robots, access, removal, private DNS and tra
   });
   assert.equal(set.status, 200, await set.text());
   const site = await urlNotificationSite(deps, urlNotifier());
-  assert.ok(site);
+  assert.ok(site, "an enabled site with a public address has a key");
   assert.equal(await (await fetch(baseUrl + "/" + site.key + ".txt")).text(), site.key);
   host = "localhost";
   assert.equal(await urlNotificationSite(deps, urlNotifier()), null);
@@ -79,7 +79,7 @@ test("opt-in key, coalesced outbox, robots, access, removal, private DNS and tra
   assert.equal(warning.mock.callCount(), 1);
   const log = JSON.stringify(warning.mock.calls[0].arguments);
   assert.match(log, /403/);
-  assert.ok(!log.includes(site.key));
+  assert.ok(!log.includes(site.key), "the log never holds the key");
   const retryClock = createFakeClock({ startIso: clock.nowIso() });
   retryClock.advanceMs(86_400_000);
   assert.equal(await processOutbox({ outbox, bus, clock: retryClock }), 0);
@@ -91,7 +91,7 @@ test("opt-in key, coalesced outbox, robots, access, removal, private DNS and tra
   assert.equal(warning.mock.callCount(), 2);
   const throttled = JSON.stringify(warning.mock.calls[1].arguments);
   assert.match(throttled, /429/);
-  assert.ok(!throttled.includes(site.key));
+  assert.ok(!throttled.includes(site.key), "the log never holds the key");
   assert.equal(await processOutbox({ outbox, bus, clock: retryClock }), 0);
   assert.equal(requests.length, 9);
 });

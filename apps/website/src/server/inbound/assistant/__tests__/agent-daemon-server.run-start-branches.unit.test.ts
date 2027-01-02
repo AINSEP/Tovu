@@ -21,7 +21,7 @@ test("child runs receive the main site's build guidance even when the parent has
   const input = await captureDaemonRun({ prompt: "Redesign this site" });
   assert.deepEqual(input.subagentStartContext?.ids, []);
   const instructions = input.subagentStartContext?.instructions ?? "";
-  assert.ok(instructions.includes(PLAYBOOK_POINTER));
+  assert.ok(instructions.includes(PLAYBOOK_POINTER), "the run is told about the playbook");
   assert.match(instructions, /search_agent_plugin_local/);
   assert.match(instructions, /load_agent_plugin\(\{"pluginId":"ui-ux-design"\}\)/);
   assert.match(instructions, /load_agent_plugin\(\{"pluginId":"tovu-theme"\}\)/);
@@ -497,7 +497,7 @@ describe("onStarted — argv-bound adapters receive offered plugin guidance as p
       { id: "base", prompt: "PINNED\n\ngo" },
     ]);
     assert.deepEqual((input as { subagentStartContext?: { ids: readonly string[] } }).subagentStartContext?.ids, ["pinned-a", "picked-c"]);
-    assert.ok(input.subagentStartContext?.instructions.includes(PLAYBOOK_POINTER));
+    assert.ok(input.subagentStartContext?.instructions.includes(PLAYBOOK_POINTER), "child runs are told about the playbook");
     await selection?.onSelected({ runId: "daemon-test-run", id: "full" });
     assert.deepEqual(commits, [{ runId: "daemon-test-run", offerId: "offer-1", deliveredIds: ["auto-b"] }]);
   });

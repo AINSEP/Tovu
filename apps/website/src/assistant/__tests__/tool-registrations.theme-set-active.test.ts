@@ -296,7 +296,7 @@ test("a discovered bundle uses the reviewed package digest and activates through
   const tools = buildSetActiveThemeRegistrations(themeDeps, createBundlePorts({ deps, surfaces }));
   const plan = tools.find(tool => tool.descriptor.id === "theme_plan_bundle");
   const activate = tools.find(tool => tool.descriptor.id === "theme_set_active");
-  assert.ok(plan && activate);
+  assert.ok(plan && activate, "both theme tools are registered");
   const input = { themeId: "aurora", pluginSources: { faq: { kind: "folder", path: root } } };
   const review = await plan.handler(ctxFor(input)) as { planId: string; ready: boolean };
   assert.equal(review.ready, true);
