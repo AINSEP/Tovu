@@ -324,12 +324,13 @@ test("security header: plugin-export hosts are added to the page's report-only p
   pin("plugin-export hosts: row", after.row);
 });
 
-test("route table: six GET routes in registration order", () => {
+// The seventh is the term archive.
+test("route table: seven GET routes in registration order", () => {
   const routes: string[] = [];
   const app = { get: (path: string | RegExp, ...handlers: unknown[]) => { routes.push(`${typeof path === "string" ? path : path.toString()} (${handlers.length})`); } };
   registerSiteRoutes({ app: app as never, deps: createRouteDeps() }, {});
   pin("route table", routes);
-  assert.equal(routes.length, 6);
+  assert.equal(routes.length, 7);
 });
 
 /** Wraps every repository in `deps` so each call is logged as `<dep>.<method>`. */

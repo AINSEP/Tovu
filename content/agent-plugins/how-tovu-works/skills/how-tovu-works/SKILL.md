@@ -27,7 +27,7 @@ Settings → Privacy → Local access sets all Desktop sites Open or Locked. Bot
 | Push local content live | `publish_content_publish` |
 | Publish this page | `publish_content_status` for readiness; the page's actual entry ID (else `content_post_search` / `toolId:"content_read.content_post"`); then `publish_content_publish` with only `items:["page:<id>"]` and the chosen saved `peerId`. Report only verified live URLs. |
 | What title is saved for this page? | `toolId:"content_read.content_post"` with `kind:"page"` and `id` (saved slug or entry ID). Visitor view: public HTML. |
-| Remember this | Use personal assistant memory. Say if unavailable. Site note only when asked. |
+| Remember this | Use personal assistant memory. Say if unavailable. Site note only if asked. |
 | Is it live? | Verify on site or after `publish_content_publish` reports sent. Name the host. |
 | Screenshot or visual check | `web_screenshot_page` (own pages: `sitePath`); report the widths used. `web_fetch_page` for public HTML. |
 | Show, draw or chart in admin | `assistant_render_ui`. IDs via `search_components` / `describe_component`. Static HTML or dataviz skill only if asked. |
@@ -54,4 +54,4 @@ Settings → Privacy → Local access sets all Desktop sites Open or Locked. Bot
 - Same operation on several items: one call with `items: [...]`. Why: approvals flooded.
 - Expired external MCP: ID is between `mcp__` and the next `__`. Retry the original call once. Why: retries looped.
 - Reuse configured credentials. `credentialConfigured:true` with ready:false means saved. Network failure differs from auth failure. Why: working keys were replaced.
-- Declare optional scripts as {src, consent:[category]}, including via fs_write_files or shell. Why: each needs a consent purpose.
+- Declare optional scripts as {src, consent:[category]}, including via fs_write_files or shell. Why: each needs a purpose.
