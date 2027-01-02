@@ -70,11 +70,12 @@ export function SiteCopyChoice({ importId, matches, t, onNew, useUpdate = useWir
 }
 
 /** Native radios: arrow keys, one tab stop per item, and the choice is announced with the item's name. */
-function ConflictChoice({ row, rowName, controller, busy, t }: { row: SiteUpdateRow; rowName: string; controller: SiteUpdateController; busy: boolean; t: Translate }) {
+function ConflictChoice({ row, rowName, handle, controller, busy, t }: { row: SiteUpdateRow; rowName: string; handle: string; controller: SiteUpdateController; busy: boolean; t: Translate }) {
   const theirs = controller.theirs.has(row.key);
   const option = (side: "mine" | "theirs", label: string) => (
     <label className="site-update-side">
-      <input type="radio" name={`site-update ${row.key}`} checked={(side === "theirs") === theirs} disabled={busy} onChange={() => controller.choose({ key: row.key, side })} />
+      <input type="radio" name={`site-update ${row.key}`} checked={(side === "theirs") === theirs} disabled={busy} onChange={() => controller.choose({ key: row.key, side })}
+        {...agentHandle({ handle: `${handle}-${side}` }, { role: "field", label: `${label}: ${rowName}` })} />
       {label}
     </label>
   );
@@ -119,7 +120,7 @@ function UpdateGroup({ group, controller, busy, t }: { group: SiteUpdateGroup; c
                 {row.label === null ? null : <span className="site-update-type">{updateTypeName({ entityType: row.entityType, t })}</span>}
                 {row.state === "blocked" && row.reason ? <p className="site-update-reason">{blockedReasonText({ reason: row.reason, t })}</p> : null}
               </div>
-              {row.state === "conflict" ? <ConflictChoice row={row} rowName={rowName} controller={controller} busy={busy} t={t} /> : null}
+              {row.state === "conflict" ? <ConflictChoice row={row} rowName={rowName} handle={handles[index]!} controller={controller} busy={busy} t={t} /> : null}
               {row.state === "removed" ? <TrashAction row={row} rowName={rowName} handle={handles[index]!} controller={controller} busy={busy} t={t} /> : null}
             </li>
           );

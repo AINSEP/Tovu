@@ -63,8 +63,12 @@ test("initSite completes both atomic JSON writes when directory fsync throws EPE
   const runtime = runtimeSchemaVersion();
   assert.equal(typeof meta.createdAt, "string");
   assert.equal(new Date(meta.createdAt).toISOString(), meta.createdAt);
+  // The identity portable copies of this site share. It is separate from the site's own id.
+  assert.match(meta.sharedSiteId, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  assert.notEqual(meta.sharedSiteId, result.siteId);
   assert.deepEqual(meta, {
     siteId: result.siteId,
+    sharedSiteId: meta.sharedSiteId,
     templateId: template.id,
     templateVersion: template.version,
     schemaVersion: runtime.index,

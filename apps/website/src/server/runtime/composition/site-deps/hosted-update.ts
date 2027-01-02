@@ -1,5 +1,6 @@
 import { processIncidentReporter } from "#src/platform/observability/process-incident-reporter";
 import { randomUUID } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { copyFile, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -11,6 +12,7 @@ import { hostedRuntime, manualSteps, type HostedInputs } from "#src/features/sit
 import { createSnapshotCopyRehearsal } from "#src/features/site-update/candidate-readiness";
 import type { SiteUpdateCheckRuntime, SiteUpdateLockPort } from "#src/features/site-update/tools";
 import type { RouteDeps } from "#src/server/routes/types";
+import { resolveProductRoot } from "#src/platform/site-dir/index";
 import { processBuildCommit, readBuildCommit } from "../build-release.js";
 import { createHttpJsonGetter } from "./site-update-binding.js";
 import { openNativeSqlite, sqliteKernel } from "#src/platform/db/kernel/drivers/sqlite";
@@ -98,11 +100,18 @@ async function healthy(client: HttpClientPort, origin: string, revision: string)
   return response.status === 200 && response.headers["x-build-commit"] === revision && JSON.parse(response.bodyText).ready === true;
 }
 
+/** A host takes part once its own plugin overlay says that its deploy accepts a commit. Others get the manual steps. */
+export function deploysCommits(platform: string, { productRoot = resolveProductRoot({}) }: { productRoot?: string } = {}): boolean {
+  if (!/^[a-z0-9-]+$/.test(platform)) return false;
+  const file = join(productRoot, "content/agent-plugin-overlays", platform, "hosted-update.json");
+  return existsSync(file) && (JSON.parse(readFileSync(file, "utf8")) as { deploysCommits?: unknown }).deploysCommits === true;
+}
+
 export function bindHostedUpdate(check: SiteUpdateCheckRuntime, deps: RouteDeps, client: HttpClientPort, lock: SiteUpdateLockPort) {
   const { TOVU_UPDATE_PLATFORM: platform, TOVU_UPDATE_TARGET: target, TOVU_UPDATE_ORIGIN: origin,
     TOVU_UPDATE_FEED_URL: feed, TOVU_UPDATE_CREDENTIAL_LABEL: credentialLabel } = process.env;
   const previous = processBuildCommit({});
-  if (!platform || !["railway", "render"].includes(platform) || !target || !origin?.startsWith("https://") || !feed || !previous || !sha.test(previous)) {
+  if (!platform || !deploysCommits(platform) || !target || !origin?.startsWith("https://") || !feed || !previous || !sha.test(previous)) {
     return { ...check, details: async () => ({ steps: manualSteps }) };
   }
   const destination = platform + "/" + target;
