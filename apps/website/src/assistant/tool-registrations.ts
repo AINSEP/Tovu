@@ -208,7 +208,7 @@ export type AssistantToolRegistryDeps = import("@jini-ai/cookie-consent/site/too
   NewsletterToolDeps &
   NewsletterDeliveryToolDeps &
   RedirectsToolDeps &
-  SeoToolDeps &
+  SeoToolDeps & { seoDeps: import("#src/features/seo/index").SeoHostBindings } &
   SiteEvidenceToolDeps &
   WidgetsRouteDeps &
   Omit<ExternalMcpReauthToolDeps, "authorize"> &
@@ -631,7 +631,9 @@ export function buildAssistantToolRegistrations(
   // Collapse before target adapters/scoping/batching: every card item selects get/list after its
   // own normalization, and a slug is resolved only after the selected site's permission gate.
   const documentedRegistrations = approvedRegistrations.map(registration =>
-    withMediaDescriptionGuidance({ registration: withHostInputExample({ registration }) }));
+    withMediaDescriptionGuidance({ registration: withHostInputExample({ registration }) }, {
+      imageType: async sha256 => (await routeDeps.mediaContentTypeStore.getMany({ workspaceId: routeDeps.workspaceId, sha256s: [sha256] })).get(sha256),
+    }));
   const inputRegistrations = prepareReadRegistrations({ registrations: documentedRegistrations, ownerByToolId, routeDeps: enrichedRouteDeps, options, beforeLookup: assertChatDeleteAllowed });
   const peer = routeDeps.peerSiteReads;
   const peerReadable = ({ registration }: { registration: ToolRegistration }) => !!peer && isReadOnlyTool({ descriptor: registration.descriptor })

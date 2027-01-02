@@ -71,7 +71,7 @@ function loadSlotPartials(
     if (!file.endsWith(".html")) continue;
     const named = explicitVariants.has(file);
     const conventional = stems.some((stem) => file === `${stem}.html` || file.startsWith(`${stem}-`));
-    if (named || conventional) partials[file.slice(0, -".html".length)] = readFileSync(join(partialsDir, file), "utf8");
+    if (named || conventional || file === "term-archive.html") partials[file.slice(0, -".html".length)] = readFileSync(join(partialsDir, file), "utf8");
   }
   return partials;
 }

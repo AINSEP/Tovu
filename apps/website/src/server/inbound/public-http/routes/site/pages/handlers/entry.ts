@@ -1,3 +1,4 @@
+import { renderBreadcrumbs } from "#src/features/theme/breadcrumbs";
 /**
  * @file `GET /<content type>/<slug>`: one published collection entry's own page, rendered the way a
  * post is (theme template or generic page, SEO head, redirects, themed 404).
@@ -54,9 +55,10 @@ async function renderEntryPage({ req, res, deps, theme, staticMenus, page }: The
   if (theme && resolveTemplateBranchChoice({ theme, post }).kind === "as-chosen") {
     const siteTitle = await resolveSiteTitleForRender(deps);
     const extraHead = await buildExtraHead({ deps, route: "post", siteTitle, post }, { publicPath: page.path });
-    return renderViaTemplate({ deps, theme, post, staticMenus }, {
+    const html = await renderViaTemplate({ deps, theme, post, staticMenus }, {
       pendingBodyJson: post.bodyJson, extraHead, siteAssistantEnabled, postPreviewsAccess: { resolver, context }, publicPath: page.path,
     });
+    return renderBreadcrumbs({ deps, post, html, publicPath: page.path });
   }
   const { posts } = await ports.listPublishedPosts();
   const visiblePosts = ports.filterVisiblePosts({ resolver, posts, context });
