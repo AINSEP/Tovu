@@ -1,3 +1,4 @@
+import { installOfflineChatInventory } from "../support/offline-chat.js";
 // Todo 11: original bug pins consolidated by area. Browser execution is pending.
 import { test } from "../support/bug-pin-fixtures.js";
 import { PUBLIC_URL as PIN_PUBLIC_URL } from "../support/bug-pin-fixtures.js";
@@ -54,6 +55,7 @@ test.use({ viewport: { width: 1280, height: 720 } });
  * or CLI is even installed on the runner.
  */
 async function openDock(page: Page): Promise<void> {
+  await installOfflineChatInventory(page);
   await loginAsAdmin(page);
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.locator("button.chat-fab").click();

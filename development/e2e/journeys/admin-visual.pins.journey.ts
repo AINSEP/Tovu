@@ -1,3 +1,4 @@
+import { createRequire } from "node:module";
 // Todo 11: original bug pins consolidated by area. Browser execution is pending.
 import { test } from "../support/bug-pin-fixtures.js";
 import { PUBLIC_URL as PIN_PUBLIC_URL } from "../support/bug-pin-fixtures.js";
@@ -5,10 +6,10 @@ import { JOURNEY_ADMIN_PASSWORD as PIN_PASSWORD } from "../support/bug-pin-fixtu
 import { existsSync, readFileSync } from "node:fs";
 import { composedBundledPluginDirs } from "../../../apps/website/src/features/agent-plugins/__tests__/fixtures/bundled-source-root.js";
 import path from "node:path";
-import ts from "typescript";
+import { DEFAULT_PROVIDER_PRESETS } from "@jini-ai/integrations/media-providers/catalog";
 import { ADDONS_PANEL_PATHS } from "../support/addons-route-fixture.js";
 import { readShippedPanelDeclarations, type PanelDeclaration } from "../support/admin-panel-declarations.js";
-import { topLevelConstString } from "../support/top-level-const-string.js";
+
 import { test as base } from "../support/bug-pin-fixtures.js";
 import { expect } from "../support/bug-pin-fixtures.js";
 import { type BrowserContext } from "../support/bug-pin-fixtures.js";
@@ -35,10 +36,6 @@ interface AdminSeed { storageState: AdminStorageState; entities: SeedEntities }
   type Content = { id: string; slug: string };
 
 
-function property(object: ts.ObjectLiteralExpression, name: string): ts.Expression | undefined {
-  const member = object.properties.find(p => ts.isPropertyAssignment(p) && p.name.getText() === name);
-  return member && ts.isPropertyAssignment(member) ? member.initializer : undefined;
-}
 function createPanelInventoryReader({ REPO_ROOT }: { REPO_ROOT: ReturnType<typeof path.resolve> }) {
 
 function readPanelCaptures(): PanelDeclaration[] {
@@ -49,76 +46,34 @@ function readPanelCaptures(): PanelDeclaration[] {
 
 
 
-/** Parse tab declarations without importing React or browser-only feature dependencies.
- * Fail closed on unsupported syntax so source changes cannot silently remove captures. */
-function readLiteralArray(filename: string, name: string): ts.Expression[] {
-  const source = ts.createSourceFile(filename, readFileSync(filename, "utf8"), ts.ScriptTarget.Latest, true);
-  let initializer: ts.Expression | undefined;
-  function visit(node: ts.Node): void {
-    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.name.text === name) initializer = node.initializer;
-    if (name === "jsx:tabs" && ts.isJsxAttribute(node) && node.name.getText(source) === "tabs" && node.initializer && ts.isJsxExpression(node.initializer)) initializer = node.initializer.expression;
-    ts.forEachChild(node, visit);
-  }
-  visit(source);
-  while (initializer && (ts.isAsExpression(initializer) || ts.isSatisfiesExpression(initializer) || ts.isParenthesizedExpression(initializer))) initializer = initializer.expression;
-  if (!initializer || !ts.isArrayLiteralExpression(initializer)) throw new Error(`Expected literal tab array ${name} in ${filename}`);
-  return Array.from(initializer.elements);
-}
-function createTabInventoryReader({ REPO_ROOT }: { REPO_ROOT: ReturnType<typeof path.resolve> }) {
-
-function tabValues(file: string, name: string, field?: string): string[] {
-  // Screens that moved into @jini-ai/admin keep their tab ids in the package's built rules files.
-  const jini = "@jini-ai/admin/";
-  const filename = file.startsWith(jini)
-    ? path.join(REPO_ROOT, "apps/admin/node_modules/@jini-ai/admin/dist", file.slice(jini.length))
-    : path.join(REPO_ROOT, "apps/admin/src/features", file);
-  // 2667cbdfd gates Observability's Queries tab as `...(visible ? [{ id: "queries", … }] : [])`.
-  // The journey owner on the default TanStack adapter sees it, so capture the whenTrue literals.
-  const values = readLiteralArray(filename, name).flatMap(element => {
-    if (!ts.isSpreadElement(element)) return [element];
-    let spread = element.expression;
-    while (ts.isParenthesizedExpression(spread)) spread = spread.expression;
-    if (ts.isConditionalExpression(spread) && ts.isArrayLiteralExpression(spread.whenTrue)
-      && ts.isArrayLiteralExpression(spread.whenFalse) && spread.whenFalse.elements.length === 0) return Array.from(spread.whenTrue.elements);
-    throw new Error(`Unsupported spread in ${name} in ${file}`);
-  }).map(element => {
-    const value = field && ts.isObjectLiteralExpression(element) ? property(element, field) : element;
-    if (value && ts.isIdentifier(value)) return topLevelConstString(value);
-    if (!value || !ts.isStringLiteral(value)) throw new Error(`Nonliteral ${name}.${field ?? "id"} in ${file}`);
-    return value.text;
-  });
-  if (!values.length || new Set(values).size !== values.length) throw new Error(`Empty/duplicate tabs: ${file}:${name}`);
-  return values;
-}
-  return tabValues;
-}
-
-function prepareVisualTabPages({ tabValues, themeTabIds }: { tabValues: ReturnType<typeof createTabInventoryReader>; themeTabIds: ReturnType<ReturnType<typeof createTabInventoryReader>> }) {
+// Register one independent test per deep link before Playwright shards the file.
+// Check the inventory against the rendered controls so a newly shipped tab fails visibly.
+const adminRequire = createRequire(new URL("../../../apps/admin/package.json", import.meta.url));
+const { mediaModule } = adminRequire("@jini-ai/admin/media");
+const { ROLES_TAB_IDS } = adminRequire("@jini-ai/admin/roles/Roles.hooks");
+const themeTabIds = ["declarative", "static", "templated", "code"];
 const tabPages: TabPage[] = [
-  { route: "sites", ids: tabValues("sites/Sites.hooks.tsx", "SITES_TAB_IDS") },
-  { route: "ai-assistant", ids: tabValues("ai-assistant/hooks/use-ai-assistant.hooks.ts", "AI_ASSISTANT_TAB_IDS"), shell: true },
-  { route: "pages", ids: tabValues("pages/Pages.tsx", "jsx:tabs", "id") },
-  { route: "media", ids: tabValues("media/hooks/use-media-tabs.hooks.ts", "MEDIA_TABS", "id") },
-  { route: "roles", ids: tabValues("@jini-ai/admin/roles/Roles.hooks.js", "ROLES_TAB_IDS") },
-  { route: "seo", ids: tabValues("@jini-ai/admin/seo/rules.js", "SEO_TAB_IDS") },
+  { route: "sites", ids: ["all", "new", "trash"] },
+  { route: "ai-assistant", ids: ["visitor", "admin"], shell: true },
+  { route: "pages", ids: ["mine", "theme"] },
+  { route: "media", ids: Object.keys(mediaModule.pages.library.tabs) },
+  { route: "roles", ids: ROLES_TAB_IDS },
+  { route: "seo", ids: ["defaults", "sitemap", "entries"] },
   { route: "themes", ids: themeTabIds },
   { route: "appearance", ids: themeTabIds },
-  { route: "plugins", ids: tabValues("plugins/Plugins.tsx", "PLUGINS_TAB_IDS") },
-  { route: "agent-plugins", ids: tabValues("plugins/AgentPlugins.tsx", "tabs", "id"), shell: true, clickOnly: true },
-  { route: "skills", ids: tabValues("skills/Skills.tsx", "tabs", "id"), shell: true },
-  { route: "providers", ids: tabValues("providers/Providers.tsx", "PROVIDERS_TAB_IDS") },
-  { route: "database", ids: tabValues("database/Database.tsx", "DATABASE_TAB_IDS") },
-  // ea4f8967a moved Recovery's tabs into an inline SettingsDialogShell `tabs` array.
-  { route: "recovery", ids: tabValues("recovery/Recovery.tsx", "tabs", "id"), shell: true },
-  { route: "deployment", ids: tabValues("deployment/Deployment.tsx", "DEPLOYMENT_TAB_IDS") },
-  { route: "source-control", ids: tabValues("source-control/SourceControl.tsx", "SOURCE_CONTROL_TAB_IDS") },
-  { route: "access-tokens", ids: tabValues("security/Security.tsx", "SECURITY_TAB_IDS") },
-  { route: "settings", ids: tabValues("settings/SettingsUi.tsx", "tabs", "id"), shell: true },
-  { route: "authentication", ids: ["home", ...tabValues("authentication/model/provider-schemas.ts", "AUTHENTICATION_PROVIDER_SCHEMAS", "id")], shell: true, clickOnly: true },
-  { route: "observability", ids: tabValues("observability/Observability.tsx", "tabs", "id"), shell: true, clickOnly: true },
+  { route: "plugins", ids: ["installed", "downloaded", "add", "marketplace"] },
+  { route: "agent-plugins", ids: ["installed", "add", "marketplace"], shell: true, clickOnly: true },
+  { route: "skills", ids: ["skills", "add"], shell: true },
+  { route: "providers", ids: ["external-mcp", "always-allow", "mcp-server", "webhooks"] },
+  { route: "database", ids: ["timeline", "migrate-forward"] },
+  { route: "recovery", ids: ["restore-points", "restore"], shell: true },
+  { route: "deployment", ids: ["overview", "static-site", "dockerfile", "history"] },
+  { route: "source-control", ids: ["providers"] },
+  { route: "access-tokens", ids: ["access-tokens", "site-key"] },
+  { route: "settings", ids: ["execution", "instructions", "notifications", "privacy", "language", "interface", "memory", "workspace", "about", "storage", "agent-behavior"], shell: true },
+  { route: "authentication", ids: ["home", "google", "facebook", "linkedin"], shell: true, clickOnly: true },
+  { route: "observability", ids: ["overview", "database", "ai", "errors"], shell: true, clickOnly: true },
 ];
-  return { tabPages };
-}
 
 function readVisualPublishTargets() {
 // Each hosting plugin ships its own targets file: read every shipped one (Tovu content plus selected
@@ -129,14 +84,9 @@ const publishTargets = composedBundledPluginDirs()
   return { publishTargets };
 }
 
-function readVisualProviderPresets({ uiExecutionSource }: { uiExecutionSource: ReturnType<typeof path.join> }) {
-const providerPresets = readLiteralArray(uiExecutionSource, "DEFAULT_PROVIDER_PRESETS").map(element => {
-  if (!ts.isObjectLiteralExpression(element)) throw new Error("Nonliteral provider preset");
-  const id = property(element, "id");
-  const title = property(element, "title");
-  if (!id || !title || !ts.isStringLiteral(id) || !ts.isStringLiteral(title)) throw new Error("Nonliteral provider id/title");
-  return { id: id.text, title: title.text };
-});
+function readVisualProviderPresets() {
+  const providerPresets = DEFAULT_PROVIDER_PRESETS.map(({ id, title }) => ({ id, title }));
+  if (!providerPresets.length) throw new Error("Missing execution providers");
   return { providerPresets };
 }
 
@@ -199,9 +149,9 @@ async function seedVisualTaxonomies({ page, API, WORKSPACE_API, REPO_ROOT, SKILL
     await page.getByRole("button", { name: "New taxonomy", exact: true }).click();
     await page.getByLabel("New taxonomy", { exact: true }).fill("Category");
     await page.getByRole("button", { name: "Create taxonomy", exact: true }).click();
-    const group = page.locator(".settings-namespace-group", { hasText: "Category" });
+    const group = page.locator(".jini-settings-namespace-group", { hasText: "Category" });
     for (const term of ["News", "Guides"]) {
-      await group.getByRole("button", { name: "+ Add term", exact: true }).click();
+      await group.getByRole("button", { name: "+ Add term: Category", exact: true }).click();
       await group.getByPlaceholder("Term name").fill(term);
       await group.getByRole("button", { name: "Add term", exact: true }).click();
       await expect(group.getByText(term, { exact: true })).toBeVisible();
@@ -210,9 +160,9 @@ async function seedVisualTaxonomies({ page, API, WORKSPACE_API, REPO_ROOT, SKILL
     await page.getByLabel("New taxonomy", { exact: true }).fill("Topic");
     await page.getByRole("checkbox", { name: "Hierarchical", exact: true }).check();
     await page.getByRole("button", { name: "Create taxonomy", exact: true }).click();
-    const topic = page.locator(".settings-namespace-group", { hasText: "Topic" });
+    const topic = page.locator(".jini-settings-namespace-group", { hasText: "Topic" });
     for (const term of ["Engineering", "Backend"]) {
-      await topic.getByRole("button", { name: "+ Add term", exact: true }).click();
+      await topic.getByRole("button", { name: "+ Add term: Topic", exact: true }).click();
       await topic.getByPlaceholder("Term name").fill(term);
       if (term === "Backend") await topic.locator('select[aria-label="Parent term"]').selectOption({ label: "Engineering" });
       await topic.getByRole("button", { name: "Add term", exact: true }).click();
@@ -548,7 +498,48 @@ async function selectShellTab(page: Page, id: string): Promise<void> {
   await tab.click();
   await expect(tab).toHaveAttribute("aria-pressed", "true");
 }
-function registerPageTabPins({ tabPages, test, WORKSPACE_API, settle, capture }: { tabPages: ReturnType<typeof prepareVisualTabPages>["tabPages"]; test: ReturnType<typeof createVisualFixtures>["test"]; WORKSPACE_API: string; settle: ReturnType<typeof createVisualSettler>; capture: ReturnType<typeof createVisualCapture> }) {
+
+async function verifyRenderedTab(page: Page, tabPage: TabPage, id: string, index: number) {
+  if (tabPage.shell) {
+    const nav = page.locator('[data-testid^="settings-dialog-nav-"]');
+    await expect(nav).toHaveCount(tabPage.ids.length);
+    const controls = await nav.evaluateAll(nodes => nodes.map(node => node.getAttribute("data-testid")).sort());
+    expect(controls).toEqual(tabPage.ids.map(key => `settings-dialog-nav-${key}`).sort());
+    if (tabPage.clickOnly) await selectShellTab(page, id);
+    else await expect(page.getByTestId(`settings-dialog-nav-${id}`)).toHaveAttribute("aria-pressed", "true");
+    return;
+  }
+  if (tabPage.route === "sites") {
+    await expect(page.locator(`[data-agent-element="sites-tab-${id}"]`)).toHaveAttribute("aria-selected", "true", { timeout: 5_000 });
+    return;
+  }
+  const bar = tabPage.route === "pages" ? page.locator('[data-agent-element="pages-tab-bar"]')
+    : page.locator("#main-content").getByRole("tablist").first();
+  const tabs = bar.getByRole("tab");
+  await expect(tabs).toHaveCount(tabPage.ids.length);
+  if (tabPage.route === "pages" || tabPage.route === "media") {
+    const handles = await tabs.evaluateAll(nodes => nodes.map(node => node.getAttribute("data-agent-element")));
+    expect(handles).toEqual(tabPage.ids.map(key => `${tabPage.route}-tab-${key}`));
+  }
+  await expect(tabs.nth(index)).toHaveAttribute("aria-selected", "true");
+}
+
+function registerPageTabPins({ tabPages, test, WORKSPACE_API, settle, capture }: { tabPages: TabPage[]; test: ReturnType<typeof createVisualFixtures>["test"]; WORKSPACE_API: string; settle: ReturnType<typeof createVisualSettler>; capture: ReturnType<typeof createVisualCapture> }) {
+
+  // Keep the two old deep-link captures when the panel moves or its inventory is consolidated.
+  test("settings: tab appearance", async ({ page }) => {
+    await page.goto("/admin/settings?tab=appearance");
+    await expect(page).toHaveURL(/\/admin\/admin-ui\?tab=appearance$/);
+    await settle(page);
+    await expect(page.locator('[data-agent-element="admin-ui-tab-appearance"]')).toHaveAttribute("aria-selected", "true");
+    await capture(page, "admin-settings-tab-appearance.png");
+  });
+  test("agent-plugins: tab downloaded", async ({ page }) => {
+    await page.goto("/admin/addons/agent-plugins?tab=downloaded");
+    await settle(page);
+    await expect(page.getByTestId("settings-dialog-nav-installed")).toHaveAttribute("aria-pressed", "true");
+    await capture(page, "admin-agent-plugins-tab-downloaded.png");
+  });
 
   for (const tabPage of tabPages) {
     for (const [index, id] of tabPage.ids.entries()) {
@@ -568,13 +559,7 @@ function registerPageTabPins({ tabPages, test, WORKSPACE_API, settle, capture }:
         }
         await page.goto(`/admin${ADDONS_PANEL_PATHS[tabPage.route] ?? `/${tabPage.route}`}${tabPage.clickOnly ? "" : `?tab=${queryId}`}`);
         await settle(page);
-        if (tabPage.clickOnly) await selectShellTab(page, id);
-        else if (tabPage.shell) await expect(page.getByTestId(`settings-dialog-nav-${id}`)).toHaveAttribute("aria-pressed", "true");
-        else if (tabPage.route === "sites") await expect(page.locator(`[data-agent-element="sites-tab-${id}"]`)).toHaveAttribute("aria-selected", "true", { timeout: 5_000 });
-        else {
-          const tab = page.locator("#main-content .tab-bar").first().getByRole("tab").nth(index);
-          await expect(tab).toHaveAttribute("aria-selected", "true");
-        }
+        await verifyRenderedTab(page, tabPage, id, index);
         await settle(page);
         await realignDeepLinkedTabStrip(page);
         await capture(page, `admin-${tabPage.route}-tab-${id}.png`);
@@ -583,13 +568,15 @@ function registerPageTabPins({ tabPages, test, WORKSPACE_API, settle, capture }:
   }
 }
 
-function registerSecurityAndPublishPins({ categories, test, settle, capture, publishTargets }: { categories: ReturnType<ReturnType<typeof createTabInventoryReader>>; test: ReturnType<typeof createVisualFixtures>["test"]; settle: ReturnType<typeof createVisualSettler>; capture: ReturnType<typeof createVisualCapture>; publishTargets: ReturnType<typeof readVisualPublishTargets>["publishTargets"] }) {
+function registerSecurityAndPublishPins({ categories, test, settle, capture, publishTargets }: { categories: string[]; test: ReturnType<typeof createVisualFixtures>["test"]; settle: ReturnType<typeof createVisualSettler>; capture: ReturnType<typeof createVisualCapture>; publishTargets: ReturnType<typeof readVisualPublishTargets>["publishTargets"] }) {
 
   for (const [index, id] of categories.entries()) {
     test(`access-tokens: category ${id}`, async ({ page }) => {
       await page.goto("/admin/access-tokens?tab=access-tokens");
       await settle(page);
-      const tab = page.getByRole("tablist", { name: "Filter by category", exact: true }).getByRole("tab").nth(index);
+      const filters = page.getByRole("tablist", { name: "Filter by category", exact: true }).getByRole("tab");
+      await expect(filters).toHaveCount(categories.length);
+      const tab = filters.nth(index);
       await tab.click();
       await expect(tab).toHaveAttribute("aria-selected", "true");
       await capture(page, `admin-access-tokens-category-${id}.png`);
@@ -634,7 +621,7 @@ function registerExecutionPanelPins({ providerPresets, test, settle, FIXED_DATE,
         const settleProbe = (request: Request) => { if (isProbe(request.url())) probes.settled += 1; };
         page.on("requestfinished", settleProbe);
         page.on("requestfailed", settleProbe);
-        const mode = state.id === "local-cli" ? "Local CLI" : "BYOK";
+        const mode = state.id === "local-cli" ? "Local CLI" : "API key";
         // Settings calls this control "AI agent"; select the exact mode title inside the shared
         // execution component so host labels and the tab's descriptive subtitle cannot hide it.
         const modeTab = page.locator(".jini-settings-execution").getByRole("tab").filter({ has: page.getByText(mode, { exact: true }) });
@@ -680,16 +667,17 @@ function registerProviderPresetPins({ providerPresets, test, settle, capture }: 
   }
 }
 
-function prepareVisualEditors({ tabValues }: { tabValues: ReturnType<typeof createTabInventoryReader> }) {
+function prepareVisualEditors() {
+  const views: Array<{ key: string; label: string }> = adminRequire("@jini-ai/admin/posts/view-tabs").VIEW_TABS;
   const editors = [
-    { entity: "page", route: "pages", ids: tabValues("pages/PageEditor.tsx", "VIEWS", "key"), labels: tabValues("pages/PageEditor.tsx", "VIEWS", "label") },
-    { entity: "post", route: "posts", ids: tabValues("posts/PostEditor.tsx", "VIEWS", "key"), labels: tabValues("posts/PostEditor.tsx", "VIEWS", "label") },
-    { entity: "theme", route: "themes", ids: tabValues("themes/ThemeExplore.tsx", "VIEWS", "key"), labels: tabValues("themes/ThemeExplore.tsx", "VIEWS", "label") },
+    { entity: "page", route: "pages", ids: ["html", "interactive", "preview"], labels: ["HTML", "Interactive", "Preview"] },
+    { entity: "post", route: "posts", ids: views.map(view => view.key), labels: views.map(view => view.label) },
+    { entity: "theme", route: "themes", ids: ["preview", "html"], labels: ["Preview", "HTML"] },
   ] as const;
   return { editors };
 }
 
-function registerEditorPins({ editors, test, settle, capture, tabValues }: { editors: ReturnType<typeof prepareVisualEditors>["editors"]; test: ReturnType<typeof createVisualFixtures>["test"]; settle: ReturnType<typeof createVisualSettler>; capture: ReturnType<typeof createVisualCapture>; tabValues: ReturnType<typeof createTabInventoryReader> }) {
+function registerEditorPins({ editors, test, settle, capture }: { editors: ReturnType<typeof prepareVisualEditors>["editors"]; test: ReturnType<typeof createVisualFixtures>["test"]; settle: ReturnType<typeof createVisualSettler>; capture: ReturnType<typeof createVisualCapture> }) {
 
   for (const editor of editors) {
     for (const [index, id] of editor.ids.entries()) {
@@ -701,7 +689,9 @@ function registerEditorPins({ editors, test, settle, capture, tabValues }: { edi
           : `/admin/${editor.route}/${encodeURIComponent(adminSeed.entities[editor.entity])}`;
         await page.goto(url);
         await settle(page);
-        const tab = page.getByRole("tablist", { name: "Editor view", exact: true }).getByRole("tab", { name: editor.labels[index], exact: true });
+        const views = page.getByRole("tablist", { name: "Editor view", exact: true });
+        await expect(views.getByRole("tab")).toHaveCount(editor.ids.length);
+        const tab = views.getByRole("tab", { name: editor.labels[index], exact: true });
         await tab.click();
         await expect(tab).toHaveAttribute("aria-selected", "true");
         if (editor.entity === "page" && id === "html") await expect(page.getByRole("textbox", { name: "Page HTML", exact: true })).not.toHaveValue("");
@@ -717,11 +707,13 @@ function registerEditorPins({ editors, test, settle, capture, tabValues }: { edi
       });
     }
   }
-  for (const [index, id] of tabValues("@jini-ai/admin/forms/rules.js", "FORM_TABS", "id").entries()) {
+  for (const [index, id] of ["fields", "submissions"].entries()) {
     test(`form detail: ${id}`, async ({ page, adminSeed }) => {
       await page.goto(`/admin/forms/${adminSeed.entities.form}${id === "submissions" ? "/submissions" : ""}`);
       await settle(page);
-      await expect(page.getByRole("tablist", { name: "Form sections", exact: true }).getByRole("tab").nth(index)).toHaveAttribute("aria-selected", "true");
+      const sections = page.getByRole("tablist", { name: "Form sections", exact: true }).getByRole("tab");
+      await expect(sections).toHaveCount(2);
+      await expect(sections.nth(index)).toHaveAttribute("aria-selected", "true");
       await capture(page, `admin-form-detail-tab-${id}.png`);
     });
   }
@@ -820,7 +812,7 @@ function registerSkillConfirmationPin({ test, SKILL_NAME, SKILL_MARKDOWN, captur
   });
 }
 
-function registerVisualPageSuites({ test, tabPages, WORKSPACE_API, settle, capture, categories, publishTargets, providerPresets, FIXED_DATE, tabValues, API, SKILL_NAME, SKILL_MARKDOWN }: { test: ReturnType<typeof createVisualFixtures>["test"]; tabPages: ReturnType<typeof prepareVisualTabPages>["tabPages"]; WORKSPACE_API: string; settle: ReturnType<typeof createVisualSettler>; capture: ReturnType<typeof createVisualCapture>; categories: ReturnType<ReturnType<typeof createTabInventoryReader>>; publishTargets: ReturnType<typeof readVisualPublishTargets>["publishTargets"]; providerPresets: ReturnType<typeof readVisualProviderPresets>["providerPresets"]; FIXED_DATE: Date; tabValues: ReturnType<typeof createTabInventoryReader>; API: string; SKILL_NAME: string; SKILL_MARKDOWN: string }) {
+function registerVisualPageSuites({ test, tabPages, WORKSPACE_API, settle, capture, categories, publishTargets, providerPresets, FIXED_DATE, API, SKILL_NAME, SKILL_MARKDOWN }: { test: ReturnType<typeof createVisualFixtures>["test"]; tabPages: TabPage[]; WORKSPACE_API: string; settle: ReturnType<typeof createVisualSettler>; capture: ReturnType<typeof createVisualCapture>; categories: string[]; publishTargets: ReturnType<typeof readVisualPublishTargets>["publishTargets"]; providerPresets: ReturnType<typeof readVisualProviderPresets>["providerPresets"]; FIXED_DATE: Date; API: string; SKILL_NAME: string; SKILL_MARKDOWN: string }) {
 
 
 test.describe("every admin page tab", () => {
@@ -834,8 +826,8 @@ registerProviderPresetPins({ providerPresets, test, settle, capture });
 });
 
 test.describe("seeded entity pages and editor tabs", () => {
-const { editors } = prepareVisualEditors({ tabValues });
-registerEditorPins({ editors, test, settle, capture, tabValues });
+const { editors } = prepareVisualEditors();
+registerEditorPins({ editors, test, settle, capture });
 const { details } = prepareVisualDetails();
 registerEntityDetailPins({ details, test, API, capture });
 });
@@ -933,13 +925,9 @@ const STILL_CSS = `
 const readPanelCaptures = createPanelInventoryReader({ REPO_ROOT });
 
 const panels = readPanelCaptures();
-const tabValues = createTabInventoryReader({ REPO_ROOT });
-const themeTabIds = tabValues("themes/rules.ts", "THEME_TAB_GROUPS");
-const { tabPages } = prepareVisualTabPages({ tabValues, themeTabIds });
-const categories = tabValues("security/rules.ts", "ACCESS_TOKEN_CATEGORIES", "id");
+const categories = ["all", "source-control", "hosting", "media", "ai", "ops", "general"];
 const { publishTargets } = readVisualPublishTargets();
-const uiExecutionSource = path.join(REPO_ROOT, "apps/admin/node_modules/@jini-ai/ui/src/features/execution/constants.ts");
-const { providerPresets } = readVisualProviderPresets({ uiExecutionSource });
+const { providerPresets } = readVisualProviderPresets();
 const installDeterministicTransport = createVisualTransportSetup({ WORKSPACE_API });
 const seedContent = createVisualContentSeeder({ API, WORKSPACE_API, REPO_ROOT, SKILL_NAME, SKILL_MARKDOWN });
 const { test } = createVisualFixtures({ installDeterministicTransport, FIXED_DATE, WORKSPACE_API, seedContent, STILL_CSS });
@@ -947,6 +935,6 @@ registerSeedPreflight({ test });
 const settle = createVisualSettler({ STILL_CSS });
 const capture = createVisualCapture({ settle });
 registerAdminIndexSuite({ test, panels, settle, SKILL_NAME, capture });
-registerVisualPageSuites({ test, tabPages, WORKSPACE_API, settle, capture, categories, publishTargets, providerPresets, FIXED_DATE, tabValues, API, SKILL_NAME, SKILL_MARKDOWN });
+registerVisualPageSuites({ test, tabPages, WORKSPACE_API, settle, capture, categories, publishTargets, providerPresets, FIXED_DATE, API, SKILL_NAME, SKILL_MARKDOWN });
 });
 }

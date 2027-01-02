@@ -1,8 +1,9 @@
+import { createDraft } from "../support/new-post.js";
 // @unrun: authored 2026-10-04 by an agent, NEVER EXECUTED; selectors and flows unverified.
 import type { APIRequestContext, Browser, BrowserContext, Page } from "@playwright/test";
 
 import { attemptLoginAsAdmin, logoutAsAdmin } from "../auth-fixtures.js";
-import { ADMIN_URL, API, WS_API, expect, expectStatus, test, uniqSlug } from "./_fixtures.js";
+import { API, WS_API, expect, expectStatus, test, uniqSlug } from "./_fixtures.js";
 import { LOGIN_CARD_SELECTOR, LOGIN_ERROR_SELECTOR } from "../support/login-screen.js";
 
 /**
@@ -58,8 +59,8 @@ async function deleteUser(request: APIRequestContext, principalId: string): Prom
 }
 
 /** A fresh, logged-out browser context on the admin origin; the caller closes it. */
-async function freshContext(browser: Browser): Promise<{ context: BrowserContext; page: Page; errors: string[] }> {
-  const context = await browser.newContext({ storageState: { cookies: [], origins: [] }, baseURL: ADMIN_URL });
+async function freshContext(browser: Browser, baseURL: string | undefined): Promise<{ context: BrowserContext; page: Page; errors: string[] }> {
+  const context = await browser.newContext({ storageState: { cookies: [], origins: [] }, baseURL });
   const page = await context.newPage();
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -88,9 +89,9 @@ async function loginAs(page: Page, username: string): Promise<void> {
 test.describe("W8 users and roles", () => {
   registerEditorRoleTests();
 
-  test("a disabled editor cannot log in and gets a readable error", { tag: ["@unrun"] }, async ({ browser, request }) => {
+  test("a disabled editor cannot log in and gets a readable error", { tag: ["@unrun"] }, async ({ browser, request, baseURL }) => {
     const editor = await createEditorViaApi(request);
-    const editorSide = await freshContext(browser);
+    const editorSide = await freshContext(browser, baseURL);
     try {
       const disabled = await request.post(`${WS_API}/users/${editor.principalId}/disable`);
       await expectStatus(disabled, 200, "user disable");
@@ -106,10 +107,10 @@ test.describe("W8 users and roles", () => {
 });
 
 function registerEditorRoleTests() {
-  test("admin creates a user in the UI, grants editor, and the editor works with their own session but cannot manage users", { tag: ["@unrun"] }, async ({ page, browser, request }) => {
+  test("admin creates a user in the UI, grants editor, and the editor works with their own session but cannot manage users", { tag: ["@unrun"] }, async ({ page, browser, request, baseURL }) => {
     const username = uniqSlug("journey-editor");
     let principalId: string | undefined;
-    const editorSide = await freshContext(browser);
+    const editorSide = await freshContext(browser, baseURL);
     try {
       await page.goto("/admin/users");
       await page.getByRole("button", { name: "New user" }).click();
@@ -129,9 +130,9 @@ function registerEditorRoleTests() {
   });
 
   // The nav drops a panel whose permissions the session lacks (`anyOfPermissions` in `panels.tsx`).
-  test("an editor's nav hides Users and Roles & Permissions but keeps Posts and Media", { tag: ["@unrun"] }, async ({ browser, request }) => {
+  test("an editor's nav hides Users and Roles & Permissions but keeps Posts and Media", { tag: ["@unrun"] }, async ({ browser, request, baseURL }) => {
     const editor = await createEditorViaApi(request);
-    const editorSide = await freshContext(browser);
+    const editorSide = await freshContext(browser, baseURL);
     try {
       await loginAs(editorSide.page, editor.username);
       const nav = editorSide.page.getByRole("navigation", { name: "Admin" });
@@ -172,9 +173,7 @@ async function verifyEditorPermissionsAndSession(page: Page, request: APIRequest
       expect((await users.json()).code).toBe("FORBIDDEN");
 
       // And the editor can do the work the role is for: write a post through the editor UI.
-      await editorSide.page.goto("/admin/posts");
-      await editorSide.page.getByRole("button", { name: "New Post" }).click();
-      await expect(editorSide.page).toHaveURL(/\/admin\/posts\/[^/]+$/);
+      await createDraft(editorSide.page);
       const postId = editorSide.page.url().split("/").pop()!;
       const post = await browserGet(editorSide.page, `${WS_API}/posts/${postId}`);
       await expectStatus(post, 200, "editor-created post read");
