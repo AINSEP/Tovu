@@ -95,6 +95,7 @@ async function settle(ledger: Ledger, run: Run, status: DeployOpsStatus, outcome
   } });
 }
 
+/** O(destinations), and only on a healthy read. */
 async function confirm(ledger: Ledger, { platform, target, runId, status }: Read): Promise<void> {
   // Without a requested run, some platforms name the deployment they read as the first item.
   const id = runId ?? status.items[0]?.id;

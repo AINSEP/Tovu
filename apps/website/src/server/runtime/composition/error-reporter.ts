@@ -78,6 +78,12 @@ function diagnosticStack(error: Error): string | undefined {
   return (error.stack ?? error.name) + facts.slice(start);
 }
 
+/**
+ * A fresh `Error` holding only the redacted name, message and stack. Why a copy even when nothing was
+ * redacted: provider SDKs serialize `cause` chains and enumerable own fields (a request body, a
+ * header bag), none of which went through redaction; `redactedError` returns the original object
+ * unchanged when message and stack were clean.
+ */
 /** Copy only the approved fields, even when the redactor returned the original error. */
 function cleanErrorView({ error, secrets }: { error: Error; secrets: readonly string[] }): Error {
   const view = new Error(error.message);

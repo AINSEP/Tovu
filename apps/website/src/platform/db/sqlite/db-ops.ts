@@ -110,6 +110,7 @@ export class SqliteDbOpsAdapter implements DbOpsPort {
    */
   async restoreFromArtifact(required: { artifactRef: string }): Promise<{ restartRequired: boolean }> {
     // Held for the whole delegated restore (access, copy, rename), so no pruner removes the artifact mid-read.
+    // An in-memory database has no file to install.
     if (this.filePath === ":memory:") {
       return this.copies.holdCopy({ path: required.artifactRef, work: () => this.inner.restoreFromArtifact(required) });
     }
