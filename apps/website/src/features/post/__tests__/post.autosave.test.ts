@@ -111,6 +111,7 @@ function runAutosaveContract(name: string, withRepo: () => Promise<{ repo: PostR
         },
       });
       assert.deepEqual(first, { applied: true });
+      const parked = structuredClone(await repo.readAutosave({ workspaceId: "ws-1", id: "post-1" }));
 
       // Simulate a real Save/Publish landing in between: the only two things that ever bump
       // `version` (see `updatePost`), so this is the same version-advance a real save produces.
@@ -124,7 +125,7 @@ function runAutosaveContract(name: string, withRepo: () => Promise<{ repo: PostR
         id: "post-1",
         snapshot: {
           bodyFormat: "doc",
-          title: "Hello",
+          title: "Stale title",
           bodyJson: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "STALE — must not win" }] }] },
           slug: "hello",
           baseVersion: 1,
@@ -137,6 +138,7 @@ function runAutosaveContract(name: string, withRepo: () => Promise<{ repo: PostR
       // The snapshot on disk/in-memory is still the FIRST (accepted) write, byte-for-byte — proving
       // the stale write was ignored rather than merged, truncated, or partially applied.
       const snapshot = await repo.readAutosave({ workspaceId: "ws-1", id: "post-1" });
+      assert.deepEqual(snapshot, parked);
       assert.deepEqual(snapshot?.bodyJson, {
         type: "doc",
         content: [{ type: "paragraph", content: [{ type: "text", text: "first" }] }],
