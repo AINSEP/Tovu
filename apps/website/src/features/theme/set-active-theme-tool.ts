@@ -1,5 +1,4 @@
-import { planBundle, runBundle } from "./theme-bundle.js";
-import { bundlePorts, type BundleHost } from "./theme-bundle-ports.js";
+import { planBundle, runBundle, type BundlePorts } from "./theme-bundle.js";
 import { findStoredTheme } from "./theme-discovery.js";
 import { isReservedThemePreviewPath } from "./preview-policy.js";
 import type { Tracker } from "@jini-ai/core/contracts/site/diagnostics-observability";
@@ -214,7 +213,10 @@ function plainThemePlan(theme: DiscoveredTheme | undefined, themeId: string) {
   return { themeId, steps: [], ready: theme.status === "valid" };
 }
 
-function bundleHandler(routeDeps: SetActiveThemeToolDeps, host: BundleHost | undefined, preview: boolean): ToolHandler {
+/** Composition binds the plugin runtime here, for one call's own principal and plugin sources. */
+export type BundlePortsFor = (ctx: Parameters<ToolHandler>[0], options: Parameters<ToolHandler>[1], sources: unknown) => Promise<BundlePorts>;
+
+function bundleHandler(routeDeps: SetActiveThemeToolDeps, portsFor: BundlePortsFor | undefined, preview: boolean): ToolHandler {
   return async (ctx, options) => {
     const input = requireInputRecord({ input: ctx.input });
     const themeId = requireString({ input, key: "themeId" });
@@ -226,18 +228,18 @@ function bundleHandler(routeDeps: SetActiveThemeToolDeps, host: BundleHost | und
     if (!theme?.manifest.plugins?.length) {
       return preview ? plainThemePlan(theme, themeId) : activate();
     }
-    if (!host || !writableThemeIds(routeDeps).includes(themeId)) throw new ToolInputError({ message: "The theme bundle cannot be activated on this site." });
-    const ports = await bundlePorts(host, ctx, options, input.pluginSources);
+    if (!portsFor || !writableThemeIds(routeDeps).includes(themeId)) throw new ToolInputError({ message: "The theme bundle cannot be activated on this site." });
+    const ports = await portsFor(ctx, options, input.pluginSources);
     const plan = await planBundle(theme.manifest, ports);
     if (preview || typeof input.planId !== "string") return plan;
     return runBundle(plan, input.planId, ports, activate);
   };
 }
 
-export function buildSetActiveThemeRegistrations(routeDeps: SetActiveThemeToolDeps, host?: BundleHost): ToolRegistration[] {
-  const catalog = host ? setActiveThemeAgentToolCatalog : [SET_ACTIVE_THEME_CATALOG];
-  const handlers: Record<string, ToolHandler> = { theme_set_active: bundleHandler(routeDeps, host, false) };
-  if (host) handlers[PLAN.name] = bundleHandler(routeDeps, host, true);
+export function buildSetActiveThemeRegistrations(routeDeps: SetActiveThemeToolDeps, portsFor?: BundlePortsFor): ToolRegistration[] {
+  const catalog = portsFor ? setActiveThemeAgentToolCatalog : [SET_ACTIVE_THEME_CATALOG];
+  const handlers: Record<string, ToolHandler> = { theme_set_active: bundleHandler(routeDeps, portsFor, false) };
+  if (portsFor) handlers[PLAN.name] = bundleHandler(routeDeps, portsFor, true);
   return buildDomainRegistrations({ metadata: toolMetadata, domain: "theme-set-active",
     catalogModule: "features/theme/set-active-theme-tool.ts", catalog: indexCatalogById({ catalog }),
     handlers, derivedRisk: setActiveThemeDerivedRisk,

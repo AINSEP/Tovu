@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test, { type TestContext } from "node:test";
-import { URL_NOTIFICATIONS_FILENAME, urlNotifier } from "../url-notifier.js";
+import { URL_NOTIFICATIONS_FILENAME, urlNotifier } from "../../url-notifier.js";
 
 function sourceRoot(t: TestContext, { declaration }: { declaration?: object } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "tovu-url-notifier-"));

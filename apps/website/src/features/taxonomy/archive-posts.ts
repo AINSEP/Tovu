@@ -1,6 +1,6 @@
 import { jsonScalarEquals } from "@jini-ai/db/kernel";
 import type { ContentKernel } from "#src/platform/db/content-kernel";
-import type { SeoHostBindings } from "../seo/index.js";
+import type { SeoSitemapDeps } from "@jini-ai/cms/seo";
 import { withoutHeldAgentSchedule, type AgentHoldReader } from "@jini-ai/cms/posts/agent-hold";
 import type { PostRepoPort } from "@jini-ai/cms/posts/post";
 
@@ -9,7 +9,7 @@ type ArchiveDeps = {
   workspaceId: string;
   contentKernel?: ContentKernel;
   db: ContentKernel;
-  seoDeps: SeoHostBindings;
+  seoDeps: Pick<SeoSitemapDeps, "clock" | "liveness" | "isPubliclyAccessible">;
   postRepo: Pick<PostRepoPort, "findById">;
   agentPauseGate?: AgentHoldReader;
 };

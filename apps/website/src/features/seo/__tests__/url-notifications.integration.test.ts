@@ -7,6 +7,7 @@ import { processOutbox } from "#src/contracts/core/events/outbox-worker";
 import { createApp, createRouteDeps } from "#src/server/runtime/composition/app";
 import { bootAuthenticated } from "#src/server/__tests__/helpers/http-test-server";
 import { buildPostRecord } from "#src/features/post/__tests__/post-record.fixture";
+import { urlNotifier } from "#src/features/agent-plugins/url-notifier";
 import { urlNotificationSite, subscribeUrlNotifications } from "../url-notifications.js";
 
 test("opt-in key, coalesced outbox, robots, access, removal, private DNS and transient failure", async t => {
@@ -15,19 +16,19 @@ test("opt-in key, coalesced outbox, robots, access, removal, private DNS and tra
   const { baseUrl, cookie } = await bootAuthenticated(createApp(deps), t);
   let host = "example.org";
   deps.seoDeps.originRegistry.canonicalOrigin = async () => ({ host, scheme: "https", source: "workspace-setting", verifiedAt: clock.nowIso() });
-  assert.equal(await urlNotificationSite(deps), null);
+  assert.equal(await urlNotificationSite(deps, urlNotifier()), null);
   const set = await fetch(baseUrl + "/api/admin/v1/workspaces/" + workspaceId + "/settings/value", {
     method: "PUT", headers: { "content-type": "application/json", cookie },
     body: JSON.stringify({ namespace: "site.indexnow", key: "enabled", scope: "workspace", valueJson: true }),
   });
   assert.equal(set.status, 200, await set.text());
-  const site = await urlNotificationSite(deps);
+  const site = await urlNotificationSite(deps, urlNotifier());
   assert.ok(site);
   assert.equal(await (await fetch(baseUrl + "/" + site.key + ".txt")).text(), site.key);
   host = "localhost";
-  assert.equal(await urlNotificationSite(deps), null);
+  assert.equal(await urlNotificationSite(deps, urlNotifier()), null);
   host = "another.example.org";
-  assert.notEqual((await urlNotificationSite(deps))?.key, site.key);
+  assert.notEqual((await urlNotificationSite(deps, urlNotifier()))?.key, site.key);
   host = "example.org";
   const bus = new InMemoryEventBus();
   const outbox = new InMemoryOutbox();
@@ -41,7 +42,7 @@ test("opt-in key, coalesced outbox, robots, access, removal, private DNS and tra
   const requests: string[] = [];
   let address = "8.8.8.8";
   let status = 202;
-  subscribeUrlNotifications({ ...deps, bus, outbox }, { send: async request => {
+  subscribeUrlNotifications({ ...deps, bus, outbox }, urlNotifier(), { send: async request => {
     assert.equal(request.url, "https://api.indexnow.org/indexnow");
     requests.push(String(request.body));
     return { status, headers: {}, bodyText: "" };

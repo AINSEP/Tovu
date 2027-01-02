@@ -21,7 +21,8 @@ Tovu imports those owners directly.
   settings routes (`server/inbound/admin-http/routes/seo/{get,put}-settings.ts`).
 - `url-notifications.ts` tells an outside service about published, changed and removed page
   addresses when a workspace turns it on. Which service is the bundled plugin's fact, not this
-  feature's: `url-notifier.ts` reads it from the plugin's `tovu-url-notifications.json`.
+  feature's: `features/agent-plugins/url-notifier.ts` reads
+  it from the plugin's `tovu-url-notifications.json`, and callers pass it in.
 - `public-content.ts` lists the entries an anonymous visitor may read; the notifications and the
   stale-page report share it. That report's tool is this folder's own `tool-registrations.ts`.
 - The SEO tools' `tool-registrations.ts` moved to `@jini-ai/cms/seo/site/tool-registrations`.

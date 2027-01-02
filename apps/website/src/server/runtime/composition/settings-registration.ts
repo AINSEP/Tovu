@@ -6,7 +6,8 @@
 import { DEFAULT_DISPOSABLE_RETENTION_DAYS, DISPOSABLE_RETENTION } from "@tovu/contracts/disposable-retention";
 import { ensureCommentsProviderDefinition } from "@jini-ai/cms/comments/site/provider-selection";
 import { ensureSeoSettingDefinitions, type EnsureSeoSettingDefinitionsDeps, type SeoSettingsLedgerBindings } from "@jini-ai/cms/seo/site/settings";
-import { seoSettingsHostBindings, urlNotifier } from "#src/features/seo/index";
+import { urlNotifier } from "#src/features/agent-plugins/url-notifier";
+import { seoSettingsHostBindings } from "#src/features/seo/index";
 import { ensurePublicAssistantSettingDefinitions, ensureExecutionSettingDefinitions } from "../../../assistant/index.js";
 import { ensureSettingDefinitions, type EnsureSettingDefinitionsDeps, createSettingsPrincipalLookup } from "#src/features/settings/index";
 import { ensureSettingsUiTabDefinitions } from "@jini-ai/cms/webmcp/settings";

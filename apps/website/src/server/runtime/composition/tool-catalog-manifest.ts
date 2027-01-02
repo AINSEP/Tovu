@@ -142,6 +142,7 @@ import { contributeTaxonomyTools } from "#src/features/taxonomy/tool-registratio
 import { actorForMutation } from "./mutation-actor.js";
 import { contributeThemesTools } from "#src/features/theme/tool-registrations";
 import { contributeSetActiveThemeTools, buildSetActiveThemeRegistrations } from "#src/features/theme/set-active-theme-tool";
+import { createBundlePorts } from "./theme-bundle-ports.js";
 import { contributePreviewSwitcherTools } from "#src/features/theme/preview-switcher-tools";
 import { contributeDuplicateThemeTools } from "#src/features/theme/duplicate-theme-tool";
 import { contributeImportThemeFileTools } from "#src/features/theme/import-theme-file-tool";
@@ -769,9 +770,9 @@ function installWorkspaceToolContributors(contributions: AssistantToolContributi
   // key would replace that domain's four file-operation tools instead of adding a fifth.
   const themeSwitch = contributeSetActiveThemeTools();
   contributions.contributors.register({ contribution: { ...themeSwitch,
-    build: (deps, surfaces) => buildSetActiveThemeRegistrations(deps, {
+    build: (deps, surfaces) => buildSetActiveThemeRegistrations(deps, createBundlePorts({
       surfaces, deps: { ...deps, readInstallAttachment, get hostSignals() { return resolveHostSignals({ env: process.env }); } },
-    }),
+    })),
   } });
   contributions.contributors.register({ contribution: contributePreviewSwitcherTools() });
   // `theme_duplicate` (2026-10-08) — own domain key (`"theme-duplicate"`) for the same reason.

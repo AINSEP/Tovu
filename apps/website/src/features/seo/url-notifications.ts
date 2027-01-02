@@ -9,9 +9,10 @@ import type { DomainEvent, EventBusPort, OutboxPort } from "@jini-ai/core/contra
 import type { HttpClientPort } from "#src/platform/http/index";
 import type { SeoHostBindings } from "./index.js";
 import { publicContent } from "./public-content.js";
-import { urlNotifier, type UrlNotifier } from "./url-notifier.js";
 
 const logger = createServerLogger({ event: "seo.url_notification.submit" });
+/** The service that hears about changes, as its plugin declares it; `null` when none does. */
+export interface UrlNotifier { label: string; endpoint: string; namespace: string; eventName: string }
 type Site = { workspaceId: string; seoDeps: SeoHostBindings; seoReady: Promise<void>; settingsRepo: SettingsRepoPort };
 type Deps = Site & { postRepo: Pick<PostRepoPort, "listRevisions">; outbox: OutboxPort; bus: EventBusPort; idGen: { newId(): string } };
 type Change = { entryId: string; removedAt?: string };
@@ -23,8 +24,7 @@ async function enabled(site: Site, notifier: UrlNotifier) {
   return setting?.value === true;
 }
 
-export async function urlNotificationSite(site: Site) {
-  const notifier = urlNotifier();
+export async function urlNotificationSite(site: Site, notifier: UrlNotifier | null) {
   if (!notifier || !await enabled(site, notifier)) return null;
   const { workspaceId, seoDeps } = site;
   const origin = await resolveWorkspaceOrigin({ workspaceId, originRegistry: seoDeps.originRegistry, runtimeMode: seoDeps.runtimeMode });
@@ -34,7 +34,7 @@ export async function urlNotificationSite(site: Site) {
   if (!host.includes(".") || /\.(localhost|local|internal|lan|home|test|invalid)\.?$/i.test(host)) return null;
   // Public proof of control, scoped to this workspace and verified site address.
   const key = createHash("sha256").update(JSON.stringify([notifier.label, workspaceId, base])).digest("hex");
-  return { notifier, origin, host, key, keyLocation: base + key + ".txt" };
+  return { origin, host, key, keyLocation: base + key + ".txt" };
 }
 
 async function removedPost(deps: Deps, change: Change) {
@@ -68,10 +68,10 @@ async function pathsFor(deps: Deps, changes: Change[]) {
   return [...paths];
 }
 
-async function submit(deps: Deps, changes: Change[], client: HttpClientPort, addresses: Addresses) {
-  const site = await urlNotificationSite(deps);
+async function submit(deps: Deps, notifier: UrlNotifier, changes: Change[], client: HttpClientPort, addresses: Addresses) {
+  const site = await urlNotificationSite(deps, notifier);
   if (!site) return;
-  const { notifier, origin, key, keyLocation, host } = site;
+  const { origin, key, keyLocation, host } = site;
   const paths = await pathsFor(deps, changes);
   if (!paths.length) return;
   const peers = await addresses(host);
@@ -92,8 +92,7 @@ async function resolveAddresses(host: string) {
 /** Each change is durable independently. A warm worker can deliver nearby rows together.
  * After a restart or eviction the row's own payload still suffices. Only successful batches
  * suppress subsequent deliveries, and the outbox owns the bounded retry schedule. */
-export function subscribeUrlNotifications(deps: Deps, client: HttpClientPort, addresses: Addresses = resolveAddresses) {
-  const notifier = urlNotifier();
+export function subscribeUrlNotifications(deps: Deps, notifier: UrlNotifier | null, client: HttpClientPort, addresses: Addresses = resolveAddresses) {
   if (!notifier) return;
   const { eventName } = notifier;
   const pending = new Map<string, Change>();
@@ -114,7 +113,7 @@ export function subscribeUrlNotifications(deps: Deps, client: HttpClientPort, ad
     const batch = new Map(pending);
     batch.set(event.id, event.payload);
     pending.clear();
-    await submit(deps, [...batch.values()], client, addresses);
+    await submit(deps, notifier, [...batch.values()], client, addresses);
     for (const id of batch.keys()) {
       if (id !== event.id && delivered.size < 500) delivered.add(id);
     }

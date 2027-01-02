@@ -5,10 +5,14 @@ import type { PluginInstallInput } from "@jini-ai/core/contracts/site/host-node"
 import { adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/cms/core";
 import { pluginManagementToolIds as ids } from "@jini-ai/plugins/runtime/plugin-tool-ids";
 import { PluginInstallError } from "@jini-ai/plugins/host/node";
-import { bindPluginInstallTools } from "../plugin-runtime/install-tool-binding.js";
-import type { PluginsInstallToolDeps } from "../plugin-runtime/install-tool.js";
-import { buildPluginsRegistrations, type PluginsToolDeps } from "../plugin-runtime/tool-registrations.js";
-import type { BundlePorts } from "./theme-bundle.js";
+import { bindPluginInstallTools } from "#src/features/plugin-runtime/install-tool-binding";
+import type { PluginsInstallToolDeps } from "#src/features/plugin-runtime/install-tool";
+import { buildPluginsRegistrations, type PluginsToolDeps } from "#src/features/plugin-runtime/tool-registrations";
+import type { BundlePorts } from "#src/features/theme/theme-bundle";
+import type { BundlePortsFor } from "#src/features/theme/set-active-theme-tool";
+
+/** @file The theme feature's bundle port over the plugin runtime: how the assistant checks, installs,
+ * turns on and restores the plugins a theme needs. */
 
 export interface BundleHost {
   deps: PluginsToolDeps & PluginsInstallToolDeps;
@@ -62,7 +66,12 @@ function packagePorts(deps: BundleHost["deps"], ctx: ToolExecutionContext, sourc
   };
 }
 
-export async function bundlePorts(host: BundleHost, ctx: ToolExecutionContext, options: Parameters<ToolHandler>[1], sources: unknown): Promise<BundlePorts> {
+/** Binds the plugin runtime for `theme_plan_bundle` and `theme_set_active`. @complexity O(1) until called. */
+export function createBundlePorts(host: BundleHost): BundlePortsFor {
+  return (ctx, options, sources) => bundlePorts(host, ctx, options, sources);
+}
+
+async function bundlePorts(host: BundleHost, ctx: ToolExecutionContext, options: Parameters<ToolHandler>[1], sources: unknown): Promise<BundlePorts> {
   const { deps } = host;
   const { workspaceId, pluginActivationRepo: repo } = deps;
   await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: deps.authorize }), workspaceId,

@@ -1,3 +1,4 @@
+import { urlNotifier } from "#src/features/agent-plugins/url-notifier";
 import { urlNotificationSite } from "#src/features/seo/index";
 import { asyncRoute } from "#src/platform/express/async-route";
 import { registerTermArchive } from "./term-archive.js";
@@ -20,7 +21,7 @@ export const registerSiteRoutes: RouteRegistrar = (required, _options = {}) => {
   registerTermArchive(required, {});
   registerNestedPathRoute(required, {});
   required.app.get(/^\/[a-f0-9]{64}\.txt$/, asyncRoute({ handler: async (req, res, next) => {
-    const site = await urlNotificationSite(required.deps);
+    const site = await urlNotificationSite(required.deps, urlNotifier());
     if (!site || req.path !== "/" + site.key + ".txt") return next();
     res.type("text/plain").send(site.key);
   } }));

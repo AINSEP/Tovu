@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { z } from "zod";
-import { bundledContributionSources } from "#src/features/agent-plugins/bundled-contribution-sources";
+import { bundledContributionSources } from "./bundled-contribution-sources.js";
 import { bundledAgentPluginsDir } from "#src/platform/site-dir/product-root";
 
 /** The file a bundled plugin ships at its root to say which service hears about changed page addresses. */
