@@ -226,7 +226,7 @@ test("update-campaign: unknown campaign id -> 404 NEWSLETTER_CAMPAIGN_NOT_FOUND"
   assert.equal((json as { code?: string }).code, "NEWSLETTER_CAMPAIGN_NOT_FOUND");
 });
 
-test("update-campaign: patches all six string fields; bodyJson is accepted for validation only (document storage is unsupported)", async (t) => {
+test("update-campaign: patches all six string fields and stores the submitted document", async (t) => {
   const { app, deps } = buildApp();
   const campaign = await seedCampaign(deps, { id: "full-patch-camp" });
   await deps.newsletterListRepo.save(makeList({ id: "list-2", slug: "second-list" }));
@@ -237,7 +237,7 @@ test("update-campaign: patches all six string fields; bodyJson is accepted for v
     fromEmail: "new-sender@example.com",
     replyTo: "new-reply@example.com",
     listId: "list-2",
-    bodyJson: { type: "doc", content: [] },
+    bodyJson: { type: "doc", content: [{ type: "text", text: "Autumn edition" }] },
   });
   assert.equal(status, 200, JSON.stringify(json));
   const body = json as { data: CampaignRecord };
@@ -247,6 +247,7 @@ test("update-campaign: patches all six string fields; bodyJson is accepted for v
   assert.equal(body.data.fromEmail, "new-sender@example.com");
   assert.equal(body.data.replyTo, "new-reply@example.com");
   assert.equal(body.data.listId, "list-2");
+  assert.deepEqual(body.data.bodyJson, { type: "doc", content: [{ type: "text", text: "Autumn edition" }] });
   const stored = await deps.newsletterCampaignRepo.findById({ workspaceId: WORKSPACE_ID, id: campaign.id });
   assert.deepEqual(stored, body.data);
 });
