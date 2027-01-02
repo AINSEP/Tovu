@@ -4246,7 +4246,7 @@
     "apps/admin/src/features/sites/SiteUpdateReview.tsx#button:93e6e4d922a5": "tool:page.click",
     "apps/admin/src/features/sites/SiteUpdateReview.tsx#button:ea08e3b052a2": "tool:page.click",
     "apps/admin/src/features/sites/SiteUpdateReview.tsx#button:efb58280268e": "tool:page.click",
-    "apps/admin/src/features/sites/SiteUpdateReview.tsx#input:8d8693b60509": "tool:page.click",
+    "apps/admin/src/features/sites/SiteUpdateReview.tsx#input:cfa38e266b12": "tool:page.click",
     "apps/admin/src/features/sites/Sites.hooks.tsx#onSelect:58315bbcf160": "tool:sites_switch_site",
     "apps/admin/src/features/sites/Sites.hooks.tsx#onSelect:71d45ef6a324": "tool:settings_set_value",
     "apps/admin/src/features/sites/Sites.hooks.tsx#onSelect:795be0eb172f": "tool:sites_switch_site",

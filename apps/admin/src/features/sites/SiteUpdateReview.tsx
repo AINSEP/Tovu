@@ -75,7 +75,7 @@ function ConflictChoice({ row, rowName, handle, controller, busy, t }: { row: Si
   const option = (side: "mine" | "theirs", label: string) => (
     <label className="site-update-side">
       <input type="radio" name={`site-update ${row.key}`} checked={(side === "theirs") === theirs} disabled={busy} onChange={() => controller.choose({ key: row.key, side })}
-        {...agentHandle({ handle: `${handle}-${side}` }, { role: "field", label: `${label}: ${rowName}` })} />
+        {...agentHandle({ handle: `${handle}-${side}` }, { role: "button", label: `${label}: ${rowName}` })} />
       {label}
     </label>
   );
