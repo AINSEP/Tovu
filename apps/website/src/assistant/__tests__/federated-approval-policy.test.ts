@@ -28,8 +28,10 @@ test('declared publish, unpublish and deploy are gated even with an opaque tool 
 });
 test('deletion declared by an opaque remote tool requires approval before execution', async () => {
   const f = fixture({ description: 'Deletes an item.' });
-  const result = await f.handler(ctx());
+  const result = await f.handler(ctx({ id: 'post-42' }));
   assert.deepEqual(result, { cancelled: true });
+  assert.equal(f.approvals[0].approvalClass, 'delete');
+  assert.deepEqual(f.approvals[0].arguments, { id: 'post-42' });
   assert.equal(f.approvals.length, 1);
   assert.equal(f.calls(), 0);
 });
