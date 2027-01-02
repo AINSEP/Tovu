@@ -136,7 +136,6 @@ type RunInput = { runId: string };
 type RunControls = ReturnType<typeof createWorkspaceChatRuns>;
 type AttachInput = { run: WorkspaceChatRun; lifecycle: ChatRuntime["lifecycle"]; afterCursor: string | null };
 type Subscription = {
-  sender: EventSink;
   attach(required: AttachInput, optional?: Record<string, never>): Promise<boolean>;
   close(required: Record<string, never>, optional?: Record<string, never>): void;
 };
@@ -179,7 +178,7 @@ function createRunSubscription(
       else unsubscribe = detach;
     },
   });
-  return { sender: event.sender, attach, close };
+  return { attach, close };
 }
 
 const RESUME_NOTICE = "The agent couldn’t reopen its session. Continuing from chat history.";
@@ -251,18 +250,25 @@ type RunHandlerPorts = Pick<WorkspaceChatIpcDeps, "ipcMain" | "reporter" | "allo
 function subscriptionOwner(
   { allowedSender }: Pick<WorkspaceChatIpcDeps, "allowedSender">,
   _optional = {},
-): { subscriptions: Map<string, Subscription>; reserve: (required: SubscriptionInput & { event: ChatInvokeEvent }) => Subscription } {
-  const subscriptions = new Map<string, Subscription>();
+) {
+  // Renderers mint IDs independently. A duplicate is meaningful only within the same window.
+  const subscriptions = new WeakMap<EventSink, Map<string, Subscription>>();
+  let active = 0;
   const reserve = ({ event, subscriptionId }: SubscriptionInput & { event: ChatInvokeEvent }, _optional = {}): Subscription => {
     if (typeof subscriptionId !== "string" || subscriptionId.length === 0) {
       throw new WorkspaceChatIpcError("A valid subscription ID is required.");
     }
-    if (subscriptions.has(subscriptionId)) throw new WorkspaceChatIpcError("This subscription ID is already in use.");
-    const subscription = createRunSubscription({ event, subscriptionId, allowedSender, release: () => { subscriptions.delete(subscriptionId); } });
-    subscriptions.set(subscriptionId, subscription);
+    const owned = subscriptions.get(event.sender) ?? new Map<string, Subscription>();
+    if (owned.has(subscriptionId)) throw new WorkspaceChatIpcError("This subscription ID is already in use.");
+    const subscription = createRunSubscription({ event, subscriptionId, allowedSender, release: () => {
+      if (owned.delete(subscriptionId)) active--;
+    } });
+    owned.set(subscriptionId, subscription);
+    subscriptions.set(event.sender, owned);
+    active++;
     return subscription;
   };
-  return { subscriptions, reserve };
+  return { subscriptions, reserve, size: () => active };
 }
 
 function startAndAttach(
@@ -295,7 +301,7 @@ function startAndAttach(
   };
 }
 
-type PendingStarts = Map<string, { stop: WorkspaceChatStop; sender: EventSink }>;
+type PendingStarts = WeakMap<EventSink, Map<string, WorkspaceChatStop>>;
 
 function registerRunControls(
   { ipcMain, getRuntime, runs, pending }: Pick<RunHandlerPorts, "ipcMain" | "getRuntime" | "runs"> & { pending: PendingStarts },
@@ -303,11 +309,11 @@ function registerRunControls(
 ): void {
   ipcMain.handle(WORKSPACE_CHAT_IPC.stop, async (event, { runId }: RunInput) => {
     // Before start acknowledges, the sender can request Stop through its own subscription ID.
-    const starting = pending.get(runId);
-    if (starting?.sender === event.sender) {
-      starting.stop.requested = true;
-      if (!starting.stop.runId) return;
-      runId = starting.stop.runId;
+    const starting = pending.get(event.sender)?.get(runId);
+    if (starting) {
+      starting.requested = true;
+      if (!starting.runId) return;
+      runId = starting.runId;
     }
     const runtime = await getRuntime({ event });
     await runs.stop({ runId, runtime });
@@ -322,16 +328,18 @@ function registerRunControls(
 
 function registerRunHandlers(ports: RunHandlerPorts, _optional = {}): () => number {
   const { ipcMain, allowedSender, getRuntime, runs } = ports;
-  const { subscriptions, reserve } = subscriptionOwner({ allowedSender });
-  const pending: PendingStarts = new Map();
+  const { subscriptions, reserve, size } = subscriptionOwner({ allowedSender });
+  const pending: PendingStarts = new WeakMap();
   const begin = startAndAttach(ports);
   ipcMain.handle(WORKSPACE_CHAT_IPC.start, (event, input: DesktopChatStartInput) => {
     const { subscriptionId } = input;
-    if (pending.has(subscriptionId)) throw new WorkspaceChatIpcError("This subscription ID is already in use.");
+    const starts = pending.get(event.sender) ?? new Map<string, WorkspaceChatStop>();
+    if (starts.has(subscriptionId)) throw new WorkspaceChatIpcError("This subscription ID is already in use.");
     const subscription = reserve({ event, subscriptionId });
     const stop = { requested: false };
-    pending.set(subscriptionId, { sender: event.sender, stop });
-    return begin({ event, input, subscription, stop }).finally(() => { pending.delete(subscriptionId); });
+    starts.set(subscriptionId, stop);
+    pending.set(event.sender, starts);
+    return begin({ event, input, subscription, stop }).finally(() => { starts.delete(subscriptionId); });
   });
   ipcMain.handle(WORKSPACE_CHAT_IPC.reattach, async (event, { subscriptionId, runId, afterCursor }: WorkspaceChatReattachInput) => {
     const subscription = reserve({ event, subscriptionId });
@@ -343,11 +351,10 @@ function registerRunHandlers(ports: RunHandlerPorts, _optional = {}): () => numb
     } catch (error) { subscription.close({}); throw error; }
   });
   ipcMain.handle(WORKSPACE_CHAT_IPC.detach, ({ sender }, { subscriptionId }: SubscriptionInput) => {
-    const subscription = subscriptions.get(subscriptionId);
-    if (subscription?.sender === sender) subscription.close({});
+    subscriptions.get(sender)?.get(subscriptionId)?.close({});
   });
   registerRunControls({ ipcMain, getRuntime, runs, pending });
-  return () => subscriptions.size;
+  return size;
 }
 
 function registerAuxiliaryHandlers(

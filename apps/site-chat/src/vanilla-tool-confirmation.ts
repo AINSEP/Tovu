@@ -1,4 +1,5 @@
 /** Tovu's confirmation adapter for the human-only strip mounted by Jini's vanilla widget. */
+import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { VISITOR_APPROVAL_WAIT_MS, type AnswerToolConfirmation } from './tool-confirmation';
 import type { ToolConfirmationDirective } from '@jini-ai/core/contracts/site/client-directives';
 
@@ -84,8 +85,11 @@ export function createVanillaToolConfirmation({ element, document, confirm }: { 
     const decide = async ({ allow: accepted }: { allow: boolean }) => {
       if (sending) return;
       sending = true;
-      const ok = await confirm({ challengeId: directive.challengeId, allow: accepted });
-      sending = false;
+      let ok = false;
+      try { ok = await confirm({ challengeId: directive.challengeId, allow: accepted }); }
+      catch (error) {
+        console.warn('[site-chat] Approval decision could not be sent', describeErrorForLog({ err: error }));
+      } finally { sending = false; }
       if (!active) return;
       if (ok) clear();
       else { sendFailed = true; render(); }

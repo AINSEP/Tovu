@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
@@ -107,5 +108,27 @@ test('report writes both artifacts for failed/missing shards and includes never-
     if (savedSummary === undefined) delete process.env.GITHUB_STEP_SUMMARY;
     else process.env.GITHUB_STEP_SUMMARY = savedSummary;
     rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test('coverage CLI keeps diagnostics but rejects absent, crashed and empty shards', t => {
+  const directory = mkdtempSync(path.join(os.tmpdir(), 'coverage-cli-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const root = path.join(directory, 'raw-coverage-root-1');
+  mkdirSync(root);
+  const run = (layout: string) => spawnSync(process.execPath,
+    ['--import', 'tsx', 'development/scripts/coverage-report.ts', directory, layout, directory],
+    { encoding: 'utf8', env: { ...process.env, GITHUB_STEP_SUMMARY: '' } });
+  writeFileSync(path.join(root, 'status.txt'), 'success');
+  writeFileSync(path.join(root, 'lcov.info'), lcov({ file: 'src/a.ts' }));
+  assert.equal(run('root:1').status, 0);
+  assert.equal(run('root:2').status, 1);
+  assert.match(readFileSync(path.join(directory, 'coverage-summary.md'), 'utf8'), /1 shards unavailable/);
+  writeFileSync(path.join(root, 'status.txt'), 'failure');
+  assert.equal(run('root:1').status, 1);
+  writeFileSync(path.join(root, 'status.txt'), 'success');
+  for (const text of ['', 'SF:empty.ts\nend_of_record\n', lcov({ file: 'a.ts' }) + 'SF:partial.ts\n']) {
+    writeFileSync(path.join(root, 'lcov.info'), text);
+    assert.equal(run('root:1').status, 1);
   }
 });
