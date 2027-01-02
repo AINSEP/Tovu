@@ -581,6 +581,11 @@
         "admin.choose_working_folder"
       ]
     },
+    "GET /api/admin/v1/workspaces/:workspaceId/integrations/events": {
+      "tools": [
+        "integrations_list_events"
+      ]
+    },
     "GET /api/admin/v1/workspaces/:workspaceId/integrations/subscriptions": {
       "tools": [
         "content_read.webhook_subscription"
