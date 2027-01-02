@@ -1,12 +1,20 @@
-import { FormFieldValidationError, type FieldDescriptor, type FormDefinitionRecord } from "@jini-ai/cms/forms";
+import type { FieldDescriptor, FormDefinitionRecord } from "@jini-ai/cms/forms";
 
 type Rule = { field: string; op: "equals" | "notEquals" | "empty" | "notEmpty"; value?: string };
 export type Condition = { match: "all" | "any"; rules: Rule[] };
 const attribute = "data-show-when";
 
+export class InvalidCondition extends Error {
+  readonly field: string;
+  constructor(field: string, reason: string) {
+    super(reason);
+    this.field = field;
+  }
+}
+
 function invalid(field: string): never {
   const reason = "Use all or any with valid field conditions and no circular references.";
-  throw new FormFieldValidationError({ message: reason, fieldErrors: [{ field, reason }] });
+  throw new InvalidCondition(field, reason);
 }
 
 function validRule(rule: Rule, ids: Set<string>) {
@@ -96,13 +104,21 @@ export function formBehavior(html: string, fields: readonly FieldDescriptor[]) {
     const form=script.closest("form") || script.previousElementSibling;
     if(!form || form.tagName!=="FORM") return;
     const controls=Array.from(form.querySelectorAll("[data-tovu-field]"));
+    const hidden=new Set();
     function update(){
+      // FormData omits disabled inputs. Restore only controls hidden by the previous pass
+      // so a reappearing controller supplies its retained answer to downstream rules.
+      for(const control of hidden) control.disabled=false;
+      hidden.clear();
       const answers=new FormData(form);
       for(const [id,condition] of conditions){
         const show=test(condition,key=>answers.getAll(key).map(v=>typeof v==="string"?v:v.name));
         if(!show) answers.delete(id);
         for(const control of controls.filter(el=>el.getAttribute("data-tovu-field")===id)){
-          control.disabled=!show;
+          if(!show && !control.disabled){
+            hidden.add(control);
+            control.disabled=true;
+          }
           const row=control.closest("fieldset") || control.parentElement;
           if(row && row!==form) row.hidden=!show;
         }

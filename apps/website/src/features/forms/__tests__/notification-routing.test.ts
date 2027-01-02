@@ -3,7 +3,7 @@ import type { DomainEvent } from "@jini-ai/core/contracts/events";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { InMemoryEventBus } from "@jini-ai/infra/events/memory-bus";
-import { InMemoryFormDefinitionRepo, InMemoryFormSubmissionRepo, registerFormNotifySubscriber } from "@jini-ai/cms/forms";
+import { FormFieldValidationError, InMemoryFormDefinitionRepo, InMemoryFormSubmissionRepo, registerFormNotifySubscriber } from "@jini-ai/cms/forms";
 import { notificationPorts, recipients, validateRoutes, type RoutedNotify } from "../notification-routing.js";
 
 const route = (op: "equals" | "notEquals" | "empty" | "notEmpty", email: string) => ({
@@ -24,6 +24,10 @@ test("matches arrays, whitespace and missing values using declared rules only", 
 test("rejects removed fields and malformed addresses", () => {
   assert.throws(() => validateRoutes({ fields: [], notify }));
   assert.throws(() => validateRoutes({ fields, notify: { ...notify, routes: [route("empty", "bad")] } }));
+  // A bad condition is an input error that names the setting, as a bad address is.
+  const malformed = { ...route("equals", "sales@example.org"), when: { match: "all" as const, rules: [] } };
+  assert.throws(() => validateRoutes({ fields, notify: { ...notify, routes: [malformed] } }),
+    (error: unknown) => error instanceof FormFieldValidationError && error.fieldErrors[0]?.field === "notify.routes");
 });
 
 test("concurrent accepted submissions enqueue isolated, deduplicated jobs", async () => {
