@@ -1794,6 +1794,13 @@
         "site_update_check"
       ]
     },
+    "POST /api/admin/v1/workspaces/:workspaceId/system/site-update/request": {
+      "chatless": "human-act",
+      "reason": "The owner opens the approval card for the version on offer and answers it themselves.",
+      "assistedBy": [
+        "site_update_check"
+      ]
+    },
     "GET /api/admin/v1/workspaces/:workspaceId/system/publish/destinations": {
       "tools": [
         "deployment_list_publish_destinations"
@@ -2021,6 +2028,18 @@
       "chatless": "ui-only-asset",
       "note": "Renders an unsaved widget for the editor."
     },
+    "POST /api/admin/v1/workspaces/:workspaceId/widgets/blocks": {
+      "tools": [
+        "widgets_create_instance"
+      ],
+      "note": "Use reusableBlock."
+    },
+    "POST /api/admin/v1/workspaces/:workspaceId/widgets/:id/separate": {
+      "tools": [
+        "widgets_insert_embed"
+      ],
+      "note": "Use separate."
+    },
     "GET /api/admin/storage/report": {
       "tools": [
         "site_storage_report"
@@ -2160,6 +2179,20 @@
       "chatless": "auth-session",
       "note": "Owner account setup for the newly imported site."
     },
+    "POST /api/admin/v1/workspaces/:workspaceId/site-imports/:importId/update/plan": {
+      "chatless": "human-act",
+      "reason": "The signed-in owner compares both copies item by item before anything is staged.",
+      "assistedBy": [
+        "site_import_list"
+      ]
+    },
+    "POST /api/admin/v1/workspaces/:workspaceId/site-imports/:importId/update": {
+      "chatless": "human-act",
+      "reason": "The signed-in owner decides which copy wins each conflict, then approves the update.",
+      "assistedBy": [
+        "site_import_list"
+      ]
+    },
     "POST /api/admin/v1/workspaces/:workspaceId/site-backups/plan": {
       "tools": [
         "site_backup_plan"
@@ -2168,6 +2201,28 @@
     "POST /api/admin/v1/workspaces/:workspaceId/site-backups/push": {
       "tools": [
         "site_backup_push"
+      ]
+    },
+    "GET /api/admin/v1/workspaces/:workspaceId/site-backups/automatic": {
+      "chatless": "internal-health",
+      "note": "Reports the schedule, kept copies and last check. No chat tool reads it yet."
+    },
+    "PUT /api/admin/v1/workspaces/:workspaceId/site-backups/automatic": {
+      "chatless": "human-act",
+      "reason": "The owner decides how long old copies are kept before removal and whether copies leave this site.",
+      "assistedBy": [
+        "site_backup_plan"
+      ]
+    },
+    "POST /api/admin/v1/workspaces/:workspaceId/site-backups/automatic/verify": {
+      "chatless": "internal-health",
+      "note": "Restores the newest scheduled copy to a temporary folder and checks it. No chat tool runs it yet."
+    },
+    "POST /api/admin/v1/workspaces/:workspaceId/site-backups/automatic/acknowledge": {
+      "chatless": "human-act",
+      "reason": "A person confirms that they have read a failed backup's notice.",
+      "assistedBy": [
+        "site_backup_plan"
       ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/consent/settings": {
@@ -3618,6 +3673,61 @@
       "input": {},
       "surface": "server",
       "watch": "protected-needs-binding"
+    },
+    "request:features/sites/hooks/site-update-port.hooks.ts|POST|${updatePath(importId)}/plan|4f53cda18c2b": {
+      "transport": "exempt",
+      "review": "TOVU-PARITY-SITE-COPY-UPDATE",
+      "action": "Compare an imported copy with this site",
+      "chatless": "human-act",
+      "reason": "The signed-in owner compares both copies item by item before anything is staged.",
+      "assistedBy": [
+        "site_import_list"
+      ],
+      "watch": "ineligible"
+    },
+    "request:features/sites/hooks/site-update-port.hooks.ts|POST|updatePath(importId)|4f53cda18c2b": {
+      "transport": "exempt",
+      "review": "TOVU-PARITY-SITE-COPY-UPDATE",
+      "action": "Stage an update from an imported copy",
+      "chatless": "human-act",
+      "reason": "The signed-in owner decides which copy wins each conflict, then approves the update.",
+      "assistedBy": [
+        "site_import_list"
+      ],
+      "watch": "ineligible"
+    },
+    "request:features/sites/hooks/site-update-port.hooks.ts|POST|${PUBLISH}/import/plan|4f53cda18c2b": {
+      "transport": "exempt",
+      "review": "TOVU-PARITY-SITE-COPY-UPDATE",
+      "action": "Plan the staged update",
+      "chatless": "human-act",
+      "reason": "The signed-in owner decides which copy wins each conflict, then approves the update.",
+      "assistedBy": [
+        "site_import_list"
+      ],
+      "watch": "ineligible"
+    },
+    "request:features/sites/hooks/site-update-port.hooks.ts|POST|${PUBLISH}/import/confirm|4f53cda18c2b": {
+      "transport": "exempt",
+      "review": "TOVU-PARITY-SITE-COPY-UPDATE",
+      "action": "Approve the planned update",
+      "chatless": "human-act",
+      "reason": "The signed-in owner decides which copy wins each conflict, then approves the update.",
+      "assistedBy": [
+        "site_import_list"
+      ],
+      "watch": "ineligible"
+    },
+    "request:features/sites/hooks/site-update-port.hooks.ts|POST|${PUBLISH}/import/execute|4f53cda18c2b": {
+      "transport": "exempt",
+      "review": "TOVU-PARITY-SITE-COPY-UPDATE",
+      "action": "Apply the approved update",
+      "chatless": "human-act",
+      "reason": "The signed-in owner decides which copy wins each conflict, then approves the update.",
+      "assistedBy": [
+        "site_import_list"
+      ],
+      "watch": "ineligible"
     },
     "request:features/themes/api/held-back-themes-api.ts|POST|${BASE_PATH}/check|2aa653c9367a": {
       "transport": "legacy",
