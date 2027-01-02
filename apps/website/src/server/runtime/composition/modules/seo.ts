@@ -1,6 +1,6 @@
 import { ok } from "@jini-ai/core/contracts/server";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
-import { invalidDays, stalePages, validDays } from "#src/features/analytics/stale-pages";
+import { invalidDays, stalePages, validDays } from "#src/features/seo/tool-registrations";
 import type { AdminJsonRoutePortDeps } from "@jini-ai/http-kit/admin/request-ports";
 import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
 import type { Express } from "express";

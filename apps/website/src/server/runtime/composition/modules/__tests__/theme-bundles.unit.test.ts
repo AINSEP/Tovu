@@ -44,7 +44,9 @@ async function harness(t: TestContext, { faq = {}, deny }: { faq?: Partial<Plugi
   const app = express();
   app.use(express.json());
   app.use((_req, res, next) => { res.locals.principal = { id: "person", workspaceId, kind: "user", roles: [] }; next(); });
-  createThemeBundlesModule(deps).registerRoutes({ app, errors: incidents.errors });
+  const { registerRoutes } = createThemeBundlesModule(deps);
+  assert.ok(registerRoutes, "the module registers its routes");
+  registerRoutes({ app, errors: incidents.errors });
   const origin = await startTestServer(app, t);
   const call = async (route: string, body: object, from = origin) => {
     const response = await fetch(`${origin}/api/admin/v1/workspaces/${workspaceId}/theme-bundles/${route}`, { method: "POST", headers: { "content-type": "application/json", origin: from }, body: JSON.stringify(body) });

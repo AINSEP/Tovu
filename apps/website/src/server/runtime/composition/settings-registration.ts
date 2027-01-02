@@ -1,4 +1,3 @@
-import { indexNowNamespace } from "#src/features/seo/indexnow";
 /**
  * @file The serial boot chain that registers Tovu's settings definitions. Moved verbatim out of `app.ts`;
  * both composition roots (`app.ts`'s in-memory root, `deps.ts`'s SQLite root) call it.
@@ -7,7 +6,7 @@ import { indexNowNamespace } from "#src/features/seo/indexnow";
 import { DEFAULT_DISPOSABLE_RETENTION_DAYS, DISPOSABLE_RETENTION } from "@tovu/contracts/disposable-retention";
 import { ensureCommentsProviderDefinition } from "@jini-ai/cms/comments/site/provider-selection";
 import { ensureSeoSettingDefinitions, type EnsureSeoSettingDefinitionsDeps, type SeoSettingsLedgerBindings } from "@jini-ai/cms/seo/site/settings";
-import { seoSettingsHostBindings } from "#src/features/seo/index";
+import { seoSettingsHostBindings, urlNotifier } from "#src/features/seo/index";
 import { ensurePublicAssistantSettingDefinitions, ensureExecutionSettingDefinitions } from "../../../assistant/index.js";
 import { ensureSettingDefinitions, type EnsureSettingDefinitionsDeps, createSettingsPrincipalLookup } from "#src/features/settings/index";
 import { ensureSettingsUiTabDefinitions } from "@jini-ai/cms/webmcp/settings";
@@ -35,8 +34,9 @@ export function startSettingsRegistration(required: {
   // throws "cannot start a transaction within a transaction" (caught directly, not theoretical).
   const seoReady = settingsReady.then(() =>
     ensureSeoSettingDefinitions({ ...deps, ...seoSettingsHostBindings }, { workspaceId, systemPrincipalId }).then(async () => {
-      await ensureSettingDefinitions(deps, {
-        namespace: indexNowNamespace, ownerKind: "site", workspaceId, systemPrincipalId,
+      const notifier = urlNotifier();
+      if (notifier) await ensureSettingDefinitions(deps, {
+        namespace: notifier.namespace, ownerKind: "site", workspaceId, systemPrincipalId,
         definitions: [{ key: "enabled", schema: { type: "boolean" }, defaultValue: false }],
       });
     })

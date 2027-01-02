@@ -67,7 +67,7 @@ import type { AssistantToolContributions, AssistantToolRegistryDeps } from "#src
 import { createToolHumanConfirmer } from "#src/assistant/tool-approval-policy";
 import { ToolInputError, withToolMetadata } from "@jini-ai/core";
 import { contributeAnalyticsTools } from "@jini-ai/analytics/site/tool-registrations";
-import { contributeStalePages } from "#src/features/analytics/stale-pages";
+import { contributeStalePages } from "#src/features/seo/tool-registrations";
 import { commerceToolContribution, describeResolutionApproval } from "@jini-ai/commerce/host";
 import { contributeMailStatusTools } from "#src/features/mail-status/tool-registrations";
 import { contributeMailProviderTools } from "#src/features/mail-status/provider-tool-registrations";

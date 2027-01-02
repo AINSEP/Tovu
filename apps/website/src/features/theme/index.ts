@@ -89,3 +89,6 @@ export { trashThemeFile, ThemeFileReadOnlyError } from "./asset-operations.js";
 export { refreshWatchedThemes, reportThemeWatchError } from "./theme-watch-bindings.js";
 
 export { originalSourceFor } from "./theme-original-source.js";
+
+// The public page handlers fill in the breadcrumb marker a theme may place in its templates.
+export { renderBreadcrumbs } from "./breadcrumbs.js";

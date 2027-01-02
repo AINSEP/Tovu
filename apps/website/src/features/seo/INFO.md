@@ -19,7 +19,12 @@ Tovu imports those owners directly.
   `seoSettingsHostBindings` into the existing deps: boot registration
   (`server/runtime/composition/settings-registration.ts`) and the admin
   settings routes (`server/inbound/admin-http/routes/seo/{get,put}-settings.ts`).
-- `tool-registrations.ts` moved to `@jini-ai/cms/seo/site/tool-registrations`.
+- `url-notifications.ts` tells an outside service about published, changed and removed page
+  addresses when a workspace turns it on. Which service is the bundled plugin's fact, not this
+  feature's: `url-notifier.ts` reads it from the plugin's `tovu-url-notifications.json`.
+- `public-content.ts` lists the entries an anonymous visitor may read; the notifications and the
+  stale-page report share it. That report's tool is this folder's own `tool-registrations.ts`.
+- The SEO tools' `tool-registrations.ts` moved to `@jini-ai/cms/seo/site/tool-registrations`.
   `server/runtime/composition/tool-catalog-manifest.ts` binds it with the tool
   metadata (`@jini-ai/core/tool-metadata/seo`), the read vocabulary
   (`apps/website/src/contracts/core/tool-metadata/content-read.ts`) and `seoSettingsHostBindings`.

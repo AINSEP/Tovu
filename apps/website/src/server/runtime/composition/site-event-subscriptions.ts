@@ -1,4 +1,4 @@
-import { subscribeIndexNow } from "#src/features/seo/indexnow";
+import { subscribeUrlNotifications } from "#src/features/seo/index";
 import { createDefaultHttpClient } from "#src/platform/http/client";
 import { SINGLE_HOP_HTTPS_EGRESS_POLICY } from "#src/platform/http/egress-policies";
 /**
@@ -77,7 +77,7 @@ function subscribeContentEvents(required: { routeDeps: NewsletterRouteDeps }, _o
   void routeDeps.bus.subscribe({ eventName: "entry.updated", handler: seoEventSubscriptions.onEntryUpdated });
   void routeDeps.bus.subscribe({ eventName: "entry.unpublished", handler: seoEventSubscriptions.onEntryUnpublished });
 
-  subscribeIndexNow(routeDeps, createDefaultHttpClient({ policy: SINGLE_HOP_HTTPS_EGRESS_POLICY }));
+  subscribeUrlNotifications(routeDeps, createDefaultHttpClient({ policy: SINGLE_HOP_HTTPS_EGRESS_POLICY }));
 
   // Site search (lots S3/S4): the indexer re-loads each post/page an entry event names and writes the
   // current truth (document or tombstone) to every current index. Errors propagate so the outbox

@@ -1,0 +1,6 @@
+{
+  "schemaVersion": 1,
+  "id": "indexnow",
+  "label": "IndexNow",
+  "endpoint": "https://api.indexnow.org/indexnow"
+}

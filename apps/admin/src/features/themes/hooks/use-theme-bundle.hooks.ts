@@ -106,6 +106,11 @@ export function useThemeBundle({ port, t, tPlugins, activate, onActivated, onChe
     }
   }
 
+  function switchErrorOf({ cause }: { cause: unknown }) {
+    const changed = cause instanceof ApiError && cause.code === "THEME_BUNDLE_CHANGED";
+    return changed ? t("Something changed since you opened this. Check the list again.") : messageOf({ cause, fallbackKey: "Could not switch to this theme." });
+  }
+
   async function confirm() {
     if (!review?.ready || busyTheme) return;
     const { themeId, planId } = review;
@@ -120,8 +125,7 @@ export function useThemeBundle({ port, t, tPlugins, activate, onActivated, onChe
       // The switch may have been stored even though its reply was lost, so the grid re-reads either way.
       onActivated();
       if (!settlement.isCurrent({ generation })) return;
-      const changed = cause instanceof ApiError && cause.code === "THEME_BUNDLE_CHANGED";
-      setError(changed ? t("Something changed since you opened this. Check the list again.") : messageOf({ cause, fallbackKey: "Could not switch to this theme." }));
+      setError(switchErrorOf({ cause }));
       await refresh({ themeId, generation });
     } finally {
       if (settlement.isCurrent({ generation })) setBusyTheme(null);
