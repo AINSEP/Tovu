@@ -1,4 +1,6 @@
 /** Host IDs/clocks and unscoped catalog attribution; the audit lifecycle is Jini-owned. */
+import { formatErrorForLog } from "@jini-ai/core";
+import { TOVU_ERROR_REDACTION_OPTIONS } from "@tovu/contracts/secret-redaction";
 import { randomUUID } from "node:crypto";
 import type { ToolCatalogQuery } from "@jini-ai/daemon/http";
 import { withToolCatalogAudit as withDaemonCatalogAudit,
@@ -15,8 +17,12 @@ export interface AppendToolCatalogAttemptOptions {
 function auditPorts(required: { sink: ToolAttemptAuditSink }, options: AppendToolCatalogAttemptOptions) {
   return { ...required, now: options.now ?? (() => new Date().toISOString()), newAttemptId: options.newAttemptId ?? randomUUID };
 }
+/** Report both synchronous and rejected audit writes without exposing credentials. */
+export function logToolAuditFailure(error: unknown): void {
+  console.error("[tool-audit] sink threw; execution is unaffected", formatErrorForLog({ error }, TOVU_ERROR_REDACTION_OPTIONS));
+}
 function auditOptions(options: AppendToolCatalogAttemptOptions) {
-  return { onSinkError: options.onSinkError ?? (() => console.error("[tool-audit] sink threw; execution is unaffected")) };
+  return { onSinkError: options.onSinkError ?? logToolAuditFailure };
 }
 export function appendToolCatalogAttempt(required: { sink: ToolAttemptAuditSink; event: ToolCatalogAttemptEvent }, options: AppendToolCatalogAttemptOptions = {}): void {
   appendDaemonCatalogAttempt({ ...required, ...auditPorts(required, options) }, auditOptions(options));

@@ -1,4 +1,5 @@
 /** Tovu policy and presentation ports. Lifecycle and stack order belong to daemon. */
+import { logToolAuditFailure } from "./tool-audit-preset.js";
 import { randomBytes, randomUUID } from "node:crypto";
 import type { ToolExecutor } from "@jini-ai/daemon";
 import type { ToolRegistry } from "@jini-ai/core";
@@ -103,5 +104,5 @@ export function createAssistantToolExecutor(required: AssistantToolExecutorDeps,
     ...(observability ? { observability } : {}), ...(observabilityEnabled ? { observabilityEnabled } : {}),
     ...(toolAttemptAudit ? { toolAttemptAudit: { ...toolAttemptAudit,
       now: () => new Date().toISOString(), newAttemptId: randomUUID,
-      onSinkError: () => console.error("[tool-audit] sink threw; execution is unaffected") } } : {}) }, optional);
+      onSinkError: logToolAuditFailure } } : {}) }, optional);
 }
