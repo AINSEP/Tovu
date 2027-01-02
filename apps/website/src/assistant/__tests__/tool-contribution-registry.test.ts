@@ -221,6 +221,7 @@ test("installFirstPartyToolContributors installs exactly the converted domains â
     "api-key-access",
     "policy-permissions",
     "integrations",
+    "integration-events",
     "media",
     // 2026-10-01 (82d2be726): `media_view_image`, its own key so it does not replace `media`'s
     // `@jini-ai/cms`-owned catalog.

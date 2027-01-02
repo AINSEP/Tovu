@@ -49,6 +49,7 @@ const SHARE_REVOKE_UNBATCHED_BYTE_DELTA = -1121;
 // Exact wire cost for each reviewed addition, including its separator in the full catalog.
 // Confirmed deletions publish their own schemas so each request keeps its existing approval.
 const ADDED_COMMAND_BYTES = {
+  integrations_list_events: 1187, // searches plugin hooks and webhook events
   system_ensure_site_key: 1286,
   system_preview_site_key_reset: 1236,
   plugins_get_preview_status: 1397,
@@ -111,7 +112,10 @@ const REWORDED_COMMAND_BYTE_DELTAS = {
   // (the added 125 in this and the next rows: previewing saves nothing)
   pages_write_region: 263 + 125, // keeping media embeds; previewing saves nothing
   pages_move_region: 125, // previewing saves nothing
-  content_post_update: -245 + 125, // requires expectedVersion; previewing saves nothing
+  content_post_update: -245 + 125 + 231, // requires expectedVersion; previewing saves nothing
+  // (the added 231: editing one block by its region handle)
+  'content_read.content_post': 128, // reads one block by its region handle
+  'content_read.webhook_subscription': 89, // search words that keep it findable beside the event list
   deployment_get_static_publish_status: 414, // offers saved keys through the picker before asking for a new one
   credential_save: 182, // saves CLI provider keys and looks a provider up by name
   change_sets_list: -5, // names the supported records, menu link updates included

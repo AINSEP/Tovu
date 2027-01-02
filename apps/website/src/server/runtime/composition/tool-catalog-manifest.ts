@@ -1,4 +1,3 @@
-import { contributeEventDirectory } from "#src/features/webhooks/event-directory";
 import { installAdminParityTools } from "./tool-catalog-admin.js";
 import { redactedTovuError } from "@tovu/contracts/diagnostics-redaction";
 import { installPostTools } from "./post-tool-contributor.js";
@@ -150,7 +149,7 @@ import { contributeChangeSetsTools } from "#src/features/change-sets/tool-regist
 import { contributeWorkspaceTools } from "@jini-ai/cms/workspace/site/tool-registrations";
 import { contributeFormsTools, contributeFormsDuplicateHandlers } from "#src/features/forms/tool-registrations";
 import { contributeIdentityTools } from "#src/features/identity/tool-registrations";
-import { contributeWebhooksTools } from "#src/features/webhooks/tool-registrations";
+import { contributeEventDirectory, contributeWebhooksTools } from "#src/features/webhooks/tool-registrations";
 import { contributeMediaTools, contributeMediaViewImageTools, type MediaConversionPorts } from "#src/features/media/tool-registrations";
 import { contributeMediaDuplicateHandlers } from "@jini-ai/cms/media/site/duplicate-asset";
 import { UPLOAD_CAPS } from "@tovu/contracts/upload-limits";
