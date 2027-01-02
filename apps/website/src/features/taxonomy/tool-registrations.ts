@@ -193,7 +193,7 @@ export function buildTaxonomyRegistrations(
         try {
           return { term: await moveTerm({ ...routeDeps, mutationActor }, ctx.principal.id, move) };
         } catch (error) {
-          if (error instanceof ForbiddenError) throw new ToolInputError({ message: "You cannot move terms." });
+          if (error instanceof ForbiddenError) throw new ToolInputError({ message: "You cannot move terms." }, { cause: error });
           throw error;
         }
       },
