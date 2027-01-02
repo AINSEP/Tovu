@@ -71,12 +71,14 @@ type Ports = Pick<RegisterFormNotifySubscriberDeps, "bus" | "formDefinitionRepo"
 type RoutedRead = { repo: FormDefinitionRepoPort; formSubmissionRepo: Ports["formSubmissionRepo"];
   input: Parameters<FormDefinitionRepoPort["findById"]>[0]; id: string | undefined };
 
+const routed = (notify: RoutedNotify | undefined): notify is RoutedNotify => Boolean(notify?.enabled && notify.routes?.length);
+
 /** The form as its notification sees it: the recipients this submission's answers select. */
 async function routedDefinition({ repo, formSubmissionRepo, input, id }: RoutedRead) {
   if (!id) return repo.findById(input);
   const definition = await repo.findById(input);
   const notify: RoutedNotify | undefined = definition?.notify;
-  if (!definition || !notify?.enabled || !notify.routes?.length) return definition;
+  if (!definition || !routed(notify)) return definition;
   validateRoutes(definition);
   const submission = await formSubmissionRepo.findById({ workspaceId: input.workspaceId, id });
   if (!submission || submission.formDefinitionId !== definition.id || submission.validation) return null;

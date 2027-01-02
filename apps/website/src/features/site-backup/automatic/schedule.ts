@@ -86,6 +86,12 @@ function knownReason(message: string) {
   }
 }
 
+function recordFailure(state: State, error: unknown, at: number) {
+  state.lastFailure = at;
+  if (!state.failure) state.notice = randomUUID();
+  state.failure = { retryAt: at + 300000, reason: failureReason(error) };
+}
+
 function phase(state: State, running: boolean) {
   if (running) return "running";
   if (state.policy.frequency === "off") return "off";
@@ -151,9 +157,7 @@ export function automaticBackups(root: string, storage: Storage, now = Date.now,
     } catch (error) {
       reportError?.(error);
       edit(value => {
-        value.lastFailure = now();
-        if (!value.failure) value.notice = randomUUID();
-        value.failure = { retryAt: now() + 300000, reason: failureReason(error) };
+        recordFailure(value, error, now());
       });
     }
   }

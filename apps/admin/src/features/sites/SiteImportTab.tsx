@@ -255,8 +255,13 @@ function DesktopImportSource({ controller, desktop, t }: { controller: SiteImpor
   );
 }
 
+function importedSiteName({ current, t }: { current: SiteImport; t: Translate }): string {
+  return current.newSiteName ?? t("the new site");
+}
+
 /** The finished import: its name, anything worth knowing, then the way in. */
-function ImportReady({ current, name, t }: { current: SiteImport; name: string; t: Translate }) {
+function ImportReady({ current, t }: { current: SiteImport; t: Translate }) {
+  const name = importedSiteName({ current, t });
   return (
     <div className="notice site-transfer-done" role="status">
       <span className="site-transfer-status">{interpolate({ template: t("{name} is ready."), vars: { name } })}</span>
@@ -271,18 +276,22 @@ function ImportReady({ current, name, t }: { current: SiteImport; name: string; 
   );
 }
 
+/** A copy of a site on this computer: ask whether it updates that one before anyone sets up an owner. */
+function importNeedsChoice(current: SiteImport): current is SiteImport & { matches: NonNullable<SiteImport["matches"]> } {
+  return current.state === "needs-owner" && Boolean(current.matches?.length);
+}
+
 /** The import just started or resumed: update-or-new when it is a copy, the new owner's password step, then Open. */
 function ImportProgress({ controller, t, useUpdate, useCopyChoiceHook }: { controller: SiteImportController; t: Translate; useUpdate?: UseSiteUpdate; useCopyChoiceHook: typeof useCopyChoice }) {
   const current = controller.current;
   const { asNew, chooseNew } = useCopyChoiceHook(current?.importId);
   if (!current) return null;
-  const name = current.newSiteName ?? t("the new site");
-  if (current.state === "needs-owner" && current.matches?.length && !asNew) {
+  if (importNeedsChoice(current) && !asNew) {
     return <SiteCopyChoice key={current.importId} importId={current.importId} matches={current.matches} t={t} onNew={chooseNew} useUpdate={useUpdate} />;
   }
-  if (current.state === "needs-owner") return <OwnerStep controller={controller} name={name} t={t} />;
+  if (current.state === "needs-owner") return <OwnerStep controller={controller} name={importedSiteName({ current, t })} t={t} />;
   if (current.state === "failed") return <div className="notice error" role="alert">{current.error ?? t("Import failed. No site was changed.")}</div>;
-  if (current.state === "ready") return <ImportReady current={current} name={name} t={t} />;
+  if (current.state === "ready") return <ImportReady current={current} t={t} />;
   return <div className="notice" role="status">{t("Checking the archive…")}</div>;
 }
 
