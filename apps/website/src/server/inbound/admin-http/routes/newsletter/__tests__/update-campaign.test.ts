@@ -118,7 +118,11 @@ test("update-campaign: keeps the supplied document on PATCH and a later metadata
     assert.equal(capture.statusCode, 200);
     assert.deepEqual((capture.jsonBody as { data: CampaignRecord }).data.bodyJson, bodyJson);
   }
-  assert.deepEqual((await deps.newsletterCampaignRepo.findById({ workspaceId: WORKSPACE_ID, id: campaign.id }))?.bodyJson, bodyJson);
+  const stored = await deps.newsletterCampaignRepo.findById({ workspaceId: WORKSPACE_ID, id: campaign.id });
+  assert.deepEqual(stored?.bodyJson, bodyJson);
+  assert.equal(stored?.subject, "Changed subject");
+  const revisions = await deps.newsletterCampaignRepo.listRevisions({ workspaceId: WORKSPACE_ID, campaignId: campaign.id });
+  assert.deepEqual(revisions.map(({ state }) => state.subject).sort(), ["Changed subject", "Summer Newsletter"]);
 });
 
 test("update-campaign: mismatched workspaceId 404s", async (t) => {
