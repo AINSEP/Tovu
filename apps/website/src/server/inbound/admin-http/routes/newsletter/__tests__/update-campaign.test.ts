@@ -315,6 +315,10 @@ test("update-campaign: a matching expectedVersion succeeds and advances the vers
   assert.equal(status, 200, JSON.stringify(json));
   const body = json as { data: { subject: string; version: number } };
   assert.equal(body.data.subject, "Updated with a correct version");
+  const revisions = await deps.newsletterCampaignRepo.listRevisions({ workspaceId: WORKSPACE_ID, campaignId: campaign.id });
+  assert.deepEqual(revisions.map(({ actorId, state }) => ({ actorId, subject: state.subject, version: state.version })), [
+    { actorId: "test-principal", subject: "Updated with a correct version", version: campaign.version + 1 },
+  ]);
   assert.equal(body.data.version, campaign.version + 1);
 });
 
