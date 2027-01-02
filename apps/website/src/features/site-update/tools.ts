@@ -22,6 +22,8 @@ const SITE_UPDATE_APPLY_TOOL_ID = "site_update_apply";
 
 /** What a host needs to CHECK for an update: usable on its own, with no apply port anywhere near it. */
 export interface SiteUpdateCheckRuntime {
+  details?(from?: string, to?: string): Promise<object>;
+  tick?(): Promise<void>;
   feed: ReleaseFeedPort;
   ids: IdGenerator;
   /** The version the live site reports right now. */
@@ -125,7 +127,7 @@ async function checkResult({ deps, ctx }: { deps: SiteUpdateToolDeps; ctx: ToolE
 interface PreparedUpdate { runningVersion: string; plan: SiteUpdatePlan | null }
 
 /** -> reads only (permission, running version, feed); the owner's card comes after this. */
-async function prepareApply({ deps, runtime, ctx }: { deps: SiteUpdateToolDeps; runtime: SiteUpdateRuntime; ctx: ToolExecutionContext }, _optional = {}): Promise<PreparedUpdate> {
+async function prepareApply({ deps, runtime, ctx }: { deps: SiteUpdateToolDeps; runtime: ApplyRuntime; ctx: ToolExecutionContext }, _optional = {}): Promise<PreparedUpdate> {
   const input = requireInputRecord({ input: ctx.input });
   refuseUnexpectedKeys({ input: input, allowed: ["toVersion"] });
   await deps.authorize({ ctx, permission: "system.write" });
@@ -142,7 +144,8 @@ async function prepareApply({ deps, runtime, ctx }: { deps: SiteUpdateToolDeps; 
 }
 
 /** A runtime that may apply: site ports plus the durable supervisor hand-off. */
-type ApplyRuntime = SiteUpdateRuntime & { handoff: ApprovedHandoffPorts };
+type HostedRuntime = ReturnType<typeof import("./hosted-runtime.js").hostedRuntime>;
+type ApplyRuntime = (SiteUpdateRuntime & { handoff: ApprovedHandoffPorts }) | HostedRuntime;
 
 const OWNER_NOT_CHECKED = "The site's owner could not be checked, so the update was not approved. Nothing was changed. Try again.";
 
@@ -173,6 +176,7 @@ async function runApproved({ deps, runtime, ctx, prepared, approvedBy }: { deps:
     if (liveVersion !== plan.fromVersion) {
       return { applied: false, outcome: "refused", code: "CHANGED", runningVersion: liveVersion, message: `The site is now on ${liveVersion}, but you approved the update from ${plan.fromVersion}. Nothing was changed. Ask again to approve the update from ${liveVersion}.` };
     }
+    if ("approved" in runtime) return runtime.approved(plan, approvedBy, ctx.signal);
     return handOffApproved({ ports: { backup: runtime.backup, readiness: runtime.readiness, ids: runtime.ids }, handoff: runtime.handoff, plan, approvedBy }, { signal: ctx.signal });
   };
   return runtime.lock ? runtime.lock.withLock({ run: guarded }, { signal: ctx.signal }) : guarded();
@@ -186,7 +190,7 @@ function applyTool({ deps, runtime, surfaces }: { deps: SiteUpdateToolDeps; runt
       const to = plan?.toVersion ?? "";
       return { toolId: SITE_UPDATE_APPLY_TOOL_ID, errorCode: "SITE_UPDATE", title: `Update this site to ${to}?`,
         details: [{ label: "From version", value: plan?.fromVersion ?? "" }, { label: "To version", value: to }, { label: "What changed", value: plan?.notes.trim() || "No notes were published." }],
-        notice: `The site is backed up first and put back on ${plan?.fromVersion ?? "the current version"} if the new version does not work.`,
+        notice: updateNotice(plan),
         confirmLabel: `Update to ${to}` };
     },
     run: ({ ctx, prepared, confirmer }) => runApproved({ deps, runtime, ctx, prepared, approvedBy: confirmer.id }),
@@ -195,7 +199,7 @@ function applyTool({ deps, runtime, surfaces }: { deps: SiteUpdateToolDeps; runt
 
 /** True only when the runtime carries apply ports AND a durable hand-off (FIX 16); otherwise it is check-only. */
 function canApply(runtime: SiteUpdateCheckRuntime, _optional = {}): runtime is ApplyRuntime {
-  return "site" in runtime && (runtime as SiteUpdateRuntime).handoff !== undefined;
+  return "site" in runtime && ("approved" in runtime || (runtime as SiteUpdateRuntime).handoff !== undefined);
 }
 
 export function buildSiteUpdateRegistrations(deps: SiteUpdateToolDeps, surfaces: AssistantSurfaceDeps): ToolRegistration[] {
@@ -210,4 +214,15 @@ export function buildSiteUpdateRegistrations(deps: SiteUpdateToolDeps, surfaces:
 /** Contributes the update tools — registered once by `tool-catalog-manifest.ts` (WAIT-M19: not wired yet). */
 export function contributeSiteUpdateTools(_required: Record<string, never> = {}, _optional: Record<string, never> = {}): ToolContributor<SiteUpdateToolDeps, AssistantSurfaceDeps> {
   return { domain: "site-update", build: buildSiteUpdateRegistrations, risk: siteUpdateDerivedRisk };
+}
+
+function hostedNotice(plan: import("./hosted-supervisor.js").HostedPlan) {
+  return [plan.destination, plan.revision, plan.notesUrl, plan.restart,
+    "Data migrations: " + (plan.migrations.join(", ") || "none"),
+    "A recovery point is made first. If data may have changed, reverting requires a separate restore approval and can discard newer changes."].join("\n");
+}
+
+function updateNotice(plan: SiteUpdatePlan | null) {
+  if (plan && "migrations" in plan) return hostedNotice(plan as import("./hosted-supervisor.js").HostedPlan);
+  return `The site is backed up first and put back on ${plan?.fromVersion ?? "the current version"} if the new version does not work.`;
 }

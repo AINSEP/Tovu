@@ -1,5 +1,6 @@
 import type { composeSiteImportBackend } from "../site-import-backend.js";
 import type { CopyStage } from "../site-copy-update.js";
+import { registerAutomaticBackups } from "#src/server/inbound/admin-http/routes/system/automatic-backups";
 import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
 /**
  * @file The system-admin registrations of `createApp`: analytics + the public site assistant, observability, mail, site administration,
@@ -222,6 +223,7 @@ function mountSiteAdmin({ app, routeDeps, errors, reporter }: ErrorBoundMountInp
   registerAdminSiteShareRoutes({ errors, app, deps: routeDeps });
   registerAdminSiteImportRoutes({ errors, app, deps: routeDeps });
   registerAdminSiteBackupRoutes({ errors, app, deps: routeDeps });
+  registerAutomaticBackups({ errors, app, deps: routeDeps });
   // Admin site-update notice: the same read as `site_update_check`, below the authenticated shell.
   registerAdminSiteUpdateStatusRoute({ errors, app, deps: routeDeps, reporter });
 }

@@ -519,3 +519,15 @@ test("the shared marker and portable ID survive moving home and renaming the sit
     assert.equal(JSON.parse(fs.readFileSync(path.join(to, ".site-meta.json"), "utf8")).sharedSiteId, id);
   } finally { f.cleanup(); }
 });
+
+test("moving the original site preserves its schedule and copies", async t => {
+  const f = fixture();
+  t.after(f.cleanup);
+  const root = path.join(f.dir, ".maintenance");
+  fs.mkdirSync(path.join(root, "automatic"), { recursive: true });
+  fs.writeFileSync(path.join(root, "maintenance.sqlite"), "schedule");
+  fs.writeFileSync(path.join(root, "automatic", "copy.backup"), "copy");
+  await moveSitesHome({ repoRoot: f.repoRoot }, { workspace: f.workspace, apply: true });
+  assert.equal(fs.readFileSync(path.join(f.to, ".maintenance", "maintenance.sqlite"), "utf8"), "schedule");
+  assert.equal(fs.readFileSync(path.join(f.to, ".maintenance", "automatic", "copy.backup"), "utf8"), "copy");
+});
