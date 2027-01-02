@@ -168,8 +168,12 @@ function runAutosaveContract(name: string, withRepo: () => Promise<{ repo: PostR
       const existing = await repo.findById({ workspaceId: "ws-1", id: "post-1" });
       assert.ok(existing);
       await repo.save({ ...existing, version: existing.version + 1 });
+      const saved = structuredClone(await repo.findById({ workspaceId: "ws-1", id: "post-1" }));
+      assert.equal(saved?.version, 2);
+      assert.equal((await repo.readAutosave({ workspaceId: "ws-1", id: "post-1" }))?.title, "Hello");
 
       await repo.clearAutosave({ workspaceId: "ws-1", id: "post-1" });
+      assert.deepEqual(await repo.findById({ workspaceId: "ws-1", id: "post-1" }), saved);
 
       const snapshot = await repo.readAutosave({ workspaceId: "ws-1", id: "post-1" });
       assert.equal(snapshot, null);
