@@ -21,6 +21,7 @@
   "identity": 0,
   "mail": 4,
   "mail-status": 5,
+  "maintenance": 0,
   "media": 2,
   "media-generation": 3,
   "media-import": 3,

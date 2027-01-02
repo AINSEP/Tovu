@@ -149,7 +149,7 @@ import { contributeChangeSetsTools } from "#src/features/change-sets/tool-regist
 import { contributeWorkspaceTools } from "@jini-ai/cms/workspace/site/tool-registrations";
 import { contributeFormsTools, contributeFormsDuplicateHandlers } from "#src/features/forms/tool-registrations";
 import { contributeIdentityTools } from "#src/features/identity/tool-registrations";
-import { contributeWebhooksTools } from "#src/features/webhooks/tool-registrations";
+import { contributeEventDirectory, contributeWebhooksTools } from "#src/features/webhooks/tool-registrations";
 import { contributeMediaTools, contributeMediaViewImageTools, type MediaConversionPorts } from "#src/features/media/tool-registrations";
 import { contributeMediaDuplicateHandlers } from "@jini-ai/cms/media/site/duplicate-asset";
 import { UPLOAD_CAPS } from "@tovu/contracts/upload-limits";
@@ -609,6 +609,7 @@ function installResourceTools(contributions: AssistantToolContributions, { deplo
   contributions.contributors.register({ contribution: contributeApiKeyTools() });
   contributions.contributors.register({ contribution: contributePolicyPermissionTools() });
   contributions.contributors.register({ contribution: contributeWebhooksTools() });
+  contributions.contributors.register({ contribution: contributeEventDirectory() });
   installMediaTools({ contributions, mediaVideoPorts, mediaConversionPorts });
   contributions.contributors.register({ contribution: createMembersToolContributor({ catalog: membersAgentToolCatalog, hostReads: contentReadVocabulary, mailTransport: membersMailTransport }, {}) });
   contributions.contributors.register({ contribution: contributeMenusTools() });

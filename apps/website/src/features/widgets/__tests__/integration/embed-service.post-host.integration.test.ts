@@ -457,3 +457,49 @@ test("a failed post embed change-set write compensates content forward and prese
   assert.deepEqual(await repos.entryRefsRepo.findBySource({ workspaceId: WORKSPACE_ID, sourceEntryId: post.id }), priorRefs);
   assert.deepEqual(await changeSets.listByWorkspace({ workspaceId: WORKSPACE_ID }), []);
 });
+
+for (const kind of ["page", "post"] as const) test("separate one reusable block in a " + kind, async () => {
+  const { saveBlock, separateBlock } = await import("../../reusable-blocks.js");
+  const repos = makeSharedRepos();
+  const write = widgetWriteDeps(repos), embed = makeDeps(repos);
+  const deps = { ...write, ...embed, entryRepo: repos.entryRepo, host: { ...write.host, ...embed.host } };
+  const scope = { workspaceId: WORKSPACE_ID, actor: ACTOR };
+  const { instance } = await saveBlock(deps, scope, "Heading", "<h2>Hours</h2>");
+  const attrs = { placementId: "original", widgetEntryId: instance.id, cssClass: "wide" };
+  const host = await seedPost(repos, { kind, bodyJson: { type: "doc", content: [
+    { type: "widgetEmbed", attrs }, { type: "widgetEmbed", attrs: { ...attrs, placementId: "second" } },
+  ] } });
+  const result = await separateBlock(deps, { ...scope, widgetInstanceId: instance.id,
+    hostEntryId: host.id, baseVersion: host.version, placementId: "second" });
+  assert.notEqual(result.instance.id, instance.id);
+  assert.deepEqual(result.instance.config, instance.config);
+  const current = await repos.postRepo.findById({ workspaceId: WORKSPACE_ID, id: host.id });
+  assert.deepEqual(embedsIn(current?.bodyJson), [attrs, { ...attrs, placementId: "second", widgetEntryId: result.instance.id }]);
+  for (const targetId of [instance.id, result.instance.id]) {
+    const refs = await repos.entryRefsRepo.findByTarget({ workspaceId: WORKSPACE_ID, targetKind: "entry", targetId });
+    assert.deepEqual(refs.map(ref => ref.sourceEntryId), [host.id]);
+  }
+});
+
+test("editing the saved selection updates every live placement through the shared renderer", async () => {
+  const { saveBlock } = await import("../../reusable-blocks.js");
+  const { updateWidgetInstance, resolvePageWidgets, InMemoryWidgetRegionBindingRepo } = await import("@jini-ai/cms/widgets");
+  const { registerCoreResolver, createGalleryWidgetResolver } = await import("@jini-ai/cms/widgets/resolvers");
+  const { renderDocNode } = await import("#src/server/inbound/public-http/http/site/render/content-html");
+  registerCoreResolver({ typeKey: "gallery", resolver: createGalleryWidgetResolver({ resolveMedia: async () => new Map() }) });
+  const repos = makeSharedRepos(), deps = widgetWriteDeps(repos);
+  const scope = { workspaceId: WORKSPACE_ID, actor: ACTOR };
+  const { instance } = await saveBlock(deps, scope, "Heading", "<h2>Hours</h2>");
+  const doc = { type: "doc", content: ["a", "b"].map(placementId => ({
+    type: "widgetEmbed", attrs: { placementId, widgetEntryId: instance.id },
+  })) };
+  const render = async () => {
+    const widgets = await resolvePageWidgets({ deps: { entryRepo: repos.entryRepo, bindingRepo: new InMemoryWidgetRegionBindingRepo() },
+      input: { workspaceId: WORKSPACE_ID, resolvedRegions: [], pageBodyJson: doc } });
+    return renderDocNode({ node: doc }, { inlineResolved: widgets.inlineResolved });
+  };
+  assert.equal((await render()).split("<h2>Hours</h2>").length, 3);
+  await updateWidgetInstance({ deps, input: { ...scope, widgetInstanceId: instance.id, baseVersion: instance.version,
+    config: { mode: "html", html: "<button>Open</button>" } } });
+  assert.equal((await render()).split("<button>Open</button>").length, 3);
+});

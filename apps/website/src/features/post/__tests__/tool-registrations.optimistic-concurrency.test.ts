@@ -339,3 +339,36 @@ test("content_post_update publishes expectedVersion as a required non-negative i
   assert.equal(property.type, "integer");
   assert.equal(property.minimum, 0);
 });
+
+test("post regions keep adjacent table and embed bytes and reject a concurrent edit", async () => {
+  const { deps, postRepo } = fakeRouteDeps();
+  await seedPost(postRepo);
+  const tools = registrationsFor(deps);
+  const get = tool(tools, "content_post_get");
+  const update = tool(tools, "content_post_update");
+  const blocks = [
+    { type: "table", content: [{ type: "tableRow", content: [{ type: "tableCell", content: BODY_A.content }] }] },
+    ...Array.from({ length: 500 }, () => BODY_A.content[0]),
+    { type: "widgetEmbed", attrs: { placementId: "saved" } },
+  ];
+  const original = JSON.stringify(blocks);
+  await call(update, { id: "p1", expectedVersion: 1, bodyJson: { type: "doc", content: blocks } });
+  const list = await call(get, { id: "p1", region: "list" }) as { version: number; regions: { handle: string }[] };
+  assert.equal(list.regions.length, blocks.length);
+  const region = list.regions[4]?.handle;
+  assert.ok(region, "The selected block must have a region handle");
+  const read = () => call(get, { id: "p1", region });
+  assert.deepEqual(await read(), { id: "p1", version: 2, region, bodyJson: BODY_A });
+  const edit = () => call(update, { id: "p1", region, expectedVersion: list.version, bodyJson: BODY_B });
+  const results = await Promise.allSettled([edit(), edit()]);
+  assert.equal(results.filter(r => r.status === "fulfilled").length, 1);
+  const rejected = results.find(r => r.status === "rejected");
+  assert.match(String(rejected?.reason), /current version 3/i);
+  await assert.rejects(edit, /current version 3/i);
+  assert.deepEqual(await read(), { id: "p1", version: 3, region, bodyJson: BODY_B });
+  const row = await postRepo.findById({ workspaceId: WORKSPACE_ID, id: "p1" });
+  assert.ok(row, "The post must still exist after a conflicting update");
+  const saved = (row.bodyJson as { content: unknown[] }).content.slice();
+  saved[4] = blocks[4];
+  assert.equal(JSON.stringify(saved), original);
+});

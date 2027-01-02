@@ -72,6 +72,7 @@ import { toolMetadata as theme } from './theme.js';
 import { toolMetadata as trash } from '@jini-ai/core/tool-metadata/trash';
 import { toolMetadata as web } from '@jini-ai/core/tool-metadata/web';
 import { toolMetadata as web_screenshot } from '@jini-ai/core/tool-metadata/web-screenshot';
+import { eventMetadata } from "./event-directory.js";
 import { toolMetadata as webhooks } from '@jini-ai/core/tool-metadata/webhooks';
 import { toolMetadata as widgets } from '@jini-ai/core/tool-metadata/widgets';
 import { toolMetadata as workspace } from '@jini-ai/core/tool-metadata/workspace';
@@ -310,6 +311,7 @@ export const nativeToolMetadata = projectToolMetadata<HostToolApprovalPolicy>({ 
   { domain: 'web', tools: web },
   { domain: 'web-screenshot', tools: web_screenshot },
   { domain: 'webhooks', tools: webhooks },
+  { domain: 'integration-events', tools: eventMetadata },
   { domain: 'widgets', tools: widgets },
   { domain: 'workspace', tools: workspace },
 ] });

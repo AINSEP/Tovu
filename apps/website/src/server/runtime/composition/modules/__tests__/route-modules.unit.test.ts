@@ -138,6 +138,7 @@ const CASES: readonly ModuleCase[] = [
     create: () => createIntegrationsAdminModule(noDeps),
     routes: [
       `GET ${W}/integrations/subscriptions`,
+      `GET ${W}/integrations/events`,
       `POST ${W}/integrations/subscriptions`,
       `POST ${W}/integrations/subscriptions/:subscriptionId/pause`,
       `DELETE ${W}/integrations/subscriptions/:subscriptionId`,

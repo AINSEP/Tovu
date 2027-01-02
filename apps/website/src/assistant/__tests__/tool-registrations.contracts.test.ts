@@ -132,6 +132,9 @@ import { getWorkspaceAgentToolCatalog } from "@jini-ai/cms/workspace";
 import { formsAgentToolCatalog } from "@jini-ai/cms/forms";
 import { identityAgentToolCatalog } from "@jini-ai/user-management/server";
 import { USER_CREATE_DESCRIPTION_SUFFIX, withoutPassword } from "@jini-ai/user-management/identity/tool-registrations";
+import { routingDescriptor } from "../../features/forms/notification-routing.js";
+import { blockDescriptor } from "../../features/widgets/block-tools.js";
+import { eventCatalog } from "../../features/webhooks/event-directory.js";
 import { getWebhooksAgentToolCatalog } from "@jini-ai/integrations/webhooks/tools";
 import { getThemesAgentToolCatalog } from "../../features/theme/agent-tools.js";
 import { heldBackCatalog } from "../../features/theme/tool-registrations.js";
@@ -371,6 +374,7 @@ const CATALOGS_BY_DOMAIN: Record<string, readonly AgentToolDefinition[]> = {
   search: searchAgentToolCatalog,
   seo: getSeoAgentToolCatalog() as unknown as AgentToolDefinition[],
   redirects: getRedirectsAgentToolCatalog() as unknown as AgentToolDefinition[],
+  "integration-events": eventCatalog as unknown as AgentToolDefinition[],
   integrations: getWebhooksAgentToolCatalog() as unknown as AgentToolDefinition[],
   post: postAgentToolCatalog as unknown as AgentToolDefinition[],
   themes: getThemesAgentToolCatalog() as unknown as AgentToolDefinition[],
@@ -562,7 +566,9 @@ test("every wired registration publishes the inputSchema from its catalog entry 
     // before the batch pass — the same real helper, applied in the same order.
     // The settings build adds the site-title notes first and the visitor assistant's keys second: the same
     // two real helpers, in the order features/settings/tool-registrations.ts applies them.
-    const titled = withSiteTitleFacts({ registration: { ...registration, descriptor: catalogDescriptor }, deps: settingsDeps });
+    // Forms adds notification routes and widgets adds reusable blocks to two tools each, through these same helpers.
+    const extended = blockDescriptor(routingDescriptor(catalogDescriptor));
+    const titled = withSiteTitleFacts({ registration: { ...registration, descriptor: extended }, deps: settingsDeps });
     const settings = withVisitorAssistantSettings({ registration: titled, deps: settingsDeps });
     const routed = withLargeUploadRouting({ registration: settings, routingText: LARGE_UPLOAD_ROUTING });
     const documented = withMediaDescriptionGuidance({ registration: routed });

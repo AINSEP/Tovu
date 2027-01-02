@@ -1,3 +1,4 @@
+import { withDescription, descriptionFromText } from "#src/server/inbound/public-http/routes/site/pages/description";
 /** @file featfallback public head contract: real SEO producer, injected owner ports, no module mocks. */
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -36,7 +37,7 @@ async function head(post = buildPostRecord({ bodyJson }), optional: { defaultOgI
     clock: { nowIso: () => "2026-10-10T00:00:00.000Z" },
   };
   const ctx: PageHeadContext = { workspaceId: post.workspaceId, route: "post", siteTitle: "Site", canonicalUrl: `https://site.example/${post.slug}`, entry: { id: post.id, type: post.kind, title: post.title, slug: post.slug, status: post.status, updatedAt: post.updatedAt, ext: {} } };
-  const elements = await createSeoPageHeadHook({ deps, rootSlug: "root", siteTitle: async () => undefined }).handle(ctx);
+  const elements = await createSeoPageHeadHook({ deps: withDescription(deps, post), rootSlug: "root", siteTitle: async () => undefined }).handle(ctx);
   assert.deepEqual(post, before, "the head projection must never alter the stored row");
   return elements;
 }
@@ -94,4 +95,23 @@ test("featfallback: skip video/trashed media; absolute HTTPS external body URLs 
     assert.ok(json?.kind === "jsonld");
     assert.equal(json.data.image, undefined, "an external body URL is not a schema image fallback");
   }
+});
+
+test("public descriptions use complete sentences, skip excluded sections and preserve manual overrides", async () => {
+  const sentence = "This is the first sentence of a story about a quiet village high in the hills.";
+  const expected = sentence + " " + sentence;
+  assert.ok(expected.length >= 150 && expected.length <= 160, "The chosen excerpt must fit the search description budget");
+  const text = expected + " More details follow here.";
+  const paragraph = (text: string) => ({ type: "paragraph", content: [{ type: "text", text }] });
+  const doc = { type: "doc", content: [{ ...paragraph("Private."), attrs: { noSnippet: true } }, paragraph(text)] };
+  for (const post of [
+    buildPostRecord({ bodyJson: doc }),
+    buildPostRecord({ kind: "page", bodyFormat: "html", bodyJson: {}, bodyHtml: '<section data-nosnippet><p>Private.</p></section><p>' + text + '</p>' }),
+  ]) {
+    const description = async (record: typeof post) => url((await head(record)).find(el => el.kind === "meta" && el.name === "description"));
+    assert.equal(await description(post), expected);
+    assert.equal(await description({ ...post, seoExtJson: JSON.stringify({ description: "Written by hand." }) }), "Written by hand.");
+  }
+  assert.equal(descriptionFromText("A short introduction. An incomplete thought"), "A short introduction.");
+  assert.equal(descriptionFromText(""), "");
 });

@@ -41,6 +41,7 @@ import { createStaticSitePackager } from "#src/features/site-backup/static-site-
 import { bindCredentialsHostPorts } from "../credentials-host-ports.js";
 import { bindStaticSiteContext } from "../static-site-context.js";
 import { wireFormsAndSearch } from "./after-assembly-forms-search.js";
+import { bindHostedUpdate } from "./hosted-update.js";
 import { bindSiteUpdateRuntime, createHttpJsonGetter } from "./site-update-binding.js";
 import { createOperationUpdateLock } from "#src/features/site-update/operation-update-lock";
 import { acquireOperationLock, releaseOperationLock } from "#src/contracts/core/operation-lock";
@@ -261,11 +262,15 @@ export function assembleRouteDepsPhase(
 
 
   // Self-hosted update tools: bound only when the operator opted in by environment (see site-update-binding.ts).
-  routeDeps.siteUpdateRuntime = bindSiteUpdateRuntime({
-    // Fence writes before capture so rollback cannot discard later acknowledged writes: in-process that is the shared
-    // operation lock; across processes it is the update supervisor's durable lease, which this tree does not have yet.
-    env: process.env, dbOps, ids: idGen, lock: createOperationUpdateLock({ lock: { acquireOperationLock, releaseOperationLock }, siteId: workspaceId, clock }), getJson: createHttpJsonGetter({ client: guardedOutboundHttpClient }),
+  // Fence writes before capture so rollback cannot discard later acknowledged writes: in-process that is the shared
+  // operation lock; across processes it is the update supervisor's durable lease, which this tree does not have yet.
+  // The hosted update worker takes the same lock.
+  const updateLock = createOperationUpdateLock({ lock: { acquireOperationLock, releaseOperationLock }, siteId: workspaceId, clock });
+  const check = bindSiteUpdateRuntime({
+    env: process.env, dbOps, ids: idGen, lock: updateLock, getJson: createHttpJsonGetter({ client: guardedOutboundHttpClient }),
   });
+  routeDeps.siteUpdateRuntime = check && process.env.TOVU_UPDATE_HOST === "self-hosted"
+    ? bindHostedUpdate(check, routeDeps, guardedOutboundHttpClient, updateLock) : check;
 
   const commerceBinding = compositionCommerce({ dbPath, overrides, resolvedSiteBinding, agentPluginLayout, kernel, workspaceId, clock, idGen, settingsRepo, siteSettingsReady, projectSiteId, providerConfigSource, providerPlugins, observability }, { reporter });
 

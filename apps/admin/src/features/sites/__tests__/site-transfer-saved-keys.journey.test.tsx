@@ -19,35 +19,44 @@ const DOWNLOAD_ZIP = "Download zip Tovu backup 2026-10-31 12:00";
 const FINISH_SETUP = "Finish setup copy, Uploaded zip, 2026-10-31 12:00";
 type Call = { path: string; method: string; body?: string; credentials?: RequestCredentials };
 
-function service({ owner = true, seededOwner = owner, carriesKeys = true, revealFails = false }: { owner?: boolean; seededOwner?: boolean; carriesKeys?: boolean; revealFails?: boolean } = {}) {
+function service({ matched = false, owner = true, seededOwner = owner, carriesKeys = true, revealFails = false }: { matched?: boolean; owner?: boolean; seededOwner?: boolean; carriesKeys?: boolean; revealFails?: boolean } = {}) {
   const calls: Call[] = [];
   let exported = false;
   let polled = false;
   let completed = false;
-  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
-    const path = String(url);
-    const body = init?.body instanceof Blob ? await init.body.text() : init?.body as string | undefined;
-    const method = init?.method ?? "GET";
-    calls.push({ path, method, body, credentials: init?.credentials });
-    if (path.endsWith("/auth/me")) return Response.json({ user: { id: "caller", username: "admin" } });
-    if (path.endsWith("/users")) return Response.json({ users: [{ principalId: "caller", isOwner: owner, canRename: !seededOwner }] });
-    if (path.endsWith("/static/options")) return Response.json({ activeThemeId: "", themes: [] });
+  function shareResponse({ path, method, body }: Call) {
     if (path.endsWith("/site-shares/share-1/password")) return revealFails
       ? Response.json({ code: "FORBIDDEN", message: "Only the owner can reveal passwords." }, { status: 403 })
       : Response.json({ password: archivePassword }, { headers: { "Cache-Control": "no-store" } });
     if (path.endsWith("/site-shares") && method === "POST") {
       if (!polled) { polled = true; return Response.json({ jobId: "job-1", phase: "preparing" }); }
       exported = true;
-      return Response.json({ ...share, hasEncryptedKeys: JSON.parse(body!).includeSavedKeys ?? calls.some(call => call.body === '{"includeSavedKeys":true}') });
+      return Response.json({ ...share, hasEncryptedKeys: JSON.parse(String(body)).includeSavedKeys ?? calls.some(call => call.body === '{"includeSavedKeys":true}') });
     }
     if (path.endsWith("/site-shares")) return Response.json({ shares: exported ? [share] : [] });
+  }
+  function importResponse(path: string) {
     if (path.endsWith("/site-imports/import-1/owner")) {
       completed = true;
       return Response.json({ ...pending, state: "ready", warnings: [omission, "Saved keys were left out: incorrect password."] });
     }
     if (path.endsWith("/site-imports")) return Response.json({ imports: completed
       ? [{ ...pending, state: "ready", warnings: [omission, "Saved keys were left out: incorrect password."] }]
-      : [{ ...pending, hasEncryptedKeys: carriesKeys }] });
+      : [{ ...pending, hasEncryptedKeys: carriesKeys, ...(matched ? { matches: [{ siteId: "existing", name: "Copy" }], choices: ["update", "new"] } : {}) }] });
+  }
+  function accountResponse(path: string) {
+    if (path.endsWith("/auth/me")) return Response.json({ user: { id: "caller", username: "admin" } });
+    if (path.endsWith("/users")) return Response.json({ users: [{ principalId: "caller", isOwner: owner, canRename: !seededOwner }] });
+    if (path.endsWith("/static/options")) return Response.json({ activeThemeId: "", themes: [] });
+  }
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+    const path = String(url);
+    const body = init?.body instanceof Blob ? await init.body.text() : init?.body as string | undefined;
+    const method = init?.method ?? "GET";
+    const call = { path, method, body, credentials: init?.credentials };
+    calls.push(call);
+    const response = accountResponse(path) ?? shareResponse(call) ?? importResponse(path);
+    if (response) return response;
     throw new Error(`Unexpected HTTP request: ${method} ${path}`);
   });
   return calls;
@@ -135,10 +144,12 @@ it("keeps the saved keys password separate, submits it as a form field, and reta
   expect(signedNotices(table)).toContain("Saved keys were left out: incorrect password.");
 }, 10000);
 
-it.each([true, false])("allows owner setup without a saved keys password (bundle present: %s)", async carriesKeys => {
-  const calls = service({ carriesKeys });
+it.each([[true, false], [false, false], [false, true]])("allows owner setup without a saved keys password (bundle present: %s, matched: %s)", async (carriesKeys, matched) => {
+  const calls = service({ carriesKeys, matched });
   importScreen();
   fireEvent.click(await screen.findByRole("button", { name: FINISH_SETUP }));
+  // A copy of a site already here asks first whether to update that site or make a new one.
+  if (matched) fireEvent.click(screen.getByRole("button", { name: "Make a new site" }));
   expect(Boolean(screen.queryByLabelText("Saved keys password"))).toBe(carriesKeys);
   fireEvent.change(screen.getByLabelText("Password"), { target: { value: "administrator" } });
   fireEvent.change(screen.getByLabelText("Confirm password"), { target: { value: "administrator" } });

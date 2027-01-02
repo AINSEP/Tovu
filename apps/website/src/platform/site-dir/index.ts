@@ -66,7 +66,11 @@ export {
   type ServingSiteListEntry,
   type ListSitesOptional,
   type CreateSitePort,
+  candidateSiteDirs,
+  readSiteCandidate,
 } from "./site-registry.js";
+/** Site copies: `features/site-backup` matches a portable copy to local sites by their shared identity. */
+export { ensureSharedSiteId, existingCopyId } from "./shared-site-id.js";
 export {
   persistActiveSite,
   readPersistedActiveSite,

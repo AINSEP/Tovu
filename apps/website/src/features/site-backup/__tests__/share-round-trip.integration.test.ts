@@ -77,11 +77,29 @@ test("verified plugin package files get a vendor-key scan only; settings JSON el
   assert.equal(requireShareSecretFree({ path: "settings/site.json", bytes: Buffer.from('{"API token": "abc123def456ghi789"}') }), true);
 });
 
+async function checkArchiveMembers(archive: Buffer) {
+  let archivedDatabase: Buffer | undefined;
+  const archivedPackage = new Map<string, Buffer>();
+  for await (const file of reader.entries({ archive })) if (file.kind === "file" && (file.entryPath === "content.db" || file.entryPath.startsWith(archivePackageRoot + "/"))) {
+    const chunks: Buffer[] = [];
+    for await (const chunk of file.openReadStream({})) chunks.push(Buffer.from(chunk));
+    const bytes = Buffer.concat(chunks);
+    if (file.entryPath === "content.db") archivedDatabase = bytes;
+    else archivedPackage.set(file.entryPath.slice(archivePackageRoot.length + 1), bytes);
+  }
+  assert.deepEqual(archivedPackage, packageFiles, "A exports every required package byte");
+  assert.ok(archivedDatabase, "The archive must contain the database");
+  return archivedDatabase;
+}
+
 for (const placement of ["inSite", "appData"] as const) test("A production preparation → public download → B import preserves content: " + placement, { timeout: 120000 }, async t => {
   const h = await importFixture(t, placement);
   await seedPluginShareData({ db: h.db });
   for (const [name, bytes] of packageFiles) h.files.set(`${packageRoot}/${name}`, bytes);
+  h.files.set(".maintenance/maintenance.sqlite", Buffer.from("policy and update"));
+  h.files.set(".maintenance/automatic/copy.backup", Buffer.from("private copy"));
   const prepared = await h.prepareProductionShare();
+  assert.equal(prepared.archive.includes(".maintenance/"), false);
   const shareRegistry = new SiteShareRegistry({ directory: path.join(h.root, "shares"), now: () => Date.now() });
   const shared = await createSiteShare({ registry: shareRegistry, site: "source-site", name: "portable", archive: prepared.archive });
   const app = express();
@@ -101,19 +119,10 @@ for (const placement of ["inSite", "appData"] as const) test("A production prepa
     downloads++;
     return { status: response.status, headers: Object.fromEntries(response.headers), bodyText: "", bodyBytes, bodyBytesTruncated: false };
   } } });
-  let archivedDatabase: Buffer | undefined;
-  const archivedPackage = new Map<string, Buffer>();
-  for await (const file of reader.entries({ archive: prepared.archive })) if (file.kind === "file" && (file.entryPath === "content.db" || file.entryPath.startsWith(archivePackageRoot + "/"))) {
-    const chunks: Buffer[] = [];
-    for await (const chunk of file.openReadStream({})) chunks.push(Buffer.from(chunk));
-    const bytes = Buffer.concat(chunks);
-    if (file.entryPath === "content.db") archivedDatabase = bytes;
-    else archivedPackage.set(file.entryPath.slice(archivePackageRoot.length + 1), bytes);
-  }
-  assert.deepEqual(archivedPackage, packageFiles, "A exports every required package byte");
+  const archivedDatabase = await checkArchiveMembers(prepared.archive);
   assert.deepEqual(archivedDatabase, prepared.plan.database!.bytes, "A's exact projected DB is what its ZIP contains");
   const archivePath = path.join(h.root, "exported.db");
-  fs.writeFileSync(archivePath, archivedDatabase!);
+  fs.writeFileSync(archivePath, archivedDatabase);
   const exported = openContentDb({ filePath: archivePath });
   try {
     for (const table of ["principals", "identity_users", "sessions", "api_keys", "secrets_vault", "external_mcp_servers"]) assert.equal((exported.$client.prepare('SELECT count(*) AS n FROM "' + table + '"').get() as { n: number }).n, 0, "source rows in ZIP: " + table);

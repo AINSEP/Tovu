@@ -10,6 +10,7 @@ import {
   selectExecutionCredentialRow, type ExecutionCredentialSelection,
 } from "./execution-credential-selection.js";
 import { credentialViewFields } from './credential-store-fields.js';
+import { bindKeyDestination, keptKeyDestination, nextBaseUrl } from './credential-destination.js';
 
 /** The admin session principal owns this feature contract. Jini owns vault persistence and
  * JSON sealing. Omitted keys preserve envelopes; clearing retains settings. Legacy AAD is opened
@@ -55,6 +56,8 @@ interface AdminExecutionCredentialView {
   model: string | null;
   maxTokens: number | null;
   updatedAt: ISODateTime | null;
+  /** Set only while a saved key is kept for a protocol or address other than the current one. */
+  savedKeyFor?: string;
 }
 
 function toView({ record, tokenHint = null }: { record: VaultRecord | null; tokenHint?: CredentialTokenHint | null }, _options = {}): AdminExecutionCredentialView {
@@ -68,6 +71,18 @@ function executionMetadata({ input, meta }: { input: Pick<SetExecutionCredential
     model: input.model ?? meta.model as string | null ?? null,
     // Not `??`: `null` is a deliberate "remove the limit"; only an omitted field keeps the stored one.
     maxTokens: input.maxTokens !== undefined ? input.maxTokens : meta.maxTokens as number | null ?? null };
+}
+
+function executionSettings({ input, existing }: { input: SetExecutionCredentialInput; existing: VaultRecord | null }, _options = {}) {
+  const stored = existing?.meta ?? {};
+  const saved = executionMetadata({ input: {}, meta: stored });
+  const current = { provider: saved.protocol, baseUrl: saved.baseUrl };
+  const next = executionMetadata({ input, meta: stored });
+  const hasNewKey = input.apiKey !== undefined;
+  const baseUrl = nextBaseUrl({ requested: input.baseUrl, provider: next.protocol, current, kept: keptKeyDestination({ meta: stored }), hasNewKey, isFirstSave: existing === null });
+  return bindKeyDestination({
+    meta: { ...stored, ...next, baseUrl }, existing, current, next: { provider: next.protocol, baseUrl }, hasNewKey,
+  });
 }
 
 interface ExecutionCredentialReadDeps { repo: AdminExecutionCredentialRepoPort; sealer?: SecretSealerPort; }
@@ -173,7 +188,7 @@ export async function setExecutionCredential(deps: ExecutionCredentialWriteDeps,
     ),
     settings: ({ existing }) => ({
       provider: providerId,
-      meta: { ...existing?.meta, ...executionMetadata({ input, meta: existing?.meta ?? {} }) },
+      meta: executionSettings({ input, existing }),
     }),
   }, {
     target: {
@@ -210,8 +225,7 @@ export async function resolveExecutionCredential({ deps, input, endpoint }: { de
     const context = executionVaultContext(input);
     const repo = assistantVaultRepo({ repo: deps.repo });
     const rows = await readExecutionCredentialRows({ repo, scope: input });
-    const selected = selectExecutionCredentialRow({ rows, providerId: input.providerId });
-    const row = endpoint === undefined ? selected : findExecutionCredentialForEndpoint({ rows, selected, endpoint });
+    const row = selectUsableExecutionRow({ rows, providerId: input.providerId, endpoint });
     if (!row) return null;
     // Open the selected snapshot, so rotation cannot change the endpoint after selection.
     const snapshot = Object.create(repo) as typeof repo;
@@ -225,6 +239,14 @@ export async function resolveExecutionCredential({ deps, input, endpoint }: { de
   } catch (error) { onDecryptFailure({ error }); return null; }
 }
 
+function selectUsableExecutionRow({ rows, providerId, endpoint }: {
+  rows: VaultRecord[]; providerId: ExecutionCredentialSelection["providerId"]; endpoint: string | undefined;
+}): VaultRecord | null {
+  const selected = selectExecutionCredentialRow({ rows, providerId });
+  const row = endpoint === undefined ? selected : findExecutionCredentialForEndpoint({ rows, selected, endpoint });
+  return row && !keptKeyDestination({ meta: row.meta }) ? row : null;
+}
+
 /** Use the active credential on its own endpoint. An inactive credential is eligible only when
  * the requested endpoint identifies exactly one saved key. The probe still checks the endpoint
  * against the snapshot that was actually opened. */
@@ -234,6 +256,6 @@ function findExecutionCredentialForEndpoint(
   const normalize = (url: unknown) => typeof url === "string" ? url.trim().replace(/\/+$/, "") : null;
   const requested = normalize(endpoint);
   if (normalize(selected?.meta.baseUrl) === requested) return selected;
-  const matches = rows.filter(row => row.sealed !== null && normalize(row.meta.baseUrl) === requested);
+  const matches = rows.filter(row => row.sealed !== null && !keptKeyDestination({ meta: row.meta }) && normalize(row.meta.baseUrl) === requested);
   return matches.length === 1 ? matches[0]! : selected;
 }

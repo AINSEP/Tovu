@@ -24,7 +24,7 @@ test("B11: the call keeps the moved statements' place in composeSiteServicesPhas
 
 test("B11: the moved statements keep their order", () => {
   const declared = bodyOf(parse(SLICE), "composeTrashService").flatMap((s) => ts.isVariableStatement(s) ? s.declarationList.declarations.filter((d) => d.initializer?.getText() !== "required").map((d) => d.name.getText().replace(/\s+/g, " ")) : []);
-  assert.deepEqual(declared, ["trashTransaction","trash","removePlugin","removeUser","isInTrash"]);
+  assert.deepEqual(declared, ["trashTransaction","attributed","trash","removePlugin","removeUser","isInTrash"]);
 });
 
 test("B11: later-built inputs are only read lazily", () => {

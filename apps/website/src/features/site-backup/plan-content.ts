@@ -8,7 +8,7 @@ interface SiteBackupCommonContent extends Pick<SiteBackupRepositoryPlanContent,
   "credentialWarnings" | "include" | "skipped" | "scopeNotes" | "totalBytes" | "createdAt"> {
   /** `null` when the database scope is off. */
   readonly database: { readonly bytes: Buffer; readonly watermarkAtCapture: number } | null;
-  readonly site: { readonly name: string; readonly folderName: string };
+  readonly site: { readonly name: string; readonly folderName: string; readonly copyId?: string };
   readonly schema: { readonly index: number; readonly tag: string };
   readonly tovuVersion: string;
 }

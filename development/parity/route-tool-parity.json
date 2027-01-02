@@ -581,6 +581,11 @@
         "admin.choose_working_folder"
       ]
     },
+    "GET /api/admin/v1/workspaces/:workspaceId/integrations/events": {
+      "tools": [
+        "integrations_list_events"
+      ]
+    },
     "GET /api/admin/v1/workspaces/:workspaceId/integrations/subscriptions": {
       "tools": [
         "content_read.webhook_subscription"
@@ -1789,6 +1794,13 @@
         "site_update_check"
       ]
     },
+    "POST /api/admin/v1/workspaces/:workspaceId/system/site-update/request": {
+      "chatless": "human-act",
+      "reason": "The owner opens the approval card for the version on offer and answers it themselves.",
+      "assistedBy": [
+        "site_update_check"
+      ]
+    },
     "GET /api/admin/v1/workspaces/:workspaceId/system/publish/destinations": {
       "tools": [
         "deployment_list_publish_destinations"
@@ -2016,6 +2028,18 @@
       "chatless": "ui-only-asset",
       "note": "Renders an unsaved widget for the editor."
     },
+    "POST /api/admin/v1/workspaces/:workspaceId/widgets/blocks": {
+      "tools": [
+        "widgets_create_instance"
+      ],
+      "note": "Use reusableBlock."
+    },
+    "POST /api/admin/v1/workspaces/:workspaceId/widgets/:id/separate": {
+      "tools": [
+        "widgets_insert_embed"
+      ],
+      "note": "Use separate."
+    },
     "GET /api/admin/storage/report": {
       "tools": [
         "site_storage_report"
@@ -2155,6 +2179,20 @@
       "chatless": "auth-session",
       "note": "Owner account setup for the newly imported site."
     },
+    "POST /api/admin/v1/workspaces/:workspaceId/site-imports/:importId/update/plan": {
+      "chatless": "human-act",
+      "reason": "The signed-in owner compares both copies item by item before anything is staged.",
+      "assistedBy": [
+        "site_import_list"
+      ]
+    },
+    "POST /api/admin/v1/workspaces/:workspaceId/site-imports/:importId/update": {
+      "chatless": "human-act",
+      "reason": "The signed-in owner decides which copy wins each conflict, then approves the update.",
+      "assistedBy": [
+        "site_import_list"
+      ]
+    },
     "POST /api/admin/v1/workspaces/:workspaceId/site-backups/plan": {
       "tools": [
         "site_backup_plan"
@@ -2163,6 +2201,28 @@
     "POST /api/admin/v1/workspaces/:workspaceId/site-backups/push": {
       "tools": [
         "site_backup_push"
+      ]
+    },
+    "GET /api/admin/v1/workspaces/:workspaceId/site-backups/automatic": {
+      "chatless": "internal-health",
+      "note": "Reports the schedule, kept copies and last check. No chat tool reads it yet."
+    },
+    "PUT /api/admin/v1/workspaces/:workspaceId/site-backups/automatic": {
+      "chatless": "human-act",
+      "reason": "The owner decides how long old copies are kept before removal and whether copies leave this site.",
+      "assistedBy": [
+        "site_backup_plan"
+      ]
+    },
+    "POST /api/admin/v1/workspaces/:workspaceId/site-backups/automatic/verify": {
+      "chatless": "internal-health",
+      "note": "Restores the newest scheduled copy to a temporary folder and checks it. No chat tool runs it yet."
+    },
+    "POST /api/admin/v1/workspaces/:workspaceId/site-backups/automatic/acknowledge": {
+      "chatless": "human-act",
+      "reason": "A person confirms that they have read a failed backup's notice.",
+      "assistedBy": [
+        "site_backup_plan"
       ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/consent/settings": {
@@ -3614,6 +3674,61 @@
       "surface": "server",
       "watch": "protected-needs-binding"
     },
+    "request:features/sites/hooks/site-update-port.hooks.ts|POST|${updatePath(importId)}/plan|4f53cda18c2b": {
+      "transport": "exempt",
+      "review": "TOVU-PARITY-SITE-COPY-UPDATE",
+      "action": "Compare an imported copy with this site",
+      "chatless": "human-act",
+      "reason": "The signed-in owner compares both copies item by item before anything is staged.",
+      "assistedBy": [
+        "site_import_list"
+      ],
+      "watch": "ineligible"
+    },
+    "request:features/sites/hooks/site-update-port.hooks.ts|POST|updatePath(importId)|4f53cda18c2b": {
+      "transport": "exempt",
+      "review": "TOVU-PARITY-SITE-COPY-UPDATE",
+      "action": "Stage an update from an imported copy",
+      "chatless": "human-act",
+      "reason": "The signed-in owner decides which copy wins each conflict, then approves the update.",
+      "assistedBy": [
+        "site_import_list"
+      ],
+      "watch": "ineligible"
+    },
+    "request:features/sites/hooks/site-update-port.hooks.ts|POST|${PUBLISH}/import/plan|4f53cda18c2b": {
+      "transport": "exempt",
+      "review": "TOVU-PARITY-SITE-COPY-UPDATE",
+      "action": "Plan the staged update",
+      "chatless": "human-act",
+      "reason": "The signed-in owner decides which copy wins each conflict, then approves the update.",
+      "assistedBy": [
+        "site_import_list"
+      ],
+      "watch": "ineligible"
+    },
+    "request:features/sites/hooks/site-update-port.hooks.ts|POST|${PUBLISH}/import/confirm|4f53cda18c2b": {
+      "transport": "exempt",
+      "review": "TOVU-PARITY-SITE-COPY-UPDATE",
+      "action": "Approve the planned update",
+      "chatless": "human-act",
+      "reason": "The signed-in owner decides which copy wins each conflict, then approves the update.",
+      "assistedBy": [
+        "site_import_list"
+      ],
+      "watch": "ineligible"
+    },
+    "request:features/sites/hooks/site-update-port.hooks.ts|POST|${PUBLISH}/import/execute|4f53cda18c2b": {
+      "transport": "exempt",
+      "review": "TOVU-PARITY-SITE-COPY-UPDATE",
+      "action": "Apply the approved update",
+      "chatless": "human-act",
+      "reason": "The signed-in owner decides which copy wins each conflict, then approves the update.",
+      "assistedBy": [
+        "site_import_list"
+      ],
+      "watch": "ineligible"
+    },
     "request:features/themes/api/held-back-themes-api.ts|POST|${BASE_PATH}/check|2aa653c9367a": {
       "transport": "legacy",
       "action": "Check quarantined theme",
@@ -4072,6 +4187,7 @@
     "apps/admin/src/features/sites/SiteImportTab.tsx#SecretInput.onChange:cd1236bdcdbc": "chatless:password setup requires private input from the new owner.",
     "apps/admin/src/features/sites/SiteImportTab.tsx#SecretInput.onChange:d253b30caa48": "chatless:password setup requires private input from the new owner.",
     "apps/admin/src/features/sites/SiteImportTab.tsx#ShowMoreImports.onLoadMore:7c22432e156b": "tool:site_import_list",
+    "apps/admin/src/features/sites/SiteImportTab.tsx#SiteCopyChoice.onNew:d34035786c21": "tool:page.click",
     "apps/admin/src/features/sites/SiteImportTab.tsx#a:0325d4ee0997": "tool:page.click",
     "apps/admin/src/features/sites/SiteImportTab.tsx#a:ced99e1018aa": "tool:page.click",
     "apps/admin/src/features/sites/SiteImportTab.tsx#button:37a6a914d408": "chatless:password setup requires private input from the new owner.",
@@ -4086,6 +4202,12 @@
     "apps/admin/src/features/sites/SiteImportTab.tsx#form:ecd8f585f6ce": "chatless:password setup requires private input from the new owner.",
     "apps/admin/src/features/sites/SiteImportTab.tsx#input:04350c9ccea2": "tool:page.fill",
     "apps/admin/src/features/sites/SiteImportTab.tsx#input:5557bc4ea00d": "tool:page.fill",
+    "apps/admin/src/features/sites/SiteUpdateReview.tsx#button:4e97edf02341": "tool:page.click",
+    "apps/admin/src/features/sites/SiteUpdateReview.tsx#button:5986db09a0a3": "tool:page.click",
+    "apps/admin/src/features/sites/SiteUpdateReview.tsx#button:93e6e4d922a5": "tool:page.click",
+    "apps/admin/src/features/sites/SiteUpdateReview.tsx#button:ea08e3b052a2": "tool:page.click",
+    "apps/admin/src/features/sites/SiteUpdateReview.tsx#button:efb58280268e": "tool:page.click",
+    "apps/admin/src/features/sites/SiteUpdateReview.tsx#input:cfa38e266b12": "tool:page.click",
     "apps/admin/src/features/sites/Sites.hooks.tsx#onSelect:58315bbcf160": "tool:sites_switch_site",
     "apps/admin/src/features/sites/Sites.hooks.tsx#onSelect:71d45ef6a324": "tool:settings_set_value",
     "apps/admin/src/features/sites/Sites.hooks.tsx#onSelect:795be0eb172f": "tool:sites_switch_site",

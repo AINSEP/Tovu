@@ -12,6 +12,7 @@ import type { SiteUpdateCheckRuntime } from "./tools.js";
 export type SiteUpdateStatusPorts = Pick<SiteUpdateCheckRuntime, "runningVersion" | "feed" | "ids">;
 
 export interface ReadSiteUpdateStatusRequired {
+  details?: SiteUpdateCheckRuntime["details"];
   runtime: SiteUpdateStatusPorts | null;
   /** Receives the raw error only; the binder adds a fixed operation label and redacts before any sink. */
   reportFailure: (required: { error: unknown }, optional?: Record<string, never>) => void;
@@ -35,7 +36,7 @@ export function siteUpdateStatusRead(
   { runtime, reportFailure }: { runtime: SiteUpdateCheckRuntime | null | undefined; reportFailure: ReadSiteUpdateStatusRequired["reportFailure"] },
   _optional = {},
 ): ReadSiteUpdateStatusRequired {
-  return { runtime: siteUpdateReadPorts({ runtime }), reportFailure, readLastAttempt: lastAttemptReader({ runtime }) };
+  return { details: runtime?.details, runtime: siteUpdateReadPorts({ runtime }), reportFailure, readLastAttempt: lastAttemptReader({ runtime }) };
 }
 
 /**
@@ -52,7 +53,9 @@ export async function readSiteUpdateStatus(
   if (runtime === null) return { availability: { kind: "unavailable" } };
   // Read independently: a failing feed must not hide an update that is pending or just settled.
   const [availability, lastAttempt] = await Promise.all([readAvailability({ ...required, runtime }, _optional), readSafeLastAttempt(required, _optional)]);
-  return lastAttempt === undefined ? { availability } : { availability, lastAttempt };
+  const details = await required.details?.(availability.kind === "available" ? availability.runningVersion : undefined,
+    availability.kind === "available" ? availability.latest : undefined);
+  return { availability, ...(lastAttempt && { lastAttempt }), ...details };
 }
 
 async function readAvailability(required: ReadSiteUpdateStatusRequired & { runtime: SiteUpdateStatusPorts }, _optional: { signal?: AbortSignal | undefined } = {}): Promise<SiteUpdateStatusReply["availability"]> {

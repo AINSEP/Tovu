@@ -177,3 +177,42 @@ test(`publishing discovery uses ${publicUrl} and derives its prefix from that de
   assert.equal((await deps.originRegistry.canonicalOrigin({ workspaceId: deps.workspaceId })).host, "saved.example");
 });
 }
+
+test("static export preserves snippet exclusions in saved rich text and HTML", async t => {
+  const deps = site();
+  const outputDir = await mkdtemp(path.join(tmpdir(), "snippet-export-"));
+  t.after(() => rm(outputDir, { recursive: true, force: true }));
+  const post = await deps.postRepo.findBySlug({ workspaceId: deps.workspaceId, slug: "how-themes-work" });
+  assert.ok(post, "The exported page must include the published post");
+  await deps.postRepo.save({ ...post, bodyJson: { type: "doc", content: [
+    { type: "paragraph", attrs: { noSnippet: true }, content: [{ type: "text", text: "Excluded paragraph." }] },
+    { type: "paragraph", content: [{ type: "text", text: "Available for search." }] },
+  ] } });
+  await deps.postRepo.save({ ...post, id: "snippet-page", kind: "page", slug: "snippet-page", bodyFormat: "html",
+    bodyHtml: "<section data-nosnippet>Excluded section.</section><p>Visible text.</p>" });
+  const report = await exportSite({ routeDeps: deps, outputDir, publicUrl: "https://example.org/", includeThemePreviews: false });
+  assert.deepEqual(report.routes.failed, []);
+  const pages = new Map(report.routes.succeeded.map(file => [file.outputFile, String(file.data)]));
+  assert.match(pages.get("how-themes-work/index.html") ?? "", /<div data-nosnippet(?:="")?><p>Excluded paragraph\.<\/p><\/div>/);
+  assert.match(pages.get("snippet-page/index.html") ?? "", /<section data-nosnippet(?:="")?>Excluded section\.<\/section>/);
+});
+
+test("the static download renders linked block content on a published post", async () => {
+  const { saveBlock } = await import("../../widgets/reusable-blocks.js");
+  const { buildWidgetsDeps } = await import("../../widgets/deps.js");
+  const deps = site();
+  const { workspaceId } = deps;
+  const post = await deps.postRepo.findBySlug({ workspaceId, slug: "how-themes-work" });
+  assert.ok(post, "The seeded post must exist before it is edited");
+  const { instance } = await saveBlock(buildWidgetsDeps({ ...deps, authorize: async () => ({ allowed: true, reason: "fixture" }) }),
+    { workspaceId, actor: { principalId: "owner", kind: "user" } }, "Hours", "<h2>Block details</h2><button>Check hours</button>");
+  await deps.postRepo.save({ ...post, bodyJson: { type: "doc", content: [
+    { type: "widgetEmbed", attrs: { placementId: "first", widgetEntryId: instance.id } },
+  ] }, version: post.version + 1 });
+  const copy = await captureStaticSite({ render: input => exportSite({ ...input, routeDeps: deps, includeThemePreviews: false }),
+    context: async () => ({ name: "Site", slug: "site", theme: "none" }), now: () => new Date("2026-10-31T00:00:00Z") }, {});
+  assert.ok(!("reason" in copy), "The static copy must not be refused");
+  const html = staticDownloadLayout({ copy }).find(file => file.path === "sites/none/how-themes-work/index.html")?.content.toString();
+  assert.ok(html, "The exported page must be in the copy");
+  assert.ok(html.includes("<h2>Block details</h2><button>Check hours</button>"), "The exported page must contain the reusable block");
+});

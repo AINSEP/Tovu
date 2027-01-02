@@ -1,3 +1,5 @@
+import { routingRepo, withFieldErrors } from "./notification-routing.js";
+import { conditions, visibleDefinition } from "./conditions.js";
 /**
  * @file `write-service.ts` — the admin-CRUD write chokepoint (SPEC-010 REQ-01..04, ADR-PIPE-010).
  *
@@ -90,12 +92,13 @@ interface SetFormDefinitionStatusRequired {
 
 /** Binds the Forms permission and reserved route slug to the supplied host command executor. */
 function packageDeps(deps: FormWriteServiceDeps): PackageWriteDeps {
-  return { ...deps, permission: FORMS_PERMISSION, reservedSlugs: RESERVED_SLUGS };
+  return { ...deps, repo: routingRepo(deps.repo), permission: FORMS_PERMISSION, reservedSlugs: RESERVED_SLUGS };
 }
 
 /** Bind host authoring/options and preserve the editor-specific reserved-slug explanation. */
 export async function createFormDefinition({ deps, input }: CreateFormDefinitionRequired, _optional = {}) {
   const { notify, idempotencyKey, ...values } = input;
+  if (Array.isArray(input.fields)) withFieldErrors(() => conditions(input.fields));
   try {
     return await createPackageFormDefinition({ deps: packageDeps(deps), input: values }, {
       authoring, notify, idempotencyKey, outbox: deps.outbox,
@@ -118,6 +121,8 @@ export async function createFormDefinition({ deps, input }: CreateFormDefinition
 /** Authoring authorization/pre-read ordering and the single gateway decision belong to Jini. */
 export function updateFormDefinition({ deps, input }: UpdateFormDefinitionRequired, optional: { expectedVersion?: number } = {}) {
   const { idempotencyKey, ...values } = input;
+  const fields = input.patch?.fields;
+  if (Array.isArray(fields)) withFieldErrors(() => conditions(fields));
   return updatePackageFormDefinition({ deps: packageDeps(deps), input: values }, {
     authoring, idempotencyKey, outbox: deps.outbox, ...optional,
   });
@@ -177,7 +182,7 @@ export function submitForm(
       return deps.submissionRepo.transaction(work);
     }, dispatcher: { dispatch }, logger,
   }, input }, {
-    definitionView: (view) => capSubmissionFieldLengths({ definition: htmlSubmissionDefinition(view), body: view.body }),
+    definitionView: (view) => capSubmissionFieldLengths({ definition: visibleDefinition(htmlSubmissionDefinition(view), view.body), body: view.body }),
     validateEmails: true, attempts,
   });
 }

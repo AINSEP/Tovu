@@ -20,7 +20,8 @@ test("B25: the call keeps the moved statements' place in assembleRouteDepsPhase"
   const at = body.findIndex((s) => ts.isVariableStatement(s) && s.declarationList.declarations.some((d) => d.initializer && ts.isCallExpression(d.initializer) && d.initializer.expression.getText() === "wireFormsAndSearch"));
   assert.ok(at > 0, "slice call missing");
   assert.equal(firstLine(body[at - 1]), "resolveRouteDeps(routeDeps);");
-  assert.ok(firstLine(body[at + 1]).startsWith("routeDeps.siteUpdateRuntime = bindSiteUpdateRuntime({"));
+  // The update lock comes first now, because the check and the hosted worker share it.
+  assert.ok(firstLine(body[at + 1]).startsWith("const updateLock = createOperationUpdateLock({"), "the update binding must follow the slice call");
 });
 
 test("B25: the moved statements keep their order", () => {

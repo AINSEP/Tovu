@@ -49,6 +49,7 @@ const SHARE_REVOKE_UNBATCHED_BYTE_DELTA = -1121;
 // Exact wire cost for each reviewed addition, including its separator in the full catalog.
 // Confirmed deletions publish their own schemas so each request keeps its existing approval.
 const ADDED_COMMAND_BYTES = {
+  integrations_list_events: 1187, // searches plugin hooks and webhook events
   system_ensure_site_key: 1286,
   system_preview_site_key_reset: 1236,
   plugins_get_preview_status: 1397,
@@ -101,13 +102,20 @@ const ADMIN_SCREEN_SEARCH_BYTE_DELTA = 155;
 const SITE_KEY_STATUS_BYTE_DELTA = -7;
 // Existing commands whose description or schema now says something new, by command.
 const REWORDED_COMMAND_BYTE_DELTAS = {
+  forms_create_definition: 906, // optional notification routes
+  forms_update_definition: 906,
+  widgets_create_instance: 304, // save reusable HTML
+  widgets_insert_embed: 100, // separate a placement
   assistant_admin_screen_link: 26, // also finds panels by field label
   identity_policy_create: 26, // points signed-in chat to the approval tool
   pages_write_html: 552 + 125, // rich text conversion and keeping media embeds
   // (the added 125 in this and the next rows: previewing saves nothing)
   pages_write_region: 263 + 125, // keeping media embeds; previewing saves nothing
   pages_move_region: 125, // previewing saves nothing
-  content_post_update: -245 + 125, // requires expectedVersion; previewing saves nothing
+  content_post_update: -245 + 125 + 231, // requires expectedVersion; previewing saves nothing
+  // (the added 231: editing one block by its region handle)
+  'content_read.content_post': 128, // reads one block by its region handle
+  'content_read.webhook_subscription': 89, // search words that keep it findable beside the event list
   deployment_get_static_publish_status: 414, // offers saved keys through the picker before asking for a new one
   credential_save: 182, // saves CLI provider keys and looks a provider up by name
   change_sets_list: -5, // names the supported records, menu link updates included

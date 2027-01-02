@@ -1,3 +1,5 @@
+import { backupService } from "#src/features/site-backup/automatic/storage";
+import { scheduleMaintenance } from "#src/features/maintenance/schedule";
 import { DISPOSABLE_RETENTION } from "@tovu/contracts/disposable-retention";
 import { disposableFilesSweep } from "./retention-policies/disposable-files.js";
 import { NO_OPERATION_TRACKING } from "#src/platform/express/jini-routes";
@@ -153,6 +155,8 @@ export function createServingApp(
   const routines = startServingRoutineHost({ routeDeps, errors, routineRouter }, optional);
   bindRoutines(routines.ready);
   const background = startServingBackgroundWork({ routeDeps, formPull, reporter: errors.reporter }, optional);
+  // Last, so a composition that throws leaves no timer running without an owner.
+  if (siteRetention) startMaintenance(routeDeps, shutdownReleases, errors.reporter);
   return { app, routines, siteRetention, ...background, bootWork,
     releaseOnShutdown: async () => { await Promise.all(shutdownReleases.map(async release => release())); } };
 }
@@ -337,4 +341,14 @@ function goLiveOutcomeTracker({ tracker }: { tracker: Tracker }, _optional = {})
   };
   // The pinned sweep only opens operation spans, without request or agent options.
   return { ...tracker, trace: trace as Tracker["trace"] };
+}
+
+// Only the owner of the serving lease starts workers. Drain both before shutting down the database.
+function startMaintenance(routeDeps: ServingRouteDeps, shutdownReleases: Array<() => void | Promise<void>>, reporter: ReturnType<typeof siteFailureReporter>) {
+  const reportBackup = (error: unknown) => reporter.record({ error, operation: "site.backup", step: "Run automatic backup" });
+  const backups = backupService(routeDeps, reportBackup);
+  if (backups) shutdownReleases.push(scheduleMaintenance("automatic-backup", 60000, backups.tick, reportBackup));
+  const reconcile = routeDeps.siteUpdateRuntime?.tick;
+  if (reconcile) shutdownReleases.push(scheduleMaintenance("site-update", 15000, reconcile,
+    error => reporter.record({ error, operation: "site.update", step: "Check hosted update" })));
 }
