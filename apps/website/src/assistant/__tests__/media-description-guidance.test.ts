@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { describeImageResult } from "../media-description-guidance.js";
 import { realToolCatalog } from "./real-tool-catalog.fixture.js";
 
 test("image creation, import and viewing tell the agent how to record what it sees", async () => {
@@ -18,4 +19,24 @@ test("image creation, import and viewing tell the agent how to record what it se
     assert.match(description, /media_update_metadata.*expectedVersion/, id);
     assert.match(description, /each image/, id);
   }
+});
+
+const media = { id: "photo", version: 3, sha256: "hash" };
+const expected = { media, descriptionMissing: true, nextTool: "media_update_metadata", mediaId: "photo", expectedVersion: 3 };
+
+test("missing description names the metadata tool and version on image saves and preview text", async () => {
+  assert.deepEqual(await describeImageResult({ media }, async () => "image/png"), expected);
+  const image = { type: "image", data: "preview" };
+  const result = { content: [{ type: "text", text: JSON.stringify({ media }) }, image] };
+  assert.deepEqual(await describeImageResult(result, async () => undefined), { content: [{ type: "text", text: JSON.stringify(expected) }, image] });
+});
+
+test("preserves video, set and intentionally cleared descriptions and storage failures", async () => {
+  for (const description of ["", "A tree"]) {
+    const result = { media: { ...media, description } };
+    assert.equal(await describeImageResult(result, async () => "image/png"), result);
+  }
+  const result = { media };
+  assert.equal(await describeImageResult(result, async () => "video/mp4"), result);
+  assert.equal(await describeImageResult(result, async () => { throw Error(); }), result);
 });
