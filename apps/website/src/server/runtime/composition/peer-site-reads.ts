@@ -123,6 +123,7 @@ export const CROSS_SITE_EXCLUDED: Readonly<Record<string, string>> = {
   'post-preview': 'Preview renders through the live server and installed code.',
   analytics: 'Analytics describes the running site.',
   'stale-pages': 'Recent page views belong to the active site analytics buffer.',
+  'theme-set-active': 'A theme plan checks the plugins installed in the active process, for a switch made on this site.',
   search: 'Search uses the active site index and its installed provider; peer composition supplies no search capability.',
   'site-evidence': 'Evidence capture reads the live server.',
   'media-video-view': 'The contributor captures the active attachment reader at installation.',

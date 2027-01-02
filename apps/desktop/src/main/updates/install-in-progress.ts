@@ -34,10 +34,13 @@ export function installInProgress({ filePath, currentVersion, argv }: {
   const attempt = lastAttempt({ filePath });
   const running = replacing({ attempt, version: currentVersion });
   if (!running) return null;
-  const age = now() - Date.parse(running.handedOffAt);
-  // A missing hand-off or a clock set backwards gives no usable age, so the launch goes ahead.
-  if (!(age >= 0 && age < INSTALL_WINDOW_MS)) return null;
+  if (!withinInstallWindow({ age: now() - Date.parse(running.handedOffAt) })) return null;
   return installerCancelled({ file: shipItLog, offset: attempt?.installerLogOffset }) ? null : running.to;
+}
+
+function withinInstallWindow({ age }: { age: number }): boolean {
+  // A missing hand-off or a clock set backwards gives no usable age, so the launch goes ahead.
+  return age >= 0 && age < INSTALL_WINDOW_MS;
 }
 
 /** The native dialog, reduced to the one call used here; Electron's `dialog` satisfies it. */
