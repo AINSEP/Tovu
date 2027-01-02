@@ -63,12 +63,14 @@ function needsFile({ plan }: { plan: ThemeBundlePlan }): boolean {
 /** The Plugins screen's line about a new plugin staying off; here the theme's own switch turns it on. */
 const PLUGIN_STAYS_OFF = "It stays off in every workspace until you turn it on.";
 
+const CHECK_FAILED = "Could not check which plugins this theme needs.";
+
 /** @complexity O(1) per call: one plan per activation or install, one switch per confirm. */
 export function useThemeBundle({ port, t, tPlugins, activate, onActivated, onCheckFailed }: ThemeBundleDependencies): ThemeBundleController {
   const [review, setReview] = useState<ThemeBundlePlan | null>(null);
   const [busyTheme, setBusyTheme] = useState<string | null>(null);
   const [installAllowed, setInstallAllowed] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [failure, setFailure] = useState<{ cause: unknown; fallbackKey: string } | null>(null);
   // A newer Activate, or a cancel, makes an answer still on its way stale.
   const settlement = useSettlementGeneration();
 
@@ -77,7 +79,11 @@ export function useThemeBundle({ port, t, tPlugins, activate, onActivated, onChe
     return { plan, allowed: needsFile({ plan }) && await port.canInstall() };
   };
   const show = ({ plan, allowed }: Awaited<ReturnType<typeof load>>) => { setReview(plan); setInstallAllowed(allowed); };
-  const messageOf = ({ cause, fallbackKey }: { cause: unknown; fallbackKey: string }) => themeActivationFailure({ error: cause, fallbackKey, t });
+  // Kept as what failed, not as text: the Themes screen's own formatter words and redacts it.
+  const messageOf = ({ cause, fallbackKey }: { cause: unknown; fallbackKey: string }) => {
+    const changed = cause instanceof ApiError && cause.code === "THEME_BUNDLE_CHANGED";
+    return changed ? t("Something changed since you opened this. Check the list again.") : themeActivationFailure({ error: cause, fallbackKey, t });
+  };
 
   async function requestActivate({ themeId }: { themeId: string }) {
     const generation = settlement.next();
@@ -88,9 +94,9 @@ export function useThemeBundle({ port, t, tPlugins, activate, onActivated, onChe
       const loaded = await load({ themeId });
       if (!settlement.isCurrent({ generation })) return;
       if (loaded.plan.plugins.length === 0) await activate({ themeId });
-      else { setError(null); show(loaded); }
+      else { setFailure(null); show(loaded); }
     } catch (cause) {
-      if (settlement.isCurrent({ generation })) onCheckFailed({ message: messageOf({ cause, fallbackKey: "Could not check which plugins this theme needs." }) });
+      if (settlement.isCurrent({ generation })) onCheckFailed({ message: messageOf({ cause, fallbackKey: CHECK_FAILED }) });
     } finally {
       if (settlement.isCurrent({ generation })) setBusyTheme(null);
     }
@@ -102,13 +108,8 @@ export function useThemeBundle({ port, t, tPlugins, activate, onActivated, onChe
       const loaded = await load({ themeId });
       if (settlement.isCurrent({ generation })) show(loaded);
     } catch (cause) {
-      if (settlement.isCurrent({ generation })) setError(messageOf({ cause, fallbackKey: "Could not check which plugins this theme needs." }));
+      if (settlement.isCurrent({ generation })) setFailure({ cause, fallbackKey: CHECK_FAILED });
     }
-  }
-
-  function switchErrorOf({ cause }: { cause: unknown }) {
-    const changed = cause instanceof ApiError && cause.code === "THEME_BUNDLE_CHANGED";
-    return changed ? t("Something changed since you opened this. Check the list again.") : messageOf({ cause, fallbackKey: "Could not switch to this theme." });
   }
 
   async function confirm() {
@@ -116,7 +117,7 @@ export function useThemeBundle({ port, t, tPlugins, activate, onActivated, onChe
     const { themeId, planId } = review;
     const generation = settlement.next();
     setBusyTheme(themeId);
-    setError(null);
+    setFailure(null);
     try {
       await port.activate({ themeId, planId });
       onActivated();
@@ -125,7 +126,7 @@ export function useThemeBundle({ port, t, tPlugins, activate, onActivated, onChe
       // The switch may have been stored even though its reply was lost, so the grid re-reads either way.
       onActivated();
       if (!settlement.isCurrent({ generation })) return;
-      setError(switchErrorOf({ cause }));
+      setFailure({ cause, fallbackKey: "Could not switch to this theme." });
       await refresh({ themeId, generation });
     } finally {
       if (settlement.isCurrent({ generation })) setBusyTheme(null);
@@ -136,17 +137,17 @@ export function useThemeBundle({ port, t, tPlugins, activate, onActivated, onChe
     port: port.pluginInstall, t: (key) => key === PLUGIN_STAYS_OFF ? t("It stays off until you turn on this theme.") : tPlugins(key), isApiError, folderZip: folderZipPort, rules: pluginRules,
     onInstalled: async () => {
       if (!review) return;
-      setError(null);
+      setFailure(null);
       await refresh({ themeId: review.themeId, generation: settlement.next() });
     },
   });
   const wantsFile = review !== null && needsFile({ plan: review });
 
   return {
-    busyTheme, review, error, requestActivate, confirm, t,
+    busyTheme, review, error: failure && messageOf(failure), requestActivate, confirm, t,
     // No "installed, turn it on in Downloaded" note: the list above already shows the plugin as ready.
     install: wantsFile && installAllowed ? { ...install, installedMessage: null } : null,
     installUnavailable: wantsFile && !installAllowed,
-    cancel: () => { settlement.next(); install.cancelReview(); setReview(null); setError(null); setBusyTheme(null); },
+    cancel: () => { settlement.next(); install.cancelReview(); setReview(null); setFailure(null); setBusyTheme(null); },
   };
 }
