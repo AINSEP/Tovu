@@ -443,6 +443,8 @@ test("daemon dev mode passes bypass in the executor's options bag", async () => 
     policy: resolveNativeToolPolicy({ def: getAgentDef({ id: "claude" }) ?? {}, policy: { nativeCapabilities } }),
     resolveAssistantDisallowedTools: () => ["Bash"], subagentsEnabled: false,
     // This expression runs outside onStarted; supply the locked launch snapshot it closes over.
+    // The launch environment is resolved before the call; this run adds no keys to it.
+    environment: {},
     nativeToolAccess: false, nativeCapabilities, parityEnv: undefined, pickedFolder: undefined, env,
     resolveAssistantRunSettings: () => undefined, homedir: () => "/tmp/dev-home", existsSync: () => false,
     model: undefined, reasoning: undefined, attachmentRunFields: {}, filesystemAccess: "restricted",

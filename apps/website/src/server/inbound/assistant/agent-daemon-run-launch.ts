@@ -85,6 +85,7 @@ async function executeRun(ports: LaunchPorts, _optional = {}) {
   const { prompt, pluginVariants } = ports.runState;
   // Prepared guidance is not delivered guidance: the executor commits only what the spawned variant carries.
   const argvPromptVariants = pluginVariants && pluginPromptSelection({ ...pluginVariants, commit: (required, optional) => ports.siteTools.commitPluginGuidance(required, optional) });
+  const environment = await launchEnvironment(ports);
   return agentExecutor.run({
     runId: run.id,
     agentId: sessionBinding.agentId,
@@ -105,7 +106,7 @@ async function executeRun(ports: LaunchPorts, _optional = {}) {
     ...(argvPromptVariants ? { argvPromptVariants } : {}),
     subagentStartContext: { ids: pluginIds, instructions: 'Before you start, call load_agent_plugin for every parent plugin and follow it. Discover Tovu tools with search_tools, describe before executing, and honor approvals.' },
     cliParity: nativeToolAccess,
-    ...await launchEnvironment(ports),
+    ...environment,
     // Explicit capability denies are applied by the runtime after this legacy native grant.
     // Read path denies remain defense in depth for owner-authorized local filesystem access.
     disallowedTools: resolveAssistantDisallowedTools({ agentId: sessionBinding.agentId, subagentsEnabled, nativeToolAccess }, {}),
