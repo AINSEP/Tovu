@@ -1,3 +1,8 @@
+import { pageHtmlUpdateDeps } from "./pages.js";
+import { pageUpdateHtmlRoute } from "@jini-ai/cms/admin-http/routes/pages/update-html";
+import { type JsonRouteAuthorize } from "@jini-ai/core/contracts/server";
+import { saveBlock, separateBlock, separateHtmlBlock } from "#src/features/widgets/reusable-blocks";
+import { ok } from "@jini-ai/core/contracts/server";
 import { failureReporterOf } from "#src/server/inbound/shared/admin-failure";
 import type { Express } from "express";
 import { mountJsonRoute, type JsonRoutePorts, type JsonRouteSpec } from "@jini-ai/http-kit";
@@ -102,6 +107,51 @@ export const registerAdminWidgetListRoute: WidgetRouteRegistrar = ({ app, deps, 
 
 export const registerAdminWidgetGetRoute: WidgetRouteRegistrar = ({ app, deps, errors }, _options = {}) => {
   mountWidgetJsonRoute({ app, errors, spec: widgetGetRoute, deps: { ...widgetPortDeps({ deps }), entryRepo: deps.entryRepo, entryRefsRepo: deps.entryRefsRepo, postRepo: deps.postRepo } });
+};
+
+function blockScope(deps: RouteDeps, context?: OperatorPrincipalRecord) {
+  if (!context) throw new Error("Missing widget principal.");
+  return { workspaceId: deps.workspaceId, actor: { principalId: context.id, kind: "user" as const } };
+}
+
+type BlockPlacement = { widgetInstanceId: string; hostEntryId: string; baseVersion: number }
+  & ({ placementId: string } | { occurrence: number });
+
+function blockPlacement(id: string, raw: unknown): BlockPlacement {
+  const body = raw as Partial<Record<"hostEntryId" | "baseVersion" | "placementId" | "occurrence", unknown>>;
+  if (typeof body?.hostEntryId === "string" && typeof body.baseVersion === "number") {
+    const key = { widgetInstanceId: id, hostEntryId: body.hostEntryId, baseVersion: body.baseVersion };
+    if (typeof body.placementId === "string" && body.occurrence === undefined) return { ...key, placementId: body.placementId };
+    if (typeof body.occurrence === "number" && body.placementId === undefined) return { ...key, occurrence: body.occurrence };
+  }
+  throw new RouteRefusalError({ status: 400, body: { error: "Choose a page or post, one placement and a version." } });
+}
+
+async function separatePlacement(deps: RouteDeps, input: BlockPlacement, context?: OperatorPrincipalRecord, authorize?: JsonRouteAuthorize) {
+  const scope = blockScope(deps, context);
+  if ("placementId" in input) return ok<object>({ value: await separateBlock(buildWidgetsDeps(deps), { ...scope, ...input }) });
+  if (!authorize) throw new Error("Missing HTML page authorizer.");
+  const writer = pageHtmlUpdateDeps(deps);
+  await authorize({ permission: writer.editHtmlPermission, entityType: "post" });
+  const html = await separateHtmlBlock(deps, { ...scope, ...input });
+  return pageUpdateHtmlRoute.handle({ context, authorize, deps: writer,
+    input: { pageId: input.hostEntryId, expectedVersion: input.baseVersion, html },
+  });
+}
+
+export const registerBlockRoutes: WidgetRouteRegistrar = ({ app, deps, errors }) => {
+  const root = "/api/admin/v1/workspaces/:workspaceId/widgets";
+  mountWidgetJsonRoute({ app, errors, deps: widgetPortDeps({ deps }), spec: {
+    method: "post", path: root + "/blocks",
+    parse: raw => ok({ value: raw.body as { title?: string; html?: string } }),
+    handle: async ({ input, context }) => ok({ value: await saveBlock(buildWidgetsDeps(deps), blockScope(deps, context),
+      typeof input?.title === "string" ? input.title : "", input?.html) }),
+  } });
+  mountWidgetJsonRoute({ app, errors, deps: widgetPortDeps({ deps }), spec: {
+    method: "post", path: root + "/:id/separate",
+    parse: raw => ok({ value: blockPlacement(String(raw.params.id), raw.body) }),
+    handle: ({ input, context, authorize }) => separatePlacement(deps, input, context, authorize),
+  } });
 };
 
 export const registerAdminWidgetCreateRoute: WidgetRouteRegistrar = ({ app, deps, errors }, _options = {}) => {
@@ -215,6 +265,7 @@ export function createWidgetsModule({ deps, errors }: { deps: RouteDeps; errors:
       registerAdminWidgetAgentToolsRoutes({ app, deps, errors });
       registerAdminWidgetGetRoute({ app, deps, errors });
       registerAdminWidgetCreateRoute({ app, deps, errors });
+      registerBlockRoutes({ app, deps, errors });
       registerAdminWidgetUpdateRoute({ app, deps, errors });
       registerAdminWidgetTrashRoute({ app, deps, errors });
       registerAdminWidgetEmbedInsertRoute({ app, deps, errors });

@@ -4,7 +4,7 @@ import { toolMetadata } from "@jini-ai/core/tool-metadata/widgets";
  * twelve handlers, the authored risk map and the typed-error mapping live in `@jini-ai/cms/widgets`
  * (`buildWidgetsToolRegistrations`). This file supplies what is Tovu's: the route deps' two
  * write-path composers (`./deps.ts`), the plugin-hook refusal wrapper (`withPluginHookRefusals`:
- * the refusal class and its fixed wording are Tovu's), the search vocabulary and approval policy
+ * the refusal class and its fixed wording are Tovu's), the reusable block extensions, search vocabulary and approval policy
  * (`toolMetadata`).
  */
 import { withToolMetadata, type ToolContributor, type ToolRegistration } from "@jini-ai/core";
@@ -12,14 +12,15 @@ import { contentReadVocabulary } from "#src/contracts/core/tool-metadata/content
 import { buildWidgetsToolRegistrations, widgetsDerivedRisk, type WidgetsPackageToolDeps } from "@jini-ai/cms/widgets";
 import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import { withPluginHookRefusals } from "@jini-ai/plugins/host/hook-refusals";
-import { buildWidgetsDeps, buildWidgetsRegionDeps, type WidgetsRouteDeps } from "./deps.js";
+import { blockHandlers, blockDescriptor, type BlockToolDeps } from "./block-tools.js";
+import { buildWidgetsDeps, buildWidgetsRegionDeps } from "./deps.js";
 
 /**
  * The slice of the host's route deps the handlers read, plus the two composers of the write-path
  * deps bags (`buildWidgetsDeps`/`buildWidgetsRegionDeps`, which stay host code). They stay lazy: a
  * registry built for its descriptors alone is given route deps without the repos those bags read.
  */
-function toPackageDeps({ routeDeps }: { routeDeps: WidgetsRouteDeps }, _optional = {}): WidgetsPackageToolDeps {
+function toPackageDeps({ routeDeps }: { routeDeps: BlockToolDeps }, _optional = {}): WidgetsPackageToolDeps {
   return {
     authorize: routeDeps.authorize,
     workspaceId: routeDeps.workspaceId,
@@ -29,15 +30,17 @@ function toPackageDeps({ routeDeps }: { routeDeps: WidgetsRouteDeps }, _optional
     widgetBindingRepo: routeDeps.widgetBindingRepo,
     composeWriteDeps: () => buildWidgetsDeps(routeDeps),
     composeRegionDeps: () => buildWidgetsRegionDeps(routeDeps),
-    wrapHookRefusals: (handlers) => withPluginHookRefusals({ handlers }),
+    wrapHookRefusals: (handlers) => withPluginHookRefusals({ handlers: blockHandlers(routeDeps, handlers) }),
   };
 }
 
 export function buildWidgetsRegistrations(
-  routeDeps: WidgetsRouteDeps,
+  routeDeps: BlockToolDeps,
   _surfaces?: AssistantSurfaceDeps,
 ): ToolRegistration[] {
-  return withToolMetadata({ registrations: buildWidgetsToolRegistrations({ deps: toPackageDeps({ routeDeps }) }, { hostReads: contentReadVocabulary }), metadata: toolMetadata });
+  const registrations = buildWidgetsToolRegistrations({ deps: toPackageDeps({ routeDeps }) }, { hostReads: contentReadVocabulary });
+  return withToolMetadata({ registrations: registrations.map(tool => ({ ...tool, descriptor: blockDescriptor(tool.descriptor) })),
+    metadata: toolMetadata });
 }
 
 /**
@@ -52,6 +55,6 @@ export function buildWidgetsRegistrations(
  * so a later `content-types -> assistant` or `forms -> assistant` edge cannot round-trip back through
  * `widgets` to close a new cycle the way `themes`/`post` did in the prior batch.
  */
-export function contributeWidgetsTools(): ToolContributor<WidgetsRouteDeps, AssistantSurfaceDeps> {
+export function contributeWidgetsTools(): ToolContributor<BlockToolDeps, AssistantSurfaceDeps> {
   return { domain: "widgets", build: buildWidgetsRegistrations, risk: widgetsDerivedRisk };
 }

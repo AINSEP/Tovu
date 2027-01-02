@@ -1,3 +1,4 @@
+import { routingRepo } from "./notification-routing.js";
 import { conditions, visibleDefinition } from "./conditions.js";
 /**
  * @file `write-service.ts` — the admin-CRUD write chokepoint (SPEC-010 REQ-01..04, ADR-PIPE-010).
@@ -91,7 +92,7 @@ interface SetFormDefinitionStatusRequired {
 
 /** Binds the Forms permission and reserved route slug to the supplied host command executor. */
 function packageDeps(deps: FormWriteServiceDeps): PackageWriteDeps {
-  return { ...deps, permission: FORMS_PERMISSION, reservedSlugs: RESERVED_SLUGS };
+  return { ...deps, repo: routingRepo(deps.repo), permission: FORMS_PERMISSION, reservedSlugs: RESERVED_SLUGS };
 }
 
 /** Bind host authoring/options and preserve the editor-specific reserved-slug explanation. */

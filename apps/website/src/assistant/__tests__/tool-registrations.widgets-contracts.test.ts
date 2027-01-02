@@ -94,7 +94,27 @@ function executionContext(input: Record<string, unknown>): ToolExecutionContext 
 function catalogEntry(toolId: string): AgentToolDefinition {
   const entry = widgetsAgentToolCatalog.find((tool) => tool.name === toolId);
   assert.ok(entry, `catalog has no entry for '${toolId}'`);
-  return entry;
+  if (toolId !== "widgets_create_instance" && toolId !== "widgets_insert_embed") return entry;
+  const inputSchema = structuredClone(entry.inputSchema) as { properties: Record<string, object> };
+  if (toolId === "widgets_create_instance") {
+    const help = "Set reusableBlock to true with widgetType media and config {mode:html, html} to save selected HTML as a named reusable block.";
+    inputSchema.properties.reusableBlock = { type: "boolean", description: help };
+    return { ...entry, inputSchema, description: entry.description + "\n" + help };
+  }
+  inputSchema.properties.hostEntryId = { type: "string", description: "The post, page or entry id. HTML pages only support separation by marker occurrence." };
+  inputSchema.properties.separate = {
+    type: "object", description: "Make exactly one existing placement independent instead of appending.",
+    additionalProperties: false, properties: {
+      placementId: { type: "string", description: "Rich-text placement id." },
+      occurrence: { type: "integer", minimum: 1, description: "HTML marker position, counting all markers from 1." },
+    }, oneOf: [{ required: ["placementId"] }, { required: ["occurrence"] }],
+  };
+  return { ...entry, inputSchema, description: `Append a widget to rich text or make one existing reusable block placement independent.
+Use when: Insert a saved widget, or separate one copy without changing its siblings.
+Arguments: Supply the current host version and widget id. Omit separate to append to rich text. To separate in place, give separate.placementId for rich text or separate.occurrence for HTML.
+Returns: entryVersion and, for rich text, placementId. A separate rich-text copy also returns its instance.
+Side effects: Updates the host. Separation creates a new widget for rich text or inlines a media marker for HTML.
+Fails when: The version is stale, the target is invalid or you lack permission.` };
 }
 
 // widgets_get_instance/widgets_list_instances merge into content_read.widget_instance, and

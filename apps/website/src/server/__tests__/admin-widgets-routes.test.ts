@@ -1635,3 +1635,87 @@ test("admin widgets agent tools: `req.body ?? {}` fallback on widgets.place/crea
   assert.equal(removeCapture.capture.statusCode, 400);
   assert.equal((removeCapture.capture.jsonBody as { code: string }).code, "VALIDATION_ERROR");
 });
+
+test("reusable blocks save selected HTML, reject nested references and name uses before trash", async t => {
+  const { app, deps } = buildTestApp();
+  const { baseUrl, cookie } = await bootAuthenticated(app, t);
+  const send = (path: string, body: unknown, method = "POST") => fetch(baseUrl + BASE + path, {
+    method, headers: { "content-type": "application/json", cookie }, body: JSON.stringify(body),
+  });
+  const html = '<section><h2>Hours</h2><div><p>Weekdays</p><button>Details</button></div></section>';
+  const saved = await send("/widgets/blocks", { title: "Hours", html });
+  assert.equal(saved.status, 200, await saved.clone().text());
+  const { instance } = await saved.json() as { instance: { id: string; slug: string; config: { html: string } } };
+  assert.match(instance.slug, /^reusable-block-/);
+  assert.equal(instance.config.html, html);
+  const nested = '<div data-embed-config=\'{"type":"widget","id":"' + instance.id + '"}\'></div>';
+  const url = "/widgets/" + instance.id;
+  const update = await send(url, { baseVersion: 1, config: { mode: "html", html: nested } }, "PUT");
+  assert.equal(update.status, 400, await update.clone().text());
+  const key = { workspaceId: deps.workspaceId, sourceEntryId: instance.id };
+  await deps.entryRefsRepo.replaceForSource({ ...key, refs: [{ ...key, sourceKind: "widget-embed", fieldPath: "bodyJson", targetKind: "entry", targetId: instance.id }] });
+  const blocked = await send(url + "/trash", {});
+  assert.equal(blocked.status, 409, await blocked.clone().text());
+  assert.match(await blocked.text(), /Hours/);
+  await deps.entryRefsRepo.replaceForSource({ ...key, refs: [] });
+  assert.equal((await send(url + "/trash", {})).status, 200);
+});
+
+test("a page can keep an independent copy before the shared block goes to Trash", async t => {
+  const { app, deps } = buildTestApp();
+  const { baseUrl, cookie } = await bootAuthenticated(app, t);
+  const send = (path: string, body: unknown) => fetch(baseUrl + BASE + path, {
+    method: "POST", headers: { "content-type": "application/json", cookie }, body: JSON.stringify(body),
+  });
+  const hostEntryId = randomUUID();
+  await deps.postRepo.save({
+    id: hostEntryId, title: "Opening Hours", slug: "opening-hours", workspaceId: deps.workspaceId,
+    bodyJson: { type: "doc", content: [] }, bodyFormat: "doc", bodyHtml: null, status: "draft",
+    kind: "page", updatedAt: deps.clock.nowIso(), version: 1, deletedAt: null,
+  });
+  const created = await send("/widgets/blocks", { title: "Hours", html: "<p>Weekdays</p>" });
+  assert.equal(created.status, 200);
+  const { instance } = await created.json() as { instance: { id: string } };
+  const url = "/widgets/" + instance.id;
+  const inserted = await send("/entries/" + hostEntryId + "/widget-embeds", { baseVersion: 1, widgetEntryId: instance.id });
+  assert.equal(inserted.status, 201, await inserted.clone().text());
+  const { placementId, entry } = await inserted.json() as { placementId: string; entry: { version: number } };
+  const blocked = await send(url + "/trash", {});
+  assert.equal(blocked.status, 409);
+  assert.match(await blocked.text(), /Opening Hours/);
+  const separate = await send(url + "/separate", { hostEntryId, placementId, baseVersion: entry.version });
+  assert.equal(separate.status, 200, await separate.clone().text());
+  const copy = await separate.json() as { instance: { id: string } };
+  assert.notEqual(copy.instance.id, instance.id);
+  assert.equal((await send(url + "/trash", {})).status, 200);
+  const page = await deps.postRepo.findById({ workspaceId: deps.workspaceId, id: hostEntryId });
+  assert.ok(JSON.stringify(page?.bodyJson).includes(copy.instance.id));
+});
+
+test("separating one HTML block retains authored attributes and leaves its sibling linked", async t => {
+  const { app, deps } = buildTestApp();
+  const { baseUrl, cookie } = await bootAuthenticated(app, t);
+  const send = (path: string, body: unknown) => fetch(baseUrl + BASE + "/widgets/" + path, {
+    method: "POST", headers: { "content-type": "application/json", cookie }, body: JSON.stringify(body),
+  });
+  const created = await send("blocks", { title: "Details", html: "<h2>Details</h2><p>Weekdays</p>" });
+  assert.equal(created.status, 200);
+  const { instance } = await created.json() as { instance: { id: string } };
+  const hostEntryId = randomUUID();
+  const marker = '<div class="column" data-embed-config=\'{"type":"widget","id":"' + instance.id + '"}\'></div>';
+  await deps.postRepo.save({
+    id: hostEntryId, title: "Details", slug: "details", workspaceId: deps.workspaceId,
+    bodyJson: { type: "doc", content: [] }, bodyFormat: "html", bodyHtml: marker + marker, status: "draft",
+    kind: "page", updatedAt: deps.clock.nowIso(), version: 1, deletedAt: null,
+  });
+  const response = await send(instance.id + "/separate", { hostEntryId, occurrence: 2, baseVersion: 1 });
+  assert.equal(response.status, 200, await response.clone().text());
+  const page = await deps.postRepo.findById({ workspaceId: deps.workspaceId, id: hostEntryId });
+  assert.ok(page?.bodyHtml);
+  assert.ok(page?.bodyHtml?.startsWith(marker));
+  const { scanEmbedMarkers } = await import("@jini-ai/cms/widgets/markers");
+  const markers = scanEmbedMarkers({ html: page.bodyHtml }).markers;
+  assert.deepEqual(markers.map(m => m.type), ["widget", "media"]);
+  assert.deepEqual(markers[1]?.config.content, { mode: "html", html: "<h2>Details</h2><p>Weekdays</p>" });
+  assert.equal(page.bodyHtml.split('class="column"').length, 3);
+});

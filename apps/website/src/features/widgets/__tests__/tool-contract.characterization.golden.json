@@ -182,7 +182,7 @@
   },
   "widgets_create_instance": {
     "id": "widgets_create_instance",
-    "description": "Create a reusable widget in the site’s library.\nUse when: You need a new gallery, media block, or another supported widget.\nDon't use when: You want to place an existing widget. Use widgets_set_region_placements or widgets_insert_embed.\nArguments: Use the settings for the selected widget type. Media widgets refer to assets by their media-library URL names.\nReturns: Read instance for the new id and version.\nSide effects: Saves the widget in the library. It appears on the site only once placed or embedded.\nFails when: The widget type or settings are invalid or you lack permission to create widgets.",
+    "description": "Create a reusable widget in the site’s library.\nUse when: You need a new gallery, media block, or another supported widget.\nDon't use when: You want to place an existing widget. Use widgets_set_region_placements or widgets_insert_embed.\nArguments: Use the settings for the selected widget type. Media widgets refer to assets by their media-library URL names.\nReturns: Read instance for the new id and version.\nSide effects: Saves the widget in the library. It appears on the site only once placed or embedded.\nFails when: The widget type or settings are invalid or you lack permission to create widgets.\nSet reusableBlock to true with widgetType media and config {mode:html, html} to save selected HTML as a named reusable block.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
@@ -217,6 +217,10 @@
         "slug": {
           "type": "string",
           "description": "Optional stable slug. Auto-derived from title if omitted."
+        },
+        "reusableBlock": {
+          "type": "boolean",
+          "description": "Set reusableBlock to true with widgetType media and config {mode:html, html} to save selected HTML as a named reusable block."
         }
       }
     },
@@ -545,7 +549,7 @@
   },
   "widgets_insert_embed": {
     "id": "widgets_insert_embed",
-    "description": "Append a saved widget to a post or page body.\nUse when: You want a widget to appear inside a rich-text post, page, or custom entry.\nDon't use when: You want to fill a theme widget area or an HTML-format page. Use widgets_set_region_placements for an area or pages_write_region for HTML.\nArguments: Read the host entry for its id and version, and pick an existing widget from widgets_list_instances.\nReturns: Read placementId for the new slot and entryVersion for the host’s new version.\nSide effects: Adds one embed at the end of the rich-text body.\nFails when: The host or widget is missing or trashed, the host cannot hold embeds, it would exceed the embed limit, the version is stale, or you lack permission.",
+    "description": "Append a widget to rich text or make one existing reusable block placement independent.\nUse when: Insert a saved widget, or separate one copy without changing its siblings.\nArguments: Supply the current host version and widget id. Omit separate to append to rich text. To separate in place, give separate.placementId for rich text or separate.occurrence for HTML.\nReturns: entryVersion and, for rich text, placementId. A separate rich-text copy also returns its instance.\nSide effects: Updates the host. Separation creates a new widget for rich text or inlines a media marker for HTML.\nFails when: The version is stale, the target is invalid or you lack permission.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
@@ -557,7 +561,7 @@
       "properties": {
         "hostEntryId": {
           "type": "string",
-          "description": "The id of the host whose rich-text body holds the embed: a post or page (as returned by content_post_create or content_read.content_post) or a custom content entry. Use that host's own 'version' as baseVersion. An HTML-format page is not a valid host — embed widgets there with a data-embed-config marker via pages_write_region instead."
+          "description": "The post, page or entry id. HTML pages only support separation by marker occurrence."
         },
         "baseVersion": {
           "type": "integer",
@@ -566,6 +570,34 @@
         "widgetEntryId": {
           "type": "string",
           "description": "The widget instance's entry id, as returned by widgets_create_instance or content_read.widget_instance."
+        },
+        "separate": {
+          "type": "object",
+          "description": "Make exactly one existing placement independent instead of appending.",
+          "additionalProperties": false,
+          "properties": {
+            "placementId": {
+              "type": "string",
+              "description": "Rich-text placement id."
+            },
+            "occurrence": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "HTML marker position, counting all markers from 1."
+            }
+          },
+          "oneOf": [
+            {
+              "required": [
+                "placementId"
+              ]
+            },
+            {
+              "required": [
+                "occurrence"
+              ]
+            }
+          ]
         }
       }
     },
@@ -596,7 +628,7 @@
     },
     "readOnly": false,
     "sideEffects": "mutates-durable-state",
-    "purpose": "Append a saved widget to a post or page body.",
+    "purpose": "Append a widget to rich text or make one existing reusable block placement independent.",
     "inputExample": {
       "hostEntryId": "example-post",
       "baseVersion": 1,

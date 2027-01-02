@@ -101,6 +101,10 @@ const ADMIN_SCREEN_SEARCH_BYTE_DELTA = 155;
 const SITE_KEY_STATUS_BYTE_DELTA = -7;
 // Existing commands whose description or schema now says something new, by command.
 const REWORDED_COMMAND_BYTE_DELTAS = {
+  forms_create_definition: 906, // optional notification routes
+  forms_update_definition: 906,
+  widgets_create_instance: 304, // save reusable HTML
+  widgets_insert_embed: 100, // separate a placement
   assistant_admin_screen_link: 26, // also finds panels by field label
   identity_policy_create: 26, // points signed-in chat to the approval tool
   pages_write_html: 552 + 125, // rich text conversion and keeping media embeds
