@@ -2085,6 +2085,16 @@
         "theme_restore_held_back"
       ]
     },
+    "POST /api/admin/v1/workspaces/:workspaceId/theme-bundles/plan": {
+      "tools": [
+        "theme_plan_bundle"
+      ]
+    },
+    "POST /api/admin/v1/workspaces/:workspaceId/theme-bundles/activate": {
+      "tools": [
+        "theme_set_active"
+      ]
+    },
     "GET /api/admin/v1/workspaces/:workspaceId/site-shares": {
       "tools": [
         "site_share_list"
@@ -3654,6 +3664,26 @@
       "reason": "Session POST helper for the explicitly classified held-back theme calls; does not choose an action.",
       "watch": "ineligible"
     },
+    "request:features/themes/api/theme-bundles-api.ts|POST|${BASE_PATH}/plan|2aa653c9367a": {
+      "transport": "legacy",
+      "action": "Check which plugins a theme needs",
+      "toolId": "theme_plan_bundle",
+      "input": {
+        "themeId": "static/example"
+      },
+      "surface": "server",
+      "watch": "needs-binding"
+    },
+    "request:features/themes/api/theme-bundles-api.ts|POST|${BASE_PATH}/activate|d8c9b702ece9": {
+      "transport": "legacy",
+      "action": "Turn on a theme and its plugins",
+      "toolId": "theme_set_active",
+      "input": {
+        "themeId": "static/example"
+      },
+      "surface": "server",
+      "watch": "protected-needs-binding"
+    },
     "request:features/themes/api/themes-api.ts|PATCH|/workspaces/${WORKSPACE_ID}/presentation|d4e7a9f6821e#activate": {
       "transport": "legacy",
       "action": "Activate selected theme",
@@ -3978,6 +4008,9 @@
     }
   },
   "uiControls": {
+    "apps/admin/src/features/themes/ThemeBundleDialog.tsx#Dialog.onClose:4d34ca3bab88": "tool:page.click",
+    "apps/admin/src/features/themes/ThemeBundleDialog.tsx#Button.onPress:f27942dcca05": "tool:page.click",
+    "apps/admin/src/features/themes/ThemeBundleDialog.tsx#Button.onPress:2712f5447f49": "tool:theme_set_active",
     "apps/admin/src/components/AssistantDock/AssistantDock.tsx#ChatCleanupSelectionActions:9f591cd6e850": "tool:assistant_chats_delete_selected",
     "apps/admin/src/components/AssistantDock/AssistantDock.tsx#ChatCleanupPanel:a4e270aa3d62": "tool:assistant_chats_cleanup",
     "apps/admin/src/features/ai-assistant/AiAssistant.tsx#AdminAssistantSwitch:d84cb70034d5": "tool:page.click",
