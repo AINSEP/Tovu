@@ -98,7 +98,7 @@ it("wired reload button shows a failed reload as an alert and clears it when the
 it("wired reload button names a non-Error reload failure generically", async () => {
   render(<WiredThemePreviewReloadButton useThemePreviewReloadButtonHook={() => useThemePreviewReloadButton({}, { reload: () => Promise.reject("nope") })} />);
   await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Reload preview" })); });
-  expect(screen.getByRole("alert").textContent).toBe("preview reload failed");
+  expect(screen.getByRole("alert").textContent).toBe("The preview did not reload. No details were returned. Check your connection to the site.");
 });
 
 it("all themes locales translate Reload preview with exact strings", () => {

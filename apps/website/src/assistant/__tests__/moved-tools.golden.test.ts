@@ -103,9 +103,15 @@ const SITE_KEY_STATUS_BYTE_DELTA = -7;
 const REWORDED_COMMAND_BYTE_DELTAS = {
   assistant_admin_screen_link: 26, // also finds panels by field label
   identity_policy_create: 26, // points signed-in chat to the approval tool
-  pages_write_html: 552, // rich text conversion and keeping media embeds
-  pages_write_region: 263, // keeping media embeds
-  content_post_update: -245, // requires expectedVersion
+  pages_write_html: 552 + 125, // rich text conversion and keeping media embeds
+  // (the added 125 in this and the next rows: previewing saves nothing)
+  pages_write_region: 263 + 125, // keeping media embeds; previewing saves nothing
+  pages_move_region: 125, // previewing saves nothing
+  content_post_update: -245 + 125, // requires expectedVersion; previewing saves nothing
+  deployment_get_static_publish_status: 414, // offers saved keys through the picker before asking for a new one
+  credential_save: 182, // saves CLI provider keys and looks a provider up by name
+  change_sets_list: -5, // names the supported records, menu link updates included
+  change_sets_revert: 78, // same supported records
   publish_content_publish: 260, // choosing all, some or excluded items
   site_export_static: 110, // report progress while polling
   sites_duplicate_site: 3, // names staging and test copies
