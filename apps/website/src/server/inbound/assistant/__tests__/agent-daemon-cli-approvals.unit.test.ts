@@ -290,6 +290,8 @@ async function launchOpenCode(t: TestContext, scenario: OpenCodeScenario) {
     assistantCliCapabilitiesContext: new AsyncLocalStorage(),
     assistantNativeToolsContext: new AsyncLocalStorage(),
     assistantRuntimeGuidanceContext: new AsyncLocalStorage(),
+    // Signed in already, so the launch never asks the site for a saved provider key.
+    assistantInventory: { listAssistantAgents: async () => [{ id: "opencode", authStatus: "ok" }] },
     getAgentDef: agentRuntime.defs.get, resolveAgentLaunch: agentRuntime.launch.resolve,
     readAssistantRunToolPolicy, failRunBeforeStart, resolveAssistantRunSettings, resolveAssistantDisallowedTools,
     resolvePermissionMode: () => "bypass", isDisposed: () => false, getCustomFsRoot: () => undefined,
