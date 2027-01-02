@@ -52,6 +52,8 @@ function startServing({ optional, deps, owned, stopRef, listener }: { listener: 
   const { outboxDrainer, trashSweeper, themeWatcher, formPullTrigger, postGoLiveSweep, webhookDeliveryWorker, domainBindingSweeper, siteSearchMaintenance, siteRetention, bootWork, routines } = serving;
   owned.workers.push(routines, outboxDrainer, { stop: () => trashSweeper.stop({}) }, themeWatcher, formPullTrigger, postGoLiveSweep, webhookDeliveryWorker, domainBindingSweeper, siteSearchMaintenance);
   if (siteRetention) owned.workers.push(siteRetention);
+  // Backup and update timers would otherwise keep a failed start alive.
+  owned.workers.push({ stop: serving.releaseOnShutdown });
   owned.bootWork.push(...bootWork);
   return serving;
 }
