@@ -6,9 +6,11 @@ import { downloadHtmlSourceEdits as sourceEdits } from "./download-html-source-e
 
 // Member account pages need a session and /admin is the running app. Sign-in links stay with the
 // download's own sign-in policy, which a publish deliberately does not apply.
+// Category and tag archives are paged lists the running site builds; a copy holds no file for them.
 const SERVER_PAGES: ReadonlySet<string> = new Set([
   newsletterConfirmRoute.path, newsletterUnsubscribeGetRoute.path,
   "/account", "/forgot-password", "/reset-password", "/admin", "/admin/*",
+  "/archive/category/*", "/archive/tag/*",
 ]);
 type Reference = ExportReport["droppedReferences"][number];
 type Node = ReturnType<typeof sourceEdits.elements>[number];

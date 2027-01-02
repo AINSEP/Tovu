@@ -29,6 +29,7 @@ const windows: { webContents: object; reload: () => void }[] = [];
 const electron = {
   app: { isPackaged: false, getPath: (name: string) => `/profile/${name}` },
   BrowserWindow: { getAllWindows: () => windows },
+  Notification: { isSupported: () => false },
   ipcMain,
 };
 const storageRegister = () => {};

@@ -29,6 +29,7 @@ async function fixture(t: import('node:test').TestContext) {
     settingsReady: Promise.resolve(), settingsUiTabsReady: Promise.resolve(), siteTitleReady: Promise.resolve(), clock, idGen,
     authorize: async () => ({ allowed: true, reason: 'fixture' }), principalRepo: { findById: async ({ id, workspaceId }: { id: string; workspaceId: string }) => ({ id, workspaceId, ...actor }) },
     chatRunLedger: ledger,
+    observability: {}, // A site with no span recorder still has the port.
     agentSessions: { getSessionId: async (locator: { conversationId: string; agentId: string }) => { sessionLookups.push(locator); return 'native-session'; } },
   } as unknown as Deps;
   const refusals: string[] = [];
@@ -203,8 +204,9 @@ test('bootstrap on a site without an AI trace sink reports tracing off at metada
   const response = await fetch(`${f.baseUrl}/internal/agent-daemon-core`, { method: 'POST',
     headers: { authorization: `Bearer ${f.token}`, 'content-type': 'application/json' }, body: JSON.stringify({ operation: 'bootstrap', input: {} }) });
   assert.equal(response.status, 200);
-  const body = await response.json() as { value: { workspaceId: string; ownerPrincipalId: string; traceEnabled: boolean; traceCapture: string }; traceCapture: string };
+  const body = await response.json() as { value: { workspaceId: string; ownerPrincipalId: string; traceEnabled: boolean; traceCapture: string; spanEnabled: boolean }; traceCapture: string };
   assert.deepEqual({ workspaceId: body.value.workspaceId, ownerPrincipalId: body.value.ownerPrincipalId, traceEnabled: body.value.traceEnabled, traceCapture: body.value.traceCapture },
     { workspaceId: 'site-one', ownerPrincipalId: 'owner', traceEnabled: false, traceCapture: 'metadata' });
   assert.equal(body.traceCapture, 'metadata');
+  assert.equal(body.value.spanEnabled, false);
 });

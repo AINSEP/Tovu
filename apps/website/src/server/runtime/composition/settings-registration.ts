@@ -6,6 +6,7 @@
 import { DEFAULT_DISPOSABLE_RETENTION_DAYS, DISPOSABLE_RETENTION } from "@tovu/contracts/disposable-retention";
 import { ensureCommentsProviderDefinition } from "@jini-ai/cms/comments/site/provider-selection";
 import { ensureSeoSettingDefinitions, type EnsureSeoSettingDefinitionsDeps, type SeoSettingsLedgerBindings } from "@jini-ai/cms/seo/site/settings";
+import { urlNotifier } from "#src/features/agent-plugins/url-notifier";
 import { seoSettingsHostBindings } from "#src/features/seo/index";
 import { ensurePublicAssistantSettingDefinitions, ensureExecutionSettingDefinitions } from "../../../assistant/index.js";
 import { ensureSettingDefinitions, type EnsureSettingDefinitionsDeps, createSettingsPrincipalLookup } from "#src/features/settings/index";
@@ -33,7 +34,13 @@ export function startSettingsRegistration(required: {
   // `BEGIN IMMEDIATE` transaction; two independent async chains racing to BEGIN on one connection
   // throws "cannot start a transaction within a transaction" (caught directly, not theoretical).
   const seoReady = settingsReady.then(() =>
-    ensureSeoSettingDefinitions({ ...deps, ...seoSettingsHostBindings }, { workspaceId, systemPrincipalId }).then(() => undefined)
+    ensureSeoSettingDefinitions({ ...deps, ...seoSettingsHostBindings }, { workspaceId, systemPrincipalId }).then(async () => {
+      const notifier = urlNotifier();
+      if (notifier) await ensureSettingDefinitions(deps, {
+        namespace: notifier.namespace, ownerKind: "site", workspaceId, systemPrincipalId,
+        definitions: [{ key: "enabled", schema: { type: "boolean" }, defaultValue: false }],
+      });
+    })
   );
 
   // SPEC-035 (ADR-028 Settings Layered Ledger wiring for Comments) — idempotently registers the 6

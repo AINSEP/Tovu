@@ -19,7 +19,7 @@ export type RenderSiteRequired = Omit<JiniRenderSiteRequired<StaticMenuMap[strin
   "loadLiquidSandbox" | "loadHandlebarsSandbox" | "renderBlock" | "renderStaticPage" | "injectSiteAssistantIntoStaticPage" |
   "entryContent" | "entryList" | "productEntryContent" | "productEntryList" | "pageShell" |
   "siteHeader" | "siteFooter" | "EMPTY_INLINE_RESOLVED" | "EMPTY_MEDIA_TRANSFORM_VERSIONS" | "EMPTY_MEDIA_ASSET_METADATA"
-> & { theme: DiscoveredTheme | null };
+> & { theme: DiscoveredTheme | null; entryBody?: string };
 
 export const renderSite = (required: RenderSiteRequired): Promise<string> => renderSiteWithPorts({
   ...required,
@@ -36,7 +36,7 @@ export const renderSite = (required: RenderSiteRequired): Promise<string> => ren
     renderRegions: html => required.widgets ? renderStaticRegions({ html, regions: required.widgets.regions }) : html,
   }, { siteTitle: required.siteTitle }),
   injectSiteAssistantIntoStaticPage,
-  entryContent,
+  entryContent: ctx => required.entryBody ?? entryContent(ctx),
   entryList,
   productEntryContent,
   productEntryList,

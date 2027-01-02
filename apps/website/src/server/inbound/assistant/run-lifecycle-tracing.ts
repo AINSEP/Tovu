@@ -1,6 +1,11 @@
 import { withAiTracing, type RunLifecycle } from "@jini-ai/daemon";
 import type { AiTraceSink } from "@jini-ai/core/contracts/ai-trace";
+import type { ObservabilityPort } from "@jini-ai/core/contracts/observability";
 
+// The engine observes committed events through its trace decorator even for span-only sites.
+const silentSink: AiTraceSink = { capture: "off", record() {} };
+
+// A site that only records spans has no such sink. It gets the wrapper too, with the silent sink above.
 /**
  * Assistant runs → AI trace (provider wave 2, 2026-10-25). Only when an AI-trace provider plugin is
  * installed, enabled and configured (or analytics contributes its AI capability) does `RouteDeps`
@@ -14,12 +19,13 @@ import type { AiTraceSink } from "@jini-ai/core/contracts/ai-trace";
  * @complexity O(1); per-event cost is the decorator's.
  */
 export function traceRunLifecycle(
-  required: { lifecycle: RunLifecycle; sink: AiTraceSink | undefined },
+  required: { lifecycle: RunLifecycle; sink: AiTraceSink | undefined; observability?: Pick<ObservabilityPort, "recordFinished"> },
   optional: { warn?: (message: string) => void } = {},
 ): { lifecycle: RunLifecycle; dispose: () => void; noteRunInput: (required: { runId: string; input: string }, optional?: Record<string, never>) => void } {
-  if (!required.sink) return { lifecycle: required.lifecycle, dispose: () => {}, noteRunInput: () => {} };
+  if (!required.sink && !required.observability?.recordFinished) return { lifecycle: required.lifecycle, dispose: () => {}, noteRunInput: () => {} };
   const warn = optional.warn ?? ((message: string) => console.warn(message));
-  const traced = withAiTracing({ lifecycle: required.lifecycle, sink: required.sink }, {
+  const traced = withAiTracing({ lifecycle: required.lifecycle, sink: required.sink ?? silentSink }, {
+    observability: required.observability,
     onSinkError: (error: unknown) => warn(`[agent-daemon] AI trace sink failed: ${error instanceof Error ? error.name : typeof error}`),
   });
   return { lifecycle: traced, dispose: traced.dispose, noteRunInput: traced.noteRunInput };

@@ -4,6 +4,7 @@
  * `bindDesktopPartitions`), J3's `listAmbiguousPartitions`, the CLI report and dismissed-folder Trash.
  * Real temp folders, so "nothing was removed" is checked on disk, not on a spy alone.
  */
+import { createSitesWorkspace } from "../../shared-sites.ts";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import fs from "node:fs";
@@ -38,6 +39,7 @@ function world({ catalog = { listSiteDirs: () => [] as readonly string[] }, acti
 } = {}) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "st18-src-")));
   const userData = path.join(root, "profile"), sites = path.join(root, "sites");
+  const workspace = createSitesWorkspace({}, { homeDir: root, appDataDir: userData, env: {}, cwd: root, sourceRoots: [] });
   const dir = (name: string) => path.join(sites, name);
   for (const name of ["a", "old", "live", "starting", "target"]) fs.mkdirSync(dir(name), { recursive: true });
   fs.mkdirSync(userData);
@@ -72,6 +74,7 @@ function world({ catalog = { listSiteDirs: () => [] as readonly string[] }, acti
         if (state instanceof Error) throw state;
         return state ?? "idle";
       },
+      runningLease: ({ dir: site }) => workspace.running({ path: site }).peek({}),
       withAddOpenFence: ({ dir: site, run }) => { calls.fenced.push(site); return run(); },
       trashItem: async (target) => { calls.trashed.push(target); fs.rmSync(target, { recursive: true }); },
     },
@@ -86,7 +89,7 @@ function world({ catalog = { listSiteDirs: () => [] as readonly string[] }, acti
   const frame = {};
   const call = (channel: string, payload: unknown = {}) =>
     handlers.get(channel)!({ sender: { id: 1, mainFrame: frame, isDestroyed: () => false, getURL: () => "" }, senderFrame: frame }, payload);
-  return { root, dir, userData, partitionsRoot, projectsPath, stranger, writeProjects, sources, calls, call };
+  return { root, dir, userData, partitionsRoot, projectsPath, stranger, writeProjects, sources, calls, call, workspace };
 }
 
 type View = { sites: { label: string; totalBytes: number | null }[]; signIns: { state: string; items?: { id: string; label: string }[] }; otherFolders: { id: string; label: string }[] };
@@ -183,4 +186,31 @@ test("a forgotten partition is named from its erased ledger record only, and an 
   const unreadable = world({ ledger: { state: "unreadable" } });
   t.after(() => fs.rmSync(unreadable.root, { recursive: true, force: true }));
   assert.equal(unreadable.sources.labelForPartition({ partition: partitionOf(erasedDir) }), undefined);
+});
+
+test("Trash rechecks a maintenance lease acquired after its confirmation preview", async (t) => {
+  const w = world();
+  t.after(() => fs.rmSync(w.root, { recursive: true, force: true }));
+  const view = await list(w);
+  const folder = view.otherFolders.find((item) => item.label === "old");
+  assert.ok(folder);
+  const { id } = folder;
+  const preview = await w.call(STORAGE_SHEET_CHANNELS.preview, { id, action: "trash-folder" }) as { state: string; confirmationId: string };
+  assert.equal(preview.state, "ready");
+  const claim = w.workspace.claim({ path: w.dir("old"), app: "Tovu", purpose: "maintenance" });
+  assert.equal(claim.acquired, true);
+  assert.deepEqual(await w.call(STORAGE_SHEET_CHANNELS.act, { confirmationId: preview.confirmationId }), { state: "kept", reason: "in-use" });
+  assert.deepEqual(w.calls.trashed, []);
+  assert.ok(fs.existsSync(w.dir("old")));
+  w.workspace.running({ path: w.dir("old") }).release({ token: claim.record.token });
+  assert.deepEqual(await w.sources.trashFolder({ dir: w.dir("old") }), { state: "trashed" });
+});
+
+test("an unreadable shared running lease keeps a dismissed folder", async (t) => {
+  const w = world();
+  t.after(() => fs.rmSync(w.root, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(w.dir("old"), ".tovu-running.json"), "{");
+  assert.deepEqual(await w.sources.trashFolder({ dir: w.dir("old") }), { state: "kept", reason: "unknown" });
+  assert.deepEqual(w.calls.trashed, []);
+  assert.ok(fs.existsSync(w.dir("old")));
 });

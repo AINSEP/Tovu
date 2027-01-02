@@ -1,3 +1,6 @@
+import { ok } from "@jini-ai/core/contracts/server";
+import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
+import { invalidDays, stalePages, validDays } from "#src/features/seo/tool-registrations";
 import type { AdminJsonRoutePortDeps } from "@jini-ai/http-kit/admin/request-ports";
 import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
 import type { Express } from "express";
@@ -138,10 +141,30 @@ export const registerAdminSeoPostSitemapRegenerateRoute: SeoRouteRegistrar = ({ 
   );
 };
 
-export function createSeoModule(deps: SeoRouteDeps): ServerModuleHandle<RouteRegistration> {
+function registerStalePages({ errors, app, deps }: { errors: RouteErrorPorts; app: Express; deps: SeoRouteDeps & Pick<RouteDeps, "analyticsSink"> }) {
+  mountAdminJsonRoute({ errors, app, deps: { ...seoPortDeps({ deps }), report: (days: number) => stalePages(deps, days) },
+    spec: {
+      method: "get", path: "/api/admin/v1/workspaces/:workspaceId/analytics/stale-pages",
+      parse: ({ query }) => {
+        const raw = query.days ?? "90";
+        const days = typeof raw === "string" && /^[0-9]+$/.test(raw) ? Number(raw) : NaN;
+        if (!validDays(days)) rejectRoute({ status: 400, code: "INVALID_INPUT", error: invalidDays });
+        return ok({ value: days });
+      },
+      handle: async ({ input, authorize, deps: bound }) => {
+        if (!authorize) throw new Error("Missing analytics authorizer");
+        await authorize({ permission: "analytics.read", entityType: "analytics-hit" });
+        return ok({ value: await bound.report(input) });
+      },
+    },
+  }, adminRouteMountOptions({ operation: "routes/analytics/stale-pages", authorization: "direct" }));
+};
+
+export function createSeoModule(deps: SeoRouteDeps & Pick<RouteDeps, "analyticsSink">): ServerModuleHandle<RouteRegistration> {
   return {
     name: "seo",
     registerRoutes: ({ errors, app }, _options = {}) => {
+      registerStalePages({ errors, app, deps });
       registerAdminSeoGetEntryRoute({ errors, app, deps });
       registerAdminSeoPutEntryRoute({ errors, app, deps });
       registerAdminSeoGetEntryAnalyzeRoute({ errors, app, deps });

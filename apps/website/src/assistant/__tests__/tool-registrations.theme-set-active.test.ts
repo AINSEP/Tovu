@@ -1,3 +1,11 @@
+import "../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
+import { createRouteDeps } from "../../server/runtime/composition/app.js";
+import { createBundlePorts } from "../../server/runtime/composition/theme-bundle-ports.js";
+import { resolveHostSignals } from "#src/features/agent-plugins/host-signals";
+import { createSurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
+import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
+import { createRandomUuidGenerator } from "@jini-ai/platform/system";
+import type { PluginInstallPreview } from "@jini-ai/plugins/host/node";
 import { createContributionRegistry, createToolRegistry } from "@jini-ai/core";
 import { createToolExecutor } from "@jini-ai/daemon";
 import type { ToolContributor as OwnedToolContributor, DerivedToolContributor as OwnedDerivedToolContributor } from "#src/assistant/index";
@@ -257,3 +265,44 @@ function writeThemeFolder(dir: string, id: string): void {
 function syncRoster(routeDeps: { themes: SetActiveThemeToolDeps["themes"]; themesDir: string }): void {
   syncThemeRoster({ ...themeRosterPorts, themes: routeDeps.themes, themesDir: routeDeps.themesDir });
 }
+
+test("a discovered bundle uses the reviewed package digest and activates through the plugin service", async () => {
+  const root = makeThemesRoot(["basic", "aurora"]);
+  const manifest = { ...JSON.parse(themeManifest("aurora")), plugins: [{ id: "faq", range: "^1" }] };
+  fs.writeFileSync(path.join(root, "aurora", "theme.json"), JSON.stringify(manifest));
+  const themeDeps = { ...fakeDeps(), themes: discoverAllBuiltInThemes({ dir: root, source: "built-in" }) };
+  const preview: PluginInstallPreview = {
+    id: "faq", name: "FAQ", version: "1.2.0", tier: "tier-3", capabilities: [], hooks: [],
+    hasCode: false, digest: "sha256-" + "a".repeat(64), contentTypes: [], conflicts: [],
+  };
+  const installed: string[] = [];
+  const deps = {
+    ...createRouteDeps(), ...themeDeps, hostSignals: resolveHostSignals({ env: {} }),
+    pluginSourcePolicy: { localInstallEnabled: () => true, confirmEnable: () => false },
+    pluginInstaller: {
+      preview: async () => preview,
+      install: async (input: { expectedDigest: string; replace?: boolean }) => {
+        assert.equal(input.expectedDigest, preview.digest);
+        assert.equal(input.replace, false);
+        installed.push(preview.id);
+        return preview;
+      },
+    },
+    discoverPlugins: async () => installed.map(id => ({ ...preview, id, source: "site" as const, status: "valid" as const, errors: [] })),
+    onPluginEnabled: async () => {},
+  };
+  const surfaces = { surfaceExchanges: createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: deps.clock,
+    idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" }) };
+  const tools = buildSetActiveThemeRegistrations(themeDeps, createBundlePorts({ deps, surfaces }));
+  const plan = tools.find(tool => tool.descriptor.id === "theme_plan_bundle");
+  const activate = tools.find(tool => tool.descriptor.id === "theme_set_active");
+  assert.ok(plan && activate, "both theme tools are registered");
+  const input = { themeId: "aurora", pluginSources: { faq: { kind: "folder", path: root } } };
+  const review = await plan.handler(ctxFor(input)) as { planId: string; ready: boolean };
+  assert.equal(review.ready, true);
+  assert.deepEqual(installed, []);
+  await activate.handler(ctxFor({ ...input, planId: review.planId }));
+  assert.deepEqual(installed, ["faq"]);
+  assert.equal((await deps.pluginActivationRepo.getActivation({ workspaceId: WORKSPACE_ID, pluginId: "faq" }))?.enabled, true);
+  assert.equal(await resolveActiveThemeId(themeDeps), "aurora");
+});

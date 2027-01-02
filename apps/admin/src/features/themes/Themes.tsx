@@ -17,6 +17,7 @@ import { useThemeCardPreview } from "./hooks/use-theme-card-preview.hooks";
 import { useWiredThemes, type ThemesController } from "./hooks/use-themes.hooks";
 import { useThemeDeleteRequest } from "./hooks/use-theme-delete-request.hooks";
 import { useWiredHeldBackThemes, type UseHeldBackThemesHook } from "./hooks/use-held-back-themes.hooks";
+import { ThemeBundleDialog } from "./ThemeBundleDialog";
 import { HeldBackChosenThemeNotice, HeldBackThemes } from "./HeldBackThemes";
 import { buildThemeCardMenuItems, themeDeleteBlock, type ThemeDeleteBlock, type ThemeDeleteRequest } from "./theme-card-menu";
 import {
@@ -604,6 +605,7 @@ export function Themes({ useThemesHook = useWiredThemes, tabId, basePath = "/the
     trash,
     trashNotice,
     dismissTrashNotice,
+    bundle,
     t,
   } = withThemeDefaults(useThemesHook());
   const firstActiveThemeId = useFirstActiveThemeHook({ settings: settings });
@@ -681,6 +683,7 @@ export function Themes({ useThemesHook = useWiredThemes, tabId, basePath = "/the
       />
       <ThemeGrid themePreviewImages={themePreviewImages} themeBuiltIn={themeBuiltIn} visibleThemes={visibleThemes} themeNames={themeNames} settings={settings} busyTheme={busyTheme} activate={activate} duplicatingTheme={duplicatingTheme} duplicate={duplicate} trash={trash} t={t} />
       <HeldBackThemes controller={heldBack} t={t} />
+      {bundle ? <ThemeBundleDialog controller={bundle} themeNames={themeNames} /> : null}
     </div>
   );
 }

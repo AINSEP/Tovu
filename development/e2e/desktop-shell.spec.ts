@@ -1,3 +1,4 @@
+import { inspectSpellingMenu, chooseSpellingSuggestion } from "./support/desktop-spellcheck.ts";
 import { test, expect, _electron as electron, type ElectronApplication } from "@playwright/test";
 import fs from "node:fs";
 import os from "node:os";
@@ -280,27 +281,10 @@ test.describe("apps/desktop shell", () => {
       await expect.poll(() => app.evaluate(({ webContents }, id) => webContents.fromId(id)?.executeJavaScript("document.querySelector('#e2e-spelling-editor').value"), guestId)).toBe("teh ");
       // The context menu is where Electron tells the main process what the native spellchecker flagged, and
       // the word is marked some time after it is typed, so right-click again until the menu reports it.
-      await expect.poll(() => app.evaluate(({ webContents }, id) => {
-        const guest = webContents.fromId(id);
-        if (!guest) throw new Error("admin guest closed");
-        const state = globalThis as typeof globalThis & { __misspelledWord?: string; __spellMenu?: MenuLike };
-        const seen = { word: state.__misspelledWord, offersThe: state.__spellMenu?.items.some(item => item.label === "the") ?? false };
-        // A matching menu stays open: the next step picks the suggestion from it.
-        if (seen.word === "teh" && seen.offersThe) return seen;
-        state.__spellMenu?.closePopup();
-        state.__spellMenu = undefined;
-        state.__misspelledWord = undefined;
-        guest.sendInputEvent({ type: "mouseDown", button: "right", x: 28, y: 28, clickCount: 1 });
-        guest.sendInputEvent({ type: "mouseUp", button: "right", x: 28, y: 28, clickCount: 1 });
-        return seen;
-      }, guestId), { intervals: [250, 500, 1000] }).toEqual({ word: "teh", offersThe: true });
-      await app.evaluate(() => {
-        const menu = (globalThis as typeof globalThis & { __spellMenu?: MenuLike }).__spellMenu;
-        const suggestion = menu?.items.find(item => item.label === "the");
-        if (!suggestion) throw new Error("native spelling menu omitted 'the'");
-        suggestion.click();
-        menu!.closePopup();
-      });
+      // A matching menu stays open: the next step picks the suggestion from it.
+      await expect.poll(() => inspectSpellingMenu({ app, guestId }), { intervals: [250, 500, 1000] })
+        .toEqual({ word: "teh", offersThe: true });
+      await chooseSpellingSuggestion({ app, guestId });
       // F2.1: the native replacement must change the focused editor, not merely call a port.
       await expect.poll(() => app.evaluate(({ webContents }, id) => webContents.fromId(id)?.executeJavaScript("document.querySelector('#e2e-spelling-editor').value"), guestId)).toBe("the ");
     } finally {

@@ -1,5 +1,6 @@
 /** Independent requests for tools that do not yet ship an operator example in search metadata. */
 export const extraOperatorRequests: Readonly<Record<string, string>> = {
+  theme_plan_bundle: "Which plugins does this theme need before I can turn it on?",
   external_mcp_reauth_prompt: "Can you show me where to reconnect that tool server? Its sign-in expired.",
   assistant_admin_screen_link: "Give me a link to the admin settings screen.",
   system_read_server_logs: "Show me the last few errors from the server log.",

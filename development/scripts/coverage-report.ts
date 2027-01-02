@@ -118,7 +118,7 @@ export function renderCoverageReport({ shards, repo, inventory = [] }: { shards:
 export function readShards({ directory, layout }: { directory: string; layout: string }, _options: Options = {}): Shard[] {
   return layout.split(',').flatMap(entry => {
     const [suite, count] = entry.split(':');
-    if (!suite || !/^\d+$/.test(count ?? '')) throw new Error(`Invalid shard layout: ${entry}`);
+    if (!suite || !/^[1-9]\d*$/.test(count ?? '')) throw new Error(`Invalid shard layout: ${entry}`);
     return Array.from({ length: Number(count) }, (_, index) => {
       const id = `${suite}-${index + 1}`, root = path.join(directory, `raw-coverage-${id}`);
       const read = ({ name }: { name: string }, _optional: Options = {}) =>
@@ -129,17 +129,22 @@ export function readShards({ directory, layout }: { directory: string; layout: s
 }
 
 /** No test outcome changes this report's exit status; infrastructure errors still surface. */
-export function writeCoverageReport({ directory, layout, out, repo }: { directory: string; layout: string; out: string; repo: string }, _options: Options = {}): void {
+
+// A shard that did not finish is such an error, and a failed suite counts as one: the CLI exits 1 for it.
+/** Keep diagnostics even on red runs, then tell the CLI whether every shard finished. */
+export function writeCoverageReport({ directory, layout, out, repo }: { directory: string; layout: string; out: string; repo: string }, _options: Options = {}): boolean {
   const shards = readShards({ directory, layout });
   const { markdown, summary } = renderCoverageReport({ shards, repo, inventory: desktopInventory({ repo }) });
   mkdirSync(out, { recursive: true });
   writeFileSync(path.join(out, 'coverage-report.md'), markdown);
   writeFileSync(path.join(out, 'coverage-summary.md'), summary);
   if (process.env.GITHUB_STEP_SUMMARY) writeFileSync(process.env.GITHUB_STEP_SUMMARY, summary, { flag: 'a' });
+  return shards.every(({ outcome, text }) => outcome === 'success'
+    && /^SF:.+/m.test(text) && /^DA:\d+,/m.test(text) && /(?:^|\n)end_of_record\s*$/.test(text));
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   const [directory, layout, out] = process.argv.slice(2);
   if (!directory || !layout || !out) throw new Error('Usage: coverage-report.ts <artifact-dir> <suite:count,...> <out>');
-  writeCoverageReport({ directory, layout, out, repo: process.cwd() });
+  if (!writeCoverageReport({ directory, layout, out, repo: process.cwd() })) process.exitCode = 1;
 }

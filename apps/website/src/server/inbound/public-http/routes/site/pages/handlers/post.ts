@@ -1,3 +1,4 @@
+import { renderBreadcrumbs } from "../../../../http/site/breadcrumbs.js";
 import { renderTemplateBranchIfEligible as renderTemplateBranch, renderBarePostPage, renderGenericPostPage as renderGenericPage } from "@jini-ai/cms/public-http/routes/site/pages/handlers/post";
 import { renderCommentsMarkers } from "@jini-ai/cms/comments/site/public-markers";
 import type { SiteChatSelection } from "../../../../http/site/site-chat-markup.js";
@@ -30,7 +31,7 @@ function postRenderPorts({ deps }: { deps: RouteDeps }, { publicPath }: { public
 }
 
 export async function renderTemplateBranchIfEligible({ deps, theme, post, staticMenus, siteAssistantEnabled }: { deps: RouteDeps; /* `null` when the operator turned the theme off — see the early return at the top of the body. */ theme: DiscoveredTheme | null; post: PostRecord; staticMenus: StaticMenuMap | undefined; siteAssistantEnabled: SiteChatSelection }, { postPreviewsAccess }: { /* Post-previews marker (2026-09-03) — threaded straight through to `renderViaTemplate`'s own identically-shaped parameter; see that function's doc for the full rationale. */ postPreviewsAccess?: { resolver: MemberAccessResolver; context: MemberContext } } = {}): Promise<string | undefined> {
-  return renderTemplateBranch({ post, theme, isBarePageChoice,
+  const html = await renderTemplateBranch({ post, theme, isBarePageChoice,
     renderBarePostPage: ({ post }) => renderBarePostPage({ post, deps: {
       ...postRenderPorts({ deps }),
       resolveWidgetsForRender: ({ theme }, optional) => resolveWidgetsForRender({ deps, theme }, optional),
@@ -41,10 +42,11 @@ export async function renderTemplateBranchIfEligible({ deps, theme, post, static
     buildExtraHead: async ({ post }) => buildExtraHead({ deps, route: "post", siteTitle: await resolveSiteTitleForRender(deps), post }),
     renderViaTemplate: ({ post }, optional) => renderViaTemplate({ deps, theme: theme!, post, staticMenus }, { ...optional, siteAssistantEnabled, postPreviewsAccess }),
   });
+  return html === undefined ? undefined : renderBreadcrumbs({ deps, post, html });
 }
 
 export async function renderGenericPostPage({ deps, theme, post, posts, siteAssistantEnabled }: { deps: RouteDeps; /* `null` when the operator turned the theme off — `renderSite` renders the page unstyled. */ theme: DiscoveredTheme | null; post: PostRecord; posts: PostRecord[]; siteAssistantEnabled: SiteChatSelection }, { publicPath }: { /* Set for a collection entry, which does not live at `/slug`. */ publicPath?: string } = {}): Promise<string> {
-  return renderGenericPage({ deps: {
+  const html = await renderGenericPage({ deps: {
     ...postRenderPorts({ deps }, { publicPath }),
     resolveWidgetsForRender: ({ post }) => resolveWidgetsForRender({ deps, theme }, { post }),
     resolveAssignedTermsForRender: ({ post }) => resolveAssignedTermsForRender({ deps, post }),
@@ -55,4 +57,5 @@ export async function renderGenericPostPage({ deps, theme, post, posts, siteAssi
     }, { cursor: deps.commentsCursor, scripts: ({ scripts }) => deps.declaredScripts?.push(...scripts) }),
     renderSite: (required) => renderSite({ ...required, theme }),
   }, post, posts, siteAssistantEnabled });
+  return renderBreadcrumbs({ deps, post, html, publicPath });
 }

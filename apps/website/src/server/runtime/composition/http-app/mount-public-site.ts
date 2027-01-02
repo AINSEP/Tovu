@@ -17,6 +17,7 @@ import { registerMemberPageRoutes } from "../../../inbound/public-http/routes/si
 import { registerSiteChatComparisonRoutes } from "../../../inbound/public-http/routes/site/chat-comparison.js";
 import { registerSiteChatBundle } from "./public-middleware.js";
 import { registerCommentsSubmit, registerAnalyticsIngest, registerFormsSubmit } from "./visitor-submit.js";
+import { registerUrlNotificationKey } from "./url-notification-key.js";
 import type { ErrorBoundMountInput, PreviewRevisionCheck } from "./module-handles.js";
 
 /** Static mounts, theme previews, commerce, the visitor registrations, member pages and the site catch-all, in registration order. */
@@ -95,6 +96,7 @@ export function mountPublicSite({ app, routeDeps, isAuthenticatedPreviewRevision
 
   // Member sign-in pages (/signin, /account, ...) must precede the /:slug catch-all below.
   registerMemberPageRoutes({ app, deps: routeDeps });
+  registerUrlNotificationKey({ app, deps: routeDeps });
   // Public dummy site — registered last (GET /:slug is a catch-all).
   registerSiteRoutes({ app, deps: routeDeps });
 }

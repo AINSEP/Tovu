@@ -180,6 +180,8 @@ test("installFirstPartyToolContributors installs exactly the converted domains â
     // registered first in `installFirstPartyToolContributors`. Each its own domain key.
     "content-stats",
     "analytics",
+    // `analytics_list_stale_pages` has its own key, so it adds to the engine's `analytics` tools.
+    "stale-pages",
     // Commerce readiness and setup share the server's explicitly installed contributor.
     "commerce",
     "system-mail",

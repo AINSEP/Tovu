@@ -1,3 +1,4 @@
+import { PLAYBOOK_POINTER } from "#src/assistant/playbook";
 import type { RunPorts } from './agent-daemon-run-start.js';
 import { desktopLoginShellOptions } from './desktop-login-shell.js';
 import type { RunSessionBinding } from './agent-daemon-run-session.js';
@@ -103,7 +104,14 @@ function executeRun(ports: LaunchPorts, _optional = {}) {
     nativeToolAccess,
     nativeCapabilities,
     ...(argvPromptVariants ? { argvPromptVariants } : {}),
-    subagentStartContext: { ids: pluginIds, instructions: 'Before you start, call load_agent_plugin for every parent plugin and follow it. Discover Tovu tools with search_tools, describe before executing, and honor approvals.' },
+    // A child may start before its parent has received any automatic plugin guidance.
+    subagentStartContext: { ids: pluginIds, instructions: [
+      PLAYBOOK_POINTER,
+      'Before you start, call load_agent_plugin for every parent plugin and follow it. Discover Tovu tools with search_tools, describe before executing, and honor approvals.',
+      'Before any site build task, call search_agent_plugin_local and follow nextOffset to find installed guidance.',
+      'For page or theme creation, redesign or import, call load_agent_plugin({"pluginId":"ui-ux-design"}) and load_agent_plugin({"pluginId":"tovu-theme"}) before making design decisions or editing, even when automatic guidance is deferred.',
+      'Read and apply the returned guidance. Respect plugin mode, exclusions and loader refusals.',
+    ].join(" ") },
     cliParity: nativeToolAccess,
     ...(parityEnv ? { env: parityEnv } : {}),
     // Explicit capability denies are applied by the runtime after this legacy native grant.

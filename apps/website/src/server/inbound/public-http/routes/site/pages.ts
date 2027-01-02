@@ -1,3 +1,4 @@
+import { registerTermArchive } from "./term-archive.js";
 import type { RouteRegistrar } from "#src/server/routes/types";
 import { registerEntryRoute } from "./pages/handlers/entry.js";
 import { registerListingRewrites } from "./pages/handlers/listing.js";
@@ -14,6 +15,7 @@ export const registerSiteRoutes: RouteRegistrar = (required, _options = {}) => {
   registerListingRewrites(required, {});
   registerHomeRoute(required, {});
   registerEntryRoute(required, {});
+  registerTermArchive(required, {});
   registerNestedPathRoute(required, {});
   registerSlugRoute(required, {});
 };

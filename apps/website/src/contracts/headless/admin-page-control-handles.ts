@@ -63,7 +63,7 @@ const DIRECT_CONTROLS: readonly (string | RegExp)[] = [
   'themes-view-site', 'themes-rescan', 'theme-page-details-close', 'theme-page-details-dialog',
   'theme-page-details-collision-open',
   'theme-explore-reset-file-cancel', 'theme-explore-rename-page-cancel', 'theme-explore-delete-file-cancel',
-  'themes-delete-theme-cancel', 'themes-restore-held-back-cancel',
+  'themes-delete-theme-cancel', 'themes-restore-held-back-cancel', 'themes-bundle-dialog', 'themes-bundle-cancel',
   // Site forms and disclosure. The submit controls with their own approval are listed below.
   'sites-dir-override-notice', 'sites-pending-activation', 'sites-process-notices', 'sites-switching-disabled',
   'sites-create-database', 'sites-create-name', 'sites-create-cancel', 'sites-create-admin-login-info',
@@ -92,7 +92,7 @@ const PROTECTED_CONTROLS: readonly (string | RegExp)[] = [
   'page-delete-confirm', 'post-delete-confirm', 'page-external-change-load-latest', 'page-convert-to-html-confirm', 'page-convert-to-html-confirm-confirm',
   /^theme-page-row-[a-z0-9-]+-publish$/, /^themes-card-[a-z0-9-]+-activate$/,
   /^themes-held-back-[a-z0-9-]+-restore$/,
-  'themes-disable', 'themes-delete-theme', 'themes-delete-theme-confirm', 'themes-restore-held-back', 'themes-restore-held-back-confirm',
+  'themes-disable', 'themes-delete-theme', 'themes-delete-theme-confirm', 'themes-restore-held-back', 'themes-restore-held-back-confirm', 'themes-bundle-confirm',
   'theme-explore-save-original', 'theme-explore-reset-file', 'theme-explore-reset-file-confirm',
   'theme-explore-rename-page', 'theme-explore-rename-page-confirm', 'theme-explore-delete-file', 'theme-explore-delete-file-confirm',
   // Preserve the existing secret, provider, folder and restore confirmations.

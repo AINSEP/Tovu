@@ -1,5 +1,6 @@
 import type { Express } from "express";
 import { asyncRoute } from "@jini-ai/http-kit";
+import { orFallback } from "@jini-ai/core/errors/idioms";
 import { processBuildCommit, readBuildCommit } from "#src/server/runtime/composition/build-release";
 
 import type { BootModuleResult, ModuleLifecycleStatus } from "@jini-ai/core/contracts/site/lifecycle-boot-lifecycle";
@@ -12,7 +13,7 @@ import type { DatabaseProbe } from "./database-probe.js";
  * mounted by `modules/core.ts`; `/readyz` stays hand-written here because `tovu deploy config`
  * (`features/deployments/deploy-config.ts`) derives the platform health-check path from the path literal in
  * this file's `registerReadyzRoute` `app.get` call. */
-type NoDepsRouteRegistrar = (required: { app: Express }, optional?: { productRoot?: string; databaseReadable?: DatabaseProbe }) => void;
+type NoDepsRouteRegistrar = (required: { app: Express }, optional?: { productRoot?: string; databaseReadable?: DatabaseProbe; freeDiskBytes?: () => Promise<number> }) => void;
 
 /**
  * ADR-046 Phase 2 (SPEC-030 REQ-09) — 200 when every CRITICAL module in the current readiness
@@ -29,12 +30,18 @@ type NoDepsRouteRegistrar = (required: { app: Express }, optional?: { productRoo
  * connect to the daemon's own port cannot make that distinction, since a leaked port can still be
  * squatted by an unrelated, healthy-looking orphaned process from a previous run.
  */
-export const registerReadyzRoute: NoDepsRouteRegistrar = ({ app }, { productRoot, databaseReadable } = {}) => {
+export const registerReadyzRoute: NoDepsRouteRegistrar = ({ app }, { productRoot, databaseReadable, freeDiskBytes } = {}) => {
   // Read the packaged commit at registration so both readiness outcomes identify the same build.
   // Use the same process identity that startup records and Deployment History displays.
   const buildCommit = productRoot === undefined ? processBuildCommit({}) : readBuildCommit({ productRoot });
   app.get("/readyz", asyncRoute({ handler: async (_req, res) => {
     if (buildCommit) res.set("X-Build-Commit", buildCommit);
+    // Hosting probes depend on the existing JSON. Disk pressure is advisory even at zero bytes.
+    if (freeDiskBytes) {
+      // A missing measurement says nothing about database readability.
+      const bytes = await orFallback({ work: freeDiskBytes, fallback: undefined, step: "Measure the free disk space" });
+      if (bytes !== undefined) res.set("X-Disk-Free-Bytes", String(bytes));
+    }
     const snapshot = getReadinessSnapshot();
     const daemonField = isAssistantDaemonKnownFailed() ? { assistantDaemonKnownFailed: true as const } : {};
 

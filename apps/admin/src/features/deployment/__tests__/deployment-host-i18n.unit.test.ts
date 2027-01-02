@@ -32,6 +32,12 @@ const REGISTRAR_KEYS = [
   "In your hosting dashboard, attach {hostname} to {project} before changing DNS.",
   "Save the changes, wait for DNS to update, then run Preview again.",
   "Could not inspect the custom domain. Check your domain setup and read permissions, then run Preview again.",
+  "Registrar recorded when the domain was added to your hosting provider: {registrar}",
+  "Tovu doesn’t know your registrar.",
+  "At your registrar, open Nameservers for {domain}.",
+  "Remove these nameservers. They were recorded when the domain was added to your hosting provider and may be out of date:",
+  "Enter these nameservers:",
+  "Tovu doesn’t know the nameservers this domain used before.",
 ];
 
 describe("deployment host dictionary", () => {

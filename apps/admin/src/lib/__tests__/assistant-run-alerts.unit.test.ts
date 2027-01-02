@@ -168,3 +168,21 @@ test("a failure to raise the alert never rejects", async () => {
   await alertRunFinished({ status: "succeeded" }, { load: async () => { throw new Error("offline"); }, logger });
   expect(logger.warn).toHaveBeenCalled();
 });
+
+test("desktop sends only the outcome after strictly more than a minute and never doubles the browser alert", async () => {
+  const finished = vi.fn(async () => false);
+  const notify = vi.fn();
+  const clock = vi.spyOn(Date, "now").mockReturnValue(90_000);
+  vi.stubGlobal("tovuRunAlerts", { finished });
+  try {
+    const ports = { load: async () => on, play: vi.fn(), notify, inView: () => false };
+    for (const started of [30_001, 30_000, 29_999]) {
+      await alertRunFinished({ status: "succeeded" }, { ...ports, timing: { started, conversationId: "chat" } });
+    }
+    expect(finished.mock.calls).toEqual([[false]]);
+    expect(notify).not.toHaveBeenCalled();
+  } finally {
+    clock.mockRestore();
+    vi.unstubAllGlobals();
+  }
+});

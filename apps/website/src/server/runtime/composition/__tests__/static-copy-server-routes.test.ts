@@ -65,6 +65,7 @@ const SCRIPT_LEFT_OUT = "only called by a script the export leaves out of pages"
 const NOT_LINKED = "reached from the running server's own flows, never from a public page";
 const OPERATIONS = "health checks for whoever runs the server";
 const FORM_DISABLED = "posted to by a form, which the export disables";
+const ARCHIVE_LINKS_DISABLED = "the export disables links to category and tag archives";
 const MEMBER_PAGES_ONLY = "only used from the member pages, which a static copy does not hold";
 
 /** Why each route that is not a disabled link needs nothing more in a static copy. */
@@ -72,6 +73,7 @@ const HANDLED: Readonly<Record<string, string>> = {
   "get /": FILE_IN_COPY,
   "get /:slug": FILE_IN_COPY,
   "get /:typeKey/:slug": FILE_IN_COPY,
+  "get /archive/:kind/:id": ARCHIVE_LINKS_DISABLED,
   "get /\\/page\\/[^/]+\\/?$/": FILE_IN_COPY,
   "get /\\/_more\\/[^/]+\\/[^/]+\\/?$/": FILE_IN_COPY,
   "get /^\\/[^/]+\\/.+/": FILE_IN_COPY,
@@ -126,6 +128,7 @@ const SERVER_ONLY: Readonly<Record<string, string>> = {
   "get /health": OPERATIONS,
   "get /healthz": OPERATIONS,
   "get /readyz": OPERATIONS,
+  "get /^\\/[a-f0-9]{64}\\.txt$/": "read from the running site by the search service it notifies",
   "get /_share/:token/:file": "private links the owner hands out, served by the running site",
   "use ^\\/_share\\/?(?=\\/|$)": "private links the owner hands out, served by the running site",
   "use ^\\/api\\/assistant\\/chats\\/?(?=\\/|$)": NOT_LINKED,
@@ -188,6 +191,11 @@ test("every public route that needs a server is disabled in a static copy or lis
   const surviving = await survivingLinks({ addresses: links.map(entry => sample({ path: entry.path })) });
   const unhandled = unlisted.filter(entry => !links.includes(entry) || surviving.has(sample({ path: entry.path }))).map(entry => entry.key).sort();
   assert.deepEqual(unhandled, []);
+});
+
+test("links to category and tag archives are disabled in a static copy, other archive pages stay", async () => {
+  const addresses = ["/archive/category/news", "/archive/tag/launch", "/archive/2026"];
+  assert.deepEqual([...await survivingLinks({ addresses })], ["/archive/2026"]);
 });
 
 test("the site search button is taken out of a static copy", async () => {

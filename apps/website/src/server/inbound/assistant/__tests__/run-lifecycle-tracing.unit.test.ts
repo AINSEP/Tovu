@@ -89,3 +89,23 @@ test("a sink's explicit full-capture policy records the late-bound daemon prompt
   assert.equal(turn?.output?.text, "Welcome");
   dispose();
 });
+
+test("with an AI sink a failed stop span cannot affect cancellation or duplicate an exit", async () => {
+  const names: string[] = [];
+  const warnings: string[] = [];
+  const { lifecycle: served, dispose } = traceRunLifecycle({ lifecycle: createRunLifecycle({ eventLog: createInMemoryEventLog({}) }, { recordStopRequests: true }), sink: createRecordingAiTraceSink(),
+    observability: { recordFinished(span) {
+      names.push(span.name);
+      if (span.name === "run.stop-requested") throw new Error("private error");
+    } } }, { warn: message => warnings.push(message) });
+  try {
+    const { run } = await served.start({ contextRef: "chat" });
+    await served.cancel({ runId: run.id });
+    await served.finish({ runId: run.id, ...success, status: "cancelled", signal: "SIGTERM", code: null });
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal((await served.get({ runId: run.id }))?.state, "cancelled");
+    assert.deepEqual(names, ["run.stop-requested", "process.exit"]);
+    assert.equal(warnings.length, 1);
+    assert.doesNotMatch(warnings[0], /private error/);
+  } finally { dispose(); }
+});

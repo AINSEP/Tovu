@@ -38,6 +38,8 @@ export const seoSettingsHostBindings: SeoSettingsLedgerBindings = {
   createPrincipalLookup: createSettingsPrincipalLookup,
 };
 
+export { subscribeUrlNotifications, urlNotificationSite } from "./url-notifications.js";
+
 /** Bind the host post/page reader without projecting away content fields needed by CAS/revisions.
  * Email templates remain solely with their authoring owner, even if incorrectly marked published.
  * @example createSeoPostPort({ postRepo }, {})
