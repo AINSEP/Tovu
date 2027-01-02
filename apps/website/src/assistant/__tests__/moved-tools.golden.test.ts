@@ -86,6 +86,8 @@ const ADDED_COMMAND_BYTES = {
   identity_api_key_create_principal: 341, // creates a grantless account after approval
   identity_policy_add_permission: 768, // discloses one policy grant and requires approval
   settings_remove_definition: 394, // names the definition and waits for approval
+  analytics_list_stale_pages: 1248, // lists public pages nobody has updated for a while
+  theme_plan_bundle: 1829, // checks the plugins a theme needs before switching to it
 };
 // A clean install at the upgrade's starting revision emits 135 more bytes than the original
 // receipt with the same 375 commands. The reviewed consent copy adds 19 bytes to each page
@@ -118,6 +120,9 @@ const REWORDED_COMMAND_BYTE_DELTAS = {
   theme_copy_file: 7, // says it makes a spare copy
   sites_update_config: 86, // names what the settings change
   sites_stop_site: 42, // says it stops serving, and where the name comes from
+  deployment_preview_static_publish: 407, // names the registrar and the nameservers to remove
+  taxonomy_rename_term: -392, // also moves a term, in a shorter description
+  theme_set_active: 559, // takes the reviewed plan and the sources of the plugins a theme needs
 };
 
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
